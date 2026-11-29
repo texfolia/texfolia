@@ -7,19 +7,16 @@ import {
   compileArchiveType,
   compileHeaders,
   encodeCompileHeaders,
-  encodeCompileRequest,
-  maxCacheArchiveBytes,
-  maxPreviewBytes,
-  readCompileArtifacts,
   readCompilePlacement,
   readCompileRejection,
+  readCompileResponse,
+  type CompileJob,
 } from "@texfolia/contracts/compiler";
 
-import { pdfPath, storageConcurrency } from "./artifacts";
+import { pdfPath } from "./artifacts";
 import { compilePolicy } from "./limits";
-import type { SyncedProject } from "./source-sync";
+import { LivePdf } from "./live-pdf";
 import { EngineError, HttpError, type Engine, type ObjectStore } from "./types";
-
 export function parseEngineTiming(
   value: string | null | undefined,
 ): EngineTiming {
@@ -89,146 +86,36 @@ export async function fetchCompiler(
   return response;
 }
 
-// Waiting for a container, receiving sources, and delivering artifacts.
+// Waiting for a slot, reading the project from storage, and saving outputs.
 const requestMarginMs = 180_000;
 const cancelTimeoutMs = 10_000;
-// Shorter than the compiler's idle drain, so a container that is probably gone
-// is not asked for.
-const retainedMs = 9 * 60_000;
-
-// A small source is read before the archive reaches it, a few at a time, so
-// many small files cost one wait rather than one each. Larger ones are streamed
-// when their turn comes. One connection is left for the cache archive.
-const aheadBytes = 512 * 1024;
-const aheadCount = storageConcurrency - 1;
-type ReadSource = Parameters<Engine>[1]["readSource"];
-
-function readSources(
-  files: readonly SyncedProject["files"][string][],
-  read: ReadSource,
-) {
-  const ahead = new Map<number, ReturnType<ReadSource>>();
-  let next = 0;
-  const fill = () => {
-    for (; next < files.length && ahead.size < aheadCount; next++) {
-      const file = files[next]!;
-      if (file.size > aheadBytes) continue;
-      const bytes = read(file).then(async (source) =>
-        source instanceof Uint8Array
-          ? source
-          : new Uint8Array(await new Response(source).arrayBuffer()),
-      );
-      bytes.catch(() => {});
-      ahead.set(next, bytes);
-    }
-  };
-  return {
-    fill,
-    open(index: number) {
-      const started = ahead.get(index);
-      ahead.delete(index);
-      next = Math.max(next, index + 1);
-      fill();
-      return started ?? read(files[index]!);
-    },
-  };
-}
-
-type Retained = { container: string; hashes: Set<string>; at: number };
 
 /**
- * Runs builds of one project on the compiler. It remembers which container ran
- * the last build and sends that container only the sources that changed.
+ * Runs builds of one project on the compiler, which reads the project's saved
+ * sources and saves every output itself. The PDF also streams back, so a
+ * viewer can follow it as it arrives.
  */
 export function createCompilerEngine(options: {
   projectId: string;
   store: Pick<ObjectStore, "open">;
-  cacheKey: string;
   fetch: FetchCompiler;
   pause?: (ms: number) => Promise<void>;
 }): Engine {
   const pause =
     options.pause ??
     ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  let retained: Retained | null = null;
-
-  async function cacheArchive(timing: Partial<EngineTiming>) {
-    const started = performance.now();
-    try {
-      const archive = await options.store.open(options.cacheKey);
-      if (archive && archive.size <= maxCacheArchiveBytes) {
-        timing.archiveFetchMs = performance.now() - started;
-        return archive;
-      }
-      await archive?.body.cancel();
-    } catch (error) {
-      timing.archiveStatus = "unavailable";
-      console.warn("Cache archive fetch failed; compiling without it", {
-        projectId: options.projectId,
-        error,
-      });
-    }
-    timing.archiveFetchMs = performance.now() - started;
-    return null;
-  }
 
   async function send(
-    project: SyncedProject,
+    job: CompileJob,
+    id: string,
     context: Parameters<Engine>[1],
     timeoutMs: number,
-    previous: Retained | null,
-    timing: Partial<EngineTiming>,
   ) {
-    const id = crypto.randomUUID();
-    const missing = new Map(
-      Object.values(project.files)
-        .filter((file) => !previous?.hashes.has(file.hash))
-        .map((file) => [file.hash, file]),
-    );
-    const files = [...missing.values()];
     const request = new AbortController();
-    // A source that cannot be read fails the build, whatever the compiler says.
-    const unreadable = Promise.withResolvers<never>();
-    unreadable.promise.catch(() => {});
-    const sources = readSources(files, async (file) => {
-      try {
-        return await context.readSource(file);
-      } catch (error) {
-        unreadable.reject(error);
-        request.abort();
-        throw error;
-      }
-    });
-    // Start while the compiler finds a container.
-    sources.fill();
-    const cache = previous || context.clean ? null : await cacheArchive(timing);
-    const body = encodeCompileRequest({
-      manifest: {
-        engine: project.engine,
-        mainFile: project.mainFile,
-        files: Object.fromEntries(
-          Object.entries(project.files).map(([path, file]) => [
-            path,
-            file.hash,
-          ]),
-        ),
-        ...(context.clean ? { clean: true } : {}),
-        ...(project.preview ? { preview: true } : {}),
-        ...(previous ? { incremental: true } : {}),
-      },
-      blobs: files.map(({ hash, size }, index) => ({
-        hash,
-        size,
-        content: () => sources.open(index),
-      })),
-      ...(cache
-        ? { cache: { size: cache.size, content: async () => cache.body } }
-        : {}),
-    }).body;
     let cancellation: Promise<void> | undefined;
     const cancel = () => {
-      // Stop the engine first, so a cancelled compile never holds a container
-      // while its caller has already moved on.
+      // Stop the compile first, so a cancelled build never holds a slot while
+      // its caller has already moved on.
       cancellation = options
         .fetch(`/compilations/${id}`, {
           method: "DELETE",
@@ -246,28 +133,21 @@ export function createCompilerEngine(options: {
     const finish = async () => {
       context.signal?.removeEventListener("abort", cancel);
       await cancellation;
-      await cache?.body.cancel().catch(() => {});
     };
     try {
-      const response = await Promise.race([
-        options.fetch("/compile", {
-          method: "POST",
-          headers: encodeCompileHeaders({
-            id,
-            affinity: options.projectId,
-            timeoutMs,
-            priority: compilePolicy(context.plan).priority,
-            ...(previous ? { container: previous.container } : {}),
-          }),
-          body,
-          duplex: "half",
-          signal: AbortSignal.any([
-            request.signal,
-            AbortSignal.timeout(timeoutMs + requestMarginMs),
-          ]),
-        } as RequestInit),
-        unreadable.promise,
-      ]);
+      const response = await options.fetch("/compile", {
+        method: "POST",
+        headers: encodeCompileHeaders({
+          id,
+          timeoutMs,
+          priority: compilePolicy(context.plan).priority,
+        }),
+        body: JSON.stringify(job),
+        signal: AbortSignal.any([
+          request.signal,
+          AbortSignal.timeout(timeoutMs + requestMarginMs),
+        ]),
+      });
       return { response, finish };
     } catch (error) {
       await finish();
@@ -275,7 +155,7 @@ export function createCompilerEngine(options: {
     }
   }
 
-  return async (project, context) => {
+  return async (input, context) => {
     const started = performance.now();
     const policy = compilePolicy(context.plan);
     const timeoutMs = Math.max(
@@ -283,38 +163,36 @@ export function createCompilerEngine(options: {
       Math.min(context.timeoutMs ?? Infinity, policy.timeoutMs),
     );
     let timing = unknownEngineTiming;
-    const startup: Partial<EngineTiming> = {};
+    const job: CompileJob = {
+      projectId: options.projectId,
+      engine: input.engine,
+      mainFile: input.mainFile,
+      ...(context.clean ? { clean: true } : {}),
+    };
     try {
       context.signal?.throwIfAborted();
       if (policy.yieldMs) await pause(policy.yieldMs);
       context.signal?.throwIfAborted();
-      const previous =
-        retained && Date.now() - retained.at < retainedMs ? retained : null;
-      retained = null;
-      let attempt = await send(project, context, timeoutMs, previous, startup);
-      if (
-        (previous && attempt.response.status === 409) ||
-        attempt.response.status === 503
-      ) {
+      // The ID also names the folder the compiler saves outputs in.
+      let id = crypto.randomUUID();
+      let attempt = await send(job, id, context, timeoutMs);
+      // A busy compiler gets one more try.
+      if (attempt.response.status === 503) {
         const rejection = await readCompileRejection(attempt.response);
         await attempt.finish();
         context.signal?.throwIfAborted();
-        // The container was reassigned, or it failed. Any other will do once.
-        if (rejection?.code !== "resync" && rejection?.code !== "unavailable")
+        if (rejection?.code !== "unavailable")
           throw new Error(
             rejection?.error ?? `Compiler returned ${attempt.response.status}`,
           );
-        attempt = await send(project, context, timeoutMs, null, startup);
+        id = crypto.randomUUID();
+        attempt = await send(job, id, context, timeoutMs);
       }
       const { response, finish } = attempt;
       try {
         const placement = readCompilePlacement(response.headers);
-        const engine = parseEngineTiming(
-          response.headers.get(compileHeaders.timing),
-        );
         timing = {
-          ...engine,
-          ...startup,
+          ...parseEngineTiming(response.headers.get(compileHeaders.timing)),
           ...(placement
             ? {
                 containerStartMs: placement.waitMs,
@@ -326,15 +204,15 @@ export function createCompilerEngine(options: {
           await response.body?.cancel();
           context.signal.throwIfAborted();
         }
-        const archive =
-          response.body &&
-          response.headers.get("Content-Type")?.startsWith(compileArchiveType);
-        if (!archive) {
+        if (
+          !response.body ||
+          !response.headers.get("Content-Type")?.startsWith(compileArchiveType)
+        ) {
           const rejection = await readCompileRejection(response);
           if (response.status === 400)
             throw new HttpError(
               400,
-              rejection?.error ?? "Invalid project sources",
+              rejection?.error ?? "Invalid compile",
               "",
               timing,
             );
@@ -342,46 +220,52 @@ export function createCompilerEngine(options: {
             rejection?.error ?? `Compiler returned ${response.status}`,
           );
         }
-        const { artifacts } = context;
         let sizeBytes = 0;
-        let preview = false;
-        const result = await readCompileArtifacts(response.body!, {
-          ...artifacts,
-          pdf(size) {
+        const saved = Promise.withResolvers<void>();
+        const pdfKey = `projects/${options.projectId}/builds/${id}/${pdfPath(input.mainFile)}`;
+        let result;
+        try {
+          result = await readCompileResponse(response.body, (size) => {
             sizeBytes = size;
             timing = { ...timing, firstPdfByteMs: performance.now() - started };
-            return artifacts.pdf(size);
-          },
-          preview(size) {
-            if (size > maxPreviewBytes)
-              throw new Error("Compiler returned an invalid preview");
-            preview = true;
-            return artifacts.preview(size);
-          },
-        });
+            // A viewer that falls behind reads the copy the compiler saves.
+            const pdf = new LivePdf(
+              async (offset) =>
+                (await options.store.open(pdfKey, offset))?.body ?? null,
+            );
+            context.onPdf?.(pdf);
+            return {
+              write: (bytes) => pdf.write(bytes),
+              close: () => pdf.complete(saved.promise),
+              abort: (cause) => pdf.fail(cause),
+            };
+          });
+        } catch (error) {
+          saved.reject(error);
+          throw error;
+        }
         context.signal?.throwIfAborted();
-        // The container now holds exactly this build's sources and cache.
-        if (placement && [200, 408, 422].includes(response.status))
-          retained = {
-            container: placement.container,
-            hashes: new Set(
-              Object.values(project.files).map((file) => file.hash),
-            ),
-            at: Date.now(),
-          };
-        if (result.pdf === undefined)
+        if (result.pdf === undefined) {
+          saved.reject(new Error("The build has no PDF"));
           throw new HttpError(
             response.status,
             result.error ?? "LaTeX compilation failed",
             result.log,
             timing,
+            undefined,
+            result.files,
           );
-        // The PDF was already stored under this name.
-        if (result.pdf !== pdfPath(project.mainFile))
+        }
+        // The result comes only once every output is saved.
+        if (
+          result.pdf !== pdfPath(input.mainFile) ||
+          !result.files.some((file) => file.key === pdfKey)
+        ) {
+          saved.reject(new Error("Compiler returned an unexpected PDF"));
           throw new Error("Compiler returned an unexpected PDF");
-        if (project.preview && !preview)
-          throw new Error("Compiler returned an invalid preview");
-        return { sizeBytes, log: result.log, timing };
+        }
+        saved.resolve();
+        return { sizeBytes, log: result.log, timing, files: result.files };
       } finally {
         await finish();
       }

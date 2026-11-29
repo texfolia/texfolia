@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { documentCachingStopped } from "#/lib/collaboration/browser";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
-import type { CompileSources } from "#/lib/compile";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import {
   assertProjectSourcePaths,
@@ -111,12 +110,10 @@ export function useSourceSave({
   async function sourceFiles(): Promise<SourceFiles>;
   async function sourceFiles(
     mode: "compile",
-  ): Promise<{ sources: CompileSources; metadataVersion: string }>;
+  ): Promise<{ metadataVersion: string }>;
   async function sourceFiles(
     mode?: "compile",
-  ): Promise<
-    SourceFiles | { sources: CompileSources; metadataVersion: string }
-  > {
+  ): Promise<SourceFiles | { metadataVersion: string }> {
     await files.refresh();
     const nodes = files.nodes.toArray;
     const saved = mode === "compile";
@@ -129,42 +126,35 @@ export function useSourceSave({
       textSource: saved ? "saved" : "live",
     });
     const live = await collaboration.synchronize();
-    if (!saved) await refreshSaved();
-    const sources: CompileSources = {};
+    if (saved) {
+      // The compiler reads the saved project, so every upload must be in.
+      for (const node of nodes) {
+        const path = paths.get(node.id);
+        const objectKey = versions[node.id]?.objectKey ?? null;
+        if (node.kind === "binary" && path && !sourceHashFromKey(objectKey))
+          throw new Error(`Save ${path} before compiling`);
+      }
+      return { metadataVersion };
+    }
+    await refreshSaved();
+    const sources: Record<string, string | { base64: string }> = {};
     for (const node of nodes) {
       const path = paths.get(node.id);
       if (node.kind !== "text" || !path) continue;
-      const objectKey = versions[node.id]?.objectKey ?? null;
-      const hash = sourceHashFromKey(objectKey);
-      sources[path] = saved
-        ? hash && objectKey
-          ? { hash, key: objectKey }
-          : ""
-        : (live.get(node.id)?.text.toString() ??
-          drafts.get(node.id)?.value ??
-          "");
+      sources[path] =
+        live.get(node.id)?.text.toString() ?? drafts.get(node.id)?.value ?? "";
     }
     const binaries = nodes.flatMap((node) => {
       const path = paths.get(node.id);
       return node.kind === "binary" && path ? [{ id: node.id, path }] : [];
     });
-    if (saved)
-      for (const { id, path } of binaries) {
-        const objectKey = versions[id]?.objectKey ?? null;
-        const hash = sourceHashFromKey(objectKey);
-        if (!hash || !objectKey)
-          throw new Error(`Save ${path} before compiling`);
-        sources[path] = { hash, key: objectKey };
-      }
-    else
-      await mapLimit(binaries, binaryFetchLimit, async ({ id, path }) => {
-        const response = await fetch(`/api/sources/${projectId}/${id}`);
-        if (!response.ok) throw new Error(`Could not load ${path}`);
-        sources[path] = {
-          base64: encodeSource(new Uint8Array(await response.arrayBuffer())),
-        };
-      });
-    if (saved) return { sources, metadataVersion };
+    await mapLimit(binaries, binaryFetchLimit, async ({ id, path }) => {
+      const response = await fetch(`/api/sources/${projectId}/${id}`);
+      if (!response.ok) throw new Error(`Could not load ${path}`);
+      sources[path] = {
+        base64: encodeSource(new Uint8Array(await response.arrayBuffer())),
+      };
+    });
     const current = await files.refresh();
     if (
       (await projectMetadataVersion({ ...current, textSource: "live" })) !==

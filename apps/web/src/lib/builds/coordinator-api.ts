@@ -3,26 +3,16 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
+import { hashSource } from "#/lib/storage";
+
+import { buildInputSchema } from "./build-input";
 import { immutableArtifact } from "./client";
 import {
   editorVersionSchema,
   type ProjectCoordinatorCore,
 } from "./coordinator";
 import { compileUserSchema } from "./limits";
-import {
-  maxSourceSyncBytes,
-  sourceDeltaSchema,
-  sourceHash,
-  SourceResyncError,
-  sourceSnapshotSchema,
-} from "./source-sync";
 import { HttpError } from "./types";
-
-function parseSnapshot(body: unknown) {
-  const parsed = sourceSnapshotSchema.safeParse(body);
-  if (!parsed.success) throw new HttpError(400, "Invalid project sources");
-  return parsed.data;
-}
 
 export function createCoordinatorApp(
   coordinator: ProjectCoordinatorCore,
@@ -76,8 +66,8 @@ export function createCoordinatorApp(
       await next();
     },
     bodyLimit({
-      maxSize: maxSourceSyncBytes,
-      onError: (c) => c.json({ error: "Source sync exceeds 12 MiB" }, 413),
+      maxSize: 64 * 1024,
+      onError: (c) => c.json({ error: "Compile request is too large" }, 413),
     }),
     async (c) => {
       if (!c.req.header("Content-Type")?.startsWith("application/json"))
@@ -99,7 +89,7 @@ export function createCoordinatorApp(
       } else {
         // Hash the bytes as sent when the caller did not supply a request digest.
         const bytes = new Uint8Array(await c.req.arrayBuffer());
-        digest = await sourceHash(bytes);
+        digest = await hashSource(bytes);
         try {
           body = JSON.parse(new TextDecoder().decode(bytes));
         } catch {
@@ -119,9 +109,7 @@ export function createCoordinatorApp(
         return c.json({ error: "Invalid editor revision" }, 400);
       const job = await coordinator.submit(
         id.data,
-        typeof body === "object" && body !== null && "baseRevision" in body
-          ? sourceDeltaSchema.parse(body)
-          : parseSnapshot(body),
+        buildInputSchema.parse(body),
         digest,
         planSchema.catch("unknown").parse(c.req.header("X-Compile-Plan")),
         version?.data,
@@ -157,30 +145,20 @@ export function createCoordinatorApp(
   });
   app.get("/projects/:projectId/compilations/:file", async (c) => {
     const file = c.req.param("file");
-    const png = file.endsWith(".png");
-    const id = jobIdSchema.safeParse(file.replace(/\.(pdf|png)$/, ""));
-    const body = !id.success
-      ? null
-      : png
-        ? await coordinator.previewImage(id.data)
-        : await coordinator.artifact(id.data);
+    const id = jobIdSchema.safeParse(file.replace(/\.pdf$/, ""));
+    const body = id.success ? await coordinator.artifact(id.data) : null;
     return body
       ? new Response(body, {
           headers: {
-            "Content-Type": png ? "image/png" : "application/pdf",
+            "Content-Type": "application/pdf",
             "Cache-Control": "no-store",
           },
         })
-      : c.json({ error: `${png ? "PNG" : "PDF"} not found` }, 404);
+      : c.json({ error: "PDF not found" }, 404);
   });
   app.onError((error, c) => {
-    if (error instanceof SourceResyncError)
-      return c.json(
-        { error: error.message, resync: true, sourceRevision: error.revision },
-        409,
-      );
     if (error instanceof z.ZodError)
-      return c.json({ error: "Invalid source delta" }, 400);
+      return c.json({ error: "Invalid compile request" }, 400);
     if (error instanceof HttpError)
       return new Response(
         JSON.stringify({ error: error.message, log: error.log }),

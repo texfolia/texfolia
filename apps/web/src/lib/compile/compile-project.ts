@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { trackCompilePreview } from "./compile-telemetry";
 import type { ProjectBuildEvents } from "./project-build-events";
-import { ProjectSourceSync, type CompileSources } from "./source-sync";
 
 const failure = z.object({ error: z.string(), log: z.string().optional() });
 const submission = z.object({
@@ -34,8 +33,6 @@ const status = z.discriminatedUnion("status", [
 type CompileResult =
   | { pdf: File; log: string; jobId: string; revision: number | undefined }
   | { error: string; log: string; limited?: boolean };
-
-const sourceSyncs = new WeakMap<ProjectBuildEvents, ProjectSourceSync>();
 
 async function failureResult(response: Response) {
   const result = failure.safeParse(await response.json().catch(() => null));
@@ -185,7 +182,6 @@ export async function requestCompilation(options: {
   projectId: string;
   events: ProjectBuildEvents;
   mainFile: string;
-  files: CompileSources;
   metadataVersion?: string;
   signal: AbortSignal;
   startedAt?: number;
@@ -198,16 +194,9 @@ export async function requestCompilation(options: {
     revision: number | undefined;
   }) => void;
 }): Promise<CompileResult> {
-  const { projectId, mainFile, files, signal } = options;
+  const { projectId, mainFile, signal } = options;
   const startedAt = options.startedAt ?? performance.now();
   const jobId = crypto.randomUUID();
-  let sync = sourceSyncs.get(options.events);
-  if (!sync) {
-    sync = new ProjectSourceSync();
-    sourceSyncs.set(options.events, sync);
-  }
-  const prepared = await sync.prepare(mainFile, files);
-  signal.throwIfAborted();
   const requestSentMs = performance.now() - startedAt;
   const response = await fetch(
     `/api/compile/${encodeURIComponent(projectId)}`,
@@ -227,17 +216,17 @@ export async function requestCompilation(options: {
             }
           : {}),
       },
-      body: JSON.stringify(prepared.delta),
+      // The compiler reads the project as saved.
+      body: JSON.stringify({ mainFile }),
       signal,
     },
   );
   if (!response.ok) return failureResult(response);
-  const { id, revision, statusUrl, previewUrl, sourceRevision, serverMs } =
-    submission.parse(await response.json());
+  const { id, revision, statusUrl, previewUrl, serverMs } = submission.parse(
+    await response.json(),
+  );
   if (id !== jobId) throw new Error("Invalid compiler job ID");
   signal.throwIfAborted();
-  if (sourceRevision !== undefined)
-    sync.accept(sourceRevision, prepared.hashes, prepared.sequence);
   const submittedAt = performance.now();
   let notifiedAt: number | undefined;
   const completion = waitForCompletion({

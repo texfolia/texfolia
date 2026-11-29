@@ -3,10 +3,11 @@ import {
   type planSchema,
   unknownEngineTiming,
 } from "@texfolia/contracts";
-import type { CompileSinks } from "@texfolia/contracts/compiler";
-import { z } from "zod";
+import type { SavedOutput } from "@texfolia/contracts/compiler";
+import type { z } from "zod";
 
-import type { SyncedProject } from "./source-sync";
+import type { BuildInput } from "./build-input";
+import type { LivePdf } from "./live-pdf";
 
 export const maxProjectBytes = 10 * 1024 * 1024;
 
@@ -17,6 +18,8 @@ export class HttpError extends Error {
     public log = "",
     public timing: EngineTiming = unknownEngineTiming,
     public retryAfter?: number,
+    // The failure's log, which the compiler saved.
+    public files: SavedOutput[] = [],
   ) {
     super(message);
   }
@@ -34,20 +37,7 @@ export class EngineError extends Error {
   }
 }
 
-export class MissingSourceError extends HttpError {
-  constructor() {
-    super(409, "Project sources changed while compiling. Compile again.");
-  }
-}
-
-export const base64ContentSchema = z.object({
-  base64: z
-    .string()
-    .regex(/^[A-Za-z0-9+/]*={0,2}$/)
-    .refine((value) => value.length % 4 === 0, "Invalid base64 content"),
-});
-
-// Build artifacts, results, previews and cache archives.
+// Build artifacts and results.
 export interface ObjectStore {
   // The size is that of the whole object, and is known before the body is read.
   open(
@@ -66,43 +56,23 @@ export interface ObjectStore {
   keys(prefix: string, before?: number): AsyncIterable<string>;
 }
 
-// Where a build's sources come from. `saved` is the app's source bucket and is
-// never written here. `drafts` holds submitted content that is not saved yet,
-// in the coordinator's own storage.
-export interface SourceStore {
-  saved: {
-    size(key: string): Promise<number | null>;
-    open(
-      key: string,
-    ): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>;
-  };
-  drafts: {
-    size(hash: string): number | null;
-    read(hash: string): Uint8Array<ArrayBuffer> | null;
-    write(hash: string, bytes: Uint8Array): void;
-    retain(hashes: ReadonlySet<string>): void;
-  };
-}
-
 export type Engine = (
-  project: SyncedProject,
+  input: BuildInput,
   context: {
     jobId: string;
     userId?: string;
     timeoutMs?: number;
     attempt: number;
     plan: z.infer<typeof planSchema>;
-    projectId?: string;
     signal?: AbortSignal;
     clean?: boolean;
-    readSource: (
-      file: SyncedProject["files"][string],
-    ) => Promise<Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>>;
-    // Where the engine streams the PDF, the other files, and the cache.
-    artifacts: Required<CompileSinks>;
+    // Hears about the PDF as soon as it starts to arrive.
+    onPdf?: (pdf: LivePdf) => void;
   },
 ) => Promise<{
   sizeBytes: number;
   log: string;
   timing: EngineTiming;
+  // Every output, already saved by the compiler.
+  files: SavedOutput[];
 }>;
