@@ -13,11 +13,11 @@ import type { z } from "zod";
 import {
   availableProjectName,
   invalidateProjectAccess,
+  lockProject,
   requireProjectManager,
   type LiveProjects,
 } from "#/lib/projects/server";
 
-import { lockProject } from "./project-access.server";
 import type { transferProjectSchema } from "./project-sharing.schema";
 
 // Makes another person the owner of a personal project, or makes a member the

@@ -1,7 +1,8 @@
 // Project permissions, Google Docs style. Client-safe: the workspace and the
 // sharing dialogs use the same names and labels as the access checks.
 
-/** From least to most access. */
+export const liveAccessMs = 60_000;
+
 export const projectRoles = ["viewer", "commenter", "editor"] as const;
 export type ProjectRole = (typeof projectRoles)[number];
 

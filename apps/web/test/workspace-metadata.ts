@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type BuildSnapshot } from "@texfolia/contracts";
-import { createDb } from "@texfolia/db";
 import {
   member,
   organization,
@@ -26,12 +24,18 @@ import { compileDeltaSchema, hashSource } from "#/lib/compile";
 import { projectMetadataSchema, projectMetadataVersion } from "#/lib/projects";
 import { sourceHashFromKey } from "#/lib/storage";
 
-import { createProject } from "../src/lib/projects/project.server";
+import { createProject } from "../src/lib/projects/server";
 import {
   createShareLink,
   revokeShareLink,
 } from "../src/lib/sharing/project-share-links.server";
 import { withBuildsFixture } from "./builds/miniflare";
+import {
+  builtServerWorkerOptions,
+  oauthFixtureBindings,
+  requireTestDb,
+  signSessionCookieValue,
+} from "./harness";
 
 declare global {
   interface Window {
@@ -48,14 +52,10 @@ declare global {
 
 // Run the built app: real route loaders, RPC transport, React workspace, database,
 // R2 and Durable Objects. Only the compiler engine is replaced by a held job.
-const connectionString = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connectionString && new URL(connectionString).pathname.includes("test"),
+const { connectionString, db } = requireTestDb(
   "Use an isolated Postgres test database",
 );
-const db = createDb(connectionString);
 const root = new URL("../dist/server/", import.meta.url).pathname;
-const filenames = await readdir(root, { recursive: true });
 const directory = await mkdtemp(join(tmpdir(), "texfolia-workspace-metadata-"));
 const secret = "workspace-metadata-secret-not-for-production";
 const submissions: Array<
@@ -74,106 +74,83 @@ function emit() {
   const data = new TextEncoder().encode(`${JSON.stringify(snapshot)}\n`);
   for (const subscriber of subscribers) subscriber.enqueue(data);
 }
+const builtWorker = await builtServerWorkerOptions({
+  name: "workspace-metadata-test",
+  serverRoot: root,
+  connectionString,
+  bindings: {
+    BETTER_AUTH_SECRET: secret,
+    BETTER_AUTH_URL: "http://localhost",
+    STRIPE_SECRET_KEY: "sk_test_workspace_metadata",
+    ...oauthFixtureBindings,
+  },
+});
 const mf = new Miniflare({
-  ...withBuildsFixture(
-    {
-      name: "workspace-metadata-test",
-      modules: filenames
-        .filter((path) => path.endsWith(".js"))
-        .sort((a, b) =>
-          a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
-        )
-        .map((path) => ({ type: "ESModule", path: join(root, path) })),
-      modulesRoot: root,
-      compatibilityDate: "2026-10-31",
-      compatibilityFlags: ["nodejs_compat"],
-      assets: {
-        directory: new URL("../dist/client/", import.meta.url).pathname,
-        routerConfig: { has_user_worker: true },
-      },
-      durableObjects: {
-        COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
-      },
-      r2Buckets: ["SOURCES"],
-      hyperdrives: { HYPERDRIVE: connectionString },
-      bindings: {
-        BETTER_AUTH_SECRET: secret,
-        BETTER_AUTH_URL: "http://localhost",
-        STRIPE_SECRET_KEY: "sk_test_workspace_metadata",
-        ...Object.fromEntries(
-          ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
-            [`${provider}_CLIENT_ID`, "fixture"],
-            [`${provider}_CLIENT_SECRET`, "fixture"],
-          ]),
-        ),
-      },
-    },
-    async (request) => {
-      const url = new URL(request.url);
-      if (url.pathname.endsWith("/events")) {
-        let subscription: ReadableStreamDefaultController<Uint8Array>;
-        return new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              subscription = controller;
-              subscribers.add(controller);
-              emit();
-            },
-            cancel() {
-              subscribers.delete(subscription);
-            },
-          }),
-        );
-      }
-      if (url.pathname.endsWith("/changed")) {
-        snapshot = { ...snapshot, stale: true };
-        emit();
-        return new Response(null, { status: 204 });
-      }
-      if (url.pathname.endsWith("/compile")) {
-        submissions.push(
-          compileDeltaSchema
-            .extend({ resync: z.boolean().optional() })
-            .parse(await request.json()),
-        );
-        const id = request.headers.get("X-Compilation-Id");
-        assert(id);
-        const revision = snapshot.revision + 1;
-        snapshot = {
-          ...snapshot,
-          revision,
-          current: { id, revision, status: "running" },
-          stale: false,
-        };
-        emit();
-        await submissionGate;
-        return Response.json(
-          {
-            id,
-            revision,
-            sourceRevision: submissions.length,
-            createdAt: new Date().toISOString(),
-            status: "running",
+  ...withBuildsFixture(builtWorker, async (request) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/events")) {
+      let subscription: ReadableStreamDefaultController<Uint8Array>;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            subscription = controller;
+            subscribers.add(controller);
+            emit();
           },
-          { status: 202 },
-        );
-      }
-      if (url.pathname.endsWith("/pdf"))
-        return new Response(null, { status: 404 });
-      if (url.pathname.includes("/jobs/")) {
-        const id = url.pathname.split("/").at(-1);
-        return Response.json({
+          cancel() {
+            subscribers.delete(subscription);
+          },
+        }),
+      );
+    }
+    if (url.pathname.endsWith("/changed")) {
+      snapshot = { ...snapshot, stale: true };
+      emit();
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname.endsWith("/compile")) {
+      submissions.push(
+        compileDeltaSchema
+          .extend({ resync: z.boolean().optional() })
+          .parse(await request.json()),
+      );
+      const id = request.headers.get("X-Compilation-Id");
+      assert(id);
+      const revision = snapshot.revision + 1;
+      snapshot = {
+        ...snapshot,
+        revision,
+        current: { id, revision, status: "running" },
+        stale: false,
+      };
+      emit();
+      await submissionGate;
+      return Response.json(
+        {
           id,
-          revision: snapshot.current?.revision ?? snapshot.revision,
+          revision,
+          sourceRevision: submissions.length,
           createdAt: new Date().toISOString(),
-          status: snapshot.current?.status ?? "running",
-          error: "Fixture compile finished",
-          log: "",
-        });
-      }
-      return Response.json(snapshot);
-    },
-  ),
+          status: "running",
+        },
+        { status: 202 },
+      );
+    }
+    if (url.pathname.endsWith("/pdf"))
+      return new Response(null, { status: 404 });
+    if (url.pathname.includes("/jobs/")) {
+      const id = url.pathname.split("/").at(-1);
+      return Response.json({
+        id,
+        revision: snapshot.current?.revision ?? snapshot.revision,
+        createdAt: new Date().toISOString(),
+        status: snapshot.current?.status ?? "running",
+        error: "Fixture compile finished",
+        log: "",
+      });
+    }
+    return Response.json(snapshot);
+  }),
   resourcePersistencePath: directory,
 });
 const browser = await chromium.launch({ headless: true });
@@ -225,13 +202,11 @@ try {
   const health = await fetch(`${origin}/api/health`);
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { status: "ok" });
-  const resolverFile = filenames.find(
-    (name) =>
-      name.includes("tanstack-start-server-fn-resolver") &&
-      name.endsWith(".js"),
-  );
+  const resolverFile = builtWorker.modules.find((mod) =>
+    mod.path.includes("tanstack-start-server-fn-resolver"),
+  )?.path;
   assert(resolverFile);
-  const resolver = await readFile(join(root, resolverFile), "utf8");
+  const resolver = await readFile(resolverFile, "utf8");
   const deleteId = resolver.match(
     /"([a-f0-9]+)":\s*\{\s*functionName: "deleteProjectNode_createServerFn_handler"/,
   )?.[1];
@@ -287,10 +262,7 @@ try {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    const signature = createHmac("sha256", secret)
-      .update(token)
-      .digest("base64");
-    cookies.set(id, encodeURIComponent(`${token}.${signature}`));
+    cookies.set(id, signSessionCookieValue(secret, token));
   }
   const created = await createProject({
     db,

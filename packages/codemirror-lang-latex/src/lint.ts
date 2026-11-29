@@ -6,8 +6,6 @@ import type { Tree } from "@lezer/common";
 import { parser } from "./parser.js";
 
 export type LatexLinterOptions = {
-  /** Optional filename for caller context. */
-  fileName?: string;
   /** Check for unmatched `\begin{...}` and `\end{...}` pairs. Default: `true`. */
   checkEnvironments?: boolean;
   /** Check for unmatched `{` and `}` braces. Default: `true`. */

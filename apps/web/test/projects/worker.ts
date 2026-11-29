@@ -13,7 +13,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 
-import type { CollaborationCleanup } from "#/lib/collaboration/server";
+import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
 import {
   projectPaths,
   projectTagsSchema,
@@ -23,16 +23,16 @@ import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 import { type SourceBucket } from "#/lib/storage/server";
 
 import { importProjectFiles } from "../../src/lib/projects/project-import.server";
-import { getProjectMetadata } from "../../src/lib/projects/project-metadata.server";
-import {
-  createProjectNode,
-  renameProjectNode,
-} from "../../src/lib/projects/project-node.server";
 import {
   deleteProjectNode,
   saveProjectSource,
   readProjectSource,
 } from "../../src/lib/projects/project-source.server";
+import { getProjectMetadata } from "../../src/lib/projects/server";
+import {
+  createProjectNode,
+  renameProjectNode,
+} from "../../src/lib/projects/server";
 import {
   createProject,
   deleteExpiredProjects,
@@ -46,15 +46,15 @@ import {
   setProjectTags,
   trashProject,
   updateProjectMainFile,
-} from "../../src/lib/projects/project.server";
-import { sharePrincipal } from "../../src/lib/sharing/project-access.server";
+} from "../../src/lib/projects/server";
+import { sharePrincipal } from "../../src/lib/projects/server";
 import {
   createShareLink,
   getSharedProject,
 } from "../../src/lib/sharing/project-share-links.server";
 import { transferProject } from "../../src/lib/sharing/project-transfer.server";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/project-collaboration.server";
+export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 import { collectProjectSources } from "../collection";
 
 /** The main document is shared, and follows the file that was chosen. */

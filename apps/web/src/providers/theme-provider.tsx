@@ -20,7 +20,6 @@ import {
   appearanceStorageKey,
   legacyAppearanceStorageKey,
   resolveTheme,
-  type ThemeId,
 } from "#/lib/editor/themes/themes";
 import { appearanceSnapshot } from "#/lib/theme/theme-bootstrap";
 
@@ -47,13 +46,7 @@ function readAppearance(userId: string): {
   }
 }
 
-/** The CodeMirror themes of a page with editors, such as the workspace. */
-export type EditorThemes = {
-  loaded: (id: ThemeId) => boolean;
-  load: (id: ThemeId) => Promise<unknown>;
-};
-
-function useAppearance(userId: string, editorThemes?: EditorThemes) {
+function useAppearance(userId: string) {
   const [initial] = useState(() => readAppearance(userId));
   const [appearance, setAppearance] = useState(initial.appearance);
   const [draft, setDraft] = useState<Appearance | null>(null);
@@ -65,39 +58,10 @@ function useAppearance(userId: string, editorThemes?: EditorThemes) {
     () => matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const { selection } = effective;
-  const requested = useMemo(
-    () => selectedTheme(selection, dark),
+  const theme = useMemo(
+    () => resolveTheme(selectedTheme(selection, dark)),
     [selection, dark],
   );
-  const loaded = !editorThemes || editorThemes.loaded(requested.id);
-  // On a page with editors, a newly requested theme is shown only once its
-  // editor theme arrives, so app colors and the editor switch together. The
-  // first theme is shown at once to match the bootstrap colors.
-  const [ready, setReady] = useState(requested);
-  const [, setLoaded] = useState(0);
-  const shown = loaded ? requested : ready;
-  useEffect(() => {
-    if (loaded) {
-      setReady(requested);
-      return;
-    }
-    let live = true;
-    editorThemes.load(requested.id).then(
-      () => {
-        if (live) setLoaded((count) => count + 1);
-      },
-      () => {
-        if (live)
-          setError(
-            `${requested.name} could not be loaded. Check your connection and choose it again.`,
-          );
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [requested, loaded, editorThemes]);
-  const theme = useMemo(() => resolveTheme(shown), [shown]);
 
   function persist(
     next: Appearance,
@@ -217,7 +181,6 @@ const ThemeContext = createContext<ReturnType<typeof useAppearance> | null>(
 
 type ThemeProviderProps = {
   userId: string;
-  editorThemes?: EditorThemes;
   children: ReactNode;
 };
 
@@ -225,8 +188,8 @@ export function ThemeProvider(props: ThemeProviderProps) {
   return <AccountTheme key={props.userId} {...props} />;
 }
 
-function AccountTheme({ userId, editorThemes, children }: ThemeProviderProps) {
-  const value = useAppearance(userId, editorThemes);
+function AccountTheme({ userId, children }: ThemeProviderProps) {
+  const value = useAppearance(userId);
   return <ThemeContext value={value}>{children}</ThemeContext>;
 }
 

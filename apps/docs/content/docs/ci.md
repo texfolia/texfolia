@@ -50,20 +50,20 @@ and production-assets. Any change to the compiler selects the engine suites.
 A unit test keeps the selector and the workflow's steps together:
 each suite must run in its own job.
 
-| Suite                   | Test inputs under `apps/app/test`                                                      | Additional inputs                            | Job          | Production build | Chromium |
+| Suite                   | Test inputs under `apps/web/test`                                                      | Additional inputs                            | Job          | Production build | Chromium |
 | ----------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------- | ------------ | ---------------- | -------- |
 | settings                | `settings.ts`                                                                          | Runtime web inputs                           | Postgres     | No               | No       |
 | pricing                 | `pricing.ts`                                                                           | Runtime web inputs                           | Postgres     | Yes              | Yes      |
 | login                   | `login.ts`                                                                             | Runtime web inputs                           | Browser      | No               | Yes      |
 | editor-keymaps          | `editor-keymaps.ts`, `editor-keymaps/`                                                 | Runtime web inputs                           | Browser      | No               | Yes      |
 | spelling                | `spelling.ts`, `spelling/`                                                             | Runtime web inputs                           | Browser      | No               | Yes      |
-| synctex                 | `synctex.ts`, `fixtures/synctex/`, `editor-runtime/`, `workspace-upload/`              | Runtime web inputs                           | Browser      | No               | Yes      |
-| themes                  | `theme-preview.ts`, `editor-runtime/`, `workspace-upload/`                             | Runtime web inputs                           | Browser      | No               | Yes      |
-| editor-runtime          | `editor-runtime.ts`, `editor-runtime/`, `workspace-upload/`, `pdf-fixture.ts`          | Runtime web inputs                           | Browser      | No               | Yes      |
-| editor-features         | `editor-features.ts`, `editor-runtime/`, `workspace-upload/`, `pdf-fixture.ts`         | Runtime web inputs                           | Browser      | No               | Yes      |
-| workspace-accessibility | `workspace-accessibility.ts`, `editor-runtime/`, `workspace-upload/`, `pdf-fixture.ts` | Runtime web inputs                           | Browser      | No               | Yes      |
+| synctex                 | `synctex.ts`, `fixtures/synctex/`, `editor-runtime/`                                   | Runtime web inputs                           | Browser      | No               | Yes      |
+| themes                  | `theme-preview.ts`, `editor-runtime/`                                                  | Runtime web inputs                           | Browser      | No               | Yes      |
+| editor-runtime          | `editor-runtime.ts`, `editor-runtime/`, `pdf-fixture.ts`                               | Runtime web inputs                           | Browser      | No               | Yes      |
+| editor-features         | `editor-features.ts`, `editor-runtime/`, `pdf-fixture.ts`                              | Runtime web inputs                           | Browser      | No               | Yes      |
+| workspace-accessibility | `workspace-accessibility.ts`, `editor-runtime/`, `pdf-fixture.ts`                      | Runtime web inputs                           | Browser      | No               | Yes      |
 | compile-engine          | `compile-engine.ts`                                                                    | Runtime web inputs, anything in the compiler | LaTeX engine | No               | No       |
-| workspace-upload        | `workspace-upload.ts`, `workspace-upload/`, `editor-runtime/`                          | Runtime web inputs, anything in the compiler | LaTeX engine | No               | Yes      |
+| workspace-upload        | `workspace-upload.ts`, `editor-runtime/`                                               | Runtime web inputs, anything in the compiler | LaTeX engine | No               | Yes      |
 | database                | `postgres.ts`, `postgres/`                                                             | Runtime web inputs                           | Postgres     | No               | No       |
 | compile-route           | `compile-route.ts`, `compile-route/`                                                   | Runtime web inputs, compiler runtime         | Postgres     | No               | No       |
 | ai-billing              | `ai-billing.ts`                                                                        | Runtime web inputs                           | Postgres     | No               | No       |

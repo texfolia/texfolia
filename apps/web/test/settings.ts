@@ -28,7 +28,7 @@ import {
   createProject,
   getProject,
   updateProjectFormatting,
-} from "../src/lib/projects/project.server";
+} from "../src/lib/projects/server";
 import {
   accountArchive,
   exportAccountData,

@@ -17,9 +17,9 @@ import {
 } from "#/lib/projects";
 import {
   createProjectNode,
+  deleteProjectNode,
   renameProjectNode,
-} from "#/lib/projects/project-node.functions";
-import { deleteProjectNode } from "#/lib/projects/project-source.functions";
+} from "#/lib/projects/project.functions";
 import {
   updateProjectMainFile,
   type ProjectDetails,

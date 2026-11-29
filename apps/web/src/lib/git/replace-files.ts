@@ -1,7 +1,7 @@
 import { project, projectNode } from "@texfolia/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 
-import { requestCollaborationCleanup } from "#/lib/collaboration/server";
+import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
 import { projectNodePaths } from "#/lib/projects";
 import type { ProjectTransaction } from "#/lib/projects/server";
 import { retireSources } from "#/lib/storage/server";

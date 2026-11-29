@@ -9,10 +9,7 @@ import {
 } from "#/lib/email";
 import type { AccessibleProjectPerson } from "#/lib/mentions/people.server";
 import type { ProjectTransaction } from "#/lib/projects/server";
-import {
-  lockProjectReaders,
-  shareLinkIdOf,
-} from "#/lib/sharing/project-access.server";
+import { lockProjectReaders, shareLinkIdOf } from "#/lib/projects/server";
 import { tryTakeSharingEmail } from "#/lib/sharing/sharing-limit.server";
 
 export type NotificationKind = "comment_mention" | "scratchpad_mention";

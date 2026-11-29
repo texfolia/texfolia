@@ -1,4 +1,4 @@
-import type { EmailMessage } from "./send";
+import type { EmailMessage } from "./index";
 
 const codePurposes = {
   "sign-in": "sign-in",

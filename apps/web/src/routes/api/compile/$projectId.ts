@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { compileHandlers } from "#/lib/compile/compile-route.server";
+import { compileHandlers } from "#/lib/compile/route";
 
 export const Route = createFileRoute("/api/compile/$projectId")({
   server: {

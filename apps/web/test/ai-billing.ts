@@ -18,7 +18,7 @@ import {
   gatewayRequestCost,
   type AiConfig,
   type AiFetch,
-} from "#/lib/ai/gateway";
+} from "#/lib/ai/gateway.server";
 import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
 import {
   aiEntitlement,

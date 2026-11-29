@@ -1,14 +1,9 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Turnstile, type BoundTurnstileObject } from "react-turnstile";
+import type { BoundTurnstileObject } from "react-turnstile";
 
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogFooter,
-} from "#/components/ui/alert-dialog";
+import { ConfirmAlert } from "#/components/confirm-dialog";
+import { TurnstileField } from "#/components/turnstile-field";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
@@ -19,7 +14,6 @@ import {
   ItemDescription,
 } from "#/components/ui/item";
 import { authClient } from "#/lib/auth/auth-client";
-import { AUTH_EMAIL_CAPTCHA_ACTION } from "#/lib/auth/captcha";
 
 import { PasskeysSection } from "./-components/passkeys-section";
 import { TwoFactorSection } from "./-components/two-factor-section";
@@ -296,57 +290,21 @@ function AccountPage() {
               />
             </Field>
             {emailChanged && (
-              <Turnstile
-                action={AUTH_EMAIL_CAPTCHA_ACTION}
-                sitekey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
-                theme="auto"
-                size="flexible"
-                className="w-full"
-                onLoad={(_id, widget) => {
+              <TurnstileField
+                error={captchaError}
+                onLoad={(widget) => {
                   turnstile.current = widget;
                 }}
                 onVerify={(token) => {
                   setCaptchaToken(token);
                   setCaptchaError("");
                 }}
-                onError={() =>
-                  captchaFailed(
-                    "The security check is unavailable. Try again later.",
-                  )
-                }
-                onExpire={() =>
-                  captchaFailed(
-                    "The security check expired. Complete it again.",
-                  )
-                }
-                onTimeout={() =>
-                  captchaFailed(
-                    "The security check timed out. Complete it again.",
-                  )
-                }
-                onUnsupported={() =>
-                  captchaFailed(
-                    "The security check does not support this browser. Try another browser.",
-                  )
-                }
+                onError={captchaFailed}
+                onRetry={() => {
+                  if (turnstile.current) turnstile.current.reset();
+                  else window.location.reload();
+                }}
               />
-            )}
-            {emailChanged && captchaError && (
-              <div className="space-y-2">
-                <p role="alert" className="text-destructive text-sm">
-                  {captchaError}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    if (turnstile.current) turnstile.current.reset();
-                    else window.location.reload();
-                  }}
-                >
-                  Retry security check
-                </Button>
-              </div>
             )}
             <Button
               type="submit"
@@ -540,49 +498,28 @@ function AccountPage() {
           </Button>
         </ItemContent>
       </Item>
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-          <AlertDialogDescription>
-            We’ll send a confirmation link to {user.email}. Following it
-            permanently deletes your account and personal projects.
-          </AlertDialogDescription>
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setConfirmDelete(false)}
-            >
-              Keep account
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pending}
-              onClick={() =>
-                void run(async () => {
-                  const result = await authClient.deleteUser({
-                    callbackURL: "/",
-                  });
-                  if (result.error)
-                    throw new Error(
-                      result.error.message ??
-                        "Could not request account deletion.",
-                    );
-                  setConfirmDelete(false);
-                  setMessage("Check your email to confirm account deletion.");
-                })
-              }
-            >
-              {pending ? "Sending…" : "Send deletion link"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmAlert
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete your account?"
+        description={`We’ll send a confirmation link to ${user.email}. Following it permanently deletes your account and personal projects.`}
+        error={error}
+        pending={pending}
+        cancelLabel="Keep account"
+        action="Send deletion link"
+        pendingAction="Sending…"
+        onConfirm={() =>
+          void run(async () => {
+            const result = await authClient.deleteUser({ callbackURL: "/" });
+            if (result.error)
+              throw new Error(
+                result.error.message ?? "Could not request account deletion.",
+              );
+            setConfirmDelete(false);
+            setMessage("Check your email to confirm account deletion.");
+          })
+        }
+      />
     </div>
   );
 }

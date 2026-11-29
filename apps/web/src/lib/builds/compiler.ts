@@ -1,4 +1,8 @@
-import { type EngineTiming, unknownEngineTiming } from "@texfolia/contracts";
+import {
+  type EngineTiming,
+  engineTimingSchema,
+  unknownEngineTiming,
+} from "@texfolia/contracts";
 import {
   compileArchiveType,
   compileHeaders,
@@ -13,10 +17,30 @@ import {
 
 import { pdfPath, storageConcurrency } from "./artifacts";
 import { compilePolicy } from "./limits";
-import { EngineError, HttpError } from "./project";
 import type { SyncedProject } from "./source-sync";
-import { emitCompileEvent, parseEngineTiming } from "./telemetry";
-import type { Engine, ObjectStore } from "./types";
+import { EngineError, HttpError, type Engine, type ObjectStore } from "./types";
+
+export function parseEngineTiming(
+  value: string | null | undefined,
+): EngineTiming {
+  let decoded: unknown = null;
+  try {
+    decoded = JSON.parse(value ?? "null");
+  } catch {
+    decoded = null;
+  }
+  const parsed = engineTimingSchema.safeParse(decoded);
+  return parsed.success ? parsed.data : unknownEngineTiming;
+}
+
+export function emitCompileEvent(
+  event: {
+    event: "compile_engine_request" | "compile_backend";
+    jobId: string;
+  } & Record<string, unknown>,
+) {
+  console.info({ ...event, telemetryVersion: 1 });
+}
 
 export type FetchCompiler = (
   path: string,

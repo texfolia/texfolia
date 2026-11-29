@@ -119,14 +119,12 @@ export function initTexFmt(options: TexFmtInitOptions = {}): Promise<void> {
   return initialized;
 }
 
-/**
- * Formats LaTeX source code using the `tex-fmt` WebAssembly module.
- */
-export async function formatLatex(
+async function runFormat(
   input: string,
-  options: TexFmtOptions = {},
+  options: TexFmtOptions,
+  initOptions?: TexFmtInitOptions,
 ): Promise<TexFmtResult> {
-  await initTexFmt();
+  await initTexFmt(initOptions);
   const config = buildTexFmtConfig(options);
   const raw = wasmMain(input, config) as { output?: string; logs?: string };
   if (typeof raw?.output !== "string") {
@@ -138,26 +136,17 @@ export async function formatLatex(
   };
 }
 
-/**
- * Creates a reusable formatter bound to specific WASM initialization options.
- */
+export function formatLatex(
+  input: string,
+  options: TexFmtOptions = {},
+): Promise<TexFmtResult> {
+  return runFormat(input, options);
+}
+
 export function createTexFmt(initOptions: TexFmtInitOptions = {}) {
   return {
     init: () => initTexFmt(initOptions),
-    format: async (
-      input: string,
-      options: TexFmtOptions = {},
-    ): Promise<TexFmtResult> => {
-      await initTexFmt(initOptions);
-      const config = buildTexFmtConfig(options);
-      const raw = wasmMain(input, config) as { output?: string; logs?: string };
-      if (typeof raw?.output !== "string") {
-        throw new Error("tex-fmt returned an unexpected result.");
-      }
-      return {
-        output: raw.output,
-        logs: typeof raw.logs === "string" ? raw.logs : "",
-      };
-    },
+    format: (input: string, options: TexFmtOptions = {}) =>
+      runFormat(input, options, initOptions),
   };
 }

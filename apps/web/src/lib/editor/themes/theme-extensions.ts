@@ -6,7 +6,12 @@ import {
 import { tags as t } from "@lezer/highlight";
 import { EditorView, type Extension } from "@uiw/react-codemirror";
 
-import { catalogTheme, type ThemeDefinition, type ThemeId } from "./themes";
+import {
+  catalogTheme,
+  type resolveTheme,
+  type ThemeDefinition,
+  type ThemeId,
+} from "./themes";
 
 function createThemeExtension(
   definition: ThemeDefinition,
@@ -54,23 +59,120 @@ function createThemeExtension(
   ];
 }
 
-function solarizedStyles(palette: {
-  keyword: string;
-  variable: string;
-  fn: string;
-  string: string;
-  constant: string;
-  class: string;
-  number: string;
-  type: string;
-  regexp: string;
-  comment: string;
+function githubStyles(p: {
   tag: string;
+  comment: string;
+  classProp: string;
+  varOp: string;
+  keyword: string;
+  string: string;
+  name: string;
   heading: string;
+  deleted: string;
+  atom: string;
+  url?: string;
   invalid: string;
 }): readonly TagStyle[] {
   return [
-    { tag: [t.keyword, t.operator, t.operatorKeyword], color: palette.keyword },
+    { tag: [t.standard(t.tagName), t.tagName], color: p.tag },
+    { tag: [t.comment, t.bracket], color: p.comment },
+    { tag: [t.className, t.propertyName], color: p.classProp },
+    {
+      tag: [t.variableName, t.attributeName, t.number, t.operator],
+      color: p.varOp,
+    },
+    { tag: [t.keyword, t.typeName, t.typeOperator], color: p.keyword },
+    { tag: [t.string, t.meta, t.regexp], color: p.string },
+    { tag: [t.name, t.quote], color: p.name },
+    { tag: [t.heading, t.strong], color: p.heading, fontWeight: "bold" },
+    { tag: [t.emphasis], color: p.heading, fontStyle: "italic" },
+    { tag: [t.deleted], color: p.deleted, backgroundColor: "#ffeef0" },
+    { tag: [t.atom, t.bool, t.special(t.variableName)], color: p.atom },
+    ...(p.url
+      ? [{ tag: [t.url, t.escape, t.regexp, t.link], color: p.url }]
+      : []),
+    { tag: t.link, textDecoration: "underline" },
+    { tag: t.strikethrough, textDecoration: "line-through" },
+    { tag: t.invalid, color: p.invalid },
+  ];
+}
+
+function gruvboxStyles(p: {
+  red: string;
+  aqua: string;
+  blue: string;
+  green: string;
+  fg: string;
+  purple: string;
+  yellow: string;
+  orange: string;
+  gray: string;
+  link: string;
+}): readonly TagStyle[] {
+  return [
+    { tag: [t.keyword, t.operator, t.operatorKeyword], color: p.red },
+    {
+      tag: [t.name, t.deleted, t.character, t.propertyName, t.macroName],
+      color: p.aqua,
+    },
+    {
+      tag: [
+        t.variableName,
+        t.angleBracket,
+        t.processingInstruction,
+        t.inserted,
+      ],
+      color: p.blue,
+    },
+    { tag: [t.function(t.variableName)], color: p.green, fontWeight: "bold" },
+    {
+      tag: [t.labelName, t.definition(t.name), t.separator, t.brace, t.string],
+      color: p.fg,
+    },
+    {
+      tag: [
+        t.color,
+        t.constant(t.name),
+        t.standard(t.name),
+        t.number,
+        t.changed,
+        t.modifier,
+        t.self,
+        t.namespace,
+        t.url,
+        t.escape,
+        t.special(t.string),
+        t.atom,
+        t.bool,
+        t.special(t.variableName),
+      ],
+      color: p.purple,
+    },
+    { tag: [t.annotation, t.contentSeparator], color: p.red },
+    { tag: [t.typeName, t.className, t.meta], color: p.yellow },
+    { tag: [t.tagName], color: p.aqua, fontWeight: "bold" },
+    { tag: [t.squareBracket], color: p.orange },
+    { tag: [t.attributeName, t.regexp], color: p.aqua },
+    { tag: [t.quote], color: p.gray },
+    { tag: t.link, color: p.link, textDecoration: "underline" },
+    { tag: [t.comment], color: p.gray, fontStyle: "italic" },
+    { tag: t.strong, fontWeight: "bold", color: p.orange },
+    { tag: t.emphasis, fontStyle: "italic", color: p.green },
+    { tag: t.strikethrough, textDecoration: "line-through" },
+    {
+      tag: [t.heading, t.heading1, t.heading2],
+      fontWeight: "bold",
+      color: p.green,
+    },
+    { tag: [t.heading3, t.heading4], fontWeight: "bold", color: p.yellow },
+    { tag: [t.heading5, t.heading6], color: p.yellow },
+    { tag: t.invalid, color: p.orange, borderBottom: `1px dotted ${p.red}` },
+  ];
+}
+
+function solarizedStyles(comment: string): readonly TagStyle[] {
+  return [
+    { tag: [t.keyword, t.operator, t.operatorKeyword], color: "#859900" },
     {
       tag: [
         t.name,
@@ -83,35 +185,118 @@ function solarizedStyles(palette: {
         t.bool,
         t.special(t.variableName),
       ],
-      color: palette.variable,
+      color: "#268BD2",
     },
     {
       tag: [t.propertyName, t.function(t.variableName), t.labelName],
-      color: palette.fn,
+      color: "#268BD2",
     },
     {
       tag: [t.processingInstruction, t.string, t.inserted, t.special(t.string)],
-      color: palette.string,
+      color: "#2AA198",
     },
     {
       tag: [t.color, t.constant(t.name), t.standard(t.name)],
-      color: palette.constant,
+      color: "#CB4B16",
     },
-    { tag: [t.className], color: palette.class },
+    { tag: [t.className], color: "#268BD2" },
     {
       tag: [t.number, t.changed, t.annotation, t.modifier, t.self, t.namespace],
-      color: palette.number,
+      color: "#D33682",
     },
-    { tag: [t.typeName], color: palette.type },
-    { tag: [t.url, t.escape, t.regexp, t.link], color: palette.regexp },
-    { tag: [t.meta, t.comment], color: palette.comment },
-    { tag: t.tagName, color: palette.tag },
+    { tag: [t.typeName], color: "#859900" },
+    { tag: [t.url, t.escape, t.regexp, t.link], color: "#DC322F" },
+    { tag: [t.meta, t.comment], color: comment },
+    { tag: t.tagName, color: "#268BD2" },
     { tag: t.strong, fontWeight: "bold" },
     { tag: t.emphasis, fontStyle: "italic" },
     { tag: t.link, textDecoration: "underline" },
-    { tag: t.heading, fontWeight: "bold", color: palette.heading },
-    { tag: t.invalid, color: palette.invalid },
+    { tag: t.heading, fontWeight: "bold", color: "#268BD2" },
+    { tag: t.invalid, color: "#DC322F" },
     { tag: t.strikethrough, textDecoration: "line-through" },
+  ];
+}
+
+function vscodeStyles(p: {
+  keyword: string;
+  control: string;
+  name: string;
+  type: string;
+  fn: string;
+  number: string;
+  operator: string;
+  angle: string;
+  regexp: string;
+  string: string;
+  comment: string;
+  link: string;
+  invalid: string;
+}): readonly TagStyle[] {
+  return [
+    {
+      tag: [
+        t.keyword,
+        t.operatorKeyword,
+        t.modifier,
+        t.color,
+        t.constant(t.name),
+        t.standard(t.name),
+        t.standard(t.tagName),
+        t.special(t.brace),
+        t.atom,
+        t.bool,
+        t.special(t.variableName),
+      ],
+      color: p.keyword,
+    },
+    { tag: [t.controlKeyword, t.moduleKeyword], color: p.control },
+    {
+      tag: [
+        t.name,
+        t.deleted,
+        t.character,
+        t.macroName,
+        t.propertyName,
+        t.variableName,
+        t.labelName,
+        t.definition(t.name),
+      ],
+      color: p.name,
+    },
+    { tag: t.heading, fontWeight: "bold", color: p.name },
+    {
+      tag: [
+        t.typeName,
+        t.className,
+        t.tagName,
+        t.changed,
+        t.annotation,
+        t.self,
+        t.namespace,
+      ],
+      color: p.type,
+    },
+    {
+      tag: [t.function(t.variableName), t.function(t.propertyName)],
+      color: p.fn,
+    },
+    { tag: [t.number], color: p.number },
+    {
+      tag: [t.operator, t.punctuation, t.separator, t.url, t.escape],
+      color: p.operator,
+    },
+    { tag: [t.regexp], color: p.regexp },
+    {
+      tag: [t.special(t.string), t.processingInstruction, t.string, t.inserted],
+      color: p.string,
+    },
+    { tag: [t.angleBracket], color: p.angle },
+    { tag: t.strong, fontWeight: "bold" },
+    { tag: t.emphasis, fontStyle: "italic" },
+    { tag: t.strikethrough, textDecoration: "line-through" },
+    { tag: [t.meta, t.comment], color: p.comment },
+    { tag: t.link, color: p.link, textDecoration: "underline" },
+    { tag: t.invalid, color: p.invalid },
   ];
 }
 
@@ -133,171 +318,57 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
       color: "#50fa7b",
     },
   ],
-  githubDark: [
-    { tag: [t.standard(t.tagName), t.tagName], color: "#7ee787" },
-    { tag: [t.comment, t.bracket], color: "#8b949e" },
-    { tag: [t.className, t.propertyName], color: "#d2a8ff" },
-    {
-      tag: [t.variableName, t.attributeName, t.number, t.operator],
-      color: "#79c0ff",
-    },
-    { tag: [t.keyword, t.typeName, t.typeOperator], color: "#ff7b72" },
-    { tag: [t.string, t.meta, t.regexp], color: "#a5d6ff" },
-    { tag: [t.name, t.quote], color: "#7ee787" },
-    { tag: [t.heading, t.strong], color: "#d2a8ff", fontWeight: "bold" },
-    { tag: [t.emphasis], color: "#d2a8ff", fontStyle: "italic" },
-    { tag: [t.deleted], color: "#ffdcd7", backgroundColor: "#ffeef0" },
-    { tag: [t.atom, t.bool, t.special(t.variableName)], color: "#ffab70" },
-    { tag: t.link, textDecoration: "underline" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    { tag: t.invalid, color: "#f97583" },
-  ],
-  githubLight: [
-    { tag: [t.standard(t.tagName), t.tagName], color: "#116329" },
-    { tag: [t.comment, t.bracket], color: "#6a737d" },
-    { tag: [t.className, t.propertyName], color: "#6f42c1" },
-    {
-      tag: [t.variableName, t.attributeName, t.number, t.operator],
-      color: "#005cc5",
-    },
-    { tag: [t.keyword, t.typeName, t.typeOperator], color: "#d73a49" },
-    { tag: [t.string, t.meta, t.regexp], color: "#032f62" },
-    { tag: [t.name, t.quote], color: "#22863a" },
-    { tag: [t.heading, t.strong], color: "#24292e", fontWeight: "bold" },
-    { tag: [t.emphasis], color: "#24292e", fontStyle: "italic" },
-    { tag: [t.deleted], color: "#b31d28", backgroundColor: "#ffeef0" },
-    { tag: [t.atom, t.bool, t.special(t.variableName)], color: "#e36209" },
-    { tag: [t.url, t.escape, t.regexp, t.link], color: "#032f62" },
-    { tag: t.link, textDecoration: "underline" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    { tag: t.invalid, color: "#cb2431" },
-  ],
-  gruvboxDark: [
-    { tag: [t.keyword, t.operator, t.operatorKeyword], color: "#fb4934" },
-    {
-      tag: [t.name, t.deleted, t.character, t.propertyName, t.macroName],
-      color: "#8ec07c",
-    },
-    {
-      tag: [
-        t.variableName,
-        t.angleBracket,
-        t.processingInstruction,
-        t.inserted,
-      ],
-      color: "#83a598",
-    },
-    {
-      tag: [t.function(t.variableName)],
-      color: "#b8bb26",
-      fontWeight: "bold",
-    },
-    {
-      tag: [t.labelName, t.definition(t.name), t.separator, t.brace, t.string],
-      color: "#ebdbb2",
-    },
-    {
-      tag: [
-        t.color,
-        t.constant(t.name),
-        t.standard(t.name),
-        t.number,
-        t.changed,
-        t.modifier,
-        t.self,
-        t.namespace,
-        t.url,
-        t.escape,
-        t.special(t.string),
-        t.atom,
-        t.bool,
-        t.special(t.variableName),
-      ],
-      color: "#d3869b",
-    },
-    { tag: [t.annotation, t.contentSeparator], color: "#fb4934" },
-    { tag: [t.typeName, t.className, t.meta], color: "#fabd2f" },
-    { tag: [t.tagName], color: "#8ec07c", fontWeight: "bold" },
-    { tag: [t.squareBracket], color: "#fe8019" },
-    { tag: [t.attributeName, t.regexp], color: "#8ec07c" },
-    { tag: [t.quote], color: "#928374" },
-    { tag: t.link, color: "#a89984", textDecoration: "underline" },
-    { tag: [t.comment], color: "#928374", fontStyle: "italic" },
-    { tag: t.strong, fontWeight: "bold", color: "#fe8019" },
-    { tag: t.emphasis, fontStyle: "italic", color: "#b8bb26" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    {
-      tag: [t.heading, t.heading1, t.heading2],
-      fontWeight: "bold",
-      color: "#b8bb26",
-    },
-    { tag: [t.heading3, t.heading4], fontWeight: "bold", color: "#fabd2f" },
-    { tag: [t.heading5, t.heading6], color: "#fabd2f" },
-    { tag: t.invalid, color: "#fe8019", borderBottom: "1px dotted #fb4934" },
-  ],
-  gruvboxLight: [
-    { tag: [t.keyword, t.operator, t.operatorKeyword], color: "#9d0006" },
-    {
-      tag: [t.name, t.deleted, t.character, t.propertyName, t.macroName],
-      color: "#427b58",
-    },
-    {
-      tag: [
-        t.variableName,
-        t.angleBracket,
-        t.processingInstruction,
-        t.inserted,
-      ],
-      color: "#076678",
-    },
-    {
-      tag: [t.function(t.variableName)],
-      color: "#79740e",
-      fontWeight: "bold",
-    },
-    {
-      tag: [t.labelName, t.definition(t.name), t.separator, t.brace, t.string],
-      color: "#3c3836",
-    },
-    {
-      tag: [
-        t.color,
-        t.constant(t.name),
-        t.standard(t.name),
-        t.number,
-        t.changed,
-        t.modifier,
-        t.self,
-        t.namespace,
-        t.url,
-        t.escape,
-        t.special(t.string),
-        t.atom,
-        t.bool,
-        t.special(t.variableName),
-      ],
-      color: "#8f3f71",
-    },
-    { tag: [t.annotation, t.contentSeparator], color: "#9d0006" },
-    { tag: [t.typeName, t.className, t.meta], color: "#b57614" },
-    { tag: [t.tagName], color: "#427b58", fontWeight: "bold" },
-    { tag: [t.squareBracket], color: "#af3a03" },
-    { tag: [t.attributeName, t.regexp], color: "#427b58" },
-    { tag: [t.quote], color: "#928374" },
-    { tag: t.link, color: "#7c6f64", textDecoration: "underline" },
-    { tag: [t.comment], color: "#928374", fontStyle: "italic" },
-    { tag: t.strong, fontWeight: "bold", color: "#af3a03" },
-    { tag: t.emphasis, fontStyle: "italic", color: "#79740e" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    {
-      tag: [t.heading, t.heading1, t.heading2],
-      fontWeight: "bold",
-      color: "#79740e",
-    },
-    { tag: [t.heading3, t.heading4], fontWeight: "bold", color: "#b57614" },
-    { tag: [t.heading5, t.heading6], color: "#b57614" },
-    { tag: t.invalid, color: "#af3a03", borderBottom: "1px dotted #9d0006" },
-  ],
+  githubDark: githubStyles({
+    tag: "#7ee787",
+    comment: "#8b949e",
+    classProp: "#d2a8ff",
+    varOp: "#79c0ff",
+    keyword: "#ff7b72",
+    string: "#a5d6ff",
+    name: "#7ee787",
+    heading: "#d2a8ff",
+    deleted: "#ffdcd7",
+    atom: "#ffab70",
+    invalid: "#f97583",
+  }),
+  githubLight: githubStyles({
+    tag: "#116329",
+    comment: "#6a737d",
+    classProp: "#6f42c1",
+    varOp: "#005cc5",
+    keyword: "#d73a49",
+    string: "#032f62",
+    name: "#22863a",
+    heading: "#24292e",
+    deleted: "#b31d28",
+    atom: "#e36209",
+    url: "#032f62",
+    invalid: "#cb2431",
+  }),
+  gruvboxDark: gruvboxStyles({
+    red: "#fb4934",
+    aqua: "#8ec07c",
+    blue: "#83a598",
+    green: "#b8bb26",
+    fg: "#ebdbb2",
+    purple: "#d3869b",
+    yellow: "#fabd2f",
+    orange: "#fe8019",
+    gray: "#928374",
+    link: "#a89984",
+  }),
+  gruvboxLight: gruvboxStyles({
+    red: "#9d0006",
+    aqua: "#427b58",
+    blue: "#076678",
+    green: "#79740e",
+    fg: "#3c3836",
+    purple: "#8f3f71",
+    yellow: "#b57614",
+    orange: "#af3a03",
+    gray: "#928374",
+    link: "#7c6f64",
+  }),
   nord: [
     {
       tag: [
@@ -380,36 +451,8 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     { tag: [t.heading5, t.heading6], color: "#5e81ac" },
     { tag: t.invalid, color: "#434c5e", borderBottom: "1px dotted #d30102" },
   ],
-  solarizedDark: solarizedStyles({
-    keyword: "#859900",
-    variable: "#268BD2",
-    fn: "#268BD2",
-    string: "#2AA198",
-    constant: "#CB4B16",
-    class: "#268BD2",
-    number: "#D33682",
-    type: "#859900",
-    regexp: "#DC322F",
-    comment: "#586E75",
-    tag: "#268BD2",
-    heading: "#268BD2",
-    invalid: "#DC322F",
-  }),
-  solarizedLight: solarizedStyles({
-    keyword: "#859900",
-    variable: "#268BD2",
-    fn: "#268BD2",
-    string: "#2AA198",
-    constant: "#CB4B16",
-    class: "#268BD2",
-    number: "#D33682",
-    type: "#859900",
-    regexp: "#DC322F",
-    comment: "#93A1A1",
-    tag: "#268BD2",
-    heading: "#268BD2",
-    invalid: "#DC322F",
-  }),
+  solarizedDark: solarizedStyles("#586E75"),
+  solarizedLight: solarizedStyles("#93A1A1"),
   tokyoNight: [
     {
       tag: [
@@ -510,172 +553,59 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     { tag: t.invalid, color: "#f52a65" },
     { tag: t.strikethrough, textDecoration: "line-through" },
   ],
-  vscodeDark: [
-    {
-      tag: [
-        t.keyword,
-        t.operatorKeyword,
-        t.modifier,
-        t.color,
-        t.constant(t.name),
-        t.standard(t.name),
-        t.standard(t.tagName),
-        t.special(t.brace),
-        t.atom,
-        t.bool,
-        t.special(t.variableName),
-      ],
-      color: "#569cd6",
-    },
-    { tag: [t.controlKeyword, t.moduleKeyword], color: "#c586c0" },
-    {
-      tag: [
-        t.name,
-        t.deleted,
-        t.character,
-        t.macroName,
-        t.propertyName,
-        t.variableName,
-        t.labelName,
-        t.definition(t.name),
-      ],
-      color: "#9cdcfe",
-    },
-    { tag: t.heading, fontWeight: "bold", color: "#9cdcfe" },
-    {
-      tag: [
-        t.typeName,
-        t.className,
-        t.tagName,
-        t.changed,
-        t.annotation,
-        t.self,
-        t.namespace,
-      ],
-      color: "#4ec9b0",
-    },
-    {
-      tag: [t.function(t.variableName), t.function(t.propertyName)],
-      color: "#dcdcaa",
-    },
-    { tag: [t.number], color: "#b5cea8" },
-    {
-      tag: [t.operator, t.punctuation, t.separator, t.url, t.escape],
-      color: "#d4d4d4",
-    },
-    { tag: [t.regexp], color: "#d16969" },
-    {
-      tag: [t.special(t.string), t.processingInstruction, t.string, t.inserted],
-      color: "#ce9178",
-    },
-    { tag: [t.angleBracket], color: "#808080" },
-    { tag: t.strong, fontWeight: "bold" },
-    { tag: t.emphasis, fontStyle: "italic" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    { tag: [t.meta, t.comment], color: "#6a9955" },
-    { tag: t.link, color: "#6a9955", textDecoration: "underline" },
-    { tag: t.invalid, color: "#ff0000" },
-  ],
-  vscodeLight: [
-    {
-      tag: [
-        t.keyword,
-        t.operatorKeyword,
-        t.modifier,
-        t.color,
-        t.constant(t.name),
-        t.standard(t.name),
-        t.standard(t.tagName),
-        t.special(t.brace),
-        t.atom,
-        t.bool,
-        t.special(t.variableName),
-      ],
-      color: "#0000ff",
-    },
-    { tag: [t.moduleKeyword, t.controlKeyword], color: "#af00db" },
-    {
-      tag: [
-        t.name,
-        t.deleted,
-        t.character,
-        t.macroName,
-        t.propertyName,
-        t.variableName,
-        t.labelName,
-        t.definition(t.name),
-      ],
-      color: "#0070c1",
-    },
-    { tag: t.heading, fontWeight: "bold", color: "#0070c1" },
-    {
-      tag: [
-        t.typeName,
-        t.className,
-        t.tagName,
-        t.changed,
-        t.annotation,
-        t.self,
-        t.namespace,
-      ],
-      color: "#267f99",
-    },
-    {
-      tag: [t.function(t.variableName), t.function(t.propertyName)],
-      color: "#795e26",
-    },
-    { tag: [t.number], color: "#098658" },
-    {
-      tag: [
-        t.operator,
-        t.punctuation,
-        t.separator,
-        t.url,
-        t.escape,
-        t.angleBracket,
-      ],
-      color: "#383a42",
-    },
-    { tag: [t.regexp], color: "#af00db" },
-    {
-      tag: [t.special(t.string), t.processingInstruction, t.string, t.inserted],
-      color: "#a31515",
-    },
-    { tag: t.strong, fontWeight: "bold" },
-    { tag: t.emphasis, fontStyle: "italic" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    { tag: [t.meta, t.comment], color: "#008000" },
-    { tag: t.link, color: "#4078f2", textDecoration: "underline" },
-    { tag: t.invalid, color: "#e45649" },
-  ],
+  vscodeDark: vscodeStyles({
+    keyword: "#569cd6",
+    control: "#c586c0",
+    name: "#9cdcfe",
+    type: "#4ec9b0",
+    fn: "#dcdcaa",
+    number: "#b5cea8",
+    operator: "#d4d4d4",
+    angle: "#808080",
+    regexp: "#d16969",
+    string: "#ce9178",
+    comment: "#6a9955",
+    link: "#6a9955",
+    invalid: "#ff0000",
+  }),
+  vscodeLight: vscodeStyles({
+    keyword: "#0000ff",
+    control: "#af00db",
+    name: "#0070c1",
+    type: "#267f99",
+    fn: "#795e26",
+    number: "#098658",
+    operator: "#383a42",
+    angle: "#383a42",
+    regexp: "#af00db",
+    string: "#a31515",
+    comment: "#008000",
+    link: "#4078f2",
+    invalid: "#e45649",
+  }),
 };
 
-const loadedExtensions = new Map<ThemeId, Extension>();
+const extensions = new Map<ThemeId, Extension>();
 
-function buildExtension(id: ThemeId): Extension {
-  let extension = loadedExtensions.get(id);
+export function themeExtension(id: ThemeId): Extension {
+  let extension = extensions.get(id);
   if (!extension) {
     extension = createThemeExtension(catalogTheme(id), themeStyles[id]);
-    loadedExtensions.set(id, extension);
+    extensions.set(id, extension);
   }
   return extension;
 }
 
-// Pre-build the system default pair so initial editor render is synchronous.
-buildExtension("githubLight");
-buildExtension("githubDark");
-
-/** The theme's CodeMirror extension if it has loaded, otherwise undefined. */
-export function loadedThemeExtension(id: ThemeId) {
-  return loadedExtensions.get(id);
+export function editorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
+  return [
+    themeExtension(theme.id),
+    EditorView.theme({
+      "&.cm-focused": { outline: "none" },
+      ".cm-panels, .cm-tooltip": {
+        backgroundColor: theme.variables["--popover"],
+        color: theme.variables["--foreground"],
+        borderColor: theme.variables["--border"],
+      },
+    }),
+  ];
 }
-
-export function loadThemeExtension(id: ThemeId): Promise<Extension> {
-  return Promise.resolve(buildExtension(id));
-}
-
-/** Lets the app's colors wait for the matching editor theme. */
-export const editorThemes = {
-  loaded: (id: ThemeId) => loadedExtensions.has(id),
-  load: loadThemeExtension,
-};

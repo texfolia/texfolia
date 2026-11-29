@@ -4,24 +4,24 @@ import { eq } from "drizzle-orm";
 
 import { liveUserHeader } from "#/lib/builds/client";
 import { LiveProject } from "#/lib/builds/live-object.server";
-import { requestCollaborationCleanup } from "#/lib/collaboration/server";
+import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
 import { invalidateOrganizationAccess } from "#/lib/projects/server";
 
 import { createAuth } from "../../src/lib/auth/auth";
-import { ProjectCollaboration as Room } from "../../src/lib/collaboration/project-collaboration.server";
+import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
 import { deleteProjectNode } from "../../src/lib/projects/project-source.server";
 import {
   deleteTrashedProject,
   restoreProject,
   trashProject,
-} from "../../src/lib/projects/project.server";
-import { lockProject } from "../../src/lib/sharing/project-access.server";
-import { projectRoleSchema } from "../../src/lib/sharing/project-share-links.schema";
+} from "../../src/lib/projects/server";
+import { lockProject } from "../../src/lib/projects/server";
 import {
   createShareLink,
   redeemShareLink,
   revokeShareLink,
 } from "../../src/lib/sharing/project-share-links.server";
+import { projectRoleSchema } from "../../src/lib/sharing/project-sharing.schema";
 import {
   grantProjectAccess,
   revokeProjectAccess,

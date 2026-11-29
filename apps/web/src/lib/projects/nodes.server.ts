@@ -4,33 +4,33 @@ import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 
 import {
+  invalidateSourceBuild,
+  notifyProjectMetadataChanged,
+} from "#/lib/builds/client";
+import {
   checkProjectQuota,
   commitSources,
   prepareSource,
   type SourceBucket,
 } from "#/lib/storage/server";
 
-import type { LockProject, ProjectTransaction } from "./access";
+import { lockProject, type ProjectTransaction } from "./access";
 import { movedMainFile } from "./main-file";
-import { createNodeSchema, renameNodeSchema } from "./node.schema";
 import {
   newProjectNodePath,
   projectNodePaths,
   renamedProjectNodes,
 } from "./paths";
-
-// Callers invalidate the project build after these resolve.
+import { createNodeSchema, renameNodeSchema } from "./project.schema";
 
 export async function createProjectNode({
   db,
   ownerId,
   data,
   bucket,
-  lock,
 }: {
   db: Db;
   ownerId: string;
-  lock: LockProject;
   data: z.infer<typeof createNodeSchema>;
   bucket?: SourceBucket;
 }) {
@@ -38,7 +38,7 @@ export async function createProjectNode({
   const { content, ...metadata } = data;
   const { projectId, kind } = data;
   const check = async (tx: ProjectTransaction) => {
-    await lock({ tx, projectId, userId: ownerId });
+    await lockProject({ tx, projectId, userId: ownerId });
     const nodes = await tx.query.projectNode.findMany({
       where: { projectId, deletedAt: { isNull: true } },
     });
@@ -73,44 +73,49 @@ export async function createProjectNode({
       },
     };
   };
-  if (content === undefined || kind === "folder")
-    return db.transaction((tx) =>
+  let created: Awaited<ReturnType<typeof insert>>;
+  if (content === undefined || kind === "folder") {
+    created = await db.transaction((tx) =>
       insert(tx, { objectKey: null, sizeBytes: 0n }),
     );
-  if (!bucket) throw new Error("Source storage unavailable");
-  const upload = await prepareSource(projectId, { content, kind });
-  const { objectKey, sizeBytes } = upload;
-  return commitSources({
-    db,
-    bucket,
-    projectId,
-    uploads: [upload],
-    run: async (tx) => {
-      const created = await insert(tx, { objectKey, sizeBytes });
-      // The new file is already counted.
-      await checkProjectQuota(tx, projectId, {
-        previousSize: 0n,
-        sizeBytes: 0n,
-      });
-      return created;
-    },
-  });
+  } else {
+    if (!bucket) throw new Error("Source storage unavailable");
+    const upload = await prepareSource(projectId, { content, kind });
+    const { objectKey, sizeBytes } = upload;
+    created = await commitSources({
+      db,
+      bucket,
+      projectId,
+      uploads: [upload],
+      run: async (tx) => {
+        const node = await insert(tx, { objectKey, sizeBytes });
+        await checkProjectQuota(tx, projectId, {
+          previousSize: 0n,
+          sizeBytes: 0n,
+        });
+        return node;
+      },
+    });
+  }
+  await Promise.all([
+    invalidateSourceBuild(created.projectId),
+    notifyProjectMetadataChanged(created.projectId),
+  ]);
+  return created;
 }
 
 export async function renameProjectNode({
   db,
   userId,
   data,
-  lock,
 }: {
   db: Db;
   userId: string;
-  lock: LockProject;
   data: z.infer<typeof renameNodeSchema>;
 }) {
   data = renameNodeSchema.parse(data);
   await db.transaction(async (tx) => {
-    const found = await lock({ tx, projectId: data.projectId, userId });
+    const found = await lockProject({ tx, projectId: data.projectId, userId });
     const nodes = await tx.query.projectNode.findMany({
       where: { projectId: data.projectId, deletedAt: { isNull: true } },
     });
@@ -141,4 +146,8 @@ export async function renameProjectNode({
       })
       .where(eq(project.id, data.projectId));
   });
+  await Promise.all([
+    invalidateSourceBuild(data.projectId),
+    notifyProjectMetadataChanged(data.projectId),
+  ]);
 }

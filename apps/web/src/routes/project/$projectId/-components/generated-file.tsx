@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { useEditorTheme } from "#/hooks/use-editor-theme";
-import { buildFileUrl } from "#/lib/compile/build";
+import { buildFileUrl } from "#/lib/compile";
 import { downloadFile } from "#/lib/storage/browser";
 import {
   useWorkspaceActions,

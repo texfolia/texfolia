@@ -44,7 +44,6 @@ export function memoryStore(
   };
   return {
     open,
-    read: async (key) => (await open(key))?.body ?? null,
     create,
     upload: (key, size, options) =>
       bufferedUpload(size, async (bytes) => {
@@ -52,9 +51,6 @@ export function memoryStore(
         put(key, bytes);
         return true;
       }),
-    async write(key, value) {
-      put(key, value);
-    },
     async remove(key) {
       objects.delete(key);
     },

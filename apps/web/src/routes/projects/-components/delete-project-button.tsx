@@ -1,15 +1,6 @@
 import { useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { toast } from "#/components/ui/toast";
 import { trashRetentionDays } from "#/lib/projects";
 import { restoreProject, type Project } from "#/lib/projects/project.functions";
@@ -74,39 +65,19 @@ export function DeleteProjectButton({
   }
 
   return (
-    <AlertDialog
+    <ConfirmAlert
       open={open}
       onOpenChange={(nextOpen) => {
-        if (isDeleting) return;
         setError(null);
         onOpenChange(nextOpen);
       }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Move project to trash?</AlertDialogTitle>
-          <AlertDialogDescription>
-            “{project.name}” will be closed for everyone, and its share links
-            will stop working. You can restore it from the trash for{" "}
-            {trashRetentionDays} days. After that it is permanently deleted.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={isDeleting}
-            onClick={() => void handleDelete()}
-          >
-            {isDeleting ? "Moving…" : "Move to trash"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title="Move project to trash?"
+      description={`“${project.name}” will be closed for everyone, and its share links will stop working. You can restore it from the trash for ${trashRetentionDays} days. After that it is permanently deleted.`}
+      error={error}
+      pending={isDeleting}
+      action="Move to trash"
+      pendingAction="Moving…"
+      onConfirm={() => void handleDelete()}
+    />
   );
 }

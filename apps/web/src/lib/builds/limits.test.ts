@@ -12,7 +12,7 @@ import {
   withCompileUsage,
 } from "./limits";
 import type { CompileUsage } from "./limits";
-import { EngineError, HttpError, MissingSourceError } from "./project";
+import { EngineError, HttpError, MissingSourceError } from "./types";
 
 function fixture() {
   const db = new Database(":memory:");

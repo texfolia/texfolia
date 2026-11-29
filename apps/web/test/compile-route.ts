@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildSnapshotSchema } from "@texfolia/contracts";
-import { createDb } from "@texfolia/db";
 import {
   projectCollaborator,
   projectJob,
@@ -16,7 +13,6 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
-import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { z } from "zod";
 
@@ -31,12 +27,12 @@ import {
 } from "#/lib/compile";
 import { projectMetadataVersion } from "#/lib/projects";
 
-import { readProjectMetadata } from "../src/lib/projects/project-metadata.server";
-import { createProject } from "../src/lib/projects/project.server";
 import {
+  createProject,
   lockProject,
+  readProjectMetadata,
   sharePrincipal,
-} from "../src/lib/sharing/project-access.server";
+} from "../src/lib/projects/server";
 import {
   createShareLink,
   getSharedProject,
@@ -46,13 +42,13 @@ import {
 import { shareCookieName } from "../src/lib/sharing/share-token";
 import { createCompilerFixture } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
+import {
+  bundleWorkerdScript,
+  requireTestDb,
+  signSessionCookieHeader,
+} from "./harness";
 
-const connectionString = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connectionString && new URL(connectionString).pathname.includes("test"),
-  "Set INTEGRATION_DATABASE_URL to an isolated Postgres test database",
-);
-const db = createDb(connectionString);
+const { connectionString, db } = requireTestDb();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-route-"));
 const secret = "compile-route-integration-secret-not-for-production";
 const cookies = new Map<string, string>();
@@ -89,30 +85,9 @@ const sourceBytes = (content: string | { base64: string }) =>
     : Buffer.from(content.base64, "base64");
 let loseResponse = false;
 let beforeSubmit = async () => {};
-const worker = await build({
-  entryPoints: [new URL("./compile-route/worker.ts", import.meta.url).pathname],
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "neutral",
-  mainFields: ["module", "main"],
-  conditions: ["workerd"],
-  banner: {
-    js: 'import { createRequire } from "node:module"; const require = createRequire("file:///worker.js");',
-  },
-  external: [
-    ...builtinModules,
-    "node:*",
-    "cloudflare:workers",
-    "cloudflare:sockets",
-    "#tanstack-router-entry",
-    "#tanstack-start-entry",
-    "tanstack-start-manifest:v",
-  ],
-  define: { "import.meta.env.DEV": "false" },
-});
-const script = worker.outputFiles[0]?.text;
-assert(script);
+const script = await bundleWorkerdScript(
+  new URL("./compile-route/worker.ts", import.meta.url),
+);
 // The route, signed-session auth, Postgres, R2, queues, and build coordinator
 // run for real. Only the compiler and a lost coordinator response are fixtures.
 const mf = new Miniflare({
@@ -180,11 +155,7 @@ async function fixture() {
     createdAt: new Date(),
     updatedAt: new Date(),
   });
-  const signature = createHmac("sha256", secret).update(token).digest("base64");
-  cookies.set(
-    userId,
-    `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
-  );
+  cookies.set(userId, signSessionCookieHeader(secret, token));
   const project = await createProject({
     db,
     ownerId: userId,

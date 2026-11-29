@@ -2,7 +2,7 @@ import { sourcePathSchema } from "@texfolia/contracts";
 import { z } from "zod";
 
 import { mapLimit } from "#/lib/map-limit";
-import { decodeSource } from "#/lib/storage";
+import { decodeSource, hashSource as sourceHash } from "#/lib/storage";
 
 import { storageConcurrency } from "./artifacts";
 import {
@@ -10,7 +10,7 @@ import {
   HttpError,
   maxProjectBytes,
   MissingSourceError,
-} from "./project";
+} from "./types";
 import type { SourceStore } from "./types";
 
 const sourceHashSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -89,12 +89,7 @@ export const syncedProjectSchema = z.object({
 export type SyncedProject = z.infer<typeof syncedProjectSchema>;
 type SyncedFile = SyncedProject["files"][string];
 
-export async function sourceHash(bytes: Uint8Array<ArrayBuffer>) {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
+export { sourceHash };
 const contentBytes = (content: z.infer<typeof contentSchema>) =>
   typeof content === "string"
     ? new TextEncoder().encode(content)

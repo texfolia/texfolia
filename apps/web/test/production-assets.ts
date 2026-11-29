@@ -6,6 +6,11 @@ import type { FormatResponse } from "@texfolia/editor";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { chromium, type Browser } from "playwright";
 
+import {
+  builtServerWorkerOptions,
+  oauthFixtureBindings,
+  reserveLocalPort,
+} from "./harness";
 import { pdfFixture } from "./pdf-fixture";
 
 const client = new URL("../dist/client/", import.meta.url);
@@ -92,52 +97,24 @@ for (const [library, marker] of [
     assert(!source.includes(marker), `Every page loads ${library} in ${name}`);
 }
 
-const modules = await readdir(root, { recursive: true });
-const reservation = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  fetch: () => new Response(),
-});
-const port = reservation.port;
-await reservation.stop(true);
-assert(port);
+const { port, origin: localOrigin } = await reserveLocalPort();
 const runtime = new Miniflare({
-  ...convertV4MiniflareOptions({
-    name: "production-assets-test",
-    modules: modules
-      .filter((path) => path.endsWith(".js"))
-      .sort((a, b) =>
-        a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
-      )
-      .map((path) => ({ type: "ESModule", path: join(root, path) })),
-    modulesRoot: root,
-    compatibilityDate: "2026-10-31",
-    compatibilityFlags: ["nodejs_compat"],
-    assets: {
-      directory: client.pathname,
-      routerConfig: { has_user_worker: true },
-    },
-    durableObjects: {
-      COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
-    },
-    r2Buckets: ["SOURCES"],
-    // Public pages and unauthenticated session checks must not query Postgres.
-    hyperdrives: {
-      HYPERDRIVE: "postgres://unused:unused@127.0.0.1:1/unused",
-    },
-    bindings: {
-      BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
-      BETTER_AUTH_SECRET:
-        "production-assets-test-secret-at-least-32-characters",
-      STRIPE_SECRET_KEY: "sk_test_production_assets",
-      ...Object.fromEntries(
-        ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
-          [`${provider}_CLIENT_ID`, "fixture"],
-          [`${provider}_CLIENT_SECRET`, "fixture"],
-        ]),
-      ),
-    },
-  }),
+  ...convertV4MiniflareOptions(
+    await builtServerWorkerOptions({
+      name: "production-assets-test",
+      serverRoot: root,
+      clientDirectory: client.pathname,
+      // Public pages and unauthenticated session checks must not query Postgres.
+      connectionString: "postgres://unused:unused@127.0.0.1:1/unused",
+      bindings: {
+        BETTER_AUTH_URL: localOrigin,
+        BETTER_AUTH_SECRET:
+          "production-assets-test-secret-at-least-32-characters",
+        STRIPE_SECRET_KEY: "sk_test_production_assets",
+        ...oauthFixtureBindings,
+      },
+    }),
+  ),
   port,
 });
 let browser: Browser | undefined;

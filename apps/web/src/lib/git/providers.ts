@@ -1,10 +1,34 @@
-import { github } from "./github";
-import { gitlab } from "./gitlab";
+export type GitProviderAdapter = {
+  id: string;
+  label: string;
+  host: string;
+  scopes: readonly string[];
+  tokenUsername: string;
+  isRepositoryPath(segments: readonly string[]): boolean;
+  exampleUrl: string;
+};
 
-export type { GitProviderAdapter } from "./types";
+export const gitProviders = [
+  {
+    id: "github",
+    label: "GitHub",
+    host: "github.com",
+    scopes: ["repo"],
+    tokenUsername: "oauth2",
+    isRepositoryPath: (segments: readonly string[]) => segments.length === 2,
+    exampleUrl: "https://github.com/owner/repository",
+  },
+  {
+    id: "gitlab",
+    label: "GitLab",
+    host: "gitlab.com",
+    scopes: ["read_repository", "write_repository"],
+    tokenUsername: "oauth2",
+    isRepositoryPath: (segments: readonly string[]) => segments.length >= 2,
+    exampleUrl: "https://gitlab.com/group/project",
+  },
+] as const satisfies readonly GitProviderAdapter[];
 
-/** Registered Git platforms, in display order. */
-export const gitProviders = [github, gitlab] as const;
 export type GitProvider = (typeof gitProviders)[number]["id"];
 export const gitProviderIds = gitProviders.map((p) => p.id) as [
   GitProvider,
@@ -25,7 +49,6 @@ export function gitProviderForHost(host: string) {
   return gitProviders.find((p) => p.host === host) ?? null;
 }
 
-/** Whether an account's granted OAuth scopes include repository access. */
 export function hasRepositoryAccess(
   provider: GitProvider,
   scope: string | null | undefined,

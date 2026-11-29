@@ -1,7 +1,6 @@
 import type { Db } from "@texfolia/db";
 import {
   account,
-  member,
   projectCollaboration,
   projectGit,
   projectNode,
@@ -9,10 +8,14 @@ import {
 import { and, eq, isNull, inArray } from "drizzle-orm";
 import * as git from "isomorphic-git";
 
-import { isOrgAdmin } from "#/lib/auth/roles";
 import { ByteBudget } from "#/lib/map-limit";
 import { projectPaths } from "#/lib/projects";
-import type { LockProject, ProjectTransaction } from "#/lib/projects/server";
+import {
+  isProjectManager,
+  lockProject,
+  type ProjectAccessRequest,
+  type ProjectTransaction,
+} from "#/lib/projects/server";
 import {
   maxSourceFileBytes,
   maxSourceProjectBytes,
@@ -85,6 +88,17 @@ export type GitAccessToken = (request: {
   userId: string;
   provider: GitProvider;
 }) => Promise<string>;
+
+const defaultAccessToken: GitAccessToken = async ({ db, userId, provider }) => {
+  const [{ createAuth }, linked] = await Promise.all([
+    import("#/lib/auth/auth"),
+    gitAccount({ db, userId, provider }),
+  ]);
+  const token = await createAuth(db).api.getAccessToken({
+    body: { accountId: linked.id, userId },
+  });
+  return token.accessToken;
+};
 
 async function readNodes(tx: ProjectTransaction, projectId: string) {
   return tx
@@ -237,34 +251,23 @@ async function requireRemoteManager(
   found: { organizationId: string | null; ownerId: string | null },
   userId: string,
 ) {
-  if (found.organizationId) {
-    const [membership] = await tx
-      .select()
-      .from(member)
-      .where(
-        and(
-          eq(member.organizationId, found.organizationId),
-          eq(member.userId, userId),
-        ),
-      );
-    if (!membership || !isOrgAdmin(membership.role))
-      throw new Error(
-        "Only project owners and organization admins can link or unlink a remote.",
-      );
-  } else if (found.ownerId !== userId)
-    throw new Error("Only the project owner can link or unlink a remote.");
+  if (await isProjectManager(tx, found, userId)) return;
+  throw new Error(
+    found.organizationId
+      ? "Only project owners and organization admins can link or unlink a remote."
+      : "Only the project owner can link or unlink a remote.",
+  );
 }
 
 // Status bar branch from the cached row; the full status restores the repository.
 export async function gitBranch({
   db,
-  lock,
+  lock = lockProject,
   projectId,
   userId,
 }: {
   db: Db;
-  /** Locks the project row and checks the user's access. */
-  lock: LockProject;
+  lock?: (request: ProjectAccessRequest) => ReturnType<typeof lockProject>;
   projectId: string;
   userId: string;
 }) {
@@ -278,15 +281,7 @@ export async function gitBranch({
   });
 }
 
-// Cheap signal for the workspace metadata poll: changes whenever the linked
-// repository is created, updated, or unlinked.
-export async function gitVersion(tx: ProjectTransaction, projectId: string) {
-  const [linked] = await tx
-    .select({ objectKey: projectGit.objectKey })
-    .from(projectGit)
-    .where(eq(projectGit.projectId, projectId));
-  return linked?.objectKey ?? "";
-}
+export { gitVersion } from "#/lib/projects/metadata.server";
 
 const changedMessage =
   "The project changed while Git was syncing. Nothing was applied; try again.";
@@ -303,8 +298,8 @@ async function loadRepository(
 export async function runGit({
   db,
   bucket,
-  lock,
-  accessToken,
+  lock = lockProject,
+  accessToken = defaultAccessToken,
   projectId,
   user,
   action,
@@ -312,9 +307,8 @@ export async function runGit({
 }: {
   db: Db;
   bucket: SourceBucket;
-  /** Locks the project row and checks the user's access. */
-  lock: LockProject;
-  accessToken: GitAccessToken;
+  lock?: (request: ProjectAccessRequest) => ReturnType<typeof lockProject>;
+  accessToken?: GitAccessToken;
   /**
    * Runs the part of an action that rewrites files, holding off other edits and
    * saving accepted ones first. Never runs during a request to the Git host.

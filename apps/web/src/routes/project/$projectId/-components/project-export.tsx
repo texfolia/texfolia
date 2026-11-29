@@ -10,7 +10,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "#/components/ui/dialog";
-import { buildFileUrl } from "#/lib/compile/build";
+import { buildFileUrl } from "#/lib/compile";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import { decodeSource, type SourceFiles } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";

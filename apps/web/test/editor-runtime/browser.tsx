@@ -8,7 +8,6 @@ import { EditorView } from "@uiw/react-codemirror";
 import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
 
-import { editorThemes } from "../../src/lib/editor/themes/theme-extensions";
 import type { ProjectDetails } from "../../src/lib/projects/project.functions";
 import {
   createProjectFilesStore,
@@ -21,6 +20,7 @@ import { ProjectWorkspace } from "../../src/routes/project/$projectId/-component
 import "../../src/styles.css";
 
 const project: ProjectDetails = await (await fetch("/fixture/project")).json();
+const userId = project.ownerId ?? "runtime-test";
 const files = createProjectFilesStore({
   initial: project.nodes,
   projectId: project.id,
@@ -28,19 +28,22 @@ const files = createProjectFilesStore({
 });
 await files.nodes.preload();
 
-// React's own measure of the work done below it, and each worker by its file.
 const rendered = { commits: 0, ms: 0 };
 const settings = {
   id: project.id,
   canWrite: project.canWrite,
-  formatting: { indent: 2, wrap: true, width: 80 },
+  formatting: {
+    indent: project.formatIndent,
+    wrap: project.formatWrap,
+    width: project.formatWidth,
+  },
   spelling: "off" as const,
   setMainFile: files.setMainFile,
 };
 const route = createRootRoute({
   component: () => (
-    <ThemeProvider userId="runtime-test" editorThemes={editorThemes}>
-      <SettingsProvider userId="runtime-test" project={settings}>
+    <ThemeProvider userId={userId}>
+      <SettingsProvider userId={userId} project={settings}>
         <ProjectFilesProvider store={files}>
           <Profiler
             id="workspace"
@@ -49,7 +52,7 @@ const route = createRootRoute({
               rendered.ms += actualDuration;
             }}
           >
-            <ProjectWorkspace project={project} userId="runtime-test" />
+            <ProjectWorkspace project={project} userId={userId} />
           </Profiler>
         </ProjectFilesProvider>
       </SettingsProvider>
@@ -74,13 +77,17 @@ function view() {
 const api = {
   create: files.create,
   refresh: () => files.refresh(),
+  nodes: () => files.nodes.toArray,
+  versions: () => files.sourceVersions,
+  snapshotVersions: () => project.sourceVersions,
+  textSources: () => Object.fromEntries(files.createdTextSources),
+  remove: async (id: string) => files.nodes.delete(id).when("settled"),
   takeRendered: () => {
     const taken = { ...rendered };
     Object.assign(rendered, { commits: 0, ms: 0 });
     return taken;
   },
   text: () => view().state.doc.toString(),
-  /** Replaces what differs, as a collaborator's edit would. */
   replace: (text: string) => {
     const { state, dispatch } = view();
     const current = state.doc.toString();
@@ -109,5 +116,6 @@ const api = {
     view().dispatch({ selection: { anchor, head } });
   },
 };
-Object.assign(window, { runtimeTest: api });
+Object.assign(window, { runtimeTest: api, uploadTest: api });
 export type RuntimeTest = typeof api;
+export type UploadTest = typeof api;

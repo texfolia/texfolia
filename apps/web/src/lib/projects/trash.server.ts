@@ -3,40 +3,51 @@ import { project, projectNode, user } from "@texfolia/db/schema";
 import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
 import { isOrgAdmin } from "#/lib/auth/roles";
+import { fetchBuilds } from "#/lib/builds/client";
+import {
+  cleanupDeletedCollaboration,
+  type CollaborationCleanup,
+} from "#/lib/collaboration/cleanup";
 import { retireSources } from "#/lib/storage/server";
 
 import {
   availableProjectName,
+  lockProject,
   requireProjectManager,
-  type LockProject,
   type ProjectTransaction,
 } from "./access";
+import { invalidateProjectAccess, type LiveProjects } from "./live";
 import { trashRetentionDays } from "./project.schema";
-
-// `project.deletedAt` means the project is in the trash. It cannot be opened,
-// but its row, sources, collaboration documents, and Git clone stay until the
-// row is deleted, so storage cleanup keys on the row and not on `deletedAt`.
 
 type ProjectRequest = { db: Db; userId: string; projectId: string };
 
 const trashRetentionMs = trashRetentionDays * 24 * 60 * 60 * 1000;
 
-// Moves the project to the trash. Closing collaboration sockets and clearing
-// builds are the caller's: run them after this resolves.
 export async function trashProject({
   db,
   userId,
   projectId,
-  lock,
-}: ProjectRequest & { lock: LockProject }) {
+  live,
+}: ProjectRequest & { live?: LiveProjects }) {
   await db.transaction(async (tx) => {
-    const found = await lock({ tx, projectId, userId });
+    const found = await lockProject({ tx, projectId, userId });
     await requireProjectManager(tx, found, userId);
     await tx
       .update(project)
       .set({ deletedAt: new Date() })
       .where(eq(project.id, projectId));
   });
+  await invalidateProjectAccess(live, projectId);
+  try {
+    const response = await fetchBuilds(`/projects/${projectId}/build`, {
+      method: "DELETE",
+    });
+    if (!response.ok)
+      throw new Error(`Build cleanup returned ${response.status}`);
+  } catch (error) {
+    // The coordinator's retention alarm also removes artifacts if immediate cleanup is unavailable.
+    console.error("Trashed project build cleanup failed", { projectId, error });
+  }
 }
 
 async function lockTrashedProject(
@@ -96,23 +107,26 @@ async function removeProject(tx: ProjectTransaction, projectId: string) {
   await tx.delete(project).where(eq(project.id, projectId));
 }
 
-// Permanently deletes a project that is in the trash. Collaboration and Git
-// objects are the caller's to clean up after this resolves.
 export async function deleteTrashedProject({
   db,
   userId,
   projectId,
-}: ProjectRequest) {
+  collaboration,
+}: ProjectRequest & { collaboration?: CollaborationCleanup }) {
   await db.transaction(async (tx) => {
     await lockTrashedProject(tx, { projectId, userId });
     await removeProject(tx, projectId);
   });
+  await cleanupDeletedCollaboration(collaboration, projectId);
 }
 
-// Permanently deletes projects whose time in the trash has run out, and returns
-// the IDs it deleted. One failing project does not hold up the rest; the next
-// run retries it.
-export async function deleteExpiredProjects({ db }: { db: Db }) {
+export async function deleteExpiredProjects({
+  db,
+  collaboration,
+}: {
+  db: Db;
+  collaboration?: CollaborationCleanup;
+}) {
   const expired = and(
     isNotNull(project.deletedAt),
     lte(project.deletedAt, new Date(Date.now() - trashRetentionMs)),
@@ -141,6 +155,8 @@ export async function deleteExpiredProjects({ db }: { db: Db }) {
         error,
       });
     }
+  for (const projectId of deleted)
+    await cleanupDeletedCollaboration(collaboration, projectId);
   return deleted;
 }
 

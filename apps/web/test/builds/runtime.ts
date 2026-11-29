@@ -60,12 +60,8 @@ export function createBuildsRuntime(options: {
   };
   const store: ObjectStore = {
     open,
-    read: async (key) => (await open(key))?.body ?? null,
     async create(key, value) {
       return create.run(key, encode(value), Date.now()).changes > 0;
-    },
-    async write(key, value) {
-      write.run(key, encode(value), Date.now());
     },
     upload: (key, size, { create: exclusive }) =>
       bufferedUpload(

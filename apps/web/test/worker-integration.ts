@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 
 import { withBuildsFixture } from "./builds/miniflare";
+import { bundleWorkerdScript, requireTestDb } from "./harness";
 
 export async function runWorkerIntegration({
   name,
@@ -17,35 +15,8 @@ export async function runWorkerIntegration({
   name: string;
   entryPoint: URL;
 }) {
-  const connectionString = process.env.INTEGRATION_DATABASE_URL;
-  assert(
-    connectionString && new URL(connectionString).pathname.includes("test"),
-    "Set INTEGRATION_DATABASE_URL to an isolated Postgres test database",
-  );
-  const bundled = await build({
-    entryPoints: [fileURLToPath(entryPoint)],
-    bundle: true,
-    write: false,
-    format: "esm",
-    platform: "neutral",
-    mainFields: ["module", "main"],
-    conditions: ["workerd"],
-    banner: {
-      js: 'import { createRequire } from "node:module"; const require = createRequire("file:///worker.js");',
-    },
-    external: [
-      ...builtinModules,
-      "node:*",
-      "cloudflare:workers",
-      "cloudflare:sockets",
-      "#tanstack-router-entry",
-      "#tanstack-start-entry",
-      "tanstack-start-manifest:v",
-    ],
-    define: { "import.meta.env.DEV": "false" },
-  });
-  const script = bundled.outputFiles[0]?.text;
-  assert(script);
+  const { connectionString } = requireTestDb();
+  const script = await bundleWorkerdScript(entryPoint);
   const directory = await mkdtemp(join(tmpdir(), `texfolia-${name}-`));
   const buildRequests: { method: string; path: string }[] = [];
   const runtime = new Miniflare({

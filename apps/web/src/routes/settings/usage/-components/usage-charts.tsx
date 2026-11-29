@@ -47,66 +47,68 @@ export const formatShortDate = (isoDay: string) => {
   }).format(date);
 };
 
+const dateAxisProps = {
+  dataKey: "date",
+  tickFormatter: formatShortDate,
+  tickLine: false,
+  axisLine: false,
+  tickMargin: 8,
+  minTickGap: 24,
+} as const;
+
+const axisProps = { tickLine: false, axisLine: false } as const;
+const dollarTick = (v: number) => `$${v}`;
+const shortDateLabel = (label: unknown) => formatShortDate(String(label));
+
+function tooltipRow(label: string, formatted: string) {
+  return (
+    <div className="flex flex-1 items-center justify-between gap-4">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-mono font-medium tabular-nums">{formatted}</span>
+    </div>
+  );
+}
+
+function configTooltipFormatter(
+  config: ChartConfig,
+  formatValue: (value: number) => string,
+) {
+  return (value: unknown, name: unknown) => {
+    const key = String(name);
+    return tooltipRow(
+      String(config[key]?.label ?? key),
+      formatValue(Number(value)),
+    );
+  };
+}
+
 const aiSpendConfig = {
-  chargedDollars: {
-    label: "Charged (pre-tax)",
-    color: "var(--chart-2)",
-  },
-  reservedDollars: {
-    label: "Reserved (pending)",
-    color: "var(--warning)",
-  },
-  cumulativeDollars: {
-    label: "Cumulative spend",
-    color: "var(--chart-1)",
-  },
+  chargedDollars: { label: "Charged (pre-tax)", color: "var(--chart-2)" },
+  reservedDollars: { label: "Reserved (pending)", color: "var(--warning)" },
+  cumulativeDollars: { label: "Cumulative spend", color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
 const breakdownConfig = {
-  chargedDollars: {
-    label: "Charged",
-    color: "var(--chart-2)",
-  },
-  reservedDollars: {
-    label: "Reserved",
-    color: "var(--warning)",
-  },
+  chargedDollars: { label: "Charged", color: "var(--chart-2)" },
+  reservedDollars: { label: "Reserved", color: "var(--warning)" },
 } satisfies ChartConfig;
 
 const compileCountConfig = {
-  succeeded: {
-    label: "Succeeded",
-    color: "var(--success)",
-  },
-  failed: {
-    label: "Failed",
-    color: "var(--destructive)",
-  },
+  succeeded: { label: "Succeeded", color: "var(--success)" },
+  failed: { label: "Failed", color: "var(--destructive)" },
 } satisfies ChartConfig;
 
 const compileMinutesConfig = {
-  minutes: {
-    label: "Compile minutes",
-    color: "var(--chart-3)",
-  },
+  minutes: { label: "Compile minutes", color: "var(--chart-3)" },
 } satisfies ChartConfig;
 
 const seatHistoryConfig = {
-  seats: {
-    label: "Paid seats",
-    color: "var(--chart-2)",
-  },
+  seats: { label: "Paid seats", color: "var(--chart-2)" },
 } satisfies ChartConfig;
 
 const invoiceHistoryConfig = {
-  subtotalDollars: {
-    label: "Subtotal",
-    color: "var(--chart-2)",
-  },
-  taxDollars: {
-    label: "Tax",
-    color: "var(--chart-4)",
-  },
+  subtotalDollars: { label: "Subtotal", color: "var(--chart-2)" },
+  taxDollars: { label: "Tax", color: "var(--chart-4)" },
 } satisfies ChartConfig;
 
 export function AiSpendChart({
@@ -127,72 +129,51 @@ export function AiSpendChart({
       </p>
     );
   }
+  const cumulative = mode === "cumulative";
 
   return (
     <ChartContainer
       config={aiSpendConfig}
       role="img"
       aria-label={
-        mode === "cumulative"
+        cumulative
           ? "Cumulative AI spend versus monthly cap"
           : "Daily AI charged and reserved spend"
       }
       className="aspect-auto h-64 w-full"
     >
-      {mode === "cumulative" ? (
-        <ComposedChart
-          accessibilityLayer
-          data={data}
-          margin={{ top: 12, right: 16, left: 4, bottom: 4 }}
-        >
-          <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={formatShortDate}
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={24}
-          />
-          <YAxis
-            tickFormatter={(v: number) => `$${v}`}
-            tickLine={false}
-            axisLine={false}
-            width={52}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(label) => formatShortDate(String(label))}
-                formatter={(value, name) => (
-                  <div className="flex flex-1 items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {aiSpendConfig[String(name) as keyof typeof aiSpendConfig]
-                        ?.label ?? String(name)}
-                    </span>
-                    <span className="font-mono font-medium tabular-nums">
-                      {formatUsd(Number(value))}
-                    </span>
-                  </div>
-                )}
-              />
-            }
-          />
-          <ChartLegend content={<ChartLegendContent />} />
-          <Bar
-            dataKey="chargedDollars"
-            stackId="daily"
-            fill="var(--color-chargedDollars)"
-            radius={[2, 2, 0, 0]}
-            fillOpacity={0.35}
-          />
-          <Bar
-            dataKey="reservedDollars"
-            stackId="daily"
-            fill="var(--color-reservedDollars)"
-            radius={[2, 2, 0, 0]}
-            fillOpacity={0.5}
-          />
+      <ComposedChart
+        accessibilityLayer
+        data={data}
+        margin={{ top: 12, right: 16, left: 4, bottom: 4 }}
+      >
+        <CartesianGrid vertical={false} />
+        <XAxis {...dateAxisProps} />
+        <YAxis tickFormatter={dollarTick} {...axisProps} width={52} />
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              labelFormatter={shortDateLabel}
+              formatter={configTooltipFormatter(aiSpendConfig, formatUsd)}
+            />
+          }
+        />
+        <ChartLegend content={<ChartLegendContent />} />
+        <Bar
+          dataKey="chargedDollars"
+          stackId="daily"
+          fill="var(--color-chargedDollars)"
+          radius={[2, 2, 0, 0]}
+          fillOpacity={cumulative ? 0.35 : 1}
+        />
+        <Bar
+          dataKey="reservedDollars"
+          stackId="daily"
+          fill="var(--color-reservedDollars)"
+          radius={[2, 2, 0, 0]}
+          fillOpacity={cumulative ? 0.5 : 1}
+        />
+        {cumulative && (
           <Line
             type="monotone"
             dataKey="cumulativeDollars"
@@ -201,74 +182,21 @@ export function AiSpendChart({
             dot={false}
             activeDot={{ r: 4 }}
           />
-          {showCapLine && monthlyCapDollars > 0 && (
-            <ReferenceLine
-              y={monthlyCapDollars}
-              stroke="var(--destructive)"
-              strokeDasharray="5 4"
-              label={{
-                value: `Cap ${formatUsd(monthlyCapDollars, 2)}`,
-                position: "insideTopRight",
-                fill: "var(--destructive)",
-                fontSize: 11,
-              }}
-            />
-          )}
-        </ComposedChart>
-      ) : (
-        <BarChart
-          accessibilityLayer
-          data={data}
-          margin={{ top: 12, right: 16, left: 4, bottom: 4 }}
-        >
-          <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={formatShortDate}
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={24}
+        )}
+        {cumulative && showCapLine && monthlyCapDollars > 0 && (
+          <ReferenceLine
+            y={monthlyCapDollars}
+            stroke="var(--destructive)"
+            strokeDasharray="5 4"
+            label={{
+              value: `Cap ${formatUsd(monthlyCapDollars, 2)}`,
+              position: "insideTopRight",
+              fill: "var(--destructive)",
+              fontSize: 11,
+            }}
           />
-          <YAxis
-            tickFormatter={(v: number) => `$${v}`}
-            tickLine={false}
-            axisLine={false}
-            width={52}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(label) => formatShortDate(String(label))}
-                formatter={(value, name) => (
-                  <div className="flex flex-1 items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {aiSpendConfig[String(name) as keyof typeof aiSpendConfig]
-                        ?.label ?? String(name)}
-                    </span>
-                    <span className="font-mono font-medium tabular-nums">
-                      {formatUsd(Number(value))}
-                    </span>
-                  </div>
-                )}
-              />
-            }
-          />
-          <ChartLegend content={<ChartLegendContent />} />
-          <Bar
-            dataKey="chargedDollars"
-            stackId="spend"
-            fill="var(--color-chargedDollars)"
-            radius={[2, 2, 0, 0]}
-          />
-          <Bar
-            dataKey="reservedDollars"
-            stackId="spend"
-            fill="var(--color-reservedDollars)"
-            radius={[2, 2, 0, 0]}
-          />
-        </BarChart>
-      )}
+        )}
+      </ComposedChart>
     </ChartContainer>
   );
 }
@@ -298,18 +226,12 @@ export function AiBreakdownBarChart({
         margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
       >
         <CartesianGrid horizontal={false} />
-        <XAxis
-          type="number"
-          tickFormatter={(v: number) => `$${v}`}
-          tickLine={false}
-          axisLine={false}
-        />
+        <XAxis type="number" tickFormatter={dollarTick} {...axisProps} />
         <YAxis
           type="category"
           dataKey="label"
           width={140}
-          tickLine={false}
-          axisLine={false}
+          {...axisProps}
           tickFormatter={(v: string) =>
             v.length > 20 ? `${v.slice(0, 19)}…` : v
           }
@@ -317,18 +239,7 @@ export function AiBreakdownBarChart({
         <ChartTooltip
           content={
             <ChartTooltipContent
-              formatter={(value, name) => (
-                <div className="flex flex-1 items-center justify-between gap-4">
-                  <span className="text-muted-foreground">
-                    {breakdownConfig[
-                      String(name) as keyof typeof breakdownConfig
-                    ]?.label ?? String(name)}
-                  </span>
-                  <span className="font-mono font-medium tabular-nums">
-                    {formatUsd(Number(value))}
-                  </span>
-                </div>
-              )}
+              formatter={configTooltipFormatter(breakdownConfig, formatUsd)}
             />
           }
         />
@@ -381,26 +292,10 @@ export function CompileActivityChart({
           margin={{ top: 8, right: 16, left: 4, bottom: 4 }}
         >
           <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={formatShortDate}
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={24}
-          />
-          <YAxis
-            allowDecimals={false}
-            tickLine={false}
-            axisLine={false}
-            width={40}
-          />
+          <XAxis {...dateAxisProps} />
+          <YAxis allowDecimals={false} {...axisProps} width={40} />
           <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(label) => formatShortDate(String(label))}
-              />
-            }
+            content={<ChartTooltipContent labelFormatter={shortDateLabel} />}
           />
           <ChartLegend content={<ChartLegendContent />} />
           <Bar
@@ -423,32 +318,19 @@ export function CompileActivityChart({
           margin={{ top: 8, right: 16, left: 4, bottom: 4 }}
         >
           <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="date"
-            tickFormatter={formatShortDate}
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            minTickGap={24}
-          />
+          <XAxis {...dateAxisProps} />
           <YAxis
             tickFormatter={(v: number) => `${v}m`}
-            tickLine={false}
-            axisLine={false}
+            {...axisProps}
             width={44}
           />
           <ChartTooltip
             content={
               <ChartTooltipContent
-                labelFormatter={(label) => formatShortDate(String(label))}
-                formatter={(value) => (
-                  <div className="flex flex-1 items-center justify-between gap-4">
-                    <span className="text-muted-foreground">Compile time</span>
-                    <span className="font-mono font-medium tabular-nums">
-                      {Number(value).toFixed(2)} min
-                    </span>
-                  </div>
-                )}
+                labelFormatter={shortDateLabel}
+                formatter={(value) =>
+                  tooltipRow("Compile time", `${Number(value).toFixed(2)} min`)
+                }
               />
             }
           />
@@ -481,32 +363,15 @@ export function SeatHistoryChart({ data }: { data: SeatHistoryPoint[] }) {
         margin={{ top: 8, right: 16, left: 4, bottom: 4 }}
       >
         <CartesianGrid vertical={false} />
-        <XAxis
-          dataKey="date"
-          tickFormatter={formatShortDate}
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-          minTickGap={24}
-        />
-        <YAxis
-          allowDecimals={false}
-          tickLine={false}
-          axisLine={false}
-          width={36}
-        />
+        <XAxis {...dateAxisProps} />
+        <YAxis allowDecimals={false} {...axisProps} width={36} />
         <ChartTooltip
           content={
             <ChartTooltipContent
-              labelFormatter={(label) => formatShortDate(String(label))}
-              formatter={(value) => (
-                <div className="flex flex-1 items-center justify-between gap-4">
-                  <span className="text-muted-foreground">Paid seats</span>
-                  <span className="font-mono font-medium tabular-nums">
-                    {Number(value)} seats
-                  </span>
-                </div>
-              )}
+              labelFormatter={shortDateLabel}
+              formatter={(value) =>
+                tooltipRow("Paid seats", `${Number(value)} seats`)
+              }
             />
           }
         />
@@ -547,34 +412,14 @@ export function InvoiceHistoryChart({
         margin={{ top: 8, right: 16, left: 4, bottom: 4 }}
       >
         <CartesianGrid vertical={false} />
-        <XAxis
-          dataKey="date"
-          tickFormatter={formatShortDate}
-          tickLine={false}
-          axisLine={false}
-          tickMargin={8}
-        />
-        <YAxis
-          tickFormatter={(v: number) => `$${v}`}
-          tickLine={false}
-          axisLine={false}
-          width={52}
-        />
+        <XAxis {...dateAxisProps} minTickGap={undefined} />
+        <YAxis tickFormatter={dollarTick} {...axisProps} width={52} />
         <ChartTooltip
           content={
             <ChartTooltipContent
-              labelFormatter={(label) => formatShortDate(String(label))}
-              formatter={(value, name) => (
-                <div className="flex flex-1 items-center justify-between gap-4">
-                  <span className="text-muted-foreground">
-                    {invoiceHistoryConfig[
-                      String(name) as keyof typeof invoiceHistoryConfig
-                    ]?.label ?? String(name)}
-                  </span>
-                  <span className="font-mono font-medium tabular-nums">
-                    {formatUsd(Number(value), 2)}
-                  </span>
-                </div>
+              labelFormatter={shortDateLabel}
+              formatter={configTooltipFormatter(invoiceHistoryConfig, (v) =>
+                formatUsd(v, 2),
               )}
             />
           }

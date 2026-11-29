@@ -6,23 +6,15 @@ import { mapLimit } from "#/lib/map-limit";
 
 import {
   decodeSource,
+  hashSource,
   maxSourceFileBytes,
   maxSourceProjectBytes,
   sourceHashFromKey,
-} from "./source";
+} from "./index";
 
-// `R2Bucket` is the ambient Workers type from `wrangler types`.
 export type SourceBucket = Pick<R2Bucket, "get" | "put" | "list" | "delete">;
 
-// A transaction on the app database.
 export type SourceTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-async function contentHash(bytes: Uint8Array<ArrayBuffer>) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 function sourcePrefix(projectId: string) {
   return `projects/${projectId}/sources/`;
@@ -46,7 +38,7 @@ export async function copySource({
   const bytes = object
     ? new Uint8Array(await object.arrayBuffer())
     : new Uint8Array();
-  const hash = await contentHash(bytes);
+  const hash = await hashSource(bytes);
   const expectedHash = from ? sourceHashFromKey(from) : null;
   if (bytes.byteLength !== sizeBytes || (from && expectedHash !== hash))
     throw new Error("Source integrity check failed");
@@ -77,7 +69,7 @@ export async function prepareSourceBytes(
   if (bytes.byteLength > maxSourceFileBytes)
     throw new Error("File exceeds 10 MiB");
   return {
-    objectKey: `${sourcePrefix(projectId)}${crypto.randomUUID()}-${await contentHash(bytes)}`,
+    objectKey: `${sourcePrefix(projectId)}${crypto.randomUUID()}-${await hashSource(bytes)}`,
     sizeBytes: BigInt(bytes.byteLength),
     bytes,
   };

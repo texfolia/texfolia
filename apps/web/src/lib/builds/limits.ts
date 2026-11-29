@@ -1,7 +1,7 @@
 import { planSchema } from "@texfolia/contracts";
 import { z } from "zod";
 
-import { EngineError, HttpError } from "./project";
+import { EngineError, HttpError } from "./types";
 import type { Engine } from "./types";
 
 export type Plan = z.infer<typeof planSchema>;

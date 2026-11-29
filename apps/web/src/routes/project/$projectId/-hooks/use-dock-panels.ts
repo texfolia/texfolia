@@ -3,11 +3,11 @@ import type { DockviewApi } from "dockview-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { scratchpadId } from "#/lib/collaboration";
-import type { EditorCommand } from "#/lib/editor/editor-command";
+import type { EditorCommand } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
 import { projectPaths } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { hasSourcePreview } from "#/lib/storage/preview";
+import { hasSourcePreview } from "#/lib/storage";
 import {
   isEditorComponent,
   restoreWorkspaceDock,

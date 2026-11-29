@@ -1,10 +1,37 @@
-import { sourcePathSchema } from "@texfolia/contracts";
+import { nodeNameSchema, sourcePathSchema } from "@texfolia/contracts";
 import { z } from "zod";
 
 import { spellingLanguageSchema } from "#/lib/editor/spelling/languages";
 import { sourceContentSchema } from "#/lib/storage";
 
 import { isMainFileCandidate } from "./main-file";
+
+export { nodeNameSchema };
+
+export const createNodeSchema = z
+  .object({
+    id: z.uuid(),
+    projectId: z.uuid(),
+    parentId: z.uuid(),
+    name: nodeNameSchema,
+    kind: z.enum(["text", "folder", "binary"]),
+    content: sourceContentSchema.optional(),
+  })
+  .refine(
+    (node) => node.kind !== "binary" || node.content !== undefined,
+    "Binary files require content",
+  )
+  .refine(
+    (node) => node.kind !== "folder" || node.content === undefined,
+    "Folders cannot have content",
+  );
+
+export const renameNodeSchema = z.object({
+  projectId: z.uuid(),
+  nodeId: z.uuid(),
+  parentId: z.uuid(),
+  name: nodeNameSchema,
+});
 
 export const projectNameSchema = z.string().trim().min(1, {
   message: "Please enter a project name.",

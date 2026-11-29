@@ -7,8 +7,8 @@ import { createContext, type ReactNode, useContext } from "react";
 
 import type { Comments } from "#/hooks/use-comments";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
-import type { EditorCommand } from "#/lib/editor/editor-command";
 import type { SyncTexIndex, SyncTexLocation } from "#/lib/editor/latex/synctex";
+import type { EditorCommand } from "#/lib/editor/position";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
 

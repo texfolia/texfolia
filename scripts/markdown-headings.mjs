@@ -3,10 +3,7 @@ export function withoutFences(markdown) {
   return markdown.replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "");
 }
 
-/**
- * The fragments that reach a Markdown file's headings and anchors, as GitHub and
- * Starlight name them.
- */
+/** The fragments that reach a Markdown file's headings and anchors. */
 export function headingIds(markdown) {
   const ids = new Set(["_top"]);
   const body = withoutFences(markdown).replace(/^---\n[\s\S]*?\n---\n/, "");

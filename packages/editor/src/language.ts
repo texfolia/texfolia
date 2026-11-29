@@ -41,7 +41,7 @@ export function editorLanguage({
     enableAutocomplete: true,
     enableLinting: false,
   });
-  const checkSyntax = latexLinter({ fileName: filename });
+  const checkSyntax = latexLinter();
 
   return [
     ...(support

@@ -2,30 +2,15 @@ import { expect, test } from "bun:test";
 
 import { createDb } from "@texfolia/db";
 
-import { projectTools } from "./tools.server";
-import type { AssistantContext, AssistantWorkspace } from "./workspace";
+import type { Auth } from "#/lib/auth/auth";
 
-const unused = () => {
-  throw new Error("Listing tools must not touch the project");
-};
-const workspace: AssistantWorkspace = {
-  lock: unused,
-  bucket: { get: unused },
-  createNode: unused,
-  renameNode: unused,
-  deleteNode: unused,
-  saveSource: unused,
-  readScratchpad: unused,
-  gitAction: unused,
-  compile: { POST: unused, GET: unused },
-};
+import { projectTools, type AssistantEnv } from "./tools.server";
 
 function toolNames(canWrite: boolean) {
   return projectTools({
     db: createDb("postgres://localhost/unused"),
-    // Only the compile tools pass the session through.
-    auth: {} as AssistantContext["auth"],
-    workspace,
+    auth: {} as Auth,
+    env: {} as AssistantEnv,
     projectId: crypto.randomUUID(),
     userId: "user",
     canWrite,

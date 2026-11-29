@@ -1,3 +1,5 @@
+export const AUTH_EMAIL_CAPTCHA_ACTION = "auth-email";
+
 export const organizationRoleNames = ["member", "admin", "owner"] as const;
 export type OrganizationRole = (typeof organizationRoleNames)[number];
 

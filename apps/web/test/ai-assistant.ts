@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createDb } from "@texfolia/db";
 import {
   aiRequest,
   aiRun,
@@ -24,25 +22,31 @@ import { chromium } from "playwright";
 import * as Y from "yjs";
 import { z } from "zod";
 
-import { threadHistorySchema, threadListSchema, threadSchema } from "#/lib/ai";
 import { applyChanges, assistantChange, revertEdits } from "#/lib/ai/revert";
+import {
+  threadHistorySchema,
+  threadListSchema,
+  threadSchema,
+} from "#/lib/ai/threads";
 import { encodeClientMessage, scratchpadId } from "#/lib/collaboration";
 import { hashSource } from "#/lib/compile";
 import { GitRepository } from "#/lib/git/server";
 import { memoryFiles, repositoryArchive } from "#/lib/git/testing";
 
-import { createProject } from "../src/lib/projects/project.server";
+import { createProject } from "../src/lib/projects/server";
 import { withBuildsFixture } from "./builds/miniflare";
+import {
+  builtServerWorkerOptions,
+  oauthFixtureBindings,
+  requireTestDb,
+  reserveLocalPort,
+  signSessionCookieHeader,
+} from "./harness";
 
-const connection = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connection && new URL(connection).pathname.includes("test"),
+const { connectionString: connection, db } = requireTestDb(
   "Use an isolated test database",
 );
-const db = createDb(connection);
 const directory = await mkdtemp(join(tmpdir(), "texfolia-ai-"));
-const root = new URL("../dist/server/", import.meta.url).pathname;
-const filenames = await readdir(root, { recursive: true });
 const userId = crypto.randomUUID();
 const freeId = crypto.randomUUID();
 const viewerId = crypto.randomUUID();
@@ -72,53 +76,25 @@ const model = {
   supported_parameters: ["tools", "max_tokens"],
   architecture: { input_modalities: ["text"], output_modalities: ["text"] },
 };
-const portReservation = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  fetch: () => new Response(),
-});
-const port = portReservation.port;
-await portReservation.stop(true);
-assert(port);
-const origin = `http://127.0.0.1:${port}`;
+const { port, origin } = await reserveLocalPort();
 const mf = new Miniflare({
   ...withBuildsFixture(
     {
-      name: "ai-assistant-test",
-      modules: filenames
-        .filter((p) => p.endsWith(".js"))
-        .sort((a, b) =>
-          a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
-        )
-        .map((p) => ({ type: "ESModule", path: join(root, p) })),
-      modulesRoot: root,
-      compatibilityDate: "2026-10-31",
-      compatibilityFlags: ["nodejs_compat"],
-      assets: {
-        directory: new URL("../dist/client/", import.meta.url).pathname,
-        routerConfig: { has_user_worker: true },
-      },
-      durableObjects: {
-        COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
-      },
-      r2Buckets: ["SOURCES"],
-      hyperdrives: { HYPERDRIVE: connection },
-      bindings: {
-        BETTER_AUTH_SECRET: secret,
-        BETTER_AUTH_URL: origin,
-        STRIPE_SECRET_KEY: "sk_test_fixture",
-        STRIPE_AI_PRICE_ID: "price_ai",
-        STRIPE_AI_METER_EVENT_NAME: "ai_nanos",
-        CLOUDFLARE_ACCOUNT_ID: accountId,
-        CLOUDFLARE_AI_GATEWAY_ID: "test",
-        CLOUDFLARE_AI_API_TOKEN: "fixture-ai-token",
-        ...Object.fromEntries(
-          ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((p) => [
-            [`${p}_CLIENT_ID`, "fixture"],
-            [`${p}_CLIENT_SECRET`, "fixture"],
-          ]),
-        ),
-      },
+      ...(await builtServerWorkerOptions({
+        name: "ai-assistant-test",
+        connectionString: connection,
+        bindings: {
+          BETTER_AUTH_SECRET: secret,
+          BETTER_AUTH_URL: origin,
+          STRIPE_SECRET_KEY: "sk_test_fixture",
+          STRIPE_AI_PRICE_ID: "price_ai",
+          STRIPE_AI_METER_EVENT_NAME: "ai_nanos",
+          CLOUDFLARE_ACCOUNT_ID: accountId,
+          CLOUDFLARE_AI_GATEWAY_ID: "test",
+          CLOUDFLARE_AI_API_TOKEN: "fixture-ai-token",
+          ...oauthFixtureBindings,
+        },
+      })),
       outboundService: async (request) => {
         const url = new URL(request.url);
         if (url.hostname === "api.stripe.com") {
@@ -447,11 +423,7 @@ async function actor(id: string) {
     createdAt: new Date(),
     updatedAt: new Date(),
   });
-  const signature = createHmac("sha256", secret).update(token).digest("base64");
-  cookies.set(
-    id,
-    `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
-  );
+  cookies.set(id, signSessionCookieHeader(secret, token));
   const created = await createProject({
     db,
     ownerId: id,

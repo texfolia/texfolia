@@ -12,10 +12,10 @@ import {
 import { z } from "zod";
 
 import { createArtifactWriter, logPath, pdfPath } from "./artifacts";
+import { emitCompileEvent } from "./compiler";
 import type { ReconcilableJob } from "./job-persistence.server";
 import { compilePolicy, compileUserSchema } from "./limits";
 import type { LivePdf } from "./live-pdf";
-import { EngineError, HttpError, MissingSourceError } from "./project";
 import { deadLetterError, type CompileMessage } from "./queues";
 import {
   applySnapshot,
@@ -27,8 +27,14 @@ import {
   type SourceSnapshot,
   type SyncedProject,
 } from "./source-sync";
-import { emitCompileEvent } from "./telemetry";
-import type { Engine, ObjectStore, SourceStore } from "./types";
+import {
+  EngineError,
+  HttpError,
+  MissingSourceError,
+  type Engine,
+  type ObjectStore,
+  type SourceStore,
+} from "./types";
 
 // The coordinator stores these fields on each job beyond the shared contract.
 const stored = {
@@ -471,7 +477,7 @@ export class ProjectCoordinatorCore {
   async file(path: string, version?: string) {
     const file = this.state.artifacts?.files.find((file) => file.path === path);
     return file && (!version || file.key === version)
-      ? this.options.store.read(file.key)
+      ? ((await this.options.store.open(file.key))?.body ?? null)
       : null;
   }
 
@@ -495,7 +501,7 @@ export class ProjectCoordinatorCore {
   async previewImage(id: string) {
     const build = await this.get(id);
     return build?.status === "succeeded"
-      ? this.options.store.read(this.pngKey(id))
+      ? ((await this.options.store.open(this.pngKey(id)))?.body ?? null)
       : null;
   }
 

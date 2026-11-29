@@ -5,7 +5,7 @@ import { useEffect, useMemo } from "react";
 import { ImagePreview } from "#/components/image-preview";
 import { scratchpadId } from "#/lib/collaboration";
 import { renderPlainTextMentions } from "#/lib/mentions/tokens";
-import { imageType } from "#/lib/storage/preview";
+import { imageType } from "#/lib/storage";
 import {
   useWorkspace,
   useWorkspaceActions,

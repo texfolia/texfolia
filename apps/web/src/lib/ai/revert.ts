@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { applyTextEdits } from "#/lib/projects/search";
+
 /** How much text around an edit its result keeps, to find the edit again. */
 const contextLength = 80;
 
@@ -208,15 +210,9 @@ export function revertEdits(text: string, edits: readonly AppliedEdit[]) {
   return { changes, outcomes };
 }
 
-/** The text after changes that do not overlap. */
 export function applyChanges(
   text: string,
   changes: readonly { from: number; to: number; insert: string }[],
 ) {
-  let result = text;
-  for (const { from, to, insert } of [...changes].sort(
-    (a, b) => b.from - a.from,
-  ))
-    result = result.slice(0, from) + insert + result.slice(to);
-  return result;
+  return applyTextEdits(text, changes);
 }

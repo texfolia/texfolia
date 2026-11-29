@@ -18,20 +18,21 @@ import {
 import {
   invalidateProjectAccess,
   isProjectManager,
-  requireProjectManager,
+  lockManagedProject as lockManaged,
+  lockProject,
+  sharePrincipal,
   type LiveProjects,
   type ProjectRole,
   type ProjectTransaction,
 } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
-import { lockProject, sharePrincipal } from "./project-access.server";
 import {
   shareLinkLimit,
   shareTokenSchema,
   type createShareLinkSchema,
   type revokeShareLinkSchema,
-} from "./project-share-links.schema";
+} from "./project-sharing.schema";
 import { sharePath } from "./share-token";
 import { takeSharingEmail } from "./sharing-limit.server";
 
@@ -51,18 +52,17 @@ function createToken() {
     .replace(/=+$/, "");
 }
 
-// Share links follow the collaborator rules: the people who manage the
-// project (`isProjectManager`) manage its links.
-async function lockManagedProject(
+function lockManagedProject(
   tx: ProjectTransaction,
   projectId: string,
   userId: string,
 ) {
-  const found = await lockProject({ tx, projectId, userId });
-  await requireProjectManager(tx, found, userId).catch(() => {
-    throw new Error("Only people who manage this project can manage links.");
-  });
-  return found;
+  return lockManaged(
+    tx,
+    projectId,
+    userId,
+    "Only people who manage this project can manage links.",
+  );
 }
 
 function listLinks(tx: ProjectTransaction, projectId: string) {

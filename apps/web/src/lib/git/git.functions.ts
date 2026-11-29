@@ -18,7 +18,7 @@ export const getGitBranch = createServerFn({ method: "GET" })
   .validator(z.object({ projectId: z.uuid() }))
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const { gitBranch } = await import("./git.server");
+    const { gitBranch } = await import("./server");
     return gitBranch({
       db: context.db,
       projectId: data.projectId,
@@ -48,7 +48,7 @@ export const importGitProject = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const { createProject, deleteTrashedProject, trashProject } =
-      await import("#/lib/projects/project.server");
+      await import("#/lib/projects/server");
     const created = await createProject({
       db: context.db,
       ownerId: session.user.id,

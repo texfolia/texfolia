@@ -2,24 +2,22 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env, waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 
-import { aiConfig } from "#/lib/ai/ai-config.server";
-import { assistantWorkspace } from "#/lib/ai/assistant.server";
-import { gatewayRequestCost } from "#/lib/ai/gateway";
 import {
   aiAccess,
   aiErrorResponse,
   assistantConfiguration,
   checkAiOrigin,
-  listAssistantThreads,
-  manageAssistantThread,
   readAiBody,
-  readAssistantThread,
   startAssistant,
   updateAiPreferences,
-} from "#/lib/ai/server";
-import { createAuth } from "#/lib/auth/auth";
+} from "#/lib/ai/chat.server";
+import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
+import {
+  listAssistantThreads,
+  manageAssistantThread,
+  readAssistantThread,
+} from "#/lib/ai/threads.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
-import { lockProject } from "#/lib/sharing/project-access.server";
 
 export const Route = createFileRoute("/api/ai/$projectId")({
   server: {
@@ -31,7 +29,6 @@ export const Route = createFileRoute("/api/ai/$projectId")({
             projectId: params.projectId,
             db: context.db,
             auth: context.auth,
-            lock: lockProject,
           });
           const url = new URL(request.url);
           if (url.searchParams.has("threads")) {
@@ -79,7 +76,6 @@ export const Route = createFileRoute("/api/ai/$projectId")({
             projectId: params.projectId,
             db: context.db,
             auth: context.auth,
-            lock: lockProject,
           });
           return Response.json(
             await updateAiPreferences({
@@ -102,7 +98,6 @@ export const Route = createFileRoute("/api/ai/$projectId")({
             projectId: params.projectId,
             db: context.db,
             auth: context.auth,
-            lock: lockProject,
           });
           if (new URL(request.url).searchParams.get("reconcile") === "1") {
             const config = aiConfig();
@@ -149,8 +144,7 @@ export const Route = createFileRoute("/api/ai/$projectId")({
             projectId: params.projectId,
             waitUntil,
             connectionString: env.HYPERDRIVE.connectionString,
-            createAuth: (db) => createAuth(db),
-            workspace: assistantWorkspace(env),
+            env,
             scheduleReconcile: async (runId, delaySeconds) => {
               await env.BACKGROUND.send(
                 { kind: "reconcile-ai-usage", runId },

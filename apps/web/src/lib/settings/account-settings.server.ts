@@ -2,12 +2,11 @@ import type { Db } from "@texfolia/db";
 import { aiSettings, projectNode, projectJob } from "@texfolia/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
-import type { AiModel } from "#/lib/ai";
-import { aiConfig } from "#/lib/ai/ai-config.server";
-import { gatewayModels } from "#/lib/ai/gateway";
+import { aiConfig, gatewayModels } from "#/lib/ai/gateway.server";
+import type { AiModel } from "#/lib/ai/schema";
 import { nanoDollars } from "#/lib/billing";
 import { aiSpend, getAiSettings } from "#/lib/billing/server";
-import { accessibleProjects } from "#/lib/projects/project.server";
+import { accessibleProjects } from "#/lib/projects/server";
 
 export async function getAccountAiSettings(db: Db, userId: string) {
   const settings = await getAiSettings(db, userId);

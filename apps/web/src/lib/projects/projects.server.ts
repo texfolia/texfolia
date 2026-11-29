@@ -15,10 +15,13 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { isOrgAdmin } from "#/lib/auth/roles";
+import { notifyProjectMetadataChanged } from "#/lib/builds/client";
+import { commentsVersion } from "#/lib/comments/project-comments.server";
 import type { SourceBucket } from "#/lib/storage/server";
 
-import type { LockProject, ProjectTransaction } from "./access";
+import { lockProject } from "./access";
 import { projectMainFile } from "./main-file";
+import { gitVersion } from "./metadata.server";
 import { projectPaths } from "./paths";
 import type {
   createProjectSchema,
@@ -30,17 +33,15 @@ import type {
 } from "./project.schema";
 import { projectPermissions, strongerRole, type ProjectRole } from "./roles";
 
-// `lock` is the app's composed access check (see `projectLock`).
-type ProjectOwner = { db: Db; ownerId: string; lock: LockProject };
+type ProjectOwner = { db: Db; ownerId: string };
 
 export async function updateProjectFormatting({
   db,
   ownerId,
-  lock,
   data,
 }: ProjectOwner & { data: z.infer<typeof updateProjectFormattingSchema> }) {
   return db.transaction(async (tx) => {
-    await lock({
+    await lockProject({
       tx,
       projectId: data.projectId,
       userId: ownerId,
@@ -61,11 +62,10 @@ export async function updateProjectFormatting({
 export async function updateProjectSpelling({
   db,
   ownerId,
-  lock,
   data,
 }: ProjectOwner & { data: z.infer<typeof updateProjectSpellingSchema> }) {
   return db.transaction(async (tx) => {
-    await lock({
+    await lockProject({
       tx,
       projectId: data.projectId,
       userId: ownerId,
@@ -82,12 +82,11 @@ export async function updateProjectSpelling({
 export async function updateProjectMainFile({
   db,
   ownerId,
-  lock,
   data,
 }: ProjectOwner & { data: z.infer<typeof updateProjectMainFileSchema> }) {
   const { projectId, mainFile } = data;
-  return db.transaction(async (tx) => {
-    await lock({ tx, projectId, userId: ownerId, access: "write" });
+  const saved = await db.transaction(async (tx) => {
+    await lockProject({ tx, projectId, userId: ownerId, access: "write" });
     if (mainFile !== null) {
       const nodes = await tx.query.projectNode.findMany({
         where: { projectId, deletedAt: { isNull: true } },
@@ -98,13 +97,15 @@ export async function updateProjectMainFile({
     await tx.update(project).set({ mainFile }).where(eq(project.id, projectId));
     return mainFile;
   });
+  await notifyProjectMetadataChanged(projectId);
+  return saved;
 }
 
 export async function createProject({
   db,
   ownerId,
   data,
-}: Omit<ProjectOwner, "lock"> & { data: z.infer<typeof createProjectSchema> }) {
+}: ProjectOwner & { data: z.infer<typeof createProjectSchema> }) {
   return db.transaction(async (tx) => {
     const [newProject] = await tx
       .insert(project)
@@ -331,11 +332,10 @@ export async function getProjects({
 export async function renameProject({
   db,
   ownerId,
-  lock,
   data,
 }: ProjectOwner & { data: z.infer<typeof renameProjectSchema> }) {
   await db.transaction(async (tx) => {
-    await lock({ tx, projectId: data.projectId, userId: ownerId });
+    await lockProject({ tx, projectId: data.projectId, userId: ownerId });
     await tx
       .update(project)
       .set({ name: data.name })
@@ -346,7 +346,6 @@ export async function renameProject({
 export async function setProjectTags({
   db,
   ownerId,
-  lock,
   data,
 }: ProjectOwner & { data: z.infer<typeof projectTagsSchema> }) {
   await db.transaction(async (tx) => {
@@ -356,7 +355,7 @@ export async function setProjectTags({
       .from(user)
       .where(eq(user.id, ownerId))
       .for("update");
-    await lock({
+    await lockProject({
       tx,
       projectId: data.projectId,
       userId: ownerId,
@@ -393,29 +392,17 @@ export async function setProjectTags({
   });
 }
 
-export async function getProject<
-  Extra extends Record<string, unknown> = Record<never, never>,
->({
+export async function getProject({
   db,
   ownerId,
-  lock,
   projectId,
   bucket,
-  extra,
 }: ProjectOwner & {
   projectId: string;
   bucket?: SourceBucket;
-  extra?: (
-    tx: ProjectTransaction,
-    permissions: {
-      role: ProjectRole;
-      canWrite: boolean;
-      canComment: boolean;
-    },
-  ) => Promise<Extra>;
 }) {
   const { result, permissions, extras } = await db.transaction(async (tx) => {
-    const { role, canWrite, canComment } = await lock({
+    const { role, canWrite, canComment } = await lockProject({
       tx,
       projectId,
       userId: ownerId,
@@ -434,7 +421,10 @@ export async function getProject<
     });
     if (!result) throw new Error("Project not found");
     const permissions = { role, canWrite, canComment };
-    const extras = extra ? await extra(tx, permissions) : ({} as Extra);
+    const extras = {
+      commentsVersion: await commentsVersion(tx, projectId, canComment),
+      gitVersion: await gitVersion(tx, projectId),
+    };
     return { result, permissions, extras };
   });
   const sourceVersions: Record<

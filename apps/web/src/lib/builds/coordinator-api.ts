@@ -9,7 +9,6 @@ import {
   type ProjectCoordinatorCore,
 } from "./coordinator";
 import { compileUserSchema } from "./limits";
-import { HttpError } from "./project";
 import {
   maxSourceSyncBytes,
   sourceDeltaSchema,
@@ -17,6 +16,7 @@ import {
   SourceResyncError,
   sourceSnapshotSchema,
 } from "./source-sync";
+import { HttpError } from "./types";
 
 function parseSnapshot(body: unknown) {
   const parsed = sourceSnapshotSchema.safeParse(body);

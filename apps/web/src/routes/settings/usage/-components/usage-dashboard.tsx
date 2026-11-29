@@ -47,6 +47,73 @@ const formatCompactNumber = (value: number) =>
     maximumFractionDigits: 1,
   }).format(value);
 
+type AiBreakdownRow = {
+  key: string;
+  label: string;
+  cell: React.ReactNode;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  chargedDollars: number;
+  reservedDollars: number;
+};
+
+function AiBreakdownTab({
+  value,
+  emptyText,
+  ariaLabel,
+  columnLabel,
+  rows,
+}: {
+  value: string;
+  emptyText: string;
+  ariaLabel: string;
+  columnLabel: string;
+  rows: AiBreakdownRow[];
+}) {
+  return (
+    <TabsContent value={value} className="mt-4 space-y-4">
+      {rows.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{emptyText}</p>
+      ) : (
+        <>
+          <AiBreakdownBarChart ariaLabel={ariaLabel} data={rows} />
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{columnLabel}</TableHead>
+                <TableHead className="text-right">Requests</TableHead>
+                <TableHead className="text-right">Tokens</TableHead>
+                <TableHead className="text-right">Charged (pre-tax)</TableHead>
+                <TableHead className="text-right">Reserved</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.key}>
+                  {row.cell}
+                  <TableCell className="text-right tabular-nums">
+                    {row.requests}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCompactNumber(row.inputTokens + row.outputTokens)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatUsd(row.chargedDollars)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatUsd(row.reservedDollars)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
+      )}
+    </TabsContent>
+  );
+}
+
 export function UsageDashboardView({
   dashboard,
   onSelectPeriod,
@@ -438,175 +505,56 @@ export function UsageDashboardView({
               )}
             </TabsList>
 
-            <TabsContent value="model" className="mt-4 space-y-4">
-              {dashboard.ai.byModel.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  No AI usage recorded in this period.
-                </p>
-              ) : (
-                <>
-                  <AiBreakdownBarChart
-                    ariaLabel="AI spend by model"
-                    data={dashboard.ai.byModel.map((row) => ({
-                      label: row.model,
-                      chargedDollars: row.chargedDollars,
-                      reservedDollars: row.reservedDollars,
-                    }))}
-                  />
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Model</TableHead>
-                        <TableHead className="text-right">Requests</TableHead>
-                        <TableHead className="text-right">Tokens</TableHead>
-                        <TableHead className="text-right">
-                          Charged (pre-tax)
-                        </TableHead>
-                        <TableHead className="text-right">Reserved</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {dashboard.ai.byModel.map((row) => (
-                        <TableRow key={row.model}>
-                          <TableCell className="font-mono text-xs">
-                            {row.model}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.requests}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatCompactNumber(
-                              row.inputTokens + row.outputTokens,
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatUsd(row.chargedDollars)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatUsd(row.reservedDollars)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </>
-              )}
-            </TabsContent>
-
-            <TabsContent value="project" className="mt-4 space-y-4">
-              {dashboard.ai.byProject.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  No project AI usage recorded in this period.
-                </p>
-              ) : (
-                <>
-                  <AiBreakdownBarChart
-                    ariaLabel="AI spend by project"
-                    data={dashboard.ai.byProject.map((row) => ({
-                      label: row.projectName,
-                      chargedDollars: row.chargedDollars,
-                      reservedDollars: row.reservedDollars,
-                    }))}
-                  />
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Project</TableHead>
-                        <TableHead className="text-right">Requests</TableHead>
-                        <TableHead className="text-right">Tokens</TableHead>
-                        <TableHead className="text-right">
-                          Charged (pre-tax)
-                        </TableHead>
-                        <TableHead className="text-right">Reserved</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {dashboard.ai.byProject.map((row) => (
-                        <TableRow key={row.projectId}>
-                          <TableCell>{row.projectName}</TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.requests}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatCompactNumber(
-                              row.inputTokens + row.outputTokens,
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatUsd(row.chargedDollars)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {formatUsd(row.reservedDollars)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </>
-              )}
-            </TabsContent>
-
+            <AiBreakdownTab
+              value="model"
+              emptyText="No AI usage recorded in this period."
+              ariaLabel="AI spend by model"
+              columnLabel="Model"
+              rows={dashboard.ai.byModel.map((row) => ({
+                ...row,
+                key: row.model,
+                label: row.model,
+                cell: (
+                  <TableCell className="font-mono text-xs">
+                    {row.model}
+                  </TableCell>
+                ),
+              }))}
+            />
+            <AiBreakdownTab
+              value="project"
+              emptyText="No project AI usage recorded in this period."
+              ariaLabel="AI spend by project"
+              columnLabel="Project"
+              rows={dashboard.ai.byProject.map((row) => ({
+                ...row,
+                key: row.projectId,
+                label: row.projectName,
+                cell: <TableCell>{row.projectName}</TableCell>,
+              }))}
+            />
             {dashboard.organization && (
-              <TabsContent value="member" className="mt-4 space-y-4">
-                {dashboard.ai.byMember.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    No member AI usage billed to this organization in this
-                    period.
-                  </p>
-                ) : (
-                  <>
-                    <AiBreakdownBarChart
-                      ariaLabel="AI spend by organization member"
-                      data={dashboard.ai.byMember.map((row) => ({
-                        label: row.name || row.email,
-                        chargedDollars: row.chargedDollars,
-                        reservedDollars: row.reservedDollars,
-                      }))}
-                    />
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Member</TableHead>
-                          <TableHead className="text-right">Requests</TableHead>
-                          <TableHead className="text-right">Tokens</TableHead>
-                          <TableHead className="text-right">
-                            Charged (pre-tax)
-                          </TableHead>
-                          <TableHead className="text-right">Reserved</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {dashboard.ai.byMember.map((row) => (
-                          <TableRow key={row.userId}>
-                            <TableCell>
-                              <div className="font-medium">{row.name}</div>
-                              {row.email && (
-                                <div className="text-muted-foreground text-xs">
-                                  {row.email}
-                                </div>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {row.requests}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatCompactNumber(
-                                row.inputTokens + row.outputTokens,
-                              )}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatUsd(row.chargedDollars)}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatUsd(row.reservedDollars)}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </>
-                )}
-              </TabsContent>
+              <AiBreakdownTab
+                value="member"
+                emptyText="No member AI usage billed to this organization in this period."
+                ariaLabel="AI spend by organization member"
+                columnLabel="Member"
+                rows={dashboard.ai.byMember.map((row) => ({
+                  ...row,
+                  key: row.userId,
+                  label: row.name || row.email,
+                  cell: (
+                    <TableCell>
+                      <div className="font-medium">{row.name}</div>
+                      {row.email && (
+                        <div className="text-muted-foreground text-xs">
+                          {row.email}
+                        </div>
+                      )}
+                    </TableCell>
+                  ),
+                }))}
+              />
             )}
           </Tabs>
         </CardContent>

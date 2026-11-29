@@ -345,10 +345,7 @@ const backend = Bun.serve({
     return new Response(null, { status: 404 });
   },
 });
-const vite = await createWorkspaceServer({
-  entry: "workspace-upload",
-  backend: backend.url,
-});
+const vite = await createWorkspaceServer({ backend: backend.url });
 const browser = await chromium.launch({ headless: true });
 try {
   await vite.listen();

@@ -21,9 +21,9 @@ import {
   resolveCommentThread,
   updateComment,
 } from "../../src/lib/comments/project-comments.server";
-import { getProjectMetadata } from "../../src/lib/projects/project-metadata.server";
-import { createProject } from "../../src/lib/projects/project.server";
-import { sharePrincipal } from "../../src/lib/sharing/project-access.server";
+import { getProjectMetadata } from "../../src/lib/projects/server";
+import { createProject } from "../../src/lib/projects/server";
+import { sharePrincipal } from "../../src/lib/projects/server";
 
 // Review comments follow Google Docs: viewers only read them, commenters add,
 // reply, and resolve, authors own their comments, editors moderate, strangers

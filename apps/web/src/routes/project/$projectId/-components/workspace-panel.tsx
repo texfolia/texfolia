@@ -1,7 +1,15 @@
-import { IconX } from "@tabler/icons-react";
+import { IconTerminal2, IconX } from "@tabler/icons-react";
 
 import { ResizeHandle } from "#/components/resize-handle";
 import { Button } from "#/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "#/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import {
   panelHeightBounds,
@@ -10,7 +18,6 @@ import {
 
 import { WorkspaceLogs } from "./workspace-logs";
 import { WorkspaceProblems } from "./workspace-problems";
-import { WorkspaceTerminal } from "./workspace-terminal";
 
 // IDE-style bottom panel. It opens only when the user asks for it.
 export function WorkspacePanel({
@@ -79,7 +86,29 @@ export function WorkspacePanel({
           <WorkspaceLogs openedAt={openedAt} />
         </TabsContent>
         <TabsContent value="terminal" className="min-h-0 overflow-hidden">
-          <WorkspaceTerminal onLogs={() => onView("logs")} />
+          <section aria-label="Terminal" className="h-full overflow-auto">
+            <Empty className="h-full border-0 p-4">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IconTerminal2 />
+                </EmptyMedia>
+                <EmptyTitle>No terminal yet</EmptyTitle>
+                <EmptyDescription className="max-w-sm">
+                  Texfolia doesn’t offer a shell yet. Compile output and timing
+                  are in Logs.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onView("logs")}
+                >
+                  Open Logs
+                </Button>
+              </EmptyContent>
+            </Empty>
+          </section>
         </TabsContent>
       </Tabs>
     </>

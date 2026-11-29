@@ -2,7 +2,7 @@ import type { DockviewApi, SerializedDockview } from "dockview-react";
 import { z } from "zod";
 
 import { scratchpadId } from "#/lib/collaboration";
-import { hasSourcePreview } from "#/lib/storage/preview";
+import { hasSourcePreview } from "#/lib/storage";
 
 export const sidebarViewSchema = z.enum([
   "files",

@@ -1,6 +1,14 @@
 import type { Db } from "@texfolia/db";
-import { member, project } from "@texfolia/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import {
+  member,
+  project,
+  projectCollaborator,
+  projectShareGrant,
+  projectShareLink,
+  projectTeam,
+  teamMember,
+} from "@texfolia/db/schema";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { isOrgAdmin } from "#/lib/auth/roles";
 
@@ -28,26 +36,130 @@ export type ProjectAccessRequest = {
 
 export type ProjectAccess = ProjectPermissions;
 
-export type ProjectGrantResult = { role: ProjectRole; guest?: boolean } | null;
+const sharePrefix = "share:";
 
-// Access this feature does not own, such as collaborators, teams, or share
-// links. A grant sees the locked project row and returns the role it gives,
-// or `null`. Roles from every source add up; see `strongerRole`.
-export type ProjectGrant = (request: {
-  tx: ProjectTransaction;
-  projectId: string;
-  userId: string;
-  project: ProjectRow;
-}) => Promise<ProjectGrantResult>;
+export function sharePrincipal(linkId: string) {
+  return `${sharePrefix}${linkId}`;
+}
 
-// Owner and organization access. A personal project's owner, and an
-// organization's owners and admins, can edit. Other members get the project's
-// organization-wide role, if it has one; see docs/project-controls.md.
+export function shareLinkIdOf(principal: string) {
+  return principal.startsWith(sharePrefix)
+    ? principal.slice(sharePrefix.length)
+    : null;
+}
+
+type Granted = Map<string, { role: ProjectRole; guest: boolean }>;
+
+function recordGrant(
+  granted: Granted,
+  userId: string,
+  role: ProjectRole,
+  guest = false,
+) {
+  const current = granted.get(userId);
+  if (!current || strongerRole(current.role, role) !== current.role)
+    granted.set(userId, { role, guest });
+}
+
+async function sharedRoles(
+  tx: ProjectTransaction,
+  found: Pick<ProjectRow, "id" | "organizationId">,
+  userIds: readonly string[],
+) {
+  const granted: Granted = new Map();
+  const links = new Map<string, string>();
+  const accounts: string[] = [];
+  for (const userId of userIds) {
+    const linkId = shareLinkIdOf(userId);
+    if (linkId === null) accounts.push(userId);
+    else links.set(linkId, userId);
+  }
+  if (accounts.length) {
+    const collaborators = tx
+      .select({
+        userId: projectCollaborator.userId,
+        role: projectCollaborator.role,
+      })
+      .from(projectCollaborator);
+    for (const { userId, role } of await (
+      found.organizationId
+        ? collaborators.innerJoin(
+            member,
+            and(
+              eq(member.userId, projectCollaborator.userId),
+              eq(member.organizationId, found.organizationId),
+            ),
+          )
+        : collaborators
+    )
+      .where(
+        and(
+          eq(projectCollaborator.projectId, found.id),
+          inArray(projectCollaborator.userId, accounts),
+        ),
+      )
+      .for("share", { of: projectCollaborator }))
+      recordGrant(granted, userId, role);
+    if (found.organizationId)
+      for (const { userId, role } of await tx
+        .select({ userId: teamMember.userId, role: projectTeam.role })
+        .from(projectTeam)
+        .innerJoin(teamMember, eq(teamMember.teamId, projectTeam.teamId))
+        .innerJoin(
+          member,
+          and(
+            eq(member.userId, teamMember.userId),
+            eq(member.organizationId, found.organizationId),
+          ),
+        )
+        .where(
+          and(
+            eq(projectTeam.projectId, found.id),
+            inArray(teamMember.userId, accounts),
+          ),
+        )
+        .for("share", { of: [projectTeam, teamMember] }))
+        recordGrant(granted, userId, role);
+    for (const { userId, role } of await tx
+      .select({ userId: projectShareGrant.userId, role: projectShareLink.role })
+      .from(projectShareGrant)
+      .innerJoin(
+        projectShareLink,
+        eq(projectShareLink.id, projectShareGrant.linkId),
+      )
+      .where(
+        and(
+          eq(projectShareGrant.projectId, found.id),
+          eq(projectShareLink.projectId, found.id),
+          inArray(projectShareGrant.userId, accounts),
+        ),
+      )
+      .for("share", { of: projectShareLink }))
+      recordGrant(granted, userId, role);
+  }
+  if (links.size)
+    for (const { id } of await tx
+      .select({ id: projectShareLink.id })
+      .from(projectShareLink)
+      .where(
+        and(
+          eq(projectShareLink.projectId, found.id),
+          eq(projectShareLink.role, "viewer"),
+          inArray(projectShareLink.id, [...links.keys()]),
+        ),
+      )
+      .for("share")) {
+      const principal = links.get(id);
+      if (principal) recordGrant(granted, principal, "viewer", true);
+    }
+  return granted;
+}
+
 async function ownerAccess(
   tx: ProjectTransaction,
   found: ProjectRow,
   userId: string,
-): Promise<ProjectGrantResult> {
+): Promise<{ role: ProjectRole; guest?: boolean } | null> {
   if (found.organizationId) {
     const [membership] = await tx
       .select({ role: member.role })
@@ -66,17 +178,12 @@ async function ownerAccess(
   return found.ownerId === userId ? { role: "editor" } : null;
 }
 
-// Locks a live project row (exclusively for writes, shared otherwise) and
-// checks access: the strongest role from owner and organization access and
-// every grant. Throws "Project not found" when none allows `access`, so people
-// without access cannot tell the project exists.
 export async function lockProject({
   tx,
   projectId,
   userId,
   access = "write",
-  grants = [],
-}: ProjectAccessRequest & { grants?: readonly ProjectGrant[] }) {
+}: ProjectAccessRequest) {
   const [found] = await tx
     .select()
     .from(project)
@@ -84,11 +191,10 @@ export async function lockProject({
     .for(access === "write" ? "update" : "share");
   if (!found) throw new Error("Project not found");
   let granted = await ownerAccess(tx, found, userId);
-  for (const grant of grants) {
-    if (granted?.role === "editor") break;
-    const next = await grant({ tx, projectId, userId, project: found });
-    if (next && strongerRole(granted?.role, next.role) === next.role)
-      granted = next;
+  if (granted?.role !== "editor") {
+    const shared = (await sharedRoles(tx, found, [userId])).get(userId);
+    if (shared && strongerRole(granted?.role, shared.role) === shared.role)
+      granted = shared;
   }
   if (!granted || !roleAllows(granted.role, access))
     throw new Error("Project not found");
@@ -98,10 +204,52 @@ export async function lockProject({
   };
 }
 
-// Whether this person manages the project: the owner of a personal project, or
-// an owner or admin of its organization. Managers share, trash, restore,
-// permanently delete, and transfer it. Collaborators, teams, and share links
-// never manage. Callers hold the project row's lock.
+export async function lockProjectReaders({
+  tx,
+  projectId,
+  userIds,
+}: {
+  tx: ProjectTransaction;
+  projectId: string;
+  userIds: readonly string[];
+}) {
+  const readers = new Map<string, { canWrite: boolean }>();
+  const [found] = await tx
+    .select({
+      id: project.id,
+      ownerId: project.ownerId,
+      organizationId: project.organizationId,
+      organizationRole: project.organizationRole,
+    })
+    .from(project)
+    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
+    .for("share");
+  if (!found) return readers;
+  const granted = await sharedRoles(tx, found, userIds);
+  const accounts = userIds.filter((userId) => shareLinkIdOf(userId) === null);
+  if (accounts.length && found.organizationId) {
+    for (const { userId, role } of await tx
+      .select({ userId: member.userId, role: member.role })
+      .from(member)
+      .where(
+        and(
+          eq(member.organizationId, found.organizationId),
+          inArray(member.userId, accounts),
+        ),
+      )
+      .for("share")) {
+      const organizationRole = isOrgAdmin(role)
+        ? "editor"
+        : found.organizationRole;
+      if (organizationRole) recordGrant(granted, userId, organizationRole);
+    }
+  } else if (found.ownerId && accounts.includes(found.ownerId))
+    recordGrant(granted, found.ownerId, "editor");
+  for (const [userId, { role }] of granted)
+    readers.set(userId, { canWrite: role === "editor" });
+  return readers;
+}
+
 export async function isProjectManager(
   tx: ProjectTransaction,
   found: Pick<ProjectRow, "ownerId" | "organizationId">,
@@ -121,7 +269,6 @@ export async function isProjectManager(
   return !!membership && isOrgAdmin(membership.role);
 }
 
-// Throws unless `isProjectManager`.
 export async function requireProjectManager(
   tx: ProjectTransaction,
   found: Pick<ProjectRow, "ownerId" | "organizationId">,
@@ -146,9 +293,19 @@ export async function requireProjectManager(
     throw new Error("Only organization owners and admins can manage projects");
 }
 
-// Personal project names are unique per owner, so a project that joins an
-// owner's list takes the first free name. Callers hold the owner's row lock to
-// keep concurrent allocations apart.
+export async function lockManagedProject(
+  tx: ProjectTransaction,
+  projectId: string,
+  userId: string,
+  deniedMessage: string,
+) {
+  const found = await lockProject({ tx, projectId, userId });
+  await requireProjectManager(tx, found, userId).catch(() => {
+    throw new Error(deniedMessage);
+  });
+  return found;
+}
+
 export async function availableProjectName(
   tx: ProjectTransaction,
   owner: { ownerId: string } | { organizationId: string },
@@ -170,12 +327,4 @@ export async function availableProjectName(
   for (let suffix = 2; names.has(name); suffix++)
     name = `${requested} (${suffix})`;
   return name;
-}
-
-export type LockProject = (
-  request: ProjectAccessRequest,
-) => ReturnType<typeof lockProject>;
-
-export function projectLock(grants: readonly ProjectGrant[]): LockProject {
-  return (request) => lockProject({ ...request, grants });
 }

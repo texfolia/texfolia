@@ -259,10 +259,7 @@ export async function startWorkspace({
     },
   });
 
-  const vite = await createWorkspaceServer({
-    entry: "editor-runtime",
-    backend: backend.url,
-  });
+  const vite = await createWorkspaceServer({ backend: backend.url });
   await vite.listen();
   return {
     url: vite.resolvedUrls?.local[0] ?? "",

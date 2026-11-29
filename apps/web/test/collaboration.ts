@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createDb } from "@texfolia/db";
 import {
   projectCollaborator,
   projectNode,
@@ -31,50 +28,31 @@ import {
 import { hashSource } from "#/lib/compile";
 import { sourceHashFromKey } from "#/lib/storage";
 
-import { createProject } from "../src/lib/projects/project.server";
+import { createProject } from "../src/lib/projects/server";
 import type { BrowserApi } from "./collaboration/browser";
 import { checkDeletion } from "./collaboration/deletion";
 import { checkRevocation } from "./collaboration/revocation";
 import { checkRooms } from "./collaboration/rooms";
 import { checkScratchpad } from "./collaboration/scratchpad";
 import { checkShareLinks } from "./collaboration/share-links";
+import {
+  bundleWorkerdScript,
+  requireTestDb,
+  signSessionCookieHeader,
+} from "./harness";
 
 declare global {
   interface Window {
     collaborationTest: BrowserApi;
   }
 }
-const connectionString = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connectionString && new URL(connectionString).pathname.includes("test"),
-  "Set INTEGRATION_DATABASE_URL to an isolated Postgres test database",
-);
-const db = createDb(connectionString);
+const { connectionString, db } = requireTestDb();
 const authSecret = "collaboration-integration-secret-not-for-production";
 const cookies = new Map<string, string>();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-collaboration-"));
-const workerBuild = await build({
-  entryPoints: [new URL("./collaboration/worker.ts", import.meta.url).pathname],
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "neutral",
-  mainFields: ["module", "main"],
-  conditions: ["workerd"],
-  banner: {
-    js: 'import { createRequire } from "node:module"; const require = createRequire("file:///worker.js");',
-  },
-  external: [
-    ...builtinModules,
-    "node:*",
-    "cloudflare:workers",
-    "cloudflare:sockets",
-    "#tanstack-router-entry",
-    "#tanstack-start-entry",
-    "tanstack-start-manifest:v",
-  ],
-  define: { "import.meta.env.DEV": "false" },
-});
+const script = await bundleWorkerdScript(
+  new URL("./collaboration/worker.ts", import.meta.url),
+);
 const clientBuild = await build({
   entryPoints: [
     new URL("./collaboration/browser.ts", import.meta.url).pathname,
@@ -84,9 +62,8 @@ const clientBuild = await build({
   format: "esm",
   platform: "browser",
 });
-const script = workerBuild.outputFiles[0]?.text;
 const client = clientBuild.outputFiles[0]?.text;
-assert(script && client);
+assert(client);
 const runtimeOptions = {
   ...convertV4MiniflareOptions({
     name: "collaboration-test",
@@ -147,13 +124,7 @@ try {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    const signature = createHmac("sha256", authSecret)
-      .update(token)
-      .digest("base64");
-    cookies.set(
-      id,
-      `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
-    );
+    cookies.set(id, signSessionCookieHeader(authSecret, token));
   }
   await checkDeletion({
     mf,

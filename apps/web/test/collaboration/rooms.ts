@@ -14,7 +14,7 @@ import {
   type ServerMessage,
 } from "#/lib/collaboration";
 
-import { createProject } from "../../src/lib/projects/project.server";
+import { createProject } from "../../src/lib/projects/server";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

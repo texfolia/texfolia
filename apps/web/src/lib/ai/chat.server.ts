@@ -20,7 +20,7 @@ import {
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import type { Auth } from "#/lib/auth/auth";
+import { createAuth, type Auth } from "#/lib/auth/auth";
 import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
 import {
   aiEntitlement,
@@ -31,7 +31,7 @@ import {
   reserveAiRequest,
   type AiPayer,
 } from "#/lib/billing/server";
-import type { LockProject } from "#/lib/projects/server";
+import { lockProject } from "#/lib/projects/server";
 
 import { compactHistory } from "./context";
 import {
@@ -48,8 +48,7 @@ import {
 } from "./schema";
 import { storedMessageSchema, type StoredMessage } from "./threads";
 import { threadOwner } from "./threads.server";
-import { projectTools } from "./tools.server";
-import type { AssistantContext, AssistantWorkspace } from "./workspace";
+import { projectTools, type AssistantEnv } from "./tools.server";
 
 const maxThreadMessages = 1000;
 // Opening a chat, and each reply in it, loads all of it.
@@ -85,11 +84,11 @@ export async function aiAccess({
   projectId,
   db,
   auth,
-  lock,
-}: AssistantContext & {
+}: {
+  db: Db;
+  auth: Auth;
   request: Request;
   projectId: string;
-  lock: LockProject;
 }) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) throw new AiError("Sign in to use the assistant.", 401);
@@ -98,7 +97,7 @@ export async function aiAccess({
   let project;
   try {
     project = await db.transaction((tx) =>
-      lock({ tx, projectId, userId: session.user.id, access: "read" }),
+      lockProject({ tx, projectId, userId: session.user.id, access: "read" }),
     );
   } catch (error) {
     if (error instanceof Error && error.message === "Project not found")
@@ -316,8 +315,7 @@ export async function startAssistant({
   config,
   connectionString,
   waitUntil,
-  createAuth,
-  workspace,
+  env,
   scheduleReconcile,
   userId,
   canWrite,
@@ -329,13 +327,9 @@ export async function startAssistant({
   request: Request;
   projectId: string;
   config: AiConfig;
-  /** The run opens its own client, because the stream outlives the request. */
   connectionString: string;
-  /** Keeps the Worker running until the run is saved, if the client leaves. */
   waitUntil: (promise: Promise<unknown>) => void;
-  createAuth: (db: Db) => Auth;
-  workspace: AssistantWorkspace;
-  /** Enqueues a delayed background retry when metering cannot settle immediately. */
+  env: AssistantEnv;
   scheduleReconcile?: (runId: string, delaySeconds: number) => Promise<void>;
   userId: string;
   canWrite: boolean;
@@ -366,7 +360,7 @@ export async function startAssistant({
         .from(userTable)
         .where(eq(userTable.id, userId));
       if (!identity) throw new AiError("Sign in again.", 401);
-      const result = await workspace.gitAction({
+      const result = await env.COLLABORATION.getByName(projectId).gitAction({
         projectId,
         user: { id: userId, name: identity.name, email: identity.email },
         action: { kind: "diff" },
@@ -793,7 +787,7 @@ export async function startAssistant({
           : projectTools({
               db,
               auth: createAuth(db),
-              workspace,
+              env,
               projectId,
               userId,
               canWrite,

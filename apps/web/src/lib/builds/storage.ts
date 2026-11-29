@@ -18,7 +18,6 @@ export function artifactStore(bucket: R2Bucket): ObjectStore {
   });
   return {
     open,
-    read: async (key) => (await open(key))?.body ?? null,
     async create(key, value) {
       return (await bucket.put(key, value, createOptions(key))) !== null;
     },
@@ -31,9 +30,6 @@ export function artifactStore(bucket: R2Bucket): ObjectStore {
           .put(key, readable, create ? createOptions(key) : undefined)
           .then((object) => object !== null),
       };
-    },
-    async write(key, value) {
-      await bucket.put(key, value);
     },
     remove: (key) => bucket.delete(key),
     async *keys(prefix, before) {

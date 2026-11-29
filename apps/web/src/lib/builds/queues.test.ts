@@ -20,7 +20,6 @@ import {
   type CoordinatorSnapshot,
 } from "./coordinator";
 import { createCoordinatorApp } from "./coordinator-api";
-import { HttpError, MissingSourceError } from "./project";
 import {
   compileQueue,
   deadLetterError,
@@ -28,6 +27,7 @@ import {
   type CompileMessage,
 } from "./queues";
 import { sourceHash } from "./source-sync";
+import { HttpError, MissingSourceError } from "./types";
 
 const project = { mainFile: "main.tex", files: { "main.tex": "source" } };
 const output = {

@@ -3,14 +3,10 @@ import { createDb } from "@texfolia/db";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
-import { aiConfig } from "#/lib/ai/ai-config.server";
-import { gatewayRequestCost } from "#/lib/ai/gateway";
+import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
 import { sendEmail } from "#/lib/email";
-import {
-  lockProject,
-  shareLinkIdOf,
-} from "#/lib/sharing/project-access.server";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 
 import { liveUserHeader } from "./client";
 import { createCompilerEngine, fetchCompiler } from "./compiler";

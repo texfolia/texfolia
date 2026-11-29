@@ -446,9 +446,34 @@ const CSV_HEADERS = [
   "invoice_status",
 ] as const;
 
+type CsvHeader = (typeof CSV_HEADERS)[number];
+
 export function formatUsageCsv(dashboard: UsageDashboard): string {
-  const rows: (string | number | null | undefined)[][] = [];
+  const rows: string[] = [CSV_HEADERS.join(",")];
   const payer = dashboard.payerLabel;
+  const pushRow = (
+    record_type: string,
+    values: Partial<Record<CsvHeader, string | number | null | undefined>>,
+  ) => {
+    const full: Partial<Record<CsvHeader, string | number | null | undefined>> =
+      { record_type, payer, ...values };
+    rows.push(
+      CSV_HEADERS.map((header) => escapeCsvCell(full[header] ?? "")).join(","),
+    );
+  };
+  const aiCells = (item: {
+    chargedDollars: number;
+    reservedDollars: number;
+    inputTokens: number;
+    outputTokens: number;
+    requests: number;
+  }) => ({
+    charged_usd_pre_tax: item.chargedDollars.toFixed(6),
+    reserved_usd_pre_tax: item.reservedDollars.toFixed(6),
+    input_tokens: item.inputTokens,
+    output_tokens: item.outputTokens,
+    ai_requests: item.requests,
+  });
   const compileByDay = new Map(
     dashboard.compiles.daily.map((point) => [point.date, point]),
   );
@@ -458,191 +483,45 @@ export function formatUsageCsv(dashboard: UsageDashboard): string {
 
   for (const day of dashboard.ai.daily) {
     const compile = compileByDay.get(day.date);
-    const seats = seatsByDay.get(day.date);
-    rows.push([
-      "daily",
-      day.date,
-      payer,
-      "",
-      "",
-      "",
-      day.chargedDollars.toFixed(6),
-      day.reservedDollars.toFixed(6),
-      day.cumulativeDollars.toFixed(6),
-      day.inputTokens,
-      day.outputTokens,
-      day.requests,
-      compile?.succeeded ?? 0,
-      compile?.failed ?? 0,
-      compile ? compile.minutes.toFixed(2) : "0.00",
-      "",
-      seats ?? "",
-      "",
-      "",
-      "",
-      "",
-    ]);
+    pushRow("daily", {
+      date: day.date,
+      ...aiCells(day),
+      cumulative_usd_pre_tax: day.cumulativeDollars.toFixed(6),
+      compiles_succeeded: compile?.succeeded ?? 0,
+      compiles_failed: compile?.failed ?? 0,
+      compile_minutes: compile ? compile.minutes.toFixed(2) : "0.00",
+      seats: seatsByDay.get(day.date) ?? "",
+    });
   }
+  for (const item of dashboard.ai.byModel)
+    pushRow("ai_by_model", { model: item.model, ...aiCells(item) });
+  for (const item of dashboard.ai.byProject)
+    pushRow("ai_by_project", { project: item.projectName, ...aiCells(item) });
+  for (const item of dashboard.ai.byMember)
+    pushRow("ai_by_member", {
+      member: item.email || item.name,
+      ...aiCells(item),
+    });
+  for (const item of dashboard.compiles.byProject)
+    pushRow("compiles_by_project", {
+      project: item.projectName,
+      compiles_succeeded: item.succeeded,
+      compiles_failed: item.failed,
+      compile_minutes: item.minutes.toFixed(2),
+    });
+  for (const item of dashboard.storage.byProject)
+    pushRow("storage_by_project", {
+      project: item.projectName,
+      storage_bytes: item.sourceBytes,
+    });
+  for (const invoice of dashboard.billing.invoices.items)
+    pushRow("invoice", {
+      date: invoice.createdAt.slice(0, 10),
+      invoice_subtotal_usd: invoice.subtotalDollars.toFixed(2),
+      invoice_tax_usd: invoice.taxDollars.toFixed(2),
+      invoice_total_usd: invoice.totalDollars.toFixed(2),
+      invoice_status: invoice.status ?? "",
+    });
 
-  for (const item of dashboard.ai.byModel) {
-    rows.push([
-      "ai_by_model",
-      "",
-      payer,
-      "",
-      "",
-      item.model,
-      item.chargedDollars.toFixed(6),
-      item.reservedDollars.toFixed(6),
-      "",
-      item.inputTokens,
-      item.outputTokens,
-      item.requests,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ]);
-  }
-
-  for (const item of dashboard.ai.byProject) {
-    rows.push([
-      "ai_by_project",
-      "",
-      payer,
-      "",
-      item.projectName,
-      "",
-      item.chargedDollars.toFixed(6),
-      item.reservedDollars.toFixed(6),
-      "",
-      item.inputTokens,
-      item.outputTokens,
-      item.requests,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ]);
-  }
-
-  for (const item of dashboard.ai.byMember) {
-    rows.push([
-      "ai_by_member",
-      "",
-      payer,
-      item.email || item.name,
-      "",
-      "",
-      item.chargedDollars.toFixed(6),
-      item.reservedDollars.toFixed(6),
-      "",
-      item.inputTokens,
-      item.outputTokens,
-      item.requests,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ]);
-  }
-
-  for (const item of dashboard.compiles.byProject) {
-    rows.push([
-      "compiles_by_project",
-      "",
-      payer,
-      "",
-      item.projectName,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      item.succeeded,
-      item.failed,
-      item.minutes.toFixed(2),
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ]);
-  }
-
-  for (const item of dashboard.storage.byProject) {
-    rows.push([
-      "storage_by_project",
-      "",
-      payer,
-      "",
-      item.projectName,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      item.sourceBytes,
-      "",
-      "",
-      "",
-      "",
-      "",
-    ]);
-  }
-
-  for (const invoice of dashboard.billing.invoices.items) {
-    rows.push([
-      "invoice",
-      invoice.createdAt.slice(0, 10),
-      payer,
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      invoice.subtotalDollars.toFixed(2),
-      invoice.taxDollars.toFixed(2),
-      invoice.totalDollars.toFixed(2),
-      invoice.status ?? "",
-    ]);
-  }
-
-  const lines = [
-    CSV_HEADERS.join(","),
-    ...rows.map((row) => row.map(escapeCsvCell).join(",")),
-  ];
-  return `${lines.join("\n")}\n`;
+  return `${rows.join("\n")}\n`;
 }

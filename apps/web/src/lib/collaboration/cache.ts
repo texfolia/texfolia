@@ -10,9 +10,57 @@ export function stopDocumentCaching() {
   cachingStopped = true;
 }
 
-/** Prefixes the markers for documents with unsynced edits; see unsynced.ts. */
 export function unsyncedPrefix(userId: string) {
   return `texfolia.unsynced.${userId}.`;
+}
+
+type DocumentId = { userId: string; projectId: string; nodeId: string };
+
+function projectPrefix({ userId, projectId }: Omit<DocumentId, "nodeId">) {
+  return `${unsyncedPrefix(userId)}${projectId}.`;
+}
+
+function storageKeys() {
+  try {
+    return Object.keys(localStorage);
+  } catch {
+    return [];
+  }
+}
+
+export function markUnsynced(document: DocumentId, clientId: number) {
+  const marker = `${projectPrefix(document)}${document.nodeId}.${clientId}`;
+  try {
+    localStorage.setItem(marker, "1");
+  } catch {
+    // The edit is still cached, and merges the next time its file is opened.
+  }
+  return marker;
+}
+
+export function unsyncedMarkers(document: DocumentId) {
+  const prefix = `${projectPrefix(document)}${document.nodeId}.`;
+  return storageKeys().filter((key) => key.startsWith(prefix));
+}
+
+export function removeMarkers(markers: Iterable<string>) {
+  try {
+    for (const marker of markers) localStorage.removeItem(marker);
+  } catch {
+    // A leftover marker only makes the next session check that document again.
+  }
+}
+
+export function unsyncedDocuments(project: Omit<DocumentId, "nodeId">) {
+  const prefix = projectPrefix(project);
+  return new Set(
+    storageKeys().flatMap((key) => {
+      const nodeId = key.startsWith(prefix)
+        ? key.slice(prefix.length).split(".")[0]
+        : "";
+      return nodeId ? [nodeId] : [];
+    }),
+  );
 }
 
 export async function clearCollaborationCaches(userId: string) {
@@ -37,8 +85,7 @@ export async function clearCollaborationCaches(userId: string) {
     ),
   );
   const layoutPrefix = `texfolia.workspace.layout.v1:${userId}:`;
-  const keys = Object.keys(localStorage);
-  for (const key of keys) {
+  for (const key of Object.keys(localStorage)) {
     if (
       key.startsWith(unsyncedPrefix(userId)) ||
       key.startsWith(layoutPrefix) ||

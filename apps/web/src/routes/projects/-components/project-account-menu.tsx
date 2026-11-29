@@ -2,16 +2,7 @@ import { IconChevronsUp, IconLogout } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import {
   DropdownMenu,
@@ -85,53 +76,33 @@ export function ProjectAccountMenu({
           </DropdownMenu>
         </SidebarMenuItem>
       </SidebarMenu>
-      <AlertDialog
+      <ConfirmAlert
         open={confirming}
-        onOpenChange={(next) => {
-          if (!pending) setConfirming(next);
+        onOpenChange={setConfirming}
+        title="Sign out of Texfolia?"
+        description="Signing out removes local document copies and resets your workspace layouts in this browser, including any edits that have not synced. Cancel and reconnect to save those edits first. Saved projects will be available when you sign back in."
+        error={error}
+        pending={pending}
+        variant="default"
+        action="Sign out"
+        pendingAction="Signing out…"
+        onConfirm={async () => {
+          if (pending) return;
+          setPending(true);
+          setError("");
+          try {
+            await signOut(user.id);
+            window.location.assign("/");
+          } catch (cause) {
+            setError(
+              cause instanceof Error
+                ? cause.message
+                : "Could not sign out. Try again.",
+            );
+            setPending(false);
+          }
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Sign out of Texfolia?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Signing out removes local document copies and resets your
-              workspace layouts in this browser, including any edits that have
-              not synced. Cancel and reconnect to save those edits first. Saved
-              projects will be available when you sign back in.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={pending}
-              onClick={async () => {
-                if (pending) return;
-                setPending(true);
-                setError("");
-                try {
-                  await signOut(user.id);
-                  window.location.assign("/");
-                } catch (cause) {
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Could not sign out. Try again.",
-                  );
-                  setPending(false);
-                }
-              }}
-            >
-              {pending ? "Signing out…" : "Sign out"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      />
     </>
   );
 }

@@ -1,16 +1,7 @@
 import { IconRestore, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { Button } from "#/components/ui/button";
 import {
   Empty,
@@ -179,36 +170,20 @@ export function ProjectTrash() {
           ))}
         </ul>
       )}
-      {confirming && (
-        <AlertDialog
-          open
-          onOpenChange={(next) => {
-            if (!next && busyId === undefined) setConfirming(undefined);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Permanently delete project?</AlertDialogTitle>
-              <AlertDialogDescription>
-                “{confirming.name}” and its files, comments, and chats will be
-                deleted for everyone. This cannot be undone.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={busyId !== undefined}>
-                Cancel
-              </AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                disabled={busyId !== undefined}
-                onClick={() => void remove(confirming)}
-              >
-                {busyId ? "Deleting…" : "Delete permanently"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
+      <ConfirmAlert
+        open={!!confirming}
+        onOpenChange={(next) => {
+          if (!next) setConfirming(undefined);
+        }}
+        title="Permanently delete project?"
+        description={`“${confirming?.name}” and its files, comments, and chats will be deleted for everyone. This cannot be undone.`}
+        pending={busyId !== undefined}
+        action="Delete permanently"
+        pendingAction="Deleting…"
+        onConfirm={() => {
+          if (confirming) void remove(confirming);
+        }}
+      />
     </>
   );
 }

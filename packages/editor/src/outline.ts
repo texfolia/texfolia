@@ -1,4 +1,5 @@
 import { maskLatexSource } from "./analysis.js";
+import { resolveTexInclude, scanBalanced, skipSpace } from "./scan.js";
 
 export type OutlineEntry = {
   path: string;
@@ -17,41 +18,6 @@ const levels = [
   "paragraph",
   "subparagraph",
 ];
-
-function argument(source: string, start: number, open: string, close: string) {
-  if (source[start] !== open) return;
-  let depth = 1;
-  for (let index = start + 1; index < source.length; index++) {
-    if (source[index] === "\\") {
-      index++;
-      continue;
-    }
-    if (source[index] === open) depth++;
-    if (source[index] === close && --depth === 0)
-      return { text: source.slice(start + 1, index), end: index + 1 };
-  }
-}
-
-function resolve(
-  from: string,
-  target: string,
-  sources: ReadonlyMap<string, string>,
-) {
-  const normalize = (path: string) => {
-    const parts: string[] = [];
-    for (const part of path.split("/")) {
-      if (part === "..") parts.pop();
-      else if (part && part !== ".") parts.push(part);
-    }
-    return parts.join("/");
-  };
-  const directory = from.split("/").slice(0, -1).join("/");
-  for (const candidate of [target, `${directory}/${target}`]) {
-    const path = normalize(candidate);
-    if (sources.has(path)) return path;
-    if (sources.has(`${path}.tex`)) return `${path}.tex`;
-  }
-}
 
 export function projectOutline(
   sources: ReadonlyMap<string, string>,
@@ -79,12 +45,9 @@ export function projectOutline(
       const command = match[1];
       if (!command) continue;
       let start = commands.lastIndex;
-      const short = argument(source, start, "[", "]");
-      if (short) {
-        start = short.end;
-        while (/\s/.test(source[start] ?? "") && start < source.length) start++;
-      }
-      const value = argument(source, start, "{", "}");
+      const short = scanBalanced(source, start, "[", "]");
+      if (short) start = skipSpace(source, short.end);
+      const value = scanBalanced(source, start, "{", "}");
       const unbraced =
         !value && command === "input"
           ? /^[^\s%{}]+/.exec(source.slice(start))?.[0]
@@ -93,7 +56,7 @@ export function projectOutline(
       commands.lastIndex = value?.end ?? start + (unbraced?.length ?? 0);
       const content = value?.text ?? unbraced ?? "";
       if (command === "input" || command === "include") {
-        const target = resolve(path, content.trim(), sources);
+        const target = resolveTexInclude(path, content.trim(), sources);
         if (target) walk(target);
         continue;
       }

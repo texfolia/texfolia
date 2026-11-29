@@ -1,15 +1,14 @@
 import { createDb } from "@texfolia/db";
 import { z } from "zod";
 
-import { projectTools } from "#/lib/ai/server";
+import { projectTools } from "#/lib/ai/tools.server";
 
-import { assistantWorkspace } from "../../src/lib/ai/assistant.server";
 import { createAuth } from "../../src/lib/auth/auth";
 import {
   CompileUsage,
   handleBuildQueue,
   ProjectBuilds as Builds,
-} from "../../src/lib/builds/server";
+} from "../../src/lib/builds/project-builds.server";
 import { Route } from "../../src/routes/api/compile/$projectId";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
@@ -57,7 +56,7 @@ export default {
         const compile = projectTools({
           db,
           auth,
-          workspace: assistantWorkspace(env),
+          env,
           projectId,
           userId: session.user.id,
           canWrite: true,

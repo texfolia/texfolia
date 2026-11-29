@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createDb } from "@texfolia/db";
 import {
   member,
   organization,
@@ -19,15 +17,16 @@ import { Miniflare } from "miniflare";
 import { chromium, type Page } from "playwright";
 
 import { withBuildsFixture } from "./builds/miniflare";
+import {
+  builtServerWorkerOptions,
+  requireTestDb,
+  reserveLocalPort,
+  signSessionCookieValue,
+} from "./harness";
 
-const connection = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connection && new URL(connection).pathname.includes("test"),
+const { connectionString: connection, db } = requireTestDb(
   "Use an isolated test database",
 );
-const db = createDb(connection);
-const root = new URL("../dist/server/", import.meta.url).pathname;
-const filenames = await readdir(root, { recursive: true });
 const directory = await mkdtemp(join(tmpdir(), "texfolia-pricing-"));
 const screenshots = new URL("../../../.audit/nat-283/", import.meta.url)
   .pathname;
@@ -37,37 +36,12 @@ const ownerId = crypto.randomUUID();
 const memberId = crypto.randomUUID();
 const orgId = crypto.randomUUID();
 const organizations: string[] = [orgId];
-const reservation = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  fetch: () => new Response(),
-});
-const port = reservation.port;
-await reservation.stop(true);
-assert(port);
-const origin = `http://127.0.0.1:${port}`;
+const { port, origin } = await reserveLocalPort();
 const mf = new Miniflare({
   ...withBuildsFixture(
-    {
+    await builtServerWorkerOptions({
       name: "pricing-ui-test",
-      modules: filenames
-        .filter((path) => path.endsWith(".js"))
-        .sort((a, b) =>
-          a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
-        )
-        .map((path) => ({ type: "ESModule", path: join(root, path) })),
-      modulesRoot: root,
-      compatibilityDate: "2026-10-31",
-      compatibilityFlags: ["nodejs_compat"],
-      assets: {
-        directory: new URL("../dist/client/", import.meta.url).pathname,
-        routerConfig: { has_user_worker: true },
-      },
-      durableObjects: {
-        COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
-      },
-      r2Buckets: ["SOURCES"],
-      hyperdrives: { HYPERDRIVE: connection },
+      connectionString: connection,
       bindings: {
         BETTER_AUTH_SECRET: secret,
         BETTER_AUTH_URL: origin,
@@ -75,7 +49,7 @@ const mf = new Miniflare({
         STRIPE_PRO_PRICE_ID: "price_pro",
         STRIPE_TEAM_PRICE_ID: "price_team",
       },
-    },
+    }),
     async () => new Response(null, { status: 404 }),
   ),
   port,
@@ -110,13 +84,10 @@ async function pageFor(userId?: string) {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    const signature = createHmac("sha256", secret)
-      .update(token)
-      .digest("base64");
     await context.addCookies([
       {
         name: "better-auth.session_token",
-        value: encodeURIComponent(`${token}.${signature}`),
+        value: signSessionCookieValue(secret, token),
         url: origin,
       },
     ]);

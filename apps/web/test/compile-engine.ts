@@ -36,8 +36,9 @@ const compiler = createLocalCompiler({
 const worker = await build({
   stdin: {
     contents: `
-      import { buildsFetcher, handleBuildQueue } from "#/lib/builds/server";
-      export { CompileUsage, ProjectBuilds } from "#/lib/builds/server";
+      import { buildsFetcher } from "#/lib/builds/client";
+      import { handleBuildQueue } from "#/lib/builds/project-builds.server";
+      export { CompileUsage, ProjectBuilds } from "#/lib/builds/project-builds.server";
       export default {
         queue: handleBuildQueue,
         fetch: (request, env) => buildsFetcher(env.BUILDS).fetch(request.url, {

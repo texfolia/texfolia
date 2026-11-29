@@ -1,5 +1,4 @@
-import { IconUpload } from "@tabler/icons-react";
-import { useId, useRef, useState, useImperativeHandle, type Ref } from "react";
+import { useRef, useState, useImperativeHandle, type Ref } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -21,20 +20,17 @@ export type UploadSourceHandle = {
 
 export function UploadSource({
   ref,
-  hideTrigger = false,
   nodes,
   activeId,
   onCreated,
 }: {
   ref?: Ref<UploadSourceHandle>;
-  hideTrigger?: boolean;
   nodes: ProjectNode[];
   activeId: string | undefined;
   onCreated: (node: ProjectNode, permanent: boolean) => void;
 }) {
   const files = useProjectFiles();
   const input = useRef<HTMLInputElement>(null);
-  const id = useId();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const targetFolder = useRef<string | undefined>(undefined);
@@ -82,22 +78,6 @@ export function UploadSource({
 
   return (
     <div className="min-w-0">
-      {!hideTrigger && (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          title="Upload file"
-          aria-label={pending ? "Uploading…" : "Upload file"}
-          disabled={pending || !parentId}
-          aria-describedby={error ? `${id}-error` : undefined}
-          onClick={() => {
-            targetFolder.current = undefined;
-            input.current?.click();
-          }}
-        >
-          <IconUpload />
-        </Button>
-      )}
       <input
         ref={input}
         type="file"
@@ -109,33 +89,24 @@ export function UploadSource({
           if (file) void upload(Promise.resolve([{ path: [file.name], file }]));
         }}
       />
-      {error &&
-        (hideTrigger ? (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setError("");
-            }}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Upload failed</DialogTitle>
-                <DialogDescription role="alert">{error}</DialogDescription>
-              </DialogHeader>
-              <Button variant="ghost" onClick={() => setError("")}>
-                Close
-              </Button>
-            </DialogContent>
-          </Dialog>
-        ) : (
-          <p
-            id={`${id}-error`}
-            role="alert"
-            className="text-destructive pt-2 text-xs"
-          >
-            {error}
-          </p>
-        ))}
+      {error && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setError("");
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Upload failed</DialogTitle>
+              <DialogDescription role="alert">{error}</DialogDescription>
+            </DialogHeader>
+            <Button variant="ghost" onClick={() => setError("")}>
+              Close
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

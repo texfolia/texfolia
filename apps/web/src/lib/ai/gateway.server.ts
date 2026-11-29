@@ -19,7 +19,6 @@ const aiConfigSchema = z.object({
 });
 export type AiConfig = z.infer<typeof aiConfigSchema>;
 
-/** Checks the Gateway and metering settings the caller read from its secrets. */
 export function parseAiConfig(
   values: Record<keyof AiConfig, string | undefined>,
 ): AiConfig {
@@ -27,6 +26,17 @@ export function parseAiConfig(
   if (!parsed.success)
     throw new AiError("The assistant is not configured. Try again later.", 503);
   return parsed.data;
+}
+
+export function aiConfig() {
+  return parseAiConfig({
+    accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
+    gatewayId: process.env.CLOUDFLARE_AI_GATEWAY_ID,
+    apiToken: process.env.CLOUDFLARE_AI_API_TOKEN,
+    stripeKey: process.env.STRIPE_SECRET_KEY,
+    meterEventName: process.env.STRIPE_AI_METER_EVENT_NAME,
+    priceId: process.env.STRIPE_AI_PRICE_ID,
+  });
 }
 
 export async function cloudflareJson(

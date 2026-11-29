@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { hasSourcePreview, imageType, previewType } from "./preview";
+import { hasSourcePreview, imageType, previewType } from "./index";
 
 test("images and PDFs can be previewed, by extension", () => {
   expect(imageType("figures/Plot.PNG")).toBe("image/png");

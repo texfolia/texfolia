@@ -2,7 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project, projectCollaboration } from "@texfolia/db/schema";
 import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
-import type { CollaborationRoom } from "./room";
+import type { ProjectCollaboration } from "./room";
 
 const projectGone = sql`NOT EXISTS (SELECT 1 FROM ${project} WHERE ${project.id} = ${projectCollaboration.projectId})`;
 
@@ -19,7 +19,9 @@ export async function requestCollaborationCleanup(
 }
 
 export type CollaborationCleanup = {
-  getByName(projectId: string): Pick<CollaborationRoom, "purgeDeletedSources">;
+  getByName(
+    projectId: string,
+  ): Pick<ProjectCollaboration, "purgeDeletedSources">;
 };
 
 export async function cleanupDeletedCollaboration(
