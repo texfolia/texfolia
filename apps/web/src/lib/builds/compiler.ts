@@ -222,6 +222,8 @@ export function createCompilerEngine(options: {
         }
         let sizeBytes = 0;
         const saved = Promise.withResolvers<void>();
+        // Only a PDF that arrived waits on this.
+        saved.promise.catch(() => {});
         const pdfKey = `projects/${options.projectId}/builds/${id}/${pdfPath(input.mainFile)}`;
         let result;
         try {

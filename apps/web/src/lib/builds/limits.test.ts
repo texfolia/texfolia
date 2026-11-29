@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { collectSinks } from "../../../test/builds/engine";
 import { emptyProject } from "../../../test/builds/stores";
 import {
   CompileUsageCore,
@@ -12,7 +11,7 @@ import {
   withCompileUsage,
 } from "./limits";
 import type { CompileUsage } from "./limits";
-import { EngineError, HttpError, MissingSourceError } from "./types";
+import { EngineError, HttpError } from "./types";
 
 function fixture() {
   const db = new Database(":memory:");
@@ -136,13 +135,7 @@ test("failed engine attempts count toward fair use", async () => {
       attempt: 1,
     };
     for (let i = 0; i < 2; i++)
-      await expect(
-        engine(emptyProject, {
-          ...context,
-          readSource: async () => new Uint8Array(),
-          artifacts: collectSinks().sinks,
-        }),
-      ).rejects.toThrow("Timed out");
+      await expect(engine(emptyProject, context)).rejects.toThrow("Timed out");
     expect(f.core().check("pro").allowed).toBe(false);
   } finally {
     f.close();
@@ -174,8 +167,6 @@ test("infrastructure failures cost nothing; cancelled builds and failed document
         plan: "pro",
         attempt: 1,
         signal,
-        readSource: async () => new Uint8Array(),
-        artifacts: collectSinks().sinks,
       }),
     ).rejects.toBe(error);
     expect(charged).toHaveLength(1);
@@ -184,7 +175,6 @@ test("infrastructure failures cost nothing; cancelled builds and failed document
   const timed = { ...unknownEngineTiming, compileMs: 700 };
   expect(await run(new Error("No container"))).toBe(0);
   expect(await run(new EngineError("Lost", unknownEngineTiming))).toBe(0);
-  expect(await run(new MissingSourceError())).toBe(0);
   expect(await run(new HttpError(400, "Invalid project sources"))).toBe(0);
   // Time the engine reported is real, whatever failed afterwards.
   expect(await run(new EngineError("Lost", timed))).toBe(700);

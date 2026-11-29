@@ -116,7 +116,6 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
       projectId: "project",
       events,
       mainFile: "main.tex",
-      files: {},
       signal: new AbortController().signal,
       onPreview: ({ pdf }) => {
         previewReady.resolve(pdf);
@@ -210,7 +209,6 @@ async function compilation(uncertainSubmission = false) {
     projectId: "project",
     events,
     mainFile: "main.tex",
-    files: {},
     signal: controller.signal,
   });
   let settled = false;
@@ -276,18 +274,7 @@ test("submission carries the browser job ID and preview reports only once after 
       if (request.method === "POST") {
         jobId = request.headers.get("X-Compilation-Id") ?? "";
         expect(jobId).toMatch(/^[a-f0-9-]{36}$/);
-        expect(await request.json()).toEqual({
-          mainFile: "main.tex",
-          baseRevision: 0,
-          revision: 1,
-          files: {
-            "main.tex": {
-              hash: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-              content: "hello",
-            },
-          },
-          deleted: [],
-        });
+        expect(await request.json()).toEqual({ mainFile: "main.tex" });
         source.message(snapshot(jobId, "succeeded"));
         return Response.json(
           {
@@ -322,7 +309,6 @@ test("submission carries the browser job ID and preview reports only once after 
       projectId: "project",
       events,
       mainFile: "main.tex",
-      files: { "main.tex": "hello" },
       signal: new AbortController().signal,
       startedAt,
       lastEditAt,
@@ -614,7 +600,6 @@ for (const status of [429, 503]) {
       projectId: "project",
       events,
       mainFile: "main.tex",
-      files: {},
       signal: new AbortController().signal,
     });
     expect(result).toEqual({
@@ -660,7 +645,6 @@ test("terminal WS snapshots with log/error complete without an extra status GET"
     projectId: "project",
     events,
     mainFile: "main.tex",
-    files: {},
     signal: new AbortController().signal,
   });
   await Bun.sleep(0);
