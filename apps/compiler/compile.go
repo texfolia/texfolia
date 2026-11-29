@@ -270,7 +270,9 @@ func texEnvironment(home, temporary string) []string {
 		"TEXMFCONFIG=" + filepath.Join(home, "texmf-config"),
 		"shell_escape=f",
 		"openout_any=p",
-		"openin_any=p",
+		// Reads stay at TeX Live's default: luaotfload opens absolute paths, and
+		// the slot's account already keeps other projects out of reach.
+		"openin_any=a",
 	}
 	for _, key := range []string{"PATH", "LANG"} {
 		if value, ok := os.LookupEnv(key); ok {

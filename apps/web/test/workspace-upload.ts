@@ -102,7 +102,7 @@ function event() {
 }
 
 // The network boundary is a fixture; React, upload, collection, collaboration
-// client, workspace, compile transport, Tectonic, and PDF.js all run for real.
+// client, workspace, compile transport, TeX Live, and PDF.js all run for real.
 const backend = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -647,7 +647,7 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.info(
-    "Binary upload failure → retry → compile failure → retry → real Tectonic PDF rendered without navigation; binary transport is hash-only.",
+    "Binary upload failure → retry → compile failure → retry → real compiler PDF rendered without navigation; binary transport is hash-only.",
   );
 } finally {
   await browser.close();

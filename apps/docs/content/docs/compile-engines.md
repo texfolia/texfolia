@@ -15,7 +15,8 @@ bibtexextra collections, so biblatex, biber, cleveref and titlesec are there.
 A package outside that set fails the build with TeX's usual "File not found".
 
 Documents cannot run commands. Shell escape is off, `latexmkrc` files in the
-project are ignored (`-norc`), and kpathsea only opens files inside the project.
+project are ignored (`-norc`), and TeX writes only inside the project. Each
+compile runs as its slot's own account, so it cannot read another project.
 
 Tectonic compiled projects before this. Old build records keep `tectonic` as
 their engine in telemetry.

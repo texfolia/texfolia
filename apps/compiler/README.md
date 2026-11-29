@@ -68,8 +68,10 @@ They read `COMPILER_URL` and `COMPILER_TOKEN`, and default to the local ones.
    holds this project's sources, then an empty one, then the one used longest ago.
    Waiting compiles go by priority, then age.
 3. latexmk runs from the main file's directory with `-norc`, shell escape off, and
-   kpathsea's `openin_any` and `openout_any` set to paranoid. It runs as the
-   slot's account with limits on memory, file size and processes.
+   kpathsea's `openout_any` set to paranoid, so TeX writes only inside the
+   project. Reads keep TeX Live's default, because luaotfload opens absolute
+   paths. It runs as the slot's account with limits on memory, file size and
+   processes, and that account is what keeps other projects out of reach.
 4. When it ends, every process of that account is killed. The service reads the
    outputs through `os.Root`, so a link TeX made cannot point it elsewhere.
 5. The response streams the PDF first, then `result.json`, the other outputs,

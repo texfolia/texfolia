@@ -23,7 +23,7 @@ ENV PATH=/opt/texlive/bin/x86_64-linux:$PATH LANG=C.UTF-8
 # Documents never run commands or write outside their project, whatever the
 # compiler passes. XeTeX finds TeX Live's fonts through fontconfig, and LuaTeX's
 # font database is built once here instead of in every slot.
-RUN printf 'shell_escape = f\nopenout_any = p\nopenin_any = p\n' >> /opt/texlive/texmf.cnf \
+RUN printf 'shell_escape = f\nopenout_any = p\n' >> /opt/texlive/texmf.cnf \
     && printf '<?xml version="1.0"?>\n<fontconfig>\n<dir>/opt/texlive/texmf-dist/fonts/opentype</dir>\n<dir>/opt/texlive/texmf-dist/fonts/truetype</dir>\n</fontconfig>\n' > /etc/fonts/conf.d/09-texlive.conf \
     && fc-cache -s \
     && TEXMFVAR=/opt/texlive/texmf-var luaotfload-tool --update

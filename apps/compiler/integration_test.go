@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -108,8 +109,9 @@ See \cref{sec:intro} and \cite{knuth}. \input{chapters/one}
 				t.Fatal(err)
 			}
 			index, _ := io.ReadAll(synctex)
-			if !strings.Contains(string(index), "/texfolia-run/source/paper/chapters/one.tex") {
-				t.Fatalf("SyncTeX lost the project path: %s", index[:min(len(index), 600)])
+			// The web's SyncTeX reader strips everything up to source/ and any ".".
+			if !regexp.MustCompile(`\/texfolia-run\/source\/paper\/(\.\/)?chapters\/one\.tex`).Match(index) {
+				t.Fatalf("SyncTeX lost the project path: %s", index[:min(len(index), 1500)])
 			}
 			image, err := png.Decode(bytes.NewReader(live.parsed.entries["preview.png"]))
 			if err != nil || image.Bounds().Dy() != 1200 {
