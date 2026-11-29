@@ -3,8 +3,10 @@ title: Local development
 ---
 
 Texfolia has two environments: local development and production. Local development
-uses local Postgres, a Docker compiler container, and Wrangler's local storage and
-Durable Object emulation through Vite. Production resources and secrets belong
+runs Postgres, MinIO and the compiler in Docker Compose, with Wrangler's Durable
+Object emulation through Vite. Production uses Neon and Cloudflare R2. MinIO serves
+the same S3 API as R2, so the compiler and the app read and write storage the same
+way in both. Production resources and secrets belong
 only in the Cloudflare deployment configuration and production secret store.
 Never put production database URLs or secrets in local environment files.
 
@@ -17,9 +19,18 @@ bun install
 bun run setup
 ```
 
-`bun run setup` copies each `.env.example` to `.env` (in `apps/app`, `apps/web` and
-`packages/db`) without overwriting existing files, fills in a random
-`BETTER_AUTH_SECRET`, starts Postgres and applies the schema. Run it again at any time.
+`bun run setup` copies the root `.env.example` to `.env.local` and each app's
+`.env.example` to `.env` (in `apps/web` and `packages/db`) without overwriting
+existing files. It fills in a random `BETTER_AUTH_SECRET`, starts Postgres and
+MinIO, creates the buckets, and applies the schema.
+
+`.env.local` holds the local credentials for Postgres, MinIO and the compiler.
+Docker Compose, the compiler and the app all read it, so change them there. Its
+storage settings use the compiler's names (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`,
+`S3_SECRET_ACCESS_KEY`, `S3_REGION`, `SOURCES_BUCKET`, `ARTIFACTS_BUCKET`). When
+`S3_ENDPOINT` is set, the app uses MinIO in place of its R2 bindings, so it sees
+the same objects as the compiler. MinIO's console is at
+[localhost:9001](http://localhost:9001). Run it again at any time.
 
 In `apps/app/.env`, configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`, your Turnstile site key and secret, and credentials for the OAuth providers you use. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock.
 
@@ -27,7 +38,7 @@ Run `bun run --cwd apps/app billing:setup` to create or reuse the $15 Pro and $2
 
 Set `DATABASE_URL` in `packages/db/.env` to your local database. Keep `DATABASE_URL` and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `apps/app/.env` pointed at the same database. The example values match the Compose Postgres credentials and use `db` on `localhost:5432`.
 
-Local database, compiler, and engine URLs must use `localhost`, `127.0.0.1`, or
+Local database, storage, compiler, and engine URLs must use `localhost`, `127.0.0.1`, or
 `[::1]`. Startup rejects cloud URLs and `CLOUDFLARE_ENV` overrides. Vite disables
 remote bindings. `db:push` and `auth:schema` also require a local database.
 Keep local integration credentials separate from production credentials.
@@ -67,14 +78,14 @@ starts Postgres. The product app needs the compiler to build PDFs, so run
 any [Turbo filter](https://turborepo.com/docs/reference/run#--filter-string):
 `bun run dev --filter=app --filter=compiler`.
 
-The compiler builds its image, then runs it as the `texfolia-compiler` Docker
-container. The first build installs TeX Live, about ten minutes; later builds
+The compiler builds its image, then runs it in Docker Compose as the
+`texfolia-compiler` container, next to Postgres and MinIO. The first build installs TeX Live, about ten minutes; later builds
 reuse Docker's cache. Every package the image installs is there offline. The
 app reaches it with the token `local-compiler-token`, which it assumes for a
 loopback `COMPILER_URL`.
 
-Press Ctrl+C to stop the apps, which also stops the compiler. Postgres keeps
-running:
+Press Ctrl+C to stop the apps, which also stops the compiler. Postgres and
+MinIO keep running:
 
 ```sh
 bun run db:stop

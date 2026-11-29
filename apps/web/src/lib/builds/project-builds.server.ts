@@ -7,6 +7,7 @@ import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
 import { sendEmail } from "#/lib/email";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
+import { withBuckets } from "#/lib/storage/buckets";
 
 import { liveUserHeader } from "./client";
 import { createCompilerEngine, fetchCompiler } from "./compiler";
@@ -68,7 +69,7 @@ export class ProjectBuilds extends LiveProject {
   private app: ReturnType<typeof createCoordinatorApp> | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, withBuckets(env));
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS identity (projectId TEXT PRIMARY KEY)",
     );

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 // First-run setup: create missing local env files, then start Postgres and
-// apply the schema. Safe to run again; it never overwrites an existing file.
+// MinIO and apply the schema. Safe to run again; it never overwrites an existing file.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
@@ -20,6 +20,15 @@ for (const dir of ["apps/web", "packages/db"]) {
     ),
   );
   console.log(`created ${dir}/.env`);
+}
+
+if (existsSync(new URL(".env.local", root))) console.log("kept    .env.local");
+else {
+  writeFileSync(
+    new URL(".env.local", root),
+    readFileSync(new URL(".env.example", root)),
+  );
+  console.log("created .env.local");
 }
 
 for (const script of ["db:start", "db:push"]) {

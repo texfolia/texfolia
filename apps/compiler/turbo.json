@@ -30,16 +30,13 @@
       "dependsOn": ["image"],
       "command": [
         "docker",
-        "run",
-        "--rm",
-        "--init",
-        "--name",
-        "texfolia-compiler",
-        "--publish",
-        "127.0.0.1:8080:8080",
-        "--env",
-        "COMPILER_TOKEN=local-compiler-token",
-        "texfolia-compiler:local"
+        "compose",
+        "--project-directory",
+        "../..",
+        "--env-file",
+        "../../.env.local",
+        "up",
+        "compiler"
       ],
       "cache": false,
       "persistent": true

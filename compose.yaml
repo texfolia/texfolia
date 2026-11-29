@@ -1,22 +1,80 @@
 name: texfolia
 
+# Local stand-ins for Neon and R2. Run through the root scripts, which read
+# credentials from .env.local: `bun run db:start` and `bun run dev:compiler`.
+
 services:
   db:
     image: postgres:18-alpine
     restart: always
     ports:
-      - 5432:5432
+      - 127.0.0.1:5432:5432
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: db
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.local}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.local}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.local}
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d db"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 2s
       timeout: 5s
       retries: 30
 
+  # MinIO's S3 API is the one the compiler uses for R2 in production.
+  storage:
+    image: cgr.dev/chainguard/minio:latest
+    restart: always
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - 127.0.0.1:9000:9000
+      - 127.0.0.1:9001:9001
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env.local}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env.local}
+      MINIO_REGION: ${S3_REGION:?Set S3_REGION in .env.local}
+    volumes:
+      - miniodata:/data
+
+  # Creates the buckets that exist in R2 already, then exits.
+  storage-setup:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    depends_on:
+      - storage
+    environment:
+      MC_HOST_local: http://${S3_ACCESS_KEY_ID}:${S3_SECRET_ACCESS_KEY}@storage:9000
+      SOURCES_BUCKET: ${SOURCES_BUCKET:?Set SOURCES_BUCKET in .env.local}
+      ARTIFACTS_BUCKET: ${ARTIFACTS_BUCKET:?Set ARTIFACTS_BUCKET in .env.local}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        until mc ready local >/dev/null 2>&1; do sleep 1; done &&
+        mc mb --ignore-existing "local/$$SOURCES_BUCKET" "local/$$ARTIFACTS_BUCKET"
+
+  # Built by `turbo run image --filter=compiler`.
+  compiler:
+    image: texfolia-compiler:local
+    pull_policy: never
+    container_name: texfolia-compiler
+    profiles: [compiler]
+    init: true
+    ports:
+      - 127.0.0.1:8080:8080
+    environment:
+      COMPILER_TOKEN: ${COMPILER_TOKEN:?Set COMPILER_TOKEN in .env.local}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      S3_ENDPOINT: http://storage:9000
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_REGION: ${S3_REGION}
+      SOURCES_BUCKET: ${SOURCES_BUCKET}
+      ARTIFACTS_BUCKET: ${ARTIFACTS_BUCKET}
+    depends_on:
+      db:
+        condition: service_healthy
+      storage-setup:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  miniodata:
