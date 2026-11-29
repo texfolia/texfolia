@@ -2,16 +2,16 @@ import { expect, test } from "bun:test";
 
 import { collectArchive, readArchive, writeArchive } from "../src/archive";
 import {
+  compileHeaders,
+  compileJobSchema,
   compileOptionsSchema,
-  compileOptionHeaders,
   encodeCompileHeaders,
-  encodeCompileRequest,
-  collectCompileArtifacts,
-  readCompileArtifacts,
   readCompilePlacement,
   readCompileRejection,
+  readCompileResponse,
   type CompileOptions,
 } from "../src/compiler";
+import { compileEngines } from "../src/engines";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const collect = async (stream: ReadableStream<Uint8Array>) =>
@@ -137,113 +137,72 @@ test("cancelling an archive releases the entry it was reading", async () => {
   expect(cancelled).toBe(true);
 });
 
+const saved = (path: string) => ({
+  path,
+  key: `projects/p/builds/b/${path}`,
+  sizeBytes: 1,
+});
+
 test("options survive their headers, and invalid ones are refused", () => {
   const options: CompileOptions = {
     id: crypto.randomUUID(),
-    affinity: "project:1",
     timeoutMs: 15_000,
     priority: 1,
-    container: "compiler-a",
   };
-  const parse = (headers: Record<string, string>) =>
-    compileOptionsSchema.parse(compileOptionHeaders(new Headers(headers)));
+  const parse = (headers: Record<string, string>) => {
+    const request = new Headers(headers);
+    return compileOptionsSchema.parse({
+      id: request.get(compileHeaders.id),
+      timeoutMs: request.get(compileHeaders.timeoutMs),
+      priority: request.get(compileHeaders.priority),
+    });
+  };
   expect(parse(encodeCompileHeaders(options))).toEqual(options);
-  const { container: _, ...full } = options;
-  expect(parse(encodeCompileHeaders(full))).toEqual(full);
   for (const change of [
     { id: "not-a-uuid" },
-    { affinity: "" },
-    { affinity: "a/b" },
+    { id: "../../builds" },
     { timeoutMs: 0 },
     { timeoutMs: 300_001 },
     { timeoutMs: 1.5 },
     { priority: 10 },
-    { container: "a b" },
   ])
     expect(() =>
       parse(encodeCompileHeaders({ ...options, ...change })),
     ).toThrow();
 });
 
-test("requests put the manifest first and load blobs lazily in order", async () => {
-  const loaded: string[] = [];
-  const hash = "a".repeat(64);
-  const request = encodeCompileRequest({
-    manifest: {
-      mainFile: "main.tex",
-      files: { "main.tex": hash },
-      incremental: true,
-    },
-    blobs: [
-      {
-        hash,
-        size: 5,
-        content: async () => {
-          loaded.push("blob");
-          return bytes("hello");
-        },
-      },
-    ],
-    cache: {
-      size: 4,
-      content: async () => {
-        loaded.push("cache");
-        return bytes("zstd");
-      },
-    },
-  });
-  expect(loaded).toEqual([]);
-  const entries = await collectArchive(request.body, { maxBytes: 1e6 });
-  expect([...entries.keys()]).toEqual([
-    "manifest.json",
-    `blobs/${hash}`,
-    "cache.tar.zst",
-  ]);
-  expect(loaded).toEqual(["blob", "cache"]);
-  expect(
-    JSON.parse(new TextDecoder().decode(entries.get("manifest.json"))),
-  ).toEqual({
-    mainFile: "main.tex",
-    files: { "main.tex": hash },
-    incremental: true,
-  });
+test("a job names a project, one of the TeX Live engines and a main file", () => {
+  const job = { projectId: crypto.randomUUID(), mainFile: "main.tex" };
+  for (const engine of compileEngines)
+    expect(compileJobSchema.parse({ ...job, engine }).engine).toBe(engine);
+  for (const change of [
+    { engine: undefined },
+    { engine: "tectonic" },
+    { projectId: "project" },
+  ])
+    expect(
+      compileJobSchema.safeParse({ ...job, engine: "pdflatex", ...change })
+        .success,
+    ).toBe(false);
 });
 
-test("each part reaches its sink as it arrives, and only the result is held", async () => {
+test("the PDF reaches its sink as it arrives, and the result follows", async () => {
   const pdf = crypto.getRandomValues(new Uint8Array(5000));
   const data = await artifacts([
     ["output.pdf", pdf],
     [
       "result.json",
-      JSON.stringify({ log: "ok", pdf: "main.pdf", files: ["main.log", "a"] }),
+      JSON.stringify({
+        log: "ok",
+        pdf: "main.pdf",
+        files: [saved("main.pdf"), saved("main.log")],
+      }),
     ],
-    ["preview.png", "png"],
-    ["artifacts/0", "transcript"],
-    ["artifacts/1", ""],
-    ["cache.tar.zst", "cache"],
   ]);
   const tail = Promise.withResolvers<void>();
   const received = Promise.withResolvers<void>();
-  const events: string[] = [];
-  let chunks = 0;
-  const sink = (name: string, size: number) => {
-    const parts: Uint8Array[] = [];
-    return {
-      write: (part: Uint8Array) => {
-        chunks++;
-        parts.push(part.slice());
-      },
-      close: async () => {
-        const content = await new Blob(
-          parts as Uint8Array<ArrayBuffer>[],
-        ).text();
-        expect(new Blob(parts as Uint8Array<ArrayBuffer>[]).size).toBe(size);
-        events.push(name === "pdf" ? "pdf" : `${name}:${content}`);
-        if (name === "pdf") received.resolve();
-      },
-    };
-  };
-  const reading = readCompileArtifacts(
+  const parts: Uint8Array[] = [];
+  const reading = readCompileResponse(
     new ReadableStream<Uint8Array>({
       async start(controller) {
         controller.enqueue(data.slice(0, 700));
@@ -253,25 +212,22 @@ test("each part reaches its sink as it arrives, and only the result is held", as
         controller.close();
       },
     }),
-    {
-      pdf: (size) => sink("pdf", size),
-      preview: (size) => sink("preview", size),
-      file: (path, size) => sink(path, size),
-      cache: (size) => sink("cache", size),
-    },
+    (size) => ({
+      write: (part) => void parts.push(part.slice()),
+      close: () => {
+        expect(new Blob(parts as Uint8Array<ArrayBuffer>[]).size).toBe(size);
+        received.resolve();
+      },
+    }),
   );
-  // The PDF finished while the rest of the response does not exist yet.
+  // The PDF finished while the result does not exist yet.
   await received.promise;
-  expect(chunks).toBe(2);
   tail.resolve();
-  expect(await reading).toMatchObject({ log: "ok", pdf: "main.pdf" });
-  expect(events).toEqual([
-    "pdf",
-    "preview:png",
-    "main.log:transcript",
-    "a:",
-    "cache:cache",
-  ]);
+  expect(await reading).toMatchObject({
+    log: "ok",
+    pdf: "main.pdf",
+    files: [saved("main.pdf"), saved("main.log")],
+  });
 });
 
 test("a slow sink holds the archive back", async () => {
@@ -303,17 +259,15 @@ test("a response cut short aborts the sink it was filling", async () => {
   let cause: unknown;
   let closed = false;
   await expect(
-    readCompileArtifacts(chunked(data.slice(0, 1200), 600), {
-      pdf: () => ({
-        write: () => {},
-        close: () => {
-          closed = true;
-        },
-        abort: (error) => {
-          cause = error;
-        },
-      }),
-    }),
+    readCompileResponse(chunked(data.slice(0, 1200), 600), () => ({
+      write: () => {},
+      close: () => {
+        closed = true;
+      },
+      abort: (error) => {
+        cause = error;
+      },
+    })),
   ).rejects.toThrow("Truncated archive");
   expect(cause).toBeInstanceOf(Error);
   expect(closed).toBe(false);
@@ -321,7 +275,7 @@ test("a response cut short aborts the sink it was filling", async () => {
 
 test("a result that could exhaust memory is refused", async () => {
   await expect(
-    collectCompileArtifacts(
+    readCompileResponse(
       chunked(
         await artifacts([["result.json", "x".repeat(4 * 1024 * 1024 + 1)]]),
         65536,
@@ -342,17 +296,6 @@ test.each([
     "PDF first",
   ],
   [
-    "missing artifact",
-    [
-      ["output.pdf", "%PDF"],
-      [
-        "result.json",
-        JSON.stringify({ log: "", pdf: "main.pdf", files: ["a"] }),
-      ],
-    ],
-    "omitted an artifact",
-  ],
-  [
     "PDF without a name",
     [
       ["output.pdf", "%PDF"],
@@ -360,37 +303,51 @@ test.each([
     ],
     "does not match",
   ],
+  [
+    "outputs without keys",
+    [
+      ["output.pdf", "%PDF"],
+      [
+        "result.json",
+        JSON.stringify({ log: "", pdf: "main.pdf", files: ["main.log"] }),
+      ],
+    ],
+    "",
+  ],
 ] satisfies [string, [string, string][], string][])(
   "responses with %s are rejected",
   async (_name, entries, message) => {
     await expect(
-      collectCompileArtifacts(chunked(await artifacts(entries), 512)),
+      readCompileResponse(chunked(await artifacts(entries), 512)),
     ).rejects.toThrow(message);
   },
 );
 
 test("failures, rejections and placement decode, and unknown shapes do not", async () => {
-  const failed = await collectCompileArtifacts(
+  const failed = await readCompileResponse(
     chunked(
       await artifacts([
         [
           "result.json",
-          JSON.stringify({ error: "Failed", log: "bad", files: ["main.log"] }),
+          JSON.stringify({
+            error: "Failed",
+            log: "bad",
+            files: [saved("main.log")],
+          }),
         ],
-        ["artifacts/0", "bad"],
       ]),
       512,
     ),
   );
-  expect(failed).toMatchObject({ pdf: null, result: { error: "Failed" } });
+  expect(failed).toMatchObject({ error: "Failed", files: [saved("main.log")] });
   expect(
     await readCompileRejection(
-      Response.json({ error: "Resync", code: "resync", missing: [] }),
+      Response.json({ error: "Busy", code: "saturated" }),
     ),
-  ).toEqual({ error: "Resync", code: "resync", missing: [] });
-  for (const body of ["{}", "nonsense", '{"error":"x","code":"other"}'])
+  ).toEqual({ error: "Busy", code: "saturated" });
+  for (const body of ["{}", "nonsense", '{"error":"x","code":"resync"}'])
     expect(await readCompileRejection(new Response(body))).toBeNull();
-  const placement = { container: "compiler-a", outcome: "spare", waitMs: 3 };
+  const placement = { container: "a.0", outcome: "spare", waitMs: 3 };
   expect(
     readCompilePlacement(
       new Headers({ "X-Compile-Placement": JSON.stringify(placement) }),

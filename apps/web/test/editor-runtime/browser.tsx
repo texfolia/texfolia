@@ -38,6 +38,7 @@ const settings = {
     width: project.formatWidth,
   },
   spelling: "off" as const,
+  engine: "pdflatex" as const,
   setMainFile: files.setMainFile,
 };
 const route = createRootRoute({

@@ -7,10 +7,11 @@ import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
 import { sendEmail } from "#/lib/email";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
+import { withBuckets } from "#/lib/storage/buckets";
 
 import { liveUserHeader } from "./client";
 import { createCompilerEngine, fetchCompiler } from "./compiler";
-import { cacheKey, ProjectCoordinatorCore } from "./coordinator";
+import { ProjectCoordinatorCore } from "./coordinator";
 import { createCoordinatorApp } from "./coordinator-api";
 import { reconcileProjectJob } from "./job-persistence.server";
 import {
@@ -21,7 +22,7 @@ import {
 } from "./limits";
 import { LiveProject } from "./live-object.server";
 import { compileQueue, processQueueMessage } from "./queues";
-import { artifactStore, draftSources, savedSources } from "./storage";
+import { artifactStore } from "./storage";
 
 const usageFor = (env: Env) => (userId: string) =>
   env.COMPILE_USAGE.getByName(userId);
@@ -68,7 +69,7 @@ export class ProjectBuilds extends LiveProject {
   private app: ReturnType<typeof createCoordinatorApp> | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, withBuckets(env));
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS identity (projectId TEXT PRIMARY KEY)",
     );
@@ -132,8 +133,7 @@ export class ProjectBuilds extends LiveProject {
     const compile = createCompilerEngine({
       projectId,
       store,
-      cacheKey: cacheKey(projectId),
-      fetch: (path, init) => fetchCompiler(path, init, this.env.COMPILER),
+      fetch: (path, init) => fetchCompiler(path, init),
     });
     this.core = new ProjectCoordinatorCore({
       projectId,
@@ -191,10 +191,6 @@ export class ProjectBuilds extends LiveProject {
         ).send(message);
       },
       store,
-      sources: {
-        saved: savedSources(this.env.SOURCES),
-        drafts: draftSources(this.ctx.storage),
-      },
       engine: withCompileUsage(compile, usageFor(this.env)),
     });
     return this.core;

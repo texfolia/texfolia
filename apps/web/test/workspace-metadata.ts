@@ -20,11 +20,11 @@ import { Miniflare } from "miniflare";
 import { chromium, type Page } from "playwright";
 import { z } from "zod";
 
-import { compileDeltaSchema, hashSource } from "#/lib/compile";
+import { buildInputSchema } from "#/lib/builds/build-input";
 import { projectMetadataSchema, projectMetadataVersion } from "#/lib/projects";
-import { sourceHashFromKey } from "#/lib/storage";
+import { hashSource } from "#/lib/storage";
 
-import { createProject } from "../src/lib/projects/server";
+import { createProject, readProjectMetadata } from "../src/lib/projects/server";
 import {
   createShareLink,
   revokeShareLink,
@@ -58,9 +58,7 @@ const { connectionString, db } = requireTestDb(
 const root = new URL("../dist/server/", import.meta.url).pathname;
 const directory = await mkdtemp(join(tmpdir(), "texfolia-workspace-metadata-"));
 const secret = "workspace-metadata-secret-not-for-production";
-const submissions: Array<
-  z.infer<typeof compileDeltaSchema> & { resync?: boolean }
-> = [];
+const submissions: z.infer<typeof buildInputSchema>[] = [];
 let submissionGate: Promise<void> | undefined;
 const subscribers = new Set<ReadableStreamDefaultController<Uint8Array>>();
 let snapshot: BuildSnapshot = {
@@ -109,11 +107,7 @@ const mf = new Miniflare({
       return new Response(null, { status: 204 });
     }
     if (url.pathname.endsWith("/compile")) {
-      submissions.push(
-        compileDeltaSchema
-          .extend({ resync: z.boolean().optional() })
-          .parse(await request.json()),
-      );
+      submissions.push(buildInputSchema.parse(await request.json()));
       const id = request.headers.get("X-Compilation-Id");
       assert(id);
       const revision = snapshot.revision + 1;
@@ -129,7 +123,6 @@ const mf = new Miniflare({
         {
           id,
           revision,
-          sourceRevision: submissions.length,
           createdAt: new Date().toISOString(),
           status: "running",
         },
@@ -169,6 +162,17 @@ async function eventually(
     assert(Date.now() < deadline, label);
     await Bun.sleep(50);
   }
+}
+/** The project as saved now, which is what a build asked for now compiles. */
+async function savedProject() {
+  const metadata = await db.transaction((tx) =>
+    readProjectMetadata({ tx, projectId, userId: ownerId }),
+  );
+  return {
+    metadata,
+    names: metadata.nodes.map((node) => node.name),
+    version: await projectMetadataVersion(metadata),
+  };
 }
 async function fileMenu(page: Page, item: string) {
   await page
@@ -439,26 +443,31 @@ try {
     () => submissions.length > before,
     "Compile did not reach authenticated route",
   );
-  // Nothing locks the project while the compiler request is unacknowledged, so
-  // the write completes. The route then finds that the sources changed.
-  await createFile(owner, "acceptance.tex");
-  accepted.resolve();
-  submissionGate = undefined;
-  assert(!("acceptance.tex" in (submissions.at(-1)?.files ?? {})));
-  assert("chapter.tex" in (submissions.at(-1)?.files ?? {}));
-  assert("asset.bin" in (submissions.at(-1)?.files ?? {}));
-  assert.equal(
-    submissions.at(-1)?.resync,
-    false,
-    "Refreshed client should retain hash-only delta transport",
-  );
+  const submitted = await savedProject();
+  assert.deepEqual(submissions.at(-1), {
+    engine: "pdflatex",
+    mainFile: "main.tex",
+    version: submitted.version,
+  });
+  assert(submitted.names.includes("chapter.tex"));
   const assetVersion = await db.query.projectNode.findFirst({
     where: { id: asset.id },
   });
   assert(assetVersion?.objectKey);
   assert.equal(
-    submissions.at(-1)?.files["asset.bin"]?.hash,
-    sourceHashFromKey(assetVersion.objectKey),
+    submitted.metadata.sourceVersions[asset.id]?.objectKey,
+    assetVersion.objectKey,
+    "The build names the saved asset revision",
+  );
+  // Nothing locks the project while the compiler request is unacknowledged, so
+  // the write completes. The route then finds that the sources changed.
+  await createFile(owner, "acceptance.tex");
+  accepted.resolve();
+  submissionGate = undefined;
+  assert.notEqual(
+    (await savedProject()).version,
+    submitted.version,
+    "The build's version predates the file created during submission",
   );
   const version = await db.query.projectNode.findFirst({
     where: { id: main.id },
@@ -498,8 +507,8 @@ try {
     await editor.getByRole("tab", { name: /chapter.tex/ }).count(),
     1,
   );
-  // A stale client that bypasses preflight still cannot omit a new source or
-  // resurrect a deleted one through the authenticated compile route.
+  // A stale client still builds the saved project, with the new source and
+  // without the deleted one.
   const staleCompile = await ownerContext.request.post(
     `${origin}/api/compile/${projectId}`,
     {
@@ -507,20 +516,18 @@ try {
         "X-Compilation-Id": crypto.randomUUID(),
         "X-Source-Metadata": await projectMetadataVersion(staleMetadata),
       },
-      data: {
-        mainFile: "main.tex",
-        baseRevision: 0,
-        revision: 1,
-        files: {},
-        deleted: ["during.tex"],
-      },
+      data: { mainFile: "main.tex" },
     },
   );
   assert.equal(staleCompile.status(), 202);
-  const canonical = submissions.at(-1);
-  assert(canonical?.resync);
-  assert("during.tex" in canonical.files);
-  assert(!("chapter.tex" in canonical.files));
+  const canonical = await savedProject();
+  assert.equal(submissions.at(-1)?.version, canonical.version);
+  assert.notEqual(
+    canonical.version,
+    await projectMetadataVersion(staleMetadata),
+  );
+  assert(canonical.names.includes("during.tex"));
+  assert(!canonical.names.includes("chapter.tex"));
   snapshot = {
     ...snapshot,
     current: snapshot.current

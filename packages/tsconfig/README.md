@@ -2,12 +2,12 @@
 
 `@texfolia/tsconfig` holds the TypeScript settings that every workspace extends.
 
-| Config                | Used by                                                        |
-| --------------------- | -------------------------------------------------------------- |
-| `base.json`           | The other configs, and `apps/docs` (Next.js + Fumadocs)        |
-| `bun.json`            | `apps/compiler`, `packages/contracts`, `packages/db`, the root |
-| `react-library.json`  | React workspace libraries                                      |
-| `tanstack-start.json` | `apps/app`, `apps/web`                                         |
+| Config                | Used by                                                 |
+| --------------------- | ------------------------------------------------------- |
+| `base.json`           | The other configs, and `apps/docs` (Next.js + Fumadocs) |
+| `bun.json`            | `packages/contracts`, `packages/db`, the root           |
+| `react-library.json`  | React workspace libraries                               |
+| `tanstack-start.json` | `apps/app`, `apps/web`                                  |
 
 Add the package to `devDependencies` and extend a config:
 

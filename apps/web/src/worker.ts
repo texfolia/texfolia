@@ -1,11 +1,13 @@
 import handler from "@tanstack/react-start/server-entry";
 import { createDb, type Db } from "@texfolia/db";
+import { withEnv } from "cloudflare:workers";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { expireOrganizationInvitations } from "#/lib/audit/audit.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
 import { collectGitObjects } from "#/lib/git/server";
+import { withBuckets } from "#/lib/storage/buckets";
 
 import { collectProjectSources } from "./lib/projects/project-source.server";
 import { deleteExpiredProjects } from "./lib/projects/server";
@@ -39,14 +41,16 @@ async function runScheduled(jobs: (() => Promise<unknown>)[]) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const nonce = btoa(
       String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
     );
     const headers = new Headers(request.headers);
     // Always replace a client-supplied value before the router reads it.
     headers.set(cspNonceHeader, nonce);
-    const response = await handler.fetch(new Request(request, { headers }));
+    const response = (await withEnv(withBuckets(env), () =>
+      handler.fetch(new Request(request, { headers })),
+    )) as Response;
     return withSecurityHeaders({
       response,
       nonce,
@@ -54,8 +58,9 @@ export default {
       development: import.meta.env.DEV,
     });
   },
-  queue: handleBuildQueue,
-  async scheduled(_controller, env) {
+  queue: (batch, env) => handleBuildQueue(batch, withBuckets(env)),
+  async scheduled(_controller, unwrapped) {
+    const env = withBuckets(unwrapped);
     const { SOURCES: bucket, COLLABORATION: collaboration } = env;
     const jobs: (() => Promise<unknown>)[] = [
       () => withDb(env, (db) => deleteExpiredProjects({ db, collaboration })),

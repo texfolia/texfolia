@@ -1,9 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "texfolia-web-local",
-  // Aligned with apps/compiler/wrangler.jsonc. Workers enables nodejs_compat
-  // by default from 2026-08-04 onwards; kept explicit here while compiler
-  // relies on the runtime default.
+  // Workers enables nodejs_compat by default from 2026-08-04 onwards; kept
+  // explicit here.
   "compatibility_date": "2026-10-31",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/worker.ts",
@@ -98,13 +97,6 @@
     },
   ],
   "triggers": { "crons": ["17 * * * *"] },
-  "services": [
-    {
-      "binding": "COMPILER",
-      "service": "texfolia-compiler-local",
-      "remote": false,
-    },
-  ],
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "head_sampling_rate": 1 },
@@ -184,7 +176,6 @@
       "hyperdrive": [
         { "binding": "HYPERDRIVE", "id": "<production hyperdrive id>" },
       ],
-      "services": [{ "binding": "COMPILER", "service": "texfolia-compiler" }],
       "ratelimits": [
         {
           "name": "REFERENCE_LOOKUPS",
@@ -201,6 +192,8 @@
       "vars": {
         "EMAIL_FROM": "noreply@texfolia.com",
         "TURNSTILE_HOSTNAMES": "app.texfolia.com,texfolia.com,www.texfolia.com",
+        // The Go compiler service. Its token is the COMPILER_TOKEN secret.
+        "COMPILER_URL": "<https URL of the compiler service>",
       },
     },
   },

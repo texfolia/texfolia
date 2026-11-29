@@ -18,6 +18,7 @@ test("local development rejects cloud endpoints and environment overrides", () =
     "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
     "COMPILER_URL",
     "ENGINE_URL",
+    "S3_ENDPOINT",
   ]) {
     expect(() =>
       assertLocalEnvironment({ [key]: "https://example.com" }),
@@ -137,9 +138,6 @@ test("web configuration has local resources and one explicit production environm
     r2_buckets: z.array(
       z.object({ bucket_name: z.string(), remote: z.boolean().optional() }),
     ),
-    services: z.array(
-      z.object({ service: z.string(), remote: z.boolean().optional() }),
-    ),
     durable_objects: z.object({
       bindings: z.array(
         z.object({
@@ -167,30 +165,20 @@ test("web configuration has local resources and one explicit production environm
       ),
     ).toBe(false);
   }
-  for (const service of config.services) {
-    expect(service.remote).toBe(false);
-    expect(
-      production?.services.some((other) => other.service === service.service),
-    ).toBe(false);
-  }
   for (const binding of config.durable_objects.bindings) {
     expect(binding.script_name).toBeUndefined();
   }
   expect(config.hyperdrive[0]?.id).not.toBe(production?.hyperdrive[0]?.id);
-  const compilerText = await readFile(
-    new URL("../../compiler/wrangler.jsonc", import.meta.url),
-    "utf8",
-  );
-  const compilerConfig = z
+  // The compiler is a separate service that production reaches over https.
+  // Its token is a secret, never a variable.
+  const vars = z
     .object({
-      name: z.string(),
-      env: z.object({ production: z.object({ name: z.string() }) }),
+      env: z.object({
+        production: z.object({ vars: z.record(z.string(), z.string()) }),
+      }),
     })
-    .parse(ts.parseConfigFileTextToJson("wrangler.jsonc", compilerText).config);
-  expect(config.services.map((service) => service.service)).toContain(
-    compilerConfig.name,
-  );
-  expect(production?.services.map((service) => service.service)).toContain(
-    compilerConfig.env.production.name,
-  );
+    .parse(ts.parseConfigFileTextToJson("wrangler.jsonc", text).config).env
+    .production.vars;
+  expect(Object.keys(vars)).toContain("COMPILER_URL");
+  expect(Object.keys(vars)).not.toContain("COMPILER_TOKEN");
 });

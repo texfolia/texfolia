@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import type { CompileEngine } from "@texfolia/contracts";
 import { type FormatSettings } from "@texfolia/editor";
 import {
   createContext,
@@ -15,6 +16,7 @@ import {
 import { useStableActions } from "#/hooks/use-stable-callback";
 import type { SpellingLanguage } from "#/lib/editor/spelling/languages";
 import {
+  updateProjectEngine,
   updateProjectFormatting,
   updateProjectSpelling,
 } from "#/lib/projects/project.functions";
@@ -37,6 +39,7 @@ type SettingsProject = {
   canWrite: boolean;
   formatting: FormatSettings;
   spelling: SpellingLanguage;
+  engine: CompileEngine;
   /** Saves the main document; null is the default. */
   setMainFile: (mainFile: string | null) => Promise<void>;
 };
@@ -63,6 +66,8 @@ function useSettingsState(userId: string, project?: SettingsProject) {
   const [draftFormatting, setDraftFormatting] = useState(project?.formatting);
   const [committedSpelling, setCommittedSpelling] = useState(project?.spelling);
   const [draftSpelling, setDraftSpelling] = useState(project?.spelling);
+  const [committedEngine, setCommittedEngine] = useState(project?.engine);
+  const [draftEngine, setDraftEngine] = useState(project?.engine);
   // Undefined until it is changed. The file tree also sets the main document, so
   // the file store holds the saved one.
   const [draftMainFile, setDraftMainFile] = useState<string | null>();
@@ -78,15 +83,22 @@ function useSettingsState(userId: string, project?: SettingsProject) {
   const projectDirty =
     JSON.stringify(draftFormatting) !== JSON.stringify(committedFormatting);
   const spellingDirty = draftSpelling !== committedSpelling;
+  const engineDirty = draftEngine !== committedEngine;
   const mainFileDirty = draftMainFile !== undefined;
   const dirty =
-    userDirty || projectDirty || spellingDirty || mainFileDirty || theme.dirty;
+    userDirty ||
+    projectDirty ||
+    spellingDirty ||
+    engineDirty ||
+    mainFileDirty ||
+    theme.dirty;
 
   function begin() {
     if (open) return;
     setDraft(preferences);
     setDraftFormatting(committedFormatting);
     setDraftSpelling(committedSpelling);
+    setDraftEngine(committedEngine);
     setDraftMainFile(undefined);
     theme.beginDraft();
     setError(null);
@@ -98,6 +110,7 @@ function useSettingsState(userId: string, project?: SettingsProject) {
     setDraft(null);
     setDraftFormatting(committedFormatting);
     setDraftSpelling(committedSpelling);
+    setDraftEngine(committedEngine);
     setDraftMainFile(undefined);
     setCloseGuard(false);
     setOpenState(false);
@@ -151,6 +164,24 @@ function useSettingsState(userId: string, project?: SettingsProject) {
           } catch (cause) {
             failures.push(
               `Project spelling: ${cause instanceof Error ? cause.message : "could not be saved. Try Apply again."}`,
+            );
+          }
+        }
+      }
+      if (engineDirty && project && draftEngine) {
+        if (!project.canWrite)
+          failures.push(
+            "Compiler: you have view access. Ask a project editor to save these changes.",
+          );
+        else {
+          try {
+            const next = await updateProjectEngine({
+              data: { projectId: project.id, engine: draftEngine },
+            });
+            setCommittedEngine(next);
+          } catch (cause) {
+            failures.push(
+              `Compiler: ${cause instanceof Error ? cause.message : "could not be saved. Try Apply again."}`,
             );
           }
         }
@@ -287,6 +318,9 @@ function useSettingsState(userId: string, project?: SettingsProject) {
     setDraftSpelling: (next: SpellingLanguage) => {
       if (project?.canWrite) setDraftSpelling(next);
     },
+    setDraftEngine: (next: CompileEngine) => {
+      if (project?.canWrite) setDraftEngine(next);
+    },
     setDraftMainFile: (next: string | null | undefined) => {
       if (project?.canWrite) setDraftMainFile(next);
     },
@@ -314,6 +348,7 @@ function useSettingsState(userId: string, project?: SettingsProject) {
       project,
       draftFormatting,
       draftSpelling,
+      draftEngine,
       draftMainFile,
       dirty,
       error: shownError,
@@ -331,6 +366,7 @@ function useSettingsState(userId: string, project?: SettingsProject) {
       apply: actions.apply,
       setDraftFormatting: actions.setDraftFormatting,
       setDraftSpelling: actions.setDraftSpelling,
+      setDraftEngine: actions.setDraftEngine,
       setDraftMainFile: actions.setDraftMainFile,
     }),
     [
@@ -339,6 +375,7 @@ function useSettingsState(userId: string, project?: SettingsProject) {
       project,
       draftFormatting,
       draftSpelling,
+      draftEngine,
       draftMainFile,
       dirty,
       shownError,

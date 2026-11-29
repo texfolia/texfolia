@@ -23,9 +23,8 @@ restore.
 
 Turbo typecheck, unit test, package lint, and package format tasks use
 `--filter=...[<PR base SHA>]`, which includes changed packages and their dependents.
-Compiler runtime and fixture changes also select web tasks because web tests import
-those files outside the package dependency graph. Build history, admission, and
-queue code is web code. Repository link checks, root
+Turbo finds the Go compiler through `go.work`, so it is the `compiler` package
+without a `package.json`. Build history, admission, and queue code is web code. Repository link checks, root
 Oxlint, and root Oxfmt always run, including on documentation changes.
 
 Changes to shared packages, the lockfile, root configuration, CI configuration,
@@ -65,7 +64,7 @@ each suite must run in its own job.
 | compile-engine          | `compile-engine.ts`                                                                    | Runtime web inputs, anything in the compiler | LaTeX engine | No               | No       |
 | workspace-upload        | `workspace-upload.ts`, `editor-runtime/`                                               | Runtime web inputs, anything in the compiler | LaTeX engine | No               | Yes      |
 | database                | `postgres.ts`, `postgres/`                                                             | Runtime web inputs                           | Postgres     | No               | No       |
-| compile-route           | `compile-route.ts`, `compile-route/`                                                   | Runtime web inputs, compiler runtime         | Postgres     | No               | No       |
+| compile-route           | `compile-route.ts`, `compile-route/`                                                   | Runtime web inputs                           | Postgres     | No               | No       |
 | ai-billing              | `ai-billing.ts`                                                                        | Runtime web inputs                           | Postgres     | No               | No       |
 | assistant               | `ai-assistant.ts`                                                                      | Runtime web inputs                           | Postgres     | Yes              | Yes      |
 | collaboration           | `collaboration.ts`, `collaboration/`, `collaboration-cache.ts`, `collaboration-cache/` | Runtime web inputs                           | Postgres     | No               | Yes      |
@@ -79,7 +78,7 @@ each suite must run in its own job.
 The browser rows are the existing end-to-end coverage. There is no separate
 `e2e` package script in the current workflow. Compiler-only Go changes run the
 compiler checks and the engine suites, and skip web production assets, Postgres,
-and the browser job. Compiler runtime changes also run compile-route. Shared package
+and the browser job. Shared package
 changes, including the path-policy fixture in `packages/contracts`, run every
 check.
 
@@ -91,10 +90,11 @@ run with `node --test scripts/ci-select.test.mjs` in Checks.
 ## LaTeX engine
 
 The `LaTeX engine` job builds `apps/compiler/Dockerfile`, starts the image, and
-runs the source path, preview PNG, and biber security checks against it
-before its suites. Its layers are cached through GitHub Actions, so a change to
-the Go engine rebuilds only the last ones. A change to Tectonic, biber, or an
-earlier layer compiles Tectonic again, which takes several minutes.
+runs `go test -tags integration` against it before its suites: every engine
+builds a paper with a bibliography, and documents try to run commands and read
+another project. Its layers are cached through GitHub Actions, so a change to
+the Go code rebuilds only the last ones. A change to `texlive.profile` or an
+earlier layer installs TeX Live again, which takes about ten minutes.
 
 ## Lint
 

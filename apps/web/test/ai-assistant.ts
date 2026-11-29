@@ -29,9 +29,9 @@ import {
   threadSchema,
 } from "#/lib/ai/threads";
 import { encodeClientMessage, scratchpadId } from "#/lib/collaboration";
-import { hashSource } from "#/lib/compile";
 import { GitRepository } from "#/lib/git/server";
 import { memoryFiles, repositoryArchive } from "#/lib/git/testing";
+import { hashSource } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/server";
 import { withBuildsFixture } from "./builds/miniflare";

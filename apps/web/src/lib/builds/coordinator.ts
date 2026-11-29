@@ -11,30 +11,14 @@ import {
 } from "@texfolia/contracts";
 import { z } from "zod";
 
-import { createArtifactWriter, logPath, pdfPath } from "./artifacts";
+import { logPath, pdfPath } from "./artifacts";
+import { buildDigest, buildInputSchema, type BuildInput } from "./build-input";
 import { emitCompileEvent } from "./compiler";
 import type { ReconcilableJob } from "./job-persistence.server";
 import { compilePolicy, compileUserSchema } from "./limits";
 import type { LivePdf } from "./live-pdf";
 import { deadLetterError, type CompileMessage } from "./queues";
-import {
-  applySnapshot,
-  applySourceDelta,
-  readSource,
-  sourceHash,
-  syncedProjectSchema,
-  type SourceDelta,
-  type SourceSnapshot,
-  type SyncedProject,
-} from "./source-sync";
-import {
-  EngineError,
-  HttpError,
-  MissingSourceError,
-  type Engine,
-  type ObjectStore,
-  type SourceStore,
-} from "./types";
+import { EngineError, HttpError, type Engine, type ObjectStore } from "./types";
 
 // The coordinator stores these fields on each job beyond the shared contract.
 const stored = {
@@ -65,15 +49,12 @@ const savedSchema = coordinatorSnapshotSchema.extend({
   lastActivity: z.number().default(Date.now),
   cacheValid: z.boolean().default(true),
   editors: z.record(jobIdSchema, z.number().int().nonnegative()).default({}),
-  sources: syncedProjectSchema.nullable().default(null),
   maintenanceAt: z.number().nullable().default(null),
   // Recent replaced or superseded jobs so direct /jobs/:id lookups work without R2 result files.
   recentJobs: z.array(buildSchema).default([]),
-  // Template preview projects are temporary and expire a day after last use.
-  preview: z.boolean().default(false),
   pending: z
     .object({
-      project: syncedProjectSchema,
+      project: buildInputSchema,
       due: z.number(),
       attempt: z.number(),
       delivery: z.enum(["direct", "queued", "sent"]).default("direct"),
@@ -81,10 +62,7 @@ const savedSchema = coordinatorSnapshotSchema.extend({
     .nullable(),
 });
 
-export const cacheKey = (projectId: string) =>
-  `projects/${projectId}/cache.tar.zst`;
 const retentionMs = 30 * 24 * 60 * 60_000;
-export const previewRetentionMs = 24 * 60 * 60_000;
 // Tabs whose last sequence is remembered. Older ones have long stopped sending.
 const maxEditors = 64;
 const maxRecentJobs = 16;
@@ -98,7 +76,6 @@ type RunContext = {
 export class ProjectCoordinatorCore {
   private state: z.infer<typeof savedSchema>;
   private writer = Promise.resolve();
-  private submissions = 0;
   private active: {
     id: string;
     queued: boolean;
@@ -124,7 +101,6 @@ export class ProjectCoordinatorCore {
         plan: z.infer<typeof planSchema>,
       ) => Promise<void>;
       store: ObjectStore;
-      sources: SourceStore;
       engine: Engine;
     },
   ) {
@@ -140,10 +116,8 @@ export class ProjectCoordinatorCore {
           latestBuild: null,
           pending: null,
           editors: {},
-          sources: null,
           maintenanceAt: null,
           recentJobs: [],
-          preview: false,
         };
     this.trimEditors();
   }
@@ -215,7 +189,7 @@ export class ProjectCoordinatorCore {
 
   async submit(
     id: string,
-    submission: SourceSnapshot | SourceDelta,
+    input: BuildInput,
     submissionDigest: string,
     plan: z.infer<typeof planSchema>,
     version?: z.infer<typeof editorVersionSchema>,
@@ -224,7 +198,6 @@ export class ProjectCoordinatorCore {
       builtBy: "Unknown",
     },
   ) {
-    this.submissions++;
     return this.exclusive(async () => {
       const existing = await this.get(id);
       if (existing) {
@@ -240,28 +213,7 @@ export class ProjectCoordinatorCore {
         version.sequence < (this.state.editors[version.editorId] ?? -1)
       )
         throw new HttpError(409, "Source revision superseded by a newer edit");
-      const project =
-        "baseRevision" in submission
-          ? await applySourceDelta({
-              delta: submission,
-              previous: this.state.sources,
-              sources: this.options.sources,
-              projectId: this.options.projectId,
-            })
-          : await applySnapshot(submission, this.options.sources);
-      const digest = await sourceHash(
-        new TextEncoder().encode(
-          JSON.stringify({
-            mainFile: project.mainFile,
-            files: Object.fromEntries(
-              Object.keys(project.files)
-                .sort()
-                .map((path) => [path, project.files[path]!.hash]),
-            ),
-          }),
-        ),
-      );
-      const synced = "baseRevision" in submission;
+      const digest = await buildDigest(input);
       if (version) this.recordEditor(version);
       const previous = this.state.current;
       const supersededId =
@@ -292,7 +244,6 @@ export class ProjectCoordinatorCore {
         plan,
         log: "",
         ...buildOptions,
-        ...(synced ? { sourceRevision: project.revision } : {}),
       };
       this.state = {
         ...this.state,
@@ -302,20 +253,16 @@ export class ProjectCoordinatorCore {
         lastActivity: Date.now(),
         current,
         pending: {
-          project,
+          project: input,
           due: Date.now() + 300,
           attempt: 0,
           delivery: "direct",
         },
-        sources: synced ? project : this.state.sources,
-        preview: project.preview === true,
       };
       this.persist();
       this.active?.controller.abort();
       await this.options.schedule(Date.now() + 300);
       return { ...current, supersededId };
-    }).finally(() => {
-      this.submissions--;
     });
   }
 
@@ -333,9 +280,7 @@ export class ProjectCoordinatorCore {
       this.persist();
       // A change leaves nothing to clean up now. Builds request their own cleanup.
       if (!this.state.pending && this.state.maintenanceAt === null)
-        await this.scheduleMaintenance(
-          this.state.lastActivity + this.retention(),
-        );
+        await this.scheduleMaintenance(this.state.lastActivity + retentionMs);
     });
   }
 
@@ -348,10 +293,8 @@ export class ProjectCoordinatorCore {
       this.state.latestBuild = null;
       this.state.current = null;
       this.state.pending = null;
-      this.state.sources = null;
       this.state.recentJobs = [];
       this.persist();
-      this.pruneDrafts();
       for await (const key of this.options.store.keys(
         `projects/${this.options.projectId}/`,
       ))
@@ -367,19 +310,6 @@ export class ProjectCoordinatorCore {
     ))
       if (this.state.revision !== revision || this.state.pending) return;
       else if (!keep.has(key)) await this.options.store.remove(key);
-    this.pruneDrafts();
-  }
-
-  // A submission writes its drafts before the state that refers to them.
-  private pruneDrafts() {
-    if (this.submissions) return;
-    this.options.sources.drafts.retain(
-      new Set(
-        [this.state.sources, this.state.pending?.project].flatMap((project) =>
-          Object.values(project?.files ?? {}).map((file) => file.hash),
-        ),
-      ),
-    );
   }
 
   // Runs inside `exclusive`, like everything else that changes state or alarms.
@@ -413,12 +343,11 @@ export class ProjectCoordinatorCore {
         return null;
       }
       const before = Date.now();
-      const expired = before - this.state.lastActivity >= this.retention();
+      const expired = before - this.state.lastActivity >= retentionMs;
       if (expired) {
         this.state.artifacts = null;
         this.state.latestBuild = null;
         this.state.current = null;
-        this.state.sources = null;
         this.state.recentJobs = [];
         this.persist();
       }
@@ -431,15 +360,9 @@ export class ProjectCoordinatorCore {
         `projects/${this.options.projectId}/`,
         before,
       )) {
-        if (
-          this.submissions ||
-          this.state.revision !== revision ||
-          this.state.pending
-        )
-          break;
+        if (this.state.revision !== revision || this.state.pending) break;
         await this.options.store.remove(key);
       }
-      this.pruneDrafts();
     } else {
       await this.pruneArtifacts(before, revision);
     }
@@ -447,10 +370,8 @@ export class ProjectCoordinatorCore {
       if (this.state.maintenanceAt !== at) return;
       this.state.maintenanceAt = null;
       this.persist();
-      if (this.state.current || this.state.sources || this.state.artifacts)
-        await this.scheduleMaintenance(
-          this.state.lastActivity + this.retention(),
-        );
+      if (this.state.current || this.state.artifacts)
+        await this.scheduleMaintenance(this.state.lastActivity + retentionMs);
     });
   }
 
@@ -474,19 +395,25 @@ export class ProjectCoordinatorCore {
     });
   }
 
+  // Every build lists its log. TeX writes one unless it never ran.
+  private async withLog(
+    files: ArtifactManifest["files"],
+    project: BuildInput,
+    log: string,
+  ) {
+    const path = logPath(project.mainFile);
+    if (files.some((entry) => entry.path === path)) return files;
+    const key = `projects/${this.options.projectId}/builds/${crypto.randomUUID()}/${path}`;
+    const data = new TextEncoder().encode(log);
+    await this.options.store.create(key, data);
+    return [...files, { path, key, sizeBytes: data.length }];
+  }
+
   async file(path: string, version?: string) {
     const file = this.state.artifacts?.files.find((file) => file.path === path);
     return file && (!version || file.key === version)
       ? ((await this.options.store.open(file.key))?.body ?? null)
       : null;
-  }
-
-  // Pruning skips previews; retention and clear() remove them.
-  private pngKey(id: string) {
-    return `projects/${this.options.projectId}/previews/${id}.png`;
-  }
-  private retention() {
-    return this.state.preview ? previewRetentionMs : retentionMs;
   }
 
   async get(id: string): Promise<Build | null> {
@@ -496,13 +423,6 @@ export class ProjectCoordinatorCore {
       return structuredClone(this.state.latestBuild);
     const recent = this.state.recentJobs.find((job) => job.id === id);
     return recent ? structuredClone(recent) : null;
-  }
-
-  async previewImage(id: string) {
-    const build = await this.get(id);
-    return build?.status === "succeeded"
-      ? ((await this.options.store.open(this.pngKey(id)))?.body ?? null)
-      : null;
   }
 
   async artifact(id: string) {
@@ -610,7 +530,7 @@ export class ProjectCoordinatorCore {
             if (this.state.maintenanceAt <= Date.now())
               return { maintain: true as const };
             await this.options.schedule(this.state.maintenanceAt);
-          } else if (current || this.state.artifacts || this.state.sources) {
+          } else if (current || this.state.artifacts) {
             await this.scheduleMaintenance();
           }
         }
@@ -696,7 +616,7 @@ export class ProjectCoordinatorCore {
 
   private async execute(
     build: Build,
-    project: SyncedProject,
+    project: BuildInput,
     run: RunContext,
     signal: AbortSignal,
   ) {
@@ -716,7 +636,7 @@ export class ProjectCoordinatorCore {
 
   private async runEngine(
     build: Build,
-    project: SyncedProject,
+    project: BuildInput,
     { attempt, delivery, debounceMs }: RunContext,
     signal: AbortSignal,
   ) {
@@ -730,46 +650,28 @@ export class ProjectCoordinatorCore {
     let cacheUsed = false;
     let cleanRetried = false;
     let compileMs = 0;
-    const createWriter = () =>
-      createArtifactWriter({
-        store: this.options.store,
-        projectId: this.options.projectId,
-        mainFile: project.mainFile,
-        keys: {
-          preview: this.pngKey(build.id),
-          cache: cacheKey(this.options.projectId),
-        },
-        signal,
-        onPdf: (pdf) => {
-          firstPdfAt ??= new Date().toISOString();
-          if (signal.aborted || this.state.current?.id !== build.id) return;
-          this.livePdf = { id: build.id, pdf };
-          this.previews.get(build.id)?.(pdf);
-        },
-      });
-    let writer = createWriter();
+    // The log a failed build's compiler saved.
+    let failureFiles: ArtifactManifest["files"] = [];
+    const onPdf = (pdf: LivePdf) => {
+      firstPdfAt ??= new Date().toISOString();
+      if (signal.aborted || this.state.current?.id !== build.id) return;
+      this.livePdf = { id: build.id, pdf };
+      this.previews.get(build.id)?.(pdf);
+    };
     try {
-      const manifest = this.state.artifacts;
-      cacheUsed =
-        !build.clean &&
-        this.state.cacheValid &&
-        manifest?.engine === "tectonic";
+      // The compiler keeps one cache per engine, so a switch needs no clean build.
+      cacheUsed = !build.clean && this.state.cacheValid;
       const context = {
-        projectId: this.options.projectId,
         jobId: build.id,
         attempt,
         plan: build.plan,
         userId: build.userId,
         signal,
         clean: !cacheUsed,
-        readSource: (file: SyncedProject["files"][string]) =>
-          readSource(this.options.sources, file),
+        onPdf,
       };
       try {
-        output = await this.options.engine(project, {
-          ...context,
-          artifacts: writer,
-        });
+        output = await this.options.engine(project, context);
       } catch (error) {
         if (
           !cacheUsed ||
@@ -785,12 +687,9 @@ export class ProjectCoordinatorCore {
           this.state.cacheValid = false;
           this.persist();
         });
-        await writer.settled();
-        writer = createWriter();
         output = await this.options.engine(project, {
           ...context,
           clean: true,
-          artifacts: writer,
         });
       }
       engineTiming = output.timing;
@@ -803,16 +702,9 @@ export class ProjectCoordinatorCore {
         sizeBytes: output.sizeBytes,
       };
     } catch (error) {
-      await writer.settled();
-      // Deltas can no longer build on this manifest; the next one resyncs.
-      if (error instanceof MissingSourceError)
-        await this.exclusive(async () => {
-          if (this.state.sources?.revision !== project.revision) return;
-          this.state.sources = null;
-          this.persist();
-        });
       if (error instanceof HttpError || error instanceof EngineError)
         engineTiming = error.timing;
+      if (error instanceof HttpError) failureFiles = error.files;
       result = {
         ...build,
         status: "failed",
@@ -855,9 +747,11 @@ export class ProjectCoordinatorCore {
       let manifest: ArtifactManifest | null = this.state.artifacts;
       if (output && result.status === "succeeded") {
         try {
-          // Everything was streamed to storage while the engine answered.
-          const files = await writer.finish(output.log);
+          // The compiler saved every output before it answered.
+          const files = await this.withLog(output.files, project, output.log);
           const pdf = pdfPath(project.mainFile);
+          if (!files.some((entry) => entry.path === pdf))
+            throw new Error("Build has no PDF artifact");
           manifest = {
             id: build.id,
             revision: build.revision,
@@ -888,13 +782,9 @@ export class ProjectCoordinatorCore {
         }
       } else if (result.status === "failed") {
         const path = logPath(project.mainFile);
-        let file = await writer.saved(path);
-        if (!file) {
-          const key = `projects/${this.options.projectId}/builds/${crypto.randomUUID()}/${path}`;
-          const data = new TextEncoder().encode(result.log);
-          await this.options.store.create(key, data);
-          file = { path, key, sizeBytes: data.length };
-        }
+        const file = (
+          await this.withLog(failureFiles, project, result.log)
+        ).find((entry) => entry.path === path)!;
         manifest = manifest
           ? {
               ...manifest,
@@ -957,8 +847,6 @@ export class ProjectCoordinatorCore {
       this.state.pending = null;
       this.persist();
     });
-    // The next build starts only when this one can no longer write.
-    await writer.settled();
     return true;
   }
 

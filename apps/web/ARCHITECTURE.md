@@ -111,18 +111,19 @@ local text. Revoked sessions stop receiving metadata and retain their local draf
 
 Compile and export refresh metadata before collecting sources. Export checks the
 snapshot again before creating the ZIP and asks you to retry if files changed.
-Compile sends saved source hashes and a digest of the tree and saved versions.
-The authenticated compile route compares that digest with current database state;
-if they differ, it rebuilds the submission from saved R2 sources. This prevents a
-stale session from omitting new files or restoring deleted files in the build.
+Compile saves first, then sends only the main file and a digest of the tree and
+saved versions. The authenticated compile route passes the build coordinator the
+project's saved engine and the current version of the saved sources, and the
+compiler reads those sources from Postgres and R2 itself. A stale session
+therefore cannot omit new files or restore deleted files in the build.
 
 The compile client lives in [`#/lib/compile`](src/lib/compile/README.md).
 `src/lib/compile/compile-route.server.ts` and `src/lib/compile/compile-source.server.ts` only
 bind it to auth, billing, the project aggregate, and Workers bindings.
 
 Compile POSTs reserve `X-Compilation-Id` atomically in Postgres. The stored SHA-256
-digest covers the authenticated user, project, parsed delta including content,
-metadata version, clean-build flag, and editor headers. Matching retries return
+digest covers the authenticated user, project, main file, metadata version,
+clean-build flag, and editor headers. Matching retries return
 202 with the existing status and preview URLs without submitting again. They omit
 accepted revisions so the client reconciles through the authenticated GET route,
 including after an uncertain compiler response. Reusing an ID with different
@@ -140,7 +141,9 @@ INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test b
 The check runs the production POST and GET handlers with signed sessions,
 Postgres, local R2, and the build coordinator. Only the compiler and a lost
 coordinator response are fixtures. It covers concurrent and completed retries,
-request conflicts, source resync, authorization, and status reconciliation.
+request conflicts, lost responses, authorization, share links, compile timelines
+and history, stale builds, status reconciliation, and compiling with the
+project's saved engine.
 
 `y-codemirror.next` binds the editor, remote selections, and user cursors to Yjs.
 Undo affects the local user's edits. Formatting keeps the existing minimal-diff
@@ -266,15 +269,16 @@ stale versions, rollback, deduplication, garbage collection, recursive deletion,
 and concurrent aggregate quotas. Build invalidation calls are best-effort and reach a fixture in this
 standalone check. CI runs this check after applying the database schema.
 
-To check uploads in the rendered workspace, start a local Tectonic engine and run:
+To check uploads in the rendered workspace, start the compiler with
+`bun run dev:compiler` and run:
 
 ```sh
 bun run --cwd apps/app playwright install chromium
-ENGINE_URL=http://127.0.0.1:8081 bun run --cwd apps/app test:workspace-upload
+bun run --cwd apps/app test:workspace-upload
 ```
 
 This separate browser check mounts the production workspace, uploads a PNG,
-compiles it with Tectonic, and renders the PDF with PDF.js without navigation or
+compiles it with the real compiler, and renders the PDF with PDF.js without navigation or
 reload. It also checks uploads that have never been opened, rejected upload and
 deletion rollback, compile retries, text initialization, and hash-only binary
 transport. Authenticated RPCs, source storage, collaboration responses, and build
@@ -387,11 +391,11 @@ intended environment. Use the repository's installed Wrangler version.
 
 Run `bun run deploy` from the repository root to deploy production. Both Worker
 deploy scripts pass `--env production`, and the web build selects
-`CLOUDFLARE_ENV=production`. Turbo deploys `texfolia-compiler` before the web app.
-Production compiler
-requests use the `COMPILER` service binding in `wrangler.jsonc` and need no
-internal token. `COMPILER_URL` is only a development setting and defaults to
-`http://localhost:8080`.
+`CLOUDFLARE_ENV=production`. The compiler is not a Worker: deploy its image from
+`apps/compiler` wherever it runs, then set the web app's `COMPILER_URL` in
+`wrangler.jsonc` to its https address and its token with
+`wrangler secret put COMPILER_TOKEN --env production`. Locally, `COMPILER_URL`
+defaults to `http://localhost:8080` and the token to `local-compiler-token`.
 After changing bindings, run `bun run cf:typegen` to refresh their TypeScript types.
 
 Bindings are configured in `wrangler.jsonc`. See

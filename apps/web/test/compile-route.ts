@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { buildSnapshotSchema } from "@texfolia/contracts";
 import {
+  project,
   projectCollaborator,
   projectJob,
   projectNode,
@@ -16,16 +17,15 @@ import { and, eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { z } from "zod";
 
-import { sourceDeltaSchema } from "#/lib/builds/source-sync";
 import {
   compileHistoryLimit,
   compileHistorySchema,
-  hashSource,
   parseJobTimeline,
   sessionHistoryParam,
   timelineRetentionMs,
 } from "#/lib/compile";
 import { projectMetadataVersion } from "#/lib/projects";
+import { hashSource } from "#/lib/storage";
 
 import {
   createProject,
@@ -40,7 +40,10 @@ import {
   revokeShareLink,
 } from "../src/lib/sharing/project-share-links.server";
 import { shareCookieName } from "../src/lib/sharing/share-token";
-import { createCompilerFixture } from "./builds/compiler-fixture";
+import {
+  createCompilerFixture,
+  serveCompiler,
+} from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
 import {
   bundleWorkerdScript,
@@ -56,7 +59,6 @@ const accepted = z.object({
   id: z.uuid(),
   statusUrl: z.string(),
   revision: z.number().optional(),
-  sourceRevision: z.number().optional(),
 });
 const submissionSchema = z.object({
   id: z.string(),
@@ -64,25 +66,28 @@ const submissionSchema = z.object({
   status: z.number(),
 });
 const submissions: z.infer<typeof submissionSchema>[] = [];
-const expectedSources = new Map<
-  string,
-  Record<string, string | { base64: string }>
->();
-let engineCalls = 0;
-const compiler = createCompilerFixture(({ options, sources }) => {
-  engineCalls++;
-  const expected = expectedSources.get(options.affinity);
-  if (expected) {
-    assert.deepEqual(Object.keys(sources).sort(), Object.keys(expected).sort());
-    for (const [path, bytes] of Object.entries(sources))
-      assert.deepEqual(Buffer.from(bytes), sourceBytes(expected[path] ?? ""));
-  }
-  return { pdf: "%PDF-compile-route-test", log: "compiled" };
+const buildInput = z.object({
+  engine: z.string(),
+  mainFile: z.string(),
+  version: z.string(),
 });
-const sourceBytes = (content: string | { base64: string }) =>
-  typeof content === "string"
-    ? Buffer.from(content)
-    : Buffer.from(content.base64, "base64");
+let engineCalls = 0;
+const compiler = createCompilerFixture(
+  () => {
+    engineCalls++;
+    return { pdf: "%PDF-compile-route-test", log: "compiled" };
+  },
+  async (key, bytes) => {
+    await (await mf.getR2Bucket("BUILD_ARTIFACTS")).put(key, bytes);
+  },
+);
+const served = serveCompiler(async (request) =>
+  compiler.fetch(request.url, {
+    method: request.method,
+    headers: [...request.headers.entries()],
+    body: request.method === "POST" ? await request.arrayBuffer() : undefined,
+  }),
+);
 let loseResponse = false;
 let beforeSubmit = async () => {};
 const script = await bundleWorkerdScript(
@@ -110,15 +115,9 @@ const mf = new Miniflare({
       GITLAB_CLIENT_SECRET: "fixture",
       MICROSOFT_CLIENT_ID: "fixture",
       MICROSOFT_CLIENT_SECRET: "fixture",
+      ...served.bindings,
     },
     serviceBindings: {
-      COMPILER: async (request) =>
-        compiler.fetch(request.url, {
-          method: request.method,
-          headers: [...request.headers.entries()],
-          body:
-            request.method === "POST" ? await request.arrayBuffer() : undefined,
-        }),
       // Observes submissions inside the coordinator's Durable Object.
       SUBMISSIONS: async (request) => {
         if (new URL(request.url).pathname === "/before") {
@@ -164,15 +163,7 @@ async function fixture() {
   return { userId, projectId: project.id };
 }
 
-const delta = {
-  mainFile: "main.tex",
-  baseRevision: 0,
-  revision: 1,
-  files: {
-    "main.tex": { hash: await hashSource(new Uint8Array()), content: "" },
-  },
-  deleted: [],
-};
+const compileRequest = { mainFile: "main.tex" };
 
 async function submit(options: {
   userId: string;
@@ -191,7 +182,7 @@ async function submit(options: {
         "X-Compilation-Id": options.id,
         ...options.headers,
       },
-      body: JSON.stringify(options.body ?? delta),
+      body: JSON.stringify(options.body ?? compileRequest),
     },
   );
 }
@@ -222,9 +213,9 @@ try {
   beforeSubmit = async () => {};
   assert.equal(first.status, 202);
   assert.equal(
-    accepted.parse(await first.clone().json()).sourceRevision,
+    accepted.parse(await first.clone().json()).revision,
     1,
-    "Slow source synchronization must return compiler acceptance after 15 seconds",
+    "A slow coordinator must still return compiler acceptance after 15 seconds",
   );
   const statusUrl = first.headers.get("Location");
   // Drop the submission response before the client can read its job details.
@@ -238,6 +229,11 @@ try {
   assert.equal(submissions.length, 1, "Retry must not submit to the compiler");
   await completed(original.projectId, original.userId, original.id);
   assert.equal(engineCalls, 1);
+  assert.deepEqual(
+    compiler.requests.at(-1)?.job,
+    { projectId: original.projectId, engine: "pdflatex", mainFile: "main.tex" },
+    "New projects compile their saved sources with pdfLaTeX",
+  );
   assert.equal(
     (await submit(original)).status,
     202,
@@ -311,21 +307,12 @@ try {
     log: "compiled",
   });
   const conflict = { error: "Compilation ID already used" };
-  for (const body of [
-    { ...delta, mainFile: "other.tex" },
-    { ...delta, baseRevision: 1 },
-    { ...delta, revision: 2 },
-    { ...delta, deleted: ["removed.tex"] },
-    {
-      ...delta,
-      files: { "main.tex": { ...delta.files["main.tex"], content: "changed" } },
-    },
-    { ...delta, files: { "main.tex": { hash: "0".repeat(64), content: "" } } },
-  ]) {
-    const response = await submit({ ...original, body });
-    assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), conflict);
-  }
+  const changedPayload = await submit({
+    ...original,
+    body: { mainFile: "other.tex" },
+  });
+  assert.equal(changedPayload.status, 409);
+  assert.deepEqual(await changedPayload.json(), conflict);
   const changedHeaders: Array<Record<string, string>> = [
     { "X-Clean-Build": "1" },
     { "X-Source-Metadata": "changed" },
@@ -429,45 +416,6 @@ try {
   await completed(concurrent.projectId, concurrent.userId, concurrent.id);
   assert.equal(engineCalls, 3, "Concurrent identical POSTs compile once");
 
-  const resync = { ...(await fixture()), id: crypto.randomUUID() };
-  const metadata = await db.transaction((tx) =>
-    readProjectMetadata({ tx, ...resync }),
-  );
-  const headers = {
-    "X-Source-Metadata": await projectMetadataVersion(metadata),
-  };
-  let resyncAttempts = 0;
-  beforeSubmit = async () => {
-    if (++resyncAttempts === 2) await Bun.sleep(16_000);
-  };
-  const response = await submit({ ...resync, headers });
-  beforeSubmit = async () => {};
-  assert.equal(response.status, 202, await response.clone().text());
-  const synced = accepted.parse(await response.json());
-  assert.equal(
-    synced.sourceRevision,
-    1,
-    "Full resync must return compiler acceptance after 15 seconds",
-  );
-  const resynced = submissions.filter((request) => request.id === resync.id);
-  assert.deepEqual(
-    resynced.map((request) => request.status),
-    [409, 202],
-  );
-  assert.deepEqual(
-    resynced.map(
-      (request) => z.object({ resync: z.boolean() }).parse(request.body).resync,
-    ),
-    [false, true],
-  );
-  assert.equal((await submit({ ...resync, headers })).status, 202);
-  assert.equal(
-    submissions.filter((request) => request.id === resync.id).length,
-    2,
-  );
-  await completed(resync.projectId, resync.userId, resync.id);
-  assert.equal(engineCalls, 4);
-
   const assistant = await fixture();
   await db.insert(subscription).values({
     id: crypto.randomUUID(),
@@ -491,7 +439,6 @@ try {
     "image.bin": { base64: "AAH/" },
     "empty.tex": "",
   };
-  expectedSources.set(assistant.projectId, sources);
   const sectionId = crypto.randomUUID();
   await db.insert(projectNode).values({
     id: sectionId,
@@ -527,11 +474,7 @@ try {
     readProjectMetadata({ tx, ...assistant }),
   );
   const version = await projectMetadataVersion(assistantMetadata);
-  async function assistantCompile(
-    label: string,
-    statuses: number[],
-    metadata?: string,
-  ) {
+  async function assistantCompile(label: string, metadata?: string) {
     const start = submissions.length;
     const response = await mf.dispatchFetch(
       `${(await mf.ready).origin}/api/compile/${assistant.projectId}?assistant=1`,
@@ -550,38 +493,31 @@ try {
     const attempts = submissions.slice(start);
     assert.deepEqual(
       attempts.map((attempt) => attempt.status),
-      statuses,
+      [202],
       label,
     );
-    for (const attempt of attempts) {
-      const snapshot = sourceDeltaSchema.parse(attempt.body);
-      assert.equal(
-        snapshot.resync,
-        true,
-        `${label}: submit saved sources immediately`,
-      );
-      assert.deepEqual(
-        Object.keys(snapshot.files).sort(),
-        Object.keys(sources).sort(),
-        label,
-      );
-      for (const [path, content] of Object.entries(sources)) {
-        const bytes = new Uint8Array(sourceBytes(content));
-        const file = snapshot.files[path];
-        assert.equal(file?.hash, await hashSource(bytes), label);
-        assert.equal(file?.content, undefined, "Saved sources are not copied");
-        assert.equal(file?.size, bytes.length, label);
-      }
-    }
+    assert.deepEqual(
+      buildInput.parse(attempts[0]?.body),
+      { engine: "pdflatex", mainFile: "main.tex", version },
+      `${label}: build the saved project's version`,
+    );
     await completed(assistant.projectId, assistant.userId, job.id);
+    assert.deepEqual(
+      compiler.requests.at(-1)?.job,
+      {
+        projectId: assistant.projectId,
+        engine: "pdflatex",
+        mainFile: "main.tex",
+      },
+      `${label}: the compiler reads the saved project`,
+    );
   }
-  await assistantCompile("first assistant compile", [202]);
+  await assistantCompile("first assistant compile");
   await assistantCompile(
     "later assistant compile with inherited metadata",
-    [409, 202],
     version,
   );
-  // Clearing the mirror sets sources to null, just like the 30-day source wipe.
+  // Clearing the coordinator drops its builds, just like the 30-day wipe.
   assert.equal(
     (
       await (
@@ -594,12 +530,8 @@ try {
     ).status,
     204,
   );
-  await assistantCompile("assistant compile after source wipe", [202], version);
-  assert.equal(
-    engineCalls,
-    7,
-    "Each assistant submission reaches the engine with all saved files",
-  );
+  await assistantCompile("assistant compile after build wipe", version);
+  assert.equal(engineCalls, 6, "Each assistant submission compiles once");
 
   // Share links: anonymous guests read builds with a view link's token in the
   // share cookie, never compile, and lose access when the link is revoked.
@@ -675,7 +607,7 @@ try {
       await anonymous(viewLink.token, "", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(delta),
+        body: JSON.stringify(compileRequest),
       })
     ).status,
     404,
@@ -877,12 +809,29 @@ try {
       stale,
     );
   }
+
+  // The route compiles with the engine saved on the project, whatever the
+  // browser sends.
+  const lua = { ...(await fixture()), id: crypto.randomUUID() };
+  await db
+    .update(project)
+    .set({ engine: "lualatex" })
+    .where(eq(project.id, lua.projectId));
+  const luaSubmission = await submit({
+    ...lua,
+    body: { ...compileRequest, engine: "xelatex" },
+  });
+  assert.equal(luaSubmission.status, 202, await luaSubmission.clone().text());
+  await completed(lua.projectId, lua.userId, lua.id);
+  assert.equal(compiler.requests.at(-1)?.job.projectId, lua.projectId);
+  assert.equal(compiler.requests.at(-1)?.job.engine, "lualatex");
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, source resync, assistant full snapshots before and after source wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, and Postgres reconciliation",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the project's saved engine",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));
   await db.$client.end();
   await mf.dispose();
+  await served.stop();
   await rm(directory, { recursive: true, force: true });
 }

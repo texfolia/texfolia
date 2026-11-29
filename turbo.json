@@ -3,6 +3,10 @@
   "ui": "tui",
   "envMode": "loose",
   "cacheMaxSize": "200MB",
+  "futureFlags": {
+    "experimentalGoWorkspaces": true,
+    "experimentalTaskCommand": true
+  },
   "globalDependencies": [
     "tsconfig.json",
     "packages/tsconfig/*.json",
@@ -12,7 +16,7 @@
     ".github/workflows/**",
     ".github/actions/**"
   ],
-  "globalEnv": ["CI", "NODE_ENV", "CI_BUN_VERSION", "CI_GO_VERSION"],
+  "globalEnv": ["CI", "NODE_ENV", "CI_BUN_VERSION"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -47,14 +51,6 @@
     "typecheck": {
       "dependsOn": ["^build", "^typecheck"]
     },
-    "web#typecheck": {
-      "dependsOn": ["^build", "^typecheck"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/compiler/src/**",
-        "$TURBO_ROOT$/apps/compiler/scripts/engine-client.ts"
-      ]
-    },
     "lint": {},
     "format": {
       "cache": false
@@ -68,7 +64,7 @@
       "cache": false
     },
     "web#deploy": {
-      "dependsOn": ["build", "compiler#deploy"],
+      "dependsOn": ["build"],
       "cache": false
     }
   }

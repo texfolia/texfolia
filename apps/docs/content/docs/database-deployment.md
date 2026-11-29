@@ -58,9 +58,9 @@ for the `--caching-disabled` option when creating or updating configurations.
 ## Configure the production Workers
 
 Texfolia has two environments: local development and production. Local development
-uses loopback Postgres, Docker compiler containers, and local Worker storage.
-Production uses Cloudflare Workers, Containers, R2, queues, Durable Objects, and
-Neon through Hyperdrive. These environments do not share resources or secrets.
+uses loopback Postgres, a Docker compiler container, and local Worker storage.
+Production uses Cloudflare Workers, R2, queues, Durable Objects, Neon through
+Hyperdrive, and the compiler image on a container host of your choice. These environments do not share resources or secrets.
 
 Edit `apps/web/wrangler.jsonc` before building the production deployment artifact.
 
@@ -76,13 +76,15 @@ Edit `apps/web/wrangler.jsonc` before building the production deployment artifac
 4. Provision the production source bucket `texfolia-sources`, the build artifact
    bucket `texfolia-compilations`, and the `compile-pro`, `compile-free`,
    `compile-dlq`, and `background` queues. The product app consumes the queues.
-   The compiler needs a Workers Paid account with Containers enabled and has no
-   storage of its own. The production web service binds `COMPILER` to
-   `texfolia-compiler`.
-5. Run `bun run cf:typegen` after changing bindings.
+5. Run the compiler image from `apps/compiler/Dockerfile` behind https with a
+   long random `COMPILER_TOKEN`. It has no storage of its own. Keep it off any
+   internal network, since biber and LuaTeX run code a document controls. Set
+   `env.production.vars.COMPILER_URL` to its address, and set the same token on
+   the web Worker with `wrangler secret put COMPILER_TOKEN --env production`.
+6. Run `bun run cf:typegen` after changing bindings.
 
 The top-level web configuration is for local emulation. Its local Worker,
-source bucket, and compiler service names are distinct from production. Remote
+and source bucket names are distinct from production. Remote
 Vite bindings are disabled. Keep `DATABASE_URL` and
 `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` on loopback hosts.
 The local Hyperdrive placeholder is not a cloud configuration ID.
@@ -96,11 +98,12 @@ The local Hyperdrive placeholder is not a cloud configuration ID.
    with `DATABASE_URL` set to Neon's direct connection. Use `db:migrate`.
    `db:push` accepts only local databases.
 3. Run `bun run deploy` after the migration succeeds. Turbo builds the web app
-   for `env.production` and deploys `texfolia-compiler` before `texfolia-app`.
+   for `env.production` and deploys it. Deploy a new compiler image before a web
+   deploy that needs it.
    Both Worker deploy scripts explicitly pass `--env production`.
    `bun run --cwd apps/web build` explicitly sets `CLOUDFLARE_ENV=production`.
-   Inspect the generated Worker name, Hyperdrive ID, source bucket, and compiler
-   service before deploying the artifact. Selecting an environment only at deploy
+   Inspect the generated Worker name, Hyperdrive ID, source bucket, and
+   `COMPILER_URL` before deploying the artifact. Selecting an environment only at deploy
    time does not retarget a Vite build. See
    [Cloudflare Vite environments](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/).
 4. Check that `GET /api/health` on the app answers 200. It answers 503 when the

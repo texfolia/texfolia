@@ -97,22 +97,22 @@ export type ContainerStart = {
 export function containerStart(
   compiler: JobTimeline["compiler"],
 ): ContainerStart {
-  if (!compiler) return { kind: "unknown", label: "Container" };
+  if (!compiler) return { kind: "unknown", label: "Compiler" };
   if (compiler.prewarmed)
     return {
       kind: "warm",
       label:
         compiler.archiveStatus === "restored"
-          ? "Warm container, cache restored"
-          : "Warm container, no cache",
+          ? "Warm compiler, cache restored"
+          : "Warm compiler, no cache",
     };
   switch (compiler.archiveStatus) {
     case "warm":
       return {
         kind: "warm",
         label: compiler.cacheUsed
-          ? "Warm container, cache hit"
-          : "Warm container",
+          ? "Warm compiler, cache hit"
+          : "Warm compiler",
       };
     case "restored":
       return { kind: "cold", label: "Cold start, cache restored" };
@@ -121,7 +121,7 @@ export function containerStart(
     case "unavailable":
       return { kind: "cold", label: "Cold start, no cache" };
     default:
-      return { kind: "unknown", label: "Container" };
+      return { kind: "unknown", label: "Compiler" };
   }
 }
 

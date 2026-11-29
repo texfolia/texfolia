@@ -50,7 +50,7 @@ workspace that owns it. Secrets, Stripe webhooks and the rest are covered in the
 - **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The LaTeX language tooling, spelling, and editor themes live in `#/lib/editor` (feature code is under `apps/web/src/lib`); the shadcn primitives live in `#/components/ui`; R2 source objects (keys, uploads, limits, garbage collection) live in `#/lib/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`; the AI assistant (chat runs, project tools, saved threads, skills, and the panel UI) lives in `#/lib/ai`.
 - **Collaboration:** edits merge through Yjs in a Durable Object per project, then persist to R2.
 - **Web app:** TanStack Start on Cloudflare Workers (`texfolia.com`). Serves the landing, pricing, and policy pages alongside the authenticated workspace. PostgreSQL holds accounts, the file tree, and build records.
-- **Compiler:** an Effect Worker in front of an autoscaled pool of Tectonic containers that projects share. A container keeps one caller's sources and cache between compiles and wipes them before it serves another. The PDF streams back to the preview.
+- **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account. The PDF streams back to the preview.
 
 ### Where editing and storage happen
 
@@ -72,7 +72,7 @@ flowchart TD
     App <-->|Accounts, file tree, source versions, and compile records| DB[("PostgreSQL")]
     App <-->|Optional social sign-in and billing| Services["OAuth providers and Stripe"]
     App <-->|Submit jobs, follow status, and fetch PDFs| Builds["ProjectBuilds Durable Object"]
-    Builds <-->|Sources in, artifacts out| Compiler["Compiler Worker and container pool"]
+    Builds <-->|Sources in, artifacts out| Compiler["Go compiler with TeX Live"]
 ```
 
 ### How a compile becomes a PDF
@@ -107,7 +107,7 @@ More detail: [web app architecture](apps/web/ARCHITECTURE.md), [project builds](
 
 ```text
 apps/
-  compiler/            Compile service: Effect Worker, autoscaler, and the Go LaTeX engine
+  compiler/            Compile service: Go, latexmk and TeX Live in one container image
   docs/                Astro + Starlight documentation site
   web/                 TanStack Start app: landing, pricing, policies, auth, projects, and the compile endpoint
     src/lib/           App features: ai, auth, billing, builds, collaboration, comments,

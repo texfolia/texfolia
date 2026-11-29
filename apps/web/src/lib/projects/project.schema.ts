@@ -1,4 +1,8 @@
-import { nodeNameSchema, sourcePathSchema } from "@texfolia/contracts";
+import {
+  compileEngineSchema,
+  nodeNameSchema,
+  sourcePathSchema,
+} from "@texfolia/contracts";
 import { z } from "zod";
 
 import { spellingLanguageSchema } from "#/lib/editor/spelling/languages";
@@ -102,6 +106,11 @@ export const updateProjectMainFileSchema = z.object({
   mainFile: sourcePathSchema
     .refine(isMainFileCandidate, "Choose a .tex file.")
     .nullable(),
+});
+
+export const updateProjectEngineSchema = z.object({
+  projectId: z.uuid(),
+  engine: compileEngineSchema,
 });
 
 export const updateProjectSpellingSchema = z.object({

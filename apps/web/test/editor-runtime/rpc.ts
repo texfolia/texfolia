@@ -132,6 +132,15 @@ export async function deleteCommentThread({
   });
 }
 
+export async function updateProjectEngine({
+  data,
+}: {
+  data: { engine: "pdflatex" | "xelatex" | "lualatex" };
+}) {
+  await postFixture("/fixture/engine", data);
+  return data.engine;
+}
+
 export async function updateProjectMainFile({
   data,
 }: {

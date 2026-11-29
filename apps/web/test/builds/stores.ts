@@ -1,26 +1,10 @@
-import type { SyncedProject } from "#/lib/builds/source-sync";
-import type { Engine, ObjectStore, SourceStore } from "#/lib/builds/types";
+import type { BuildInput } from "#/lib/builds/build-input";
+import type { ObjectStore } from "#/lib/builds/types";
 
 export type StoredObject = { bytes: Uint8Array; uploaded: number };
 
 const encode = (value: string | Uint8Array) =>
   typeof value === "string" ? new TextEncoder().encode(value) : value;
-
-/** Like R2, saves a streamed body only once exactly `size` bytes arrived. */
-export function bufferedUpload(
-  size: number,
-  save: (bytes: Uint8Array) => Promise<boolean>,
-): ReturnType<ObjectStore["upload"]> {
-  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  return {
-    body: writable,
-    saved: new Response(readable).arrayBuffer().then((buffer) => {
-      if (buffer.byteLength !== size)
-        throw new Error("Upload has the wrong size");
-      return save(new Uint8Array(buffer));
-    }),
-  };
-}
 
 export function memoryStore(
   objects = new Map<string, StoredObject>(),
@@ -45,12 +29,6 @@ export function memoryStore(
   return {
     open,
     create,
-    upload: (key, size, options) =>
-      bufferedUpload(size, async (bytes) => {
-        if (options.create) return create(key, bytes);
-        put(key, bytes);
-        return true;
-      }),
     async remove(key) {
       objects.delete(key);
     },
@@ -61,50 +39,12 @@ export function memoryStore(
   };
 }
 
-export function memorySources(
-  saved = new Map<string, Uint8Array>(),
-  drafts = new Map<string, Uint8Array>(),
-): SourceStore {
-  const copy = (bytes: Uint8Array | undefined) =>
-    bytes ? new Uint8Array(bytes) : null;
-  return {
-    saved: {
-      size: async (key) => saved.get(key)?.length ?? null,
-      async open(key) {
-        const bytes = copy(saved.get(key));
-        return bytes
-          ? { size: bytes.length, body: new Blob([bytes]).stream() }
-          : null;
-      },
-    },
-    drafts: {
-      size: (hash) => drafts.get(hash)?.length ?? null,
-      read: (hash) => copy(drafts.get(hash)),
-      write: (hash, bytes) => {
-        drafts.set(hash, bytes);
-      },
-      retain: (hashes) => {
-        for (const hash of drafts.keys())
-          if (!hashes.has(hash)) drafts.delete(hash);
-      },
-    },
-  };
-}
+/** What a test build compiles: tests name it in the build's version. */
+export const buildText = (input: BuildInput) => input.version;
 
-/** The text of one source, read the way an engine reads it. */
-export async function sourceText(
-  project: SyncedProject,
-  context: Pick<Parameters<Engine>[1], "readSource">,
-  path = "main.tex",
-) {
-  const file = project.files[path];
-  if (!file) throw new Error(`Missing source ${path}`);
-  return new Response(await context.readSource(file)).text();
-}
-
-/** A one-file project whose content is never read. */
-export const emptyProject: SyncedProject = {
+/** A one-file project. */
+export const emptyProject: BuildInput = {
+  engine: "pdflatex",
   mainFile: "main.tex",
-  revision: 0,
-  files: { "main.tex": { hash: "0".repeat(64), size: 0 } },
+  version: "",
 };

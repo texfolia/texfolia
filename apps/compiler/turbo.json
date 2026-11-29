@@ -1,0 +1,45 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "command": ["go", "test", "-race", "./..."],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/contracts/fixtures/path-policy.json"
+      ]
+    },
+    "format:check": {
+      "command": ["gofmt", "-d", "."]
+    },
+    "image": {
+      "command": [
+        "docker",
+        "build",
+        "--platform",
+        "linux/amd64",
+        "--tag",
+        "texfolia-compiler:local",
+        "--file",
+        "Dockerfile",
+        "../.."
+      ],
+      "cache": false
+    },
+    "dev": {
+      "dependsOn": ["image"],
+      "command": [
+        "docker",
+        "compose",
+        "--project-directory",
+        "../..",
+        "--env-file",
+        "../../.env.local",
+        "up",
+        "compiler"
+      ],
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

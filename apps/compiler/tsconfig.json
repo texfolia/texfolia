@@ -1,6 +1,0 @@
-{
-  "extends": "@texfolia/tsconfig/bun.json",
-  "compilerOptions": {
-    "types": ["bun", "@cloudflare/workers-types"]
-  }
-}

@@ -1,9 +1,10 @@
 # Project builds
 
 Everything the product decides about a compile: who may start one, what it
-contains, where its result lives, and who hears about it. The compiler Worker
-(`apps/compiler`) only turns sources into artifacts. This feature calls it
-through the wire in `@texfolia/contracts/compiler`.
+contains, where its result lives, and who hears about it. The Go compiler
+(`apps/compiler`) only turns sources into artifacts. This feature calls it at
+`COMPILER_URL` through the wire in `@texfolia/contracts/compiler`, with the
+project's engine in the manifest.
 
 | Module                     | Contents                                                                                                                          |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +57,7 @@ seconds, and use 180 seconds of compile time per rolling hour. Pro and Team
 builds run for 300 seconds and use 600 seconds. An attempt reserves its
 allowance before it starts and settles it afterwards, including failed documents
 and cancellations. A failure of the compiler itself costs only the time the engine
-reported. Paid builds queue ahead of Free ones for a container, and the
+reported. Paid builds queue ahead of Free ones for a compiler slot, and the
 overflow queues run four Pro builds and one Free build at once.
 
 A compiler failure that is not the document's fault moves the build to its
@@ -70,6 +71,5 @@ bun test apps/app/src/lib/builds
 bun run --cwd apps/app test:compile-engine
 ```
 
-The second command runs the Durable Objects in workerd against the real compiler,
-Docker, and Tectonic. Build the engine image first with
-`bunx turbo run build --filter=compiler`.
+The second command runs the Durable Objects in workerd against the real compiler
+and TeX Live. Start the compiler first with `bun run dev:compiler`.

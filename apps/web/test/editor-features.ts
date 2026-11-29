@@ -173,6 +173,13 @@ const workspace = await startWorkspace({
             )
           : undefined;
     }
+    if (url.pathname === "/fixture/engine") {
+      const { engine } = (await request.json()) as {
+        engine: typeof project.engine;
+      };
+      project.engine = engine;
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/fixture/main-file") {
       const { mainFile } = (await request.json()) as {
         mainFile: string | null;
@@ -342,8 +349,19 @@ try {
   assert.equal(await select.inputValue(), "thesis.tex");
   await select.selectOption({ label: "Automatic (main.tex)" });
   await shot("project-settings");
+  const engine = page.getByLabel("Engine", { exact: true });
+  assert.equal(await engine.inputValue(), "pdflatex");
+  await engine.selectOption({ label: "LuaLaTeX" });
+  await page
+    .getByText("Unicode, OpenType fonts and Lua code in documents.")
+    .waitFor();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await eventually(() => project.mainFile, null, "Settings reset it");
+  await eventually(
+    () => project.engine,
+    "lualatex",
+    "Settings save the engine",
+  );
   await page.getByTitle("main.tex (main document)").waitFor();
   // A collaborator's choice arrives with the files.
   project.mainFile = "thesis.tex";

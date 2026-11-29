@@ -13,10 +13,9 @@ import {
   type CompileUsage,
 } from "#/lib/builds/limits";
 import { compileQueue, processQueueMessage } from "#/lib/builds/queues";
-import type { ObjectStore, SourceStore } from "#/lib/builds/types";
+import type { ObjectStore } from "#/lib/builds/types";
 
-import { streamed, type TestEngine } from "./engine";
-import { bufferedUpload } from "./stores";
+import { savedOutputs, type TestEngine } from "./engine";
 
 // Runs the build coordinators in this process with durable SQLite state, so
 // tests can exercise restarts, queues, and alarms without Workers.
@@ -29,8 +28,6 @@ export function createBuildsRuntime(options: {
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS objects (key TEXT PRIMARY KEY, body BLOB NOT NULL, uploaded INTEGER NOT NULL);
-    CREATE TABLE IF NOT EXISTS saved (key TEXT PRIMARY KEY, body BLOB NOT NULL);
-    CREATE TABLE IF NOT EXISTS drafts (projectId TEXT NOT NULL, hash TEXT NOT NULL, body BLOB NOT NULL, PRIMARY KEY (projectId, hash));
     CREATE TABLE IF NOT EXISTS compile_usage (userId TEXT PRIMARY KEY, state TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS coordinators (projectId TEXT PRIMARY KEY, state TEXT NOT NULL, alarm INTEGER);
     CREATE TABLE IF NOT EXISTS deliveries (
@@ -42,7 +39,6 @@ export function createBuildsRuntime(options: {
     "SELECT body FROM objects WHERE key = ?",
   );
   const create = db.query("INSERT OR IGNORE INTO objects VALUES (?, ?, ?)");
-  const write = db.query("INSERT OR REPLACE INTO objects VALUES (?, ?, ?)");
   const remove = db.query("DELETE FROM objects WHERE key = ?");
   const keys = db.query<{ key: string }, [string, number]>(
     "SELECT key FROM objects WHERE key GLOB ? AND uploaded < ?",
@@ -63,12 +59,6 @@ export function createBuildsRuntime(options: {
     async create(key, value) {
       return create.run(key, encode(value), Date.now()).changes > 0;
     },
-    upload: (key, size, { create: exclusive }) =>
-      bufferedUpload(
-        size,
-        async (bytes) =>
-          (exclusive ? create : write).run(key, bytes, Date.now()).changes > 0,
-      ),
     async remove(key) {
       remove.run(key);
     },
@@ -76,52 +66,6 @@ export function createBuildsRuntime(options: {
       for (const row of keys.all(`${prefix}*`, before)) yield row.key;
     },
   };
-  const readSaved = db.query<{ body: Uint8Array }, [string]>(
-    "SELECT body FROM saved WHERE key = ?",
-  );
-  const readDraft = db.query<{ body: Uint8Array }, [string, string]>(
-    "SELECT body FROM drafts WHERE projectId = ? AND hash = ?",
-  );
-  const sourcesFor = (projectId: string): SourceStore => ({
-    saved: {
-      size: async (key) => readSaved.get(key)?.body.length ?? null,
-      async open(key) {
-        const row = readSaved.get(key);
-        return row
-          ? {
-              size: row.body.length,
-              body: new Blob([new Uint8Array(row.body)]).stream(),
-            }
-          : null;
-      },
-    },
-    drafts: {
-      size: (hash) => readDraft.get(projectId, hash)?.body.length ?? null,
-      read(hash) {
-        const row = readDraft.get(projectId, hash);
-        return row ? new Uint8Array(row.body) : null;
-      },
-      write(hash, bytes) {
-        db.run("INSERT OR IGNORE INTO drafts VALUES (?, ?, ?)", [
-          projectId,
-          hash,
-          bytes,
-        ]);
-      },
-      retain(hashes) {
-        for (const { hash } of db
-          .query<{ hash: string }, [string]>(
-            "SELECT hash FROM drafts WHERE projectId = ?",
-          )
-          .all(projectId))
-          if (!hashes.has(hash))
-            db.run("DELETE FROM drafts WHERE projectId = ? AND hash = ?", [
-              projectId,
-              hash,
-            ]);
-      },
-    },
-  });
   const enqueue = db.query(
     "INSERT OR IGNORE INTO deliveries (id, lane, body, due, attempts) VALUES (?, ?, ?, ?, ?)",
   );
@@ -225,7 +169,11 @@ export function createBuildsRuntime(options: {
         Math.min(24 * 60 * 60_000, Math.max(0, at - Date.now())),
       );
     };
-    const rawEngine = streamed(options.projectEngine(projectId, store));
+    const rawEngine = savedOutputs(
+      options.projectEngine(projectId, store),
+      store,
+      projectId,
+    );
     const meteredEngine = withCompileUsage(rawEngine, usageFor);
     const core = new ProjectCoordinatorCore({
       projectId,
@@ -236,7 +184,6 @@ export function createBuildsRuntime(options: {
       schedule,
       overflow: (message, plan) => send(compileQueue(plan), message),
       store,
-      sources: sourcesFor(projectId),
       engine: (project, context) =>
         context.userId
           ? meteredEngine(project, context)
@@ -305,17 +252,6 @@ export function createBuildsRuntime(options: {
   }, 250);
   return {
     store,
-    /** Puts a source in the app's bucket, as saving a file does. */
-    save: (key: string, bytes: Uint8Array) => {
-      db.run("INSERT OR REPLACE INTO saved VALUES (?, ?)", [key, bytes]);
-    },
-    drafts: (projectId: string) =>
-      db
-        .query<{ hash: string }, [string]>(
-          "SELECT hash FROM drafts WHERE projectId = ? ORDER BY hash",
-        )
-        .all(projectId)
-        .map(({ hash }) => hash),
     fetch: (request: Request) => {
       const path = new URL(request.url).pathname;
       if (path.startsWith("/projects/")) {

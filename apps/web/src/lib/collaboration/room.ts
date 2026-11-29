@@ -31,6 +31,7 @@ import {
   sourceHashFromKey,
   type saveSourceSchema,
 } from "#/lib/storage";
+import { withBuckets } from "#/lib/storage/buckets";
 import { deletePrefix, prepareSourceBytes } from "#/lib/storage/server";
 
 import {
@@ -225,7 +226,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private alarms: DutyAlarm<"save" | "access">;
 
   constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
+    super(ctx, withBuckets(env));
     const { sql } = ctx.storage;
     sql.exec(`CREATE TABLE IF NOT EXISTS documents (
       node_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, snapshot BLOB NOT NULL,

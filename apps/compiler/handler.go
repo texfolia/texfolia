@@ -1,0 +1,367 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"log/slog"
+	"mime"
+	"net/http"
+	"os"
+	"slices"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+var processStarted = time.Now()
+
+// Below this, health fails so the platform replaces the instance.
+const minFreeBytes = 256 * 1024 * 1024
+
+type service struct {
+	http.Handler
+	config    config
+	slots     []*slot
+	scheduler *scheduler
+	bootID    string
+	bootMs    *float64
+	warmed    atomic.Bool
+
+	projects  projects
+	sources   objects
+	artifacts objects
+
+	mu        sync.Mutex
+	runs      map[string]*activeRun
+	cancelled *cancellations
+}
+
+type activeRun struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+// cancellations remembers a cancel that overtakes its compile request.
+type cancellations struct {
+	ids   map[string]bool
+	order []string
+}
+
+const maxCancellations = 1024
+
+func (c *cancellations) add(id string) {
+	if c.ids[id] {
+		return
+	}
+	// The oldest has had the longest to meet its compile request.
+	if len(c.order) >= maxCancellations {
+		delete(c.ids, c.order[0])
+		c.order = c.order[1:]
+	}
+	c.ids[id] = true
+	c.order = append(c.order, id)
+}
+
+func (c *cancellations) take(id string) bool {
+	if !c.ids[id] {
+		return false
+	}
+	delete(c.ids, id)
+	c.order = slices.DeleteFunc(c.order, func(other string) bool { return other == id })
+	return true
+}
+
+var errCancelled = &httpError{status: 409, message: "Compilation cancelled", code: "cancelled"}
+
+// storage is where the service reads projects and keeps their builds.
+type storage struct {
+	projects  projects
+	sources   objects
+	artifacts objects
+}
+
+func newService(c config, store storage) (*service, error) {
+	if err := serviceDir(c.workDir, c.uidBase > 0); err != nil {
+		return nil, err
+	}
+	identity := make([]byte, 8)
+	if _, err := rand.Read(identity); err != nil {
+		return nil, err
+	}
+	s := &service{
+		config:    c,
+		projects:  store.projects,
+		sources:   store.sources,
+		artifacts: store.artifacts,
+		bootID:    fmt.Sprintf("%x", identity),
+		bootMs:    elapsedMs(processStarted),
+		runs:      map[string]*activeRun{},
+		cancelled: &cancellations{ids: map[string]bool{}},
+	}
+	for index := range c.slots {
+		s.slots = append(s.slots, newSlot(c.workDir, index, c.uidBase))
+	}
+	s.scheduler = newScheduler(s.slots, c.maxQueued)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", s.health)
+	mux.HandleFunc("POST /compile", s.authorized(s.compile))
+	mux.HandleFunc("DELETE /compilations/{id}", s.authorized(s.cancel))
+	s.Handler = mux
+	return s, nil
+}
+
+// Close stops every compile and forgets every slot's sources.
+func (s *service) Close() error {
+	s.mu.Lock()
+	for _, run := range s.runs {
+		run.cancel()
+	}
+	s.mu.Unlock()
+	s.scheduler.waitIdle()
+	var failure error
+	for _, slot := range s.slots {
+		if err := slot.wipe(); err != nil && failure == nil {
+			failure = err
+		}
+	}
+	return failure
+}
+
+func (s *service) authorized(next http.HandlerFunc) http.HandlerFunc {
+	expected := []byte("Bearer " + s.config.token)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), expected) != 1 {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			writeFailure(w, &httpError{status: 401, message: "Unauthorized"})
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *service) health(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	free, err := freeBytes(s.config.workDir)
+	status := "ready"
+	if err != nil || free < minFreeBytes {
+		status = "disk"
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
+	_ = json.NewEncoder(w).Encode(struct {
+		Status    string `json:"status"`
+		BootID    string `json:"bootId"`
+		FreeBytes int64  `json:"freeBytes"`
+		Slots     int    `json:"slots"`
+		Queued    int    `json:"queued"`
+	}{status, s.bootID, free, len(s.slots), s.scheduler.queued()})
+}
+
+func freeBytes(path string) (int64, error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		return 0, err
+	}
+	return int64(stat.Bavail) * stat.Bsize, nil
+}
+
+func (s *service) cancel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !uuidPattern.MatchString(id) {
+		writeFailure(w, &httpError{status: 400, message: "Invalid compile ID"})
+		return
+	}
+	s.mu.Lock()
+	running := s.runs[id]
+	if running == nil {
+		s.cancelled.add(id)
+	}
+	s.mu.Unlock()
+	if running != nil {
+		running.cancel()
+		select {
+		case <-running.done:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// begin registers a compile so that a cancel can find it, waiting or running.
+func (s *service) begin(parent context.Context, id string) (context.Context, func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancelled.take(id) {
+		return nil, nil, errCancelled
+	}
+	if s.runs[id] != nil {
+		return nil, nil, &httpError{status: 409, message: "This compile is already running"}
+	}
+	ctx, cancel := context.WithCancel(parent)
+	run := &activeRun{cancel: cancel, done: make(chan struct{})}
+	s.runs[id] = run
+	return ctx, func() {
+		cancel()
+		s.mu.Lock()
+		delete(s.runs, id)
+		s.mu.Unlock()
+		close(run.done)
+	}, nil
+}
+
+type compileHeaders struct {
+	id       string
+	priority int
+	timeout  time.Duration
+}
+
+func parseCompileHeaders(headers http.Header) (*compileHeaders, error) {
+	invalid := &httpError{status: 400, message: "Invalid compile headers"}
+	// The ID names the compile's folder in storage, so it is a UUID.
+	parsed := &compileHeaders{id: headers.Get("X-Compile-Id")}
+	if !uuidPattern.MatchString(parsed.id) {
+		return nil, invalid
+	}
+	if raw := headers.Get("X-Compile-Priority"); raw != "" {
+		priority, err := strconv.Atoi(raw)
+		if err != nil || priority < 0 || priority > 9 {
+			return nil, invalid
+		}
+		parsed.priority = priority
+	}
+	timeout, err := strconv.ParseInt(headers.Get("X-Compile-Timeout-Ms"), 10, 64)
+	if err != nil || timeout <= 0 || timeout > maxCompileTimeout.Milliseconds() {
+		return nil, &httpError{status: 400, message: "Invalid compile timeout"}
+	}
+	parsed.timeout = time.Duration(timeout) * time.Millisecond
+	return parsed, nil
+}
+
+func (s *service) compile(w http.ResponseWriter, r *http.Request) {
+	// Each phase has its own limit. The response's starts when it does.
+	control := http.NewResponseController(w)
+	_ = control.SetWriteDeadline(time.Time{})
+	headers, err := parseCompileHeaders(r.Header)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "application/json" {
+		writeFailure(w, &httpError{status: 415, message: "Expected application/json"})
+		return
+	}
+	request, err := parseJob(r.Body)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	ctx, done, err := s.begin(r.Context(), headers.id)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	defer done()
+	queued := time.Now()
+	waiting, stopWaiting := context.WithTimeout(ctx, s.config.queueWait)
+	slot, outcome, err := s.scheduler.acquire(waiting, request.ProjectID, headers.priority)
+	stopWaiting()
+	if err != nil {
+		if ctx.Err() != nil {
+			err = errCancelled
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			err = &httpError{status: 503, message: "Compiler busy; retry shortly", code: "unavailable"}
+		}
+		writeFailure(w, err)
+		return
+	}
+	defer s.scheduler.release(slot)
+	if encoded, err := json.Marshal(placement{Container: s.bootID + "." + strconv.Itoa(slot.index), Outcome: outcome, WaitMs: *elapsedMs(queued)}); err == nil {
+		w.Header().Set("X-Compile-Placement", string(encoded))
+	}
+	timing := engineTiming{Engine: request.Engine, Temperature: "cold", ContainerBootID: s.bootID, BootMs: s.bootMs}
+	if s.warmed.Swap(true) {
+		timing.Temperature = "warm"
+	}
+	defer func() {
+		slog.New(slog.NewJSONHandler(os.Stdout, nil)).Info("compile_engine",
+			"event", "compile_engine", "telemetryVersion", 2, "compileId", headers.id, "projectId", request.ProjectID,
+			"slot", slot.index, "outcome", outcome, "timing", timing)
+	}()
+	result, err := s.run(ctx, slot, request, headers.timeout, &timing)
+	_ = control.SetWriteDeadline(time.Now().Add(responseTimeout))
+	setTiming(w, &timing)
+	save := func(path string, body io.Reader, size int64) (artifactFile, error) {
+		key := buildKey(request.ProjectID, headers.id, path)
+		return artifactFile{Path: path, Key: key, SizeBytes: size}, s.artifacts.put(ctx, key, body, size)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			err = errCancelled
+		}
+		var failure *httpError
+		if errors.As(err, &failure) && failure.logFile != nil {
+			saved, saveErr := save(failure.logFile.path, bytes.NewReader(failure.logFile.content), int64(len(failure.logFile.content)))
+			if saveErr == nil {
+				failure.files = []artifactFile{saved}
+			} else {
+				log.Printf("Saving a failed build's log failed: %v", saveErr)
+			}
+		}
+		writeFailure(w, err)
+		return
+	}
+	defer result.close()
+	slot.writeResult(w, result, func(path string) (artifactFile, error) {
+		file, err := openRegular(result.source, "out/"+path)
+		if err != nil {
+			return artifactFile{}, err
+		}
+		defer file.Close()
+		stat, err := file.Stat()
+		if err != nil {
+			return artifactFile{}, err
+		}
+		return save(path, file, stat.Size())
+	}, func(cache []byte) error {
+		return s.artifacts.put(ctx, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(cache), int64(len(cache)))
+	})
+}
+
+func (s *service) run(ctx context.Context, slot *slot, request *job, timeout time.Duration, timing *engineTiming) (*result, error) {
+	started := time.Now()
+	if err := slot.assign(request.ProjectID); err != nil {
+		return nil, err
+	}
+	files, err := s.projects.files(ctx, request.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := slot.fetch(ctx, request, files, s.sources, s.artifacts, timing)
+	if err != nil {
+		return nil, err
+	}
+	timing.CacheUsed = len(slot.cache) > 0
+	p := project{engine: request.Engine, mainFile: request.MainFile, files: paths, cache: slot.cache}
+	result, err := slot.compile(ctx, p, timeout, timing)
+	if timing.InputPrepMs != nil && timing.CompileMs != nil {
+		// Input preparation includes reading the project from storage.
+		prepared := float64(time.Since(started))/float64(time.Millisecond) - *timing.CompileMs
+		if timing.OutputMs != nil {
+			prepared -= *timing.OutputMs
+		}
+		timing.InputPrepMs = &prepared
+	}
+	return result, err
+}

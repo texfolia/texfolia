@@ -129,6 +129,7 @@ function createHarness({
     formatWrap: true,
     formatWidth: 80,
     spellcheckLanguage: "en-US",
+    engine: "pdflatex",
     mainFile: null,
     organizationRole: null,
     createdAt: new Date(1),

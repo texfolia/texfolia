@@ -25,7 +25,7 @@ import {
   outdatedClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration";
-import { hashSource } from "#/lib/compile";
+import { hashSource } from "#/lib/storage";
 import { sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/server";

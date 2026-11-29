@@ -11,7 +11,7 @@ import {
   multiplexCollaborationProtocol,
   protocolSearchParam,
 } from "#/lib/collaboration";
-import { hashSource } from "#/lib/compile";
+import { hashSource } from "#/lib/storage";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
 import { createWorkspaceServer } from "./editor-runtime/workspace-server";
@@ -38,6 +38,7 @@ const project: ProjectDetails = {
   formatWrap: true,
   formatWidth: 80,
   spellcheckLanguage: "en-US",
+  engine: "pdflatex",
   mainFile: null,
   organizationRole: null,
   role: "editor",

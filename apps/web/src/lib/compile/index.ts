@@ -1,7 +1,6 @@
 // Client-safe compile helpers for the browser and the app server.
 
-// Starting a compile: source deltas and the request/poll loop.
-export * from "./source-sync";
+// Starting a compile: the request/poll loop.
 export * from "./compile-project";
 // Following completion: the live build stream and preview telemetry.
 export * from "./project-build-events";

@@ -141,7 +141,9 @@ jobs:
     name: LaTeX engine
     runs-on: ubuntu-latest
     env:
-      ENGINE_URL: http://127.0.0.1:8081
+      DATABASE_URL: postgres://user:password@127.0.0.1:5432/db
+      COMPILER_URL: http://127.0.0.1:8080
+      COMPILER_CONTAINER: texfolia-compiler
     steps:
       - uses: actions/checkout@v6
         with:
@@ -156,40 +158,48 @@ jobs:
         if: steps.select.outputs.engine == 'true'
         with:
           playwright: ${{ steps.select.outputs.workspace-upload }}
+      - uses: actions/setup-go@v6
+        if: steps.select.outputs.engine == 'true'
+        with:
+          go-version-file: apps/compiler/go.mod
+          cache: true
+          cache-dependency-path: apps/compiler/go.sum
       - uses: docker/setup-buildx-action@v4
         if: steps.select.outputs.engine == 'true'
-      - name: Build the engine image
+      - name: Build the compiler image
         if: steps.select.outputs.engine == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
           file: apps/compiler/Dockerfile
           platforms: linux/amd64
-          tags: texfolia-latex-engine:local
+          tags: texfolia-compiler:local
           load: true
           provenance: false
-          cache-from: type=gha,scope=latex-engine
-          cache-to: type=gha,scope=latex-engine,mode=max,ignore-error=true
-      - name: Start the engine
+          cache-from: type=gha,scope=compiler
+          cache-to: type=gha,scope=compiler,mode=max,ignore-error=true
+      # The same Postgres, MinIO and compiler as local development.
+      - name: Start Postgres, MinIO and the compiler
         if: steps.select.outputs.engine == 'true'
         run: |
-          docker run -d --name engine -p 127.0.0.1:8081:8080 texfolia-latex-engine:local
-          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors "$ENGINE_URL/health"
-      - name: Smoke test the engine
+          cp .env.example .env.local
+          grep -E '^[A-Z_]+=' .env.local >> "$GITHUB_ENV"
+          bun run db:start
+          bun run db:push
+          docker compose --env-file .env.local up --detach --wait compiler
+      - name: Compile real documents and attack the sandbox
         if: steps.select.outputs.engine == 'true'
-        run: |
-          bun run apps/compiler/test/path-policy.integration.ts
-          bun run apps/compiler/test/preview.integration.ts
-          bun run apps/compiler/scripts/verify-biber.ts
+        working-directory: apps/compiler
+        run: go test -tags integration -run Integration -count=1 -v .
       - name: Exercise builds with the real compiler
         if: steps.select.outputs.compile-engine == 'true'
         run: bun run --cwd apps/web test:compile-engine
       - name: Exercise uploads, compile retries, and the PDF in a browser
         if: steps.select.outputs.workspace-upload == 'true'
         run: bun run --cwd apps/web test:workspace-upload
-      - name: Print engine logs
+      - name: Print compiler logs
         if: failure() && steps.select.outputs.engine == 'true'
-        run: docker logs engine
+        run: docker compose --env-file .env.local logs compiler
   checks:
     name: Checks
     runs-on: ubuntu-latest
@@ -211,12 +221,9 @@ jobs:
       - uses: actions/setup-go@v6
         if: steps.select.outputs.compiler == 'true'
         with:
-          go-version-file: apps/compiler/engine/go.mod
+          go-version-file: apps/compiler/go.mod
           cache: true
-          cache-dependency-path: apps/compiler/engine/go.sum
-      - name: Record Go version for Turbo task hashes
-        if: steps.select.outputs.compiler == 'true'
-        run: echo "CI_GO_VERSION=$(go env GOVERSION)" >> "$GITHUB_ENV"
+          cache-dependency-path: apps/compiler/go.sum
       - name: Build app for production
         if: steps.select.outputs.production-assets == 'true'
         run: bunx turbo run build --filter=web

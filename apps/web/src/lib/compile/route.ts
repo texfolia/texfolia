@@ -2,6 +2,7 @@ import {
   acceptedJobSchema,
   compileJobSchema,
   previewTimingSchema,
+  type CompileEngine,
 } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
@@ -24,6 +25,7 @@ import {
 } from "#/lib/builds/job-persistence.server";
 import { lockProject } from "#/lib/projects/server";
 import { requestPrincipal } from "#/lib/request-principal.server";
+import { hashSource } from "#/lib/storage";
 
 import {
   compileHistoryLimit,
@@ -32,13 +34,7 @@ import {
   sessionHistoryLimit,
   sessionHistoryParam,
 } from "./compile-history";
-import { compileDeltaSchema, hashSource } from "./source-sync";
-import {
-  buildSnapshot,
-  compileMetadataVersion,
-  compileSources,
-  sourcesCurrent,
-} from "./sources";
+import { compileMetadataVersion, sourcesCurrent } from "./sources";
 
 type CompileArgs = {
   request: Request;
@@ -48,7 +44,6 @@ type CompileArgs = {
 
 const idSchema = z.uuid();
 const failure = z.object({ error: z.string(), log: z.string().optional() });
-const maxBytes = 10 * 1024 * 1024;
 const noStore = { "Cache-Control": "no-store" };
 
 function json(data: unknown, status = 200, headers: HeadersInit = noStore) {
@@ -86,6 +81,11 @@ function submissionResponse({
   );
 }
 
+// The browser names the main file; the compiler reads the saved project.
+const compileRequestSchema = z.object({
+  mainFile: z.string().min(1).max(1024),
+});
+
 function compileRequestDigest({
   request,
   projectId,
@@ -95,7 +95,7 @@ function compileRequestDigest({
   request: Request;
   projectId: string;
   userId: string;
-  body: z.infer<typeof compileDeltaSchema>;
+  body: z.infer<typeof compileRequestSchema>;
 }) {
   return hashSource(
     new TextEncoder().encode(
@@ -107,12 +107,6 @@ function compileRequestDigest({
         editorId: request.headers.get("X-Editor-Id"),
         editorSequence: request.headers.get("X-Editor-Sequence"),
         mainFile: body.mainFile,
-        baseRevision: body.baseRevision,
-        revision: body.revision,
-        files: Object.keys(body.files)
-          .sort()
-          .map((path) => [path, body.files[path]]),
-        deleted: [...body.deleted].sort(),
       }),
     ),
   );
@@ -230,15 +224,8 @@ export const compileHandlers = {
     if (denied instanceof Response) return denied;
     if (!request.headers.get("Content-Type")?.startsWith("application/json"))
       return json({ error: "Expected application/json" }, 415);
-    const parsedBody = await readJsonBody(
-      request,
-      compileDeltaSchema,
-      maxBytes,
-    );
-    if (!parsedBody.ok)
-      return parsedBody.tooLarge
-        ? json({ error: "Project exceeds 10 MiB" }, 413)
-        : json({ error: "Invalid project sources" }, 400);
+    const parsedBody = await readJsonBody(request, compileRequestSchema);
+    if (!parsedBody.ok) return json({ error: "Invalid compile request" }, 400);
     const body = parsedBody.data;
 
     const id =
@@ -250,19 +237,16 @@ export const compileHandlers = {
       userId: denied.userId,
       body,
     });
-    const clientVersion = request.headers.get("X-Source-Metadata") ?? "";
     let prep:
       | { reserved: false; conflict: boolean }
       | {
           reserved: true;
+          engine: CompileEngine;
           version: string;
-          nodes: Awaited<
-            ReturnType<Db["query"]["projectNode"]["findMany"]>
-          > | null;
         };
     try {
       prep = await db.transaction(async (tx) => {
-        await lockProject({
+        const { engine } = await lockProject({
           tx,
           projectId: params.projectId,
           userId: denied.userId,
@@ -292,16 +276,7 @@ export const compileHandlers = {
           projectId: params.projectId,
           userId: denied.userId,
         });
-        const nodes =
-          version === clientVersion
-            ? null
-            : await tx.query.projectNode.findMany({
-                where: {
-                  projectId: params.projectId,
-                  deletedAt: { isNull: true },
-                },
-              });
-        return { reserved: true as const, version, nodes };
+        return { reserved: true as const, engine, version };
       });
     } catch (error) {
       if (error instanceof Error && error.message === "Project not found")
@@ -319,11 +294,12 @@ export const compileHandlers = {
 
     let submitted = false;
     let revision: number | undefined;
-    let sourceRevision: number | undefined;
     try {
-      const send = (sources: object) => {
-        submitted = true;
-        return fetchBuilds(`/projects/${params.projectId}/compile`, {
+      // The compiler reads the project as it is saved when the build runs.
+      submitted = true;
+      const response = await fetchBuilds(
+        `/projects/${params.projectId}/compile`,
+        {
           method: "POST",
           // Source synchronization can outlast the default 15-second timeout.
           signal: request.signal,
@@ -345,56 +321,26 @@ export const compileHandlers = {
                 }
               : {}),
           },
-          body: JSON.stringify(sources),
-        });
-      };
+          body: JSON.stringify({
+            engine: prep.engine,
+            mainFile: body.mainFile,
+            version: prep.version,
+          }),
+        },
+      );
       const project = {
         db,
         projectId: params.projectId,
         userId: denied.userId,
-      };
-      let { sources, version } = await buildSnapshot({
-        projectId: params.projectId,
-        mainFile: body.mainFile,
-        sourceRevision: body.baseRevision,
         version: prep.version,
-        nodes: prep.nodes,
-        client: {
-          version: clientVersion,
-          delta: body,
-        },
-      });
-      let response = await send(sources);
-      if (response.status === 409) {
-        const resync = z
-          .object({
-            resync: z.literal(true),
-            sourceRevision: z.number().int().nonnegative(),
-          })
-          .safeParse(
-            await response
-              .clone()
-              .json()
-              .catch(() => null),
-          );
-        if (resync.success) {
-          submitted = false;
-          ({ sources, version } = await compileSources({
-            ...project,
-            mainFile: body.mainFile,
-            sourceRevision: resync.data.sourceRevision,
-          }));
-          response = await send(sources);
-        }
-      }
+      };
       if (response.status === 202) {
         const accepted = acceptedJobSchema.parse(await response.json());
         if (accepted.id !== id) throw new Error("Invalid compiler job ID");
         revision = accepted.revision;
-        sourceRevision = accepted.sourceRevision;
         // The project was not locked during submission. A change since the
         // snapshot may have invalidated the build before this one existed.
-        if (!(await sourcesCurrent({ ...project, version }).catch(() => false)))
+        if (!(await sourcesCurrent(project).catch(() => false)))
           await invalidateSourceBuild(params.projectId);
       } else if (response.status < 500) {
         const parsed = failure.safeParse(
@@ -457,7 +403,6 @@ export const compileHandlers = {
       id,
       projectId: params.projectId,
       revision,
-      sourceRevision,
       serverMs: performance.now() - started,
     });
   },

@@ -15,7 +15,6 @@ import {
   parseCompileLog,
   ProjectBuildEvents,
   requestCompilation,
-  type CompileSources,
 } from "#/lib/compile";
 import { invalidProjectPaths } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
@@ -130,10 +129,7 @@ export function useCompilation({
   afterIdle: number;
   saveSources: () => Promise<boolean>;
   saveInProgress: () => boolean;
-  sourceFiles: () => Promise<{
-    sources: CompileSources;
-    metadataVersion: string;
-  }>;
+  sourceFiles: () => Promise<{ metadataVersion: string }>;
 }) {
   const [build, setBuild] = useState<BuildSnapshot | null>(null);
   const [compiling, setCompiling] = useState(false);
@@ -215,7 +211,7 @@ export function useCompilation({
     setCompileProblems([]);
     const sequence = edits.claim();
     try {
-      const { sources, metadataVersion } = await sourceFiles();
+      const { metadataVersion } = await sourceFiles();
       const result = await requestCompilation({
         projectId,
         events,
@@ -224,7 +220,6 @@ export function useCompilation({
         startedAt,
         lastEditAt: editedAt,
         mainFile: main,
-        files: sources,
         metadataVersion,
         signal: AbortSignal.any([
           controller.signal,
