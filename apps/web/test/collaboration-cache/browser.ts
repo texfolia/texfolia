@@ -7,7 +7,7 @@ import {
   CollaborativeFile,
 } from "#/lib/collaboration/browser";
 
-import { signOut } from "../../src/lib/auth/sign-out";
+import { signOut } from "../../src/lib/sign-out";
 
 let file: CollaborativeFile | undefined;
 let documents: CollaborativeDocuments | undefined;

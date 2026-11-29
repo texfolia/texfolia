@@ -1,27 +1,39 @@
 import { expect, test } from "bun:test";
 
 import {
-  codeEmail,
+  changeEmailConfirmationEmail,
   createEmailDelivery,
   deleteAccountEmail,
   emailJobSchema,
   invitationEmail,
   projectCollaboratorEmail,
   projectShareLinkEmail,
+  resetPasswordEmail,
   sendEmail,
+  verifyEmailEmail,
   type EmailJob,
 } from "./index";
 
-const message = codeEmail({
+const message = verifyEmailEmail({
   to: "writer@example.com",
-  code: "123456",
-  type: "forget-password",
+  url: "https://app.texfolia.com/api/auth/verify-email?token=t",
 });
 
-test("code emails name their purpose", () => {
-  expect(message.subject).toBe("Your Texfolia password reset code");
-  expect(message.text).toContain("123456");
-  expect(message.html).toContain("<strong>123456</strong>");
+test("auth links are escaped in HTML only", () => {
+  const url = 'https://app.texfolia.com/api/auth/reset-password/t?a=1&b="2"';
+  for (const email of [
+    verifyEmailEmail({ to: "writer@example.com", url }),
+    resetPasswordEmail({ to: "writer@example.com", url }),
+    changeEmailConfirmationEmail({
+      to: "writer@example.com",
+      newEmail: "new<b>@example.com",
+      url,
+    }),
+  ]) {
+    expect(email.text).toContain(url);
+    expect(email.html).toContain("?a=1&amp;b=&quot;2&quot;");
+    expect(email.html).not.toContain("<b>@");
+  }
 });
 
 test("the deletion link is escaped in HTML only", () => {

@@ -10,13 +10,9 @@ import {
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 
-import type { EmailMessage } from "#/lib/email";
-import { loginSearch } from "#/routes/login/route";
-
 import {
   beforeAuth,
   createAfterAuth,
-  createEmailOTPPlugin,
   createPasskeyPlugin,
   createTwoFactorPlugin,
   sessionOptions,
@@ -26,8 +22,9 @@ afterEach(() => {
   mock.restore();
 });
 
+const password = "test-password-123456";
+
 function createTestAuth() {
-  const emails: EmailMessage[] = [];
   const database: {
     user: Record<string, unknown>[];
     session: Record<string, unknown>[];
@@ -63,9 +60,6 @@ function createTestAuth() {
       },
     },
     plugins: [
-      createEmailOTPPlugin(async (email) => {
-        emails.push(email);
-      }),
       createTwoFactorPlugin(),
       createPasskeyPlugin("http://localhost:3000"),
     ],
@@ -123,25 +117,71 @@ function createTestAuth() {
     return response;
   }
 
-  async function signInWithEmailOtp(email: string) {
-    emails.length = 0;
-    const sent = await request("/email-otp/send-verification-otp", {
-      body: { email, type: "sign-in" },
+  /** Signs in with the shared password, creating the account the first time. */
+  async function signInWithPassword(email: string) {
+    const signIn = () =>
+      request("/sign-in/email", { body: { email, password } });
+    const existing = await signIn();
+    if (existing.status !== 401) return existing;
+    await request("/sign-up/email", { body: { email, name: email, password } });
+    return signIn();
+  }
+
+  /** Signs in through GitHub, which leaves the account without a password. */
+  async function signInWithGitHub(email: string) {
+    const start = await request("/sign-in/social", {
+      body: {
+        provider: "github",
+        callbackURL: "/projects",
+        disableRedirect: true,
+      },
     });
-    expect(sent.status).toBe(200);
-    const otp = /code is (\d{6})\./.exec(emails[0]?.text ?? "")?.[1];
-    assert(otp);
-    return request("/sign-in/email-otp", { body: { email, otp } });
+    expect(start.status).toBe(200);
+    const { url } = (await start.json()) as { url: string };
+    const state = new URL(url).searchParams.get("state");
+    assert(state);
+    const github = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(
+        async (input: Parameters<typeof fetch>[0]) => {
+          const href = String(input);
+          if (href.includes("github.com/login/oauth/access_token")) {
+            return Response.json({
+              access_token: "gho_test_token",
+              token_type: "bearer",
+              scope: "read:user,user:email",
+            });
+          }
+          if (href.includes("api.github.com/user/emails")) {
+            return Response.json([{ email, primary: true, verified: true }]);
+          }
+          if (href.includes("api.github.com/user")) {
+            return Response.json({
+              id: 424242,
+              login: "octo",
+              name: "Octo",
+              email,
+            });
+          }
+          throw new Error(`Unexpected fetch: ${href}`);
+        },
+        { preconnect: globalThis.fetch.preconnect },
+      ),
+    );
+    const callback = await request(
+      `/callback/github?code=gh_code_123&state=${encodeURIComponent(state)}`,
+    );
+    github.mockRestore();
+    return callback;
   }
 
   return {
     auth,
     database,
-    emails,
     cookieJar,
     cookieHeader,
     request,
-    signInWithEmailOtp,
+    signInWithPassword,
+    signInWithGitHub,
   };
 }
 
@@ -175,11 +215,12 @@ function totpCodeFromUri(totpURI: string): string {
 }
 
 test("passwordless user can enroll TOTP 2FA, view/regenerate backup codes, and disable without a password", async () => {
-  const { auth, request, signInWithEmailOtp } = createTestAuth();
+  const { auth, request, signInWithGitHub } = createTestAuth();
 
-  const signIn = await signInWithEmailOtp("passwordless@example.com");
-  expect(signIn.status).toBe(200);
-  const { user } = (await signIn.json()) as { user: { id: string } };
+  expect((await signInWithGitHub("passwordless@example.com")).status).toBe(302);
+  const { user } = (await (await request("/get-session")).json()) as {
+    user: { id: string };
+  };
 
   // Enable starts enrollment but keeps twoFactorEnabled = false until verified.
   const enable = await request("/two-factor/enable", {
@@ -240,7 +281,6 @@ test("passwordless user can enroll TOTP 2FA, view/regenerate backup codes, and d
 
 test("credential (password) user must supply their password to enable, regenerate backup codes, and disable 2FA", async () => {
   const { request } = createTestAuth();
-  const password = "strong-credential-password-123";
 
   const signUp = await request("/sign-up/email", {
     body: {
@@ -295,24 +335,23 @@ test("credential (password) user must supply their password to enable, regenerat
   ).toBe(200);
 });
 
-test("email OTP sign-in challenges for 2FA, leaves no usable session while pending, and supports trusted devices", async () => {
-  const { database, cookieJar, request, signInWithEmailOtp } = createTestAuth();
+test("password sign-in challenges for 2FA, leaves no usable session while pending, and supports trusted devices", async () => {
+  const { database, cookieJar, request, signInWithPassword } = createTestAuth();
 
-  await signInWithEmailOtp("otp2fa@example.com");
+  await signInWithPassword("pw2fa@example.com");
   const enable = await request("/two-factor/enable", {
-    body: { method: "totp" },
+    body: { method: "totp", password },
   });
   const { totpURI } = (await enable.json()) as { totpURI: string };
   await request("/two-factor/verify-totp", {
     body: { code: await totpCodeFromUri(totpURI) },
   });
 
-  // Sign out and sign in again with email OTP.
   await request("/sign-out", { body: {} });
   cookieJar.clear();
   database.session.length = 0;
 
-  const challenged = await signInWithEmailOtp("otp2fa@example.com");
+  const challenged = await signInWithPassword("pw2fa@example.com");
   expect(challenged.status).toBe(200);
   expect(await challenged.json()).toEqual({
     twoFactorRedirect: true,
@@ -332,9 +371,9 @@ test("email OTP sign-in challenges for 2FA, leaves no usable session while pendi
   const trustedCookie = cookieJar.get("better-auth.trust_device");
   expect(trustedCookie).toBeTruthy();
 
-  // Sign out (preserving trust_device cookie) and sign in again via email OTP: skips 2FA!
+  // Sign out (preserving trust_device cookie) and sign in again: skips 2FA.
   await request("/sign-out", { body: {} });
-  const trustedSignIn = await signInWithEmailOtp("otp2fa@example.com");
+  const trustedSignIn = await signInWithPassword("pw2fa@example.com");
   expect(trustedSignIn.status).toBe(200);
   const trustedBody = (await trustedSignIn.json()) as {
     token?: string;
@@ -346,95 +385,12 @@ test("email OTP sign-in challenges for 2FA, leaves no usable session while pendi
   expect(cookieJar.get("better-auth.trust_device")).not.toBe(trustedCookie);
 });
 
-test("OAuth callback challenges 2FA-enabled users by redirecting to /login?twoFactor=1 without a usable session", async () => {
-  const { database, cookieJar, request, signInWithEmailOtp } = createTestAuth();
-
-  await signInWithEmailOtp("oauth2fa@example.com");
-  const enable = await request("/two-factor/enable", {
-    body: { method: "totp" },
-  });
-  const { totpURI } = (await enable.json()) as { totpURI: string };
-  await request("/two-factor/verify-totp", {
-    body: { code: await totpCodeFromUri(totpURI) },
-  });
-  await request("/sign-out", { body: {} });
-  cookieJar.clear();
-  database.session.length = 0;
-
-  // Start GitHub OAuth flow to get a valid state + cookie.
-  const start = await request("/sign-in/social", {
-    body: {
-      provider: "github",
-      callbackURL: "/projects",
-      disableRedirect: true,
-    },
-  });
-  expect(start.status).toBe(200);
-  const { url } = (await start.json()) as { url: string };
-  const state = new URL(url).searchParams.get("state");
-  assert(state);
-
-  // Mock GitHub token exchange + profile + email endpoints.
-  spyOn(globalThis, "fetch").mockImplementation(
-    Object.assign(
-      async (input: Parameters<typeof fetch>[0]) => {
-        const href = String(input);
-        if (href.includes("github.com/login/oauth/access_token")) {
-          return Response.json({
-            access_token: "gho_test_token",
-            token_type: "bearer",
-            scope: "read:user,user:email",
-          });
-        }
-        if (href.includes("api.github.com/user/emails")) {
-          return Response.json([
-            {
-              email: "oauth2fa@example.com",
-              primary: true,
-              verified: true,
-            },
-          ]);
-        }
-        if (href.includes("api.github.com/user")) {
-          return Response.json({
-            id: 424242,
-            login: "oauth2fa",
-            name: "OAuth User",
-            email: "oauth2fa@example.com",
-          });
-        }
-        throw new Error(`Unexpected fetch: ${href}`);
-      },
-      { preconnect: globalThis.fetch.preconnect },
-    ),
-  );
-
-  const callback = await request(
-    `/callback/github?code=gh_code_123&state=${encodeURIComponent(state)}`,
-    { method: "GET" },
-  );
-  expect(callback.status).toBe(302);
-  expect(callback.headers.get("location")).toBe(
-    "/login?twoFactor=1&redirectTo=%2Fprojects",
-  );
-  // No session created or leaked in cookies.
-  expect(database.session).toHaveLength(0);
-  expect(await (await request("/get-session")).json()).toBeNull();
-
-  // Completing 2FA with the issued two_factor cookie creates the session.
-  const verified = await request("/two-factor/verify-totp", {
-    body: { code: await totpCodeFromUri(totpURI) },
-  });
-  expect(verified.status).toBe(200);
-  expect(database.session).toHaveLength(1);
-});
-
 test("backup codes recover a 2FA sign-in once, and repeated failed attempts trigger account lockout", async () => {
-  const { cookieJar, request, signInWithEmailOtp } = createTestAuth();
+  const { cookieJar, request, signInWithPassword } = createTestAuth();
 
-  await signInWithEmailOtp("recovery@example.com");
+  await signInWithPassword("recovery@example.com");
   const enable = await request("/two-factor/enable", {
-    body: { method: "totp" },
+    body: { method: "totp", password },
   });
   const { totpURI, backupCodes } = (await enable.json()) as {
     totpURI: string;
@@ -447,7 +403,7 @@ test("backup codes recover a 2FA sign-in once, and repeated failed attempts trig
   cookieJar.clear();
 
   // Sign in with a backup code.
-  await signInWithEmailOtp("recovery@example.com");
+  await signInWithPassword("recovery@example.com");
   const usedCode = backupCodes[0];
   assert(usedCode);
   const recovery = await request("/two-factor/verify-backup-code", {
@@ -458,7 +414,7 @@ test("backup codes recover a 2FA sign-in once, and repeated failed attempts trig
   // Reusing the same backup code fails.
   await request("/sign-out", { body: {} });
   cookieJar.clear();
-  await signInWithEmailOtp("recovery@example.com");
+  await signInWithPassword("recovery@example.com");
   const replay = await request("/two-factor/verify-backup-code", {
     body: { code: usedCode },
   });
@@ -471,7 +427,7 @@ test("backup codes recover a 2FA sign-in once, and repeated failed attempts trig
     if (i === 4) {
       // Refresh challenge after 5 attempts on one challenge.
       cookieJar.clear();
-      await signInWithEmailOtp("recovery@example.com");
+      await signInWithPassword("recovery@example.com");
     }
     const fail = await request("/two-factor/verify-totp", {
       body: { code: "000000" },
@@ -481,7 +437,7 @@ test("backup codes recover a 2FA sign-in once, and repeated failed attempts trig
 
   // Even a fresh challenge with the valid TOTP code is now locked (429).
   cookieJar.clear();
-  await signInWithEmailOtp("recovery@example.com");
+  await signInWithPassword("recovery@example.com");
   const locked = await request("/two-factor/verify-totp", {
     body: { code: await totpCodeFromUri(totpURI) },
   });
@@ -491,43 +447,11 @@ test("backup codes recover a 2FA sign-in once, and repeated failed attempts trig
   });
 });
 
-test("residual password sign-in still enforces 2FA", async () => {
-  const { cookieJar, request } = createTestAuth();
-  const password = "residual-password-123456";
-  await request("/sign-up/email", {
-    body: { email: "pw2fa@example.com", name: "PW User", password },
-  });
-  const enable = await request("/two-factor/enable", {
-    body: { method: "totp", password },
-  });
-  const { totpURI } = (await enable.json()) as { totpURI: string };
-  await request("/two-factor/verify-totp", {
-    body: { code: await totpCodeFromUri(totpURI) },
-  });
-  await request("/sign-out", { body: {} });
-  cookieJar.clear();
-
-  const signIn = await request("/sign-in/email", {
-    body: { email: "pw2fa@example.com", password },
-  });
-  expect(signIn.status).toBe(200);
-  expect(await signIn.json()).toEqual({
-    twoFactorRedirect: true,
-    twoFactorMethods: ["totp"],
-  });
-  expect(await (await request("/get-session")).json()).toBeNull();
-
-  const verify = await request("/two-factor/verify-totp", {
-    body: { code: await totpCodeFromUri(totpURI) },
-  });
-  expect(verify.status).toBe(200);
-});
-
 test("2FA and session-revocation paths ignore stale cached session cookies", async () => {
-  const { database, cookieHeader, request, signInWithEmailOtp } =
+  const { database, cookieHeader, request, signInWithPassword } =
     createTestAuth();
 
-  await signInWithEmailOtp("cache@example.com");
+  await signInWithPassword("cache@example.com");
   const staleCookies = cookieHeader();
   expect(staleCookies).toContain("better-auth.session_data=");
 
@@ -536,7 +460,7 @@ test("2FA and session-revocation paths ignore stale cached session cookies", asy
 
   // Authoritative 2FA and revoke paths strip session_data and reject the revoked session.
   const enable = await request("/two-factor/enable", {
-    body: { method: "totp" },
+    body: { method: "totp", password },
     headers: { cookie: staleCookies },
     useJar: false,
   });
@@ -571,7 +495,7 @@ function encodeP256CoseKey(jwk: JsonWebKey): string {
 }
 
 test("passkey registration options, CRUD, and authentication (skipping 2FA for 2FA-enabled user)", async () => {
-  const { database, cookieJar, request, signInWithEmailOtp } = createTestAuth();
+  const { database, cookieJar, request, signInWithPassword } = createTestAuth();
 
   // Unauthenticated registration options fail with 401.
   expect(
@@ -579,12 +503,12 @@ test("passkey registration options, CRUD, and authentication (skipping 2FA for 2
       .status,
   ).toBe(401);
 
-  const signIn = await signInWithEmailOtp("passkey@example.com");
+  const signIn = await signInWithPassword("passkey@example.com");
   const { user } = (await signIn.json()) as { user: { id: string } };
 
   // Enable 2FA on this account to prove passkey sign-in skips the TOTP challenge.
   const enable = await request("/two-factor/enable", {
-    body: { method: "totp" },
+    body: { method: "totp", password },
   });
   const { totpURI } = (await enable.json()) as { totpURI: string };
   await request("/two-factor/verify-totp", {
@@ -712,17 +636,4 @@ test("passkey registration options, CRUD, and authentication (skipping 2FA for 2
     method: "GET",
   });
   expect(await afterDelete.json()).toEqual([]);
-});
-
-test("loginSearch parses twoFactor flag alongside redirectTo", () => {
-  expect(loginSearch({ twoFactor: "1", redirectTo: "/projects" })).toEqual({
-    redirectTo: "/projects",
-    error: undefined,
-    twoFactor: true,
-  });
-  expect(loginSearch({ twoFactor: "0" })).toEqual({
-    redirectTo: undefined,
-    error: undefined,
-    twoFactor: undefined,
-  });
 });

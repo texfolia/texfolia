@@ -12,11 +12,11 @@ import {
   ItemDescription,
   ItemTitle,
 } from "#/components/ui/item";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 import {
   getAccountSecurityState,
   viewTwoFactorBackupCodes,
-} from "#/lib/auth/auth.functions";
+} from "#/lib/auth.functions";
 
 function extractTotpSecret(uri: string): string | null {
   try {

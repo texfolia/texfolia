@@ -3,7 +3,7 @@ import { account } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { ensureSession } from "#/lib/auth/auth.functions";
+import { ensureSession } from "#/lib/auth.functions";
 
 export const getConnections = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {

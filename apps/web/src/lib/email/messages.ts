@@ -1,13 +1,5 @@
 import type { EmailMessage } from "./index";
 
-const codePurposes = {
-  "sign-in": "sign-in",
-  "email-verification": "email verification",
-  "forget-password": "password reset",
-  "change-email": "email change",
-};
-export type EmailCodeType = keyof typeof codePurposes;
-
 export type ProjectEmailRole = "viewer" | "commenter" | "editor";
 
 const roleAccess: Record<ProjectEmailRole, string> = {
@@ -29,21 +21,51 @@ function cleanSubjectText(value: string) {
   return value.replaceAll(/[\r\n]+/g, " ").trim();
 }
 
-export function codeEmail({
+export function verifyEmailEmail({
   to,
-  code,
-  type,
+  url,
 }: {
   to: string;
-  code: string;
-  type: EmailCodeType;
+  url: string;
 }): EmailMessage {
-  const purpose = codePurposes[type];
   return {
     to,
-    subject: `Your Texfolia ${purpose} code`,
-    text: `Your Texfolia ${purpose} code is ${code}. It expires in 5 minutes. If you did not request this code, you can ignore this email.`,
-    html: `<p>Your Texfolia ${purpose} code is:</p><p><strong>${code}</strong></p><p>It expires in 5 minutes. If you did not request this code, you can ignore this email.</p>`,
+    subject: "Verify your Texfolia email",
+    text: `Verify your email address to finish signing in to Texfolia: ${url}. The link expires in 1 hour. If you did not create an account, ignore this email.`,
+    html: `<p>Verify your email address to finish signing in to Texfolia:</p><p><a href="${escapeHtml(url)}">Verify email</a></p><p>The link expires in 1 hour. If you did not create an account, ignore this email.</p>`,
+  };
+}
+
+export function resetPasswordEmail({
+  to,
+  url,
+}: {
+  to: string;
+  url: string;
+}): EmailMessage {
+  return {
+    to,
+    subject: "Reset your Texfolia password",
+    text: `Choose a new Texfolia password: ${url}. The link expires in 1 hour. If you did not request this, ignore this email.`,
+    html: `<p>Choose a new Texfolia password:</p><p><a href="${escapeHtml(url)}">Reset password</a></p><p>The link expires in 1 hour. If you did not request this, ignore this email.</p>`,
+  };
+}
+
+export function changeEmailConfirmationEmail({
+  to,
+  newEmail,
+  url,
+}: {
+  to: string;
+  newEmail: string;
+  url: string;
+}): EmailMessage {
+  const safeNewEmail = escapeHtml(newEmail);
+  return {
+    to,
+    subject: "Confirm your new Texfolia email",
+    text: `Confirm changing your Texfolia sign-in email to ${newEmail}: ${url}. If you did not request this, ignore this email.`,
+    html: `<p>Confirm changing your Texfolia sign-in email to <strong>${safeNewEmail}</strong>:</p><p><a href="${escapeHtml(url)}">Confirm email change</a></p><p>If you did not request this, ignore this email.</p>`,
   };
 }
 

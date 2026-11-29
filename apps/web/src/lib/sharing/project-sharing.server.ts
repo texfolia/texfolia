@@ -11,7 +11,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import { isOrgAdmin } from "#/lib/auth/roles";
+import { isOrgAdmin } from "#/lib/roles";
 import { projectCollaboratorEmail, type EmailDelivery } from "#/lib/email";
 import {
   invalidateProjectAccess,

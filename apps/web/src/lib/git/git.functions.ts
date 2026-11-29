@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 
-import { ensureSession } from "#/lib/auth/auth.functions";
+import { ensureSession } from "#/lib/auth.functions";
 import { gitActionSchema, gitRemoteSchema } from "#/lib/git";
 import { projectNameSchema } from "#/lib/projects";
 

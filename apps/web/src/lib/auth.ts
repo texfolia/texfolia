@@ -4,12 +4,7 @@ import { type Db } from "@texfolia/db";
 import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import {
-  captcha,
-  emailOTP,
-  organization,
-  twoFactor,
-} from "better-auth/plugins";
+import { captcha, organization, twoFactor } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { z } from "zod";
 
@@ -25,10 +20,12 @@ import {
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
 import {
-  codeEmail,
+  changeEmailConfirmationEmail,
   deleteAccountEmail,
   invitationEmail,
+  resetPasswordEmail,
   sendEmail,
+  verifyEmailEmail,
   type DeliverEmail,
   type EmailMessage,
 } from "#/lib/email";
@@ -49,7 +46,6 @@ import {
   syncSeats,
 } from "./organization-policy";
 import { AUTH_EMAIL_CAPTCHA_ACTION } from "./roles";
-import { enforceTwoFactorOnSignIn } from "./two-factor";
 
 // Loaded on first use because only Workers provide the binding module.
 async function deliver(message: EmailMessage) {
@@ -70,17 +66,6 @@ export function createPasskeyPlugin(baseURL: string) {
     rpID: url.hostname,
     rpName: "Texfolia",
     origin: url.origin,
-  });
-}
-
-export function createEmailOTPPlugin(sendOTPEmail: DeliverEmail) {
-  return emailOTP({
-    expiresIn: 300,
-    storeOTP: "hashed",
-    changeEmail: { enabled: true },
-    async sendVerificationOTP({ email, otp, type }) {
-      await sendOTPEmail(codeEmail({ to: email, code: otp, type }));
-    },
   });
 }
 
@@ -485,8 +470,6 @@ export function createAfterAuth({
   audit?: AuditWriter;
 }) {
   return createAuthMiddleware(async (ctx) => {
-    const twoFactorResponse = await enforceTwoFactorOnSignIn(ctx);
-    if (twoFactorResponse) return twoFactorResponse;
     // Browsers keep build files, which the next user must not find.
     if (ctx.path === "/sign-out" || ctx.path === "/delete-user")
       ctx.setHeader("Clear-Site-Data", '"cache"');
@@ -535,11 +518,21 @@ export function createAuth(db: Db, live?: LiveProjects) {
     session: sessionOptions,
     emailAndPassword: {
       enabled: true,
-      disableSignUp: true,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ user, url }) {
+        await deliver(resetPasswordEmail({ to: user.email, url }));
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      autoSignInAfterVerification: true,
+      async sendVerificationEmail({ user, url }) {
+        await deliver(verifyEmailEmail({ to: user.email, url }));
+      },
     },
     disabledPaths: [
-      "/request-password-reset",
-      "/send-verification-email",
       "/get-access-token",
       "/refresh-token",
       "/two-factor/send-otp",
@@ -566,8 +559,7 @@ export function createAuth(db: Db, live?: LiveProjects) {
     },
     account: {
       encryptOAuthTokens: true,
-      // Everyone can sign in with an emailed code, so no account is the last way in.
-      accountLinking: { enabled: true, allowUnlinkingAll: true },
+      accountLinking: { enabled: true },
     },
     databaseHooks: {
       user: {
@@ -582,6 +574,14 @@ export function createAuth(db: Db, live?: LiveProjects) {
       },
     },
     user: {
+      changeEmail: {
+        enabled: true,
+        async sendChangeEmailConfirmation({ user, newEmail, url }) {
+          await deliver(
+            changeEmailConfirmationEmail({ to: user.email, newEmail, url }),
+          );
+        },
+      },
       deleteUser: {
         enabled: true,
         async sendDeleteAccountVerification({ user, url }) {
@@ -627,18 +627,19 @@ export function createAuth(db: Db, live?: LiveProjects) {
         allowedHostnames,
         expectedAction: AUTH_EMAIL_CAPTCHA_ACTION,
         endpoints: [
+          "/sign-up/email",
           "/sign-in/email",
-          "/email-otp/send-verification-otp",
-          "/email-otp/request-email-change",
-          "/email-otp/request-password-reset",
-          "/forget-password/email-otp",
+          "/request-password-reset",
+          "/send-verification-email",
+          "/change-email",
         ],
       }),
-      createEmailOTPPlugin(deliver),
       createTwoFactorPlugin(),
       createPasskeyPlugin(baseURL),
       createBillingPlugin({
         stripeClient,
+        // Unverified sign-ups must not create Stripe customers; checkout does.
+        createCustomerOnSignUp: false,
         webhookSecret: process.env.STRIPE_WEBHOOK_SECRET!,
         proPriceId: process.env.STRIPE_PRO_PRICE_ID!,
         teamPriceId: process.env.STRIPE_TEAM_PRICE_ID!,

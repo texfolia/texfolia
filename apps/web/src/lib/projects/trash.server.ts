@@ -2,7 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode, user } from "@texfolia/db/schema";
 import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
-import { isOrgAdmin } from "#/lib/auth/roles";
+import { isOrgAdmin } from "#/lib/roles";
 import { fetchBuilds } from "#/lib/builds/client";
 import {
   cleanupDeletedCollaboration,

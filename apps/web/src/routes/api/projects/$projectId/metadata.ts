@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { requestPrincipal } from "#/lib/auth/request-principal.server";
+import { requestPrincipal } from "#/lib/request-principal.server";
 import { matchesEtag, weakEtag } from "#/lib/etag";
 import { projectMetadataHash } from "#/lib/projects";
 import { getProjectMetadata } from "#/lib/projects/server";

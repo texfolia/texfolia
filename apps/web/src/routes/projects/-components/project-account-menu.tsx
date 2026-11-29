@@ -18,7 +18,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "#/components/ui/sidebar";
-import { signOut } from "#/lib/auth/sign-out";
+import { signOut } from "#/lib/sign-out";
 import { settingsLinks } from "#/lib/settings/settings-navigation";
 
 import { initials } from "./project-columns";

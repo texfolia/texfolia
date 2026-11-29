@@ -4,7 +4,7 @@ import { createDb } from "@texfolia/db";
 import { rateLimit } from "@texfolia/db/schema";
 import { like } from "drizzle-orm";
 
-import { createAuth } from "../../src/lib/auth/auth";
+import { createAuth } from "../../src/lib/auth";
 
 const env = {
   BETTER_AUTH_URL: "http://localhost:3000",
@@ -26,22 +26,18 @@ export async function checkAuthRateLimit(connectionString: string) {
     const statuses = await Promise.all(
       dbs.map(async (db) => {
         const response = await createAuth(db).handler(
-          new Request(
-            "http://localhost:3000/api/auth/email-otp/check-verification-otp",
-            {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                origin: "http://localhost:3000",
-                "cf-connecting-ip": ip,
-              },
-              body: JSON.stringify({
-                email: "unknown@example.com",
-                otp: "000000",
-                type: "sign-in",
-              }),
+          new Request("http://localhost:3000/api/auth/sign-in/email", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              origin: "http://localhost:3000",
+              "cf-connecting-ip": ip,
             },
-          ),
+            body: JSON.stringify({
+              email: "unknown@example.com",
+              password: "wrong-password-123",
+            }),
+          }),
         );
         return response.status;
       }),
@@ -55,7 +51,7 @@ export async function checkAuthRateLimit(connectionString: string) {
   } finally {
     await dbs[0]
       ?.delete(rateLimit)
-      .where(like(rateLimit.key, "%check-verification-otp"));
+      .where(like(rateLimit.key, "%sign-in/email"));
     await Promise.all(dbs.map((db) => db.$client.end()));
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];

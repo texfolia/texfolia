@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { ensureSession } from "#/lib/auth/auth.functions";
+import { ensureSession } from "#/lib/auth.functions";
 
 import { organizationAuditCategories } from "./audit";
 

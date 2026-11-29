@@ -5,9 +5,9 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import Stripe from "stripe";
 
+import { authSearch } from "#/routes/login/route";
 import { createBillingPlugin } from "#/lib/billing/server";
 import type { EmailMessage } from "#/lib/email";
-import { loginSearch } from "#/routes/login/route";
 
 import {
   beforeAuth,
@@ -302,8 +302,8 @@ test("members cannot change organization billing through POST endpoints", async 
 
 test("login returns to invitation paths and rejects external redirect targets", () => {
   const redirectTo = "/accept-invitation/invitation-id";
-  expect(loginSearch({ redirectTo }).redirectTo).toBe(redirectTo);
-  expect(loginSearch({}).redirectTo).toBeUndefined();
+  expect(authSearch({ redirectTo }).redirectTo).toBe(redirectTo);
+  expect(authSearch({}).redirectTo).toBeUndefined();
   for (const target of [
     "https://example.com",
     "//example.com",
@@ -311,7 +311,7 @@ test("login returns to invitation paths and rejects external redirect targets", 
     "/\n/example.com",
     "javascript:alert(1)",
   ]) {
-    expect(loginSearch({ redirectTo: target }).redirectTo).toBe("/projects");
+    expect(authSearch({ redirectTo: target }).redirectTo).toBe("/projects");
   }
 });
 

@@ -1,7 +1,7 @@
 import { Turnstile, type BoundTurnstileObject } from "react-turnstile";
 
 import { Button } from "#/components/ui/button";
-import { AUTH_EMAIL_CAPTCHA_ACTION } from "#/lib/auth/roles";
+import { AUTH_EMAIL_CAPTCHA_ACTION } from "#/lib/roles";
 
 export function TurnstileField({
   error,

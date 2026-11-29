@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 
 // Only signed-in visitors have shortcuts, and they bring the settings store.
 const NavigationShortcuts = lazy<ComponentType<{ userId: string }>>(() =>

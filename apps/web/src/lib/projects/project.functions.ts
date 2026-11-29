@@ -7,7 +7,7 @@ import {
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 
-import { ensureSession } from "#/lib/auth/auth.functions";
+import { ensureSession } from "#/lib/auth.functions";
 import {
   createNodeSchema,
   createProjectSchema,

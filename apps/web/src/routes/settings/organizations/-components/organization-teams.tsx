@@ -13,7 +13,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "#/components/ui/native-select";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 
 import { check, type OrganizationState } from "./use-organization";
 

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 
 import { Button } from "#/components/ui/button";
-import { getOrganizations } from "#/lib/auth/organization.functions";
+import { getOrganizations } from "#/lib/organization.functions";
 
 import { OrganizationSettings } from "./-components/organization-settings";
 

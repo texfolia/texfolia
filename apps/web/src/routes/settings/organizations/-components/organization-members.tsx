@@ -14,13 +14,13 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "#/components/ui/native-select";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 import {
   mainOrgRole,
   type OrganizationRole,
   organizationRoleLabels,
   organizationRoleNames,
-} from "#/lib/auth/roles";
+} from "#/lib/roles";
 
 import { check, type Member, type OrganizationState } from "./use-organization";
 

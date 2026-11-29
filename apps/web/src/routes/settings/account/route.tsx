@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BoundTurnstileObject } from "react-turnstile";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
 import { TurnstileField } from "#/components/turnstile-field";
@@ -13,7 +12,8 @@ import {
   ItemTitle,
   ItemDescription,
 } from "#/components/ui/item";
-import { authClient } from "#/lib/auth/auth-client";
+import { useCaptcha } from "#/hooks/use-captcha";
+import { authClient } from "#/lib/auth-client";
 
 import { PasskeysSection } from "./-components/passkeys-section";
 import { TwoFactorSection } from "./-components/two-factor-section";
@@ -81,16 +81,8 @@ function AccountPage() {
   const [name, setName] = useState(user.name);
   const [image, setImage] = useState(user.image ?? "");
   const [email, setEmail] = useState(user.email);
-  const [emailSentTo, setEmailSentTo] = useState("");
-  const [otp, setOtp] = useState("");
-  const turnstile = useRef<BoundTurnstileObject | null>(null);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaError, setCaptchaError] = useState("");
+  const captcha = useCaptcha();
   const emailChanged = email.trim() !== user.email;
-  function captchaFailed(reason: string) {
-    setCaptchaToken("");
-    setCaptchaError(reason);
-  }
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const [error, setError] = useState("");
@@ -249,33 +241,28 @@ function AccountPage() {
         <ItemContent className="gap-4">
           <ItemTitle>Email</ItemTitle>
           <ItemDescription>
-            Your current email is {user.email}. Verify a new address before it
-            becomes your sign-in email.
+            Your current email is {user.email}. We email a confirmation link
+            before a new address becomes your sign-in email.
           </ItemDescription>
           <form
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
-                const result = await authClient.emailOtp
-                  .requestEmailChange({
+                const result = await authClient
+                  .changeEmail({
                     newEmail: email.trim(),
-                    fetchOptions: {
-                      headers: { "x-captcha-response": captchaToken },
-                    },
+                    callbackURL: "/settings/account",
+                    fetchOptions: { headers: captcha.headers },
                   })
-                  // Each token works once.
-                  .finally(() => {
-                    setCaptchaToken("");
-                    turnstile.current?.reset();
-                  });
+                  .finally(captcha.reset);
                 if (result.error)
                   throw new Error(
-                    result.error.message ?? "Could not send verification code.",
+                    result.error.message ?? "Could not send confirmation link.",
                   );
-                setEmailSentTo(email.trim());
-                setOtp("");
-                setMessage("Verification code sent to your new address.");
+                setMessage(
+                  "Check your email for a link to confirm the change.",
+                );
               });
             }}
           >
@@ -290,72 +277,16 @@ function AccountPage() {
               />
             </Field>
             {emailChanged && (
-              <TurnstileField
-                error={captchaError}
-                onLoad={(widget) => {
-                  turnstile.current = widget;
-                }}
-                onVerify={(token) => {
-                  setCaptchaToken(token);
-                  setCaptchaError("");
-                }}
-                onError={captchaFailed}
-                onRetry={() => {
-                  if (turnstile.current) turnstile.current.reset();
-                  else window.location.reload();
-                }}
-              />
+              <TurnstileField {...captcha.field} retryDisabled={pending} />
             )}
             <Button
               type="submit"
               variant="outline"
-              disabled={pending || !emailChanged || !captchaToken}
+              disabled={pending || !emailChanged || !captcha.token}
             >
-              Send verification code
+              Send confirmation link
             </Button>
           </form>
-          {emailSentTo && (
-            <form
-              className="space-y-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(async () => {
-                  const result = await authClient.emailOtp.changeEmail({
-                    newEmail: emailSentTo,
-                    otp,
-                  });
-                  if (result.error)
-                    throw new Error(
-                      result.error.message ??
-                        "Could not verify email. Request a new code and try again.",
-                    );
-                  setEmailSentTo("");
-                  setOtp("");
-                  await router.invalidate();
-                  setMessage("Email updated.");
-                });
-              }}
-            >
-              <Field>
-                <FieldLabel htmlFor="email-code">
-                  Code sent to {emailSentTo}
-                </FieldLabel>
-                <Input
-                  id="email-code"
-                  required
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value)}
-                />
-              </Field>
-              <Button type="submit" disabled={pending}>
-                Verify new email
-              </Button>
-            </form>
-          )}
         </ItemContent>
       </Item>
       <TwoFactorSection onMessage={setMessage} onError={setError} />

@@ -1,8 +1,8 @@
 import { revalidateLogic, useForm } from "@tanstack/react-form-start";
 import { useEffect, useRef, useState } from "react";
-import type { BoundTurnstileObject } from "react-turnstile";
 
-import { authClient, TWO_FACTOR_REQUIRED_EVENT } from "#/lib/auth/auth-client";
+import { useCaptcha } from "#/hooks/use-captcha";
+import { authClient } from "#/lib/auth-client";
 
 export const socialProviders = [
   { id: "github", label: "GitHub" },
@@ -23,21 +23,18 @@ type LoginError = {
 
 function loginErrorMessage(
   error: LoginError,
-  action: "send" | "verify" | "social" | "passkey" | "twoFactor",
+  action: "signIn" | "social" | "passkey" | "twoFactor",
 ) {
-  if (error.code === "ACCOUNT_TEMPORARILY_LOCKED") {
-    return "Too many failed attempts. Your account is temporarily locked. Try again later.";
-  }
   if (error.status === 429) {
     return "Too many attempts. Wait for the countdown, then try again.";
   }
   switch (error.code) {
-    case "INVALID_OTP":
-      return "That code is incorrect or no longer valid. Check your latest email, or request a new code.";
-    case "OTP_EXPIRED":
-      return "That code has expired. Request a new code to sign in.";
-    case "TOO_MANY_ATTEMPTS":
-      return "That code has been tried too many times. Request a new code to continue.";
+    case "INVALID_EMAIL_OR_PASSWORD":
+      return "Incorrect email or password.";
+    case "EMAIL_NOT_VERIFIED":
+      return "Verify your email before signing in. We sent you a new link.";
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return "Too many failed attempts. Your account is temporarily locked. Try again later.";
     case "VERIFICATION_FAILED":
     case "MISSING_RESPONSE":
       return "The security check could not be verified. Complete it again, then retry.";
@@ -47,89 +44,59 @@ function loginErrorMessage(
       return "That backup code is invalid or has already been used.";
     case "INVALID_TWO_FACTOR_COOKIE":
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-      return "Your verification session expired. Start sign-in again.";
+      return "Your verification session expired. Sign in again.";
     case "AUTH_CANCELLED":
     case "ERROR_CEREMONY_ABORTED":
       return "Passkey sign-in was cancelled.";
   }
-  if (action === "social") {
-    return "This sign-in provider is unavailable. Try again or sign in with email.";
+  switch (action) {
+    case "social":
+      return "This sign-in provider is unavailable. Try again or sign in with email.";
+    case "passkey":
+      return "We couldn't verify your passkey. Try again or use another sign-in method.";
+    case "twoFactor":
+      return "We couldn't verify your two-factor code right now. Please try again.";
+    case "signIn":
+      return "We couldn't sign you in right now. Please try again shortly.";
   }
-  if (action === "passkey") {
-    return "We couldn't verify your passkey. Try again or use another sign-in method.";
-  }
-  if (action === "twoFactor") {
-    return "We couldn't verify your two-factor code right now. Please try again.";
-  }
-  return action === "send"
-    ? "We couldn't send a code right now. Please try again shortly."
-    : "We couldn't verify your code right now. Please try again shortly.";
 }
 
-/** Signing in with a passkey, an emailed code, or another account. */
+/** Signing in with a password, a passkey, or another account. */
 export function useLogin({
   redirectTo,
   failed,
-  twoFactor = false,
 }: {
   redirectTo: string;
   /** A provider sent the user back without signing in. */
   failed: boolean;
-  /** An OAuth callback redirected here to finish a pending 2FA challenge. */
-  twoFactor?: boolean;
 }) {
-  const turnstile = useRef<BoundTurnstileObject | null>(null);
+  const captcha = useCaptcha();
   const requestInFlight = useRef(false);
 
-  const [step, setStep] = useState<"email" | "otp" | "twoFactor">(
-    twoFactor ? "twoFactor" : "email",
-  );
+  const [step, setStep] = useState<"password" | "twoFactor">("password");
   const [twoFactorMode, setTwoFactorMode] = useState<"totp" | "backup">("totp");
   const [trustDevice, setTrustDevice] = useState(false);
   const [pending, setPending] = useState<
-    "send" | "verify" | "passkey" | "twoFactor" | SocialProvider | null
+    "signIn" | "passkey" | "twoFactor" | SocialProvider | null
   >(null);
   const [error, setError] = useState<string | null>(
     failed
       ? "Sign-in could not be completed. Try again or sign in with email."
       : null,
   );
-  const [status, setStatus] = useState("");
-  const [captchaError, setCaptchaError] = useState<string | null>(null);
-  const [sendAfter, setSendAfter] = useState(0);
   const [retryAfter, setRetryAfter] = useState(0);
   const [now, setNow] = useState(Date.now);
-  const sendWait = Math.max(
-    0,
-    Math.ceil((Math.max(sendAfter, retryAfter) - now) / 1000),
-  );
   const retryWait = Math.max(0, Math.ceil((retryAfter - now) / 1000));
 
-  const waiting = sendWait > 0 || retryWait > 0;
   useEffect(() => {
-    if (!waiting) return;
+    if (retryWait === 0) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [waiting]);
-
-  useEffect(() => {
-    const onTwoFactorRequired = () => {
-      setError(null);
-      setStatus("");
-      setTwoFactorMode("totp");
-      setStep("twoFactor");
-    };
-    window.addEventListener(TWO_FACTOR_REQUIRED_EVENT, onTwoFactorRequired);
-    return () =>
-      window.removeEventListener(
-        TWO_FACTOR_REQUIRED_EVENT,
-        onTwoFactorRequired,
-      );
-  }, []);
+  }, [retryWait]);
 
   // Conditional UI: let browsers offer saved passkeys in the email field autofill.
   useEffect(() => {
-    if (step !== "email") return;
+    if (step !== "password") return;
     if (
       typeof window === "undefined" ||
       typeof PublicKeyCredential === "undefined" ||
@@ -157,15 +124,14 @@ export function useLogin({
   }, [step, redirectTo]);
 
   useEffect(() => {
-    if (step === "otp" && pending === null) {
-      document.getElementById("otpStep.otp")?.focus();
-    } else if (step === "twoFactor" && pending === null) {
-      const targetId =
+    if (step !== "twoFactor" || pending !== null) return;
+    document
+      .getElementById(
         twoFactorMode === "totp"
           ? "twoFactorStep.totp"
-          : "twoFactorStep.backupCode";
-      document.getElementById(targetId)?.focus();
-    }
+          : "twoFactorStep.backupCode",
+      )
+      ?.focus();
   }, [step, twoFactorMode, pending]);
 
   function handleResponse({ response }: { response: Response }) {
@@ -193,7 +159,6 @@ export function useLogin({
     requestInFlight.current = true;
     setPending(action);
     setError(null);
-    setStatus("");
     try {
       await request();
     } catch {
@@ -208,119 +173,70 @@ export function useLogin({
 
   const form = useForm({
     defaultValues: {
-      emailStep: {
-        email: "",
-        token: "",
-      },
-      otpStep: {
-        otp: "",
-      },
-      twoFactorStep: {
-        totp: "",
-        backupCode: "",
-      },
+      passwordStep: { email: "", password: "" },
+      twoFactorStep: { totp: "", backupCode: "" },
     },
     validationLogic: revalidateLogic({
       mode: "submit",
       modeAfterSubmission: "change",
     }),
     onSubmit: async ({ value }) => {
-      if (step === "email") {
-        await sendCode();
-        return;
-      }
-
-      if (step === "twoFactor") {
-        await runRequest("twoFactor", async () => {
-          const result =
-            twoFactorMode === "totp"
-              ? await authClient.twoFactor.verifyTotp({
-                  code: value.twoFactorStep.totp,
-                  trustDevice,
-                  fetchOptions: { onResponse: handleResponse, timeout: 15_000 },
-                })
-              : await authClient.twoFactor.verifyBackupCode({
-                  code: value.twoFactorStep.backupCode.trim(),
-                  trustDevice,
-                  fetchOptions: { onResponse: handleResponse, timeout: 15_000 },
-                });
-          if (result.error || !result.data) {
-            setError(
-              result.error
-                ? loginErrorMessage(result.error, "twoFactor")
-                : "We couldn't verify your two-factor code. Please try again.",
-            );
-            return;
+      if (step === "password") {
+        if (!captcha.token) return;
+        await runRequest("signIn", async () => {
+          try {
+            const { data, error } = await authClient.signIn.email({
+              email: value.passwordStep.email,
+              password: value.passwordStep.password,
+              callbackURL: redirectTo,
+              fetchOptions: {
+                headers: captcha.headers,
+                onResponse: handleResponse,
+                timeout: 15_000,
+              },
+            });
+            if (error || !data) {
+              setError(loginErrorMessage(error ?? {}, "signIn"));
+              return;
+            }
+            if ("twoFactorRedirect" in data && data.twoFactorRedirect) {
+              form.resetField("twoFactorStep.totp");
+              form.resetField("twoFactorStep.backupCode");
+              setTwoFactorMode("totp");
+              setStep("twoFactor");
+              return;
+            }
+            window.location.assign(redirectTo);
+          } finally {
+            captcha.reset();
           }
-          window.location.assign(redirectTo);
         });
         return;
       }
 
-      await runRequest("verify", async () => {
-        const { data, error } = await authClient.signIn.emailOtp({
-          email: value.emailStep.email,
-          otp: value.otpStep.otp,
+      await runRequest("twoFactor", async () => {
+        const options = {
+          trustDevice,
           fetchOptions: { onResponse: handleResponse, timeout: 15_000 },
-        });
-        if (error || !data) {
-          setError(
-            error
-              ? loginErrorMessage(error, "verify")
-              : "We couldn't verify your code. Please try again.",
-          );
-          return;
-        }
-        if ("twoFactorRedirect" in data && data.twoFactorRedirect) {
-          form.resetField("twoFactorStep.totp");
-          form.resetField("twoFactorStep.backupCode");
-          setTwoFactorMode("totp");
-          setStep("twoFactor");
+        };
+        const result =
+          twoFactorMode === "totp"
+            ? await authClient.twoFactor.verifyTotp({
+                code: value.twoFactorStep.totp,
+                ...options,
+              })
+            : await authClient.twoFactor.verifyBackupCode({
+                code: value.twoFactorStep.backupCode.trim(),
+                ...options,
+              });
+        if (result.error || !result.data) {
+          setError(loginErrorMessage(result.error ?? {}, "twoFactor"));
           return;
         }
         window.location.assign(redirectTo);
       });
     },
   });
-
-  async function sendCode() {
-    const { email, token } = form.state.values.emailStep;
-    if (!token || Date.now() < sendAfter) return;
-    await runRequest("send", async () => {
-      form.setFieldValue("emailStep.token", "");
-      try {
-        const { data, error } = await authClient.emailOtp.sendVerificationOtp({
-          email,
-          type: "sign-in",
-          fetchOptions: {
-            headers: { "x-captcha-response": token },
-            onResponse: handleResponse,
-            timeout: 15_000,
-          },
-        });
-        if (error || !data) {
-          setError(
-            error
-              ? loginErrorMessage(error, "send")
-              : "We couldn't send a code. Please try again.",
-          );
-          return;
-        }
-        setSendAfter(Date.now() + 60_000);
-        setNow(Date.now());
-        form.resetField("otpStep.otp");
-        setStatus(
-          step === "otp"
-            ? "A new code has been sent. Use the code in your latest email."
-            : "Code sent. Check your email.",
-        );
-        setStep("otp");
-      } finally {
-        form.setFieldValue("emailStep.token", "");
-        turnstile.current?.reset();
-      }
-    });
-  }
 
   async function signInWith(provider: SocialProvider) {
     await runRequest(provider, async () => {
@@ -330,13 +246,7 @@ export function useLogin({
         errorCallbackURL: `/login?redirectTo=${encodeURIComponent(redirectTo)}`,
         fetchOptions: { onResponse: handleResponse, timeout: 15_000 },
       });
-      if (error || !data) {
-        setError(
-          error
-            ? loginErrorMessage(error, "social")
-            : "This sign-in provider is unavailable. Try again or sign in with email.",
-        );
-      }
+      if (error || !data) setError(loginErrorMessage(error ?? {}, "social"));
     });
   }
 
@@ -353,36 +263,22 @@ export function useLogin({
         fetchOptions: { onResponse: handleResponse, timeout: 30_000 },
       });
       if (result?.error || !result?.data) {
-        setError(
-          result?.error
-            ? loginErrorMessage(result.error, "passkey")
-            : "We couldn't verify your passkey. Try again or use another sign-in method.",
-        );
+        setError(loginErrorMessage(result?.error ?? {}, "passkey"));
         return;
       }
       window.location.assign(redirectTo);
     });
   }
 
-  function changeEmail() {
-    setStep("email");
-    setError(null);
-    setStatus("");
-    form.resetField("otpStep.otp");
-    requestAnimationFrame(() =>
-      document.getElementById("emailStep.email")?.focus(),
-    );
-  }
-
   function cancelTwoFactor() {
-    setStep("email");
+    setStep("password");
     setError(null);
-    setStatus("");
     setTwoFactorMode("totp");
+    form.resetField("passwordStep.password");
     form.resetField("twoFactorStep.totp");
     form.resetField("twoFactorStep.backupCode");
     requestAnimationFrame(() =>
-      document.getElementById("emailStep.email")?.focus(),
+      document.getElementById("passwordStep.password")?.focus(),
     );
   }
 
@@ -391,18 +287,6 @@ export function useLogin({
     setTwoFactorMode(mode);
     form.resetField("twoFactorStep.totp");
     form.resetField("twoFactorStep.backupCode");
-  }
-
-  /** The security check's token, or why there is none. */
-  function setCaptcha(result: { token: string } | { error: string }) {
-    const token = "token" in result ? result.token : "";
-    form.setFieldValue("emailStep.token", token);
-    setCaptchaError("error" in result ? result.error : null);
-  }
-
-  function retryCaptcha() {
-    if (turnstile.current) turnstile.current.reset();
-    else window.location.reload();
   }
 
   return {
@@ -415,21 +299,10 @@ export function useLogin({
     cancelTwoFactor,
     pending,
     error,
-    status,
-    sendWait,
     retryWait,
-    sendCode,
     signInWith,
     signInWithPasskey,
-    changeEmail,
-    captcha: {
-      error: captchaError,
-      load(widget: BoundTurnstileObject) {
-        turnstile.current = widget;
-      },
-      set: setCaptcha,
-      retry: retryCaptcha,
-    },
+    captcha,
   };
 }
 

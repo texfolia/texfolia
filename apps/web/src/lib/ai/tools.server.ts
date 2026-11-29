@@ -4,7 +4,7 @@ import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import type { Auth } from "#/lib/auth/auth";
+import type { Auth } from "#/lib/auth";
 import { parseCompileLog } from "#/lib/compile";
 import { compileHandlers } from "#/lib/compile/route";
 import { gitBranchSchema, type GitAction } from "#/lib/git";
