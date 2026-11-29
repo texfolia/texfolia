@@ -272,7 +272,7 @@ export async function listComments({
   });
 }
 
-export type CommentThreads = Awaited<ReturnType<typeof listComments>>;
+type CommentThreads = Awaited<ReturnType<typeof listComments>>;
 export type CommentThread = CommentThreads["threads"][number];
 
 export async function getCommentThread({

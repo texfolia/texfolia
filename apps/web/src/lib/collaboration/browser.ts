@@ -5,7 +5,6 @@ export { CollaborativeFile, type TextPosition } from "./file";
 export { CollaborativeDocuments } from "./documents";
 export {
   clearCollaborationCaches,
-  collaborationCachePrefix,
   documentCachingStopped,
   stopDocumentCaching,
 } from "./cache";

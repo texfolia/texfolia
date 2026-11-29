@@ -14,7 +14,6 @@ import { isOrgAdmin } from "#/lib/roles";
 
 import {
   type ProjectAccessLevel,
-  type ProjectPermissions,
   projectPermissions,
   type ProjectRole,
   roleAllows,
@@ -33,8 +32,6 @@ export type ProjectAccessRequest = {
   userId: string;
   access?: ProjectAccessLevel;
 };
-
-export type ProjectAccess = ProjectPermissions;
 
 const sharePrefix = "share:";
 

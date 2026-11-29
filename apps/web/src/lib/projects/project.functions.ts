@@ -355,5 +355,5 @@ export const deleteProjectNode = createServerFn({ method: "POST" })
     });
   });
 
-export type OpenedProject = Awaited<ReturnType<typeof openProject>>;
+type OpenedProject = Awaited<ReturnType<typeof openProject>>;
 export type GuestProject = Extract<OpenedProject, { kind: "guest" }>["project"];

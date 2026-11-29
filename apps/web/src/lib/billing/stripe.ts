@@ -18,7 +18,7 @@ export const stripeTaxCodes = {
   ai: "txcd_10103001",
 } as const;
 
-export const allowedAiTaxCodes: ReadonlySet<string> = new Set([
+const allowedAiTaxCodes: ReadonlySet<string> = new Set([
   stripeTaxCodes.pro,
   stripeTaxCodes.team,
 ]);
@@ -172,7 +172,7 @@ export async function hasRenewingSubscription(
   return false;
 }
 
-export const authorizeOrganizationBilling: NonNullable<
+const authorizeOrganizationBilling: NonNullable<
   SubscriptionOptions["authorizeReference"]
 > = async ({ user, referenceId }, ctx) => {
   const customerType = ctx.body?.customerType ?? ctx.query?.customerType;

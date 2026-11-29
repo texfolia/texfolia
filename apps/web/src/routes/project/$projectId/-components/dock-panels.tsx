@@ -45,7 +45,7 @@ const MarkdownPreview = lazyPanel<IDockviewPanelProps<MarkdownPreviewParams>>(
 
 const noProblems: LatexProblem[] = [];
 
-export function FileEditor({
+function FileEditor({
   params,
   api: panelApi,
 }: IDockviewPanelProps<FilePanelParams>) {

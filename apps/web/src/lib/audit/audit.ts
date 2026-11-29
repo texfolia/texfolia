@@ -3,9 +3,9 @@ import type {
   AuditMetadataValue,
 } from "@texfolia/db/schema/audit";
 
-export type { AuditMetadata, AuditMetadataValue };
+export type { AuditMetadata };
 
-export const organizationAuditActions = [
+const organizationAuditActions = [
   "organization.updated",
   "invitation.created",
   "invitation.accepted",

@@ -35,7 +35,7 @@ const buildSchema = v.variant("status", [
   v.object({ ...succeededJobSchema.entries, ...stored }),
   v.object({ ...failedJobSchema.entries, ...stored }),
 ]);
-export const coordinatorSnapshotSchema = v.object({
+const coordinatorSnapshotSchema = v.object({
   ...buildSnapshotSchema.entries,
   current: v.nullable(buildSchema),
   latestBuild: v.nullable(buildSchema),

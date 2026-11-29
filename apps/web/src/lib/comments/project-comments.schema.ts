@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 export const maxCommentLength = 10_000;
-export const maxCommentQuoteLength = 1_000;
+const maxCommentQuoteLength = 1_000;
 export const maxCommentThreads = 2_000;
 export const maxThreadComments = 200;
 

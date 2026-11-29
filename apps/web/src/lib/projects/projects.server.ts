@@ -178,8 +178,8 @@ export async function createProject({
   });
 }
 
-export const projectPageSize = 100;
-export const maxProjectPageSize = 200;
+const projectPageSize = 100;
+const maxProjectPageSize = 200;
 
 // Projects the viewer may open: live personal projects they own or collaborate
 // on; organization projects open to every member, or shared with them or one

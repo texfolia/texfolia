@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { scratchpadId } from "#/lib/collaboration";
 import { hasSourcePreview } from "#/lib/storage";
 
-export const sidebarViewSchema = v.picklist([
+const sidebarViewSchema = v.picklist([
   "files",
   "outline",
   "search",
@@ -13,7 +13,7 @@ export const sidebarViewSchema = v.picklist([
   "collaboration",
 ]);
 export type SidebarView = v.InferOutput<typeof sidebarViewSchema>;
-export const panelViewSchema = v.picklist(["problems", "logs", "terminal"]);
+const panelViewSchema = v.picklist(["problems", "logs", "terminal"]);
 export type PanelView = v.InferOutput<typeof panelViewSchema>;
 export const panelHeightBounds = { min: 120, max: 640 };
 export const sidebarWidthBounds = { min: 240, max: 600 };

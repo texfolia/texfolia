@@ -86,7 +86,7 @@ export type ShortcutAction = keyof typeof shortcutActions;
 export const shortcutIds = Object.keys(shortcutActions).filter(
   (key): key is ShortcutAction => Object.hasOwn(shortcutActions, key),
 );
-export const shortcutActionSchema = v.picklist(shortcutIds);
+const shortcutActionSchema = v.picklist(shortcutIds);
 
 const modifiers = ["Mod", "Ctrl", "Meta", "Alt", "Shift"];
 export function normalizeBinding(value: string): string | null {
@@ -117,7 +117,7 @@ export function normalizeBinding(value: string): string | null {
   }
   return result.join(" ");
 }
-export const bindingSchema = v.pipe(
+const bindingSchema = v.pipe(
   v.string(),
   v.rawTransform(({ dataset: { value }, addIssue, NEVER }) => {
     if (!value.trim()) return "";
@@ -316,7 +316,7 @@ export function bindingKeyShortcuts(binding: string, mac: boolean) {
 }
 
 /** Actions that keep their binding inside a Vim or Emacs editor. */
-export const keymapProtectedActions: ReadonlySet<ShortcutAction> = new Set([
+const keymapProtectedActions: ReadonlySet<ShortcutAction> = new Set([
   "save",
   "compile",
   "cleanBuild",
