@@ -1,10 +1,10 @@
 import { IconX } from "@tabler/icons-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import { Button, buttonVariants } from "#/components/ui/button";
 
 import type { AssistantEditor } from "../editor";
-import { aiConfigurationSchema, type AiConfiguration } from "../schema";
+import { type AiConfiguration, aiConfigurationSchema } from "../schema";
 import { AssistantChat } from "./assistant-chat";
 import { responseError } from "./assistant-client";
 import { AssistantHistory } from "./assistant-history";

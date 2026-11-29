@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { commentsVersion } from "#/lib/comments/project-comments.server";
 
-import { lockProject, shareLinkIdOf, type ProjectTransaction } from "./access";
+import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
 
 export async function gitVersion(tx: ProjectTransaction, projectId: string) {
   const [linked] = await tx

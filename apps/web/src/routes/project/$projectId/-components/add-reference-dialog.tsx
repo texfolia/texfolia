@@ -131,9 +131,7 @@ function AddReferenceForm({
         { signal: AbortSignal.timeout(20_000) },
       );
       const body = (await response.json().catch(() => null)) as
-        | (Lookup & { error?: undefined })
-        | { error?: string }
-        | null;
+        (Lookup & { error?: undefined }) | { error?: string } | null;
       if (!response.ok || !body || !("bibtex" in body)) {
         setError(
           body?.error ??

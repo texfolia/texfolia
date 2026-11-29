@@ -9,21 +9,19 @@ import type { z } from "zod";
 
 import { ProjectBuildEvents } from "#/lib/compile";
 import {
-  projectMetadataSchema,
-  projectSourcesFingerprint,
-  type ProjectMetadata,
   createNodeSchema,
   newProjectNodePath,
+  type ProjectMetadata,
+  projectMetadataSchema,
+  projectSourcesFingerprint,
 } from "#/lib/projects";
 import {
   createProjectNode,
   deleteProjectNode,
-  renameProjectNode,
-} from "#/lib/projects/project.functions";
-import {
-  updateProjectMainFile,
   type ProjectDetails,
   type ProjectNode,
+  renameProjectNode,
+  updateProjectMainFile,
 } from "#/lib/projects/project.functions";
 import { createRpcCollection } from "#/lib/rpc-collection";
 import { decodeSource } from "#/lib/storage";

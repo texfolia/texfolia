@@ -1,4 +1,4 @@
-import { buildSnapshotSchema, type BuildSnapshot } from "@texfolia/contracts";
+import { type BuildSnapshot, buildSnapshotSchema } from "@texfolia/contracts";
 import { z } from "zod";
 
 const metadataEventSchema = z.object({

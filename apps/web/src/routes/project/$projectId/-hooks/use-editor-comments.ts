@@ -8,8 +8,8 @@ import {
   resolveCommentAnchor,
 } from "#/lib/comments/anchor";
 import {
-  commentRanges,
   type CommentRange,
+  commentRanges,
   setCommentRanges,
 } from "#/lib/comments/editor";
 import { commentQuote } from "#/lib/comments/project-comments.schema";

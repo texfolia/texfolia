@@ -44,6 +44,7 @@ export function ProjectTrash() {
     setFailed(false);
     getTrashedProjects()
       .then((next) => {
+        // eslint-disable-next-line promise/no-callback-in-promise -- This is a React state setter.
         if (active) setRows(next);
       })
       .catch(() => {

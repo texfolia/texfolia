@@ -28,8 +28,8 @@ import {
 import {
   decodeSource,
   hashSource,
-  sourceHashFromKey,
   type saveSourceSchema,
+  sourceHashFromKey,
 } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";
 import { deletePrefix, prepareSourceBytes } from "#/lib/storage/server";
@@ -42,11 +42,11 @@ import {
   encodeMultiplexServerMessage,
   encodeServerMessage,
   maxNameLength,
+  type MultiplexClientMessage,
+  type MultiplexServerMessage,
   outdatedClientMessage,
   readAwareness,
   scratchpadId,
-  type MultiplexClientMessage,
-  type MultiplexServerMessage,
   type ServerMessage,
 } from "./protocol";
 import {
@@ -54,16 +54,16 @@ import {
   persistMergedSource,
   projectCollaborationAccess,
   scratchpadAccess,
-  sourceNode,
   type SourceNode,
+  sourceNode,
 } from "./sources";
 import {
+  appendUpdate,
+  deleteUpdates,
   initializeChunks,
   readSnapshot,
-  writeSnapshot,
-  appendUpdate,
   readUpdates,
-  deleteUpdates,
+  writeSnapshot,
 } from "./storage";
 import { checkUpdate, measureUsage, type Usage } from "./usage";
 

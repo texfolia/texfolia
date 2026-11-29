@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+// eslint-disable-next-line import/default -- TypeScript is CommonJS and Bun provides its default import.
 import ts from "typescript";
 import { getPlatformProxy } from "wrangler";
 import { z } from "zod";

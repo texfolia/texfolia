@@ -325,8 +325,7 @@ export function createBillingPlugin({
         const previous =
           event.data && "previous_attributes" in event.data
             ? (event.data.previous_attributes as
-                | Record<string, unknown>
-                | undefined)
+                Record<string, unknown> | undefined)
             : undefined;
         const seatsChanged = Boolean(
           previous && ("items" in previous || "quantity" in previous),

@@ -6,8 +6,8 @@ import {
   defaultWorkspaceChrome,
   readWorkspaceLayout,
   restoreWorkspaceDock,
-  workspaceLayoutKey,
   type WorkspaceChrome,
+  workspaceLayoutKey,
 } from "./workspace-layout";
 
 test("workspace memory is isolated by user and project", () => {

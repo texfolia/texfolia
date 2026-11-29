@@ -9,9 +9,9 @@ import {
 } from "#/lib/builds/client";
 import {
   cleanupDeletedCollaboration,
+  type CollaborationCleanup,
   collectCollaborationSources,
   requestCollaborationCleanup,
-  type CollaborationCleanup,
 } from "#/lib/collaboration/cleanup";
 import { lockProject } from "#/lib/projects/server";
 import { decodeSource, type saveSourceSchema } from "#/lib/storage";

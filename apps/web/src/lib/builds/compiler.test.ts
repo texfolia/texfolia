@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 
 import {
   createCompilerFixture,
-  fixtureResponse,
   type FixtureOutput,
   type FixtureRequest,
+  fixtureResponse,
 } from "../../../test/builds/compiler-fixture";
 import { memoryStore, type StoredObject } from "../../../test/builds/stores";
 import type { BuildInput } from "./build-input";
@@ -34,8 +34,9 @@ function harness(
 ) {
   const objects = new Map<string, StoredObject>();
   const store = memoryStore(objects);
-  const save = async (key: string, bytes: Uint8Array) =>
-    void (await store.create(key, bytes));
+  const save = async (key: string, bytes: Uint8Array) => {
+    await store.create(key, bytes);
+  };
   const compiler = createCompilerFixture(compile, save);
   const pauses: number[] = [];
   const engine = createCompilerEngine({

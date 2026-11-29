@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
-import { scratchpadId, type Person } from "#/lib/collaboration";
+import { type Person, scratchpadId } from "#/lib/collaboration";
 import { useWorkspace } from "#/providers/workspace-provider";
 
 type OnlinePerson = Person & { key: string };

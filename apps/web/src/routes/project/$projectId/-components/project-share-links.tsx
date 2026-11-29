@@ -8,9 +8,9 @@ import {
   NativeSelectOption,
 } from "#/components/ui/native-select";
 import {
+  type ProjectRole,
   projectRoleLabels,
   projectRoles,
-  type ProjectRole,
 } from "#/lib/projects/roles";
 import {
   createShareLink,

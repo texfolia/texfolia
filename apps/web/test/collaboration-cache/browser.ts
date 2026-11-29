@@ -1,8 +1,8 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 
-import { clearCollaborationCaches } from "#/lib/collaboration/browser";
 import {
+  clearCollaborationCaches,
   CollaborativeDocuments,
   CollaborativeFile,
 } from "#/lib/collaboration/browser";

@@ -19,8 +19,8 @@ import {
 import {
   extractMentionedUserIds,
   mentionExcerpt,
-  sanitizeUnauthorizedMentions,
   type ResolvedMention,
+  sanitizeUnauthorizedMentions,
 } from "#/lib/mentions/tokens";
 import {
   deliverQueuedEmails,
@@ -31,11 +31,11 @@ import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
 
 import { decodeCommentPosition } from "./anchor";
 import {
-  maxCommentThreads,
-  maxThreadComments,
   type createCommentThreadSchema,
   type deleteCommentSchema,
   type deleteCommentThreadSchema,
+  maxCommentThreads,
+  maxThreadComments,
   type replyToCommentThreadSchema,
   type resolveCommentThreadSchema,
   type updateCommentSchema,

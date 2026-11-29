@@ -10,9 +10,9 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 
-import { createProjectNode } from "../src/lib/projects/server";
 import {
   createProject,
+  createProjectNode,
   getProject,
   getProjects,
   trashProject,

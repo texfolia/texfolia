@@ -1,6 +1,9 @@
-import { type AnalyzeResponse, emptyAnalysis } from "@texfolia/editor";
-import { LatexAnalyzer } from "@texfolia/editor";
-import { emptyWordCount } from "@texfolia/editor";
+import {
+  type AnalyzeResponse,
+  emptyAnalysis,
+  emptyWordCount,
+  LatexAnalyzer,
+} from "@texfolia/editor";
 import { useCallback, useEffect, useState } from "react";
 
 import { createAnalysisWorker } from "#/lib/editor/latex/workers";

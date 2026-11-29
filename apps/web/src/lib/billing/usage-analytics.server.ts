@@ -24,16 +24,16 @@ import {
   buildDailyCompileSeries,
   buildSeatHistorySeries,
   computeCapUtilizationPercent,
+  type EstimatedInvoice,
+  type InvoiceRecord,
   resolveUsagePeriod,
   roundDollars,
   roundMinutes,
-  utcDayKey,
-  type EstimatedInvoice,
-  type InvoiceRecord,
   type SeatChangeEvent,
   type StripeMeterSummary,
   type UsageDashboard,
   type UsagePeriod,
+  utcDayKey,
 } from "./usage-analytics";
 
 export type UsageStripeClient = Pick<Stripe, "invoices" | "prices" | "billing">;

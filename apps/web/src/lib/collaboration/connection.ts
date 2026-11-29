@@ -1,11 +1,11 @@
 import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
+  type MultiplexClientMessage,
   multiplexCollaborationProtocol,
+  type MultiplexServerMessage,
   peopleSearchParam,
   protocolSearchParam,
-  type MultiplexClientMessage,
-  type MultiplexServerMessage,
 } from "./protocol";
 
 export type CollaborationChannelHandlers = {

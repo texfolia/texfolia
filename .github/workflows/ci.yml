@@ -13,16 +13,30 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  CI_BUN_VERSION: 1.4.4
-
 jobs:
+  select:
+    name: Select checks
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Select affected checks
+        id: select
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_FULL_RUN: ${{ github.event_name == 'push' }}
+        run: node scripts/ci-select.mjs
   postgres:
     name: App database with plain Postgres
+    needs: select
+    if: fromJSON(needs.select.outputs.plan).postgres || fromJSON(needs.select.outputs.plan)['production-assets']
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:18-alpine
+        image: postgres:19-alpine
         env:
           POSTGRES_USER: user
           POSTGRES_PASSWORD: password
@@ -37,108 +51,91 @@ jobs:
       INTEGRATION_DATABASE_URL: postgres://user:password@127.0.0.1:5432/texfolia_test
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Select affected checks
-        id: select
-        env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CI_FULL_RUN: ${{ github.event_name == 'push' }}
-        run: node scripts/ci-select.mjs
       - uses: ./.github/actions/setup-ci
-        if: steps.select.outputs.postgres == 'true'
         with:
-          playwright: ${{ steps.select.outputs.postgres-browser }}
+          playwright: ${{ fromJSON(needs.select.outputs.plan)['postgres-browser'] || fromJSON(needs.select.outputs.plan)['production-assets'] }}
       - name: Build app once for browser suites
-        if: steps.select.outputs.postgres-build == 'true'
-        run: bunx turbo run build --filter=web
+        if: fromJSON(needs.select.outputs.plan)['postgres-build'] || fromJSON(needs.select.outputs.plan)['production-assets']
+        run: bun run build --filter=web
+      - name: Check production CSS and worker assets
+        if: fromJSON(needs.select.outputs.plan)['production-assets']
+        run: bun run --cwd apps/web test:production-assets
       - name: Apply database schema
-        if: steps.select.outputs.postgres == 'true'
+        if: fromJSON(needs.select.outputs.plan).postgres
         run: bun run db:push
+      - name: Build web workspace dependencies
+        if: fromJSON(needs.select.outputs.plan).postgres && !fromJSON(needs.select.outputs.plan)['postgres-build'] && !fromJSON(needs.select.outputs.plan)['production-assets']
+        run: bun run build --filter=web^...
       - name: Exercise app database operations
-        if: steps.select.outputs.database == 'true'
+        if: fromJSON(needs.select.outputs.plan)['database']
         run: bun run apps/web/test/postgres.ts
       - name: Exercise project settings and account usage
-        if: steps.select.outputs.settings == 'true'
+        if: fromJSON(needs.select.outputs.plan)['settings']
         run: bun run --cwd apps/web test:settings
       - name: Exercise billing pages with Postgres
-        if: steps.select.outputs.pricing == 'true'
+        if: fromJSON(needs.select.outputs.plan)['pricing']
         run: bun run --cwd apps/web test:pricing:prebuilt
       - name: Exercise authenticated compile retries with Postgres
-        if: steps.select.outputs.compile-route == 'true'
+        if: fromJSON(needs.select.outputs.plan)['compile-route']
         run: bun run --cwd apps/web test:compile-route
       - name: Exercise AI billing with Postgres
-        if: steps.select.outputs.ai-billing == 'true'
+        if: fromJSON(needs.select.outputs.plan)['ai-billing']
         run: bun run --cwd apps/web test:ai-billing
       - name: Exercise the managed assistant
-        if: steps.select.outputs.assistant == 'true'
+        if: fromJSON(needs.select.outputs.plan)['assistant']
         run: bun run --cwd apps/web test:ai-assistant
       - name: Exercise real-time collaboration locally
-        if: steps.select.outputs.collaboration == 'true'
+        if: fromJSON(needs.select.outputs.plan)['collaboration']
         run: |
           bun run --cwd apps/web test:collaboration
           bun run --cwd apps/web test:collaboration-cache
       - name: Exercise metadata synchronization in two authenticated workspaces
-        if: steps.select.outputs.workspace-metadata == 'true'
+        if: fromJSON(needs.select.outputs.plan)['workspace-metadata']
         run: bun run --cwd apps/web test:workspace-metadata:prebuilt
       - name: Exercise project controls, sharing, and keyboard access
-        if: steps.select.outputs.ui-overhaul == 'true'
+        if: fromJSON(needs.select.outputs.plan)['ui-overhaul']
         run: bun run --cwd apps/web test/ui-overhaul.ts
       - name: Exercise GitHub and GitLab integration with Postgres and local R2
-        if: steps.select.outputs.git == 'true'
+        if: fromJSON(needs.select.outputs.plan)['git']
         run: bun run --cwd apps/web test:git
       - name: Exercise project source storage with local R2
-        if: steps.select.outputs.source-storage == 'true'
+        if: fromJSON(needs.select.outputs.plan)['source-storage']
         run: bun run apps/web/test/source-storage.ts
       - name: Test project tags and imports
-        if: steps.select.outputs.projects == 'true'
+        if: fromJSON(needs.select.outputs.plan)['projects']
         run: bun run --cwd apps/web test:projects
   browser:
-    name: Browser suites
+    name: Browser suites (${{ matrix.shard }})
+    needs: select
+    if: fromJSON(needs.select.outputs.plan).browser
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.plan)['browser-matrix'] }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Select affected checks
-        id: select
-        env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CI_FULL_RUN: ${{ github.event_name == 'push' }}
-        run: node scripts/ci-select.mjs
       - uses: ./.github/actions/setup-ci
-        if: steps.select.outputs.browser == 'true'
         with:
           playwright: "true"
+          workspace-cache: "true"
+      - name: Build web workspace dependencies
+        run: bun run build --filter=web^...
       - name: Copy browser assets
-        if: steps.select.outputs.browser == 'true'
         run: bun run --cwd apps/web spelling:assets
-      - name: Exercise sign-in on the development server
-        if: steps.select.outputs.login == 'true'
-        run: bun run --cwd apps/web test:login
-      - name: Exercise Vim and Emacs keymaps
-        if: steps.select.outputs.editor-keymaps == 'true'
-        run: bun run --cwd apps/web test:editor-keymaps
-      - name: Exercise spell check
-        if: steps.select.outputs.spelling == 'true'
-        run: bun run --cwd apps/web test:spelling
-      - name: Exercise SyncTeX navigation
-        if: steps.select.outputs.synctex == 'true'
-        run: bun run --cwd apps/web test:synctex
-      - name: Exercise themes and the settings dialog
-        if: steps.select.outputs.themes == 'true'
-        run: bun run --cwd apps/web test:themes
-      - name: Exercise editing, undo, and workspace rendering
-        if: steps.select.outputs.editor-runtime == 'true'
-        run: bun run --cwd apps/web test:editor-runtime
-      - name: Exercise previews, quick open, and AI change review
-        if: steps.select.outputs.editor-features == 'true'
-        run: bun run --cwd apps/web test:editor-features
-      - name: Exercise keyboard access, focus, and reduced motion
-        if: steps.select.outputs.workspace-accessibility == 'true'
-        run: bun run --cwd apps/web test:workspace-accessibility
+      - name: Run selected browser suites
+        working-directory: apps/web
+        env:
+          SUITES: ${{ matrix.suites }}
+        run: |
+          read -r -a suites <<< "$SUITES"
+          for suite in "${suites[@]}"; do
+            bun run "test:$suite"
+          done
   engine:
     name: LaTeX engine
+    needs: select
+    if: fromJSON(needs.select.outputs.plan).engine
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgres://user:password@127.0.0.1:5432/db
@@ -146,28 +143,18 @@ jobs:
       COMPILER_CONTAINER: texfolia-compiler
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Select affected checks
-        id: select
-        env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CI_FULL_RUN: ${{ github.event_name == 'push' }}
-        run: node scripts/ci-select.mjs
       - uses: ./.github/actions/setup-ci
-        if: steps.select.outputs.engine == 'true'
         with:
-          playwright: ${{ steps.select.outputs.workspace-upload }}
+          playwright: ${{ fromJSON(needs.select.outputs.plan)['workspace-upload'] }}
+          workspace-cache: "true"
       - uses: actions/setup-go@v6
-        if: steps.select.outputs.engine == 'true'
         with:
           go-version-file: apps/compiler/go.mod
-          cache: true
-          cache-dependency-path: apps/compiler/go.sum
+          cache-dependency-path: |
+            go.work.sum
+            apps/compiler/go.sum
       - uses: docker/setup-buildx-action@v4
-        if: steps.select.outputs.engine == 'true'
       - name: Build the compiler image
-        if: steps.select.outputs.engine == 'true'
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -178,9 +165,10 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=compiler
           cache-to: type=gha,scope=compiler,mode=max,ignore-error=true
+      - name: Build web workspace dependencies
+        run: bun run build --filter=web^...
       # The same Postgres, MinIO and compiler as local development.
       - name: Start Postgres, MinIO and the compiler
-        if: steps.select.outputs.engine == 'true'
         run: |
           cp .env.example .env.local
           grep -E '^[A-Z_]+=' .env.local >> "$GITHUB_ENV"
@@ -188,71 +176,53 @@ jobs:
           bun run db:push
           docker compose --env-file .env.local up --detach --wait compiler
       - name: Compile real documents and attack the sandbox
-        if: steps.select.outputs.engine == 'true'
         working-directory: apps/compiler
         run: go test -tags integration -run Integration -count=1 -v .
       - name: Exercise builds with the real compiler
-        if: steps.select.outputs.compile-engine == 'true'
+        if: fromJSON(needs.select.outputs.plan)['compile-engine']
         run: bun run --cwd apps/web test:compile-engine
       - name: Exercise uploads, compile retries, and the PDF in a browser
-        if: steps.select.outputs.workspace-upload == 'true'
+        if: fromJSON(needs.select.outputs.plan)['workspace-upload']
         run: bun run --cwd apps/web test:workspace-upload
       - name: Print compiler logs
-        if: failure() && steps.select.outputs.engine == 'true'
+        if: failure()
         run: docker compose --env-file .env.local logs compiler
   checks:
     name: Checks
+    needs: select
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Select affected checks
-        id: select
-        env:
-          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CI_FULL_RUN: ${{ github.event_name == 'push' }}
-        run: node scripts/ci-select.mjs
       - uses: ./.github/actions/setup-ci
-        with:
-          playwright: ${{ steps.select.outputs.production-assets }}
-      - name: Verify repository scripts
-        run: node --test scripts/ci-select.test.mjs scripts/markdown-headings.test.mjs
       - uses: actions/setup-go@v6
-        if: steps.select.outputs.compiler == 'true'
+        if: fromJSON(needs.select.outputs.plan).compiler
         with:
           go-version-file: apps/compiler/go.mod
-          cache: true
-          cache-dependency-path: apps/compiler/go.sum
-      - name: Build app for production
-        if: steps.select.outputs.production-assets == 'true'
-        run: bunx turbo run build --filter=web
-      - name: Check production CSS and worker assets
-        if: steps.select.outputs.production-assets == 'true'
-        run: bun run --cwd apps/web test:production-assets
-      - name: Install PDF preview renderer
-        if: steps.select.outputs.compiler == 'true'
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - name: Typecheck affected packages and dependents
-        if: steps.select.outputs.package-checks == 'true'
+          cache-dependency-path: |
+            go.work.sum
+            apps/compiler/go.sum
+      - name: Typecheck and test affected packages
+        if: fromJSON(needs.select.outputs.plan)['package-checks']
         env:
-          TURBO_FILTER: ${{ steps.select.outputs.turbo-filter }}
-        run: bunx turbo run typecheck $TURBO_FILTER
-      - name: Test affected packages and dependents
-        if: steps.select.outputs.package-checks == 'true'
-        env:
-          TURBO_FILTER: ${{ steps.select.outputs.turbo-filter }}
-        run: bunx turbo run test $TURBO_FILTER
-      - name: Lint repository and affected packages
-        env:
-          TURBO_FILTER: ${{ steps.select.outputs.turbo-filter }}
+          TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
+          FULL_RUN: ${{ fromJSON(needs.select.outputs.plan).full }}
+        run: |
+          flags=(--filter='!docs' --filter='!go-workspace')
+          if [[ "$FULL_RUN" == false ]]; then flags+=(--affected); fi
+          bun run --silent turbo run typecheck test "${flags[@]}"
+      - name: Check Go lint and formatting
+        if: fromJSON(needs.select.outputs.plan).compiler
+        run: bun run --silent turbo run lint format:check --filter=compiler
+      - name: Build and smoke-test the docs
+        if: fromJSON(needs.select.outputs.plan).docs
+        run: |
+          bun run typecheck --filter=docs
+          bun run test --filter=docs
+      - name: Verify repository checks
         run: |
           bun run check:repo
-          bunx oxlint
-          bunx turbo run lint $TURBO_FILTER
-      - name: Check repository and affected package formatting
-        env:
-          TURBO_FILTER: ${{ steps.select.outputs.turbo-filter }}
-        run: |
-          bunx oxfmt --check
-          bunx turbo run format:check $TURBO_FILTER
+          bun run lint:js
+          bun fmt --check
+          bun run test:repo

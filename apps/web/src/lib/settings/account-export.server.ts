@@ -21,7 +21,7 @@ import { storedMessageSchema } from "#/lib/ai/threads";
 import { nanoDollars } from "#/lib/billing";
 import { projectPaths } from "#/lib/projects";
 import type { SourceBucket } from "#/lib/storage/server";
-import { zipStream, type ZipEntry } from "#/lib/storage/zip";
+import { type ZipEntry, zipStream } from "#/lib/storage/zip";
 
 /**
  * Collects a user's personal and account data for GDPR portability export.

@@ -5,7 +5,7 @@ import { createDb } from "@texfolia/db";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 
-import { verifyEmailEmail, type EmailMessage } from "#/lib/email";
+import { type EmailMessage, verifyEmailEmail } from "#/lib/email";
 
 import { createAuth } from "./auth";
 

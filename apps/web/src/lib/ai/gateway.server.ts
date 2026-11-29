@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { RequestCost } from "#/lib/billing/server";
 
-import { AiError, aiModelSchema, type AiModel } from "./schema";
+import { AiError, type AiModel, aiModelSchema } from "./schema";
 
 export type AiFetch = (
   input: RequestInfo | URL,

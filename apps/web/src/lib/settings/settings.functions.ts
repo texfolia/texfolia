@@ -1,8 +1,8 @@
 import {
   addPersonalWord,
   defaultSettings,
-  settingsSchema,
   type Settings,
+  settingsSchema,
 } from "./settings.schema";
 
 export type StorageApi = Pick<Storage, "getItem" | "setItem" | "removeItem">;

@@ -13,9 +13,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { fuzzyFilter } from "#/lib/fuzzy";
 import {
   formatMentionToken,
+  type MentionCandidate,
   mentionQueryBefore,
   parseMentions,
-  type MentionCandidate,
 } from "#/lib/mentions/tokens";
 
 const maxSuggestions = 8;

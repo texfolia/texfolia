@@ -23,8 +23,8 @@ import {
   encodeClientMessage,
   protocolSearchParam,
 } from "#/lib/collaboration";
-import { gitProvider, type GitProvider } from "#/lib/git";
-import { GitRepository, gitHttp } from "#/lib/git/server";
+import { type GitProvider, gitProvider } from "#/lib/git";
+import { gitHttp, GitRepository } from "#/lib/git/server";
 import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
 
 import { createProject } from "../src/lib/projects/server";

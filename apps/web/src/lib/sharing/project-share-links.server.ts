@@ -11,27 +11,27 @@ import type { z } from "zod";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import {
-  projectShareLinkEmail,
   type EmailDelivery,
   type EmailNotificationStatus,
+  projectShareLinkEmail,
 } from "#/lib/email";
 import {
   invalidateProjectAccess,
   isProjectManager,
+  type LiveProjects,
   lockManagedProject as lockManaged,
   lockProject,
-  sharePrincipal,
-  type LiveProjects,
   type ProjectRole,
   type ProjectTransaction,
+  sharePrincipal,
 } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
 import {
-  shareLinkLimit,
-  shareTokenSchema,
   type createShareLinkSchema,
   type revokeShareLinkSchema,
+  shareLinkLimit,
+  shareTokenSchema,
 } from "./project-sharing.schema";
 import { sharePath } from "./share-token";
 import { takeSharingEmail } from "./sharing-limit.server";

@@ -5,12 +5,12 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { authClient } from "#/lib/auth-client";
 import {
+  type GitProvider,
   gitProvider,
   gitProviderIds,
   gitProviders,
   gitRemoteMessage,
   gitRemoteSchema,
-  type GitProvider,
 } from "#/lib/git";
 import { getGitAccounts } from "#/lib/git/git.functions";
 import {

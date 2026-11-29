@@ -82,7 +82,11 @@ export const suites = {
   projects: { inputs: ["projects.ts", "projects/", "worker-integration.ts"] },
 };
 
-// Run in Checks, with the production build.
+const browserShards = {
+  account: ["login", "themes", "editor-runtime", "editor-features"],
+  editor: ["editor-keymaps", "spelling", "synctex", "workspace-accessibility"],
+};
+
 const productionAssetInputs = [
   "production-assets.ts",
   "login.ts",
@@ -168,6 +172,12 @@ export function selectChecks(paths, { fallback = false } = {}) {
       ([name, suite]) =>
         selected[name] && (suite.job ?? "postgres") === job && setup(suite),
     );
+  const browserMatrix = Object.entries(browserShards).flatMap(
+    ([shard, names]) => {
+      const checks = names.filter((name) => selected[name]);
+      return checks.length ? [{ shard, suites: checks.join(" ") }] : [];
+    },
+  );
   return {
     full,
     compiler,
@@ -178,7 +188,8 @@ export function selectChecks(paths, { fallback = false } = {}) {
     postgres: inJob("postgres"),
     "postgres-build": inJob("postgres", (suite) => suite.build),
     "postgres-browser": inJob("postgres", (suite) => suite.browser),
-    browser: inJob("browser"),
+    browser: browserMatrix.length > 0,
+    "browser-matrix": browserMatrix,
     engine: inJob("engine"),
     ...selected,
   };
@@ -201,7 +212,6 @@ if (
 ) {
   const base = process.env.CI_BASE_SHA;
   let plan;
-  let filter = "";
   try {
     // Pushes to main check the merged result in full, not only the pushed diff.
     if (process.env.CI_FULL_RUN === "true")
@@ -209,23 +219,11 @@ if (
     if (!base || !/^[a-f0-9]{40}$/.test(base))
       throw new Error("Missing PR base SHA");
     plan = selectChecks(changedPaths(base));
-    if (!plan.full) {
-      filter = `--filter=...[${base}]`;
-      if (!plan.compiler) filter += " --filter=!compiler";
-      if (!plan.docs) filter += " --filter=!docs";
-      if (!plan["web-checks"]) filter += " --filter=!web";
-    }
   } catch (error) {
     console.warn(`Running all checks: ${error.message}`);
     plan = selectChecks([], { fallback: true });
   }
-  const outputs = { ...plan, "turbo-filter": filter };
-  console.info(JSON.stringify(outputs, null, 2));
+  console.info(JSON.stringify(plan, null, 2));
   if (process.env.GITHUB_OUTPUT)
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      Object.entries(outputs)
-        .map(([name, value]) => `${name}=${value}\n`)
-        .join(""),
-    );
+    appendFileSync(process.env.GITHUB_OUTPUT, `plan=${JSON.stringify(plan)}\n`);
 }

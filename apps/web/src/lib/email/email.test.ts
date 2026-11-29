@@ -4,6 +4,7 @@ import {
   changeEmailConfirmationEmail,
   createEmailDelivery,
   deleteAccountEmail,
+  type EmailJob,
   emailJobSchema,
   invitationEmail,
   projectCollaboratorEmail,
@@ -11,7 +12,6 @@ import {
   sendEmail,
   signInCodeEmail,
   verifyEmailEmail,
-  type EmailJob,
 } from "./index";
 
 const message = verifyEmailEmail({

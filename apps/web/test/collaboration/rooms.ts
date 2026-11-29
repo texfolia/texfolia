@@ -8,9 +8,9 @@ import * as Y from "yjs";
 import { z } from "zod";
 
 import {
+  type ClientMessage,
   decodeServerMessage,
   encodeClientMessage,
-  type ClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration";
 

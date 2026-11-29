@@ -29,8 +29,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../../src/lib/notifications/notifications.server";
-import { createProject } from "../../src/lib/projects/server";
-import { sharePrincipal } from "../../src/lib/projects/server";
+import { createProject, sharePrincipal } from "../../src/lib/projects/server";
 
 export async function checkMentions(db: Db) {
   const [ownerId, editorId, viewerId, formerId, deletedId, strangerId] =

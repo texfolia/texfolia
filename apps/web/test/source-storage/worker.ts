@@ -27,15 +27,14 @@ import {
   readProjectSource,
   saveProjectSource,
 } from "../../src/lib/projects/project-source.server";
-import { getProjectMetadata, lockProject } from "../../src/lib/projects/server";
-import {
-  createProjectNode,
-  renameProjectNode,
-} from "../../src/lib/projects/server";
 import {
   createProject,
+  createProjectNode,
   deleteTrashedProject,
   getProject,
+  getProjectMetadata,
+  lockProject,
+  renameProjectNode,
   trashProject,
 } from "../../src/lib/projects/server";
 

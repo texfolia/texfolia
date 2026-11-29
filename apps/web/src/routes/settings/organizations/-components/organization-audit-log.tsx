@@ -14,8 +14,8 @@ import {
 import {
   describeAuditEvent,
   organizationAuditCategories,
-  organizationAuditCategoryLabels,
   type OrganizationAuditCategory,
+  organizationAuditCategoryLabels,
   type OrganizationAuditEventRecord,
 } from "#/lib/audit/audit";
 import { getOrganizationAuditLog } from "#/lib/audit/audit.functions";

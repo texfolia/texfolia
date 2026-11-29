@@ -1,5 +1,5 @@
 import type { Db } from "@texfolia/db";
-import { aiThread, aiMessage } from "@texfolia/db/schema";
+import { aiMessage, aiThread } from "@texfolia/db/schema";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { AiError } from "./schema";

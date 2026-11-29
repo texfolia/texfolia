@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 
 import {
   compileHeaders,
-  compileJobSchema,
-  compileOptionsSchema,
-  writeArchive,
   type CompileJob,
+  compileJobSchema,
   type CompileOptions,
+  compileOptionsSchema,
   type SavedOutput,
+  writeArchive,
 } from "@texfolia/contracts/compiler";
 
 import { logPath, pdfPath } from "#/lib/builds/artifacts";

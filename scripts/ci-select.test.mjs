@@ -1,3 +1,4 @@
+import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -10,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { changedPaths, selectChecks, suites } from "./ci-select.mjs";
@@ -115,7 +115,7 @@ test("every mapped test input selects its owners and required setup", () => {
   }
 });
 
-test("production asset test changes need only the Checks build and browser", () => {
+test("production asset test changes need the production build and browser", () => {
   const plan = selectChecks(["apps/web/test/production-assets.ts"]);
   assert.equal(plan["production-assets"], true);
   assert.equal(plan.postgres, false);
@@ -142,10 +142,29 @@ test("every selected suite runs in its own job", () => {
   for (const [name, { job = "postgres" }] of Object.entries(suites))
     for (const [id, source] of Object.entries(jobs))
       assert.equal(
-        source.includes(`if: steps.select.outputs.${name} == 'true'`),
-        id === job,
+        source.includes(`if: fromJSON(needs.select.outputs.plan)['${name}']`),
+        id === job && job !== "browser",
         `${name} in ${id}`,
       );
+});
+
+test("browser shards cover every browser suite once and omit empty shards", () => {
+  const plan = selectChecks(["apps/web/src/routes/index.tsx"]);
+  const names = plan["browser-matrix"].flatMap(({ suites }) =>
+    suites.split(" "),
+  );
+  const expected = Object.keys(suites).filter(
+    (name) => suites[name].job === "browser",
+  );
+  assert.deepEqual(names.sort(), expected.sort());
+  const { scripts } = JSON.parse(
+    readFileSync(new URL("../apps/web/package.json", import.meta.url), "utf8"),
+  );
+  for (const name of names) assert.ok(scripts[`test:${name}`], name);
+  assert.deepEqual(
+    selectChecks(["apps/web/test/synctex.ts"])["browser-matrix"],
+    [{ shard: "editor", suites: "synctex" }],
+  );
 });
 
 test("runtime web changes keep every integration suite", () => {
@@ -170,7 +189,7 @@ test("shared, lockfile, CI, environment, schema, and unknown root changes select
     ".github/workflows/ci.yml",
     ".github/actions/setup-ci/action.yml",
     "scripts/ci-select.mjs",
-    ".oxfmtrc.json",
+    "bunfig.toml",
     "apps/web/.env.local",
     "apps/web/.dev.vars",
     "apps/web/src/env.ts",
@@ -258,6 +277,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
   const turbo = (
     filter = [],
     tasks = ["test", "typecheck", "lint", "format:check"],
+    env = {},
   ) =>
     JSON.parse(
       execFileSync(
@@ -266,7 +286,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
         {
           cwd,
           encoding: "utf8",
-          env: process.env,
+          env: { ...process.env, ...env },
         },
       ),
     );
@@ -276,15 +296,16 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
       "bun.lock",
       "turbo.json",
       "tsconfig.json",
-      ".oxfmtrc.json",
-      ".oxlintrc.json",
+      "bunfig.toml",
       ".gitignore",
       "apps/web/package.json",
+      "apps/web/turbo.json",
       "go.work",
       "apps/compiler/go.mod",
       "apps/compiler/go.sum",
       "apps/compiler/turbo.json",
       "apps/docs/package.json",
+      "apps/docs/turbo.json",
       "packages/contracts/package.json",
       "packages/db/package.json",
       "packages/tsconfig/package.json",
@@ -322,11 +343,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
         ["compiler"],
         ["compiler#test", "compiler#lint"],
       ],
-      [
-        "apps/web/src/lib/shortcuts/shortcuts.test.ts",
-        ["@texfolia/contracts", "@texfolia/db", "web"],
-        ["web#test"],
-      ],
+      ["apps/web/src/lib/shortcuts/shortcuts.test.ts", ["web"], ["web#test"]],
       [
         "packages/contracts/fixtures/path-policy.json",
         ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
@@ -350,7 +367,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
       [
         ".github/workflows/ci.yml",
         ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
-        ["web#test", "compiler#test", "docs#test"],
+        [],
       ],
     ]) {
       git("reset", "--hard", base);
@@ -368,32 +385,41 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
           GITHUB_OUTPUT: outputs,
         },
       });
-      const filter = readFileSync(outputs, "utf8")
-        .split("\n")
-        .find((line) => line.startsWith("turbo-filter="))
-        .slice("turbo-filter=".length);
-      const result = turbo(filter ? filter.split(" ") : []);
-      const packages = [
-        ...new Set(
-          result.tasks
-            .filter((task) => task.command && task.command !== "<NONEXISTENT>")
-            .map((task) => task.package),
-        ),
-      ].sort();
+      const plan = JSON.parse(
+        readFileSync(outputs, "utf8").slice("plan=".length),
+      );
+      const result = turbo(plan.full ? [] : ["--affected"], undefined, {
+        TURBO_SCM_BASE: base,
+      });
+      const packages = plan["package-checks"]
+        ? [
+            ...new Set(
+              result.tasks
+                .filter(
+                  (task) => task.command && task.command !== "<NONEXISTENT>",
+                )
+                .map((task) => task.package),
+            ),
+          ].sort()
+        : [];
       assert.deepEqual(packages, expectedPackages, path);
       const updated = Object.fromEntries(
         result.tasks.map((task) => [task.taskId, task.hash]),
       );
       for (const task of invalidated)
         assert.notEqual(updated[task], hashes[task], [path, task].join(": "));
+      if (path === "packages/tsconfig/base.json")
+        assert.equal(updated["compiler#test"], hashes["compiler#test"]);
     }
     git("reset", "--hard", base);
     git("clean", "-fdx");
-    const buildHash = () =>
-      turbo(["--filter=web"], ["build"]).tasks.find(
+    const buildHash = (env) =>
+      turbo(["--filter=web"], ["build"], env).tasks.find(
         (task) => task.taskId === "web#build",
       ).hash;
     const before = buildHash();
+    assert.equal(buildHash({ UNRELATED_SECRET: "unused" }), before);
+    assert.notEqual(buildHash({ VITE_TEST: "changed" }), before);
     write("apps/web/dist/server/.dev.vars", "GENERATED=true");
     assert.equal(
       buildHash(),
@@ -411,7 +437,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
   }
 });
 
-test("pushes to main run every check without a Turbo filter", () => {
+test("pushes to main select the full run", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const cwd = mkdtempSync(join(tmpdir(), "texfolia-ci-push-"));
   const git = (...args) =>
@@ -437,13 +463,9 @@ test("pushes to main run every check without a Turbo filter", () => {
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    const plan = Object.fromEntries(
-      readFileSync(outputs, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+    const plan = JSON.parse(
+      readFileSync(outputs, "utf8").slice("plan=".length),
     );
-    assert.equal(plan["turbo-filter"], "");
     for (const key of [
       "full",
       "compiler",
@@ -452,7 +474,7 @@ test("pushes to main run every check without a Turbo filter", () => {
       "postgres",
       ...Object.keys(suites),
     ])
-      assert.equal(plan[key], "true", key);
+      assert.equal(plan[key], true, key);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

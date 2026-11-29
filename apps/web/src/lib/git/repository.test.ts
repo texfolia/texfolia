@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 
 import * as git from "isomorphic-git";
 
-import { GitRepository, gitHttp } from "./repository";
+import { gitHttp, GitRepository } from "./repository";
 import { gitBranchSchema, gitRemoteSchema } from "./schema";
 import {
   archiveBody,

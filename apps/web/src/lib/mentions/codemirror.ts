@@ -19,8 +19,8 @@ import { fuzzyFilter } from "#/lib/fuzzy";
 
 import {
   formatMentionToken,
-  mentionQueryBefore,
   type MentionCandidate,
+  mentionQueryBefore,
   type ResolvedMention,
 } from "./tokens";
 

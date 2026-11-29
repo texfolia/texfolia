@@ -41,9 +41,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && bun run copy:assets",
     "copy:assets": "bun -e 'const fs=require(\"node:fs\"); fs.copyFileSync(\"src/symbols.json\", \"dist/symbols.json\");'",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
-    "lint": "oxlint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "lint": "bun lint --no-script",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

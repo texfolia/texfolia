@@ -6,8 +6,8 @@ import {
   IconPencil,
   IconTag,
   IconTrash,
-  IconUserShare,
   IconUsers,
+  IconUserShare,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -38,9 +38,9 @@ import {
 import {
   duplicateProject,
   getProject,
+  type Project,
   renameProject,
   setProjectTags,
-  type Project,
 } from "#/lib/projects/project.functions";
 import { downloadFile } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";

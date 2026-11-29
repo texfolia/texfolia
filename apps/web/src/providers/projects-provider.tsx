@@ -9,8 +9,8 @@ import { projectNameSchema } from "#/lib/projects";
 import {
   createProject,
   getProjects,
-  trashProject,
   type Project,
+  trashProject,
 } from "#/lib/projects/project.functions";
 import { createRpcCollection } from "#/lib/rpc-collection";
 

@@ -1,71 +1,48 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "ui": "tui",
-  "envMode": "loose",
   "cacheMaxSize": "200MB",
   "futureFlags": {
     "experimentalGoWorkspaces": true,
     "experimentalTaskCommand": true
   },
-  "globalDependencies": [
-    "tsconfig.json",
-    "packages/tsconfig/*.json",
-    "scripts/local-environment.mts",
-    ".oxlintrc.json",
-    ".oxfmtrc.json",
-    ".github/workflows/**",
-    ".github/actions/**"
-  ],
-  "globalEnv": ["CI", "NODE_ENV", "CI_BUN_VERSION"],
+  "globalDependencies": ["tsconfig.json"],
+  "globalEnv": ["CI", "NODE_ENV", "TURBO_BUN_REVISION"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "env": ["CLOUDFLARE_ENV", "VITE_*", "PUBLIC_*"],
       "outputs": ["dist/**"]
-    },
-    "web#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "env": ["CLOUDFLARE_ENV", "VITE_*", "PUBLIC_*"],
-      "outputs": ["dist/**", ".wrangler/deploy/**", "public/dictionaries/**"]
-    },
-    "docs#build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["out/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["*"]
     },
     "test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },
-    "docs#test": {
-      "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"]
-    },
     "typecheck": {
-      "dependsOn": ["^build", "^typecheck"]
+      "dependsOn": ["^build"]
     },
-    "lint": {},
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"]
+    },
     "format": {
       "cache": false
     },
-    "format:check": {},
+    "format:check": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"]
+    },
     "cf:typegen": {
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["*"]
     },
     "deploy": {
       "dependsOn": ["build"],
-      "cache": false
-    },
-    "web#deploy": {
-      "dependsOn": ["build"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["*"]
     }
   }
 }

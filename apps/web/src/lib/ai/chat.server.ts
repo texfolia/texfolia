@@ -1,54 +1,54 @@
 import {
   chat,
-  StreamProcessor,
+  type ChatMiddleware,
   chatParamsFromRequestBody,
   maxIterations,
-  toServerSentEventsResponse,
-  type ChatMiddleware,
   type StreamChunk,
+  StreamProcessor,
+  toServerSentEventsResponse,
 } from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
 import { createDb, type Db } from "@texfolia/db";
 import {
-  aiRequest,
-  aiThread,
   aiMessage,
+  aiRequest,
   aiRun,
   aiSettings,
+  aiThread,
   user as userTable,
 } from "@texfolia/db/schema";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { createAuth, type Auth } from "#/lib/auth";
+import { type Auth, createAuth } from "#/lib/auth";
 import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
 import {
   aiEntitlement,
+  type AiPayer,
   aiSpend,
   ensureAiSubscription,
   getAiSettings,
   reconcileAiUsage,
   reserveAiRequest,
-  type AiPayer,
 } from "#/lib/billing/server";
 import { lockProject } from "#/lib/projects/server";
 
 import { compactHistory } from "./context";
 import {
-  gatewayModels,
-  gatewayRequestCost,
   type AiConfig,
   type AiFetch,
+  gatewayModels,
+  gatewayRequestCost,
 } from "./gateway.server";
 import {
   AiError,
+  type AiModel,
   aiPreferencesSchema,
   maxOutputTokens,
-  type AiModel,
 } from "./schema";
-import { storedMessageSchema, type StoredMessage } from "./threads";
+import { type StoredMessage, storedMessageSchema } from "./threads";
 import { threadOwner } from "./threads.server";
-import { projectTools, type AssistantEnv } from "./tools.server";
+import { type AssistantEnv, projectTools } from "./tools.server";
 
 const maxThreadMessages = 1000;
 // Opening a chat, and each reply in it, loads all of it.

@@ -7,8 +7,8 @@ import { Button } from "#/components/ui/button";
 import {
   Item,
   ItemContent,
-  ItemTitle,
   ItemDescription,
+  ItemTitle,
 } from "#/components/ui/item";
 import { authClient } from "#/lib/auth-client";
 import { hasRepositoryAccess, isGitProvider } from "#/lib/git";

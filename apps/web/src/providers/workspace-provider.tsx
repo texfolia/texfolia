@@ -1,7 +1,9 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
-import type { LatexProblem } from "@texfolia/editor";
-import type { latexCompletion } from "@texfolia/editor";
-import type { FormatSettings } from "@texfolia/editor";
+import type {
+  FormatSettings,
+  latexCompletion,
+  LatexProblem,
+} from "@texfolia/editor";
 import type { EditorView } from "@uiw/react-codemirror";
 import { createContext, type ReactNode, useContext } from "react";
 

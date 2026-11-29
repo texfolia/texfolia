@@ -13,10 +13,10 @@ import { eq } from "drizzle-orm";
 import { build } from "esbuild";
 import {
   convertV4MiniflareOptions,
-  Miniflare,
   type MessageEvent as RuntimeMessageEvent,
+  Miniflare,
 } from "miniflare";
-import { chromium, type BrowserContext } from "playwright";
+import { type BrowserContext, chromium } from "playwright";
 import * as Y from "yjs";
 
 import {
@@ -25,8 +25,7 @@ import {
   outdatedClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration";
-import { hashSource } from "#/lib/storage";
-import { sourceHashFromKey } from "#/lib/storage";
+import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/server";
 import type { BrowserApi } from "./collaboration/browser";

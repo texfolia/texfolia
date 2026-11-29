@@ -5,8 +5,8 @@ import { debounce } from "#/lib/debounce";
 import { mapLimit } from "#/lib/map-limit";
 import {
   findInPage,
-  pageText,
   type PageText,
+  pageText,
   type PdfMatch,
 } from "#/lib/pdf/search";
 

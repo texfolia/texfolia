@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 
 import {
-  planReplacement,
   type GitNode,
+  planReplacement,
   type StoredSource,
 } from "./replace-files";
 

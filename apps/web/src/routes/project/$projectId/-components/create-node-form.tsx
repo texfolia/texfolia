@@ -1,12 +1,12 @@
-import { useId, useState, useImperativeHandle, type Ref } from "react";
+import { type Ref, useId, useImperativeHandle, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "#/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
@@ -15,8 +15,8 @@ import {
   NativeSelectOption,
 } from "#/components/ui/native-select";
 import {
-  nodeNameSchema,
   newProjectNodePath,
+  nodeNameSchema,
   projectNodePaths,
 } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";

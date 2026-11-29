@@ -2,9 +2,10 @@
 title: CI selection and caches
 ---
 
-The CI workflow runs on pull requests and on every push to `main`. It has four
-jobs: `Checks`, `App database with plain Postgres`, `Browser suites`, and
-`LaTeX engine`. Each job runs `scripts/ci-select.mjs` with full Git history.
+The CI workflow runs on pull requests and on every push to `main`. The
+`Select checks` job computes one plan with full Git history. `Checks` always
+runs. The Postgres, browser, and LaTeX engine jobs start when the plan selects
+their suites. The browser job runs two shards in parallel when both have suites.
 
 A newer push to a pull request cancels that pull request's older run. Runs on
 `main` are never canceled, so each commit there has its own result.
@@ -14,18 +15,17 @@ uses the merge-base diff, including deleted paths and both sides of renames.
 Missing history selects every check.
 
 On pushes to `main`, the workflow sets `CI_FULL_RUN=true` and every check runs
-without a Turbo filter. Each commit on `main` is checked as merged, which catches
+with the full Turbo task set. Each commit on `main` is checked as merged, which catches
 breakage from merge order or direct pushes that a pull request diff would miss.
 These runs also save Turbo caches in the `main` scope, which pull requests can
 restore.
 
 ## Check inputs
 
-Turbo typecheck, unit test, package lint, and package format tasks use
-`--filter=...[<PR base SHA>]`, which includes changed packages and their dependents.
-Turbo finds the Go compiler through `go.work`, so it is the `compiler` package
-without a `package.json`. Build history, admission, and queue code is web code. Repository link checks, root
-Oxlint, and root Oxfmt always run, including on documentation changes.
+For scoped pull requests, Turbo type checks and tests use `--affected` with
+`TURBO_SCM_BASE` set to the pull request base SHA. Turbo finds the Go compiler through
+`go.work`. Repository link checks, `bun lint`, and `bun fmt --check` run once
+from the root, including on documentation changes.
 
 Changes to shared packages, the lockfile, root configuration, CI configuration,
 root scripts, environment files, Wrangler configuration, generated binding types,
@@ -46,8 +46,7 @@ dependencies can be proven. Changes confined to a mapped integration test select
 only its owners in the table below. Unknown web test helpers select every suite
 and production-assets. Any change to the compiler selects the engine suites.
 
-A unit test keeps the selector and the workflow's steps together:
-each suite must run in its own job.
+Unit tests verify suite routing and browser shard coverage.
 
 | Suite                   | Test inputs under `apps/web/test`                                                      | Additional inputs                            | Job          | Production build | Chromium |
 | ----------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------- | ------------ | ---------------- | -------- |
@@ -73,7 +72,7 @@ each suite must run in its own job.
 | git                     | `git-integration.ts`, `git/`                                                           | Runtime web inputs                           | Postgres     | No               | No       |
 | source-storage          | `source-storage.ts`, `source-storage/`, `worker-integration.ts`                        | Runtime web inputs                           | Postgres     | No               | No       |
 | projects                | `projects.ts`, `projects/`, `worker-integration.ts`                                    | Runtime web inputs                           | Postgres     | No               | No       |
-| production-assets       | `production-assets.ts`, `login.ts`, `pdf-fixture.ts`                                   | Runtime web inputs                           | Checks       | Yes              | Yes      |
+| production-assets       | `production-assets.ts`, `login.ts`, `pdf-fixture.ts`                                   | Runtime web inputs                           | Postgres     | Yes              | Yes      |
 
 The browser rows are the existing end-to-end coverage. There is no separate
 `e2e` package script in the current workflow. Compiler-only Go changes run the
@@ -82,8 +81,8 @@ and the browser job. Shared package
 changes, including the path-policy fixture in `packages/contracts`, run every
 check.
 
-Every job publishes its selection in the step log. The selector regression cases
-run with `node --test scripts/ci-select.test.mjs` in Checks.
+The selection job logs its plan. Run the selector regression cases with
+`bun run test:repo`.
 
 `test:billing` stays outside CI because it needs Stripe sandbox credentials.
 
@@ -98,45 +97,34 @@ earlier layer installs TeX Live again, which takes about ten minutes.
 
 ## Lint
 
-Root Oxlint uses type information, through `oxlint-tsgolint`, so it reports
-floating and misused promises. It also checks React, hooks, and accessibility.
-`.oxlintrc.json` says why each disabled rule is disabled. Disable a rule on one
-line with `oxlint-disable-next-line` and a reason.
+`bunfig.toml` configures formatting and excludes generated files from lint and
+formatting. `bun run lint:js` uses Bun’s default rules.
 
 `bun run check:repo` also checks that links between Markdown files reach an
 existing file and heading.
 
 ## Cache behavior
 
-The shared setup action in `.github/actions/setup-ci/action.yml` restores Bun's
-download cache before a frozen install. The key includes the runner OS,
-architecture, Bun version, and lockfile, with a fallback for older lockfiles.
-`node_modules` is installed fresh.
+The shared setup action installs the Bun version pinned in `package.json`.
+It caches the Bun executable and package downloads, then runs
+`bun install --frozen-lockfile`.
 
-Turbo's local `.turbo` cache persists through GitHub Actions caches. Keys include
-the runner OS, architecture, Bun version, job, lockfile, and commit. Restore keys
-allow task reuse across commits. `cacheMaxSize` in `turbo.json` drops the oldest
-entries over 200 MB, because each run restores the previous cache and GitHub
-evicts caches once the repository's exceed 10 GB. Turbo validates individual task hashes after
-restoration. No remote cache service or credentials are required. GitHub's cache
-scope rules still apply, so a new PR may start cold if no accessible cache exists.
+GitHub Actions restores Turbo artifacts from `.turbo/cache`. Checks and Postgres
+keep separate archives. Browser and engine jobs share an archive keyed by the
+workspace packages, Bun version, lockfile, and build configuration. A change
+to app code alone can reuse the same workspace archive. Turbo still checks
+each task's hash after restoration. The docs build caches its static export,
+which is what the smoke test and deployment consume.
 
-Turbo hashes the default package inputs plus shared TypeScript, lint, format, CI,
-and environment configuration. Web typecheck hashes compiler runtime files.
-Shared packages such as `packages/contracts` are workspace dependencies, so
-their changes invalidate the tasks of the apps that import them. Go tests and
-lint hash the Go version, Go flags, target architecture, and CGO setting. Go cache
-locations pass through without affecting task hashes. Setup-go restores both
-module and build caches using `apps/compiler/engine/go.sum`.
+Turbo uses strict environment mode for cacheable tasks. Web builds hash their
+Cloudflare, Wrangler, Vite, and public environment variables. Development and
+deployment tasks receive the caller's full environment. The Go tests hash
+their path-policy fixture. Setup-go caches modules and compiled objects.
 
-Chromium binaries are cached by runner OS, architecture, and the installed
-Playwright version. The installer runs on cache hits too, to install Linux system
-libraries. Browser and database suites run directly and never cache their test
-results.
+Chromium binaries are cached by runner OS, architecture, and Playwright version.
+The installer also checks for the required Linux system libraries. Browser and
+database integration suites run directly.
 
-The Checks and Postgres jobs each build web through Turbo at most once when their selected suites need the
-production app. Build outputs include `dist`, `.wrangler/deploy`, and the generated
-`public/core` assets. Pricing and workspace metadata use their
-`:prebuilt` commands in CI. Their regular local commands still build first.
-
-A wall-time target remains outside the current workflow.
+The Postgres job shares one production web build across asset checks and
+any selected suites that use the built app. The browser and engine jobs build
+only the workspace dependencies of web.

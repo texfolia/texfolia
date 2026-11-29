@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 
-import { aiConfigurationSchema, type AiConfiguration } from "../schema";
+import { type AiConfiguration, aiConfigurationSchema } from "../schema";
 import { failureMessage, responseError } from "./assistant-client";
 
 const dollars = new Intl.NumberFormat("en-US", {

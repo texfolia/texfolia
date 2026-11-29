@@ -12,10 +12,10 @@ import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
 import { deleteProjectNode } from "../../src/lib/projects/project-source.server";
 import {
   deleteTrashedProject,
+  lockProject,
   restoreProject,
   trashProject,
 } from "../../src/lib/projects/server";
-import { lockProject } from "../../src/lib/projects/server";
 import {
   createShareLink,
   redeemShareLink,

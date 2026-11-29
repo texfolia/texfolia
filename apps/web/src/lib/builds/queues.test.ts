@@ -12,15 +12,15 @@ import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
 import { memoryStore, type StoredObject } from "../../../test/builds/stores";
 import {
-  ProjectCoordinatorCore,
   type CoordinatorSnapshot,
+  ProjectCoordinatorCore,
 } from "./coordinator";
 import { createCoordinatorApp } from "./coordinator-api";
 import {
+  type CompileMessage,
   compileQueue,
   deadLetterError,
   processQueueMessage,
-  type CompileMessage,
 } from "./queues";
 import { HttpError } from "./types";
 

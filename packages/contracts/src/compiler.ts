@@ -7,7 +7,7 @@
 // `result.json` and its log. Any other failure is a JSON `CompileRejection`.
 import { z } from "zod";
 
-import { collectEntry, readArchive, type ArchiveSink } from "./archive";
+import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
 import { compileEngineSchema } from "./engines";
 

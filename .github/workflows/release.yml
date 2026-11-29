@@ -7,9 +7,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  CI_BUN_VERSION: 1.4.4
-
 jobs:
   release:
     name: Version and publish @texfolia/* packages
