@@ -1,9 +1,18 @@
 import type { Db } from "@texfolia/db";
+import { projectGit } from "@texfolia/db/schema";
+import { eq } from "drizzle-orm";
 
 import { commentsVersion } from "#/lib/comments/project-comments.server";
-import { gitVersion } from "#/lib/git/actions";
 
 import { lockProject, shareLinkIdOf, type ProjectTransaction } from "./access";
+
+export async function gitVersion(tx: ProjectTransaction, projectId: string) {
+  const [linked] = await tx
+    .select({ objectKey: projectGit.objectKey })
+    .from(projectGit)
+    .where(eq(projectGit.projectId, projectId));
+  return linked?.objectKey ?? "";
+}
 
 export async function readProjectMetadata({
   tx,

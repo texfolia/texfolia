@@ -6,7 +6,7 @@ import { z } from "zod";
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
 import { sendEmail } from "#/lib/email";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 
 import { liveUserHeader } from "./client";
 import { createCompilerEngine, fetchCompiler } from "./compiler";

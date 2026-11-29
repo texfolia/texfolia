@@ -8,7 +8,6 @@ import {
 import { and, eq, isNull, inArray } from "drizzle-orm";
 import * as git from "isomorphic-git";
 
-import { createAuth } from "#/lib/auth/auth";
 import { ByteBudget } from "#/lib/map-limit";
 import { projectPaths } from "#/lib/projects";
 import {
@@ -91,7 +90,10 @@ export type GitAccessToken = (request: {
 }) => Promise<string>;
 
 const defaultAccessToken: GitAccessToken = async ({ db, userId, provider }) => {
-  const linked = await gitAccount({ db, userId, provider });
+  const [{ createAuth }, linked] = await Promise.all([
+    import("#/lib/auth/auth"),
+    gitAccount({ db, userId, provider }),
+  ]);
   const token = await createAuth(db).api.getAccessToken({
     body: { accountId: linked.id, userId },
   });
@@ -279,15 +281,7 @@ export async function gitBranch({
   });
 }
 
-// Cheap signal for the workspace metadata poll: changes whenever the linked
-// repository is created, updated, or unlinked.
-export async function gitVersion(tx: ProjectTransaction, projectId: string) {
-  const [linked] = await tx
-    .select({ objectKey: projectGit.objectKey })
-    .from(projectGit)
-    .where(eq(projectGit.projectId, projectId));
-  return linked?.objectKey ?? "";
-}
+export { gitVersion } from "#/lib/projects/metadata.server";
 
 const changedMessage =
   "The project changed while Git was syncing. Nothing was applied; try again.";

@@ -17,11 +17,11 @@ import type { z } from "zod";
 import { isOrgAdmin } from "#/lib/auth/roles";
 import { notifyProjectMetadataChanged } from "#/lib/builds/client";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
-import { gitVersion } from "#/lib/git/actions";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { lockProject } from "./access";
 import { projectMainFile } from "./main-file";
+import { gitVersion } from "./metadata.server";
 import { projectPaths } from "./paths";
 import type {
   createProjectSchema,
