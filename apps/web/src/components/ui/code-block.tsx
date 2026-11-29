@@ -131,12 +131,14 @@ function CodeBlockCopyButton({
 function CodeBlockContent({
   className,
   children,
+  codeProps,
   style,
   wrap = false,
   lineNumbers = false,
   startLine = 1,
   ...props
 }: React.ComponentProps<"pre"> & {
+  codeProps?: Omit<React.ComponentProps<"code">, "children">;
   wrap?: boolean;
   lineNumbers?: boolean;
   startLine?: number;
@@ -156,8 +158,12 @@ function CodeBlockContent({
       {...props}
     >
       <code
+        {...codeProps}
         data-slot="code-block-code"
-        className="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
+        className={cn(
+          "grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0",
+          codeProps?.className,
+        )}
       >
         {lineNumbers && typeof children === "string"
           ? children

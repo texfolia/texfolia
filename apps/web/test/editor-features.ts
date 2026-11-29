@@ -37,10 +37,21 @@ Thesis
 `;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32"><rect width="64" height="32"/></svg>';
+const latexCode = String.raw`\section{Introduction}`;
+const markdownCode = [
+  "```latex",
+  latexCode,
+  "```",
+  "",
+  "```unrecognized",
+  "<tag>plain & literal</tag>",
+  "```",
+].join("\n");
 const { project, node } = fixtureProject("Editor features", [
   { name: "main.tex", text: main },
   { name: "thesis.tex", text: thesis },
   { name: "drawing.svg", text: svg },
+  { name: "notes.md", text: markdownCode },
   { name: "figure.png" },
   { name: "secret.pdf" },
 ]);
@@ -130,7 +141,7 @@ const messages = [
     ]),
     {
       type: "text",
-      content: "More information at [example](https://example.com).",
+      content: `More information at [example](https://example.com).\n\n${markdownCode}`,
     },
   ]),
   message("u2", "user", [{ type: "text", content: "Even better" }]),
@@ -271,7 +282,7 @@ try {
   const file = page.getByRole("combobox", { name: "File" });
   await file.waitFor();
   const options = page.getByRole("option");
-  assert.equal(await options.count(), 6, "Five files and the PDF");
+  assert.equal(await options.count(), 7, "Six files and the PDF");
   assert.match(
     (await options.last().textContent()) ?? "",
     /main\.tex/,
@@ -370,6 +381,21 @@ try {
   project.mainFile = "thesis.tex";
   await page.evaluate(() => window.runtimeTest.refresh());
   await page.getByTitle("thesis.tex (main document)").waitFor();
+
+  console.info("Checking highlighted code in the Markdown preview");
+  await row("notes.md").dblclick();
+  await content.getByText(latexCode, { exact: true }).waitFor();
+  await page.keyboard.press("ControlOrMeta+Shift+V");
+  const markdownPreview = page.getByRole("region", {
+    name: "Markdown preview",
+  });
+  const previewKeyword = markdownPreview.locator("pre code .th-keyword");
+  await previewKeyword.waitFor();
+  assert.equal(await previewKeyword.textContent(), String.raw`\section`);
+  assert.equal(
+    await markdownPreview.locator("code.language-unrecognized").textContent(),
+    "<tag>plain & literal</tag>",
+  );
 
   console.info("Checking image previews");
   await row("figure.png").dblclick();
@@ -561,6 +587,26 @@ try {
     .waitFor();
   await reasoning.click();
   await assistant.getByText("Links in reply (1)", { exact: true }).waitFor();
+  const assistantCode = assistant.locator(
+    '[data-slot="code-block"] pre > code.language-latex',
+  );
+  const assistantKeyword = assistantCode.locator(".th-keyword");
+  await assistantKeyword.waitFor();
+  assert.equal(await assistantKeyword.textContent(), String.raw`\section`);
+  assert.equal(await assistantCode.textContent(), latexCode);
+  assert.equal(await assistant.locator("pre code code").count(), 0);
+  assert(
+    await assistantKeyword.evaluate((token) => {
+      const code = token.closest("code");
+      return (
+        code && getComputedStyle(token).color !== getComputedStyle(code).color
+      );
+    }),
+  );
+  assert.equal(
+    await assistant.locator("code.language-unrecognized").textContent(),
+    "<tag>plain & literal</tag>",
+  );
   // The latest reply shows its diff.
   await assistant
     .getByRole("group", { name: "Edit 1 of main.tex" })

@@ -1,12 +1,13 @@
 import { IconArrowBackUp, IconCopy, IconRefresh } from "@tabler/icons-react";
 import type { ToolCallPart, ToolResultPart } from "@tanstack/ai";
 import type { UIMessage } from "@tanstack/ai-react";
-import { Markdown } from "@tanstack/markdown/react";
-import type { ComponentProps } from "react";
+import { cn } from "cn";
+import { type ComponentProps, isValidElement } from "react";
 
 import { Reasoning } from "#/components/ai-elements/reasoning";
 import { Sources } from "#/components/ai-elements/sources";
 import { Tool } from "#/components/ai-elements/tool";
+import { HighlightedMarkdown } from "#/components/highlighted-markdown";
 import { Button } from "#/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "#/components/ui/code-block";
 import {
@@ -115,11 +116,28 @@ function toolTitle(part: ToolCallPart) {
 }
 
 const markdownComponents = {
-  pre: ({ children }: ComponentProps<"pre">) => (
-    <CodeBlock size="sm" className="my-3">
-      <CodeBlockContent wrap>{children}</CodeBlockContent>
-    </CodeBlock>
-  ),
+  pre: ({ children, ...props }: ComponentProps<"pre">) => {
+    if (
+      !isValidElement<ComponentProps<"code">>(children) ||
+      children.type !== "code"
+    )
+      return <pre {...props}>{children}</pre>;
+    const { children: content, ...codeProps } = children.props;
+    return (
+      <CodeBlock size="sm" className="my-3">
+        <CodeBlockContent
+          {...props}
+          codeProps={{
+            ...codeProps,
+            className: cn(codeProps.className, "block"),
+          }}
+          wrap
+        >
+          {content}
+        </CodeBlockContent>
+      </CodeBlock>
+    );
+  },
 };
 
 /** One message of a chat, with what can be done about it. */
@@ -162,9 +180,9 @@ export function AssistantMessage({
               key={block.index}
               className="leading-relaxed [&_a]:underline [&_a]:underline-offset-4 [&_li]:ml-4 [&_ol]:list-decimal [&_p+p]:mt-3 [&_ul]:list-disc"
             >
-              <Markdown components={markdownComponents}>
+              <HighlightedMarkdown components={markdownComponents}>
                 {block.content}
-              </Markdown>
+              </HighlightedMarkdown>
             </div>
           ) : (
             <Trace key={block.index}>
