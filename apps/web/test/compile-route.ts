@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { buildSnapshotSchema } from "@texfolia/contracts";
 import {
+  project,
   projectCollaborator,
   projectJob,
   projectNode,
@@ -242,6 +243,11 @@ try {
   assert.equal(submissions.length, 1, "Retry must not submit to the compiler");
   await completed(original.projectId, original.userId, original.id);
   assert.equal(engineCalls, 1);
+  assert.equal(
+    compiler.requests.at(-1)?.manifest.engine,
+    "pdflatex",
+    "New projects compile with pdfLaTeX",
+  );
   assert.equal(
     (await submit(original)).status,
     202,
@@ -881,8 +887,24 @@ try {
       stale,
     );
   }
+
+  // The route compiles with the engine saved on the project, whatever the
+  // browser sends.
+  const lua = { ...(await fixture()), id: crypto.randomUUID() };
+  await db
+    .update(project)
+    .set({ engine: "lualatex" })
+    .where(eq(project.id, lua.projectId));
+  const luaSubmission = await submit({
+    ...lua,
+    body: { ...delta, engine: "xelatex" },
+  });
+  assert.equal(luaSubmission.status, 202, await luaSubmission.clone().text());
+  await completed(lua.projectId, lua.userId, lua.id);
+  assert.equal(compiler.requests.at(-1)?.options.affinity, lua.projectId);
+  assert.equal(compiler.requests.at(-1)?.manifest.engine, "lualatex");
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, source resync, assistant full snapshots before and after source wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, and Postgres reconciliation",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, source resync, assistant full snapshots before and after source wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, and the project's engine",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));
