@@ -1,7 +1,7 @@
-import { jobIdSchema } from "@texfolia/contracts";
+import { compileJobSchema, jobIdSchema } from "@texfolia/contracts";
 import { createDb } from "@texfolia/db";
 import { DurableObject } from "cloudflare:workers";
-import { z } from "zod";
+import type { z } from "zod";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
@@ -11,8 +11,10 @@ import { withBuckets } from "#/lib/storage/buckets";
 
 import { liveUserHeader } from "./client";
 import { createCompilerEngine, fetchCompiler } from "./compiler";
-import { ProjectCoordinatorCore } from "./coordinator";
-import { createCoordinatorApp } from "./coordinator-api";
+import {
+  type editorVersionSchema,
+  ProjectCoordinatorCore,
+} from "./coordinator";
 import { reconcileProjectJob } from "./job-persistence.server";
 import {
   checkCompileAdmission,
@@ -23,6 +25,7 @@ import {
 import { LiveProject } from "./live-object.server";
 import { compileQueue, processQueueMessage } from "./queues";
 import { artifactStore } from "./storage";
+import { type BuildSubmission, submitBuild } from "./submission";
 
 const usageFor = (env: Env) => (userId: string) =>
   env.COMPILE_USAGE.getByName(userId);
@@ -66,7 +69,6 @@ export class CompileUsage extends DurableObject<Env> {
 /** One project's builds: admission, debounce, history, artifacts, and push. */
 export class ProjectBuilds extends LiveProject {
   private core: ProjectCoordinatorCore | undefined;
-  private app: ReturnType<typeof createCoordinatorApp> | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
@@ -196,47 +198,79 @@ export class ProjectBuilds extends LiveProject {
     return this.core;
   }
 
-  private coordinatorApp(projectId: string) {
-    return (this.app ??= createCoordinatorApp(
-      this.coordinator(projectId),
-      (submission) =>
-        checkCompileAdmission(
-          submission,
-          this.env.COMPILE_LIMIT,
-          usageFor(this.env),
-        ),
-    ));
+  submit(projectId: string, submission: BuildSubmission) {
+    return submitBuild(this.coordinator(projectId), submission, () =>
+      checkCompileAdmission(
+        submission,
+        this.env.COMPILE_LIMIT,
+        usageFor(this.env),
+      ),
+    );
+  }
+
+  snapshot(projectId: string) {
+    return this.coordinator(projectId).snapshot();
+  }
+
+  async changed(
+    projectId: string,
+    editor?: z.infer<typeof editorVersionSchema>,
+  ) {
+    await this.coordinator(projectId).changed(editor);
+    return this.snapshot(projectId);
+  }
+
+  clear(projectId: string) {
+    return this.coordinator(projectId).clear();
+  }
+
+  async get(projectId: string, id: string) {
+    const job = await this.coordinator(projectId).get(id);
+    return job && compileJobSchema.parse(job);
+  }
+
+  file(projectId: string, path: string, version?: string) {
+    return this.coordinator(projectId).file(path, version);
+  }
+
+  artifact(projectId: string, id: string) {
+    return this.coordinator(projectId).artifact(id);
   }
 
   override async fetch(request: Request) {
     const path = new URL(request.url).pathname;
-    const id = jobIdSchema.safeParse(path.split("/")[2]);
-    if (!id.success)
+    const project = jobIdSchema.safeParse(path.split("/")[2]);
+    if (!project.success)
       return Response.json({ error: "Invalid project ID" }, { status: 400 });
-    if (path === `/projects/${id.data}/events`)
-      return this.openSocket(request, id.data);
+    const projectId = project.data;
+    if (path === `/projects/${projectId}/events`)
+      return this.openSocket(request, projectId);
+
+    // Fetch carries cancellation while a preview waits for its first byte.
+    const id = jobIdSchema.safeParse(path.split("/")[4]);
     if (
-      request.method === "POST" &&
-      path === `/projects/${id.data}/metadata-changed`
-    ) {
-      this.notifyMetadata(id.data);
-      return new Response(null, { status: 204 });
+      request.method !== "GET" ||
+      !id.success ||
+      path !== `/projects/${projectId}/jobs/${id.data}/pdf`
+    )
+      return Response.json({ error: "Job not found" }, { status: 404 });
+    try {
+      const response = await this.coordinator(projectId).preview(
+        id.data,
+        request.signal,
+      );
+      if (!response.ok) response.headers.set("Cache-Control", "no-store");
+      const viewer = request.headers.get(liveUserHeader);
+      return viewer === null
+        ? response
+        : this.guard(response, projectId, viewer);
+    } catch (error) {
+      console.error("Project coordinator failed", { error });
+      return Response.json(
+        { error: "Compilation service failed" },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
     }
-    if (
-      request.method === "POST" &&
-      path === `/projects/${id.data}/comment-changed`
-    ) {
-      const parsed = z
-        .object({ threadId: z.uuid() })
-        .safeParse(await request.json().catch(() => null));
-      if (!parsed.success)
-        return Response.json({ error: "Invalid thread ID" }, { status: 400 });
-      this.notifyComment(id.data, parsed.data.threadId);
-      return new Response(null, { status: 204 });
-    }
-    const response = await this.coordinatorApp(id.data).fetch(request);
-    const viewer = request.headers.get(liveUserHeader);
-    return viewer === null ? response : this.guard(response, id.data, viewer);
   }
 
   protected override liveFrame(projectId: string) {

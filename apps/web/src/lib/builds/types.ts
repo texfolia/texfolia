@@ -9,8 +9,6 @@ import type { z } from "zod";
 import type { BuildInput } from "./build-input";
 import type { LivePdf } from "./live-pdf";
 
-export const maxProjectBytes = 10 * 1024 * 1024;
-
 export class HttpError extends Error {
   constructor(
     public status: number,

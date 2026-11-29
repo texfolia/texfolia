@@ -11,7 +11,6 @@ import * as Y from "yjs";
 import { z } from "zod";
 
 import {
-  buildsFetcher,
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
@@ -194,10 +193,9 @@ const isAnonymous = (userId: string) => shareLinkIdOf(userId) !== null;
 // access happen outside the queues.
 export class ProjectCollaboration extends DurableObject<Env> {
   private async sourcesChanged(projectId: string) {
-    const builds = buildsFetcher(this.env.BUILDS);
     await Promise.all([
-      invalidateSourceBuild(projectId, builds),
-      notifyProjectMetadataChanged(projectId, builds),
+      invalidateSourceBuild(projectId, this.env.BUILDS),
+      notifyProjectMetadataChanged(projectId, this.env.BUILDS),
     ]);
   }
 
@@ -1697,10 +1695,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
         runGit({ db, bucket: this.env.SOURCES, exclusively, ...options }),
     });
     if (!readOnly)
-      await notifyProjectMetadataChanged(
-        options.projectId,
-        buildsFetcher(this.env.BUILDS),
-      );
+      await notifyProjectMetadataChanged(options.projectId, this.env.BUILDS);
     return result;
   }
 

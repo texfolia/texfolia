@@ -1,6 +1,7 @@
-import { planSchema } from "@texfolia/contracts";
+import type { planSchema } from "@texfolia/contracts";
 import { z } from "zod";
 
+import type { RejectedBuild } from "./submission";
 import { EngineError, HttpError } from "./types";
 import type { Engine } from "./types";
 
@@ -176,44 +177,27 @@ export function withCompileUsage(
 }
 
 export async function checkCompileAdmission(
-  request: Request,
+  { userId, plan }: { userId?: string; plan: Plan },
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   usageFor: (userId: string) => CompileUsage,
-) {
-  const parsed = compileUserSchema.safeParse(
-    request.headers.get("X-Compile-User"),
-  );
+): Promise<RejectedBuild | null> {
+  const parsed = compileUserSchema.safeParse(userId);
   if (!parsed.success)
-    return Response.json(
-      { error: "Compile user is required" },
-      { status: 400 },
-    );
-  const userId = parsed.data;
-  const plan = planSchema
-    .catch("unknown")
-    .parse(request.headers.get("X-Compile-Plan"));
-  if (!isPaid(plan) && !(await limiter.limit({ key: userId })).success) {
-    return Response.json(
-      { error: "You're compiling quickly. Please try again in a few seconds." },
-      {
-        status: 429,
-        headers: { "Retry-After": "10", "Cache-Control": "no-store" },
-      },
-    );
-  }
-  const admission = await usageFor(userId).check(plan);
-  if (!admission.allowed) {
-    const error = fairUseError(userId, plan, admission.retryAfter);
-    return Response.json(
-      { error: error.message },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(admission.retryAfter),
-          "Cache-Control": "no-store",
-        },
-      },
-    );
-  }
-  return null;
+    return { ok: false, status: 400, error: "Compile user is required" };
+  if (!isPaid(plan) && !(await limiter.limit({ key: parsed.data })).success)
+    return {
+      ok: false,
+      status: 429,
+      error: "You're compiling quickly. Please try again in a few seconds.",
+      retryAfter: 10,
+    };
+  const admission = await usageFor(parsed.data).check(plan);
+  if (admission.allowed) return null;
+  const error = fairUseError(parsed.data, plan, admission.retryAfter);
+  return {
+    ok: false,
+    status: 429,
+    error: error.message,
+    retryAfter: admission.retryAfter,
+  };
 }

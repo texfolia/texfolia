@@ -1,4 +1,4 @@
-import type { JobTiming } from "@texfolia/contracts";
+import type { CompileJob, PreviewTiming } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
 import {
@@ -14,13 +14,64 @@ import {
 } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
-// Mirrors `compileHistoryLimit`, `sessionHistoryLimit`, `timelineRetentionMs`.
-const recentTimelineLimit = 10;
-const sessionTimelineLimit = 200;
-const timelineRetentionMs = 24 * 60 * 60_000;
+import {
+  compileHistoryLimit,
+  sessionHistoryLimit,
+  timelineRetentionMs,
+} from "#/lib/compile/compile-history";
 
-export function updateProjectJob(
+type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+export async function reserveProjectJob(
+  tx: Transaction,
+  job: {
+    id: string;
+    projectId: string;
+    requestDigest: string;
+    receivedAt: string;
+  },
+) {
+  const { receivedAt, ...identity } = job;
+  const [reserved] = await tx
+    .insert(projectJob)
+    .values({
+      ...identity,
+      status: "queued",
+      sizeBytes: 0n,
+      timing: { web: { receivedAt } },
+    })
+    .onConflictDoNothing({ target: projectJob.id })
+    .returning({ id: projectJob.id });
+  if (reserved) return "reserved";
+  const existing = await tx.query.projectJob.findFirst({
+    columns: { id: true },
+    where: identity,
+  });
+  return existing ? "retry" : "conflict";
+}
+
+export function recordPreviewTiming(
   db: Db,
+  projectId: string,
+  id: string,
+  timing: PreviewTiming,
+) {
+  return db
+    .update(projectJob)
+    .set({ timing: mergeJobTiming({ client: timing }) })
+    .where(
+      and(
+        eq(projectJob.id, id),
+        eq(projectJob.projectId, projectId),
+        isNotNull(projectJob.timing),
+        sql`${projectJob.timing} -> 'client' is null`,
+      ),
+    );
+}
+
+function updateActiveJob(
+  db: Db,
+  projectId: string,
   id: string,
   values: PgUpdateSetSource<typeof projectJob>,
 ) {
@@ -30,21 +81,15 @@ export function updateProjectJob(
     .where(
       and(
         eq(projectJob.id, id),
+        eq(projectJob.projectId, projectId),
         inArray(projectJob.status, ["queued", "running"]),
       ),
     );
 }
 
 // Adds top-level keys to the job timeline without replacing other parts.
-export function mergeJobTiming(value: Record<string, unknown>) {
+function mergeJobTiming(value: Record<string, unknown>) {
   return sql`coalesce(${projectJob.timing}, '{}'::jsonb) || ${JSON.stringify(value)}::jsonb`;
-}
-
-export function compilerTimeline(result: {
-  createdAt?: string;
-  timing?: JobTiming;
-}) {
-  return { compiler: { ...result.timing, acceptedAt: result.createdAt } };
 }
 
 // Recent compiles keep a timeline so the Logs tab can show a whole editing
@@ -64,55 +109,51 @@ async function pruneTimelines(db: Db, projectId: string) {
       and(
         eq(projectJob.projectId, projectId),
         isNotNull(projectJob.timing),
-        notInArray(projectJob.id, latest(recentTimelineLimit)),
+        notInArray(projectJob.id, latest(compileHistoryLimit)),
         or(
           lt(projectJob.createdAt, new Date(Date.now() - timelineRetentionMs)),
-          notInArray(projectJob.id, latest(sessionTimelineLimit)),
+          notInArray(projectJob.id, latest(sessionHistoryLimit)),
         ),
       ),
     );
 }
 
-export async function finishProjectJob(
-  db: Db,
-  projectId: string,
-  id: string,
-  values: PgUpdateSetSource<typeof projectJob>,
-) {
-  const updated = await updateProjectJob(db, id, values).returning({
-    id: projectJob.id,
-  });
-  if (updated.length)
-    await pruneTimelines(db, projectId).catch((error: unknown) => {
-      console.error("Compile timeline pruning failed", { projectId, error });
-    });
-}
-
-export type ReconcilableJob =
-  | {
-      id: string;
-      status: "succeeded";
-      createdAt: string;
-      log: string;
-      sizeBytes: number;
-      objectKey?: string;
-      timing?: JobTiming;
-    }
-  | {
-      id: string;
-      status: "failed";
-      createdAt: string;
-      error: string;
-      log: string;
-      timing?: JobTiming;
-    };
+export type ReconcilableJob = Extract<
+  CompileJob,
+  { status: "succeeded" | "failed" }
+>;
 
 export async function reconcileProjectJob(
   db: Db,
   projectId: string,
-  job: ReconcilableJob,
+  job:
+    | ReconcilableJob
+    | { id: string; status: "running" }
+    | { id: string; status: "failed"; error: string; log?: string },
 ) {
+  if (job.status === "running") {
+    await db
+      .update(projectJob)
+      .set({ status: "running", startedAt: new Date() })
+      .where(
+        and(
+          eq(projectJob.id, job.id),
+          eq(projectJob.projectId, projectId),
+          eq(projectJob.status, "queued"),
+        ),
+      );
+    return;
+  }
   const finishedAt = new Date();
+  if (!("createdAt" in job)) {
+    await updateActiveJob(db, projectId, job.id, {
+      status: job.status,
+      error: job.error,
+      log: job.log,
+      finishedAt,
+    });
+    return;
+  }
   const startedAt = job.timing?.startedAt
     ? new Date(job.timing.startedAt)
     : undefined;
@@ -125,28 +166,26 @@ export async function reconcileProjectJob(
       : startedAt
         ? Math.max(0, Math.round(finishedAt.getTime() - startedAt.getTime()))
         : undefined;
-  const timing = job.timing ? mergeJobTiming(compilerTimeline(job)) : undefined;
-  if (job.status === "succeeded") {
-    const sizeBytes = job.objectKey ? BigInt(job.sizeBytes) : 0n;
-    await finishProjectJob(db, projectId, job.id, {
-      status: "succeeded",
-      log: job.log,
-      objectKey: job.objectKey ?? null,
-      sizeBytes,
-      ...(startedAt ? { startedAt } : {}),
-      finishedAt,
-      ...(durationMs !== undefined ? { durationMs } : {}),
-      ...(timing ? { timing } : {}),
+  const updated = await updateActiveJob(db, projectId, job.id, {
+    status: job.status,
+    log: job.log,
+    finishedAt,
+    startedAt,
+    durationMs,
+    timing:
+      job.timing &&
+      mergeJobTiming({
+        compiler: { ...job.timing, acceptedAt: job.createdAt },
+      }),
+    ...(job.status === "succeeded"
+      ? {
+          objectKey: job.objectKey ?? null,
+          sizeBytes: job.objectKey ? BigInt(job.sizeBytes) : 0n,
+        }
+      : { error: job.error }),
+  }).returning({ id: projectJob.id });
+  if (updated.length)
+    await pruneTimelines(db, projectId).catch((error: unknown) => {
+      console.error("Compile timeline pruning failed", { projectId, error });
     });
-  } else {
-    await finishProjectJob(db, projectId, job.id, {
-      status: "failed",
-      error: job.error,
-      log: job.log,
-      ...(startedAt ? { startedAt } : {}),
-      finishedAt,
-      ...(durationMs !== undefined ? { durationMs } : {}),
-      ...(timing ? { timing } : {}),
-    });
-  }
 }

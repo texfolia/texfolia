@@ -1,27 +1,23 @@
-import {
-  acceptedJobSchema,
-  type CompileEngine,
-  compileJobSchema,
-  previewTimingSchema,
-} from "@texfolia/contracts";
+import { type CompileEngine, previewTimingSchema } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
-import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Auth } from "#/lib/auth";
 import { compilePlan } from "#/lib/billing/server";
 import {
+  buildsFor,
   connectBuilds,
-  fetchBuilds,
   immutableArtifact,
   invalidateSourceBuild,
-  liveUserHeader,
+  previewBuild,
 } from "#/lib/builds/client";
+import { editorVersionSchema } from "#/lib/builds/coordinator";
 import {
-  mergeJobTiming,
   reconcileProjectJob,
-  updateProjectJob,
+  recordPreviewTiming,
+  reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
 import { lockProject } from "#/lib/projects/server";
 import { requestPrincipal } from "#/lib/request-principal.server";
@@ -43,7 +39,6 @@ type CompileArgs = {
 };
 
 const idSchema = z.uuid();
-const failure = z.object({ error: z.string(), log: z.string().optional() });
 const noStore = { "Cache-Control": "no-store" };
 
 function json(data: unknown, status = 200, headers: HeadersInit = noStore) {
@@ -191,11 +186,6 @@ async function readJsonBody<T>(
   }
 }
 
-const previewBodySchema = z.object({
-  editorId: z.uuid(),
-  sequence: z.number().int().nonnegative(),
-});
-
 // The job row and the server clock can disagree slightly, so the session
 // includes compiles created just before the editor opened.
 const sessionClockSlackMs = 5_000;
@@ -208,13 +198,15 @@ export const compileHandlers = {
     if (new URL(request.url).searchParams.get("changed") === "1") {
       const denied = await checkProject(request, params.projectId, context);
       if (denied instanceof Response) return denied;
-      const body = await readJsonBody(request, previewBodySchema);
+      const body = await readJsonBody(request, editorVersionSchema);
       if (!body.ok) return json({ error: "Invalid editor revision" }, 400);
-      return fetchBuilds(`/projects/${params.projectId}/changed`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body.data),
-      });
+      try {
+        const builds = await buildsFor(params.projectId);
+        return json(await builds.changed(params.projectId, body.data));
+      } catch (error) {
+        console.error("Project coordinator failed", { error });
+        return json({ error: "Compilation service failed" }, 503);
+      }
     }
     const denied = await resolveAuthorizedPrincipal(
       request,
@@ -238,9 +230,9 @@ export const compileHandlers = {
       body,
     });
     let prep:
-      | { reserved: false; conflict: boolean }
+      | { kind: "retry" | "conflict" }
       | {
-          reserved: true;
+          kind: "reserved";
           engine: CompileEngine;
           version: string;
         };
@@ -252,39 +244,27 @@ export const compileHandlers = {
           userId: denied.userId,
           access: "write",
         });
-        const [reserved] = await tx
-          .insert(projectJob)
-          .values({
-            id,
-            projectId: params.projectId,
-            requestDigest,
-            status: "queued",
-            sizeBytes: 0n,
-            timing: { web: { receivedAt } },
-          })
-          .onConflictDoNothing({ target: projectJob.id })
-          .returning({ id: projectJob.id });
-        if (!reserved) {
-          const existing = await tx.query.projectJob.findFirst({
-            columns: { id: true },
-            where: { id, projectId: params.projectId, requestDigest },
-          });
-          return { reserved: false as const, conflict: !existing };
-        }
+        const kind = await reserveProjectJob(tx, {
+          id,
+          projectId: params.projectId,
+          requestDigest,
+          receivedAt,
+        });
+        if (kind !== "reserved") return { kind };
         const version = await compileMetadataVersion({
           tx,
           projectId: params.projectId,
           userId: denied.userId,
         });
-        return { reserved: true as const, engine, version };
+        return { kind, engine, version };
       });
     } catch (error) {
       if (error instanceof Error && error.message === "Project not found")
         return json({ error: "Project not found" }, 404);
       throw error;
     }
-    if (!prep.reserved) {
-      if (prep.conflict)
+    if (prep.kind !== "reserved") {
+      if (prep.kind === "conflict")
         return json({ error: "Compilation ID already used" }, 409);
       // The reserving request owns submission, even while its response is
       // uncertain. Reconcile through GET without resubmitting newer sources.
@@ -292,71 +272,63 @@ export const compileHandlers = {
     }
     const plan = await compilePlan(db, denied.userId);
 
-    let submitted = false;
     let revision: number | undefined;
     try {
-      // The compiler reads the project as it is saved when the build runs.
-      submitted = true;
-      const response = await fetchBuilds(
-        `/projects/${params.projectId}/compile`,
-        {
-          method: "POST",
-          // Source synchronization can outlast the default 15-second timeout.
-          signal: request.signal,
-          headers: {
-            "Content-Type": "application/json",
-            "X-Compilation-Id": id,
-            "X-Request-Digest": requestDigest,
-            "X-Compile-Plan": plan,
-            "X-Compile-User": denied.userId,
-            "X-Build-User": encodeURIComponent(denied.name),
-            "X-Clean-Build":
-              request.headers.get("X-Clean-Build") === "1" ? "1" : "0",
-            ...(request.headers.has("X-Editor-Id") ||
-            request.headers.has("X-Editor-Sequence")
-              ? {
-                  "X-Editor-Id": request.headers.get("X-Editor-Id") ?? "",
-                  "X-Editor-Sequence":
-                    request.headers.get("X-Editor-Sequence") ?? "",
-                }
-              : {}),
-          },
-          body: JSON.stringify({
-            engine: prep.engine,
-            mainFile: body.mainFile,
-            version: prep.version,
-          }),
-        },
-      );
-      const project = {
-        db,
-        projectId: params.projectId,
-        userId: denied.userId,
-        version: prep.version,
-      };
-      if (response.status === 202) {
-        const accepted = acceptedJobSchema.parse(await response.json());
-        if (accepted.id !== id) throw new Error("Invalid compiler job ID");
-        revision = accepted.revision;
-        // The project was not locked during submission. A change since the
-        // snapshot may have invalidated the build before this one existed.
-        if (!(await sourcesCurrent(project).catch(() => false)))
-          await invalidateSourceBuild(params.projectId);
-      } else if (response.status < 500) {
-        const parsed = failure.safeParse(
-          await response.json().catch(() => null),
-        );
-        const detail = parsed.success
-          ? parsed.data
-          : { error: "Compilation service failed" };
-        await updateProjectJob(db, id, {
-          ...detail,
+      const projectId = params.projectId;
+      const editorId = request.headers.get("X-Editor-Id");
+      const sequence = request.headers.get("X-Editor-Sequence");
+      const editor =
+        editorId || sequence
+          ? editorVersionSchema.safeParse({
+              editorId,
+              sequence: Number(sequence ?? ""),
+            })
+          : undefined;
+      const result =
+        editor && !editor.success
+          ? {
+              ok: false as const,
+              status: 400,
+              error: "Invalid editor revision",
+              log: undefined,
+              retryAfter: undefined,
+            }
+          : await (
+              await buildsFor(projectId)
+            ).submit(projectId, {
+              id,
+              input: {
+                engine: prep.engine,
+                mainFile: body.mainFile,
+                version: prep.version,
+              },
+              digest: requestDigest,
+              plan,
+              userId: denied.userId,
+              builtBy: denied.name,
+              clean: request.headers.get("X-Clean-Build") === "1",
+              editor: editor?.data,
+            });
+      if (result.ok) {
+        revision = result.revision;
+        // An edit may have invalidated the project before this build existed.
+        const current = await sourcesCurrent({
+          db,
+          projectId,
+          userId: denied.userId,
+          version: prep.version,
+        }).catch(() => false);
+        if (!current) await invalidateSourceBuild(projectId);
+      } else {
+        const { status, error, log, retryAfter } = result;
+        await reconcileProjectJob(db, projectId, {
+          id,
           status: "failed",
-          finishedAt: new Date(),
+          error,
+          log,
         });
         const headers = new Headers(noStore);
-        const retryAfter = response.headers.get("Retry-After");
-        if (retryAfter) headers.set("Retry-After", retryAfter);
+        if (retryAfter) headers.set("Retry-After", String(retryAfter));
         console.info({
           telemetryVersion: 1,
           event: "compile_web_submission",
@@ -365,26 +337,9 @@ export const compileHandlers = {
           outcome: "rejected",
           submissionMs: performance.now() - started,
         });
-        return json(detail, response.ok ? 502 : response.status, headers);
-      } else {
-        throw new Error(`Compiler submission returned ${response.status}`);
+        return json({ error, log }, status, headers);
       }
     } catch (error) {
-      if (!submitted) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Source synchronization failed";
-        await updateProjectJob(db, id, {
-          status: "failed",
-          error: message,
-          finishedAt: new Date(),
-        });
-        return json(
-          { error: message },
-          message === "Project not found" ? 404 : 409,
-        );
-      }
       // A lost response can follow a successful submission. Let the client
       // check the reserved ID before asking the user to submit new work.
       console.error("Compile submission response failed", {
@@ -422,17 +377,7 @@ export const compileHandlers = {
     const body = parsedBody.data;
     // Persist the first report for the Logs timeline. Pruned or older jobs
     // have no timeline to extend.
-    await context.db
-      .update(projectJob)
-      .set({ timing: mergeJobTiming({ client: body }) })
-      .where(
-        and(
-          eq(projectJob.id, id.data),
-          eq(projectJob.projectId, params.projectId),
-          isNotNull(projectJob.timing),
-          sql`${projectJob.timing} -> 'client' is null`,
-        ),
-      );
+    await recordPreviewTiming(context.db, params.projectId, id.data, body);
     console.info({
       ...parseJobTimeline(job.timing).compiler,
       ...body,
@@ -444,187 +389,213 @@ export const compileHandlers = {
     return new Response(null, { status: 204, headers: noStore });
   },
   GET: async ({ request, params, context }: CompileArgs) => {
-    const { db } = context;
     const denied = await checkProject(request, params.projectId, context);
     if (denied instanceof Response) return denied;
     const url = new URL(request.url);
-    if (url.searchParams.get("history") === "1") {
-      const session = url.searchParams.has(sessionHistoryParam)
-        ? sessionElapsedSchema.safeParse(
-            url.searchParams.get(sessionHistoryParam),
-          )
-        : null;
-      if (session && !session.success)
-        return json({ error: "Invalid session" }, 400);
-      const since = session
-        ? new Date(Date.now() - session.data - sessionClockSlackMs)
-        : null;
-      const limit = since ? sessionHistoryLimit : compileHistoryLimit;
-      const jobs = await db
-        .select({
-          id: projectJob.id,
-          status: projectJob.status,
-          error: projectJob.error,
-          createdAt: projectJob.createdAt,
-          startedAt: projectJob.startedAt,
-          finishedAt: projectJob.finishedAt,
-          timing: projectJob.timing,
-        })
-        .from(projectJob)
-        .where(
-          and(
-            eq(projectJob.projectId, params.projectId),
-            since ? gte(projectJob.createdAt, since) : undefined,
-          ),
-        )
-        .orderBy(desc(projectJob.createdAt))
-        .limit(limit + 1);
-      return json({
-        jobs: jobs.slice(0, limit),
-        truncated: jobs.length > limit,
-      });
-    }
-    if (!url.searchParams.has("job")) {
-      try {
-        const file = url.searchParams.get("file");
-        if (file !== null)
-          return await fetchBuilds(
-            `/projects/${params.projectId}/build/files?path=${encodeURIComponent(file)}&version=${encodeURIComponent(url.searchParams.get("version") ?? "")}`,
-          );
-        if (url.searchParams.get("events") !== "1")
-          return await fetchBuilds(`/projects/${params.projectId}`);
-        if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
-          return new Response("WebSocket required", { status: 426 });
-        if (url.origin !== request.headers.get("Origin"))
-          return new Response("Invalid origin", { status: 403 });
-        return await connectBuilds(params.projectId, denied.userId);
-      } catch {
-        return json({ error: "Project coordinator unavailable" }, 502);
-      }
-    }
-    const parsedId = idSchema.safeParse(url.searchParams.get("job"));
-    if (!parsedId.success) return json({ error: "Job not found" }, 404);
-    const id = parsedId.data;
-    const job = await db.query.projectJob.findFirst({
-      columns: {
-        id: true,
-        status: true,
-        createdAt: true,
-        log: true,
-        error: true,
-        sizeBytes: true,
-      },
-      where: { id, projectId: params.projectId },
-    });
-    if (!job) return json({ error: "Job not found" }, 404);
-    if (url.searchParams.get("log") === "1")
-      return json({ id, status: job.status, log: job.log ?? "" });
-    const pdfPath = `/projects/${params.projectId}/compilations/${id}.pdf`;
-    try {
-      if (url.searchParams.get("preview") === "pdf") {
-        const response = await fetchBuilds(
-          `/projects/${params.projectId}/jobs/${id}/pdf`,
-          {
-            // The stream ends when this user loses access to the project.
-            headers: { [liveUserHeader]: denied.userId },
-            signal: AbortSignal.any([
-              request.signal,
-              AbortSignal.timeout(10 * 60_000),
-            ]),
-          },
-        );
-        if (!response.ok) return response;
-        if (response.headers.get("Content-Type") !== "application/pdf")
-          throw new Error("Invalid compiler PDF stream");
-        return new Response(response.body, {
-          headers: {
-            ...noStore,
-            "Content-Type": "application/pdf",
-            "X-Accel-Buffering": "no",
-          },
-        });
-      }
-      if (url.searchParams.get("artifact") === "pdf") {
-        if (job.status !== "succeeded")
-          return json({ error: "PDF not found" }, 404);
-        const pdf = await fetchBuilds(pdfPath);
-        if (pdf.status === 404) return json({ error: "PDF not found" }, 404);
-        if (!pdf.ok || pdf.headers.get("Content-Type") !== "application/pdf")
-          throw new Error("Invalid compiler PDF response");
-        return new Response(pdf.body, {
-          headers: {
-            "Cache-Control": immutableArtifact,
-            "Content-Type": "application/pdf",
-          },
-        });
-      }
-      if (job.status === "succeeded") {
-        return json({
-          id,
-          status: "succeeded",
-          log: job.log ?? "",
-          sizeBytes: Number(job.sizeBytes),
-          artifactUrl: `/api/compile/${params.projectId}?job=${id}&artifact=pdf`,
-        });
-      }
-      if (job.status === "failed") {
-        return json({
-          id,
-          status: "failed",
-          error: job.error ?? "Compilation failed",
-          log: job.log ?? "",
-        });
-      }
-
-      const response = await fetchBuilds(
-        `/projects/${params.projectId}/jobs/${id}`,
-      );
-      if (response.status === 404) {
-        if (Date.now() - job.createdAt.getTime() < 30_000)
-          return json({ id, status: "queued" }, 200, {
-            ...noStore,
-            "Retry-After": "1",
-          });
-        const error = "The compiler did not receive this job. Try again.";
-        await updateProjectJob(db, id, {
-          status: "failed",
-          error,
-          finishedAt: new Date(),
-        });
-        return json({ id, status: "failed", error, log: "" });
-      }
-      if (!response.ok)
-        throw new Error(`Compiler status returned ${response.status}`);
-      const result = compileJobSchema.parse(await response.json());
-      if (result.id !== id) throw new Error("Invalid compiler job ID");
-      switch (result.status) {
-        case "queued":
-        case "running":
-          if (result.status === "running" && job.status === "queued") {
-            await db
-              .update(projectJob)
-              .set({ status: "running", startedAt: new Date() })
-              .where(
-                and(eq(projectJob.id, id), eq(projectJob.status, "queued")),
-              );
-          }
-          return json(result, 200, { ...noStore, "Retry-After": "1" });
-        case "succeeded":
-          await reconcileProjectJob(db, params.projectId, result);
-          return json({
-            ...result,
-            artifactUrl: `/api/compile/${params.projectId}?job=${id}&artifact=pdf`,
-          });
-        case "failed":
-          await reconcileProjectJob(db, params.projectId, result);
-          return json(result);
-      }
-    } catch (error) {
-      console.error("Compile status or artifact fetch failed", {
-        jobId: id,
-        error,
-      });
-      return json({ error: "Compilation service failed" }, 502);
-    }
+    if (url.searchParams.get("history") === "1")
+      return compileHistory(context.db, params.projectId, url);
+    if (url.searchParams.has("job"))
+      return readJob({ request, params, context }, url, denied.userId);
+    return readProjectBuild(request, params.projectId, url, denied.userId);
   },
 };
+
+async function compileHistory(db: Db, projectId: string, url: URL) {
+  const session = url.searchParams.has(sessionHistoryParam)
+    ? sessionElapsedSchema.safeParse(url.searchParams.get(sessionHistoryParam))
+    : null;
+  if (session && !session.success)
+    return json({ error: "Invalid session" }, 400);
+  const since = session
+    ? new Date(Date.now() - session.data - sessionClockSlackMs)
+    : null;
+  const limit = since ? sessionHistoryLimit : compileHistoryLimit;
+  const jobs = await db
+    .select({
+      id: projectJob.id,
+      status: projectJob.status,
+      error: projectJob.error,
+      createdAt: projectJob.createdAt,
+      startedAt: projectJob.startedAt,
+      finishedAt: projectJob.finishedAt,
+      timing: projectJob.timing,
+    })
+    .from(projectJob)
+    .where(
+      and(
+        eq(projectJob.projectId, projectId),
+        since ? gte(projectJob.createdAt, since) : undefined,
+      ),
+    )
+    .orderBy(desc(projectJob.createdAt))
+    .limit(limit + 1);
+  return json({
+    jobs: jobs.slice(0, limit),
+    truncated: jobs.length > limit,
+  });
+}
+
+async function readProjectBuild(
+  request: Request,
+  projectId: string,
+  url: URL,
+  userId: string,
+) {
+  try {
+    const file = url.searchParams.get("file");
+    if (file !== null) {
+      const version = url.searchParams.get("version") ?? undefined;
+      const body =
+        file &&
+        (await (await buildsFor(projectId)).file(projectId, file, version));
+      return body
+        ? new Response(body, {
+            headers: {
+              "Content-Type": file.endsWith(".pdf")
+                ? "application/pdf"
+                : "application/octet-stream",
+              "Cache-Control": version ? immutableArtifact : "no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          })
+        : json({ error: "Build file not found" }, 404);
+    }
+    if (url.searchParams.get("events") !== "1")
+      return json(await (await buildsFor(projectId)).snapshot(projectId));
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+      return new Response("WebSocket required", { status: 426 });
+    if (url.origin !== request.headers.get("Origin"))
+      return new Response("Invalid origin", { status: 403 });
+    return await connectBuilds(projectId, userId);
+  } catch {
+    return json({ error: "Project coordinator unavailable" }, 502);
+  }
+}
+
+async function readPreview(
+  request: Request,
+  projectId: string,
+  id: string,
+  userId: string,
+) {
+  const response = await previewBuild(
+    projectId,
+    id,
+    userId,
+    AbortSignal.any([request.signal, AbortSignal.timeout(10 * 60_000)]),
+  );
+  if (!response.ok) return response;
+  if (response.headers.get("Content-Type") !== "application/pdf")
+    throw new Error("Invalid compiler PDF stream");
+  return new Response(response.body, {
+    headers: {
+      ...noStore,
+      "Content-Type": "application/pdf",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
+async function readArtifact(projectId: string, id: string) {
+  const body = await (await buildsFor(projectId)).artifact(projectId, id);
+  return body
+    ? new Response(body, {
+        headers: {
+          "Cache-Control": immutableArtifact,
+          "Content-Type": "application/pdf",
+        },
+      })
+    : json({ error: "PDF not found" }, 404);
+}
+
+async function readJob(
+  { request, params: { projectId }, context: { db } }: CompileArgs,
+  url: URL,
+  userId: string,
+) {
+  const parsedId = idSchema.safeParse(url.searchParams.get("job"));
+  if (!parsedId.success) return json({ error: "Job not found" }, 404);
+  const id = parsedId.data;
+  const job = await db.query.projectJob.findFirst({
+    columns: {
+      id: true,
+      status: true,
+      createdAt: true,
+      log: true,
+      error: true,
+      sizeBytes: true,
+    },
+    where: { id, projectId },
+  });
+  if (!job) return json({ error: "Job not found" }, 404);
+  if (url.searchParams.get("log") === "1")
+    return json({ id, status: job.status, log: job.log ?? "" });
+  try {
+    if (url.searchParams.get("preview") === "pdf")
+      return await readPreview(request, projectId, id, userId);
+    if (url.searchParams.get("artifact") === "pdf")
+      return job.status === "succeeded"
+        ? await readArtifact(projectId, id)
+        : json({ error: "PDF not found" }, 404);
+    return await readJobStatus(db, projectId, job);
+  } catch (error) {
+    console.error("Compile status or artifact fetch failed", {
+      jobId: id,
+      error,
+    });
+    return json({ error: "Compilation service failed" }, 502);
+  }
+}
+
+function artifactUrl(projectId: string, id: string) {
+  return `/api/compile/${projectId}?job=${id}&artifact=pdf`;
+}
+
+async function readJobStatus(
+  db: Db,
+  projectId: string,
+  job: Pick<
+    typeof projectJob.$inferSelect,
+    "id" | "status" | "log" | "error" | "sizeBytes" | "createdAt"
+  >,
+) {
+  const { id } = job;
+  if (job.status === "succeeded") {
+    return json({
+      id,
+      status: "succeeded",
+      log: job.log ?? "",
+      sizeBytes: Number(job.sizeBytes),
+      artifactUrl: artifactUrl(projectId, id),
+    });
+  }
+  if (job.status === "failed") {
+    return json({
+      id,
+      status: "failed",
+      error: job.error ?? "Compilation failed",
+      log: job.log ?? "",
+    });
+  }
+
+  const result = await (await buildsFor(projectId)).get(projectId, id);
+  const retry = { ...noStore, "Retry-After": "1" };
+  if (!result) {
+    if (Date.now() - job.createdAt.getTime() < 30_000)
+      return json({ id, status: "queued" }, 200, retry);
+    const error = "The compiler did not receive this job. Try again.";
+    await reconcileProjectJob(db, projectId, { id, status: "failed", error });
+    return json({ id, status: "failed", error, log: "" });
+  }
+  if (result.status === "queued" || result.status === "running") {
+    if (result.status === "running" && job.status === "queued")
+      await reconcileProjectJob(db, projectId, result);
+    return json(result, 200, retry);
+  }
+  await reconcileProjectJob(db, projectId, result);
+  return json(
+    result.status === "succeeded"
+      ? { ...result, artifactUrl: artifactUrl(projectId, id) }
+      : result,
+  );
+}

@@ -1,7 +1,5 @@
 import type { ObjectStore } from "./types";
 
-// The Workers adapters for a coordinator's storage.
-
 export function artifactStore(bucket: R2Bucket): ObjectStore {
   const open: ObjectStore["open"] = async (key, offset = 0) => {
     const object = await bucket.get(

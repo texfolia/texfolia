@@ -13,10 +13,7 @@ import {
   memoryStore,
   type StoredObject,
 } from "../../../test/builds/stores";
-import {
-  coordinatorSnapshotSchema,
-  ProjectCoordinatorCore,
-} from "./coordinator";
+import { ProjectCoordinatorCore } from "./coordinator";
 import { EngineError, HttpError } from "./types";
 
 const timing = {
@@ -57,12 +54,8 @@ async function createBuildFixture() {
     path,
     projectEngine: () => engine,
   });
-  const request = (suffix: string, init?: RequestInit) =>
-    runtime.fetch(
-      new Request(`http://local/projects/${projectId}${suffix}`, init),
-    );
-  const snapshot = async () =>
-    coordinatorSnapshotSchema.parse(await (await request("")).json());
+  const coordinator = () => runtime.coordinator(projectId);
+  const snapshot = () => coordinator().snapshot();
   async function compile(
     text: string,
     clean = false,
@@ -71,24 +64,19 @@ async function createBuildFixture() {
     const id = crypto.randomUUID();
     expect(
       (
-        await request("/compile", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Compilation-Id": id,
-            "X-Build-User": "Ada",
-            "X-Clean-Build": clean ? "1" : "0",
-          },
-          body: JSON.stringify({
-            ...(engine ? { engine } : {}),
+        await runtime.submit(
+          projectId,
+          {
+            engine,
             mainFile: "main.tex",
             version: text,
-          }),
-        })
-      ).status,
-    ).toBe(202);
+          },
+          { id, builtBy: "Ada", clean },
+        )
+      ).ok,
+    ).toBe(true);
     for (let count = 0; count < 200; count++) {
-      const state = await snapshot();
+      const state = snapshot();
       if (
         state.current?.id === id &&
         ["succeeded", "failed"].includes(state.current.status)
@@ -98,13 +86,13 @@ async function createBuildFixture() {
     }
     throw new Error("Compile did not finish");
   }
-  const file = (path: string) =>
-    request(`/build/files?path=${encodeURIComponent(path)}`);
+  const file = async (path: string) =>
+    new Response(await coordinator().file(path));
   return {
     path,
     projectId,
     calls,
-    request,
+    coordinator,
     snapshot,
     compile,
     file,
@@ -124,7 +112,7 @@ async function createBuildFixture() {
 
 test("shared build and archive survive a failed compile and restart", async () => {
   const fixture = await createBuildFixture();
-  const { compile, snapshot, file, calls, request } = fixture;
+  const { compile, snapshot, file, calls, coordinator } = fixture;
   try {
     let good = await compile("first");
     expect(good.artifacts).toMatchObject({
@@ -143,7 +131,7 @@ test("shared build and archive survive a failed compile and restart", async () =
     ).toEqual(new Uint8Array([0, 1, 2, 255]));
     const refreshing = compile("first");
     await Bun.sleep(10);
-    expect((await snapshot()).stale).toBe(false);
+    expect(snapshot().stale).toBe(false);
     good = await refreshing;
     const firstId = good.artifacts!.id;
     const failed = await compile("broken");
@@ -156,30 +144,8 @@ test("shared build and archive survive a failed compile and restart", async () =
     expect(
       calls.filter((call) => call.text === "broken").map((call) => call.clean),
     ).toEqual([false, true]);
-    expect(
-      (await request("/build/files?path=../../other-project/main.pdf")).status,
-    ).toBe(404);
-    expect(
-      (await request("/build/files?path=main.pdf&version=old")).status,
-    ).toBe(404);
-    // Only a file named by its version can be kept, and only privately.
-    const { key } = good.artifacts!.files.find(
-      ({ path }) => path === "main.pdf",
-    )!;
-    const cacheControl = async (path: string) =>
-      (await request(path)).headers.get("Cache-Control");
-    expect(
-      await cacheControl(
-        `/build/files?path=main.pdf&version=${encodeURIComponent(key)}`,
-      ),
-    ).toBe("private, max-age=31536000, immutable");
-    expect(await cacheControl("/build/files?path=main.pdf&version=")).toBe(
-      "no-store",
-    );
-    expect(
-      (await request("/build/files?path=main.aux", { method: "DELETE" }))
-        .status,
-    ).toBe(404);
+    expect(await coordinator().file("../../other-project/main.pdf")).toBeNull();
+    expect(await coordinator().file("main.pdf", "old")).toBeNull();
     await fixture.restart();
     expect(await (await file("main.pdf")).text()).toBe("%PDF-first");
     await compile("recovered");
@@ -229,12 +195,12 @@ test("switching engine needs no clean build: the compiler keeps a cache per engi
 
 test("cleanup removes old build generations", async () => {
   const fixture = await createBuildFixture();
-  const { compile, path, request, snapshot, file } = fixture;
+  const { compile, path, coordinator, snapshot } = fixture;
   try {
     const first = await compile("first");
     const firstId = first.artifacts!.id;
     await compile("second");
-    expect((await request(`/compilations/${firstId}.pdf`)).status).toBe(404);
+    expect(await coordinator().artifact(firstId)).toBeNull();
     const db = new Database(path, { readonly: true });
     const cleanupDeadline = Date.now() + 3000;
     while (
@@ -254,9 +220,9 @@ test("cleanup removes old build generations", async () => {
     expect(artifacts).toHaveLength(4);
     db.close();
     await fixture.restart();
-    expect((await request("/build", { method: "DELETE" })).status).toBe(204);
-    expect((await snapshot()).artifacts).toBeNull();
-    expect((await file("main.pdf")).status).toBe(404);
+    await coordinator().clear();
+    expect(snapshot().artifacts).toBeNull();
+    expect(await coordinator().file("main.pdf")).toBeNull();
   } finally {
     await fixture.close();
   }
@@ -277,58 +243,40 @@ test("collaborator edits before and during a build mark it stale; older notifica
   });
   const projectId = crypto.randomUUID();
   const editorId = crypto.randomUUID();
-  const request = (suffix: string, init?: RequestInit) =>
-    runtime.fetch(
-      new Request(`http://local/projects/${projectId}${suffix}`, init),
-    );
-  const snapshot = async () =>
-    coordinatorSnapshotSchema.parse(await (await request("")).json());
+  const coordinator = runtime.coordinator(projectId);
+  const snapshot = () => coordinator.snapshot();
   const changed = (sequence: number) =>
-    request("/changed", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ editorId, sequence }),
-    });
+    coordinator.changed({ editorId, sequence });
+  const submit = (sequence: number) =>
+    runtime.submit(
+      projectId,
+      { mainFile: "main.tex", version: "good" },
+      { editor: { editorId, sequence } },
+    );
   try {
     await changed(1);
-    expect((await snapshot()).stale).toBe(true);
-    await request("/compile", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Editor-Id": editorId,
-        "X-Editor-Sequence": "2",
-      },
-      body: JSON.stringify({ mainFile: "main.tex", version: "good" }),
-    });
+    expect(snapshot().stale).toBe(true);
+    await submit(2);
     await started.promise;
     await changed(3);
     release.resolve();
     for (
       let count = 0;
-      count < 200 && (await snapshot()).current?.status !== "succeeded";
+      count < 200 && snapshot().current?.status !== "succeeded";
       count++
     )
       await Bun.sleep(10);
-    expect((await snapshot()).stale).toBe(true);
-    await request("/compile", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Editor-Id": editorId,
-        "X-Editor-Sequence": "4",
-      },
-      body: JSON.stringify({ mainFile: "main.tex", version: "good" }),
-    });
+    expect(snapshot().stale).toBe(true);
+    await submit(4);
     for (
       let count = 0;
-      count < 200 && (await snapshot()).current?.status !== "succeeded";
+      count < 200 && snapshot().current?.status !== "succeeded";
       count++
     )
       await Bun.sleep(10);
-    expect((await snapshot()).stale).toBe(false);
+    expect(snapshot().stale).toBe(false);
     await changed(3);
-    expect((await snapshot()).stale).toBe(false);
+    expect(snapshot().stale).toBe(false);
   } finally {
     release.resolve();
     await runtime.close();
@@ -431,28 +379,21 @@ test("the first failed compile exposes its full log without inventing a PDF", as
     },
   });
   const projectId = crypto.randomUUID();
-  const request = (suffix: string, init?: RequestInit) =>
-    runtime.fetch(
-      new Request(`http://local/projects/${projectId}${suffix}`, init),
-    );
+  const coordinator = runtime.coordinator(projectId);
   try {
-    await request("/compile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mainFile: "main.tex", version: "bad" }),
-    });
+    await runtime.submit(projectId, { mainFile: "main.tex", version: "bad" });
     let state;
     for (let count = 0; count < 200; count++) {
-      state = coordinatorSnapshotSchema.parse(await (await request("")).json());
+      state = coordinator.snapshot();
       if (state.current?.status === "failed") break;
       await Bun.sleep(10);
     }
     expect(state?.latestBuild).toBeNull();
     expect(state?.artifacts?.pdf).toBeNull();
-    expect(await (await request("/build/files?path=main.log")).text()).toBe(
+    expect(await new Response(await coordinator.file("main.log")).text()).toBe(
       rawLog,
     );
-    expect((await request("/build/files?path=main.pdf")).status).toBe(404);
+    expect(await coordinator.file("main.pdf")).toBeNull();
   } finally {
     await runtime.close();
     await rm(root, { recursive: true, force: true });

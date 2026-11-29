@@ -520,13 +520,9 @@ try {
   // Clearing the coordinator drops its builds, just like the 30-day wipe.
   assert.equal(
     (
-      await (
-        await mf.getDurableObjectNamespace("BUILDS")
+      await mf.dispatchFetch(
+        `${(await mf.ready).origin}/api/compile/${assistant.projectId}?wipe=1`,
       )
-        .getByName(assistant.projectId)
-        .fetch(`http://builds/projects/${assistant.projectId}/build`, {
-          method: "DELETE",
-        })
     ).status,
     204,
   );
@@ -596,7 +592,27 @@ try {
   );
   assert.equal(pdf.status, 200, "View links read the latest PDF");
   assert.equal(pdf.headers.get("Content-Type"), "application/pdf");
-  await pdf.body?.cancel();
+  assert.equal(
+    pdf.headers.get("Cache-Control"),
+    "private, max-age=31536000, immutable",
+  );
+  assert.equal(await pdf.text(), "%PDF-compile-route-test");
+  const unversioned = await anonymous(
+    viewLink.token,
+    `file=${encodeURIComponent(sharedPdf.path)}`,
+  );
+  assert.equal(unversioned.headers.get("Cache-Control"), "no-store");
+  await unversioned.body?.cancel();
+  const artifact = await anonymous(
+    viewLink.token,
+    `job=${original.id}&artifact=pdf`,
+  );
+  assert.equal(artifact.status, 200);
+  assert.equal(
+    artifact.headers.get("Cache-Control"),
+    "private, max-age=31536000, immutable",
+  );
+  assert.equal(await artifact.text(), "%PDF-compile-route-test");
   assert.equal(
     (await anonymous(viewLink.token, `job=${original.id}`)).status,
     200,
@@ -718,10 +734,24 @@ try {
   const prunedId = crypto.randomUUID();
   assert.equal((await submit({ ...pruned, id: prunedId })).status, 202);
   await completed(pruned.projectId, pruned.userId, prunedId);
-  const timelines = await db.query.projectJob.findMany({
-    columns: { id: true, timing: true },
-    where: { projectId: pruned.projectId },
-  });
+  const readTimelines = () =>
+    db.query.projectJob.findMany({
+      columns: { id: true, timing: true },
+      where: { projectId: pruned.projectId },
+    });
+  // Polling can observe the terminal row before pruning finishes.
+  let timelines = await readTimelines();
+  for (
+    let attempt = 0;
+    attempt < 100 &&
+    timelines.some(
+      (row) => expired.some(({ id }) => id === row.id) && row.timing !== null,
+    );
+    attempt++
+  ) {
+    await Bun.sleep(25);
+    timelines = await readTimelines();
+  }
   assert.equal(timelines.length, compileHistoryLimit + 6);
   assert.equal(
     timelines.filter((row) => row.timing !== null).length,

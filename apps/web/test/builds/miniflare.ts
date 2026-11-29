@@ -19,24 +19,53 @@ export class ProjectBuilds extends DurableObject {
       if (ws.readyState === 1) ws.send(frame);
     }
   }
+  async submit(projectId, submission) {
+    const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Compilation-Id": submission.id },
+      body: JSON.stringify(submission.input),
+    });
+    const body = await response.json();
+    return response.ok
+      ? { ok: true, revision: body.revision }
+      : { ok: false, status: response.status, error: body.error, log: body.log };
+  }
+  async snapshot(projectId) {
+    return (await this.env.HANDLER.fetch("http://fixture/projects/" + projectId)).json();
+  }
+  async changed(projectId) {
+    await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/changed", { method: "POST" });
+    return this.snapshot(projectId);
+  }
+  async clear(projectId) {
+    await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/build", { method: "DELETE" });
+  }
+  async get(projectId, id) {
+    const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/jobs/" + id);
+    return response.ok ? response.json() : null;
+  }
+  async file(projectId, path, version) {
+    const query = new URLSearchParams({ path, version: version ?? "" });
+    const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/build/files?" + query);
+    return response.ok ? response.body : null;
+  }
+  async artifact(projectId, id) {
+    const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compilations/" + id + ".pdf");
+    return response.ok ? response.body : null;
+  }
+  notifyComment(_projectId, threadId) {
+    const frame = JSON.stringify({ type: "comment", threadId });
+    for (const ws of this.sockets) {
+      if (ws.readyState === 1) ws.send(frame);
+    }
+  }
   async fetch(request) {
-    const pathname = new URL(request.url).pathname;
-    if (request.method === "POST" && pathname.endsWith("/metadata-changed")) {
+    const path = new URL(request.url).pathname;
+    if (request.method === "POST" && path.endsWith("/metadata-changed")) {
       this.notifyMetadata();
       return new Response(null, { status: 204 });
     }
-    if (request.method === "POST" && pathname.endsWith("/comment-changed")) {
-      const body = await request.json().catch(() => null);
-      if (body && typeof body.threadId === "string") {
-        const frame = JSON.stringify({ type: "comment", threadId: body.threadId });
-        for (const ws of this.sockets) {
-          if (ws.readyState === 1) ws.send(frame);
-        }
-      }
-      return new Response(null, { status: 204 });
-    }
-    if (!pathname.endsWith("/events"))
-      return this.env.HANDLER.fetch(request);
+    if (!path.endsWith("/events")) return this.env.HANDLER.fetch(request);
     // The handler streams one snapshot per line; a viewer gets one per message.
     const { body } = await this.env.HANDLER.fetch(request.url);
     const [client, server] = Object.values(new WebSocketPair());

@@ -15,9 +15,6 @@ const reconcileAiUsageMessageSchema = z.object({
   kind: z.literal("reconcile-ai-usage"),
   runId: z.uuid().optional(),
 });
-export type ReconcileAiUsageMessage = z.infer<
-  typeof reconcileAiUsageMessageSchema
->;
 const backgroundMessageSchema = z.discriminatedUnion("kind", [
   emailJobSchema,
   reconcileAiUsageMessageSchema,

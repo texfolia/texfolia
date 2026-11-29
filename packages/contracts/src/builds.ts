@@ -53,12 +53,6 @@ export const compileJobSchema = z.discriminatedUnion("status", [
 ]);
 export type CompileJob = z.infer<typeof compileJobSchema>;
 
-// The compiler's 202 response to a submission.
-export const acceptedJobSchema = z.discriminatedUnion("status", [
-  queuedJobSchema.extend({ supersededId: jobIdSchema.optional() }),
-  runningJobSchema.extend({ supersededId: jobIdSchema.optional() }),
-]);
-
 export const artifactManifestSchema = z.object({
   id: z.string(),
   revision: z.number(),

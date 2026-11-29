@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -16,7 +15,6 @@ import {
   type CompileJob as CompilerJob,
   compileJobSchema as compilerJobSchema,
 } from "@texfolia/contracts/compiler";
-import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
 import { serveCompiler } from "./builds/compiler-fixture";
@@ -31,6 +29,7 @@ import {
   saveProject,
   storageSettings,
 } from "./compiler-client";
+import { bundleWorkerdScript } from "./harness";
 
 // Real build coordinators in workerd and the real Go compiler with TeX Live,
 // running in Docker as `turbo run dev --filter=compiler` starts it. Both read
@@ -59,43 +58,9 @@ const served = serveCompiler(async (request) => {
   });
 });
 await compilerHealthy();
-const worker = await build({
-  stdin: {
-    contents: `
-      import { buildsFetcher } from "#/lib/builds/client";
-      import { handleBuildQueue } from "#/lib/builds/project-builds.server";
-      export { CompileUsage, ProjectBuilds } from "#/lib/builds/project-builds.server";
-      export default {
-        queue: handleBuildQueue,
-        fetch: (request, env) => buildsFetcher(env.BUILDS).fetch(request.url, {
-          method: request.method,
-          headers: request.headers,
-          body: request.body,
-          signal: request.signal,
-        }),
-      };`,
-    resolveDir: new URL("../", import.meta.url).pathname,
-    loader: "ts",
-  },
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "neutral",
-  mainFields: ["module", "main"],
-  conditions: ["workerd"],
-  banner: {
-    js: 'import { createRequire } from "node:module"; const require = createRequire("file:///worker.js");',
-  },
-  external: [
-    ...builtinModules,
-    "node:*",
-    "cloudflare:workers",
-    "cloudflare:sockets",
-  ],
-  define: { "import.meta.env.DEV": "false" },
-});
-const script = worker.outputFiles[0]?.text;
-assert(script);
+const script = await bundleWorkerdScript(
+  new URL("./builds/engine-worker.ts", import.meta.url),
+);
 const document = (body: string) =>
   String.raw`\documentclass{article}\usepackage{graphicx}\begin{document}\tableofcontents\section{One}\label{one}${body} See~\ref{one}.\includegraphics[width=1cm]{image.png}\end{document}`;
 // A valid one-pixel PNG; xdvipdfmx rejects a wrong checksum.
@@ -149,13 +114,9 @@ async function submit(
   const id = crypto.randomUUID();
   const response = await request("/compile", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Compilation-Id": id,
-      "X-Compile-Plan": "pro",
-      "X-Compile-User": "engine-test",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      id,
       engine: options.engine ?? "pdflatex",
       mainFile: options.mainFile ?? "main.tex",
       version: `v${++version}`,

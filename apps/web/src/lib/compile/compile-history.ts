@@ -26,12 +26,12 @@ const instant = z.iso.datetime({ offset: true });
 
 // Persisted on project_job.timing. Each part is optional because jobs can fail
 // before the compiler runs, and browser reporting is best effort.
-export const compilerTimelineSchema = z.looseObject({
+const compilerTimelineSchema = z.looseObject({
   ...jobTimingSchema.partial().shape,
   // Coordinator acceptance; the debounce starts here.
   acceptedAt: instant.optional(),
 });
-export const jobTimelineSchema = z.object({
+const jobTimelineSchema = z.object({
   web: z.object({ receivedAt: instant }).optional(),
   compiler: compilerTimelineSchema.optional(),
   client: previewTimingSchema.optional(),
@@ -57,7 +57,7 @@ export function parseJobTimeline(value: unknown): JobTimeline {
   };
 }
 
-export const compileHistoryEntrySchema = z.object({
+const compileHistoryEntrySchema = z.object({
   id: z.uuid(),
   status: buildStatusSchema,
   error: z.string().nullable(),

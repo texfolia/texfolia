@@ -315,6 +315,12 @@ export class BuildsFixture extends LiveProject {
   private bodies = new Set<ReadableStreamDefaultController<Uint8Array>>();
   private checks = 0;
 
+  changed() {}
+
+  clear() {}
+
+  notifyMetadata() {}
+
   protected override liveFrame() {
     return this.frame;
   }

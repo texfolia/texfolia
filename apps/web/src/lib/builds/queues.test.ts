@@ -11,11 +11,11 @@ import { z } from "zod";
 import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
 import { memoryStore, type StoredObject } from "../../../test/builds/stores";
+import { buildInputSchema } from "./build-input";
 import {
   type CoordinatorSnapshot,
   ProjectCoordinatorCore,
 } from "./coordinator";
-import { createCoordinatorApp } from "./coordinator-api";
 import {
   type CompileMessage,
   compileQueue,
@@ -106,17 +106,12 @@ function harness(engine: TestEngine) {
       });
     },
     async submit(plan = "free", body: object = project) {
-      const response = await createCoordinatorApp(core).fetch(
-        new Request(`http://local/projects/${options.projectId}/compile`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Compile-Plan": plan,
-          },
-          body: JSON.stringify(body),
-        }),
+      await core.submit(
+        crypto.randomUUID(),
+        buildInputSchema.parse(body),
+        "digest",
+        planSchema.catch("unknown").parse(plan),
       );
-      expect(response.status).toBe(202);
       await this.restart((saved) => {
         if (saved.pending) saved.pending.due = 0;
       });
@@ -325,7 +320,7 @@ test.each(["", "-local"])(
   },
 );
 
-test("interactive success stays direct; X-Compile-Plan selects only the overflow lane", async () => {
+test("interactive success stays direct; plan selects only the overflow lane", async () => {
   for (const plan of ["pro", "team", "free", "unknown", "invalid"]) {
     let runs = 0;
     const fixture = harness(async () => {
@@ -567,18 +562,17 @@ test("maintenance is delayed, capped to daily hops, and a paused sweep does not 
     };
     const work = fixture.core.wake();
     await listing.promise;
-    const submit = createCoordinatorApp(fixture.core).fetch(
-      new Request(`http://local/projects/${fixture.projectId}/compile`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(project),
-      }),
+    const submit = fixture.core.submit(
+      crypto.randomUUID(),
+      buildInputSchema.parse(project),
+      "digest",
+      "free",
     );
     const accepted = await Promise.race([
       submit,
       Bun.sleep(500).then(() => null),
     ]);
-    expect(accepted?.status).toBe(202);
+    expect(accepted?.status).toBe("queued");
     release.resolve();
     await work;
     expect(fixture.core.snapshot().current).toMatchObject({
@@ -605,37 +599,23 @@ test("local Pro builds progress while a Free build is blocked", async () => {
       return output;
     },
   });
-  const request = (projectId: string, plan: string, id: string) =>
-    new Request(`http://local/projects/${projectId}/compile`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Compile-Plan": plan,
-        "X-Compilation-Id": id,
-      },
-      body: JSON.stringify(project),
-    });
   try {
     const freeProject = crypto.randomUUID();
-    await runtime.fetch(request(freeProject, "free", crypto.randomUUID()));
+    await runtime.submit(freeProject, project, { plan: "free" });
     await started.promise;
     const projectId = crypto.randomUUID();
-    const interactiveId = crypto.randomUUID();
-    await runtime.fetch(request(projectId, "pro", interactiveId));
-    const snapshotOf = async (id: string) =>
-      (await (
-        await runtime.fetch(new Request(`http://local/projects/${id}`))
-      ).json()) as { current: { status: string } | null };
+    await runtime.submit(projectId, project, { plan: "pro" });
+    const snapshotOf = (id: string) => runtime.coordinator(id).snapshot();
     const deadline = Date.now() + 10_000;
-    while ((await snapshotOf(projectId)).current?.status !== "succeeded") {
+    while (snapshotOf(projectId).current?.status !== "succeeded") {
       if (Date.now() >= deadline)
         throw new Error("Timed out waiting for Pro build");
       await Bun.sleep(10);
     }
-    expect(await snapshotOf(projectId)).toMatchObject({
+    expect(snapshotOf(projectId)).toMatchObject({
       current: { status: "succeeded" },
     });
-    expect(await snapshotOf(freeProject)).toMatchObject({
+    expect(snapshotOf(freeProject)).toMatchObject({
       current: { status: "running" },
     });
   } finally {
@@ -661,20 +641,8 @@ test("SQLite delivery retries once and routes the failed interactive job through
   const database = new Database(path);
   try {
     expect(
-      (
-        await runtime.fetch(
-          new Request(`http://local/projects/${projectId}/compile`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Compilation-Id": id,
-              "X-Compile-Plan": "pro",
-            },
-            body: JSON.stringify(project),
-          }),
-        )
-      ).status,
-    ).toBe(202);
+      (await runtime.submit(projectId, project, { id, plan: "pro" })).ok,
+    ).toBe(true);
     const retry = database.query<{ attempts: number }, []>(
       "SELECT attempts FROM deliveries WHERE lane = 'compile-pro'",
     );
@@ -686,11 +654,9 @@ test("SQLite delivery retries once and routes the failed interactive job through
     expect(runs).toBe(2);
     database.exec("UPDATE deliveries SET due = 0 WHERE lane = 'compile-pro'");
     await waitUntil(() => deliveries.all().length === 0);
-    expect(
-      await (
-        await runtime.fetch(new Request(`http://local/projects/${projectId}`))
-      ).json(),
-    ).toMatchObject({ current: { status: "failed", error: deadLetterError } });
+    expect(runtime.coordinator(projectId).snapshot()).toMatchObject({
+      current: { status: "failed", error: deadLetterError },
+    });
     expect(runs).toBe(3);
     expect(deliveries.all()).toHaveLength(0);
   } finally {
@@ -798,30 +764,22 @@ test("only editors are remembered, and only the most recent ones", async () => {
         .object({ editors: z.record(z.string(), z.number()) })
         .parse(JSON.parse(fixture.state.saved ?? "null")).editors,
     );
-  const changed = (body: object) =>
-    createCoordinatorApp(fixture.core).fetch(
-      new Request(`http://local/projects/${fixture.projectId}/changed`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      }),
-    );
+  const changed = (editorId: string, sequence: number) =>
+    fixture.core.changed({ editorId, sequence });
   try {
-    for (let change = 0; change < 3; change++)
-      expect((await changed({})).status).toBe(200);
+    for (let change = 0; change < 3; change++) await fixture.core.changed();
     expect(editors()).toEqual([]);
     expect(fixture.core.snapshot().revision).toBe(3);
-    expect((await changed({ editorId: "x" })).status).toBe(400);
     const ids = Array.from({ length: 70 }, () => crypto.randomUUID());
-    for (const editorId of ids) await changed({ editorId, sequence: 1 });
+    for (const editorId of ids) await changed(editorId, 1);
     // An editor that is still active is not the one forgotten.
-    await changed({ editorId: ids[6], sequence: 2 });
-    await changed({ editorId: crypto.randomUUID(), sequence: 1 });
+    await changed(ids[6]!, 2);
+    await changed(crypto.randomUUID(), 1);
     expect(editors()).toHaveLength(64);
     expect(editors()).toContain(ids[6]!);
     expect(editors()).not.toContain(ids[7]!);
     const { revision } = fixture.core.snapshot();
-    await changed({ editorId: ids[6], sequence: 1 });
+    await changed(ids[6]!, 1);
     expect(fixture.core.snapshot().revision).toBe(revision);
   } finally {
     await fixture.core.close();

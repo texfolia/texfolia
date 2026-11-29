@@ -10,7 +10,6 @@ import {
 } from "../../../test/builds/compiler-fixture";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
 import { createCompilerEngine } from "./compiler";
-import { coordinatorSnapshotSchema } from "./coordinator";
 import type { ObjectStore } from "./types";
 
 for (const scenario of ["none", "disconnected"] as const) {
@@ -65,25 +64,17 @@ for (const scenario of ["none", "disconnected"] as const) {
         });
       },
     });
-    const request = (suffix: string, init?: RequestInit) =>
-      runtime.fetch(
-        new Request(`http://local/projects/${projectId}${suffix}`, init),
-      );
-    const snapshot = async () =>
-      coordinatorSnapshotSchema.parse(await (await request("")).json());
+    const coordinator = runtime.coordinator(projectId);
     const submit = async (mainFile: string) => {
       const id = crypto.randomUUID();
-      const response = await request("/compile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Compilation-Id": id },
-        body: JSON.stringify({ mainFile }),
-      });
-      expect(response.status).toBe(202);
+      expect((await runtime.submit(projectId, { mainFile }, { id })).ok).toBe(
+        true,
+      );
       return id;
     };
     const terminal = async () => {
       for (let attempt = 0; attempt < 300; attempt++) {
-        const state = await snapshot();
+        const state = coordinator.snapshot();
         if (
           state.current?.status === "succeeded" ||
           state.current?.status === "failed"
@@ -98,17 +89,20 @@ for (const scenario of ["none", "disconnected"] as const) {
       await submit("baseline.tex");
       const baseline = await terminal();
       const id = await submit("main.tex");
-      const preview = await request(`/jobs/${id}/pdf`);
+      const preview = await coordinator.preview(
+        id,
+        new AbortController().signal,
+      );
       expect(preview.status).toBe(200);
       expect(preview.headers.get("Content-Type")).toBe("application/pdf");
       if (scenario === "disconnected") await preview.body!.cancel();
       else expect(await preview.text()).toBe(pdf);
       expect(tailArrived).toBe(false);
-      const before = await snapshot();
+      const before = coordinator.snapshot();
       expect(before.current?.status).toBe("running");
       expect(before.artifacts).toEqual(baseline.artifacts);
       expect(before.latestBuild).toEqual(baseline.latestBuild);
-      expect((await request(`/compilations/${id}.pdf`)).status).toBe(404);
+      expect(await coordinator.artifact(id)).toBeNull();
       release.resolve();
       const after = await terminal();
       expect(after.current?.timing?.firstPdfByteMs).toBeNumber();
