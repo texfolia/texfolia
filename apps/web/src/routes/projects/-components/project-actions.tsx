@@ -42,7 +42,7 @@ import {
   renameProject,
   setProjectTags,
 } from "#/lib/projects/project.functions";
-import { downloadFile } from "#/lib/storage/browser";
+import { downloadFile, fetchSource } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
 import { useProjects } from "#/providers/projects-provider";
 import { ProjectAccessPanel } from "#/routes/project/$projectId/-components/project-collaboration";
@@ -171,8 +171,7 @@ export function ProjectActions({ project }: { project: Project }) {
       const details = await getProject({ data: { projectId: project.id } });
       const files = [];
       for (const [nodeId, path] of projectPaths(details.nodes)) {
-        const response = await fetch(`/api/sources/${project.id}/${nodeId}`);
-        if (!response.ok) throw new Error("Source unavailable");
+        const response = await fetchSource(project.id, nodeId, path);
         files.push({ path, blob: await response.blob() });
       }
       downloadFile(await createZip(files), `${project.name}.zip`);

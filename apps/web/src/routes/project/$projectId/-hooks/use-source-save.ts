@@ -13,6 +13,7 @@ import {
   type SourceFiles,
   sourceHashFromKey,
 } from "#/lib/storage";
+import { fetchSource } from "#/lib/storage/browser";
 import type { useProjectFiles } from "#/providers/project-files-provider";
 import type { FileState } from "#/providers/workspace-provider";
 
@@ -149,8 +150,7 @@ export function useSourceSave({
       return node.kind === "binary" && path ? [{ id: node.id, path }] : [];
     });
     await mapLimit(binaries, binaryFetchLimit, async ({ id, path }) => {
-      const response = await fetch(`/api/sources/${projectId}/${id}`);
-      if (!response.ok) throw new Error(`Could not load ${path}`);
+      const response = await fetchSource(projectId, id, path);
       sources[path] = {
         base64: encodeSource(new Uint8Array(await response.arrayBuffer())),
       };

@@ -18,7 +18,7 @@ import {
 } from "#/components/ui/context-menu";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { downloadFile } from "#/lib/storage/browser";
+import { downloadFile, fetchSource, sourceUrl } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
@@ -146,13 +146,12 @@ function BinaryFile({ node }: { node: ProjectNode }) {
   );
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
-  const url = `/api/sources/${projectId}/${node.id}`;
+  const url = sourceUrl(projectId, node.id);
   async function download() {
     setError("");
     setDownloading(true);
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Could not download source");
+      const response = await fetchSource(projectId, node.id, node.name);
       downloadFile(await response.blob(), node.name);
     } catch {
       setError("The file could not be downloaded. Try again when online.");

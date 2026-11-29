@@ -10,6 +10,7 @@ import { buildFileUrl, ProjectBuildEvents } from "#/lib/compile";
 import { projectMainFile, projectPaths } from "#/lib/projects";
 import type { GuestProject } from "#/lib/projects/project.functions";
 import { imageType } from "#/lib/storage";
+import { sourceUrl } from "#/lib/storage/browser";
 import { ThemeProvider } from "#/providers/theme-provider";
 
 const PdfViewer = lazy(() => import("./pdf"));
@@ -21,10 +22,6 @@ const GuestText = lazyPanel("The source", async () => {
 });
 
 export type GuestNode = GuestProject["nodes"][number];
-
-function sourceUrl(projectId: string, nodeId: string) {
-  return `/api/sources/${projectId}/${nodeId}`;
-}
 
 // The view-only page for anonymous share-link guests: files, read-only sources
 // that follow live edits, and the latest PDF. No comments, scratchpad, or
