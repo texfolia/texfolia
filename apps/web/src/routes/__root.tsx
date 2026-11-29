@@ -1,27 +1,9 @@
 import geistLatin from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
-import { TanStackDevtools } from "@tanstack/react-devtools";
-import {
-  createRootRoute,
-  HeadContent,
-  Link,
-  Outlet,
-  Scripts,
-  useRouterState,
-} from "@tanstack/react-router";
-import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
-import { useLayoutEffect } from "react";
+import { createRootRoute } from "@tanstack/react-router";
 
-import { Footer } from "#/components/footer";
-import { Header } from "#/components/header";
-import { Button, buttonVariants } from "#/components/ui/button";
-import { Toaster } from "#/components/ui/toast";
-import { TooltipProvider } from "#/components/ui/tooltip";
+import { RootDocument, RouteNotice } from "#/components/root-document";
 import { getSession } from "#/lib/auth.functions";
-import {
-  clearAppTheme,
-  isAppPath,
-  themeBootstrap,
-} from "#/lib/theme/theme-bootstrap";
+import { isAppPath, themeBootstrap } from "#/lib/theme/theme-bootstrap";
 
 import appCss from "../styles.css?url";
 
@@ -81,85 +63,3 @@ export const Route = createRootRoute({
   ),
   shellComponent: RootDocument,
 });
-
-function RootDocument() {
-  return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className="caret-foreground [:where(&)_*]:border-border [:where(&)_*]:outline-ring/50 [scrollbar-color:var(--border)_var(--background)] font-sans selection:bg-(--selection) selection:text-(--selection-foreground) [&_[data-slot=input]]:text-(--input-foreground) [&_[data-slot=input]]:placeholder:text-(--input-placeholder) [&_[data-slot=textarea]]:text-(--input-foreground) [&_[data-slot=textarea]]:placeholder:text-(--input-placeholder) [&_select]:text-(--input-foreground)"
-    >
-      <head>
-        <HeadContent />
-      </head>
-      <body className="bg-background text-foreground antialiased">
-        <BrandThemeReset />
-        <TooltipProvider>
-          <Outlet />
-          <Toaster />
-        </TooltipProvider>
-        {import.meta.env.DEV && (
-          <TanStackDevtools
-            config={{
-              position: "bottom-right",
-            }}
-            plugins={[
-              {
-                name: "Tanstack Router",
-                render: <TanStackRouterDevtoolsPanel />,
-              },
-            ]}
-          />
-        )}
-        <Scripts />
-      </body>
-    </html>
-  );
-}
-
-function BrandThemeReset() {
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
-  useLayoutEffect(() => {
-    if (!isAppPath(pathname)) clearAppTheme(document.documentElement);
-  }, [pathname]);
-  return null;
-}
-
-function RouteNotice({
-  title,
-  description,
-  retry,
-}: {
-  title: string;
-  description: string;
-  retry?: () => void;
-}) {
-  return (
-    <div className="flex min-h-svh flex-col">
-      <Header />
-      <main
-        id="main-content"
-        className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-6 py-20"
-      >
-        <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">
-          {title}
-        </h1>
-        <p className="text-muted-foreground mt-6 max-w-lg leading-7">
-          {description}
-        </p>
-        <div className="mt-8 flex gap-3">
-          {retry && <Button onClick={retry}>Try again</Button>}
-          <Link
-            to="/projects"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Back to projects
-          </Link>
-        </div>
-      </main>
-      <Footer />
-    </div>
-  );
-}

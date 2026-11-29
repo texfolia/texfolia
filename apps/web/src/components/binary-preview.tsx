@@ -4,9 +4,7 @@ import { ImagePreview } from "#/components/image-preview";
 import { useSourceFile } from "#/hooks/use-source-file";
 import { previewType } from "#/lib/storage";
 
-const PdfViewer = lazy(
-  () => import("#/routes/project/$projectId/-components/pdf"),
-);
+const PdfViewer = lazy(() => import("#/components/project/pdf"));
 
 /** Shows an image or PDF source file, or `fallback` for any other file. */
 export function BinaryPreview({

@@ -1,0 +1,43 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
+
+import { ProjectsPage } from "#/components/projects/projects-page";
+import { getProjects } from "#/lib/projects/project.functions";
+
+export const Route = createFileRoute("/projects")({
+  ssr: false,
+  // Always return the key: the router keeps raw search values a validator omits.
+  validateSearch: (search: Record<string, unknown>): { view?: "trash" } => ({
+    view: search.view === "trash" ? "trash" : undefined,
+  }),
+  head: () => ({
+    meta: [
+      {
+        title: "Projects | Texfolia",
+      },
+    ],
+  }),
+  beforeLoad: ({ location, context }) => {
+    const user = context.appUser;
+    if (!user) {
+      throw redirect({
+        to: "/login",
+        search: {
+          redirectTo: location.pathname,
+        },
+      });
+    }
+
+    return { user };
+  },
+  loader: async ({ context }) => {
+    // Loaders are part of every page's first bundle; the store is not.
+    const [initial, { createProjectsStore }] = await Promise.all([
+      getProjects(),
+      import("#/providers/projects-provider"),
+    ]);
+    const store = createProjectsStore({ initial, ownerId: context.user.id });
+    await store.projects.preload();
+    return { store };
+  },
+  component: ProjectsPage,
+});

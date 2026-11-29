@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,6 +17,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { chromium } from "playwright";
 import * as Y from "yjs";
@@ -77,24 +78,25 @@ const model = {
   architecture: { input_modalities: ["text"], output_modalities: ["text"] },
 };
 const { port, origin } = await reserveLocalPort();
+const builtWorker = await builtServerWorkerOptions({
+  name: "ai-assistant-test",
+  connectionString: connection,
+  bindings: {
+    BETTER_AUTH_SECRET: secret,
+    BETTER_AUTH_URL: origin,
+    STRIPE_SECRET_KEY: "sk_test_fixture",
+    STRIPE_AI_PRICE_ID: "price_ai",
+    STRIPE_AI_METER_EVENT_NAME: "ai_nanos",
+    CLOUDFLARE_ACCOUNT_ID: accountId,
+    CLOUDFLARE_AI_GATEWAY_ID: "test",
+    CLOUDFLARE_AI_API_TOKEN: "fixture-ai-token",
+    ...oauthFixtureBindings,
+  },
+});
 const mf = new Miniflare({
   ...withBuildsFixture(
     {
-      ...(await builtServerWorkerOptions({
-        name: "ai-assistant-test",
-        connectionString: connection,
-        bindings: {
-          BETTER_AUTH_SECRET: secret,
-          BETTER_AUTH_URL: origin,
-          STRIPE_SECRET_KEY: "sk_test_fixture",
-          STRIPE_AI_PRICE_ID: "price_ai",
-          STRIPE_AI_METER_EVENT_NAME: "ai_nanos",
-          CLOUDFLARE_ACCOUNT_ID: accountId,
-          CLOUDFLARE_AI_GATEWAY_ID: "test",
-          CLOUDFLARE_AI_API_TOKEN: "fixture-ai-token",
-          ...oauthFixtureBindings,
-        },
-      })),
+      ...builtWorker,
       outboundService: async (request) => {
         const url = new URL(request.url);
         if (url.hostname === "api.stripe.com") {
@@ -443,6 +445,71 @@ async function send(path: string, id: string, method = "GET", body?: unknown) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
+const resolverPath = builtWorker.modules.find(({ path }) =>
+  path.includes("tanstack-start-server-fn-resolver"),
+)?.path;
+assert(resolverPath);
+const resolver = await readFile(resolverPath, "utf8");
+const bundledClient = await build({
+  stdin: {
+    contents:
+      'export { createClientRpc } from "@tanstack/react-start/client-rpc";',
+    resolveDir: new URL("../", import.meta.url).pathname,
+  },
+  bundle: true,
+  write: false,
+  format: "esm",
+  define: {
+    "process.env.TSS_SERVER_FN_BASE": JSON.stringify(`${origin}/_serverFn/`),
+  },
+  plugins: [
+    {
+      name: "start-client-options",
+      setup(builder) {
+        builder.onLoad({ filter: /getStartOptions\.js$/ }, () => ({
+          contents: "export const getStartOptions = () => undefined;",
+          loader: "js",
+        }));
+      },
+    },
+  ],
+});
+const clientScript = bundledClient.outputFiles[0]?.text;
+assert(clientScript);
+const { createClientRpc }: typeof import("@tanstack/react-start/client-rpc") =
+  await import(
+    `data:text/javascript;base64,${Buffer.from(clientScript).toString("base64")}`
+  );
+const aiMethods = {
+  getAssistantConfiguration: "GET",
+  saveAssistantPreferences: "POST",
+  listProjectAssistantThreads: "GET",
+  getProjectAssistantThread: "GET",
+  changeProjectAssistantThread: "POST",
+  generateCommitMessage: "POST",
+} as const;
+async function aiRpc<K extends keyof typeof aiMethods>(
+  operation: K,
+  userId: string,
+  data: Parameters<
+    (typeof import("#/lib/ai/assistant.functions"))[K]
+  >[0]["data"],
+) {
+  const id = resolver.match(
+    new RegExp(
+      `"([a-f0-9]+)":\\s*\\{\\s*functionName: "${operation}_createServerFn_handler"`,
+    ),
+  )?.[1];
+  assert(id, `Missing built server function ${operation}`);
+  const response: unknown = await createClientRpc(id)({
+    method: aiMethods[operation],
+    data,
+    headers: { Cookie: cookies.get(userId) ?? "", Origin: origin },
+  });
+  assert(response instanceof Response, `Expected a response from ${operation}`);
+  return response;
+}
+
 function chatBody(modelId = model.id) {
   return {
     threadId: crypto.randomUUID(),
@@ -530,7 +597,14 @@ try {
     403,
   );
   assert.equal((await send(path, freeId, "POST", chatBody())).status, 404);
-  assert.equal((await mf.dispatchFetch(`${origin}${path}`)).status, 401);
+  assert.equal(
+    (
+      await aiRpc("getAssistantConfiguration", "anonymous", {
+        projectId: paidProject,
+      })
+    ).status,
+    401,
+  );
   assert.equal(inference.length, 0, "denied requests never reach the model");
   for (const endpoint of ["get-access-token", "refresh-token"]) {
     assert.equal(
@@ -538,28 +612,37 @@ try {
       404,
     );
   }
-  assert.equal((await send(path, userId)).status, 200);
   assert.equal(
     (
-      await send(path, userId, "PATCH", {
-        defaultModel: "@cf/test/second",
-        monthlyCapDollars: 25,
+      await aiRpc("getAssistantConfiguration", userId, {
+        projectId: paidProject,
       })
     ).status,
     200,
   );
   assert.equal(
     (
-      await send(path, userId, "PATCH", {
-        defaultModel: "invalid",
-        monthlyCapDollars: 25,
+      await aiRpc("saveAssistantPreferences", userId, {
+        projectId: paidProject,
+        preferences: { defaultModel: "@cf/test/second", monthlyCapDollars: 25 },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await aiRpc("saveAssistantPreferences", userId, {
+        projectId: paidProject,
+        preferences: { defaultModel: "invalid", monthlyCapDollars: 25 },
       })
     ).status,
     400,
   );
-  const firstThreadResponse = await send(`${path}?threads=1`, userId, "POST", {
-    kind: "create",
-  });
+  const firstThreadResponse = await aiRpc(
+    "changeProjectAssistantThread",
+    userId,
+    { projectId: paidProject, action: { kind: "create" } },
+  );
   assert.equal(firstThreadResponse.status, 200);
   const firstThread = threadHistorySchema.parse(
     await firstThreadResponse.json(),
@@ -583,7 +666,10 @@ try {
   );
   const savedHistory = threadHistorySchema.parse(
     await (
-      await send(`${path}?threads=1&thread=${body.threadId}`, userId)
+      await aiRpc("getProjectAssistantThread", userId, {
+        projectId: paidProject,
+        threadId: body.threadId,
+      })
     ).json(),
   );
   assert(savedHistory.messages.some((message) => message.role === "user"));
@@ -609,27 +695,34 @@ try {
   projectIds.push(otherProject.id);
   assert.equal(
     (
-      await send(
-        `/api/ai/${otherProject.id}?threads=1&thread=${body.threadId}`,
-        userId,
-      )
+      await aiRpc("getProjectAssistantThread", userId, {
+        projectId: otherProject.id,
+        threadId: body.threadId,
+      })
     ).status,
     404,
     "threads are isolated by project",
   );
   assert.equal(
     (
-      await send(`${path}?threads=1`, userId, "POST", {
-        kind: "rename",
-        id: body.threadId,
-        title: "Saved conversation",
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: {
+          kind: "rename",
+          id: body.threadId,
+          title: "Saved conversation",
+        },
       })
     ).status,
     200,
   );
-  const list = z
-    .object({ threads: z.array(threadSchema) })
-    .parse(await (await send(`${path}?threads=1`, userId)).json());
+  const list = z.object({ threads: z.array(threadSchema) }).parse(
+    await (
+      await aiRpc("listProjectAssistantThreads", userId, {
+        projectId: paidProject,
+      })
+    ).json(),
+  );
   assert.equal(
     list.threads.find((thread) => thread.id === body.threadId)?.title,
     "Saved conversation",
@@ -692,7 +785,10 @@ try {
     .values({ projectId: paidProject, userId: viewerId, role: "viewer" });
   const viewerThread = threadHistorySchema.parse(
     await (
-      await send(`${path}?threads=1`, viewerId, "POST", { kind: "create" })
+      await aiRpc("changeProjectAssistantThread", viewerId, {
+        projectId: paidProject,
+        action: { kind: "create" },
+      })
     ).json(),
   );
   mode = "simple";
@@ -754,7 +850,10 @@ try {
   );
   const fileThread = threadHistorySchema.parse(
     await (
-      await send(`${path}?threads=1`, userId, "POST", { kind: "create" })
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create" },
+      })
     ).json(),
   );
   mode = "files";
@@ -780,7 +879,10 @@ try {
   );
   const fileHistory = threadHistorySchema.parse(
     await (
-      await send(`${path}?threads=1&thread=${fileThread.thread.id}`, userId)
+      await aiRpc("getProjectAssistantThread", userId, {
+        projectId: paidProject,
+        threadId: fileThread.thread.id,
+      })
     ).json(),
   );
   const fileNodes = await db.query.projectNode.findMany({
@@ -853,7 +955,9 @@ try {
     objectKey: gitKey,
   });
   mode = "simple";
-  const generated = await send(`${path}?git-message=1`, userId, "POST", {});
+  const generated = await aiRpc("generateCommitMessage", userId, {
+    projectId: paidProject,
+  });
   assert.equal(generated.status, 200, await generated.clone().text());
   assert(
     z.object({ message: z.string().min(1) }).parse(await generated.json())
@@ -872,12 +976,14 @@ try {
   assert.equal(linkedGit?.objectKey, gitKey, "generation does not commit");
   assert.equal((await git.status()).commits[0]?.oid, initialCommit);
   assert.equal(
-    (await send(`/api/ai/${freeProject}?git-message=1`, freeId, "POST", {}))
+    (await aiRpc("generateCommitMessage", freeId, { projectId: freeProject }))
       .status,
     403,
   );
   mode = "error";
-  const failedMessage = await send(`${path}?git-message=1`, userId, "POST", {});
+  const failedMessage = await aiRpc("generateCommitMessage", userId, {
+    projectId: paidProject,
+  });
   assert.equal(
     failedMessage.status,
     503,
@@ -885,7 +991,10 @@ try {
   );
   const failureThread = threadHistorySchema.parse(
     await (
-      await send(`${path}?threads=1`, userId, "POST", { kind: "create" })
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create" },
+      })
     ).json(),
   );
   const failure = { ...chatBody(), threadId: failureThread.thread.id };
@@ -951,7 +1060,6 @@ try {
   });
   assert.equal(again.status, 200, await again.clone().text());
   assert(!(await again.text()).includes("RUN_ERROR"));
-  const listUrl = `/api/ai/${otherProject.id}?threads=1`;
   await db.insert(aiThread).values(
     Array.from({ length: 199 }, (_, i) => ({
       userId,
@@ -961,7 +1069,12 @@ try {
     })),
   );
   const creations = await Promise.all(
-    [0, 1, 2].map(() => send(listUrl, userId, "POST", { kind: "create" })),
+    [0, 1, 2].map(() =>
+      aiRpc("changeProjectAssistantThread", userId, {
+        projectId: otherProject.id,
+        action: { kind: "create" },
+      }),
+    ),
   );
   assert.deepEqual(
     creations.map(({ status }) => status).sort(),
@@ -969,13 +1082,22 @@ try {
     "concurrent creations cannot pass the limit of 200 chats",
   );
   const firstPage = threadListSchema.parse(
-    await (await send(listUrl, userId)).json(),
+    await (
+      await aiRpc("listProjectAssistantThreads", userId, {
+        projectId: otherProject.id,
+      })
+    ).json(),
   );
   assert.equal(firstPage.threads.length, 50);
   assert(firstPage.more);
   assert.equal(firstPage.threads[1]?.title, "Chat 0");
   const allThreads = threadListSchema.parse(
-    await (await send(`${listUrl}&limit=200`, userId)).json(),
+    await (
+      await aiRpc("listProjectAssistantThreads", userId, {
+        projectId: otherProject.id,
+        limit: 200,
+      })
+    ).json(),
   );
   assert.equal(allThreads.threads.length, 200);
   assert(!allThreads.more);
@@ -1225,21 +1347,28 @@ try {
   assert(finalThreads.length >= 4);
   const disposable = threadHistorySchema.parse(
     await (
-      await send(`${path}?threads=1`, userId, "POST", { kind: "create" })
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create" },
+      })
     ).json(),
   );
   assert.equal(
     (
-      await send(`${path}?threads=1`, userId, "POST", {
-        kind: "delete",
-        id: disposable.thread.id,
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "delete", id: disposable.thread.id },
       })
     ).status,
     200,
   );
   assert.equal(
-    (await send(`${path}?threads=1&thread=${disposable.thread.id}`, userId))
-      .status,
+    (
+      await aiRpc("getProjectAssistantThread", userId, {
+        projectId: paidProject,
+        threadId: disposable.thread.id,
+      })
+    ).status,
     404,
   );
   assert.equal(

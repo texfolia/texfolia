@@ -9,7 +9,7 @@ OAuth configuration in `.env.example` covers GitHub, Google, GitLab, and Microso
 Set credentials for the providers you use. Email sign-in sends a 6-digit code
 through the local Cloudflare email binding during development. The login page
 shows which provider or email code was used last, from a cookie only.
-Sign-up collects a name, then uses the same code step as login.
+Account creation is a mode of the login page. It collects a name and uses the same email code step.
 
 See [Public auth abuse protection](../docs/content/docs/auth-abuse-protection.md) for the
 enabled routes, CAPTCHA policy, rate limits, and verification commands.
@@ -324,7 +324,7 @@ Editor-owned linting uses the package's public `EditorView` API. Keeping syntax 
 [wasm-latex-tools](https://github.com/TeXlyre/wasm-latex-tools) supplies `TexFmt` in the formatting worker. Formatting retains minimal edits, isolated undo, and rejection of results after the source changes. `bun run dev` and `bun run build` copy package assets into the ignored `public/core` directory. Use `bun run latex:assets` to refresh those assets separately. Keep `core/<version>/texfmt/tex_fmt.js` and `core/<version>/texfmt/tex_fmt_bg.wasm` in deployed static assets; `TexFmt` loads them at runtime. The version is `latexToolsVersion`; change it when you upgrade the package.
 
 **Settings > Appearance** previews UIW themes across the app and editor on hover
-or keyboard focus. In the editor, Settings opens as a dock panel. Theme selection
+or keyboard focus. In the editor, Settings opens as a dialog with a sidebar. Theme selection
 edits a draft; Apply saves it, Save saves and closes, and Cancel discards it.
 Appearance is saved per account in this browser. Follow system uses GitHub Light
 and GitHub Dark. See [Themes](../docs/content/docs/themes.md) for storage and migration.

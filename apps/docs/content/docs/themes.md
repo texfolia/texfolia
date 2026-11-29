@@ -11,7 +11,7 @@ system appearance changes. Hovering or focusing a theme previews it throughout
 the workspace, including open editors. Moving away restores the selected draft
 or committed theme. Touch users select a theme by tapping it.
 
-In the editor, Settings opens as a dialog with User and Project tabs. Outside
+In the editor, Settings opens as a dialog with a sidebar for user preferences and project settings. Outside
 the editor, `/settings/preferences` uses the same Appearance controls.
 
 Selecting a theme changes the appearance draft without writing storage.

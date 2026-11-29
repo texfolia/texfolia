@@ -202,10 +202,10 @@ const workspace = await startWorkspace({
       compiled = body.mainFile ?? compiled;
       return Response.json({ error: "Not compiled here" }, { status: 503 });
     }
-    if (url.pathname.startsWith("/api/ai/")) {
-      if (url.searchParams.has("thread"))
+    if (url.pathname.startsWith("/fixture/assistant/")) {
+      if (url.pathname.endsWith("/thread"))
         return Response.json({ thread, messages });
-      if (url.searchParams.has("threads"))
+      if (url.pathname.endsWith("/threads"))
         return Response.json({ threads: [thread], more: false });
       return Response.json({
         enabled: true,
@@ -344,7 +344,7 @@ try {
   await page.getByRole("button", { name: /^Compile status:/ }).click();
   await eventually(() => compiled, "thesis.tex", "The choice is compiled");
   await page.keyboard.press("Control+,");
-  await page.getByRole("tab", { name: "Project", exact: true }).click();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
   const select = page.getByLabel("Main document", { exact: true });
   assert.equal(await select.inputValue(), "thesis.tex");
   await select.selectOption({ label: "Automatic (main.tex)" });

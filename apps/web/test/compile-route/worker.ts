@@ -9,7 +9,7 @@ import {
   handleBuildQueue,
   ProjectBuilds as Builds,
 } from "../../src/lib/builds/project-builds.server";
-import { Route } from "../../src/routes/api/compile/$projectId";
+import { Route } from "../../src/routes/api.compile.$projectId";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 

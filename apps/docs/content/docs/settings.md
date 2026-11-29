@@ -3,13 +3,13 @@ title: Settings
 ---
 
 Settings opens as a dialog inside a project. Outside the editor, Settings opens
-`/settings/preferences`. The settings area contains Account, Preferences,
-Connections, AI, Organizations, Billing, and Usage. `/billing` redirects to `/settings/billing`
-and preserves the selected plan and organization.
+`/settings/preferences`. The settings sidebar lists Account, Preferences,
+Connections, AI, Organizations, Billing, and Usage. Billing opens at `/settings/billing`
+and accepts a selected plan or organization in the URL.
 
 ## User preferences
 
-The dialog's User tab and the Preferences page share the Appearance, Editor,
+The editor dialog and the Preferences page share the Appearance, Editor,
 Spelling, and Keyboard shortcuts sections. Appearance previews across the app. Font size,
 line wrapping, keymap, compile on save, and shortcut changes take effect after
 saving, without a reload.
@@ -34,7 +34,7 @@ continue to save immediately.
 
 ## Project formatting
 
-The dialog's Project tab contains indentation, long-line wrapping, and maximum
+The Project section of the dialog contains indentation, long-line wrapping, and maximum
 line width. The `project` table stores `format_indent`, `format_wrap`, and
 `format_width`. Existing and new projects start at 2 spaces, wrapping enabled,
 and 80 columns. Old browser formatting preferences are not copied to projects.
@@ -60,7 +60,7 @@ size edit.
 
 ## Main document
 
-The Project tab's Main document field sets `project.main_file`, described in
+The Main document field under Project sets `project.main_file`, described in
 [Editor workspace](/editor-workspace/#main-document). `updateProjectMainFile`
 uses the same write-access check as the other project settings. The file store
 holds the saved value, because the file tree also changes it, so the settings
@@ -68,13 +68,13 @@ draft is empty until the field changes.
 
 ## Spelling
 
-The Project tab's Spelling field sets the project's spell-check language. The
+The Spelling field under Project sets the project's spell-check language. The
 `project` table stores it in `spellcheck_language`, which defaults to `en-US`;
 `off` turns checking off. `updateProjectSpelling` uses the same write-access
 check as `updateProjectFormatting`, and Apply saves it as its own storage owner
 after project formatting.
 
-The User tab's Spelling section edits the personal dictionary, stored as
+The Spelling section edits the personal dictionary, stored as
 `spelling.words` in `texfolia.settings.v2:<userId>`. Changes there take effect
 on Apply or Save. The editor's **Add to dictionary** saves immediately. See
 [Spelling](/editor-workspace/#spelling).
@@ -162,7 +162,7 @@ Better Auth's built-in flow: a confirmation link goes to the current address,
 then a verification link to the new one.
 
 Sign-in is a social provider (GitHub, GitLab, Google, or Microsoft) or an
-emailed 6-digit code. `/login` and `/sign-up` share the code step. Sign-up
+emailed 6-digit code. Create an account opens the sign-up form on `/login`. It
 collects a name first. Verifying the code creates the account when the address
 is new. After a successful sign-in, the login page shows **Last used** on the
 provider or email button that matches the `better-auth.last_used_login_method`
@@ -233,4 +233,4 @@ switching without a reload, undo through Yjs, and shortcut yielding.
 `bun run --cwd apps/app test:themes` checks drafts, theme preview, shortcut
 recording, remapped editor actions, close guards, and responsive dialog layout.
 The UI overhaul suite checks settings routes, Preferences navigation blocking,
-billing redirects, and key sequences in the projects list.
+billing plan links, and key sequences in the projects list.

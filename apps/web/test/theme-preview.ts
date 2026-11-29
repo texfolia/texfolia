@@ -300,7 +300,7 @@ try {
   await open();
   await button("Appearance").click();
 
-  await settings.getByRole("tab", { name: "Project", exact: true }).click();
+  await settings.getByRole("button", { name: "Project", exact: true }).click();
   const indent = settings.getByRole("spinbutton", {
     name: "Indent width",
     exact: true,
@@ -506,7 +506,7 @@ try {
     true,
     "Unavailable browser storage disables only its own fields",
   );
-  await settings.getByRole("tab", { name: "Project", exact: true }).click();
+  await settings.getByRole("button", { name: "Project", exact: true }).click();
   await settings
     .getByRole("spinbutton", { name: "Indent width", exact: true })
     .fill("6");

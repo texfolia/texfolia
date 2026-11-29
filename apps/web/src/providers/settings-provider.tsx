@@ -29,8 +29,9 @@ import {
 } from "#/providers/shortcuts-provider";
 import { useTheme } from "#/providers/theme-provider";
 
-export type SettingsSection =
+export type UserSettingsSection =
   "Appearance" | "Editor" | "Spelling" | "Keyboard shortcuts";
+export type SettingsSection = UserSettingsSection | "Project";
 type SettingsProject = {
   id: string;
   canWrite: boolean;

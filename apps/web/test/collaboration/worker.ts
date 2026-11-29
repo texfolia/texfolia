@@ -26,9 +26,9 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../../src/lib/sharing/project-sharing.server";
-import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";
-import { Route as collaborationMultiplexRoute } from "../../src/routes/api/collaboration/$projectId/index";
-import { Route as compileRoute } from "../../src/routes/api/compile/$projectId";
+import { Route as collaborationRoute } from "../../src/routes/api.collaboration.$projectId.$nodeId";
+import { Route as collaborationMultiplexRoute } from "../../src/routes/api.collaboration.$projectId.index";
+import { Route as compileRoute } from "../../src/routes/api.compile.$projectId";
 import { collectProjectSources } from "../collection";
 
 // Count Postgres use and alarms so tests can assert edits stay off the database.
