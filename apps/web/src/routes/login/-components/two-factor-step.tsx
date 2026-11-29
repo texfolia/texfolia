@@ -73,8 +73,8 @@ export function TwoFactorStep({ login }: { login: Login }) {
                         aria-invalid={isInvalid}
                         aria-describedby={
                           isInvalid
-                            ? "two-factor-help two-factor-error login-error"
-                            : "two-factor-help login-error"
+                            ? "two-factor-help two-factor-error auth-error"
+                            : "two-factor-help auth-error"
                         }
                         disabled={pending !== null}
                         autoComplete="one-time-code"
@@ -135,8 +135,8 @@ export function TwoFactorStep({ login }: { login: Login }) {
                         aria-invalid={isInvalid}
                         aria-describedby={
                           isInvalid
-                            ? "two-factor-help two-factor-error login-error"
-                            : "two-factor-help login-error"
+                            ? "two-factor-help two-factor-error auth-error"
+                            : "two-factor-help auth-error"
                         }
                         disabled={pending !== null}
                         autoCapitalize="off"

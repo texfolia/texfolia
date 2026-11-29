@@ -11,7 +11,7 @@ import {
   createAfterAuth,
   createOrganizationPlugin,
   sessionOptions,
-} from "#/lib/auth/auth";
+} from "#/lib/auth";
 import { createBillingPlugin } from "#/lib/billing/stripe";
 import {
   createShareLink,

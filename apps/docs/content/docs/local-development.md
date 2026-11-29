@@ -92,7 +92,7 @@ after changing the schema.
 ## Local services
 
 Cloudflare simulates the email binding locally and logs the file containing
-each sign-in code or invitation. You can also inspect sent messages in
+each verification, password reset, or invitation email. You can also inspect sent messages in
 [Local Explorer](http://localhost:3000/cdn-cgi/local/explorer). Auth uses the same
 plugins and login flow in every environment, including Stripe customer setup
 and webhook signature verification.

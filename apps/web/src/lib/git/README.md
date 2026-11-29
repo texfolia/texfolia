@@ -20,7 +20,7 @@ checkout.
 ## Adding a platform
 
 Register a provider entry in `providers.ts` with `defineGitProvider` and add its
-Better Auth social provider in `#/lib/auth/auth`.
+Better Auth social provider in `#/lib/auth`.
 
 ## Checks
 

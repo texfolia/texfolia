@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { createDb } from "@texfolia/db";
 
-import type { Auth } from "#/lib/auth/auth";
+import type { Auth } from "#/lib/auth";
 
 import { projectTools, type AssistantEnv } from "./tools.server";
 

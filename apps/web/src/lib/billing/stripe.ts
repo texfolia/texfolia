@@ -7,7 +7,7 @@ import type { Member } from "better-auth/plugins/organization";
 import Stripe from "stripe";
 
 import type { AuditWriter } from "#/lib/audit/audit.server";
-import { isOrgAdmin } from "#/lib/auth/roles";
+import { isOrgAdmin } from "#/lib/roles";
 
 import { subscriptionPlans } from "./plans";
 

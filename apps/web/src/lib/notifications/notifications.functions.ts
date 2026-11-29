@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
-import { ensureSession } from "#/lib/auth/auth.functions";
+import { ensureSession } from "#/lib/auth.functions";
 
 import {
   listNotificationsSchema,

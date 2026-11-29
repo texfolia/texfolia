@@ -14,9 +14,9 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
-import { isOrgAdmin } from "#/lib/auth/roles";
 import { notifyProjectMetadataChanged } from "#/lib/builds/client";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
+import { isOrgAdmin } from "#/lib/roles";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { lockProject } from "./access";

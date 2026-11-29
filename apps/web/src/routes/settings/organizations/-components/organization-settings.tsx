@@ -9,7 +9,7 @@ import {
   ItemDescription,
   ItemTitle,
 } from "#/components/ui/item";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 
 import { OrganizationAuditLog } from "./organization-audit-log";
 import { OrganizationConfirmation } from "./organization-confirmation";

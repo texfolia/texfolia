@@ -10,7 +10,7 @@ import {
   ItemTitle,
   ItemDescription,
 } from "#/components/ui/item";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 import { hasRepositoryAccess, isGitProvider } from "#/lib/git";
 import { getConnections } from "#/lib/settings/account-settings.functions";
 

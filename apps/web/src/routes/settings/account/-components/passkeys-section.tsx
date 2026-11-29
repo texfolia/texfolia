@@ -10,7 +10,7 @@ import {
   ItemDescription,
   ItemTitle,
 } from "#/components/ui/item";
-import { authClient } from "#/lib/auth/auth-client";
+import { authClient } from "#/lib/auth-client";
 
 const authenticatorNames: Record<string, string> = {
   "ea9b8d66-4d01-1d21-3ce4-b6b48cb575d4": "Google Password Manager",

@@ -7,8 +7,8 @@ import {
 import { type ReactNode, useState } from "react";
 
 import { Button } from "#/components/ui/button";
-import { authClient } from "#/lib/auth/auth-client";
-import { getOrganizationInvitation } from "#/lib/auth/organization.functions";
+import { authClient } from "#/lib/auth-client";
+import { getOrganizationInvitation } from "#/lib/organization.functions";
 import { ThemeProvider } from "#/providers/theme-provider";
 
 export const Route = createFileRoute("/accept-invitation/$invitationId")({

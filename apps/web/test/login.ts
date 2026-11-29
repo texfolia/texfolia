@@ -45,6 +45,7 @@ const browserErrors: string[] = [];
 const turnstileScript = `
   let options;
   let serial = 0;
+  const widgets = new Map();
   window.turnstile = {
     render(container, callbacks) {
       options = callbacks;
@@ -53,10 +54,15 @@ const turnstileScript = `
       button.textContent = 'Complete security check';
       button.onclick = () => options.callback('login-test-token-' + ++serial);
       container.append(button);
-      return 'login-test-widget';
+      const id = 'login-test-widget-' + ++serial;
+      widgets.set(id, button);
+      return id;
     },
     reset() {},
-    remove() {},
+    remove(id) {
+      widgets.get(id)?.remove();
+      widgets.delete(id);
+    },
     execute() {},
     getResponse() { return ''; },
     isExpired() { return false; },
@@ -71,12 +77,14 @@ const turnstileScript = `
 type Reply =
   | { status: number; body: unknown; headers?: Record<string, string> }
   | "offline";
-let sendReply: Reply = { status: 200, body: { success: true } };
-let verifyReply: Reply = { status: 400, body: { code: "INVALID_OTP" } };
+let signInReply: Reply = {
+  status: 401,
+  body: { code: "INVALID_EMAIL_OR_PASSWORD" },
+};
+let totpReply: Reply = { status: 401, body: { code: "INVALID_CODE" } };
 let socialReply: Reply = { status: 404, body: { code: "PROVIDER_NOT_FOUND" } };
 let releaseRequest: Promise<void> | undefined;
-const deliveries: { email: string; token: string }[] = [];
-const verifications: unknown[] = [];
+const signIns: { body: Record<string, unknown>; token: string }[] = [];
 const socialRequests: {
   provider: string;
   callbackURL: string;
@@ -102,12 +110,14 @@ async function captcha(page: Page) {
   await page.getByRole("button", { name: "Complete security check" }).click();
 }
 
-async function send(page: Page) {
+const signInButton = (page: Page) =>
+  page.getByRole("button", { name: "Sign in", exact: true });
+
+async function signIn(page: Page) {
   await page.getByLabel("Email", { exact: true }).fill("person@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("a-long-password");
   await captcha(page);
-  await page
-    .getByRole("button", { name: "Continue with email", exact: true })
-    .click();
+  await signInButton(page).click();
 }
 
 try {
@@ -138,18 +148,15 @@ try {
   await context.route("**/api/auth/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path === "/api/auth/email-otp/send-verification-otp") {
-      const body = request.postDataJSON();
-      assert.equal(body.type, "sign-in");
-      deliveries.push({
-        email: body.email,
+    if (path === "/api/auth/sign-in/email") {
+      signIns.push({
+        body: request.postDataJSON(),
         token: request.headers()["x-captcha-response"] ?? "",
       });
-      return reply(route, sendReply);
+      return reply(route, signInReply);
     }
-    if (path === "/api/auth/sign-in/email-otp") {
-      verifications.push(request.postDataJSON());
-      return reply(route, verifyReply);
+    if (path === "/api/auth/two-factor/verify-totp") {
+      return reply(route, totpReply);
     }
     if (path === "/api/auth/sign-in/social") {
       socialRequests.push(request.postDataJSON());
@@ -211,7 +218,7 @@ try {
     await page.setViewportSize({ width, height: 1000 });
     await login();
     await page.keyboard.press("Tab");
-    const skip = page.getByRole("link", { name: "Skip to sign-in form" });
+    const skip = page.getByRole("link", { name: "Skip to form" });
     assert(
       await skip.evaluate((element) => element === document.activeElement),
     );
@@ -220,9 +227,9 @@ try {
     assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
     await capture(`skip-link-${width}`);
     await page.keyboard.press("Enter");
-    const signIn = page.getByRole("form", { name: "Sign in", exact: true });
+    const form = page.getByRole("form", { name: "Sign in", exact: true });
     assert(
-      await signIn.evaluate((element) => element === document.activeElement),
+      await form.evaluate((element) => element === document.activeElement),
     );
     await page.keyboard.press("Tab");
     assert(
@@ -230,241 +237,107 @@ try {
         .getByRole("button", { name: "Continue with GitHub" })
         .evaluate((element) => element === document.activeElement),
     );
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+      `The sign-in page scrolls sideways at ${width}px`,
+    );
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  console.info(
-    "Checking delivery failures, network recovery, and fresh CAPTCHA tokens",
-  );
-  await login();
+  console.info("Checking links to sign-up and password reset");
+  const invitation = "/accept-invitation/invitation-test?from=email";
+  await login(invitation);
   assert.equal(
     await page
       .getByRole("navigation", { name: "Legal information" })
       .innerText(),
     "Read our Privacy Policy and Terms of Service.",
   );
-  assert.equal(
-    await page.getByText(/^Complete the security check to/).count(),
-    0,
+  for (const [name, path] of [
+    ["Create an account", "/sign-up"],
+    ["Forgot password?", "/forgot-password"],
+  ] as const) {
+    const href = await page.getByRole("link", { name }).getAttribute("href");
+    const url = new URL(href ?? "", origin);
+    assert.equal(url.pathname, path);
+    assert.equal(url.searchParams.get("redirectTo"), invitation);
+  }
+
+  console.info(
+    "Checking credential failures, network recovery, and fresh CAPTCHA tokens",
   );
-  await capture("email-desktop");
+  await login();
+  await capture("sign-in-desktop");
   await page.getByLabel("Email", { exact: true }).fill("person@example.com");
-  assert(
-    await page
-      .getByRole("button", { name: "Continue with email", exact: true })
-      .isDisabled(),
-  );
-  sendReply = { status: 503, body: { message: "Internal provider details" } };
-  await send(page);
-  await visibleError(page, "couldn't send a code");
+  await page.getByLabel("Password", { exact: true }).fill("a-long-password");
+  assert(await signInButton(page).isDisabled(), "Sign in needs a CAPTCHA");
+  await captcha(page);
+  await signInButton(page).click();
+  await visibleError(page, "Incorrect email or password");
   assert.equal(
     await page.getByLabel("Email", { exact: true }).inputValue(),
     "person@example.com",
   );
-  assert(
-    await page
-      .getByRole("button", { name: "Continue with email", exact: true })
-      .isDisabled(),
-  );
-  sendReply = "offline";
+  assert(await signInButton(page).isDisabled(), "Each token works once");
+  signInReply = {
+    status: 403,
+    body: { code: "EMAIL_NOT_VERIFIED" },
+  };
   await captcha(page);
-  await page
-    .getByRole("button", { name: "Continue with email", exact: true })
-    .click();
+  await signInButton(page).click();
+  await visibleError(page, "Verify your email before signing in");
+  signInReply = "offline";
+  await captcha(page);
+  await signInButton(page).click();
   await visibleError(page, "Check your connection");
-  assert(
-    await page
-      .getByRole("button", { name: "Continue with email", exact: true })
-      .isDisabled(),
-  );
-  sendReply = {
+  signInReply = {
     status: 429,
     body: { message: "Too many requests" },
     headers: { "X-Retry-After": "90" },
   };
   await captcha(page);
-  await page
-    .getByRole("button", { name: "Continue with email", exact: true })
-    .click();
+  await signInButton(page).click();
   await visibleError(page, "Too many attempts");
   await page.getByText("Try again in 90s.", { exact: true }).waitFor();
   await captcha(page);
-  await page.clock.fastForward(89_000);
-  assert(
-    await page
-      .getByRole("button", { name: /Send another code in/ })
-      .isDisabled(),
-  );
-  await page.clock.fastForward(2_000);
-  sendReply = { status: 200, body: { success: true } };
-  const heldSend = Promise.withResolvers<void>();
-  releaseRequest = heldSend.promise;
-  await page
-    .getByRole("button", { name: "Continue with email", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Sending code…", exact: true })
-    .waitFor();
-  assert(
-    await page
-      .getByRole("button", { name: "Sending code…", exact: true })
-      .isDisabled(),
-  );
-  assert(
-    await page
-      .getByRole("button", { name: "Continue with GitHub" })
-      .isDisabled(),
-  );
-  heldSend.resolve();
-  releaseRequest = undefined;
-  await page.getByRole("heading", { name: "Check your email" }).waitFor();
-  await page.getByRole("status").filter({ hasText: "Code sent" }).waitFor();
-  assert(
-    await page
-      .getByLabel("One-time password", { exact: true })
-      .evaluate((element) => element === document.activeElement),
-  );
-  await capture("otp-desktop");
-  assert.equal(
-    new Set(deliveries.map(({ token }) => token)).size,
-    deliveries.length,
-  );
-  assert(
-    deliveries.every(({ token }) => token.startsWith("login-test-token-")),
-  );
+  assert(await signInButton(page).isDisabled());
+  await page.clock.fastForward(91_000);
+  assert(await signInButton(page).isEnabled());
+  assert.equal(new Set(signIns.map(({ token }) => token)).size, signIns.length);
+  assert(signIns.every(({ token }) => token.startsWith("login-test-token-")));
+  assert(signIns.every(({ body }) => body.callbackURL === "/projects"));
 
-  console.info(
-    "Checking explicit verification, invalid/expired codes, limits, and resend",
-  );
-  const otp = page.getByLabel("One-time password", { exact: true });
-  const otpSlots = await page.locator('[data-slot="input-otp-group"]').all();
-  const firstGroup = await otpSlots[0]?.boundingBox();
-  const lastGroup = await otpSlots[1]?.boundingBox();
-  const formBounds = await page
-    .getByRole("form", { name: "Sign in", exact: true })
-    .boundingBox();
-  assert(firstGroup && lastGroup && formBounds);
-  assert(
-    Math.abs(
-      (firstGroup.x + lastGroup.x + lastGroup.width) / 2 -
-        (formBounds.x + formBounds.width / 2),
-    ) < 1,
-  );
+  console.info("Checking the two-factor challenge");
+  signInReply = {
+    status: 200,
+    body: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+  };
+  await login();
+  await signIn(page);
+  await page
+    .getByRole("heading", { name: "Two-factor authentication" })
+    .waitFor();
+  const totp = page.getByLabel("Authenticator code", { exact: true });
+  await totp.fill("123456");
   const verify = page.getByRole("button", {
     name: "Verify and sign in",
     exact: true,
   });
   await verify.click();
-  await visibleError(page, "Enter the six-digit code");
-  assert.equal(verifications.length, 0);
-  await otp.fill("123456");
-  assert.equal(
-    verifications.length,
-    0,
-    "Typing a complete code must not submit it",
-  );
-  await verify.click();
-  await visibleError(page, "incorrect or no longer valid");
-  assert.equal(await otp.inputValue(), "123456");
-  await capture("invalid-code-desktop");
-  await page.setViewportSize({ width: 320, height: 640 });
-  await capture("invalid-code-mobile");
-  assert(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    JSON.stringify(
-      await page.evaluate(() =>
-        [...document.querySelectorAll("body *")]
-          .filter(
-            (element) =>
-              element.getBoundingClientRect().right > window.innerWidth,
-          )
-          .map((element) => ({
-            tag: element.tagName,
-            slot: element.getAttribute("data-slot"),
-            width: element.getBoundingClientRect().width,
-          }))
-          .slice(0, 10),
-      ),
-    ),
-  );
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await otp.waitFor({ state: "visible" });
-  verifyReply = { status: 400, body: { code: "OTP_EXPIRED" } };
-  await verify.click();
-  await visibleError(page, "code has expired");
-  verifyReply = { status: 403, body: { code: "TOO_MANY_ATTEMPTS" } };
-  await verify.click();
-  await visibleError(page, "tried too many times");
-  verifyReply = {
-    status: 429,
-    body: { message: "Too many requests" },
-    headers: { "Retry-After": "120" },
-  };
-  await verify.click();
-  await visibleError(page, "Too many attempts");
-  await page.getByText("Try again in 120s.", { exact: true }).waitFor();
-  assert(await verify.isDisabled());
-  await page.clock.fastForward(121_000);
-  const resend = page.getByRole("button", { name: "Resend code", exact: true });
-  assert(await resend.isDisabled(), "Resend needs a new CAPTCHA token");
-  await captcha(page);
-  sendReply = { status: 503, body: {} };
-  await resend.click();
-  await visibleError(page, "couldn't send a code");
-  assert.equal(
-    await otp.inputValue(),
-    "123456",
-    "Failed resend must preserve the existing code",
-  );
-  assert(await resend.isDisabled());
-  await captcha(page);
-  sendReply = { status: 200, body: { success: true } };
-  await resend.click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "A new code has been sent" })
-    .waitFor();
-  assert.equal(await otp.inputValue(), "");
-  assert(
-    await page.getByRole("button", { name: /Resend code in/ }).isDisabled(),
-  );
-  assert.equal(deliveries.at(-1)?.email, "person@example.com");
-  await page.clock.fastForward(61_000);
-  await captcha(page);
-  await page.evaluate(() => Reflect.get(window, "loginCaptcha").expire());
-  await visibleError(page, "security check expired");
-  assert(await resend.isDisabled());
-  await page.getByRole("button", { name: "Retry security check" }).click();
-  await captcha(page);
-  await page.evaluate(() => Reflect.get(window, "loginCaptcha").fail());
-  await visibleError(page, "security check is unavailable");
-  assert(await resend.isDisabled());
-  await page.getByRole("button", { name: "Retry security check" }).click();
-  await captcha(page);
-  await resend.click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "A new code has been sent" })
-    .waitFor();
-  const attemptsBeforeBack = verifications.length;
-  await page.getByRole("button", { name: "Change email" }).click();
-  await page.clock.runFor(20);
+  await visibleError(page, "authenticator code is incorrect");
+  await capture("two-factor-desktop");
+  await page.getByRole("button", { name: "Back to sign in" }).click();
   await page.getByRole("heading", { name: "Sign in to Texfolia" }).waitFor();
-  assert(
-    await page
-      .getByLabel("Email", { exact: true })
-      .evaluate((element) => element === document.activeElement),
-  );
-  assert.equal(verifications.length, attemptsBeforeBack);
-  assert.equal(
-    await page.getByLabel("Email", { exact: true }).inputValue(),
-    "person@example.com",
-  );
+  await signIn(page);
+  await totp.fill("654321");
+  totpReply = { status: 200, body: { token: "fixture-session" } };
+  await verify.click();
+  await page.waitForURL(new URL("/projects", origin).href);
+  totpReply = { status: 401, body: { code: "INVALID_CODE" } };
 
   console.info("Checking OAuth failures and safe callback paths");
-  const invitation = "/accept-invitation/invitation-test?from=email";
   await login(invitation);
   for (const provider of ["GitHub", "GitLab", "Google", "Microsoft"]) {
     const heldSocial = Promise.withResolvers<void>();
@@ -498,11 +371,7 @@ try {
   );
   await page.goto(new URL("/login", origin).href);
   await visibleError(page, "security check is unavailable");
-  assert(
-    await page
-      .getByRole("button", { name: "Continue with email", exact: true })
-      .isDisabled(),
-  );
+  assert(await signInButton(page).isDisabled());
   assert(
     await page
       .getByRole("button", { name: "Continue with GitHub" })
@@ -514,9 +383,9 @@ try {
   await page.getByRole("button", { name: "Complete security check" }).waitFor();
 
   console.info(
-    "Checking successful OTP login, invitation returns, and unsafe redirects",
+    "Checking successful sign-in, invitation returns, and unsafe redirects",
   );
-  verifyReply = {
+  signInReply = {
     status: 200,
     body: {
       token: "fixture-session",
@@ -532,21 +401,16 @@ try {
     ["/\n/attacker.example", "/projects"],
   ]) {
     await login(target);
-    await send(page);
-    await page.getByRole("heading", { name: "Check your email" }).waitFor();
-    await otp.fill("654321");
-    const heldVerify = Promise.withResolvers<void>();
-    releaseRequest = heldVerify.promise;
-    await verify.click();
-    await page
-      .getByRole("button", { name: "Verifying…", exact: true })
-      .waitFor();
-    assert(
-      await page
-        .getByRole("button", { name: "Verifying…", exact: true })
-        .isDisabled(),
-    );
-    heldVerify.resolve();
+    const heldSignIn = Promise.withResolvers<void>();
+    releaseRequest = heldSignIn.promise;
+    await signIn(page);
+    const signingIn = page.getByRole("button", {
+      name: "Signing in…",
+      exact: true,
+    });
+    await signingIn.waitFor();
+    assert(await signingIn.isDisabled());
+    heldSignIn.resolve();
     releaseRequest = undefined;
     await page.waitForURL(new URL(expected ?? "", origin).href);
     await page.getByRole("heading", { name: /destination/ }).waitFor();

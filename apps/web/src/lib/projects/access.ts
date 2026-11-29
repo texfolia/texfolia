@@ -10,7 +10,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
-import { isOrgAdmin } from "#/lib/auth/roles";
+import { isOrgAdmin } from "#/lib/roles";
 
 import {
   projectPermissions,

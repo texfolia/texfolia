@@ -20,7 +20,7 @@ import {
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { createAuth, type Auth } from "#/lib/auth/auth";
+import { createAuth, type Auth } from "#/lib/auth";
 import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
 import {
   aiEntitlement,

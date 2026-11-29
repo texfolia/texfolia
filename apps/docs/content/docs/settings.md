@@ -158,14 +158,16 @@ annotations in builds and in dev prebundling. Check it when you upgrade the pack
 ## Account pages
 
 Account saves profile name and image through Better Auth. Changing email uses
-Better Auth's email OTP flow.
+Better Auth's built-in flow: a confirmation link goes to the current address,
+then a verification link to the new one.
 
 Two-factor authentication uses authenticator-app TOTP codes and single-use
-recovery backup codes. Users without a password (email OTP or OAuth) can enroll,
-regenerate backup codes, and disable 2FA directly; users with a password must
-confirm their current password. After enrollment, email OTP, OAuth, and password
-sign-ins challenge for a TOTP or backup code unless the browser holds a valid
-30-day trusted-device cookie.
+recovery backup codes. Users without a password (OAuth or passkey only) can
+enroll, regenerate backup codes, and disable 2FA directly; users with a password
+must confirm their current password. After enrollment, password sign-ins
+challenge for a TOTP or backup code unless the browser holds a valid 30-day
+trusted-device cookie. This is Better Auth's stock `twoFactor` behavior, so
+OAuth sign-ins are not challenged.
 
 Passkeys let signed-in users register, list, rename, and remove WebAuthn
 credentials (Touch ID, Face ID, Windows Hello, or hardware security keys) scoped
@@ -184,8 +186,7 @@ Connections lists linked GitHub, GitLab, Google, and Microsoft accounts. GitHub
 and GitLab distinguish sign-in links from the repository scopes needed for Git.
 **Reconnect** repeats the provider's authorization, for access that was revoked
 there. **Disconnect** deletes the account and its tokens, and needs a sign-in from
-the last 24 hours. Any account can be disconnected, because everyone can sign in
-with an emailed code.
+the last 24 hours. The last remaining sign-in method cannot be disconnected.
 
 Organizations manages members, roles, teams, invitations, and the organization audit log. Owners and admins can browse the append-only audit log in **Settings → Organizations** (members without admin access cannot read it). It records organization renames, invitations (created, accepted, declined, canceled, and expired), member additions/removals/departures and role changes, team creation/updates/deletions and membership changes, organization billing events (plan starts, seat changes, cancellations, payment failures, and AI spend cap updates), and share-link and access changes on organization-owned projects. Secrets, access tokens, webhook secrets, and raw share tokens are never logged. See [Organizations](/project-controls/#organizations).
 

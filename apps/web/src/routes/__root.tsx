@@ -16,7 +16,7 @@ import { Header } from "#/components/header";
 import { Button, buttonVariants } from "#/components/ui/button";
 import { Toaster } from "#/components/ui/toast";
 import { TooltipProvider } from "#/components/ui/tooltip";
-import { getSession } from "#/lib/auth/auth.functions";
+import { getSession } from "#/lib/auth.functions";
 import {
   clearAppTheme,
   isAppPath,

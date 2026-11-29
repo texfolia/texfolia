@@ -7,7 +7,7 @@ import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
-import { createOrganizationPlugin } from "#/lib/auth/auth";
+import { createOrganizationPlugin } from "#/lib/auth";
 import {
   aiEntitlement,
   compilePlan,

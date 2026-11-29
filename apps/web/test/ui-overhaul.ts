@@ -350,9 +350,7 @@ try {
           );
         });
         assert.equal(
-          await publicPage
-            .getByRole("link", { name: "Skip to sign-in form" })
-            .count(),
+          await publicPage.getByRole("link", { name: "Skip to form" }).count(),
           1,
         );
       }

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { projectTools } from "#/lib/ai/tools.server";
 
-import { createAuth } from "../../src/lib/auth/auth";
+import { createAuth } from "../../src/lib/auth";
 import {
   CompileUsage,
   handleBuildQueue,
