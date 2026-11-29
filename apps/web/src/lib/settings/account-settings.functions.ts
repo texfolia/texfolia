@@ -3,6 +3,7 @@ import { account } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { dollarCapSchema } from "#/lib/ai/schema";
 import { ensureSession } from "#/lib/auth.functions";
 
 export const getConnections = createServerFn({ method: "GET" }).handler(
@@ -36,13 +37,7 @@ export const saveAccountAiSettings = createServerFn({ method: "POST" })
       }),
       v.object({
         kind: v.literal("cap"),
-        dollars: v.pipe(
-          v.number(),
-          v.finite(),
-          v.minValue(0),
-          v.maxValue(10000),
-          v.multipleOf(0.01),
-        ),
+        dollars: dollarCapSchema,
       }),
     ]),
   )

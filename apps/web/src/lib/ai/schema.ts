@@ -1,17 +1,22 @@
 import * as v from "valibot";
 
 export const maxOutputTokens = 2048;
+// Valibot multipleOf uses %, which rejects most decimal amounts (25 % 0.01 !== 0).
+export const dollarCapSchema = v.pipe(
+  v.number(),
+  v.finite(),
+  v.minValue(0),
+  v.maxValue(10_000),
+  v.check(
+    (dollars) => Math.abs(dollars * 100 - Math.round(dollars * 100)) < 1e-6,
+    "Enter an amount in whole cents.",
+  ),
+);
 export const aiPreferencesSchema = v.object({
   defaultModel: v.nullable(
     v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
   ),
-  monthlyCapDollars: v.pipe(
-    v.number(),
-    v.finite(),
-    v.minValue(0),
-    v.maxValue(10_000),
-    v.multipleOf(0.01),
-  ),
+  monthlyCapDollars: dollarCapSchema,
 });
 export const aiModelSchema = v.object({
   id: v.string(),

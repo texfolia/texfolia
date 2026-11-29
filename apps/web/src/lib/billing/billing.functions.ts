@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as v from "valibot";
 
+import { dollarCapSchema } from "#/lib/ai/schema";
 import { ensureSession } from "#/lib/auth.functions";
 
 import { usagePeriods } from "./usage-analytics";
@@ -42,13 +43,7 @@ export const saveOrganizationCap = createServerFn({ method: "POST" })
   .validator(
     v.object({
       organizationId: v.pipe(v.string(), v.minLength(1)),
-      dollars: v.pipe(
-        v.number(),
-        v.finite(),
-        v.minValue(0),
-        v.maxValue(10_000),
-        v.multipleOf(0.01),
-      ),
+      dollars: dollarCapSchema,
     }),
   )
   .handler(async ({ data, context }) => {
