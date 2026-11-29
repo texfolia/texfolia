@@ -9,7 +9,6 @@ import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { Auth } from "#/lib/auth";
-import { requestPrincipal } from "#/lib/request-principal.server";
 import { compilePlan } from "#/lib/billing/server";
 import {
   connectBuilds,
@@ -24,6 +23,7 @@ import {
   updateProjectJob,
 } from "#/lib/builds/job-persistence.server";
 import { lockProject } from "#/lib/projects/server";
+import { requestPrincipal } from "#/lib/request-principal.server";
 
 import {
   compileHistoryLimit,

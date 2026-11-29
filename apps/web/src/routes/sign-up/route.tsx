@@ -8,6 +8,7 @@ import { Field, FieldGroup, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 import { useCaptcha } from "#/hooks/use-captcha";
 import { authClient } from "#/lib/auth-client";
+
 import { authSearch } from "../login/route";
 
 export const Route = createFileRoute("/sign-up")({

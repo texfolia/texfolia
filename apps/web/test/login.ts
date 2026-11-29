@@ -45,6 +45,7 @@ const browserErrors: string[] = [];
 const turnstileScript = `
   let options;
   let serial = 0;
+  const widgets = new Map();
   window.turnstile = {
     render(container, callbacks) {
       options = callbacks;
@@ -53,10 +54,15 @@ const turnstileScript = `
       button.textContent = 'Complete security check';
       button.onclick = () => options.callback('login-test-token-' + ++serial);
       container.append(button);
-      return 'login-test-widget';
+      const id = 'login-test-widget-' + ++serial;
+      widgets.set(id, button);
+      return id;
     },
     reset() {},
-    remove() {},
+    remove(id) {
+      widgets.get(id)?.remove();
+      widgets.delete(id);
+    },
     execute() {},
     getResponse() { return ''; },
     isExpired() { return false; },

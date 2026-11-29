@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 
-import { requestPrincipal } from "#/lib/request-principal.server";
 import {
   collaborationProtocol,
   documentIdSchema,
@@ -10,6 +9,7 @@ import {
   peopleSearchParam,
   protocolSearchParam,
 } from "#/lib/collaboration";
+import { requestPrincipal } from "#/lib/request-principal.server";
 
 export const Route = createFileRoute("/api/collaboration/$projectId/$nodeId")({
   server: {
