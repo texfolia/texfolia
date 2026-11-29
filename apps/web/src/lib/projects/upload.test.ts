@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { nodeNameSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 
@@ -83,7 +84,7 @@ describe("uniqueAssetName", () => {
       name: "bad:name\\with/{braces}#%?.png",
       type: "image/png",
     });
-    expect(nodeNameSchema.safeParse(generated).success).toBe(true);
+    expect(v.safeParse(nodeNameSchema, generated).success).toBe(true);
     expect(generated).toBe("bad-name-with-braces.png");
   });
 
@@ -93,7 +94,7 @@ describe("uniqueAssetName", () => {
       name: longName,
       type: "image/png",
     });
-    expect(nodeNameSchema.safeParse(generated).success).toBe(true);
+    expect(v.safeParse(nodeNameSchema, generated).success).toBe(true);
     expect(
       new TextEncoder().encode(`figures/${generated}`).length,
     ).toBeLessThanOrEqual(240);

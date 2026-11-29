@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import * as v from "valibot";
 
 import type { createNodeSchema, renameNodeSchema } from "#/lib/projects";
 
@@ -16,7 +16,7 @@ async function postFixture(path: string, data: unknown) {
 export async function createProjectNode({
   data,
 }: {
-  data: z.input<typeof createNodeSchema>;
+  data: v.InferInput<typeof createNodeSchema>;
 }): Promise<Awaited<ReturnType<typeof createNode>>> {
   return (await postFixture("/fixture/nodes", data)).json();
 }
@@ -33,7 +33,7 @@ export async function saveProjectSource() {
 export async function renameProjectNode({
   data,
 }: {
-  data: z.input<typeof renameNodeSchema>;
+  data: v.InferInput<typeof renameNodeSchema>;
 }) {
   await postFixture("/fixture/rename", data);
 }

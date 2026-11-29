@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { type EditorKeymap, keymapChords } from "#/lib/editor/keymaps/keymaps";
 
@@ -86,7 +86,7 @@ export type ShortcutAction = keyof typeof shortcutActions;
 export const shortcutIds = Object.keys(shortcutActions).filter(
   (key): key is ShortcutAction => Object.hasOwn(shortcutActions, key),
 );
-export const shortcutActionSchema = z.enum(shortcutIds);
+export const shortcutActionSchema = v.picklist(shortcutIds);
 
 const modifiers = ["Mod", "Ctrl", "Meta", "Alt", "Shift"];
 export function normalizeBinding(value: string): string | null {
@@ -117,16 +117,18 @@ export function normalizeBinding(value: string): string | null {
   }
   return result.join(" ");
 }
-export const bindingSchema = z.string().transform((value, context) => {
-  if (!value.trim()) return "";
-  const binding = normalizeBinding(value);
-  if (binding) return binding;
-  context.addIssue({
-    code: "custom",
-    message: "Record a key chord or a sequence of up to four keys.",
-  });
-  return z.NEVER;
-});
+export const bindingSchema = v.pipe(
+  v.string(),
+  v.rawTransform(({ dataset: { value }, addIssue, NEVER }) => {
+    if (!value.trim()) return "";
+    const binding = normalizeBinding(value);
+    if (binding) return binding;
+    addIssue({
+      message: "Record a key chord or a sequence of up to four keys.",
+    });
+    return NEVER;
+  }),
+);
 export type ShortcutMap = Record<ShortcutAction, string>;
 // The actions are constants, so their keys are complete.
 export const defaultShortcuts = Object.fromEntries(
@@ -136,15 +138,16 @@ export const defaultShortcuts = Object.fromEntries(
  * Stored shortcuts. Actions added since they were stored get their default
  * binding, or none where that would take over a binding already in use.
  */
-export const shortcutMapSchema = z
-  .partialRecord(shortcutActionSchema, bindingSchema)
-  .transform((stored): ShortcutMap => {
+export const shortcutMapSchema = v.pipe(
+  v.record(shortcutActionSchema, bindingSchema),
+  v.transform((stored): ShortcutMap => {
     const map = { ...defaultShortcuts, ...stored };
     for (const { first, second } of shortcutConflicts(map))
       for (const added of [first, second])
         if (stored[added] === undefined) map[added] = "";
     return map;
-  });
+  }),
+);
 
 const scopeOf = (id: ShortcutAction): ShortcutDefinition["scope"] => {
   const action: ShortcutDefinition = shortcutActions[id];

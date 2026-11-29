@@ -3,6 +3,7 @@ import {
   nodeNameSchema,
   pathBytes,
 } from "@texfolia/contracts";
+import * as v from "valibot";
 
 import {
   encodeSource,
@@ -120,7 +121,7 @@ export function uniqueAssetName(
       } while (used.has(candidate.toLowerCase()));
     }
   }
-  return nodeNameSchema.parse(candidate);
+  return v.parse(nodeNameSchema, candidate);
 }
 
 /** Formats uploaded asset paths for insertion into a LaTeX or Markdown editor. */

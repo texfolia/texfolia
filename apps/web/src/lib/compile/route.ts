@@ -2,7 +2,7 @@ import { type CompileEngine, previewTimingSchema } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
 import { and, desc, eq, gte } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth";
 import { compilePlan } from "#/lib/billing/server";
@@ -38,7 +38,7 @@ type CompileArgs = {
   context: { db: Db; auth: Auth };
 };
 
-const idSchema = z.uuid();
+const idSchema = v.pipe(v.string(), v.uuid());
 const noStore = { "Cache-Control": "no-store" };
 
 function json(data: unknown, status = 200, headers: HeadersInit = noStore) {
@@ -77,8 +77,8 @@ function submissionResponse({
 }
 
 // The browser names the main file; the compiler reads the saved project.
-const compileRequestSchema = z.object({
-  mainFile: z.string().min(1).max(1024),
+const compileRequestSchema = v.object({
+  mainFile: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
 });
 
 function compileRequestDigest({
@@ -90,7 +90,7 @@ function compileRequestDigest({
   request: Request;
   projectId: string;
   userId: string;
-  body: z.infer<typeof compileRequestSchema>;
+  body: v.InferOutput<typeof compileRequestSchema>;
 }) {
   return hashSource(
     new TextEncoder().encode(
@@ -114,7 +114,7 @@ async function resolveAuthorizedPrincipal(
 ) {
   const principal = await requestPrincipal({ request, projectId, ...context });
   if (!principal) return json({ error: "Unauthorized" }, 401);
-  if (!idSchema.safeParse(projectId).success)
+  if (!v.safeParse(idSchema, projectId).success)
     return json({ error: "Project not found" }, 404);
   if (principal.share && request.method !== "GET")
     return json({ error: "Project not found" }, 404);
@@ -171,15 +171,15 @@ async function readLimitedText(request: Request, limit: number) {
 
 async function readJsonBody<T>(
   request: Request,
-  schema: z.ZodType<T>,
+  schema: v.GenericSchema<unknown, T>,
   limit = 4096,
 ): Promise<{ ok: true; data: T } | { ok: false; tooLarge: boolean }> {
   const text = await readLimitedText(request, limit);
   if (text === null) return { ok: false, tooLarge: true };
   try {
-    const parsed = schema.safeParse(JSON.parse(text));
+    const parsed = v.safeParse(schema, JSON.parse(text));
     return parsed.success
-      ? { ok: true, data: parsed.data }
+      ? { ok: true, data: parsed.output }
       : { ok: false, tooLarge: false };
   } catch {
     return { ok: false, tooLarge: false };
@@ -220,9 +220,8 @@ export const compileHandlers = {
     if (!parsedBody.ok) return json({ error: "Invalid compile request" }, 400);
     const body = parsedBody.data;
 
-    const id =
-      idSchema.safeParse(request.headers.get("X-Compilation-Id")).data ??
-      crypto.randomUUID();
+    const header = request.headers.get("X-Compilation-Id");
+    const id = v.is(idSchema, header) ? header : crypto.randomUUID();
     const requestDigest = await compileRequestDigest({
       request,
       projectId: params.projectId,
@@ -279,7 +278,7 @@ export const compileHandlers = {
       const sequence = request.headers.get("X-Editor-Sequence");
       const editor =
         editorId || sequence
-          ? editorVersionSchema.safeParse({
+          ? v.safeParse(editorVersionSchema, {
               editorId,
               sequence: Number(sequence ?? ""),
             })
@@ -307,7 +306,7 @@ export const compileHandlers = {
               userId: denied.userId,
               builtBy: denied.name,
               clean: request.headers.get("X-Clean-Build") === "1",
-              editor: editor?.data,
+              editor: editor?.output,
             });
       if (result.ok) {
         revision = result.revision;
@@ -364,11 +363,14 @@ export const compileHandlers = {
   PATCH: async ({ request, params, context }: CompileArgs) => {
     const denied = await checkProject(request, params.projectId, context);
     if (denied instanceof Response) return denied;
-    const id = idSchema.safeParse(new URL(request.url).searchParams.get("job"));
+    const id = v.safeParse(
+      idSchema,
+      new URL(request.url).searchParams.get("job"),
+    );
     if (!id.success) return json({ error: "Job not found" }, 404);
     const job = await context.db.query.projectJob.findFirst({
       columns: { id: true, status: true, timing: true },
-      where: { id: id.data, projectId: params.projectId },
+      where: { id: id.output, projectId: params.projectId },
     });
     if (!job || !["succeeded", "failed"].includes(job.status))
       return json({ error: "Job not found" }, 404);
@@ -377,13 +379,13 @@ export const compileHandlers = {
     const body = parsedBody.data;
     // Persist the first report for the Logs timeline. Pruned or older jobs
     // have no timeline to extend.
-    await recordPreviewTiming(context.db, params.projectId, id.data, body);
+    await recordPreviewTiming(context.db, params.projectId, id.output, body);
     console.info({
       ...parseJobTimeline(job.timing).compiler,
       ...body,
       telemetryVersion: 1,
       event: "compile_preview",
-      jobId: id.data,
+      jobId: id.output,
       source: "browser",
     });
     return new Response(null, { status: 204, headers: noStore });
@@ -402,12 +404,15 @@ export const compileHandlers = {
 
 async function compileHistory(db: Db, projectId: string, url: URL) {
   const session = url.searchParams.has(sessionHistoryParam)
-    ? sessionElapsedSchema.safeParse(url.searchParams.get(sessionHistoryParam))
+    ? v.safeParse(
+        sessionElapsedSchema,
+        url.searchParams.get(sessionHistoryParam),
+      )
     : null;
   if (session && !session.success)
     return json({ error: "Invalid session" }, 400);
   const since = session
-    ? new Date(Date.now() - session.data - sessionClockSlackMs)
+    ? new Date(Date.now() - session.output - sessionClockSlackMs)
     : null;
   const limit = since ? sessionHistoryLimit : compileHistoryLimit;
   const jobs = await db
@@ -513,9 +518,9 @@ async function readJob(
   url: URL,
   userId: string,
 ) {
-  const parsedId = idSchema.safeParse(url.searchParams.get("job"));
+  const parsedId = v.safeParse(idSchema, url.searchParams.get("job"));
   if (!parsedId.success) return json({ error: "Job not found" }, 404);
-  const id = parsedId.data;
+  const id = parsedId.output;
   const job = await db.query.projectJob.findFirst({
     columns: {
       id: true,

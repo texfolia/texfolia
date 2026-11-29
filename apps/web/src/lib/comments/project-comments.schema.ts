@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 export const maxCommentLength = 10_000;
 export const maxCommentQuoteLength = 1_000;
@@ -7,44 +7,59 @@ export const maxThreadComments = 200;
 
 // An encoded Yjs relative position is a few varints; 256 base64 characters is
 // far more than any valid one needs.
-const anchorSchema = z.base64().min(4).max(256);
-const bodySchema = z
-  .string()
-  .trim()
-  .min(1, "Write a comment first.")
-  .max(
+const anchorSchema = v.pipe(
+  v.string(),
+  v.base64(),
+  v.minLength(4),
+  v.maxLength(256),
+);
+const bodySchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "Write a comment first."),
+  v.maxLength(
     maxCommentLength,
     `Comments can be at most ${maxCommentLength} characters.`,
-  );
+  ),
+);
 
-export const commentsSchema = z.object({ projectId: z.uuid() });
-export const commentThreadSchema = commentsSchema.extend({
-  threadId: z.uuid(),
+export const commentsSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
 });
-export const createCommentThreadSchema = commentsSchema.extend({
-  nodeId: z.uuid(),
+export const commentThreadSchema = v.object({
+  ...commentsSchema.entries,
+  threadId: v.pipe(v.string(), v.uuid()),
+});
+export const createCommentThreadSchema = v.object({
+  ...commentsSchema.entries,
+  nodeId: v.pipe(v.string(), v.uuid()),
   anchorStart: anchorSchema,
   anchorEnd: anchorSchema,
-  quote: z.string().max(maxCommentQuoteLength),
+  quote: v.pipe(v.string(), v.maxLength(maxCommentQuoteLength)),
   body: bodySchema,
 });
-export const replyToCommentThreadSchema = commentsSchema.extend({
-  threadId: z.uuid(),
+export const replyToCommentThreadSchema = v.object({
+  ...commentsSchema.entries,
+  threadId: v.pipe(v.string(), v.uuid()),
   body: bodySchema,
 });
-export const resolveCommentThreadSchema = commentsSchema.extend({
-  threadId: z.uuid(),
-  resolved: z.boolean(),
+export const resolveCommentThreadSchema = v.object({
+  ...commentsSchema.entries,
+  threadId: v.pipe(v.string(), v.uuid()),
+  resolved: v.boolean(),
 });
-export const deleteCommentThreadSchema = commentsSchema.extend({
-  threadId: z.uuid(),
+export const deleteCommentThreadSchema = v.object({
+  ...commentsSchema.entries,
+  threadId: v.pipe(v.string(), v.uuid()),
 });
-export const updateCommentSchema = commentsSchema.extend({
-  commentId: z.uuid(),
+export const updateCommentSchema = v.object({
+  ...commentsSchema.entries,
+  commentId: v.pipe(v.string(), v.uuid()),
   body: bodySchema,
 });
-export const deleteCommentSchema = commentsSchema.extend({
-  commentId: z.uuid(),
+export const deleteCommentSchema = v.object({
+  ...commentsSchema.entries,
+  commentId: v.pipe(v.string(), v.uuid()),
 });
 
 // Truncates the selected text stored with a new thread.

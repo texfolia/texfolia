@@ -7,6 +7,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as git from "isomorphic-git";
+import * as v from "valibot";
 
 import { ByteBudget } from "#/lib/map-limit";
 import { projectPaths } from "#/lib/projects";
@@ -365,7 +366,7 @@ export async function runGit({
     }
     const remote = connecting
       ? action.remote
-      : gitRemoteSchema.parse(linked!.url);
+      : v.parse(gitRemoteSchema, linked!.url);
     host = gitProvider(remote.provider).label;
     const repo = linked
       ? await loadRepository(bucket, linked.objectKey)

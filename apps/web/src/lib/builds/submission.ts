@@ -1,5 +1,5 @@
 import { jobIdSchema } from "@texfolia/contracts";
-import { type z } from "zod";
+import * as v from "valibot";
 
 import { type BuildInput, buildInputSchema } from "./build-input";
 import type {
@@ -14,7 +14,7 @@ export type BuildSubmission = {
   input: BuildInput;
   digest: string;
   plan: Plan;
-  editor?: z.infer<typeof editorVersionSchema>;
+  editor?: v.InferOutput<typeof editorVersionSchema>;
   clean: boolean;
   builtBy: string;
   userId?: string;
@@ -36,14 +36,14 @@ export async function submitBuild(
   try {
     const denied = await admit();
     if (denied) return denied;
-    if (!jobIdSchema.safeParse(id).success)
+    if (!v.safeParse(jobIdSchema, id).success)
       return { ok: false, status: 400, error: "Invalid compilation ID" };
-    const parsed = buildInputSchema.safeParse(input);
+    const parsed = v.safeParse(buildInputSchema, input);
     if (!parsed.success)
       return { ok: false, status: 400, error: "Invalid compile request" };
     const { revision } = await core.submit(
       id,
-      parsed.data,
+      parsed.output,
       digest,
       plan,
       editor,

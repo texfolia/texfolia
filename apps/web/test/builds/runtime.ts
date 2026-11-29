@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
 import { ProjectCoordinatorCore } from "#/lib/builds/coordinator";
@@ -249,10 +249,10 @@ export function createBuildsRuntime(options: {
     coordinator: (projectId: string) => coordinatorFor(projectId).core,
     async submit(
       projectId: string,
-      input: z.input<typeof buildInputSchema>,
+      input: v.InferInput<typeof buildInputSchema>,
       options: Partial<Omit<BuildSubmission, "input" | "digest">> = {},
     ) {
-      const build = buildInputSchema.parse(input);
+      const build = v.parse(buildInputSchema, input);
       const submission = {
         id: crypto.randomUUID(),
         input: build,

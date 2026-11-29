@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import { defaultShortcuts } from "#/lib/shortcuts/shortcuts";
 
 import {
@@ -69,7 +71,7 @@ test("editor preferences persist and survive a fresh store", () => {
     equationPreview: false,
   });
   const fresh = storeFor(backend);
-  expect(settingsSchema.parse(fresh.get())).toEqual({
+  expect(v.parse(settingsSchema, fresh.get())).toEqual({
     editor: {
       fontSize: 20,
       wrapLines: false,

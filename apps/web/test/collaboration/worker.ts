@@ -1,6 +1,7 @@
 import { createDb } from "@texfolia/db";
 import { project } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
+import * as v from "valibot";
 
 import { liveUserHeader } from "#/lib/builds/client";
 import { LiveProject } from "#/lib/builds/live-object.server";
@@ -181,7 +182,7 @@ export default {
               userId: ownerId,
               data: {
                 projectId,
-                role: projectRoleSchema.parse(body.role),
+                role: v.parse(projectRoleSchema, body.role),
               },
             }),
           );

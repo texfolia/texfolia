@@ -18,7 +18,7 @@ import {
   user as userTable,
 } from "@texfolia/db/schema";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { type Auth, createAuth } from "#/lib/auth";
 import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
@@ -92,7 +92,7 @@ export async function aiAccess({
 }) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) throw new AiError("Sign in to use the assistant.", 401);
-  if (!z.uuid().safeParse(projectId).success)
+  if (!v.safeParse(v.pipe(v.string(), v.uuid()), projectId).success)
     throw new AiError("Project not found", 404);
   let project;
   try {
@@ -184,16 +184,16 @@ export async function updateAiPreferences({
   config: AiConfig;
   body: unknown;
 }) {
-  const parsed = aiPreferencesSchema.safeParse(body);
+  const parsed = v.safeParse(aiPreferencesSchema, body);
   if (!parsed.success)
     throw new AiError(
       "Choose a valid model and a monthly cap between $0 and $10,000.",
       400,
     );
   if (
-    parsed.data.defaultModel &&
+    parsed.output.defaultModel &&
     !(await gatewayModels(config)).some(
-      (m) => m.id === parsed.data.defaultModel,
+      (m) => m.id === parsed.output.defaultModel,
     )
   )
     throw new AiError("This model is no longer available.", 400);
@@ -201,8 +201,10 @@ export async function updateAiPreferences({
   await db
     .update(aiSettings)
     .set({
-      defaultModel: parsed.data.defaultModel,
-      monthlyCapNanos: Math.round(parsed.data.monthlyCapDollars * nanoDollars),
+      defaultModel: parsed.output.defaultModel,
+      monthlyCapNanos: Math.round(
+        parsed.output.monthlyCapDollars * nanoDollars,
+      ),
     })
     .where(eq(aiSettings.userId, userId));
   return assistantConfiguration({ db, userId, config });
@@ -229,12 +231,13 @@ function meteredGatewayFetch({
     await checkAccess?.();
     if (typeof init?.body !== "string")
       throw new Error("Expected an AI JSON request");
-    const request = z
-      .looseObject({
-        model: z.literal(model.id),
-        max_tokens: z.literal(maxOutputTokens),
-      })
-      .parse(JSON.parse(init.body));
+    const request = v.parse(
+      v.looseObject({
+        model: v.literal(model.id),
+        max_tokens: v.literal(maxOutputTokens),
+      }),
+      JSON.parse(init.body),
+    );
     const bytes = new TextEncoder().encode(init.body).byteLength;
     if (bytes > 256 * 1024)
       throw new AiError(
@@ -380,19 +383,21 @@ export async function startAssistant({
         ],
       };
     }
-    const chatInput = z
-      .looseObject({
-        messages: z
-          .array(
-            z.looseObject({
-              role: z.enum(["user", "assistant", "tool", "reasoning"]),
-              content: z.string().optional(),
+    const chatInput = v.safeParse(
+      v.looseObject({
+        messages: v.pipe(
+          v.array(
+            v.looseObject({
+              role: v.picklist(["user", "assistant", "tool", "reasoning"]),
+              content: v.optional(v.string()),
             }),
-          )
-          .min(1)
-          .max(200),
-      })
-      .safeParse(body);
+          ),
+          v.minLength(1),
+          v.maxLength(200),
+        ),
+      }),
+      body,
+    );
     if (!chatInput.success)
       throw new AiError(
         "Only text conversations are supported. Start a new chat.",
@@ -407,13 +412,17 @@ export async function startAssistant({
     // Client system instructions and tools never grant capabilities or provider options.
     if (params.messages.some((m) => m.role === "system"))
       throw new AiError("Invalid message role", 400);
-    const parsedOverride = z
-      .object({ model: z.string().max(200).optional() })
-      .safeParse(params.forwardedProps);
+    const parsedOverride = v.safeParse(
+      v.object({ model: v.optional(v.pipe(v.string(), v.maxLength(200))) }),
+      params.forwardedProps,
+    );
     if (!parsedOverride.success)
       throw new AiError("Choose a valid model.", 400);
-    const override = parsedOverride.data;
-    const threadIdentifier = z.uuid().safeParse(params.threadId);
+    const override = parsedOverride.output;
+    const threadIdentifier = v.safeParse(
+      v.pipe(v.string(), v.uuid()),
+      params.threadId,
+    );
     if (!purpose && !threadIdentifier.success)
       throw new AiError("Invalid chat identifier.", 400);
     const savedThread =
@@ -421,7 +430,7 @@ export async function startAssistant({
         ? await db
             .select()
             .from(aiThread)
-            .where(threadOwner(projectId, userId, threadIdentifier.data))
+            .where(threadOwner(projectId, userId, threadIdentifier.output))
             .then((rows) => rows[0])
         : undefined;
     if (!purpose && !savedThread) throw new AiError("Chat not found.", 404);
@@ -451,15 +460,22 @@ export async function startAssistant({
         402,
       );
     await ensureAiSubscription({ db, config, payer });
-    const clientRunId = z.string().min(1).max(200).safeParse(params.runId);
+    const clientRunId = v.safeParse(
+      v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+      params.runId,
+    );
     if (!clientRunId.success || params.threadId.length > 200)
       throw new AiError("Invalid chat identifier", 400);
     if (!purpose) {
-      const threadId = z.uuid().safeParse(params.threadId);
+      const threadId = v.safeParse(
+        v.pipe(v.string(), v.uuid()),
+        params.threadId,
+      );
       const incoming = params.messages.at(-1);
       if (!threadId.success || incoming?.role !== "user")
         throw new AiError("Open a chat and send a text message.", 400);
-      const userMessage = storedMessageSchema.safeParse(
+      const userMessage = v.safeParse(
+        storedMessageSchema,
         "parts" in incoming
           ? incoming
           : {
@@ -470,14 +486,14 @@ export async function startAssistant({
       );
       if (
         !userMessage.success ||
-        userMessage.data.parts.some((part) => part.type !== "text")
+        userMessage.output.parts.some((part) => part.type !== "text")
       )
         throw new AiError("Only text messages are supported.", 400);
       await db.transaction(async (tx) => {
         const [thread] = await tx
           .select()
           .from(aiThread)
-          .where(threadOwner(projectId, userId, threadId.data))
+          .where(threadOwner(projectId, userId, threadId.output))
           .for("update");
         if (!thread) throw new AiError("Chat not found.", 404);
         if (
@@ -499,10 +515,10 @@ export async function startAssistant({
           .from(aiMessage)
           .where(eq(aiMessage.threadId, thread.id))
           .orderBy(aiMessage.position);
-        history = rows.map((row) => storedMessageSchema.parse(row.message));
+        history = rows.map((row) => v.parse(storedMessageSchema, row.message));
         const retryAt = history.findIndex(
           (message) =>
-            message.id === userMessage.data.id && message.role === "user",
+            message.id === userMessage.output.id && message.role === "user",
         );
         if (retryAt >= 0) {
           history = history.slice(0, retryAt + 1);
@@ -515,12 +531,12 @@ export async function startAssistant({
               ),
             );
         } else {
-          history.push(userMessage.data);
+          history.push(userMessage.output);
           await tx.insert(aiMessage).values({
             threadId: thread.id,
-            id: userMessage.data.id,
+            id: userMessage.output.id,
             position: history.length - 1,
-            message: userMessage.data,
+            message: userMessage.output,
           });
         }
         // Each request sends a compacted, token-budgeted view of the history,
@@ -529,7 +545,7 @@ export async function startAssistant({
           throw new AiError("This chat is full. Start a new chat.", 413);
         const title =
           thread.title === "New chat"
-            ? userMessage.data.parts
+            ? userMessage.output.parts
                 .filter((part) => part.type === "text")
                 .map((part) => part.content)
                 .join(" ")
@@ -553,7 +569,7 @@ export async function startAssistant({
     const [run] = await db
       .insert(aiRun)
       .values({
-        clientRunId: clientRunId.data,
+        clientRunId: clientRunId.output,
         userId,
         projectId,
         model: model.id,
@@ -594,7 +610,7 @@ export async function startAssistant({
         .getMessages()
         .slice(history.length)
         .flatMap((value, offset) => {
-          const message = storedMessageSchema.parse(value);
+          const message = v.parse(storedMessageSchema, value);
           const json = JSON.stringify(message);
           if (savedMessages.get(message.id) === json) return [];
           const position = history.length + offset;

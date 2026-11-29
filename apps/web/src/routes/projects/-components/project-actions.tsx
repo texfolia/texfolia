@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -95,7 +96,7 @@ function EditProject({
             try {
               if (mode === "tags")
                 await setProjectTags({
-                  data: projectTagsSchema.parse({
+                  data: v.parse(projectTagsSchema, {
                     projectId: project.id,
                     tags: value
                       .split(",")
@@ -105,7 +106,7 @@ function EditProject({
                 });
               else
                 await renameProject({
-                  data: renameProjectSchema.parse({
+                  data: v.parse(renameProjectSchema, {
                     projectId: project.id,
                     name: value,
                   }),

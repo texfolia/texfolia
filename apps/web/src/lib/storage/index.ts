@@ -1,13 +1,14 @@
 import { sourcePathSchema } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
 export const maxSourceFileBytes = 10 * 1024 * 1024;
 export const maxSourceProjectBytes = 50 * 1024 * 1024;
-export const sourceContentSchema = z
-  .string()
-  .max(4 * Math.ceil(maxSourceFileBytes / 3))
-  .regex(/^[A-Za-z0-9+/]*={0,2}$/)
-  .refine((value) => value.length % 4 === 0, "Invalid base64 content");
+export const sourceContentSchema = v.pipe(
+  v.string(),
+  v.maxLength(4 * Math.ceil(maxSourceFileBytes / 3)),
+  v.regex(/^[A-Za-z0-9+/]*={0,2}$/),
+  v.check((value) => value.length % 4 === 0, "Invalid base64 content"),
+);
 
 export type SourceFiles = Record<string, string | { base64: string }>;
 
@@ -87,10 +88,10 @@ export async function hashSource(bytes: Uint8Array): Promise<string> {
   ).join("");
 }
 
-export const saveSourceSchema = z.object({
-  projectId: z.uuid(),
-  nodeId: z.uuid(),
-  expectedObjectKey: z.string().nullable(),
+export const saveSourceSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+  nodeId: v.pipe(v.string(), v.uuid()),
+  expectedObjectKey: v.nullable(v.string()),
   content: sourceContentSchema,
 });
 
@@ -104,10 +105,10 @@ export function sourceHashFromKey(
 }
 
 export function sourcePathError(path: string) {
-  const parsed = sourcePathSchema.safeParse(path);
+  const parsed = v.safeParse(sourcePathSchema, path);
   return parsed.success
     ? null
-    : (parsed.error.issues[0]?.message ?? "Invalid source path.");
+    : (parsed.issues[0]?.message ?? "Invalid source path.");
 }
 
 export class InvalidSourcePathError extends Error {}

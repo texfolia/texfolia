@@ -12,6 +12,7 @@ import {
   readCompileRejection,
   readCompileResponse,
 } from "@texfolia/contracts/compiler";
+import * as v from "valibot";
 
 import { pdfPath } from "./artifacts";
 import { compilePolicy } from "./limits";
@@ -26,8 +27,8 @@ export function parseEngineTiming(
   } catch {
     decoded = null;
   }
-  const parsed = engineTimingSchema.safeParse(decoded);
-  return parsed.success ? parsed.data : unknownEngineTiming;
+  const parsed = v.safeParse(engineTimingSchema, decoded);
+  return parsed.success ? parsed.output : unknownEngineTiming;
 }
 
 export function emitCompileEvent(

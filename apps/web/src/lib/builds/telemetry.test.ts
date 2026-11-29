@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { jobTimingSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
 import { parseEngineTiming } from "./compiler";
 
@@ -32,9 +33,9 @@ test("job timing accepts tectonic and rejects unsupported engine names", () => {
     backendMs: 0,
   };
   expect(
-    jobTimingSchema.safeParse({ ...base, engine: "tectonic" }).success,
+    v.safeParse(jobTimingSchema, { ...base, engine: "tectonic" }).success,
   ).toBe(true);
   expect(
-    jobTimingSchema.safeParse({ ...base, engine: "unsupported" }).success,
+    v.safeParse(jobTimingSchema, { ...base, engine: "unsupported" }).success,
   ).toBe(false);
 });

@@ -12,8 +12,8 @@ import {
 } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   type ClientMessage,
@@ -89,7 +89,7 @@ export async function checkDeletion({
   }
   async function usage(projectId: string) {
     const response = await mf.dispatchFetch(`${origin}/usage/${projectId}`);
-    return z.object({ alarms: z.number() }).parse(await response.json());
+    return v.parse(v.object({ alarms: v.number() }), await response.json());
   }
   async function create() {
     const created = await createProject({

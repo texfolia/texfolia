@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import { mentionEmail } from "#/lib/email/messages";
 import {
   listNotificationsSchema,
@@ -17,23 +19,29 @@ const notificationId = "00000000-0000-4000-8000-000000000002";
 
 describe("mentions and notifications schemas", () => {
   test("validates mention schemas", () => {
-    expect(mentionCandidatesSchema.parse({ projectId })).toEqual({ projectId });
+    expect(v.parse(mentionCandidatesSchema, { projectId })).toEqual({
+      projectId,
+    });
     expect(
-      syncScratchpadMentionsSchema.parse({ projectId, body: "Hello world" }),
+      v.parse(syncScratchpadMentionsSchema, { projectId, body: "Hello world" }),
     ).toEqual({ projectId, body: "Hello world" });
     expect(
-      resolveMentionsSchema.parse({ projectId, userIds: ["u1", "u2"] }),
+      v.parse(resolveMentionsSchema, { projectId, userIds: ["u1", "u2"] }),
     ).toEqual({ projectId, userIds: ["u1", "u2"] });
     expect(
-      resolveMentionsSchema.safeParse({ projectId, userIds: [""] }).success,
+      v.safeParse(resolveMentionsSchema, { projectId, userIds: [""] }).success,
     ).toBe(false);
   });
 
   test("validates notification schemas", () => {
-    expect(listNotificationsSchema.parse(undefined)).toBeUndefined();
-    expect(listNotificationsSchema.parse({ limit: 25 })).toEqual({ limit: 25 });
-    expect(listNotificationsSchema.safeParse({ limit: 0 }).success).toBe(false);
-    expect(markNotificationReadSchema.parse({ notificationId })).toEqual({
+    expect(v.parse(listNotificationsSchema, undefined)).toBeUndefined();
+    expect(v.parse(listNotificationsSchema, { limit: 25 })).toEqual({
+      limit: 25,
+    });
+    expect(v.safeParse(listNotificationsSchema, { limit: 0 }).success).toBe(
+      false,
+    );
+    expect(v.parse(markNotificationReadSchema, { notificationId })).toEqual({
       notificationId,
     });
   });

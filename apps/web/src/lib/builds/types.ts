@@ -4,7 +4,7 @@ import {
   unknownEngineTiming,
 } from "@texfolia/contracts";
 import type { SavedOutput } from "@texfolia/contracts/compiler";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import type { BuildInput } from "./build-input";
 import type { LivePdf } from "./live-pdf";
@@ -54,7 +54,7 @@ export type Engine = (
     userId?: string;
     timeoutMs?: number;
     attempt: number;
-    plan: z.infer<typeof planSchema>;
+    plan: v.InferOutput<typeof planSchema>;
     signal?: AbortSignal;
     clean?: boolean;
     // Hears about the PDF as soon as it starts to arrive.

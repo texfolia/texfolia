@@ -1,11 +1,4 @@
-// The compile wire between the web app and the Go compiler in apps/compiler.
-//
-// Request: a JSON job naming a project, its engine and main file. The compiler
-// reads the project's saved sources from Postgres and R2 itself. Response: a
-// tar archive of `output.pdf`, then `result.json` listing every output the
-// compiler saved to R2. A failed compile answers 408, 413 or 422 with
-// `result.json` and its log. Any other failure is a JSON `CompileRejection`.
-import { z } from "zod";
+import * as v from "valibot";
 
 import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
@@ -26,55 +19,59 @@ export const compileHeaders = {
   timing: "X-Compile-Timing",
 } as const;
 
-export const compileIdSchema = z
-  .string()
-  .regex(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+export const compileIdSchema = v.pipe(
+  v.string(),
+  v.regex(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+);
 const headerInt = (min: number, max: number) =>
-  z
-    .string()
-    .regex(/^\d+$/)
-    .transform(Number)
-    .pipe(z.number().int().min(min).max(max));
+  v.pipe(
+    v.string(),
+    v.regex(/^\d+$/),
+    v.transform(Number),
+    v.integer(),
+    v.minValue(min),
+    v.maxValue(max),
+  );
 
 /** Everything about a compile besides what to build, carried in headers. */
-export const compileOptionsSchema = z.object({
+export const compileOptionsSchema = v.object({
   /** Names the compile for cancelling, and the folder its outputs are saved in. */
   id: compileIdSchema,
   timeoutMs: headerInt(1, maxCompileTimeoutMs),
   /** Only orders waiting compiles; higher goes first. */
   priority: headerInt(0, 9),
 });
-export type CompileOptions = z.infer<typeof compileOptionsSchema>;
+export type CompileOptions = v.InferOutput<typeof compileOptionsSchema>;
 
 /** What to build: a project as it is saved. */
-export const compileJobSchema = z.object({
+export const compileJobSchema = v.object({
   projectId: compileIdSchema,
   engine: compileEngineSchema,
-  mainFile: z.string(),
+  mainFile: v.string(),
   /** Ignore the build cache. */
-  clean: z.boolean().optional(),
+  clean: v.optional(v.boolean()),
 });
-export type CompileJob = z.infer<typeof compileJobSchema>;
+export type CompileJob = v.InferOutput<typeof compileJobSchema>;
 
-export const savedOutputSchema = z.object({
-  path: z.string(),
-  key: z.string(),
-  sizeBytes: z.number().int().nonnegative(),
+export const savedOutputSchema = v.object({
+  path: v.string(),
+  key: v.string(),
+  sizeBytes: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
-export type SavedOutput = z.infer<typeof savedOutputSchema>;
+export type SavedOutput = v.InferOutput<typeof savedOutputSchema>;
 
-export const compileResultSchema = z.object({
-  error: z.string().optional(),
-  log: z.string(),
-  pdf: z.string().optional(),
+export const compileResultSchema = v.object({
+  error: v.optional(v.string()),
+  log: v.string(),
+  pdf: v.optional(v.string()),
   /** Every output, saved to the artifacts bucket before this result was sent. */
-  files: z.array(savedOutputSchema),
+  files: v.array(savedOutputSchema),
 });
-export type CompileResult = z.infer<typeof compileResultSchema>;
+export type CompileResult = v.InferOutput<typeof compileResultSchema>;
 
-export const compileRejectionSchema = z.object({
-  error: z.string(),
-  code: z.enum([
+export const compileRejectionSchema = v.object({
+  error: v.string(),
+  code: v.picklist([
     "invalid",
     "cancelled",
     "saturated",
@@ -82,16 +79,16 @@ export const compileRejectionSchema = z.object({
     "internal",
   ]),
 });
-export type CompileRejection = z.infer<typeof compileRejectionSchema>;
+export type CompileRejection = v.InferOutput<typeof compileRejectionSchema>;
 
 /** Where a compile ran. */
-export const compilePlacementSchema = z.object({
-  container: z.string(),
+export const compilePlacementSchema = v.object({
+  container: v.string(),
   /** `affinity` reused the project's sources; `spare` started from nothing. */
-  outcome: z.enum(["affinity", "spare"]),
-  waitMs: z.number().finite().nonnegative(),
+  outcome: v.picklist(["affinity", "spare"]),
+  waitMs: v.pipe(v.number(), v.finite(), v.minValue(0)),
 });
-export type CompilePlacement = z.infer<typeof compilePlacementSchema>;
+export type CompilePlacement = v.InferOutput<typeof compilePlacementSchema>;
 
 export function encodeCompileHeaders(options: CompileOptions) {
   return {
@@ -106,8 +103,8 @@ export function readCompilePlacement(headers: Headers) {
   const raw = headers.get(compileHeaders.placement);
   if (!raw) return null;
   try {
-    const parsed = compilePlacementSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
+    const parsed = v.safeParse(compilePlacementSchema, JSON.parse(raw));
+    return parsed.success ? parsed.output : null;
   } catch {
     return null;
   }
@@ -116,10 +113,11 @@ export function readCompilePlacement(headers: Headers) {
 export async function readCompileRejection(
   response: Response,
 ): Promise<CompileRejection | null> {
-  const parsed = compileRejectionSchema.safeParse(
+  const parsed = v.safeParse(
+    compileRejectionSchema,
     await response.json().catch(() => null),
   );
-  return parsed.success ? parsed.data : null;
+  return parsed.success ? parsed.output : null;
 }
 
 const discard: ArchiveSink = { write: () => {} };
@@ -151,7 +149,8 @@ export async function readCompileResponse(
       if (size > maxResultBytes)
         throw new Error("The compiler result exceeds its limit");
       return collectEntry(size, (bytes) => {
-        result = compileResultSchema.parse(
+        result = v.parse(
+          compileResultSchema,
           JSON.parse(new TextDecoder().decode(bytes)),
         );
       });

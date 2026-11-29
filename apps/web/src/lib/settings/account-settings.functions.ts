@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { account } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { ensureSession } from "#/lib/auth.functions";
 
@@ -29,14 +29,20 @@ export const getAccountAiSettings = createServerFn({ method: "GET" }).handler(
 );
 export const saveAccountAiSettings = createServerFn({ method: "POST" })
   .validator(
-    z.discriminatedUnion("kind", [
-      z.object({
-        kind: z.literal("model"),
-        model: z.string().min(1).max(200).nullable(),
+    v.variant("kind", [
+      v.object({
+        kind: v.literal("model"),
+        model: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
       }),
-      z.object({
-        kind: z.literal("cap"),
-        dollars: z.number().finite().min(0).max(10000).multipleOf(0.01),
+      v.object({
+        kind: v.literal("cap"),
+        dollars: v.pipe(
+          v.number(),
+          v.finite(),
+          v.minValue(0),
+          v.maxValue(10000),
+          v.multipleOf(0.01),
+        ),
       }),
     ]),
   )

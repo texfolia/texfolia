@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import {
   gitProviderForHost,
   gitProviders,
@@ -12,7 +14,9 @@ test("every adapter is reachable by its host and id", () => {
   for (const adapter of gitProviders) {
     expect(gitProviderForHost(adapter.host)).toBe(adapter);
     expect(isGitProvider(adapter.id)).toBe(true);
-    expect(gitRemoteSchema.parse(adapter.exampleUrl).provider).toBe(adapter.id);
+    expect(v.parse(gitRemoteSchema, adapter.exampleUrl).provider).toBe(
+      adapter.id,
+    );
   }
   expect(isGitProvider("google")).toBe(false);
 });

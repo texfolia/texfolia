@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 import {
   collaborationProtocol,
@@ -27,16 +27,23 @@ export const Route = createFileRoute("/api/collaboration/$projectId/$nodeId")({
         if (new URL(request.url).origin !== request.headers.get("Origin"))
           return new Response("Invalid origin", { status: 403 });
         const searchParams = new URL(request.url).searchParams;
-        const parsed = z
-          .object({
-            projectId: z.uuid(),
+        const parsed = v.safeParse(
+          v.object({
+            projectId: v.pipe(v.string(), v.uuid()),
             nodeId: documentIdSchema,
-            clientId: z.coerce.number().int().nonnegative().max(0xffffffff),
-          })
-          .safeParse({
+            clientId: v.pipe(
+              v.unknown(),
+              v.toNumber(),
+              v.integer(),
+              v.minValue(0),
+              v.maxValue(0xffffffff),
+            ),
+          }),
+          {
             ...params,
             clientId: searchParams.get("clientId"),
-          });
+          },
+        );
         if (!parsed.success)
           return new Response("File not found", { status: 404 });
         // Construct the internal session here; never forward identity headers from clients.
@@ -45,7 +52,7 @@ export const Route = createFileRoute("/api/collaboration/$projectId/$nodeId")({
         headers.set(
           "X-Collaboration-Session",
           JSON.stringify({
-            ...parsed.data,
+            ...parsed.output,
             userId: principal.userId,
             name: principal.name.slice(0, maxNameLength),
             awareness: null,

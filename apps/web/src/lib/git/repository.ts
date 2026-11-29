@@ -1,7 +1,7 @@
 import { sourcePathSchema } from "@texfolia/contracts";
 import { createPatch } from "diff";
 import * as git from "isomorphic-git";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { mapLimit } from "#/lib/map-limit";
 
@@ -20,7 +20,7 @@ const maxDiffFileBytes = 128 * 1024;
 const maxTreeEntries = 20_000;
 // Maps each stored source to the Git blob with the same content.
 const blobCache = "texfolia-blobs";
-const blobCacheSchema = z.record(z.string(), z.string());
+const blobCacheSchema = v.record(v.string(), v.string());
 
 /** A file in the working tree. Its content is read only when needed. */
 export type GitFile = {
@@ -178,7 +178,7 @@ export class GitRepository {
     if (!this.fs.has(path)) return new Map<string, string>();
     const text = await this.fs.promises.readFile(path, "utf8");
     return new Map(
-      Object.entries(blobCacheSchema.parse(JSON.parse(String(text)))),
+      Object.entries(v.parse(blobCacheSchema, JSON.parse(String(text)))),
     );
   }
   saveSourceBlobs(blobs: Map<string, string>) {
@@ -194,7 +194,7 @@ export class GitRepository {
   }
   overlay(files: ReadonlyMap<string, GitFile>) {
     for (const path of files.keys()) {
-      sourcePathSchema.parse(path);
+      v.parse(sourcePathSchema, path);
       if (path.split("/").some((p) => p.toLowerCase() === ".git"))
         throw new Error(".git is reserved for repository data");
     }
@@ -260,7 +260,7 @@ export class GitRepository {
         );
       if (type === "commit" || path === ".gitmodules")
         throw new Error("Submodules are not supported in Texfolia projects.");
-      sourcePathSchema.parse(path);
+      v.parse(sourcePathSchema, path);
       if (path.split("/").some((p) => p.toLowerCase() === ".git"))
         throw new Error(".git is reserved for repository data");
       const local = files.get(path);
@@ -323,7 +323,7 @@ export class GitRepository {
       if (
         !ref.ref.startsWith("refs/heads/") ||
         name === "HEAD" ||
-        gitBranchSchema.safeParse(name).data !== name
+        v.parse(v.fallback(gitBranchSchema, ""), name) !== name
       )
         continue;
       await git.writeRef({

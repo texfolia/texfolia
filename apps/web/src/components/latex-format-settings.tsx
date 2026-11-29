@@ -1,5 +1,6 @@
 import type { FormatSettings } from "@texfolia/editor";
 import { useId } from "react";
+import * as v from "valibot";
 
 import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "#/components/ui/field";
@@ -26,16 +27,19 @@ export function LatexFormatSettingsFields({
           defaultValue={settings.indent}
           onBlur={(event) => {
             if (
-              !settingsSchema.shape.indent.safeParse(event.target.valueAsNumber)
-                .success
+              !v.safeParse(
+                settingsSchema.entries.indent,
+                event.target.valueAsNumber,
+              ).success
             )
               event.target.value = String(settings.indent);
           }}
           onChange={(event) => {
-            const value = settingsSchema.shape.indent.safeParse(
+            const value = v.safeParse(
+              settingsSchema.entries.indent,
               event.target.valueAsNumber,
             );
-            if (value.success) onChange({ ...settings, indent: value.data });
+            if (value.success) onChange({ ...settings, indent: value.output });
           }}
         />
       </Field>
@@ -57,17 +61,20 @@ export function LatexFormatSettingsFields({
           defaultValue={settings.width}
           onBlur={(event) => {
             if (
-              !settingsSchema.shape.width.safeParse(event.target.valueAsNumber)
-                .success
+              !v.safeParse(
+                settingsSchema.entries.width,
+                event.target.valueAsNumber,
+              ).success
             )
               event.target.value = String(settings.width);
           }}
           disabled={!settings.wrap}
           onChange={(event) => {
-            const value = settingsSchema.shape.width.safeParse(
+            const value = v.safeParse(
+              settingsSchema.entries.width,
               event.target.valueAsNumber,
             );
-            if (value.success) onChange({ ...settings, width: value.data });
+            if (value.success) onChange({ ...settings, width: value.output });
           }}
         />
       </Field>

@@ -1,7 +1,7 @@
 import { createDb } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { gitActionSchema } from "#/lib/git";
 import { collectGitObjects } from "#/lib/git/server";
@@ -48,13 +48,14 @@ export default {
         });
         return Response.json({ ok: true });
       }
-      const data = z
-        .object({
-          projectId: z.uuid(),
-          userId: z.string(),
+      const data = v.parse(
+        v.object({
+          projectId: v.pipe(v.string(), v.uuid()),
+          userId: v.string(),
           action: gitActionSchema,
-        })
-        .parse(await request.json());
+        }),
+        await request.json(),
+      );
       const [user] = await db
         .select()
         .from(userTable)

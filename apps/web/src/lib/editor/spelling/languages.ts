@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 /** A project's spell-check language as a BCP 47 tag, or `off`. */
 export const spellingLanguages = [
@@ -9,8 +9,8 @@ export const spellingLanguages = [
   "es",
   "off",
 ] as const;
-export const spellingLanguageSchema = z.enum(spellingLanguages);
-export type SpellingLanguage = z.infer<typeof spellingLanguageSchema>;
+export const spellingLanguageSchema = v.picklist(spellingLanguages);
+export type SpellingLanguage = v.InferOutput<typeof spellingLanguageSchema>;
 export type SpellingDictionary = Exclude<SpellingLanguage, "off">;
 export const defaultSpellingLanguage: SpellingLanguage = "en-US";
 

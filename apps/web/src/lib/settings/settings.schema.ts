@@ -1,26 +1,29 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { editorKeymaps } from "#/lib/editor/keymaps/keymaps";
 import { defaultShortcuts, shortcutMapSchema } from "#/lib/shortcuts/shortcuts";
 export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects";
 
-const editorSettingsSchema = z.object({
-  fontSize: z.number().int().min(10).max(24),
-  wrapLines: z.boolean(),
-  keymap: z.enum(editorKeymaps).default("default"),
-  equationPreview: z.boolean().default(true),
+const editorSettingsSchema = v.object({
+  fontSize: v.pipe(v.number(), v.integer(), v.minValue(10), v.maxValue(24)),
+  wrapLines: v.boolean(),
+  keymap: v.optional(v.picklist(editorKeymaps), "default"),
+  equationPreview: v.optional(v.boolean(), true),
 });
 export const autoCompileDelays = [0, 1, 2, 5] as const;
-const compileSettingsSchema = z.object({
-  onSave: z.boolean(),
+const compileSettingsSchema = v.object({
+  onSave: v.boolean(),
   /** Seconds of editing inactivity before saving and compiling; 0 is off. */
-  afterIdle: z.literal(autoCompileDelays).default(0),
+  afterIdle: v.optional(v.picklist(autoCompileDelays), 0),
 });
 const personalWordPattern = /^[^\s\\{}$%]{1,64}$/u;
 export const maxPersonalWords = 5000;
-const spellingSettingsSchema = z.object({
+const spellingSettingsSchema = v.object({
   /** The personal dictionary, shared by every project in this browser. */
-  words: z.array(z.string().regex(personalWordPattern)).max(maxPersonalWords),
+  words: v.pipe(
+    v.array(v.pipe(v.string(), v.regex(personalWordPattern))),
+    v.maxLength(maxPersonalWords),
+  ),
 });
 
 /** Normalizes a word for the personal dictionary, or returns undefined. */
@@ -37,13 +40,13 @@ export function addPersonalWord(words: readonly string[], word: string) {
   return [...words, next].sort((a, b) => a.localeCompare(b));
 }
 
-export const settingsSchema = z.object({
+export const settingsSchema = v.object({
   editor: editorSettingsSchema,
   compile: compileSettingsSchema,
   shortcuts: shortcutMapSchema,
-  spelling: spellingSettingsSchema.default({ words: [] }),
+  spelling: v.optional(spellingSettingsSchema, { words: [] }),
 });
-export type Settings = z.infer<typeof settingsSchema>;
+export type Settings = v.InferOutput<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   editor: {
     fontSize: 13,

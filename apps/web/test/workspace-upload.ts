@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
 import { chromium } from "playwright";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   decodeClientMessage,
@@ -232,7 +232,7 @@ const backend = Bun.serve({
     if (url.pathname === `/api/projects/${projectId}/metadata`)
       return Response.json(project);
     if (url.pathname === "/fixture/rename") {
-      const data = renameNodeSchema.parse(await request.json());
+      const data = v.parse(renameNodeSchema, await request.json());
       renamedProjectNodes(project.nodes, data.nodeId, data.name, data.parentId);
       const node = project.nodes.find((node) => node.id === data.nodeId);
       assert(node);
@@ -241,7 +241,7 @@ const backend = Bun.serve({
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/fixture/nodes") {
-      const input = createNodeSchema.parse(await request.json());
+      const input = v.parse(createNodeSchema, await request.json());
       if (failUpload) {
         failUpload = false;
         return new Response("Upload unavailable", { status: 503 });
@@ -300,7 +300,7 @@ const backend = Bun.serve({
           { status: 503 },
         );
       }
-      const { mainFile } = z.object({ mainFile: z.string() }).parse(body);
+      const { mainFile } = v.parse(v.object({ mainFile: v.string() }), body);
       // Saves the project as acknowledged, so the compiler reads only what
       // the workspace saved.
       const files: Files = {};

@@ -1,5 +1,5 @@
 import { createDb } from "@texfolia/db";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { projectTools } from "#/lib/ai/tools.server";
 import type { BuildSubmission } from "#/lib/builds/submission";
@@ -60,9 +60,10 @@ export default {
           signal: request.signal,
         }).find((tool) => tool.name === "compile");
         if (!compile?.execute) throw new Error("Missing compile tool");
-        const input = z
-          .object({ mainFile: z.string() })
-          .parse(await request.json());
+        const input = v.parse(
+          v.object({ mainFile: v.string() }),
+          await request.json(),
+        );
         return Response.json(await compile.execute(input));
       }
       const handlers = Route.options.server?.handlers;

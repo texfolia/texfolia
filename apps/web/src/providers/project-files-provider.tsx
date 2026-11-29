@@ -5,7 +5,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { ProjectBuildEvents } from "#/lib/compile";
 import {
@@ -26,7 +26,7 @@ import {
 import { createRpcCollection } from "#/lib/rpc-collection";
 import { decodeSource } from "#/lib/storage";
 
-type NewNode = z.input<typeof createNodeSchema>;
+type NewNode = v.InferInput<typeof createNodeSchema>;
 
 export function createProjectFilesStore({
   initial,
@@ -112,7 +112,7 @@ export function createProjectFilesStore({
     initial,
     insert: (row) =>
       write(async () => {
-        const input = createNodeSchema.parse(row);
+        const input = v.parse(createNodeSchema, row);
         knownNodeIds.add(row.id);
         const created = await createProjectNode({ data: input });
         if (created.kind !== "folder")
@@ -233,7 +233,10 @@ export function createProjectFilesStore({
             if (denied) setStatus({ ...status, canWrite: false, error });
             throw new Error(error);
           }
-          const metadata = projectMetadataSchema.parse(await response.json());
+          const metadata = v.parse(
+            projectMetadataSchema,
+            await response.json(),
+          );
           signal?.throwIfAborted();
           if (started !== mutation || pending.size) continue;
           const ids = new Set(metadata.nodes.map((node) => node.id));
@@ -286,7 +289,7 @@ export function createProjectFilesStore({
     async create(
       input: Pick<NewNode, "parentId" | "name" | "kind" | "content">,
     ) {
-      const row = createNodeSchema.parse({
+      const row = v.parse(createNodeSchema, {
         ...input,
         id: crypto.randomUUID(),
         projectId,

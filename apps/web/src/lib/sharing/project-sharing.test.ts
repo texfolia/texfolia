@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import {
   createShareLinkSchema,
   grantProjectAccessSchema,
@@ -8,22 +10,25 @@ import {
 const projectId = "00000000-0000-4000-8000-000000000001";
 
 test("createShareLinkSchema allows bare links without a recipient email", () => {
-  expect(createShareLinkSchema.parse({ projectId, role: "viewer" })).toEqual({
-    projectId,
-    role: "viewer",
-  });
+  expect(v.parse(createShareLinkSchema, { projectId, role: "viewer" })).toEqual(
+    {
+      projectId,
+      role: "viewer",
+    },
+  );
   expect(
-    createShareLinkSchema.safeParse({ projectId, role: "commenter" }).success,
+    v.safeParse(createShareLinkSchema, { projectId, role: "commenter" })
+      .success,
   ).toBe(true);
   // PDF-only links no longer exist.
   expect(
-    createShareLinkSchema.safeParse({ projectId, role: "pdf" }).success,
+    v.safeParse(createShareLinkSchema, { projectId, role: "pdf" }).success,
   ).toBe(false);
 });
 
 test("createShareLinkSchema trims and lowercases an optional recipient email", () => {
   expect(
-    createShareLinkSchema.parse({
+    v.parse(createShareLinkSchema, {
       projectId,
       role: "editor",
       recipientEmail: "  Reviewer@Example.COM ",
@@ -34,7 +39,7 @@ test("createShareLinkSchema trims and lowercases an optional recipient email", (
     recipientEmail: "reviewer@example.com",
   });
   expect(
-    createShareLinkSchema.safeParse({
+    v.safeParse(createShareLinkSchema, {
       projectId,
       role: "viewer",
       recipientEmail: "not-an-email",
@@ -44,7 +49,7 @@ test("createShareLinkSchema trims and lowercases an optional recipient email", (
 
 test("grantProjectAccessSchema normalizes collaborator emails", () => {
   expect(
-    grantProjectAccessSchema.parse({
+    v.parse(grantProjectAccessSchema, {
       projectId,
       email: "  CoAuthor@Example.COM ",
       role: "editor",

@@ -15,7 +15,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { z } from "zod";
+import * as v from "valibot";
 
 import {
   compileHistoryLimit,
@@ -55,21 +55,21 @@ const { connectionString, db } = requireTestDb();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-route-"));
 const secret = "compile-route-integration-secret-not-for-production";
 const cookies = new Map<string, string>();
-const accepted = z.object({
-  id: z.uuid(),
-  statusUrl: z.string(),
-  revision: z.number().optional(),
+const accepted = v.object({
+  id: v.pipe(v.string(), v.uuid()),
+  statusUrl: v.string(),
+  revision: v.optional(v.number()),
 });
-const submissionSchema = z.object({
-  id: z.string(),
-  body: z.unknown(),
-  status: z.number(),
+const submissionSchema = v.object({
+  id: v.string(),
+  body: v.unknown(),
+  status: v.number(),
 });
-const submissions: z.infer<typeof submissionSchema>[] = [];
-const buildInput = z.object({
-  engine: z.string(),
-  mainFile: z.string(),
-  version: z.string(),
+const submissions: v.InferOutput<typeof submissionSchema>[] = [];
+const buildInput = v.object({
+  engine: v.string(),
+  mainFile: v.string(),
+  version: v.string(),
 });
 let engineCalls = 0;
 const compiler = createCompilerFixture(
@@ -124,7 +124,7 @@ const mf = new Miniflare({
           await beforeSubmit();
           return new Response(null, { status: 204 });
         }
-        const submission = submissionSchema.parse(await request.json());
+        const submission = v.parse(submissionSchema, await request.json());
         submissions.push(submission);
         const lost = loseResponse && submission.status === 202;
         if (lost) loseResponse = false;
@@ -194,9 +194,10 @@ async function completed(projectId: string, userId: string, id: string) {
       { headers: { Cookie: cookies.get(userId) ?? "" } },
     );
     assert.equal(response.status, 200);
-    const result = z
-      .object({ status: z.string() })
-      .parse(await response.json());
+    const result = v.parse(
+      v.object({ status: v.string() }),
+      await response.json(),
+    );
     if (result.status === "succeeded") return;
     assert.notEqual(result.status, "failed");
     await Bun.sleep(50);
@@ -213,7 +214,7 @@ try {
   beforeSubmit = async () => {};
   assert.equal(first.status, 202);
   assert.equal(
-    accepted.parse(await first.clone().json()).revision,
+    v.parse(accepted, await first.clone().json()).revision,
     1,
     "A slow coordinator must still return compiler acceptance after 15 seconds",
   );
@@ -222,7 +223,7 @@ try {
   await first.body?.cancel();
   const retry = await submit(original);
   assert.equal(retry.status, 202, await retry.clone().text());
-  const repeated = accepted.parse(await retry.json());
+  const repeated = v.parse(accepted, await retry.json());
   assert.equal(repeated.id, original.id);
   assert.equal(repeated.statusUrl, statusUrl);
   assert.equal(retry.headers.get("Location"), statusUrl);
@@ -287,7 +288,8 @@ try {
     timeline.compiler?.publishedAt,
     "Browser timing merges without replacing compiler timing",
   );
-  const history = compileHistorySchema.parse(
+  const history = v.parse(
+    compileHistorySchema,
     await (
       await mf.dispatchFetch(
         `${(await mf.ready).origin}/api/compile/${original.projectId}?history=1`,
@@ -365,10 +367,10 @@ try {
   loseResponse = true;
   const uncertain = await submit(lost);
   assert.equal(uncertain.status, 202);
-  assert.equal(accepted.parse(await uncertain.json()).revision, undefined);
+  assert.equal(v.parse(accepted, await uncertain.json()).revision, undefined);
   const recovered = await submit(lost);
   assert.equal(recovered.status, 202);
-  assert.equal(accepted.parse(await recovered.json()).id, lost.id);
+  assert.equal(v.parse(accepted, await recovered.json()).id, lost.id);
   assert.equal(
     submissions.filter((request) => request.id === lost.id).length,
     1,
@@ -402,7 +404,7 @@ try {
   beforeSubmit = async () => {};
   for (const response of responses) {
     assert.equal(response.status, 202, await response.clone().text());
-    assert.equal(accepted.parse(await response.json()).id, concurrent.id);
+    assert.equal(v.parse(accepted, await response.json()).id, concurrent.id);
   }
   assert.equal(
     submissions.filter((request) => request.id === concurrent.id).length,
@@ -489,7 +491,7 @@ try {
       },
     );
     assert.equal(response.status, 200, await response.clone().text());
-    const job = accepted.parse(await response.json());
+    const job = v.parse(accepted, await response.json());
     const attempts = submissions.slice(start);
     assert.deepEqual(
       attempts.map((attempt) => attempt.status),
@@ -497,7 +499,7 @@ try {
       label,
     );
     assert.deepEqual(
-      buildInput.parse(attempts[0]?.body),
+      v.parse(buildInput, attempts[0]?.body),
       { engine: "pdflatex", mainFile: "main.tex", version },
       `${label}: build the saved project's version`,
     );
@@ -579,7 +581,8 @@ try {
     200,
     await snapshotResponse.clone().text(),
   );
-  const sharedSnapshot = buildSnapshotSchema.parse(
+  const sharedSnapshot = v.parse(
+    buildSnapshotSchema,
     await snapshotResponse.json(),
   );
   const sharedPdf = sharedSnapshot.artifacts?.files.find(
@@ -774,7 +777,7 @@ try {
   const listed = async (query: string) => {
     const response = await historyRequest(query);
     assert.equal(response.status, 200);
-    return compileHistorySchema.parse(await response.json());
+    return v.parse(compileHistorySchema, await response.json());
   };
   const recent = await listed("");
   assert.equal(recent.jobs.length, compileHistoryLimit);
@@ -835,7 +838,7 @@ try {
       { headers: { Cookie: cookies.get(userId) ?? "" } },
     );
     assert.equal(
-      z.object({ stale: z.boolean() }).parse(await response.json()).stale,
+      v.parse(v.object({ stale: v.boolean() }), await response.json()).stale,
       stale,
     );
   }

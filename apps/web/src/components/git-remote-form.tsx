@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -68,8 +69,8 @@ export function GitRemoteForm({
         setError("Could not check git accounts. Try reopening this panel."),
       );
   }, [key]);
-  const parsed = gitRemoteSchema.safeParse(url);
-  const provider = parsed.success ? parsed.data.provider : null;
+  const parsed = v.safeParse(gitRemoteSchema, url);
+  const provider = parsed.success ? parsed.output.provider : null;
   async function authorize(provider: GitProvider) {
     setError("");
     setBusy(true);
@@ -93,8 +94,8 @@ export function GitRemoteForm({
           setError(gitRemoteMessage);
           return;
         }
-        if (!accounts[parsed.data.provider]) {
-          await authorize(parsed.data.provider);
+        if (!accounts[parsed.output.provider]) {
+          await authorize(parsed.output.provider);
           return;
         }
         setBusy(true);

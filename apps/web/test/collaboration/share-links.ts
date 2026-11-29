@@ -4,8 +4,8 @@ import type { Db } from "@texfolia/db";
 import { project, projectCollaborator, projectNode } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   awarenessFrame,
@@ -27,7 +27,10 @@ async function eventually(
   }
 }
 
-const createdLink = z.object({ id: z.uuid(), token: z.string() });
+const createdLink = v.object({
+  id: v.pipe(v.string(), v.uuid()),
+  token: v.string(),
+});
 
 // Share links. Anonymous guests present a view link's token in the share
 // cookie: read-only, no presence, and revocable live. Comment and edit links
@@ -86,7 +89,10 @@ export async function checkShareLinks({
       return response;
     }
     const create = async (role: string) =>
-      createdLink.parse(await (await access("share-create", { role })).json());
+      v.parse(
+        createdLink,
+        await (await access("share-create", { role })).json(),
+      );
     const link = await create("viewer");
     const otherLink = await create("viewer");
     const commentLink = await create("commenter");

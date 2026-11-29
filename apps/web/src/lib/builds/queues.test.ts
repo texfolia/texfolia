@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { planSchema, unknownEngineTiming } from "@texfolia/contracts";
+import * as v from "valibot";
 import { unstable_readConfig } from "wrangler";
-import { z } from "zod";
 
 import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
@@ -30,13 +30,11 @@ const output = {
   log: "compiled",
   timing: unknownEngineTiming,
 };
-const persistedSchema = z
-  .object({
-    pending: z.object({ due: z.number() }).passthrough().nullable(),
-    maintenanceAt: z.number().nullable(),
-    lastActivity: z.number(),
-  })
-  .passthrough();
+const persistedSchema = v.looseObject({
+  pending: v.nullable(v.looseObject({ due: v.number() })),
+  maintenanceAt: v.nullable(v.number()),
+  lastActivity: v.number(),
+});
 
 async function waitUntil(check: () => boolean) {
   const deadline = Date.now() + 10_000;
@@ -77,7 +75,10 @@ function harness(engine: TestEngine) {
     async schedule(at: number) {
       alarms.push(at);
     },
-    async overflow(body: CompileMessage, plan: z.infer<typeof planSchema>) {
+    async overflow(
+      body: CompileMessage,
+      plan: v.InferOutput<typeof planSchema>,
+    ) {
       if (state.sendFails) throw new Error("Queue unavailable");
       messages.push({ queue: compileQueue(plan), body });
       state.onSend?.();
@@ -95,9 +96,11 @@ function harness(engine: TestEngine) {
     alarms,
     published,
     projectId: options.projectId,
-    async restart(change?: (saved: z.infer<typeof persistedSchema>) => void) {
+    async restart(
+      change?: (saved: v.InferOutput<typeof persistedSchema>) => void,
+    ) {
       await core.close();
-      const saved = persistedSchema.parse(JSON.parse(state.saved ?? "null"));
+      const saved = v.parse(persistedSchema, JSON.parse(state.saved ?? "null"));
       change?.(saved);
       state.saved = JSON.stringify(saved);
       core = new ProjectCoordinatorCore({
@@ -108,9 +111,9 @@ function harness(engine: TestEngine) {
     async submit(plan = "free", body: object = project) {
       await core.submit(
         crypto.randomUUID(),
-        buildInputSchema.parse(body),
+        v.parse(buildInputSchema, body),
         "digest",
-        planSchema.catch("unknown").parse(plan),
+        v.parse(v.fallback(planSchema, "unknown"), plan),
       );
       await this.restart((saved) => {
         if (saved.pending) saved.pending.due = 0;
@@ -134,53 +137,52 @@ test.each([
 ])(
   "app $env configuration isolates resources and preserves queue policy",
   ({ env, suffix }) => {
-    const config = z
-      .object({
-        name: z.string(),
-        r2_buckets: z.array(
-          z.object({
-            binding: z.string(),
-            bucket_name: z.string(),
-            remote: z.boolean().optional(),
+    const config = v.parse(
+      v.object({
+        name: v.string(),
+        r2_buckets: v.array(
+          v.object({
+            binding: v.string(),
+            bucket_name: v.string(),
+            remote: v.optional(v.boolean()),
           }),
         ),
-        durable_objects: z.object({
-          bindings: z.array(z.object({ name: z.string() })),
+        durable_objects: v.object({
+          bindings: v.array(v.object({ name: v.string() })),
         }),
-        migrations: z.array(z.object({ tag: z.string() })),
-        triggers: z.object({ crons: z.array(z.string()) }),
-        ratelimits: z.array(
-          z.object({
-            name: z.string(),
-            namespace_id: z.string(),
-            simple: z.object({ limit: z.number(), period: z.number() }),
+        migrations: v.array(v.object({ tag: v.string() })),
+        triggers: v.object({ crons: v.array(v.string()) }),
+        ratelimits: v.array(
+          v.object({
+            name: v.string(),
+            namespace_id: v.string(),
+            simple: v.object({ limit: v.number(), period: v.number() }),
           }),
         ),
-        queues: z.object({
-          producers: z.array(
-            z.object({
-              binding: z.string(),
-              queue: z.string(),
-              remote: z.boolean().optional(),
+        queues: v.object({
+          producers: v.array(
+            v.object({
+              binding: v.string(),
+              queue: v.string(),
+              remote: v.optional(v.boolean()),
             }),
           ),
-          consumers: z.array(
-            z.object({
-              queue: z.string(),
-              max_retries: z.number().optional(),
-              dead_letter_queue: z.string().optional(),
-              max_concurrency: z.number(),
-              max_batch_size: z.number(),
+          consumers: v.array(
+            v.object({
+              queue: v.string(),
+              max_retries: v.optional(v.number()),
+              dead_letter_queue: v.optional(v.string()),
+              max_concurrency: v.number(),
+              max_batch_size: v.number(),
             }),
           ),
         }),
-      })
-      .parse(
-        unstable_readConfig({
-          config: new URL("../../../wrangler.jsonc", import.meta.url).pathname,
-          env,
-        }),
-      );
+      }),
+      unstable_readConfig({
+        config: new URL("../../../wrangler.jsonc", import.meta.url).pathname,
+        env,
+      }),
+    );
     expect(config.name).toBe(`texfolia-web${suffix}`);
     expect(config.r2_buckets).toMatchObject([
       { binding: "SOURCES", bucket_name: `texfolia-sources${suffix}` },
@@ -564,7 +566,7 @@ test("maintenance is delayed, capped to daily hops, and a paused sweep does not 
     await listing.promise;
     const submit = fixture.core.submit(
       crypto.randomUUID(),
-      buildInputSchema.parse(project),
+      v.parse(buildInputSchema, project),
       "digest",
       "free",
     );
@@ -704,7 +706,8 @@ test("ordinary project builds keep the 30-day retention", async () => {
     });
     await fixture.core.wake();
     expect(fixture.core.snapshot().current?.status).toBe("succeeded");
-    const { lastActivity } = persistedSchema.parse(
+    const { lastActivity } = v.parse(
+      persistedSchema,
       JSON.parse(fixture.state.saved ?? "null"),
     );
     expect(fixture.alarms.at(-1)).toBe(lastActivity + 30 * 24 * 60 * 60_000);
@@ -722,7 +725,7 @@ test("maintenance during a build waits for it instead of re-scheduling, and chan
     return output;
   });
   const state = () =>
-    persistedSchema.parse(JSON.parse(fixture.state.saved ?? "null"));
+    v.parse(persistedSchema, JSON.parse(fixture.state.saved ?? "null"));
   try {
     await fixture.submit();
     await fixture.restart((saved) => {
@@ -760,9 +763,10 @@ test("only editors are remembered, and only the most recent ones", async () => {
   const fixture = harness(async () => output);
   const editors = () =>
     Object.keys(
-      z
-        .object({ editors: z.record(z.string(), z.number()) })
-        .parse(JSON.parse(fixture.state.saved ?? "null")).editors,
+      v.parse(
+        v.object({ editors: v.record(v.string(), v.number()) }),
+        JSON.parse(fixture.state.saved ?? "null"),
+      ).editors,
     );
   const changed = (editorId: string, sequence: number) =>
     fixture.core.changed({ editorId, sequence });

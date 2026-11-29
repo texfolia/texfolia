@@ -7,8 +7,8 @@ import {
 import { formatChanges } from "@texfolia/editor";
 import { DurableObject } from "cloudflare:workers";
 import { and, eq, isNull } from "drizzle-orm";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   invalidateSourceBuild,
@@ -67,41 +67,47 @@ import {
 import { checkUpdate, measureUsage, type Usage } from "./usage";
 
 // Stored with each socket, which Durable Objects limit to 2 KiB.
-const singleAttachmentSchema = z.object({
-  multiplex: z.literal(false).optional(),
-  projectId: z.uuid(),
+const singleAttachmentSchema = v.object({
+  multiplex: v.optional(v.literal(false)),
+  projectId: v.pipe(v.string(), v.uuid()),
   nodeId: documentIdSchema,
-  userId: z.string(),
-  name: z.string().transform((name) => name.slice(0, maxNameLength)),
-  clientId: z.number().int().nonnegative(),
+  userId: v.string(),
+  name: v.pipe(
+    v.string(),
+    v.transform((name) => name.slice(0, maxNameLength)),
+  ),
+  clientId: v.pipe(v.number(), v.integer(), v.minValue(0)),
   // The cursor is JSON, or null when the tab shows none.
-  awareness: z
-    .object({
-      clock: z.number(),
-      cursor: z.string().nullable(),
-      at: z.number(),
-    })
-    .nullable(),
+  awareness: v.nullable(
+    v.object({
+      clock: v.number(),
+      cursor: v.nullable(v.string()),
+      at: v.number(),
+    }),
+  ),
   // False for tabs still on the base64 JSON protocol, which only get told to reload.
-  binary: z.boolean().default(false),
+  binary: v.optional(v.boolean(), false),
   // Whether the tab understands `people` messages.
-  people: z.boolean().default(false),
+  people: v.optional(v.boolean(), false),
 });
-const multiplexAttachmentSchema = z.object({
-  multiplex: z.literal(true),
-  sessionId: z.uuid(),
-  projectId: z.uuid(),
-  userId: z.string(),
-  name: z.string().transform((name) => name.slice(0, maxNameLength)),
-  people: z.boolean().default(false),
+const multiplexAttachmentSchema = v.object({
+  multiplex: v.literal(true),
+  sessionId: v.pipe(v.string(), v.uuid()),
+  projectId: v.pipe(v.string(), v.uuid()),
+  userId: v.string(),
+  name: v.pipe(
+    v.string(),
+    v.transform((name) => name.slice(0, maxNameLength)),
+  ),
+  people: v.optional(v.boolean(), false),
 });
-const attachmentSchema = z.union([
+const attachmentSchema = v.union([
   multiplexAttachmentSchema,
   singleAttachmentSchema,
 ]);
-type SingleAttachment = z.infer<typeof singleAttachmentSchema>;
-type MultiplexAttachment = z.infer<typeof multiplexAttachmentSchema>;
-type Attachment = z.infer<typeof attachmentSchema>;
+type SingleAttachment = v.InferOutput<typeof singleAttachmentSchema>;
+type MultiplexAttachment = v.InferOutput<typeof multiplexAttachmentSchema>;
+type Attachment = v.InferOutput<typeof attachmentSchema>;
 type DocumentInfo = { nodeId: string; projectId: string };
 type SocketDocRow = {
   session_id: string;
@@ -401,7 +407,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   }
 
   private info(ws: WebSocket) {
-    return attachmentSchema.parse(ws.deserializeAttachment());
+    return v.parse(attachmentSchema, ws.deserializeAttachment());
   }
 
   private version(nodeId: string) {
@@ -1005,7 +1011,8 @@ export class ProjectCollaboration extends DurableObject<Env> {
   override async fetch(request: Request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("WebSocket required", { status: 426 });
-    const info = attachmentSchema.parse(
+    const info = v.parse(
+      attachmentSchema,
       JSON.parse(request.headers.get("X-Collaboration-Session") ?? "null"),
     );
     const { projectId, userId } = info;
@@ -1131,7 +1138,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       let data: MultiplexClientMessage;
       try {
         data = decodeMultiplexClientMessage(message);
-        documentIdSchema.parse(data.nodeId);
+        v.parse(documentIdSchema, data.nodeId);
       } catch (error) {
         await this.reportError(ws, error);
         return;
@@ -1622,7 +1629,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   }
 
   async saveSource(options: {
-    data: z.infer<typeof saveSourceSchema>;
+    data: v.InferOutput<typeof saveSourceSchema>;
     userId: string;
     name?: string;
   }) {

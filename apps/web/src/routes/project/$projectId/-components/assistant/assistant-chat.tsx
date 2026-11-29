@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import * as v from "valibot";
 
 import {
   MessageScroller,
@@ -133,7 +134,9 @@ export function AssistantChat({
           signal: abort.signal,
         });
         if (response.ok && !abort.signal.aborted)
-          onConfiguration(aiConfigurationSchema.parse(await response.json()));
+          onConfiguration(
+            v.parse(aiConfigurationSchema, await response.json()),
+          );
       } catch {
         // The scheduled reconciler also owns retries when the browser is offline.
       }

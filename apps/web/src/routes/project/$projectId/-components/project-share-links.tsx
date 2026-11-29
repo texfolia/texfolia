@@ -1,5 +1,6 @@
 import { IconCopy, IconLink } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -147,7 +148,7 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           const trimmedEmail = recipientEmail.trim();
-          const parsed = createShareLinkSchema.safeParse({
+          const parsed = v.safeParse(createShareLinkSchema, {
             projectId,
             role,
             ...(trimmedEmail ? { recipientEmail: trimmedEmail } : {}),
@@ -159,14 +160,14 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
             return;
           }
           void run(async () => {
-            const link = await createShareLink({ data: parsed.data });
+            const link = await createShareLink({ data: parsed.output });
             const url = new URL(sharePath(link.token), window.location.origin)
               .href;
             setCreated({ id: link.id, url });
             setRecipientEmail("");
             await navigator.clipboard.writeText(url).catch(() => {});
             if (link.notification === "queued")
-              return `Link created. We’re emailing it to ${parsed.data.recipientEmail}. Copy it now if you also need it; it won’t be shown again.`;
+              return `Link created. We’re emailing it to ${parsed.output.recipientEmail}. Copy it now if you also need it; it won’t be shown again.`;
             if (link.notification === "failed")
               return "Link created, but the email could not be sent. Copy it now; it won’t be shown again.";
             return "Link created. Copy it now; it won’t be shown again.";
@@ -191,8 +192,8 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
             value={role}
             disabled={busy}
             onChange={(event) => {
-              const parsed = projectRoleSchema.safeParse(event.target.value);
-              if (parsed.success) setRole(parsed.data);
+              const parsed = v.safeParse(projectRoleSchema, event.target.value);
+              if (parsed.success) setRole(parsed.output);
             }}
             className="min-w-0 flex-1"
           >

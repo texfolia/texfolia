@@ -1,12 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { ensureSession } from "#/lib/auth.functions";
 
 import { usagePeriods } from "./usage-analytics";
 
 export const getBilling = createServerFn({ method: "GET" })
-  .validator(z.object({ organizationId: z.string().min(1).optional() }))
+  .validator(
+    v.object({
+      organizationId: v.optional(v.pipe(v.string(), v.minLength(1))),
+    }),
+  )
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     // Loaded on demand so the Stripe SDK stays out of the client bundle.
@@ -19,9 +23,9 @@ export const getBilling = createServerFn({ method: "GET" })
 
 export const getUsageDashboard = createServerFn({ method: "GET" })
   .validator(
-    z.object({
-      organizationId: z.string().min(1).optional(),
-      period: z.enum(usagePeriods).optional(),
+    v.object({
+      organizationId: v.optional(v.pipe(v.string(), v.minLength(1))),
+      period: v.optional(v.picklist(usagePeriods)),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -36,9 +40,15 @@ export const getUsageDashboard = createServerFn({ method: "GET" })
 
 export const saveOrganizationCap = createServerFn({ method: "POST" })
   .validator(
-    z.object({
-      organizationId: z.string().min(1),
-      dollars: z.number().finite().min(0).max(10_000).multipleOf(0.01),
+    v.object({
+      organizationId: v.pipe(v.string(), v.minLength(1)),
+      dollars: v.pipe(
+        v.number(),
+        v.finite(),
+        v.minValue(0),
+        v.maxValue(10_000),
+        v.multipleOf(0.01),
+      ),
     }),
   )
   .handler(async ({ data, context }) => {

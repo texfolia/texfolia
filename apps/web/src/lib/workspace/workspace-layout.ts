@@ -1,10 +1,10 @@
 import type { DockviewApi, SerializedDockview } from "dockview-react";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { scratchpadId } from "#/lib/collaboration";
 import { hasSourcePreview } from "#/lib/storage";
 
-export const sidebarViewSchema = z.enum([
+export const sidebarViewSchema = v.picklist([
   "files",
   "outline",
   "search",
@@ -12,33 +12,37 @@ export const sidebarViewSchema = z.enum([
   "comments",
   "collaboration",
 ]);
-export type SidebarView = z.infer<typeof sidebarViewSchema>;
-export const panelViewSchema = z.enum(["problems", "logs", "terminal"]);
-export type PanelView = z.infer<typeof panelViewSchema>;
+export type SidebarView = v.InferOutput<typeof sidebarViewSchema>;
+export const panelViewSchema = v.picklist(["problems", "logs", "terminal"]);
+export type PanelView = v.InferOutput<typeof panelViewSchema>;
 export const panelHeightBounds = { min: 120, max: 640 };
 export const sidebarWidthBounds = { min: 240, max: 600 };
-const sidebarWidth = z
-  .number()
-  .min(sidebarWidthBounds.min)
-  .max(sidebarWidthBounds.max);
-const chromeSchema = z.object({
-  historyOpen: z.boolean().default(false),
-  historyWidth: sidebarWidth.default(240),
-  agentsOpen: z.boolean(),
+const sidebarWidth = v.pipe(
+  v.number(),
+  v.minValue(sidebarWidthBounds.min),
+  v.maxValue(sidebarWidthBounds.max),
+);
+const chromeSchema = v.object({
+  historyOpen: v.optional(v.boolean(), false),
+  historyWidth: v.optional(sidebarWidth, 240),
+  agentsOpen: v.boolean(),
   agentsWidth: sidebarWidth,
-  rightOpen: z.boolean(),
+  rightOpen: v.boolean(),
   rightWidth: sidebarWidth,
   rightView: sidebarViewSchema,
   // The bottom panel stays closed until the user opens it.
-  panelOpen: z.boolean().default(false),
-  panelHeight: z
-    .number()
-    .min(panelHeightBounds.min)
-    .max(panelHeightBounds.max)
-    .default(240),
-  panelView: panelViewSchema.default("problems"),
+  panelOpen: v.optional(v.boolean(), false),
+  panelHeight: v.optional(
+    v.pipe(
+      v.number(),
+      v.minValue(panelHeightBounds.min),
+      v.maxValue(panelHeightBounds.max),
+    ),
+    240,
+  ),
+  panelView: v.optional(panelViewSchema, "problems"),
 });
-export type WorkspaceChrome = z.infer<typeof chromeSchema>;
+export type WorkspaceChrome = v.InferOutput<typeof chromeSchema>;
 export const defaultWorkspaceChrome: WorkspaceChrome = {
   historyOpen: false,
   historyWidth: 240,
@@ -59,9 +63,10 @@ export function readWorkspaceLayout(raw: string | null): {
   dock: unknown;
 } {
   try {
-    const value = z
-      .object({ chrome: chromeSchema, dock: z.unknown().optional() })
-      .parse(JSON.parse(raw ?? "null"));
+    const value = v.parse(
+      v.object({ chrome: chromeSchema, dock: v.optional(v.unknown()) }),
+      JSON.parse(raw ?? "null"),
+    );
     return { chrome: value.chrome, dock: value.dock };
   } catch {
     return { chrome: defaultWorkspaceChrome, dock: undefined };
@@ -90,33 +95,33 @@ export function restoreWorkspaceDock(
   raw: unknown,
   nodes: { id: string; kind: string; name: string }[],
 ) {
-  const parsed = z
-    .object({
-      grid: z.object({
-        root: z.unknown(),
-        height: z.number(),
-        width: z.number(),
-        orientation: z.string(),
+  const parsed = v.safeParse(
+    v.looseObject({
+      grid: v.looseObject({
+        root: v.unknown(),
+        height: v.number(),
+        width: v.number(),
+        orientation: v.string(),
       }),
-      panels: z.record(
-        z.string(),
-        z.looseObject({
-          id: z.string(),
-          contentComponent: z.enum([
+      panels: v.record(
+        v.string(),
+        v.looseObject({
+          id: v.string(),
+          contentComponent: v.picklist([
             "editor",
             "generated",
             "markdown",
             "scratchpad",
             "problems",
           ]),
-          params: z.record(z.string(), z.unknown()).optional(),
+          params: v.optional(v.record(v.string(), v.unknown())),
         }),
       ),
-    })
-    .passthrough()
-    .safeParse(raw);
+    }),
+    raw,
+  );
   if (!parsed.success) return false;
-  const value = parsed.data;
+  const value = parsed.output;
   for (const panel of Object.values(value.panels)) {
     if (panel.contentComponent === "editor") {
       const node = nodes.find(

@@ -8,7 +8,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { notifyProjectCommentChanged } from "#/lib/builds/client";
 import type { EmailDelivery } from "#/lib/email";
@@ -337,7 +337,7 @@ export async function createCommentThread({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof createCommentThreadSchema>;
+  data: v.InferOutput<typeof createCommentThreadSchema>;
   email?: EmailDelivery;
 }) {
   if (
@@ -422,7 +422,7 @@ export async function replyToCommentThread({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof replyToCommentThreadSchema>;
+  data: v.InferOutput<typeof replyToCommentThreadSchema>;
   email?: EmailDelivery;
 }) {
   const { commentId, emails } = await db.transaction(async (tx) => {
@@ -481,7 +481,7 @@ export async function resolveCommentThread({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof resolveCommentThreadSchema>;
+  data: v.InferOutput<typeof resolveCommentThreadSchema>;
 }) {
   await db.transaction(async (tx) => {
     await lockForComments(tx, data.projectId, userId);
@@ -511,7 +511,7 @@ export async function deleteCommentThread({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof deleteCommentThreadSchema>;
+  data: v.InferOutput<typeof deleteCommentThreadSchema>;
 }) {
   await db.transaction(async (tx) => {
     const { canWrite } = await lockForComments(tx, data.projectId, userId);
@@ -533,7 +533,7 @@ export async function updateComment({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof updateCommentSchema>;
+  data: v.InferOutput<typeof updateCommentSchema>;
   email?: EmailDelivery;
 }) {
   const { threadId, emails } = await db.transaction(async (tx) => {
@@ -612,7 +612,7 @@ export async function deleteComment({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof deleteCommentSchema>;
+  data: v.InferOutput<typeof deleteCommentSchema>;
 }) {
   const threadId = await db.transaction(async (tx) => {
     const { canWrite } = await lockForComments(tx, data.projectId, userId);

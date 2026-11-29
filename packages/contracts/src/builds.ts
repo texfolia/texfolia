@@ -1,89 +1,95 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { artifactPathSchema } from "./paths";
 import { jobTimingSchema } from "./telemetry";
 
 export const maxPdfBytes = 20 * 1024 * 1024;
-export const jobIdSchema = z
-  .string()
-  .regex(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
-export const buildStatusSchema = z.enum([
+export const jobIdSchema = v.pipe(
+  v.string(),
+  v.regex(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+);
+export const buildStatusSchema = v.picklist([
   "queued",
   "running",
   "succeeded",
   "failed",
 ]);
-export type BuildStatus = z.infer<typeof buildStatusSchema>;
+export type BuildStatus = v.InferOutput<typeof buildStatusSchema>;
 
 // The fields of a compile job that the compiler returns to the web app. The
 // compiler stores more fields; it extends these schemas with them.
 const jobFields = {
   id: jobIdSchema,
-  revision: z.number().int().nonnegative(),
-  sourceRevision: z.number().int().nonnegative().optional(),
-  createdAt: z.string(),
-  log: z.string().default(""),
-  timing: jobTimingSchema.optional(),
+  revision: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  sourceRevision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  createdAt: v.string(),
+  log: v.optional(v.string(), ""),
+  timing: v.optional(jobTimingSchema),
 };
-export const queuedJobSchema = z.object({
+export const queuedJobSchema = v.object({
   ...jobFields,
-  status: z.literal("queued"),
+  status: v.literal("queued"),
 });
-export const runningJobSchema = z.object({
+export const runningJobSchema = v.object({
   ...jobFields,
-  status: z.literal("running"),
+  status: v.literal("running"),
 });
-export const succeededJobSchema = z.object({
+export const succeededJobSchema = v.object({
   ...jobFields,
-  status: z.literal("succeeded"),
-  artifactUrl: z.string().optional(),
-  objectKey: z.string().optional(),
-  sizeBytes: z.number().int().nonnegative().max(maxPdfBytes),
+  status: v.literal("succeeded"),
+  artifactUrl: v.optional(v.string()),
+  objectKey: v.optional(v.string()),
+  sizeBytes: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(0),
+    v.maxValue(maxPdfBytes),
+  ),
 });
-export const failedJobSchema = z.object({
+export const failedJobSchema = v.object({
   ...jobFields,
-  status: z.literal("failed"),
-  error: z.string(),
+  status: v.literal("failed"),
+  error: v.string(),
 });
-export const compileJobSchema = z.discriminatedUnion("status", [
+export const compileJobSchema = v.variant("status", [
   queuedJobSchema,
   runningJobSchema,
   succeededJobSchema,
   failedJobSchema,
 ]);
-export type CompileJob = z.infer<typeof compileJobSchema>;
+export type CompileJob = v.InferOutput<typeof compileJobSchema>;
 
-export const artifactManifestSchema = z.object({
-  id: z.string(),
-  revision: z.number(),
-  digest: z.string(),
-  builtAt: z.string(),
-  builtBy: z.string(),
-  engine: z.string(),
-  pdf: artifactPathSchema.nullable(),
-  files: z.array(
-    z.object({
+export const artifactManifestSchema = v.object({
+  id: v.string(),
+  revision: v.number(),
+  digest: v.string(),
+  builtAt: v.string(),
+  builtBy: v.string(),
+  engine: v.string(),
+  pdf: v.nullable(artifactPathSchema),
+  files: v.array(
+    v.object({
       path: artifactPathSchema,
-      key: z.string(),
-      sizeBytes: z.number(),
+      key: v.string(),
+      sizeBytes: v.number(),
     }),
   ),
 });
-export type ArtifactManifest = z.infer<typeof artifactManifestSchema>;
+export type ArtifactManifest = v.InferOutput<typeof artifactManifestSchema>;
 
-const buildStateSchema = z.object({
+const buildStateSchema = v.object({
   id: jobIdSchema,
-  revision: z.number().int().nonnegative(),
+  revision: v.pipe(v.number(), v.integer(), v.minValue(0)),
   status: buildStatusSchema,
-  log: z.string().optional(),
-  error: z.string().optional(),
+  log: v.optional(v.string()),
+  error: v.optional(v.string()),
 });
 // The project build state the compiler publishes on GET and over its event socket.
-export const buildSnapshotSchema = z.object({
-  revision: z.number().int().nonnegative(),
-  current: buildStateSchema.nullable().default(null),
-  latestBuild: buildStateSchema.nullable().default(null),
-  stale: z.boolean().default(false),
-  artifacts: artifactManifestSchema.nullable().default(null),
+export const buildSnapshotSchema = v.object({
+  revision: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  current: v.optional(v.nullable(buildStateSchema), null),
+  latestBuild: v.optional(v.nullable(buildStateSchema), null),
+  stale: v.optional(v.boolean(), false),
+  artifacts: v.optional(v.nullable(artifactManifestSchema), null),
 });
-export type BuildSnapshot = z.infer<typeof buildSnapshotSchema>;
+export type BuildSnapshot = v.InferOutput<typeof buildSnapshotSchema>;

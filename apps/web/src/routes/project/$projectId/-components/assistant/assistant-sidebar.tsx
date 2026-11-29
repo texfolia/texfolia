@@ -1,5 +1,6 @@
 import { IconX } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import * as v from "valibot";
 
 import { Button, buttonVariants } from "#/components/ui/button";
 import { responseError } from "#/lib/ai/assistant-client";
@@ -68,7 +69,7 @@ export function AssistantSidebar({
         }
         setAvailability({
           kind: "ready",
-          config: aiConfigurationSchema.parse(body),
+          config: v.parse(aiConfigurationSchema, body),
         });
       } catch {
         if (!signal?.aborted)

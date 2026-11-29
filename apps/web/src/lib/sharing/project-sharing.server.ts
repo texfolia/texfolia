@@ -8,7 +8,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, asc, eq, sql } from "drizzle-orm";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { type EmailDelivery, projectCollaboratorEmail } from "#/lib/email";
@@ -171,7 +171,7 @@ export async function grantProjectAccess({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof grantProjectAccessSchema>;
+  data: v.InferOutput<typeof grantProjectAccessSchema>;
   live?: LiveProjects;
   email?: EmailDelivery;
 }) {
@@ -289,7 +289,7 @@ export async function revokeProjectAccess({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof revokeProjectAccessSchema>;
+  data: v.InferOutput<typeof revokeProjectAccessSchema>;
   live?: LiveProjects;
 }) {
   await db.transaction(async (tx) => {
@@ -329,7 +329,7 @@ export async function setOrganizationRole({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof setOrganizationRoleSchema>;
+  data: v.InferOutput<typeof setOrganizationRoleSchema>;
   live?: LiveProjects;
 }) {
   await db.transaction(async (tx) => {
@@ -366,7 +366,7 @@ export async function grantTeamAccess({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof grantTeamAccessSchema>;
+  data: v.InferOutput<typeof grantTeamAccessSchema>;
   live?: LiveProjects;
 }) {
   await db.transaction(async (tx) => {
@@ -429,7 +429,7 @@ export async function revokeTeamAccess({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof revokeTeamAccessSchema>;
+  data: v.InferOutput<typeof revokeTeamAccessSchema>;
   live?: LiveProjects;
 }) {
   await db.transaction(async (tx) => {

@@ -4,8 +4,8 @@ import type { Db } from "@texfolia/db";
 import { project, projectCollaborator, projectNode } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   type ClientMessage,
@@ -227,13 +227,12 @@ export async function checkScratchpad({
       ["viewer", 404],
       ["commenter", 401],
     ] as const) {
-      const link = z
-        .object({ id: z.uuid(), token: z.string() })
-        .parse(
-          await (
-            await post(`/access/share-create/${projectId}`, { role })
-          ).json(),
-        );
+      const link = v.parse(
+        v.object({ id: v.pipe(v.string(), v.uuid()), token: v.string() }),
+        await (
+          await post(`/access/share-create/${projectId}`, { role })
+        ).json(),
+      );
       const asGuest = await request(projectId, { token: link.token });
       assert.equal(
         asGuest.status,

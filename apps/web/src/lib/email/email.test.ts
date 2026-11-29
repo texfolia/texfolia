@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import {
   changeEmailConfirmationEmail,
   createEmailDelivery,
@@ -191,5 +193,5 @@ test("createEmailDelivery queues emails and requires a queue and baseURL", async
   expect(delivery?.baseURL).toBe("https://app.texfolia.com");
   await delivery?.send(message);
   expect(sent).toEqual([{ kind: "email", message }]);
-  expect(emailJobSchema.parse(sent[0])).toEqual({ kind: "email", message });
+  expect(v.parse(emailJobSchema, sent[0])).toEqual({ kind: "email", message });
 });

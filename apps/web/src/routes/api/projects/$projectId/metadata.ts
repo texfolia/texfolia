@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { matchesEtag, weakEtag } from "#/lib/etag";
 import { projectMetadataHash } from "#/lib/projects";
@@ -19,7 +19,9 @@ export const Route = createFileRoute("/api/projects/$projectId/metadata")({
         });
         if (!principal)
           return new Response("Unauthorized", { status: 401, headers });
-        if (!z.uuid().safeParse(params.projectId).success)
+        if (
+          !v.safeParse(v.pipe(v.string(), v.uuid()), params.projectId).success
+        )
           return new Response("Project not found", { status: 404, headers });
         try {
           const metadata = await getProjectMetadata({

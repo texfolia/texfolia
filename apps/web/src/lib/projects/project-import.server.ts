@@ -1,6 +1,6 @@
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { importProjectFilesSchema } from "#/lib/projects";
 import {
@@ -23,9 +23,9 @@ export async function importProjectFiles({
   db: Db;
   bucket: SourceBucket;
   ownerId: string;
-  data: z.infer<typeof importProjectFilesSchema>;
+  data: v.InferOutput<typeof importProjectFilesSchema>;
 }) {
-  data = importProjectFilesSchema.parse(data);
+  data = v.parse(importProjectFilesSchema, data);
   const paths = new Map<string, "folder" | "text" | "binary">();
   let total = 0;
   for (const file of data.files) {

@@ -1,7 +1,7 @@
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import {
   invalidateSourceBuild,
@@ -33,7 +33,7 @@ export async function saveProjectSource({
   db: Db;
   bucket: SourceBucket;
   userId: string;
-  data: z.infer<typeof saveSourceSchema>;
+  data: v.InferOutput<typeof saveSourceSchema>;
 }) {
   const { projectId } = data;
   const bytes = decodeSource(data.content);

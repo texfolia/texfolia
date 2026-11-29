@@ -16,6 +16,7 @@ import {
   compileJobSchema as compilerJobSchema,
 } from "@texfolia/contracts/compiler";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import * as v from "valibot";
 
 import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
@@ -45,7 +46,10 @@ const served = serveCompiler(async (request) => {
   if (body)
     compiles.push({
       id: request.headers.get(compileHeaders.id) ?? "",
-      job: compilerJobSchema.parse(JSON.parse(new TextDecoder().decode(body))),
+      job: v.parse(
+        compilerJobSchema,
+        JSON.parse(new TextDecoder().decode(body)),
+      ),
     });
   if (request.method === "DELETE")
     cancelled.push(pathname.split("/").at(-1) ?? "");
@@ -128,7 +132,8 @@ async function submit(
 async function settled(id: string): Promise<CompileJob> {
   const deadline = Date.now() + 60_000;
   while (true) {
-    const job = compileJobSchema.parse(
+    const job = v.parse(
+      compileJobSchema,
       await (await request(`/jobs/${id}`)).json(),
     );
     if (job.status === "succeeded" || job.status === "failed") return job;
@@ -137,7 +142,7 @@ async function settled(id: string): Promise<CompileJob> {
   }
 }
 const snapshot = async () =>
-  buildSnapshotSchema.parse(await (await request("")).json());
+  v.parse(buildSnapshotSchema, await (await request("")).json());
 const buildFile = async (path: string) => {
   const response = await request(
     `/build/files?path=${encodeURIComponent(path)}`,
@@ -152,9 +157,9 @@ try {
     `${origin.replace("http", "ws")}/projects/${projectId}/events`,
   );
   socket.onmessage = ({ data }) => {
-    const parsed = buildSnapshotSchema.safeParse(JSON.parse(String(data)));
-    if (parsed.success && parsed.data.current)
-      events.push(parsed.data.current.status);
+    const parsed = v.safeParse(buildSnapshotSchema, JSON.parse(String(data)));
+    if (parsed.success && parsed.output.current)
+      events.push(parsed.output.current.status);
   };
   await new Promise((resolve) => {
     socket.onopen = resolve;
@@ -266,7 +271,7 @@ try {
     },
   });
   while (
-    compileJobSchema.parse(await (await request(`/jobs/${endless}`)).json())
+    v.parse(compileJobSchema, await (await request(`/jobs/${endless}`)).json())
       .status !== "running"
   )
     await Bun.sleep(10);

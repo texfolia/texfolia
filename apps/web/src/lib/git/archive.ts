@@ -1,7 +1,4 @@
-// The stored form of a working clone: one R2 object that holds the raw files of
-// its `.git` folder. A fixed header gives the length of a JSON list of paths and
-// sizes, which the files' bytes follow in the same order.
-import { z } from "zod";
+import * as v from "valibot";
 
 import type { SourceBucket } from "#/lib/storage/server";
 
@@ -9,8 +6,11 @@ const magic = new TextEncoder().encode("TFGIT001");
 const headerBytes = magic.byteLength + 4;
 // The list names every loose object, so it is bounded separately from them.
 const maxListBytes = 8 * 1024 * 1024;
-const listSchema = z.array(
-  z.tuple([z.string().min(1), z.number().int().nonnegative()]),
+const listSchema = v.array(
+  v.tuple([
+    v.pipe(v.string(), v.minLength(1)),
+    v.pipe(v.number(), v.integer(), v.minValue(0)),
+  ]),
 );
 
 type GitFileEntry = [path: string, value: Uint8Array<ArrayBuffer>];
@@ -78,7 +78,8 @@ export async function* readArchive(
       listBytes > maxListBytes
     )
       throw new Error("Invalid repository data");
-    const list = listSchema.parse(
+    const list = v.parse(
+      listSchema,
       JSON.parse(new TextDecoder().decode(await read(listBytes))),
     );
     if (list.reduce((total, [, size]) => total + size, 0) > maxBytes)

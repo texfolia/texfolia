@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import type { BuildSnapshot } from "@texfolia/contracts";
+import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
@@ -237,7 +238,7 @@ export async function startWorkspace({
       )
         return Response.json(project);
       if (url.pathname === "/fixture/nodes") {
-        const input = createNodeSchema.parse(await request.json());
+        const input = v.parse(createNodeSchema, await request.json());
         documents.set(input.id, new Y.Doc());
         const sourceVersion = { objectKey: null, updatedAt: Date.now() };
         project.nodes.push(input);

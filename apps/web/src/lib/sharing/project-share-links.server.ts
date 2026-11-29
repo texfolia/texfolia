@@ -7,7 +7,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import {
@@ -102,7 +102,7 @@ export async function createShareLink({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof createShareLinkSchema>;
+  data: v.InferOutput<typeof createShareLinkSchema>;
   email?: EmailDelivery;
 }) {
   const recipientEmail = data.recipientEmail?.trim().toLowerCase();
@@ -204,7 +204,7 @@ export async function revokeShareLink({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof revokeShareLinkSchema>;
+  data: v.InferOutput<typeof revokeShareLinkSchema>;
   live?: LiveProjects;
 }) {
   const userIds = await db.transaction(async (tx) => {
@@ -247,7 +247,7 @@ export async function revokeShareLink({
 }
 
 export async function resolveShareToken(db: Db, token: string) {
-  if (!shareTokenSchema.safeParse(token).success) return null;
+  if (!v.safeParse(shareTokenSchema, token).success) return null;
   const [link] = await db
     .select({
       id: projectShareLink.id,
@@ -283,7 +283,7 @@ export async function redeemShareLink({
   userId: string | null;
   live?: LiveProjects;
 }): Promise<RedeemedShareLink | null> {
-  if (!shareTokenSchema.safeParse(token).success) return null;
+  if (!v.safeParse(shareTokenSchema, token).success) return null;
   const tokenHash = await hashShareToken(token);
   const outcome = await db.transaction(async (tx) => {
     // Locking the link and project rows orders this after a revocation or
@@ -342,7 +342,7 @@ export async function getSharedProject({
   token: string;
   projectId: string;
 }) {
-  if (!shareTokenSchema.safeParse(token).success) return null;
+  if (!v.safeParse(shareTokenSchema, token).success) return null;
   const tokenHash = await hashShareToken(token);
   return db.transaction(async (tx) => {
     const [found] = await tx

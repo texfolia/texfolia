@@ -14,8 +14,8 @@ import {
 } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { Miniflare } from "miniflare";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   collaborationProtocol,
@@ -105,15 +105,15 @@ const options = {
   resourcePersistencePath: directory,
 };
 let mf = new Miniflare(options);
-const resultSchema = z.object({
-  status: z.object({
-    remote: z.object({ provider: z.string(), url: z.string() }).nullable(),
-    branch: z.string().nullable(),
-    branches: z.array(z.string()),
-    changes: z.array(z.object({ path: z.string(), status: z.string() })),
-    commits: z.array(z.object({ oid: z.string(), message: z.string() })),
+const resultSchema = v.object({
+  status: v.object({
+    remote: v.nullable(v.object({ provider: v.string(), url: v.string() })),
+    branch: v.nullable(v.string()),
+    branches: v.array(v.string()),
+    changes: v.array(v.object({ path: v.string(), status: v.string() })),
+    commits: v.array(v.object({ oid: v.string(), message: v.string() })),
   }),
-  diff: z.string().optional(),
+  diff: v.optional(v.string()),
 });
 async function action(projectId: string, action: unknown, userId = ownerId) {
   currentProject = projectId;
@@ -124,7 +124,7 @@ async function action(projectId: string, action: unknown, userId = ownerId) {
   const text = await response.text();
   assert(!text.includes("private-token"), "Tokens never enter git responses");
   if (!response.ok) throw new Error(text);
-  return resultSchema.parse(JSON.parse(text));
+  return v.parse(resultSchema, JSON.parse(text));
 }
 const author = { name: "Remote User", email: "remote@example.com" };
 try {

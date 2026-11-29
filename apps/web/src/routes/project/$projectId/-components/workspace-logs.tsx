@@ -1,7 +1,7 @@
 import { IconRefresh } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -25,7 +25,7 @@ import {
   useWorkspaceBuild,
 } from "#/providers/workspace-provider";
 
-const logSchema = z.object({ log: z.string() });
+const logSchema = v.object({ log: v.string() });
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
@@ -89,7 +89,7 @@ export function WorkspaceLogs({ openedAt }: { openedAt: number }) {
         { signal: controller.signal },
       );
       if (!response.ok) throw new Error(String(response.status));
-      const result = compileHistorySchema.parse(await response.json());
+      const result = v.parse(compileHistorySchema, await response.json());
       setJobs(result.jobs);
       setTruncated(result.truncated);
       setError("");
@@ -389,7 +389,7 @@ function RawLog({ jobId, done }: { jobId: string; done: boolean }) {
     )
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
-        setLog(logSchema.parse(await response.json()).log);
+        setLog(v.parse(logSchema, await response.json()).log);
       })
       .catch(() => {
         if (!controller.signal.aborted)

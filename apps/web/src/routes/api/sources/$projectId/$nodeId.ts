@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { readProjectSource } from "#/lib/projects/project-source.server";
 import { requestPrincipal } from "#/lib/request-principal.server";
@@ -17,8 +17,9 @@ export const Route = createFileRoute("/api/sources/$projectId/$nodeId")({
         });
         if (!principal) return new Response("Unauthorized", { status: 401 });
         if (
-          !z.uuid().safeParse(params.projectId).success ||
-          !z.uuid().safeParse(params.nodeId).success
+          !v.safeParse(v.pipe(v.string(), v.uuid()), params.projectId)
+            .success ||
+          !v.safeParse(v.pipe(v.string(), v.uuid()), params.nodeId).success
         )
           return new Response("File not found", { status: 404 });
         try {

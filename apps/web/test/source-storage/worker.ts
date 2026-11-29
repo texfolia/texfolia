@@ -10,6 +10,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import * as v from "valibot";
 
 import { projectMetadataVersion } from "#/lib/projects";
 import {
@@ -710,7 +711,7 @@ export default {
       ).nodes.find((node) => node.parentId === null);
       assert(quotaRoot);
       const tenMiB = encodeSource(new Uint8Array(maxSourceFileBytes));
-      assert.equal(sourceContentSchema.parse(tenMiB).length, tenMiB.length);
+      assert.equal(v.parse(sourceContentSchema, tenMiB).length, tenMiB.length);
       for (let index = 0; index < 4; index++)
         await createProjectNode({
           db,

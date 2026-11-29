@@ -3,20 +3,20 @@ import {
   defaultCompileEngine,
   sourcePathSchema,
 } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { hashSource } from "#/lib/storage";
 
 // What a build compiles: the project as it is saved. The compiler reads the
 // sources itself.
-export const buildInputSchema = z.object({
+export const buildInputSchema = v.object({
   // Builds saved before engines existed ran Tectonic, closest to pdfLaTeX.
-  engine: compileEngineSchema.default(defaultCompileEngine),
-  mainFile: sourcePathSchema.refine((value) => value.endsWith(".tex")),
+  engine: v.optional(compileEngineSchema, defaultCompileEngine),
+  mainFile: v.pipe(sourcePathSchema, v.endsWith(".tex")),
   /** The saved sources' version when the build was asked for. */
-  version: z.string().max(128).default(""),
+  version: v.optional(v.pipe(v.string(), v.maxLength(128)), ""),
 });
-export type BuildInput = z.infer<typeof buildInputSchema>;
+export type BuildInput = v.InferOutput<typeof buildInputSchema>;
 
 /** Two builds with one digest compile the same thing. */
 export const buildDigest = (input: BuildInput) =>

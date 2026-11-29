@@ -1,40 +1,43 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { catalogTheme, isThemeId, type ThemeId } from "./themes";
 
-const themeIdSchema = z.custom<ThemeId>(isThemeId);
+const themeIdSchema = v.custom<ThemeId>(isThemeId);
 
-export const appearanceSchema = z.object({
-  selection: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("system") }),
-    z.object({ kind: z.literal("theme"), id: themeIdSchema }),
+export const appearanceSchema = v.object({
+  selection: v.variant("kind", [
+    v.object({ kind: v.literal("system") }),
+    v.object({ kind: v.literal("theme"), id: themeIdSchema }),
   ]),
-  pdfMode: z.enum(["original", "match"]).default("original"),
+  pdfMode: v.optional(v.picklist(["original", "match"]), "original"),
 });
-export type Appearance = z.infer<typeof appearanceSchema>;
+export type Appearance = v.InferOutput<typeof appearanceSchema>;
 export const defaultAppearance: Appearance = {
   selection: { kind: "system" },
   pdfMode: "original",
 };
 export function migrateAppearance(value: unknown): Appearance {
-  const saved = z
-    .object({
-      selection: z.unknown(),
-      pdfMode: appearanceSchema.shape.pdfMode,
-    })
-    .safeParse(value);
-  if (!saved.success) return defaultAppearance;
-  const current = appearanceSchema.shape.selection.safeParse(
-    saved.data.selection,
+  const saved = v.safeParse(
+    v.object({
+      selection: v.unknown(),
+      pdfMode: appearanceSchema.entries.pdfMode,
+    }),
+    value,
   );
-  if (current.success) return { ...saved.data, selection: current.data };
-  const legacy = z
-    .object({ kind: z.literal("bundled"), id: themeIdSchema })
-    .safeParse(saved.data.selection);
+  if (!saved.success) return defaultAppearance;
+  const current = v.safeParse(
+    appearanceSchema.entries.selection,
+    saved.output.selection,
+  );
+  if (current.success) return { ...saved.output, selection: current.output };
+  const legacy = v.safeParse(
+    v.object({ kind: v.literal("bundled"), id: themeIdSchema }),
+    saved.output.selection,
+  );
   return {
-    pdfMode: saved.data.pdfMode,
+    pdfMode: saved.output.pdfMode,
     selection: legacy.success
-      ? { kind: "theme", id: legacy.data.id }
+      ? { kind: "theme", id: legacy.output.id }
       : defaultAppearance.selection,
   };
 }

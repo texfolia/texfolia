@@ -1,27 +1,27 @@
 import { jobIdSchema, type planSchema } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { type DeliverEmail, emailJobSchema } from "#/lib/email";
 
 import type { ProjectCoordinatorCore } from "./coordinator";
 import { isPaid } from "./limits";
 
-const compileMessageSchema = z.object({
+const compileMessageSchema = v.object({
   projectId: jobIdSchema,
-  revision: z.number().int().positive(),
+  revision: v.pipe(v.number(), v.integer(), v.gtValue(0)),
 });
-export type CompileMessage = z.infer<typeof compileMessageSchema>;
-const reconcileAiUsageMessageSchema = z.object({
-  kind: z.literal("reconcile-ai-usage"),
-  runId: z.uuid().optional(),
+export type CompileMessage = v.InferOutput<typeof compileMessageSchema>;
+const reconcileAiUsageMessageSchema = v.object({
+  kind: v.literal("reconcile-ai-usage"),
+  runId: v.optional(v.pipe(v.string(), v.uuid())),
 });
-const backgroundMessageSchema = z.discriminatedUnion("kind", [
+const backgroundMessageSchema = v.variant("kind", [
   emailJobSchema,
   reconcileAiUsageMessageSchema,
 ]);
 export const deadLetterError =
   "Compilation service failed after one queue retry; moved to compile-dlq. Recompile to try again.";
-export const compileQueue = (plan: z.infer<typeof planSchema>) =>
+export const compileQueue = (plan: v.InferOutput<typeof planSchema>) =>
   isPaid(plan) ? "compile-pro" : "compile-free";
 
 export async function processQueueMessage(options: {
@@ -37,31 +37,31 @@ export async function processQueueMessage(options: {
   const { body, attempts, coordinator } = options;
   const queue = options.queue.replace(/-local$/, "");
   if (queue === "background") {
-    const task = backgroundMessageSchema.safeParse(body);
+    const task = v.safeParse(backgroundMessageSchema, body);
     if (!task.success) {
       console.error("Invalid background queue message", {
         queue,
         attempts,
-        error: task.error,
+        error: task.issues,
       });
       return true;
     }
     // A failed delivery throws, so the queue retries it.
-    if (task.data.kind === "email")
-      await options.deliverEmail(task.data.message);
-    else await options.reconcileAiUsage?.(task.data.runId);
+    if (task.output.kind === "email")
+      await options.deliverEmail(task.output.message);
+    else await options.reconcileAiUsage?.(task.output.runId);
     return true;
   }
-  const parsed = compileMessageSchema.safeParse(body);
+  const parsed = v.safeParse(compileMessageSchema, body);
   if (!parsed.success) {
     console.error("Invalid compile queue message", {
       queue,
       attempts,
-      error: parsed.error,
+      error: parsed.issues,
     });
     return true;
   }
-  const message = parsed.data;
+  const message = parsed.output;
   if (queue === "compile-dlq") {
     console.error("Compile dead-letter message", {
       ...message,

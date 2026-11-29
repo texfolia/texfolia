@@ -5,7 +5,7 @@ import {
   setResponseHeader,
 } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { ensureSession } from "#/lib/auth.functions";
 import {
@@ -338,7 +338,12 @@ export const saveProjectSource = createServerFn({ method: "POST" })
   });
 
 export const deleteProjectNode = createServerFn({ method: "POST" })
-  .validator(z.object({ projectId: z.uuid(), nodeId: z.uuid() }))
+  .validator(
+    v.object({
+      projectId: v.pipe(v.string(), v.uuid()),
+      nodeId: v.pipe(v.string(), v.uuid()),
+    }),
+  )
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const server = await import("./project-source.server");

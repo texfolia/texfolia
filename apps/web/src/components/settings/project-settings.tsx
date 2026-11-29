@@ -5,6 +5,7 @@ import {
   compileEngineSchema,
 } from "@texfolia/contracts";
 import { useId, useSyncExternalStore } from "react";
+import * as v from "valibot";
 
 import { LatexFormatSettingsFields } from "#/components/latex-format-settings";
 import { Field, FieldLabel } from "#/components/ui/field";
@@ -129,10 +130,11 @@ function EngineFields() {
               value={settings.draftEngine}
               aria-describedby={`${id}-engine-detail`}
               onChange={(event) => {
-                const engine = compileEngineSchema.safeParse(
+                const engine = v.safeParse(
+                  compileEngineSchema,
                   event.target.value,
                 );
-                if (engine.success) settings.setDraftEngine(engine.data);
+                if (engine.success) settings.setDraftEngine(engine.output);
               }}
             >
               {compileEngines.map((engine) => (
@@ -204,10 +206,12 @@ function SpellingFields() {
               id={`${id}-language`}
               value={settings.draftSpelling}
               onChange={(event) => {
-                const language = spellingLanguageSchema.safeParse(
+                const language = v.safeParse(
+                  spellingLanguageSchema,
                   event.target.value,
                 );
-                if (language.success) settings.setDraftSpelling(language.data);
+                if (language.success)
+                  settings.setDraftSpelling(language.output);
               }}
             >
               {spellingLanguages.map((language) => (

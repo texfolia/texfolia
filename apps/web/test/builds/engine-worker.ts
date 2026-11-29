@@ -1,3 +1,5 @@
+import * as v from "valibot";
+
 import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
 
@@ -18,7 +20,7 @@ export default {
     if (resource === "compile") {
       const { id, ...body } = await request.json<Record<string, unknown>>();
       if (typeof id !== "string") return new Response(null, { status: 400 });
-      const input = buildInputSchema.parse(body);
+      const input = v.parse(buildInputSchema, body);
       const result = await builds.submit(projectId, {
         id,
         input,

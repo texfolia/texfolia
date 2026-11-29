@@ -4,6 +4,7 @@ import {
   useContext,
   useSyncExternalStore,
 } from "react";
+import * as v from "valibot";
 
 import { projectNameSchema } from "#/lib/projects";
 import {
@@ -87,7 +88,7 @@ export function createProjectsStore({
       await projects
         .insert({
           id,
-          name: projectNameSchema.parse(name),
+          name: v.parse(projectNameSchema, name),
           ownerId,
           organizationId: null,
           createdAt: now,

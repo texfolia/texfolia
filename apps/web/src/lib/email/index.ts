@@ -1,21 +1,21 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 export * from "./messages";
 
-const emailMessageSchema = z.object({
-  to: z.string().min(1),
-  subject: z.string(),
-  html: z.string(),
-  text: z.string(),
+const emailMessageSchema = v.object({
+  to: v.pipe(v.string(), v.minLength(1)),
+  subject: v.string(),
+  html: v.string(),
+  text: v.string(),
 });
-export type EmailMessage = z.infer<typeof emailMessageSchema>;
+export type EmailMessage = v.InferOutput<typeof emailMessageSchema>;
 export type DeliverEmail = (message: EmailMessage) => Promise<void>;
 
-export const emailJobSchema = z.object({
-  kind: z.literal("email"),
+export const emailJobSchema = v.object({
+  kind: v.literal("email"),
   message: emailMessageSchema,
 });
-export type EmailJob = z.infer<typeof emailJobSchema>;
+export type EmailJob = v.InferOutput<typeof emailJobSchema>;
 
 export type EmailDelivery = {
   baseURL: string;

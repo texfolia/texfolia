@@ -1,32 +1,32 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { trackCompilePreview } from "./compile-telemetry";
 import type { ProjectBuildEvents } from "./project-build-events";
 
-const failure = z.object({ error: z.string(), log: z.string().optional() });
-const submission = z.object({
-  id: z.uuid(),
-  revision: z.number().int().nonnegative().optional(),
-  statusUrl: z.string(),
-  previewUrl: z.string().optional(),
-  sourceRevision: z.number().int().nonnegative().optional(),
-  serverMs: z.number().finite().nonnegative().optional(),
+const failure = v.object({ error: v.string(), log: v.optional(v.string()) });
+const submission = v.object({
+  id: v.pipe(v.string(), v.uuid()),
+  revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  statusUrl: v.string(),
+  previewUrl: v.optional(v.string()),
+  sourceRevision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  serverMs: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0))),
 });
-const status = z.discriminatedUnion("status", [
-  z.object({ id: z.uuid(), status: z.literal("queued") }),
-  z.object({ id: z.uuid(), status: z.literal("running") }),
-  z.object({
-    id: z.uuid(),
-    status: z.literal("succeeded"),
-    revision: z.number().int().nonnegative().optional(),
-    artifactUrl: z.string(),
-    log: z.string(),
+const status = v.variant("status", [
+  v.object({ id: v.pipe(v.string(), v.uuid()), status: v.literal("queued") }),
+  v.object({ id: v.pipe(v.string(), v.uuid()), status: v.literal("running") }),
+  v.object({
+    id: v.pipe(v.string(), v.uuid()),
+    status: v.literal("succeeded"),
+    revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    artifactUrl: v.string(),
+    log: v.string(),
   }),
-  z.object({
-    id: z.uuid(),
-    status: z.literal("failed"),
-    error: z.string(),
-    log: z.string(),
+  v.object({
+    id: v.pipe(v.string(), v.uuid()),
+    status: v.literal("failed"),
+    error: v.string(),
+    log: v.string(),
   }),
 ]);
 
@@ -35,17 +35,17 @@ type CompileResult =
   | { error: string; log: string; limited?: boolean };
 
 async function failureResult(response: Response) {
-  const result = failure.safeParse(await response.json().catch(() => null));
+  const result = v.safeParse(failure, await response.json().catch(() => null));
   return {
-    error: result.success ? result.data.error : "Compilation failed",
-    log: result.success ? (result.data.log ?? "") : "",
+    error: result.success ? result.output.error : "Compilation failed",
+    log: result.success ? (result.output.log ?? "") : "",
     // Usage limits and fair-use caps reject the submission with 429.
     ...(response.status === 429 ? { limited: true } : {}),
   };
 }
 
 type TerminalStatus = Extract<
-  z.infer<typeof status>,
+  v.InferOutput<typeof status>,
   { status: "succeeded" | "failed" }
 >;
 
@@ -93,7 +93,7 @@ function waitForCompletion(options: {
           finish({ id: jobId, status: "failed", ...result });
           return;
         }
-        const result = status.parse(await response.json());
+        const result = v.parse(status, await response.json());
         if (result.id !== jobId) throw new Error("Invalid compiler job ID");
         if (result.status === "succeeded" || result.status === "failed")
           finish(result);
@@ -222,7 +222,8 @@ export async function requestCompilation(options: {
     },
   );
   if (!response.ok) return failureResult(response);
-  const { id, revision, statusUrl, previewUrl, serverMs } = submission.parse(
+  const { id, revision, statusUrl, previewUrl, serverMs } = v.parse(
+    submission,
     await response.json(),
   );
   if (id !== jobId) throw new Error("Invalid compiler job ID");

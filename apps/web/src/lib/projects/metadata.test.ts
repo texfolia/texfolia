@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import {
   type ProjectMetadata,
   projectMetadataSchema,
@@ -113,7 +115,7 @@ test("projectSourcesFingerprint is deterministic across node order and reflects 
     }),
   ).not.toBe(projectSourcesFingerprint(metadata));
   expect(
-    projectMetadataSchema.parse({
+    v.parse(projectMetadataSchema, {
       nodes: [],
       sourceVersions: {},
       canWrite: true,

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import type { RequestCost } from "#/lib/billing/server";
 
@@ -9,23 +9,23 @@ export type AiFetch = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-const aiConfigSchema = z.object({
-  accountId: z.string().regex(/^[a-f0-9]{32}$/),
-  gatewayId: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-  apiToken: z.string().min(1),
-  stripeKey: z.string().min(1),
-  meterEventName: z.string().min(1),
-  priceId: z.string().startsWith("price_"),
+const aiConfigSchema = v.object({
+  accountId: v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/)),
+  gatewayId: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,64}$/)),
+  apiToken: v.pipe(v.string(), v.minLength(1)),
+  stripeKey: v.pipe(v.string(), v.minLength(1)),
+  meterEventName: v.pipe(v.string(), v.minLength(1)),
+  priceId: v.pipe(v.string(), v.startsWith("price_")),
 });
-export type AiConfig = z.infer<typeof aiConfigSchema>;
+export type AiConfig = v.InferOutput<typeof aiConfigSchema>;
 
 export function parseAiConfig(
   values: Record<keyof AiConfig, string | undefined>,
 ): AiConfig {
-  const parsed = aiConfigSchema.safeParse(values);
+  const parsed = v.safeParse(aiConfigSchema, values);
   if (!parsed.success)
     throw new AiError("The assistant is not configured. Try again later.", 503);
-  return parsed.data;
+  return parsed.output;
 }
 
 export function aiConfig() {
@@ -55,25 +55,28 @@ async function cloudflareJson(
     throw new Error(`AI Gateway API returned ${response.status}`);
   return response.json();
 }
-const price = z
-  .union([
-    z.number(),
-    z.string().regex(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/),
-  ])
-  .transform((value) => Number(value))
-  .pipe(z.number().finite().nonnegative());
-const catalogModel = z.object({
-  id: z.string(),
-  name: z.string(),
-  pricing: z.object({
+const price = v.pipe(
+  v.union([
+    v.number(),
+    v.pipe(v.string(), v.regex(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)),
+  ]),
+  v.transform((value) => Number(value)),
+  v.number(),
+  v.finite(),
+  v.minValue(0),
+);
+const catalogModel = v.object({
+  id: v.string(),
+  name: v.string(),
+  pricing: v.object({
     prompt: price,
     completion: price,
-    request: price.optional().default(0),
+    request: v.optional(price, 0),
   }),
-  supported_parameters: z.array(z.string()),
-  architecture: z.object({
-    input_modalities: z.array(z.string()),
-    output_modalities: z.array(z.string()),
+  supported_parameters: v.array(v.string()),
+  architecture: v.object({
+    input_modalities: v.array(v.string()),
+    output_modalities: v.array(v.string()),
   }),
 });
 
@@ -92,12 +95,12 @@ export async function fetchGatewayModels(
       `ai/models/search?format=openrouter&per_page=100&page=${page}`,
       fetcher,
     );
-    const result = z.object({ data: z.array(z.unknown()) }).parse(json);
+    const result = v.parse(v.object({ data: v.array(v.unknown()) }), json);
     let newModels = 0;
     for (const item of result.data) {
-      const parsed = catalogModel.safeParse(item);
+      const parsed = v.safeParse(catalogModel, item);
       if (!parsed.success) continue;
-      const model = parsed.data;
+      const model = parsed.output;
       if (seen.has(model.id)) continue;
       seen.add(model.id);
       newModels++;
@@ -136,9 +139,9 @@ function sharedCatalogs() {
       (caches as CacheStorage & { default?: Cache }).default;
 }
 
-const catalogSchema = z.object({
-  models: z.array(aiModelSchema),
-  expiresAt: z.number(),
+const catalogSchema = v.object({
+  models: v.array(aiModelSchema),
+  expiresAt: v.number(),
 });
 
 /**
@@ -165,7 +168,8 @@ export async function gatewayModels(
     ?.match(url)
     .then((response) => response?.json())
     .catch(() => undefined);
-  const shared = catalogSchema.safeParse(stored).data;
+  const cached = v.safeParse(catalogSchema, stored);
+  const shared = cached.success ? cached.output : undefined;
   if (shared && shared.expiresAt > now()) {
     catalogs.set(accountId, shared);
     return shared.models;
@@ -186,14 +190,14 @@ export async function gatewayModels(
   return catalog.models;
 }
 
-const gatewayLogSchema = z.object({
-  success: z.literal(true),
-  result: z.object({
-    id: z.string(),
-    model: z.string(),
-    cost: z.number().finite().nonnegative().nullish(),
-    tokens_in: z.number().int().nonnegative().optional(),
-    tokens_out: z.number().int().nonnegative().optional(),
+const gatewayLogSchema = v.object({
+  success: v.literal(true),
+  result: v.object({
+    id: v.string(),
+    model: v.string(),
+    cost: v.optional(v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0)))),
+    tokens_in: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    tokens_out: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   }),
 });
 
@@ -203,7 +207,8 @@ export function gatewayRequestCost(
   fetcher: AiFetch = fetch,
 ): RequestCost {
   return async ({ logId, accountId, gatewayId }) => {
-    const log = gatewayLogSchema.parse(
+    const log = v.parse(
+      gatewayLogSchema,
       await cloudflareJson(
         { accountId, apiToken: config.apiToken },
         `ai-gateway/gateways/${encodeURIComponent(gatewayId)}/logs/${encodeURIComponent(logId)}`,

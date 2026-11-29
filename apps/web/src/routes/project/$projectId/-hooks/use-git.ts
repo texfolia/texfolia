@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { connectGitAccount } from "#/components/git-remote-form";
 import { readAssistantResponse } from "#/lib/ai/assistant-client";
@@ -264,7 +264,7 @@ export function useGit(visible: boolean) {
         response,
         "Could not generate a message.",
       );
-      changeMessage(z.object({ message: z.string() }).parse(body).message);
+      changeMessage(v.parse(v.object({ message: v.string() }), body).message);
       setNotice("Review the suggested message before committing.");
     } catch (failure) {
       setError({

@@ -10,6 +10,7 @@ import {
 import { createDb } from "@texfolia/db";
 import { project, projectNode, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
+import * as v from "valibot";
 
 import { hashSource } from "#/lib/storage";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
@@ -225,7 +226,8 @@ export async function compileOnCompiler(
     result,
     pdf: result.pdf === undefined ? undefined : Buffer.concat(chunks),
     placement: readCompilePlacement(response.headers),
-    timing: engineTimingSchema.parse(
+    timing: v.parse(
+      engineTimingSchema,
       JSON.parse(response.headers.get(compileHeaders.timing) ?? "null"),
     ),
   };

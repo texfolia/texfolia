@@ -1,7 +1,7 @@
 import { compileJobSchema, jobIdSchema } from "@texfolia/contracts";
 import { createDb } from "@texfolia/db";
 import { DurableObject } from "cloudflare:workers";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
@@ -214,7 +214,7 @@ export class ProjectBuilds extends LiveProject {
 
   async changed(
     projectId: string,
-    editor?: z.infer<typeof editorVersionSchema>,
+    editor?: v.InferOutput<typeof editorVersionSchema>,
   ) {
     await this.coordinator(projectId).changed(editor);
     return this.snapshot(projectId);
@@ -226,7 +226,7 @@ export class ProjectBuilds extends LiveProject {
 
   async get(projectId: string, id: string) {
     const job = await this.coordinator(projectId).get(id);
-    return job && compileJobSchema.parse(job);
+    return job && v.parse(compileJobSchema, job);
   }
 
   file(projectId: string, path: string, version?: string) {
@@ -239,24 +239,24 @@ export class ProjectBuilds extends LiveProject {
 
   override async fetch(request: Request) {
     const path = new URL(request.url).pathname;
-    const project = jobIdSchema.safeParse(path.split("/")[2]);
+    const project = v.safeParse(jobIdSchema, path.split("/")[2]);
     if (!project.success)
       return Response.json({ error: "Invalid project ID" }, { status: 400 });
-    const projectId = project.data;
+    const projectId = project.output;
     if (path === `/projects/${projectId}/events`)
       return this.openSocket(request, projectId);
 
     // Fetch carries cancellation while a preview waits for its first byte.
-    const id = jobIdSchema.safeParse(path.split("/")[4]);
+    const id = v.safeParse(jobIdSchema, path.split("/")[4]);
     if (
       request.method !== "GET" ||
       !id.success ||
-      path !== `/projects/${projectId}/jobs/${id.data}/pdf`
+      path !== `/projects/${projectId}/jobs/${id.output}/pdf`
     )
       return Response.json({ error: "Job not found" }, { status: 404 });
     try {
       const response = await this.coordinator(projectId).preview(
-        id.data,
+        id.output,
         request.signal,
       );
       if (!response.ok) response.headers.set("Cache-Control", "no-store");

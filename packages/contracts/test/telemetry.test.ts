@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import { engineSchema, jobTimingSchema, unknownEngineTiming } from "../src";
 
 test("accepts TeX Live engines, historical Tectonic, and unknown, nothing else", () => {
@@ -10,8 +12,8 @@ test("accepts TeX Live engines, historical Tectonic, and unknown, nothing else",
     "tectonic",
     "unknown",
   ] as const)
-    expect(engineSchema.parse(engine)).toBe(engine);
-  expect(engineSchema.safeParse("texlive").success).toBe(false);
+    expect(v.parse(engineSchema, engine)).toBe(engine);
+  expect(v.safeParse(engineSchema, "texlive").success).toBe(false);
 });
 
 test("rejects timeline instants that are not ISO 8601", () => {
@@ -25,12 +27,12 @@ test("rejects timeline instants that are not ISO 8601", () => {
     backendMs: 0,
   };
   expect(
-    jobTimingSchema.safeParse({
+    v.safeParse(jobTimingSchema, {
       ...timing,
       startedAt: new Date().toISOString(),
     }).success,
   ).toBe(true);
   expect(
-    jobTimingSchema.safeParse({ ...timing, startedAt: "yesterday" }).success,
+    v.safeParse(jobTimingSchema, { ...timing, startedAt: "yesterday" }).success,
   ).toBe(false);
 });

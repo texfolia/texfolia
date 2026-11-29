@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import * as v from "valibot";
 
 import {
   defaultSpellingLanguage,
@@ -38,9 +39,10 @@ export function MemberWorkspace({
         wrap: project.formatWrap,
         width: project.formatWidth,
       },
-      spelling: spellingLanguageSchema
-        .catch(defaultSpellingLanguage)
-        .parse(project.spellcheckLanguage),
+      spelling: v.parse(
+        v.fallback(spellingLanguageSchema, defaultSpellingLanguage),
+        project.spellcheckLanguage,
+      ),
       engine: project.engine,
       setMainFile: files.setMainFile,
     }),

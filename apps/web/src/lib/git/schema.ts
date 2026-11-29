@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import {
   gitHostsLabel,
@@ -10,10 +10,10 @@ export type { GitProvider } from "./providers";
 // Git in Texfolia always works through a linked remote on an integrated platform
 // (NAT-413). Platform specifics live in ./providers.
 export const gitRemoteMessage = `Enter an HTTPS repository URL on ${gitHostsLabel}.`;
-export const gitRemoteSchema = z
-  .string()
-  .url()
-  .transform((value, ctx) => {
+export const gitRemoteSchema = v.pipe(
+  v.string(),
+  v.url(gitRemoteMessage),
+  v.rawTransform(({ dataset: { value }, addIssue, NEVER }) => {
     const url = new URL(value);
     const adapter = gitProviderForHost(url.hostname);
     const path = url.pathname.replace(/\.git\/?$/, "").replace(/\/$/, "");
@@ -30,18 +30,19 @@ export const gitRemoteSchema = z
       segments.some((p) => p === "." || p === "..") ||
       !adapter.isRepositoryPath(segments)
     ) {
-      ctx.addIssue({ code: "custom", message: gitRemoteMessage });
-      return z.NEVER;
+      addIssue({ message: gitRemoteMessage });
+      return NEVER;
     }
     const provider: GitProvider = adapter.id;
     return { provider, url: `https://${adapter.host}${path}.git` };
-  });
-export const gitBranchSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .refine(
+  }),
+);
+export const gitBranchSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1),
+  v.maxLength(200),
+  v.check(
     (name) =>
       !name.startsWith("-") &&
       !name.startsWith("/") &&
@@ -58,24 +59,30 @@ export const gitBranchSchema = z
           (part) => part && !part.startsWith(".") && !part.endsWith(".lock"),
         ),
     "Enter a valid git branch name.",
-  );
-export const gitActionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("status") }),
-  z.object({ kind: z.literal("diff") }),
-  z.object({ kind: z.literal("fetch") }),
-  z.object({ kind: z.literal("link"), remote: gitRemoteSchema }),
-  z.object({ kind: z.literal("import"), remote: gitRemoteSchema }),
-  z.object({ kind: z.literal("unlink") }),
-  z.object({
-    kind: z.literal("commit"),
-    message: z.string().trim().min(1, "Write a commit message.").max(5000),
+  ),
+);
+export const gitActionSchema = v.variant("kind", [
+  v.object({ kind: v.literal("status") }),
+  v.object({ kind: v.literal("diff") }),
+  v.object({ kind: v.literal("fetch") }),
+  v.object({ kind: v.literal("link"), remote: gitRemoteSchema }),
+  v.object({ kind: v.literal("import"), remote: gitRemoteSchema }),
+  v.object({ kind: v.literal("unlink") }),
+  v.object({
+    kind: v.literal("commit"),
+    message: v.pipe(
+      v.string(),
+      v.trim(),
+      v.minLength(1, "Write a commit message."),
+      v.maxLength(5000),
+    ),
   }),
-  z.object({ kind: z.literal("push") }),
-  z.object({ kind: z.literal("pull") }),
-  z.object({ kind: z.literal("branch"), name: gitBranchSchema }),
-  z.object({ kind: z.literal("checkout"), name: gitBranchSchema }),
+  v.object({ kind: v.literal("push") }),
+  v.object({ kind: v.literal("pull") }),
+  v.object({ kind: v.literal("branch"), name: gitBranchSchema }),
+  v.object({ kind: v.literal("checkout"), name: gitBranchSchema }),
 ]);
-export type GitAction = z.infer<typeof gitActionSchema>;
+export type GitAction = v.InferOutput<typeof gitActionSchema>;
 export type GitStatus = {
   remote: { provider: GitProvider; url: string } | null;
   branch: string | null;
