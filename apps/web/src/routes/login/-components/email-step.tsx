@@ -10,8 +10,7 @@ import {
   FieldSeparator,
 } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
-
-import { type Login, socialProviders } from "./use-login";
+import { type Login, socialProviders } from "#/routes/login/-hooks/use-login";
 
 function LastUsed() {
   return <p className="text-muted-foreground text-center text-xs">Last used</p>;

@@ -3,8 +3,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Textarea } from "#/components/ui/textarea";
-
-import type { Git } from "../-hooks/use-git";
+import type { Git } from "#/routes/project/$projectId/-hooks/use-git";
 
 export function GitCommitForm({ git }: { git: Git }) {
   const { message } = git;

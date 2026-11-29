@@ -8,6 +8,8 @@ import {
 import { z } from "zod";
 
 import { connectGitAccount } from "#/components/git-remote-form";
+import { readAssistantResponse } from "#/lib/ai/assistant-client";
+import { generateCommitMessage } from "#/lib/ai/assistant.functions";
 import type { GitAction, GitProvider, GitResult } from "#/lib/git";
 import { gitAction } from "#/lib/git/git.functions";
 import {
@@ -257,18 +259,11 @@ export function useGit(visible: boolean) {
     setNotice("");
     try {
       await save();
-      const response = await fetch(`/api/ai/${projectId}?git-message=1`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const body: unknown = await response.json();
-      if (!response.ok) {
-        const error = z.object({ error: z.string() }).safeParse(body);
-        throw new Error(
-          error.success ? error.data.error : "Could not generate a message.",
-        );
-      }
+      const response = await generateCommitMessage({ data: { projectId } });
+      const body = await readAssistantResponse(
+        response,
+        "Could not generate a message.",
+      );
       changeMessage(z.object({ message: z.string() }).parse(body).message);
       setNotice("Review the suggested message before committing.");
     } catch (failure) {

@@ -7,8 +7,7 @@ import {
 } from "#/components/ui/context-menu";
 import type { GitStatus } from "#/lib/git";
 import { useWorkspaceActions } from "#/providers/workspace-provider";
-
-import type { Git } from "../-hooks/use-git";
+import type { Git } from "#/routes/project/$projectId/-hooks/use-git";
 
 /** The files that changed since the last commit, and their diff once asked for. */
 export function GitChanges({

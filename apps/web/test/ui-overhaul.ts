@@ -723,7 +723,7 @@ try {
     .getByRole("status")
     .filter({ hasText: "Monthly cap saved." })
     .waitFor();
-  await owner.goto(`${origin}/billing?plan=team`);
+  await owner.goto(`${origin}/settings/billing?plan=team`);
   await owner.waitForURL("**/settings/billing?plan=team");
   await owner
     .getByRole("heading", { name: "Start a Team plan", exact: true })
@@ -763,7 +763,7 @@ try {
   await owner.keyboard.press("Escape");
   await owner.getByRole("dialog").waitFor({ state: "detached" });
   console.info(
-    "Settings routes, AI cap, billing redirect, preferences draft/leave guard, recorded sequences and typing exclusions passed",
+    "Settings routes, AI cap, billing plan links, preferences draft/leave guard, recorded sequences and typing exclusions passed",
   );
   assert.equal(
     await owner.getByRole("checkbox").count(),

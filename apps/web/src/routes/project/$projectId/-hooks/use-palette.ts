@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 
 import type { ProjectNode } from "#/lib/projects";
-
 import type {
   PaletteFile,
   PaletteMode,
-} from "../-components/workspace-palette";
+} from "#/routes/project/$projectId/-components/workspace-palette";
+
 import type { useCompilation } from "./use-compilation";
 import type { useDockPanels } from "./use-dock-panels";
 

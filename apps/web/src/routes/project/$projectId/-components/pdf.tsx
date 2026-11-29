@@ -9,11 +9,17 @@ import {
   type SyncTexLocation,
 } from "#/lib/editor/latex/synctex";
 import { useTheme } from "#/providers/theme-provider";
+import { usePdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
+import { usePdfSearch } from "#/routes/project/$projectId/-hooks/use-pdf-search";
+import {
+  type PdfFile,
+  usePdfVersions,
+} from "#/routes/project/$projectId/-hooks/use-pdf-versions";
+import {
+  usePdfView,
+  type VisiblePages,
+} from "#/routes/project/$projectId/-hooks/use-pdf-view";
 
-import { usePdfActions } from "../-hooks/use-pdf-actions";
-import { usePdfSearch } from "../-hooks/use-pdf-search";
-import { type PdfFile, usePdfVersions } from "../-hooks/use-pdf-versions";
-import { usePdfView, type VisiblePages } from "../-hooks/use-pdf-view";
 import { PdfPassword } from "./pdf-password";
 import { PdfSearch } from "./pdf-search";
 import { PdfToolbar } from "./pdf-toolbar";

@@ -2,9 +2,9 @@ import type { ComponentProps } from "react";
 
 import { lazyPanel } from "#/components/lazy-panel";
 import { useHasBeen } from "#/hooks/use-has-been";
+import type { usePalette } from "#/routes/project/$projectId/-hooks/use-palette";
+import type { useReferences } from "#/routes/project/$projectId/-hooks/use-references";
 
-import type { usePalette } from "../-hooks/use-palette";
-import type { useReferences } from "../-hooks/use-references";
 import type { AddReferenceDialog as AddReference } from "./add-reference-dialog";
 import type { WorkspaceCommand } from "./workspace-palette";
 

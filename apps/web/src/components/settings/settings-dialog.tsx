@@ -1,3 +1,5 @@
+import { IconFolder } from "@tabler/icons-react";
+
 import {
   Dialog,
   DialogContent,
@@ -5,50 +7,74 @@ import {
   DialogHeader,
   DialogTitle,
 } from "#/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import {
+  type SettingsSection,
+  useSettingsEditing,
+} from "#/providers/settings-provider";
 
 import { ProjectSettings } from "./project-settings";
 import { SettingsCloseGuard, SettingsFooter } from "./settings-footer";
-import { UserSettings } from "./user-settings";
+import { settingsNavItem, SettingsSidebar } from "./settings-sidebar";
+import { UserSettingsPanel, userSettingsSections } from "./user-settings";
+
+const sections = [
+  ...userSettingsSections,
+  { title: "Project", icon: IconFolder },
+] satisfies { title: SettingsSection; icon: typeof IconFolder }[];
 
 export function SettingsDialog() {
   const settings = useSettingsEditing();
+  const { section, setSection } = settings;
   return (
     <>
       <Dialog open={settings.open} onOpenChange={settings.setOpen}>
-        <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col sm:max-w-5xl">
-          <DialogHeader>
+        <DialogContent className="flex h-[min(43rem,calc(100dvh-2rem))] w-[calc(100vw-2rem)] flex-col gap-0 p-0 sm:max-w-4xl">
+          <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12 text-left">
             <DialogTitle>Settings</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="sr-only">
               User preferences apply in this browser. Project settings are
               shared with collaborators.
             </DialogDescription>
           </DialogHeader>
-          <fieldset
-            disabled={!settings.ready || settings.saving}
-            // A fieldset does not shrink its contents, so it takes no part in
-            // the layout.
-            className="contents"
-          >
-            <Tabs defaultValue="user" className="min-h-0 flex-1 gap-4">
-              <TabsList aria-label="Settings scope" className="shrink-0">
-                <TabsTrigger value="user" className="px-5">
-                  User
-                </TabsTrigger>
-                <TabsTrigger value="project" className="px-5">
-                  Project
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="user" className="min-h-0">
-                <UserSettings />
-              </TabsContent>
-              <TabsContent value="project" className="min-h-0 overflow-y-auto">
-                <ProjectSettings />
-              </TabsContent>
-            </Tabs>
-          </fieldset>
-          <SettingsFooter />
+          <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[12rem_minmax(0,1fr)] md:grid-rows-1">
+            <SettingsSidebar className="p-2 md:p-3">
+              <nav
+                aria-label="Settings sections"
+                className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap md:flex-col"
+              >
+                {sections.map(({ title, icon: Icon }) => (
+                  <button
+                    key={title}
+                    type="button"
+                    className={settingsNavItem}
+                    aria-current={section === title ? "true" : undefined}
+                    onClick={() => setSection(title)}
+                  >
+                    <Icon aria-hidden="true" />
+                    {title}
+                  </button>
+                ))}
+              </nav>
+            </SettingsSidebar>
+            <section
+              aria-label={section}
+              className="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-4 md:p-5"
+            >
+              <fieldset
+                disabled={!settings.ready || settings.saving}
+                className="min-w-0"
+              >
+                {section === "Project" ? (
+                  <ProjectSettings />
+                ) : (
+                  <UserSettingsPanel section={section} />
+                )}
+              </fieldset>
+            </section>
+          </div>
+          <div className="[&>footer]:m-0 [&>footer]:px-5 [&>footer]:py-3">
+            <SettingsFooter />
+          </div>
         </DialogContent>
       </Dialog>
       <SettingsCloseGuard />

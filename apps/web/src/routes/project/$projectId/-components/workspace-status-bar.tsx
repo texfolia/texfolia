@@ -23,10 +23,10 @@ import type {
   PanelView,
   WorkspaceChrome,
 } from "#/lib/workspace/workspace-layout";
+import type { CompileStatus } from "#/routes/project/$projectId/-hooks/use-compilation";
+import type { Cursor } from "#/routes/project/$projectId/-hooks/use-dock-panels";
+import type { GitBranchState } from "#/routes/project/$projectId/-hooks/use-workspace-session";
 
-import type { CompileStatus } from "../-hooks/use-compilation";
-import type { Cursor } from "../-hooks/use-dock-panels";
-import type { GitBranchState } from "../-hooks/use-workspace-session";
 import { WordCountStatus } from "./word-count-status";
 import { WorkspacePresence } from "./workspace-presence";
 

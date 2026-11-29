@@ -335,7 +335,11 @@ test("billing rejects personal Team, organization Pro, annual and multi-seat per
     await expect(
       auth.api.upgradeSubscription({
         headers: owner.headers,
-        body: { ...body, successUrl: "/billing", cancelUrl: "/pricing" },
+        body: {
+          ...body,
+          successUrl: "/settings/billing",
+          cancelUrl: "/pricing",
+        },
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
   }

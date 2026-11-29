@@ -6,8 +6,8 @@ import { selectedLines } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
 import type { WorkspaceBuild } from "#/providers/workspace-provider";
+import type { SearchRequest } from "#/routes/project/$projectId/-components/project-search";
 
-import type { SearchRequest } from "../-components/project-search";
 import type { useDockPanels } from "./use-dock-panels";
 
 /** What the editor asks the panels around it to show. */

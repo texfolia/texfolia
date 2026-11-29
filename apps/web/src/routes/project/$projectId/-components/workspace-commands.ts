@@ -6,10 +6,10 @@ import type {
   SidebarView,
   WorkspaceChrome,
 } from "#/lib/workspace/workspace-layout";
+import type { useDockPanels } from "#/routes/project/$projectId/-hooks/use-dock-panels";
+import type { useMainDocument } from "#/routes/project/$projectId/-hooks/use-main-document";
+import type { usePalette } from "#/routes/project/$projectId/-hooks/use-palette";
 
-import type { useDockPanels } from "../-hooks/use-dock-panels";
-import type { useMainDocument } from "../-hooks/use-main-document";
-import type { usePalette } from "../-hooks/use-palette";
 import type { CreateNodeHandle } from "./create-node-form";
 import type { ProjectExportHandle } from "./project-export";
 import type { UploadSourceHandle } from "./upload-source";

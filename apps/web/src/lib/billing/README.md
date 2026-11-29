@@ -33,9 +33,9 @@ depend on storage, compile or projects.
   API (`gatewayRequestCost` in `#/lib/ai/gateway`). Tests
   pass `report` to capture meter events instead of calling Stripe.
 
-`billing.functions.ts` holds the `/settings/billing` server functions. The route, the legacy `/billing`
-redirect, the auth route that serves the webhook, and the billing UI stay
-outside the feature. `apps/web` `/pricing` reads only `paidPlans` from
+`billing.functions.ts` holds the `/settings/billing` server functions. TanStack
+Router owns the settings route. The auth route receives Stripe webhooks.
+`apps/web` `/pricing` reads only `paidPlans` from
 `@texfolia/contracts/plans`.
 
 ## Checks

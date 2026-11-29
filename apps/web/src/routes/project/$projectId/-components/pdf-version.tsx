@@ -4,11 +4,11 @@ import { Document } from "react-pdf";
 import { Button } from "#/components/ui/button";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { layoutPages } from "#/lib/pdf/layout";
-
 import type {
   PdfVersion as Version,
   PdfVersions,
-} from "../-hooks/use-pdf-versions";
+} from "#/routes/project/$projectId/-hooks/use-pdf-versions";
+
 import { PdfPages } from "./pdf-pages";
 
 /** Loads and draws one version of the document. */

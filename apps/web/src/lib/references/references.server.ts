@@ -395,16 +395,18 @@ function splitName(full: string) {
   return parts.length ? { family, given: parts.join(" ") } : { family };
 }
 
-export type ReferenceResult = {
-  key: string;
-  bibtex: string;
-  source: "doi" | "arxiv" | "isbn";
-};
+const lookupSchema = z.object({
+  key: z.string(),
+  bibtex: z.string(),
+  source: z.enum(["doi", "arxiv", "isbn"]),
+});
+
+export type ReferenceLookup = z.infer<typeof lookupSchema>;
 
 export async function lookupReference(
   id: ReferenceId,
   fetcher: Fetch = fetch,
-): Promise<ReferenceResult> {
+): Promise<ReferenceLookup> {
   if (id.kind === "isbn") {
     const response = await request(
       fetcher,
@@ -433,7 +435,7 @@ export async function lookupReference(
       },
     };
     const bibtex = cslToBibtex(item, { isbn: id.id });
-    return { key: citationKey(item), bibtex, source: "isbn" };
+    return { key: citationKey(item), bibtex, source: id.kind };
   }
 
   const arxiv = id.kind === "arxiv" ? id.id.replace(/v\d+$/i, "") : undefined;
@@ -458,85 +460,73 @@ export async function lookupReference(
 }
 
 const cacheSeconds = 7 * 24 * 60 * 60;
-const noStore = { "Cache-Control": "no-store" };
+type ReferenceLookupResult =
+  | { kind: "found"; reference: ReferenceLookup }
+  | {
+      kind:
+        | "unauthorized"
+        | "invalid"
+        | "rate-limited"
+        | "not-found"
+        | "upstream-error";
+      message: string;
+    };
 
-function failure(
-  error: string,
-  status: number,
-  headers: Record<string, string> = {},
-) {
-  return Response.json(
-    { error },
-    { status, headers: { ...noStore, ...headers } },
-  );
-}
-
-/**
- * Answers `GET /api/references?id=<DOI, arXiv ID or ISBN>` for a signed-in
- * user. Each user gets `limiter`'s budget of lookups that reach the metadata
- * services. Results are cached by ID, and cache hits don't count.
- */
-export async function referenceResponse({
-  request,
+export async function findReferenceForUser({
+  input,
   userId,
   limiter,
   cache,
   fetcher = fetch,
 }: {
-  request: Request;
+  input: string;
   userId: string | null;
-  limiter?: RateLimit;
-  cache?: Cache;
+  limiter?: Pick<RateLimit, "limit">;
+  cache?: Pick<Cache, "match" | "put">;
   fetcher?: Fetch;
-}) {
-  if (!userId) return failure("Sign in to look up references.", 401);
-  const input = new URL(request.url).searchParams.get("id") ?? "";
+}): Promise<ReferenceLookupResult> {
+  if (!userId)
+    return { kind: "unauthorized", message: "Sign in to look up references." };
   const id = parseReferenceId(input.slice(0, 300));
-  if (!id) return failure("Enter a DOI, arXiv ID or ISBN.", 400);
+  if (!id)
+    return { kind: "invalid", message: "Enter a DOI, arXiv ID or ISBN." };
 
   const cacheKey = new Request(
     `https://references.texfolia.invalid/${id.kind}/${encodeURIComponent(id.id.toLowerCase())}`,
   );
   const cached = await cache?.match(cacheKey).catch(() => undefined);
   if (cached) {
-    const body = await cached.text();
-    return new Response(body, {
-      headers: { ...noStore, "Content-Type": "application/json" },
-    });
+    const parsed = lookupSchema.safeParse(
+      await cached.json().catch(() => null),
+    );
+    if (parsed.success) return { kind: "found", reference: parsed.data };
   }
 
   if (limiter) {
     const { success } = await limiter.limit({ key: userId });
     if (!success)
-      return failure(
-        "Too many reference lookups. Wait a minute and try again.",
-        429,
-        { "Retry-After": "60" },
-      );
+      return {
+        kind: "rate-limited",
+        message: "Too many reference lookups. Wait a minute and try again.",
+      };
   }
 
   try {
-    const result = await lookupReference(id, fetcher);
-    const body = JSON.stringify(result);
+    const reference = await lookupReference(id, fetcher);
     await cache
       ?.put(
         cacheKey,
-        new Response(body, {
-          headers: {
-            "Cache-Control": `public, max-age=${cacheSeconds}`,
-            "Content-Type": "application/json",
-          },
+        Response.json(reference, {
+          headers: { "Cache-Control": `public, max-age=${cacheSeconds}` },
         }),
       )
       .catch(() => {});
-    return new Response(body, {
-      headers: { ...noStore, "Content-Type": "application/json" },
-    });
+    return { kind: "found", reference };
   } catch (error) {
     if (error instanceof ReferenceNotFoundError)
-      return failure(error.message, 404);
+      return { kind: "not-found", message: error.message };
     if (error instanceof ReferenceSourceError)
-      return failure(error.message, 502);
+      return { kind: "upstream-error", message: error.message };
     throw error;
   }
 }

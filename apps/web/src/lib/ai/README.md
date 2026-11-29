@@ -4,12 +4,12 @@ The managed LaTeX assistant: chat runs on Cloudflare AI Gateway through TanStack
 AI, the tools the model can call on a project, saved threads, agent skills, and
 the assistant panel. See [Configure the managed assistant](../../../../docs/content/docs/ai-assistant.md).
 
-| Entry point        | Contents                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `#/lib/ai`         | Client-safe contracts. Configuration: `aiConfigurationSchema`, `aiModelSchema`, `aiPreferencesSchema`, `maxOutputTokens`. Threads: `threadSchema`, `threadListSchema`, `threadHistorySchema`, `threadActionSchema`, `storedMessageSchema`. `AiError` (a refusal with an HTTP status)                                                                                                                |
-| `#/lib/ai/server`  | Chat: `aiAccess` (session, project access, and payer), `startAssistant` (streamed runs and Git commit messages), `assistantConfiguration`, `updateAiPreferences`, and the request helpers `checkAiOrigin`, `readAiBody`, `aiErrorResponse`. Tools: `projectTools`. Threads: `listAssistantThreads`, `readAssistantThread`, `manageAssistantThread`. Types: `AssistantWorkspace`, `AssistantContext` |
-| `#/lib/ai/gateway` | Server-only AI Gateway access without the chat stack: `parseAiConfig`, `gatewayModels` (the catalog, cached for ten minutes), `gatewayRequestCost` (prices for reconciliation), and the `AiConfig` and `AiFetch` types                                                                                                                                                                              |
-| `#/lib/ai/ui`      | `AssistantSidebar` (the chat panel and its history list) and the primitives it uses: `ModelSelector`, `PromptInput`, `Reasoning`, `Sources`, `Suggestion`, `Tool`                                                                                                                                                                                                                                   |
+| Entry point                                                           | Contents                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#/lib/ai`                                                            | Client-safe contracts. Configuration: `aiConfigurationSchema`, `aiModelSchema`, `aiPreferencesSchema`, `maxOutputTokens`. Threads: `threadSchema`, `threadListSchema`, `threadHistorySchema`, `threadActionSchema`, `storedMessageSchema`. `AiError` (a refusal with an HTTP status)                                                                                                                |
+| `#/lib/ai/server`                                                     | Chat: `aiAccess` (session, project access, and payer), `startAssistant` (streamed runs and Git commit messages), `assistantConfiguration`, `updateAiPreferences`, and the request helpers `checkAiOrigin`, `readAiBody`, `aiErrorResponse`. Tools: `projectTools`. Threads: `listAssistantThreads`, `readAssistantThread`, `manageAssistantThread`. Types: `AssistantWorkspace`, `AssistantContext` |
+| `#/lib/ai/gateway`                                                    | Server-only AI Gateway access without the chat stack: `parseAiConfig`, `gatewayModels` (the catalog, cached for ten minutes), `gatewayRequestCost` (prices for reconciliation), and the `AiConfig` and `AiFetch` types                                                                                                                                                                              |
+| `#/routes/project/$projectId/-components/assistant/assistant-sidebar` | `AssistantSidebar` (the chat panel and its history list) and its shadcn compositions in `#/components/ui`: `ModelSelector`, `PromptInput`, `Reasoning`, `Sources`, `Suggestion`, `Tool`                                                                                                                                                                                                             |
 
 The rest of the app imports the core only through these entry points. The
 modules that bind it to the app, named below, are imported by path. Load
@@ -43,20 +43,21 @@ The core takes the rest as arguments:
   changes, and hands over requests from the editor. The workspace's
   `use-assistant-editor` builds it. `revert.ts` reads the changes of tool calls
   and finds them in the current text.
-- `endpoint`, `plansUrl`, sizes, and the history resize handle:
-  `AssistantSidebar` knows nothing about the workspace layout or app routes.
+- `projectId`, `plansUrl`, sizes, and the history resize handle:
+  `AssistantSidebar` uses the project ID for server functions. The chat uses the project stream URL.
 
 `list_skills` finds skills and `AGENTS.md` files; their bodies enter the context
 only when the model reads them.
 
-The `/api/ai` route, the scheduled reconciler, account AI settings, and the
-workspace panel stay outside the feature.
+`assistant.functions.ts` exposes configuration, thread management, usage
+refresh, and commit message generation. `assistant.server.ts` applies the
+project access checks. `/api/ai/$projectId` streams chat replies.
 
 ## Checks
 
 ```sh
-bun test apps/app/src/lib/ai
+bun test apps/web/src/lib/ai
 ```
 
-Integration coverage is in `apps/app`: `test:ai-assistant`, `test:ai-billing`, and
+Integration coverage is in `apps/web`: `test:ai-assistant`, `test:ai-billing`, and
 `test:compile-route` (the assistant's compile tool).

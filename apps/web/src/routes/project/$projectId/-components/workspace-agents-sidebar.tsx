@@ -2,12 +2,13 @@ import { lazyPanel } from "#/components/lazy-panel";
 import { useHasBeen } from "#/hooks/use-has-been";
 import type { Store } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
+import { useAssistantEditor } from "#/routes/project/$projectId/-hooks/use-assistant-editor";
 
-import { useAssistantEditor } from "../-hooks/use-assistant-editor";
 import { SidebarResize } from "./sidebar-resize";
 
 const AssistantSidebar = lazyPanel("The assistant", async () => {
-  const { AssistantSidebar } = await import("#/lib/ai/ui");
+  const { AssistantSidebar } =
+    await import("#/routes/project/$projectId/-components/assistant/assistant-sidebar");
   return AssistantSidebar;
 });
 
@@ -42,7 +43,7 @@ export function WorkspaceAgentsSidebar({
       >
         {used && (
           <AssistantSidebar
-            endpoint={`/api/ai/${projectId}`}
+            projectId={projectId}
             editor={editor}
             plansUrl="/pricing"
             open={chrome.agentsOpen}

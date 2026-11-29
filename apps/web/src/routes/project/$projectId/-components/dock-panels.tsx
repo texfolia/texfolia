@@ -26,8 +26,8 @@ import {
   useWorkspaceBuild,
   useWorkspaceDiagnostics,
 } from "#/providers/workspace-provider";
+import type { FilePanelParams } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 
-import type { FilePanelParams } from "../-hooks/use-dock-panels";
 import { DocumentEditor } from "./document-editor";
 import type { EditorComments } from "./editor";
 import { GeneratedFile } from "./generated-file";

@@ -37,10 +37,21 @@ Thesis
 `;
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32"><rect width="64" height="32"/></svg>';
+const latexCode = String.raw`\section{Introduction}`;
+const markdownCode = [
+  "```latex",
+  latexCode,
+  "```",
+  "",
+  "```unrecognized",
+  "<tag>plain & literal</tag>",
+  "```",
+].join("\n");
 const { project, node } = fixtureProject("Editor features", [
   { name: "main.tex", text: main },
   { name: "thesis.tex", text: thesis },
   { name: "drawing.svg", text: svg },
+  { name: "notes.md", text: markdownCode },
   { name: "figure.png" },
   { name: "secret.pdf" },
 ]);
@@ -122,14 +133,17 @@ const message = (
 ): StoredMessage => ({ id, role, parts });
 const messages = [
   message("u1", "user", [{ type: "text", content: "Improve sentence 4" }]),
-  message(
-    "a1",
-    "assistant",
-    editCall("first", afterFirst, firstEdits, [
+  message("a1", "assistant", [
+    { type: "thinking", content: "I will revise the two passages." },
+    ...editCall("first", afterFirst, firstEdits, [
       afterFirst.indexOf("A better sentence 4."),
       afterFirst.indexOf("Sentence 21 of"),
     ]),
-  ),
+    {
+      type: "text",
+      content: `More information at [example](https://example.com).\n\n${markdownCode}`,
+    },
+  ]),
   message("u2", "user", [{ type: "text", content: "Even better" }]),
   message(
     "a2",
@@ -202,10 +216,10 @@ const workspace = await startWorkspace({
       compiled = body.mainFile ?? compiled;
       return Response.json({ error: "Not compiled here" }, { status: 503 });
     }
-    if (url.pathname.startsWith("/api/ai/")) {
-      if (url.searchParams.has("thread"))
+    if (url.pathname.startsWith("/fixture/assistant/")) {
+      if (url.pathname.endsWith("/thread"))
         return Response.json({ thread, messages });
-      if (url.searchParams.has("threads"))
+      if (url.pathname.endsWith("/threads"))
         return Response.json({ threads: [thread], more: false });
       return Response.json({
         enabled: true,
@@ -268,7 +282,7 @@ try {
   const file = page.getByRole("combobox", { name: "File" });
   await file.waitFor();
   const options = page.getByRole("option");
-  assert.equal(await options.count(), 6, "Five files and the PDF");
+  assert.equal(await options.count(), 7, "Six files and the PDF");
   assert.match(
     (await options.last().textContent()) ?? "",
     /main\.tex/,
@@ -344,7 +358,7 @@ try {
   await page.getByRole("button", { name: /^Compile status:/ }).click();
   await eventually(() => compiled, "thesis.tex", "The choice is compiled");
   await page.keyboard.press("Control+,");
-  await page.getByRole("tab", { name: "Project", exact: true }).click();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
   const select = page.getByLabel("Main document", { exact: true });
   assert.equal(await select.inputValue(), "thesis.tex");
   await select.selectOption({ label: "Automatic (main.tex)" });
@@ -367,6 +381,25 @@ try {
   project.mainFile = "thesis.tex";
   await page.evaluate(() => window.runtimeTest.refresh());
   await page.getByTitle("thesis.tex (main document)").waitFor();
+
+  console.info("Checking highlighted code in the Markdown preview");
+  await row("notes.md").dblclick();
+  await content.getByText(latexCode, { exact: true }).waitFor();
+  await page.keyboard.press("ControlOrMeta+Shift+V");
+  const markdownPreview = page.getByRole("region", {
+    name: "Markdown preview",
+  });
+  const previewKeyword = markdownPreview
+    .locator('pre[data-lang="latex"] > code span[style*="--shiki-light"]')
+    .first();
+  await previewKeyword.waitFor();
+  assert.equal(await previewKeyword.textContent(), String.raw`\section`);
+  assert.equal(
+    await markdownPreview
+      .locator('pre[data-lang="unrecognized"] > code')
+      .textContent(),
+    "<tag>plain & literal</tag>",
+  );
 
   console.info("Checking image previews");
   await row("figure.png").dblclick();
@@ -547,6 +580,41 @@ try {
   const cards = assistant.getByRole("button", { name: /^Edited main\.tex/ });
   await cards.first().waitFor();
   assert.equal(await cards.count(), 2);
+  const reasoning = assistant.getByRole("button", {
+    name: "Reasoning",
+    exact: true,
+  });
+  assert.equal(await reasoning.getAttribute("aria-expanded"), "false");
+  await reasoning.click();
+  await assistant
+    .getByText("I will revise the two passages.", { exact: true })
+    .waitFor();
+  await reasoning.click();
+  await assistant.getByText("Links in reply (1)", { exact: true }).waitFor();
+  const assistantCode = assistant.locator(
+    '[data-slot="code-block"] pre[data-lang="latex"] > code',
+  );
+  const assistantKeyword = assistantCode
+    .locator('span[style*="--shiki-light"]')
+    .first();
+  await assistantKeyword.waitFor();
+  assert.equal(await assistantKeyword.textContent(), String.raw`\section`);
+  assert.equal(await assistantCode.textContent(), latexCode);
+  assert.equal(await assistant.locator("pre code code").count(), 0);
+  assert(
+    await assistantKeyword.evaluate((token) => {
+      const code = token.closest("code");
+      return (
+        code && getComputedStyle(token).color !== getComputedStyle(code).color
+      );
+    }),
+  );
+  assert.equal(
+    await assistant
+      .locator('pre[data-lang="unrecognized"] > code')
+      .textContent(),
+    "<tag>plain & literal</tag>",
+  );
   // The latest reply shows its diff.
   await assistant
     .getByRole("group", { name: "Edit 1 of main.tex" })

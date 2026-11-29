@@ -14,8 +14,10 @@ import {
   NativeSelectOption,
 } from "#/components/ui/native-select";
 import { authClient } from "#/lib/auth-client";
-
-import { check, type OrganizationState } from "./use-organization";
+import {
+  check,
+  type OrganizationState,
+} from "#/routes/settings/organizations/-hooks/use-organization";
 
 type Team = OrganizationState["organization"]["teams"][number];
 

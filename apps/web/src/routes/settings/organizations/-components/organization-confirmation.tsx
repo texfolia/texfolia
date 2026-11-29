@@ -4,8 +4,10 @@ import { ConfirmAlert } from "#/components/confirm-dialog";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth-client";
-
-import { check, type OrganizationState } from "./use-organization";
+import {
+  check,
+  type OrganizationState,
+} from "#/routes/settings/organizations/-hooks/use-organization";
 
 export function OrganizationConfirmation({ org }: { org: OrganizationState }) {
   const { organization, confirmation, error, pending, run, refresh } = org;

@@ -29,9 +29,11 @@ import {
 import { Input } from "#/components/ui/input";
 import { ZoomMenu } from "#/components/zoom-menu";
 import { useTheme } from "#/providers/theme-provider";
-
-import type { PdfActions } from "../-hooks/use-pdf-actions";
-import { pdfFits, type PdfView } from "../-hooks/use-pdf-view";
+import type { PdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
+import {
+  pdfFits,
+  type PdfView,
+} from "#/routes/project/$projectId/-hooks/use-pdf-view";
 
 export function PdfToolbar({
   title,

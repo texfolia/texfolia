@@ -19,8 +19,8 @@ import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
+import { scratchpadTitle } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 
-import { scratchpadTitle } from "../-hooks/use-dock-panels";
 import { DocumentEditor } from "./document-editor";
 
 const emptySubscribe = () => () => {};

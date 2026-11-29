@@ -6,7 +6,7 @@ The workspace has File, Edit and View menus above the dock, an Agents sidebar on
 the left, one switchable sidebar on the right, and a status bar below. Use the
 bottom-right icons or View menu to switch Files, Outline, Search, Git, Comments
 or Collaboration.
-Git actions stay in the Git view. Settings opens as a dialog with User and Project tabs. Changes use Apply, Save, and Cancel. Closing a dirty draft prompts before discarding. See [Settings](/settings/).
+Git actions stay in the Git view. Settings opens as a dialog with a sidebar for user preferences and project settings. Changes use Apply, Save, and Cancel. Closing a dirty draft prompts before discarding. See [Settings](/settings/).
 
 The status bar shows Problems, compile logs, compile state, the main document's
 word count, live collaborators, the scratchpad, the git branch when a repository

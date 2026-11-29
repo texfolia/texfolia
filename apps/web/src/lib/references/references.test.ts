@@ -4,9 +4,9 @@ import { test } from "node:test";
 import {
   citationKey,
   cslToBibtex,
+  findReferenceForUser,
   lookupReference,
   ReferenceNotFoundError,
-  referenceResponse,
   ReferenceSourceError,
   userAgent,
 } from "./references.server";
@@ -370,8 +370,6 @@ class MemoryCache {
 }
 
 test("serves lookups to signed-in users within their budget", async () => {
-  const request = (id: string) =>
-    new Request(`https://app.test/api/references?id=${encodeURIComponent(id)}`);
   let upstream = 0;
   const fetcher = fakeFetch({
     "https://doi.org/": () => {
@@ -386,55 +384,50 @@ test("serves lookups to signed-in users within their budget", async () => {
       return { success: budget-- > 0 };
     },
   };
-  const cache = new MemoryCache() as unknown as Cache;
+  const cache = new MemoryCache();
   const call = (id: string, userId: string | null = "user-1") =>
-    referenceResponse({
-      request: request(id),
+    findReferenceForUser({
+      input: id,
       userId,
       limiter,
       cache,
       fetcher,
     });
 
-  assert.equal((await call("10.1145/1", null)).status, 401);
-  assert.equal((await call("nonsense")).status, 400);
+  assert.equal((await call("10.1145/1", null)).kind, "unauthorized");
+  assert.equal((await call("nonsense")).kind, "invalid");
 
   const first = await call("https://doi.org/10.1145/3368089.3409741");
-  assert.equal(first.status, 200);
-  assert.equal(first.headers.get("Cache-Control"), "no-store");
-  assert.equal(
-    ((await first.json()) as { key: string }).key,
-    "gu2020efficient",
-  );
+  assert.equal(first.kind, "found");
+  assert.equal(first.reference.key, "gu2020efficient");
 
   // The cached result needs neither budget nor an upstream request.
   const cached = await call("doi:10.1145/3368089.3409741");
-  assert.equal(cached.status, 200);
+  assert.deepEqual(cached, first);
   assert.equal(upstream, 1);
 
   const limited = await call("10.1145/3368089.3409742");
-  assert.equal(limited.status, 429);
-  assert.equal(limited.headers.get("Retry-After"), "60");
+  assert.equal(limited.kind, "rate-limited");
   assert.equal(upstream, 1);
 });
 
-test("maps lookup failures to statuses", async () => {
-  const request = new Request("https://app.test/api/references?id=10.1000/x");
-  const missing = await referenceResponse({
-    request,
+test("distinguishes missing references from upstream failures", async () => {
+  const input = "10.1000/x";
+  const missing = await findReferenceForUser({
+    input,
     userId: "u",
     fetcher: fakeFetch({}),
   });
-  assert.equal(missing.status, 404);
-  const failing = await referenceResponse({
-    request,
+  assert.equal(missing.kind, "not-found");
+  const failing = await findReferenceForUser({
+    input,
     userId: "u",
     fetcher: fakeFetch({
       "https://doi.org/": () => new Response("", { status: 500 }),
     }),
   });
-  assert.equal(failing.status, 502);
-  assert.deepEqual(await failing.json(), {
-    error: "The metadata service answered 500.",
+  assert.deepEqual(failing, {
+    kind: "upstream-error",
+    message: "The metadata service answered 500.",
   });
 });

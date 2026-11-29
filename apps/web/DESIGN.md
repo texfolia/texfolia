@@ -204,7 +204,7 @@ File, Edit, and View use the existing menubar. Sidebar switches live in the bott
 
 ### Dock tabs and PDF
 
-Settings opens as a standard dialog with a dimmed backdrop, User and Project tabs, and outlined settings items. The User tab and the Preferences page share their section controls. On short screens the sections scroll and the footer's actions stay visible. The theme list previews on hover and keyboard focus. Apply commits the draft while keeping Settings open; Save commits and closes; Cancel discards. Closing a dirty draft opens a confirmation prompt. Project settings (main document, formatting, and spelling) are shared on the server. User preferences and programmable shortcuts remain local to each account in this browser.
+Settings opens as a dialog with a dimmed backdrop, a sidebar, and outlined settings items. The sidebar lists user preferences and project settings. The Preferences page shares the user settings controls. On short screens the sections scroll and the footer's actions stay visible. The theme list previews on hover and keyboard focus. Apply commits the draft while keeping Settings open; Save commits and closes; Cancel discards. Closing a dirty draft opens a confirmation prompt. Project settings (main document, formatting, and spelling) are shared on the server. User preferences and programmable shortcuts remain local to each account in this browser.
 
 Source files and generated files share preview and pin semantics. A single click opens an italic preview; the next preview replaces it. Double-clicking, editing a source, or choosing **Keep open** pins the tab. PDF viewers open on demand as ordinary file tabs. There is no permanent PDF split or empty PDF panel. Problems is in the bottom panel, not the dock.
 

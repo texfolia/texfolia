@@ -10,14 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as BillingRouteRouteImport } from './routes/billing/route'
 import { Route as LoginRouteRouteImport } from './routes/login/route'
-import { Route as PricingRouteImport } from './routes/pricing'
-import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as PricingRouteRouteImport } from './routes/pricing/route'
+import { Route as PrivacyRouteRouteImport } from './routes/privacy/route'
 import { Route as ProjectsRouteRouteImport } from './routes/projects/route'
 import { Route as SettingsRouteRouteImport } from './routes/settings/route'
-import { Route as SignUpRouteRouteImport } from './routes/sign-up/route'
-import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TermsRouteRouteImport } from './routes/terms/route'
 import { Route as AcceptInvitationInvitationIdRouteRouteImport } from './routes/accept-invitation/$invitationId/route'
 import { Route as ProjectProjectIdRouteRouteImport } from './routes/project/$projectId/route'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
@@ -34,7 +32,6 @@ import { Route as ApiAiProjectIdRouteImport } from './routes/api/ai/$projectId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCompileProjectIdRouteImport } from './routes/api/compile/$projectId'
 import { Route as ApiHealthIndexRouteImport } from './routes/api/health/index'
-import { Route as ApiReferencesIndexRouteImport } from './routes/api/references/index'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage/export'
 import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration/$projectId/index'
 import { Route as ApiCollaborationProjectIdNodeIdRouteImport } from './routes/api/collaboration/$projectId/$nodeId'
@@ -46,22 +43,17 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const BillingRouteRoute = BillingRouteRouteImport.update({
-  id: '/billing',
-  path: '/billing',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LoginRouteRoute = LoginRouteRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PricingRoute = PricingRouteImport.update({
+const PricingRouteRoute = PricingRouteRouteImport.update({
   id: '/pricing',
   path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PrivacyRoute = PrivacyRouteImport.update({
+const PrivacyRouteRoute = PrivacyRouteRouteImport.update({
   id: '/privacy',
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
@@ -76,12 +68,7 @@ const SettingsRouteRoute = SettingsRouteRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SignUpRouteRoute = SignUpRouteRouteImport.update({
-  id: '/sign-up',
-  path: '/sign-up',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TermsRoute = TermsRouteImport.update({
+const TermsRouteRoute = TermsRouteRouteImport.update({
   id: '/terms',
   path: '/terms',
   getParentRoute: () => rootRouteImport,
@@ -170,11 +157,6 @@ const ApiHealthIndexRoute = ApiHealthIndexRouteImport.update({
   path: '/api/health/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiReferencesIndexRoute = ApiReferencesIndexRouteImport.update({
-  id: '/api/references/',
-  path: '/api/references/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiUsageExportRoute = ApiUsageExportRouteImport.update({
   id: '/api/usage/export',
   path: '/api/usage/export',
@@ -207,14 +189,12 @@ const ApiSourcesProjectIdNodeIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/billing': typeof BillingRouteRoute
   '/login': typeof LoginRouteRoute
+  '/pricing': typeof PricingRouteRoute
+  '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
-  '/sign-up': typeof SignUpRouteRoute
-  '/pricing': typeof PricingRoute
-  '/privacy': typeof PrivacyRoute
-  '/terms': typeof TermsRoute
+  '/terms': typeof TermsRouteRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRoute
   '/settings/account': typeof SettingsAccountRouteRoute
@@ -232,7 +212,6 @@ export interface FileRoutesByFullPath {
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/health/': typeof ApiHealthIndexRoute
-  '/api/references/': typeof ApiReferencesIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
@@ -240,13 +219,11 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/billing': typeof BillingRouteRoute
   '/login': typeof LoginRouteRoute
+  '/pricing': typeof PricingRouteRoute
+  '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
-  '/sign-up': typeof SignUpRouteRoute
-  '/pricing': typeof PricingRoute
-  '/privacy': typeof PrivacyRoute
-  '/terms': typeof TermsRoute
+  '/terms': typeof TermsRouteRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRoute
   '/settings/account': typeof SettingsAccountRouteRoute
@@ -264,7 +241,6 @@ export interface FileRoutesByTo {
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/health': typeof ApiHealthIndexRoute
-  '/api/references': typeof ApiReferencesIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
@@ -273,14 +249,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/billing': typeof BillingRouteRoute
   '/login': typeof LoginRouteRoute
+  '/pricing': typeof PricingRouteRoute
+  '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
-  '/sign-up': typeof SignUpRouteRoute
-  '/pricing': typeof PricingRoute
-  '/privacy': typeof PrivacyRoute
-  '/terms': typeof TermsRoute
+  '/terms': typeof TermsRouteRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRoute
   '/settings/account': typeof SettingsAccountRouteRoute
@@ -298,7 +272,6 @@ export interface FileRoutesById {
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/health/': typeof ApiHealthIndexRoute
-  '/api/references/': typeof ApiReferencesIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
@@ -308,13 +281,11 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/billing'
     | '/login'
-    | '/projects'
-    | '/settings'
-    | '/sign-up'
     | '/pricing'
     | '/privacy'
+    | '/projects'
+    | '/settings'
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/project/$projectId'
@@ -333,7 +304,6 @@ export interface FileRouteTypes {
     | '/api/compile/$projectId'
     | '/api/usage/export'
     | '/api/health/'
-    | '/api/references/'
     | '/api/collaboration/$projectId/$nodeId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
@@ -341,12 +311,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/billing'
     | '/login'
-    | '/projects'
-    | '/sign-up'
     | '/pricing'
     | '/privacy'
+    | '/projects'
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/project/$projectId'
@@ -365,7 +333,6 @@ export interface FileRouteTypes {
     | '/api/compile/$projectId'
     | '/api/usage/export'
     | '/api/health'
-    | '/api/references'
     | '/api/collaboration/$projectId/$nodeId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
@@ -373,13 +340,11 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/billing'
     | '/login'
-    | '/projects'
-    | '/settings'
-    | '/sign-up'
     | '/pricing'
     | '/privacy'
+    | '/projects'
+    | '/settings'
     | '/terms'
     | '/accept-invitation/$invitationId'
     | '/project/$projectId'
@@ -398,7 +363,6 @@ export interface FileRouteTypes {
     | '/api/compile/$projectId'
     | '/api/usage/export'
     | '/api/health/'
-    | '/api/references/'
     | '/api/collaboration/$projectId/$nodeId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
@@ -407,14 +371,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  BillingRouteRoute: typeof BillingRouteRoute
   LoginRouteRoute: typeof LoginRouteRoute
+  PricingRouteRoute: typeof PricingRouteRoute
+  PrivacyRouteRoute: typeof PrivacyRouteRoute
   ProjectsRouteRoute: typeof ProjectsRouteRoute
   SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
-  SignUpRouteRoute: typeof SignUpRouteRoute
-  PricingRoute: typeof PricingRoute
-  PrivacyRoute: typeof PrivacyRoute
-  TermsRoute: typeof TermsRoute
+  TermsRouteRoute: typeof TermsRouteRoute
   AcceptInvitationInvitationIdRouteRoute: typeof AcceptInvitationInvitationIdRouteRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRoute
   ShareTokenRoute: typeof ShareTokenRoute
@@ -424,7 +386,6 @@ export interface RootRouteChildren {
   ApiCompileProjectIdRoute: typeof ApiCompileProjectIdRoute
   ApiUsageExportRoute: typeof ApiUsageExportRoute
   ApiHealthIndexRoute: typeof ApiHealthIndexRoute
-  ApiReferencesIndexRoute: typeof ApiReferencesIndexRoute
   ApiCollaborationProjectIdNodeIdRoute: typeof ApiCollaborationProjectIdNodeIdRoute
   ApiProjectsProjectIdMetadataRoute: typeof ApiProjectsProjectIdMetadataRoute
   ApiSourcesProjectIdNodeIdRoute: typeof ApiSourcesProjectIdNodeIdRoute
@@ -440,13 +401,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/billing': {
-      id: '/billing'
-      path: '/billing'
-      fullPath: '/billing'
-      preLoaderRoute: typeof BillingRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -458,14 +412,14 @@ declare module '@tanstack/react-router' {
       id: '/pricing'
       path: '/pricing'
       fullPath: '/pricing'
-      preLoaderRoute: typeof PricingRouteImport
+      preLoaderRoute: typeof PricingRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
       fullPath: '/privacy'
-      preLoaderRoute: typeof PrivacyRouteImport
+      preLoaderRoute: typeof PrivacyRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects': {
@@ -482,18 +436,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sign-up': {
-      id: '/sign-up'
-      path: '/sign-up'
-      fullPath: '/sign-up'
-      preLoaderRoute: typeof SignUpRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/terms': {
       id: '/terms'
       path: '/terms'
       fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
+      preLoaderRoute: typeof TermsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accept-invitation/$invitationId': {
@@ -608,13 +555,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/references/': {
-      id: '/api/references/'
-      path: '/api/references'
-      fullPath: '/api/references/'
-      preLoaderRoute: typeof ApiReferencesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/usage/export': {
       id: '/api/usage/export'
       path: '/api/usage/export'
@@ -681,14 +621,12 @@ const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  BillingRouteRoute: BillingRouteRoute,
   LoginRouteRoute: LoginRouteRoute,
+  PricingRouteRoute: PricingRouteRoute,
+  PrivacyRouteRoute: PrivacyRouteRoute,
   ProjectsRouteRoute: ProjectsRouteRoute,
   SettingsRouteRoute: SettingsRouteRouteWithChildren,
-  SignUpRouteRoute: SignUpRouteRoute,
-  PricingRoute: PricingRoute,
-  PrivacyRoute: PrivacyRoute,
-  TermsRoute: TermsRoute,
+  TermsRouteRoute: TermsRouteRoute,
   AcceptInvitationInvitationIdRouteRoute:
     AcceptInvitationInvitationIdRouteRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRoute,
@@ -699,7 +637,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCompileProjectIdRoute: ApiCompileProjectIdRoute,
   ApiUsageExportRoute: ApiUsageExportRoute,
   ApiHealthIndexRoute: ApiHealthIndexRoute,
-  ApiReferencesIndexRoute: ApiReferencesIndexRoute,
   ApiCollaborationProjectIdNodeIdRoute: ApiCollaborationProjectIdNodeIdRoute,
   ApiProjectsProjectIdMetadataRoute: ApiProjectsProjectIdMetadataRoute,
   ApiSourcesProjectIdNodeIdRoute: ApiSourcesProjectIdNodeIdRoute,

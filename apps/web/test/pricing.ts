@@ -171,6 +171,30 @@ try {
   // billing on the product app (checkout bodies, portal, seats, authz).
   const owner = await pageFor(ownerId);
   await owner.goto(`${origin}/settings/billing?plan=pro`);
+  const settingsNav = owner.getByRole("navigation", {
+    name: "Settings",
+    exact: true,
+  });
+  const billingLink = settingsNav.getByRole("link", {
+    name: "Billing",
+    exact: true,
+  });
+  await billingLink.waitFor();
+  assert.equal(await billingLink.getAttribute("aria-current"), "page");
+  const viewport = owner.viewportSize();
+  assert(viewport);
+  await owner.setViewportSize({ width: 390, height: 800 });
+  await settingsNav.getByRole("link", { name: "Account", exact: true }).click();
+  await owner.waitForURL("**/settings/account");
+  assert(
+    await owner.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
+  await billingLink.click();
+  await owner.waitForURL("**/settings/billing");
+  await owner.setViewportSize(viewport);
+  await owner.goto(`${origin}/settings/billing?plan=pro`);
   const payloads: unknown[] = [];
   await owner.route("**/api/auth/subscription/upgrade", async (route) => {
     payloads.push(route.request().postDataJSON());

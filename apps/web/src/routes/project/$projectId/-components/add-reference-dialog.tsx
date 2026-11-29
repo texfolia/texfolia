@@ -29,6 +29,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "#/components/ui/native-select";
+import { findReference } from "#/lib/references/references.functions";
+import type { ReferenceLookup } from "#/lib/references/references.server";
 
 export type AddReferenceRequest = {
   /** An undefined \cite key the new entry should define. */
@@ -36,8 +38,6 @@ export type AddReferenceRequest = {
   /** A LaTeX file whose cursor can receive \cite{key}. */
   cite?: { path: string; insert: (key: string) => void };
 };
-
-type Lookup = { key: string; bibtex: string };
 
 const newTarget = "new";
 
@@ -102,7 +102,7 @@ function AddReferenceForm({
   const id = useId();
   const [input, setInput] = useState("");
   const [target, setTarget] = useState(bibFiles[0]?.id ?? newTarget);
-  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [lookup, setLookup] = useState<ReferenceLookup | null>(null);
   const [key, setKey] = useState(request.key ?? "");
   const [cite, setCite] = useState(!!request.cite && !request.key);
   const [pending, setPending] = useState(false);
@@ -126,21 +126,16 @@ function AddReferenceForm({
     setPending(true);
     setError("");
     try {
-      const response = await fetch(
-        `/api/references?id=${encodeURIComponent(input.trim())}`,
-        { signal: AbortSignal.timeout(20_000) },
-      );
-      const body = (await response.json().catch(() => null)) as
-        (Lookup & { error?: undefined }) | { error?: string } | null;
-      if (!response.ok || !body || !("bibtex" in body)) {
-        setError(
-          body?.error ??
-            "The reference could not be looked up. Check your connection and try again.",
-        );
+      const result = await findReference({
+        data: { input: input.trim() },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (result.kind !== "found") {
+        setError(result.message);
         return;
       }
-      setLookup(body);
-      setKey(request.key ?? uniqueEntryKey(body.key, knownKeys));
+      setLookup(result.reference);
+      setKey(request.key ?? uniqueEntryKey(result.reference.key, knownKeys));
     } catch {
       setError(
         "The reference could not be looked up. Check your connection and try again.",

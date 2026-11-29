@@ -174,3 +174,35 @@ export {
   unavailable as setOrganizationRole,
   unavailable as updateProjectSpelling,
 };
+
+export function getAssistantConfiguration() {
+  return fetch("/fixture/assistant/configuration");
+}
+
+export function listProjectAssistantThreads() {
+  return fetch("/fixture/assistant/threads");
+}
+
+export function getProjectAssistantThread() {
+  return fetch("/fixture/assistant/thread");
+}
+
+export async function changeProjectAssistantThread() {
+  return Response.json({ ok: true });
+}
+
+export function saveAssistantPreferences() {
+  return getAssistantConfiguration();
+}
+
+export function refreshAssistantUsage() {
+  return getAssistantConfiguration();
+}
+
+export async function generateCommitMessage() {
+  return Response.json({ error: "No commit message fixture" }, { status: 503 });
+}
+
+export async function findReference() {
+  return { kind: "not-found", message: "No reference fixture" };
+}

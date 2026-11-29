@@ -14,8 +14,7 @@ import {
 } from "#/lib/workspace/workspace-layout";
 import type { useProjectFiles } from "#/providers/project-files-provider";
 import type { FileState, Workspace } from "#/providers/workspace-provider";
-
-import type { MarkdownPreviewParams } from "../-components/markdown-preview";
+import type { MarkdownPreviewParams } from "#/routes/project/$projectId/-components/markdown-preview";
 
 export type FilePanelParams = { node: ProjectNode; preview: boolean };
 export type Cursor = { id: string; line: number; column: number };

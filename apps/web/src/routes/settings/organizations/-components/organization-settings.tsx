@@ -10,17 +10,17 @@ import {
   ItemTitle,
 } from "#/components/ui/item";
 import { authClient } from "#/lib/auth-client";
-
-import { OrganizationAuditLog } from "./organization-audit-log";
-import { OrganizationConfirmation } from "./organization-confirmation";
-import { OrganizationMembers } from "./organization-members";
-import { OrganizationTeams } from "./organization-teams";
 import {
   check,
   type Organization,
   type OrganizationState,
   useOrganization,
-} from "./use-organization";
+} from "#/routes/settings/organizations/-hooks/use-organization";
+
+import { OrganizationAuditLog } from "./organization-audit-log";
+import { OrganizationConfirmation } from "./organization-confirmation";
+import { OrganizationMembers } from "./organization-members";
+import { OrganizationTeams } from "./organization-teams";
 
 export function OrganizationSettings({
   organization,

@@ -1,25 +1,12 @@
-import {
-  createFileRoute,
-  Link,
-  notFound,
-  redirect,
-} from "@tanstack/react-router";
-import { lazy } from "react";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
-import { LinkNoLongerWorks } from "#/components/link-no-longer-works";
 import { openProject } from "#/lib/projects/project.functions";
-
-// The project's one URL, for editors, commenters, viewers, anonymous guests
-// with a view link, and people without access alike. Each shell is its own
-// chunk, so guests never download the editor.
-const loadMember = () => import("./-components/member-workspace");
-const loadGuest = () => import("./-components/guest-workspace");
-const MemberWorkspace = lazy(async () => ({
-  default: (await loadMember()).MemberWorkspace,
-}));
-const GuestWorkspace = lazy(async () => ({
-  default: (await loadGuest()).GuestWorkspace,
-}));
+import {
+  loadGuest,
+  loadMember,
+  ProjectNotFound,
+  ProjectPage,
+} from "#/routes/project/$projectId/-components/project-page";
 
 export const Route = createFileRoute("/project/$projectId")({
   ssr: false,
@@ -76,38 +63,3 @@ export const Route = createFileRoute("/project/$projectId")({
   notFoundComponent: ProjectNotFound,
   component: ProjectPage,
 });
-
-function ProjectPage() {
-  const opened = Route.useLoaderData();
-  const { thread, view } = Route.useSearch();
-  if (opened.kind === "revoked") return <LinkNoLongerWorks />;
-  if (opened.kind === "guest")
-    return <GuestWorkspace project={opened.project} />;
-  return (
-    <MemberWorkspace
-      project={opened.project}
-      files={opened.files}
-      userId={opened.userId}
-      initialThread={thread}
-      initialView={view}
-    />
-  );
-}
-
-function ProjectNotFound() {
-  return (
-    <main
-      id="main-content"
-      className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 px-6"
-    >
-      <h1 className="text-2xl">Project not found</h1>
-      <p className="text-muted-foreground">
-        It may have been deleted, or you don’t have access. Ask its owner to
-        share it with you, or open the link they sent you.
-      </p>
-      <Link to="/projects" className="underline">
-        Go to your projects
-      </Link>
-    </main>
-  );
-}

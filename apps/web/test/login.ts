@@ -250,7 +250,7 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  console.info("Checking the link to sign-up");
+  console.info("Checking account creation on the login route");
   const invitation = "/accept-invitation/invitation-test?from=email";
   await login(invitation);
   assert.equal(
@@ -263,8 +263,27 @@ try {
     .getByRole("link", { name: "Create an account" })
     .getAttribute("href");
   const signUpUrl = new URL(href ?? "", origin);
-  assert.equal(signUpUrl.pathname, "/sign-up");
+  assert.equal(signUpUrl.pathname, "/login");
+  assert.equal(signUpUrl.searchParams.get("mode"), "sign-up");
   assert.equal(signUpUrl.searchParams.get("redirectTo"), invitation);
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await page
+    .getByRole("heading", { name: "Create your Texfolia account" })
+    .waitFor();
+  await page.getByLabel("Name", { exact: true }).fill("New Author");
+  const signIn = page.getByRole("link", { name: "Sign in", exact: true });
+  const signInHref = new URL((await signIn.getAttribute("href")) ?? "", origin);
+  assert.equal(signInHref.pathname, "/login");
+  assert.equal(signInHref.searchParams.get("mode"), null);
+  assert.equal(signInHref.searchParams.get("redirectTo"), invitation);
+  await signIn.click();
+  await page.getByRole("heading", { name: "Sign in to Texfolia" }).waitFor();
+  for (const retired of ["/sign-in", "/sign-up", "/billing"]) {
+    const response = await page.request.get(`${origin}${retired}`, {
+      maxRedirects: 0,
+    });
+    assert.equal(response.status(), 404, `${retired} has been removed`);
+  }
   assert.equal(
     await page.getByRole("link", { name: "Forgot password?" }).count(),
     0,

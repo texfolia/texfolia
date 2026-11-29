@@ -10,8 +10,8 @@ import {
 } from "#/components/ui/native-select";
 import { gitProvider, gitProviders, type GitStatus } from "#/lib/git";
 import { useWorkspace } from "#/providers/workspace-provider";
+import { type Git, useGit } from "#/routes/project/$projectId/-hooks/use-git";
 
-import { type Git, useGit } from "../-hooks/use-git";
 import { GitChanges } from "./git-changes";
 import { GitBranchForm, GitCommitForm } from "./git-commit";
 

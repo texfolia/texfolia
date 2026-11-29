@@ -1,13 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { SidebarProvider, useSidebar } from "#/components/ui/sidebar";
 import { getProjects } from "#/lib/projects/project.functions";
-import { ProjectsProvider } from "#/providers/projects-provider";
-import { SettingsProvider } from "#/providers/settings-provider";
-import { useAppShortcut } from "#/providers/shortcuts-provider";
-import { ThemeProvider } from "#/providers/theme-provider";
-
-import { ProjectList } from "./-components/project-list";
+import { ProjectsPage } from "#/routes/projects/-components/projects-page";
 
 export const Route = createFileRoute("/projects")({
   ssr: false,
@@ -47,27 +41,3 @@ export const Route = createFileRoute("/projects")({
   },
   component: ProjectsPage,
 });
-
-function ProjectsPage() {
-  const { store } = Route.useLoaderData();
-  const { user } = Route.useRouteContext();
-  const { view } = Route.useSearch();
-  return (
-    <ThemeProvider userId={user.id}>
-      <ProjectsProvider store={store}>
-        <SettingsProvider userId={user.id}>
-          <SidebarProvider>
-            <SidebarShortcut />
-            <ProjectList user={user} view={view} />
-          </SidebarProvider>
-        </SettingsProvider>
-      </ProjectsProvider>
-    </ThemeProvider>
-  );
-}
-
-function SidebarShortcut() {
-  const { toggleSidebar } = useSidebar();
-  useAppShortcut("sidebar", toggleSidebar);
-  return null;
-}

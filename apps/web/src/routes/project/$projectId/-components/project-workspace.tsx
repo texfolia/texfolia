@@ -34,25 +34,28 @@ import {
   type WorkspaceDiagnostics,
   WorkspaceProvider,
 } from "#/providers/workspace-provider";
-
-import { useCollaborationFiles } from "../-hooks/use-collaboration-files";
-import { useCompilation } from "../-hooks/use-compilation";
-import { scratchpadTitle, useDockPanels } from "../-hooks/use-dock-panels";
-import { useMainDocument } from "../-hooks/use-main-document";
-import { usePalette } from "../-hooks/use-palette";
-import { useProjectDocuments } from "../-hooks/use-project-documents";
-import { useReferences } from "../-hooks/use-references";
-import { useSavedSources } from "../-hooks/use-saved-sources";
-import { useScratchpad } from "../-hooks/use-scratchpad";
-import { useSourceSave } from "../-hooks/use-source-save";
-import { useWorkspaceChrome } from "../-hooks/use-workspace-chrome";
-import { useWorkspaceProblems } from "../-hooks/use-workspace-problems";
-import { useWorkspaceRequests } from "../-hooks/use-workspace-requests";
+import { useCollaborationFiles } from "#/routes/project/$projectId/-hooks/use-collaboration-files";
+import { useCompilation } from "#/routes/project/$projectId/-hooks/use-compilation";
+import {
+  scratchpadTitle,
+  useDockPanels,
+} from "#/routes/project/$projectId/-hooks/use-dock-panels";
+import { useMainDocument } from "#/routes/project/$projectId/-hooks/use-main-document";
+import { usePalette } from "#/routes/project/$projectId/-hooks/use-palette";
+import { useProjectDocuments } from "#/routes/project/$projectId/-hooks/use-project-documents";
+import { useReferences } from "#/routes/project/$projectId/-hooks/use-references";
+import { useSavedSources } from "#/routes/project/$projectId/-hooks/use-saved-sources";
+import { useScratchpad } from "#/routes/project/$projectId/-hooks/use-scratchpad";
+import { useSourceSave } from "#/routes/project/$projectId/-hooks/use-source-save";
+import { useWorkspaceChrome } from "#/routes/project/$projectId/-hooks/use-workspace-chrome";
+import { useWorkspaceProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
+import { useWorkspaceRequests } from "#/routes/project/$projectId/-hooks/use-workspace-requests";
 import {
   useExitWhenStorageCleared,
   useGitBranch,
-} from "../-hooks/use-workspace-session";
-import { useWorkspaceShortcuts } from "../-hooks/use-workspace-shortcuts";
+} from "#/routes/project/$projectId/-hooks/use-workspace-session";
+import { useWorkspaceShortcuts } from "#/routes/project/$projectId/-hooks/use-workspace-shortcuts";
+
 import type { CreateNodeHandle } from "./create-node-form";
 import { dockComponents, dockTabComponents, FileTab } from "./dock-panels";
 import type { ProjectExportHandle } from "./project-export";

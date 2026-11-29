@@ -5,8 +5,8 @@ import type { ProjectNode } from "#/lib/projects";
 import { encodeSource } from "#/lib/storage";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
 import type { useProjectFiles } from "#/providers/project-files-provider";
+import type { AddReferenceRequest } from "#/routes/project/$projectId/-components/add-reference-dialog";
 
-import type { AddReferenceRequest } from "../-components/add-reference-dialog";
 import type { useCollaborationFiles } from "./use-collaboration-files";
 import type { useDockPanels } from "./use-dock-panels";
 

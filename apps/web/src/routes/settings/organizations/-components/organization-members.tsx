@@ -21,8 +21,11 @@ import {
   organizationRoleLabels,
   organizationRoleNames,
 } from "#/lib/roles";
-
-import { check, type Member, type OrganizationState } from "./use-organization";
+import {
+  check,
+  type Member,
+  type OrganizationState,
+} from "#/routes/settings/organizations/-hooks/use-organization";
 
 export function OrganizationMembers({ org }: { org: OrganizationState }) {
   const { organization, canManage } = org;

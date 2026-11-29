@@ -74,18 +74,18 @@ import { formatImageSnippet } from "#/lib/projects";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
 import { useSettings } from "#/providers/settings-provider";
-
 import {
   isEditorCommandDisabled,
   useEditorCommands,
-} from "../-hooks/use-editor-commands";
+} from "#/routes/project/$projectId/-hooks/use-editor-commands";
 import {
   type EditorComments,
   useEditorComments,
-} from "../-hooks/use-editor-comments";
-import { useEditorExtensions } from "../-hooks/use-editor-extensions";
-import { useEditorShortcuts } from "../-hooks/use-editor-shortcuts";
-import { useEditorSpellcheck } from "../-hooks/use-editor-spellcheck";
+} from "#/routes/project/$projectId/-hooks/use-editor-comments";
+import { useEditorExtensions } from "#/routes/project/$projectId/-hooks/use-editor-extensions";
+import { useEditorShortcuts } from "#/routes/project/$projectId/-hooks/use-editor-shortcuts";
+import { useEditorSpellcheck } from "#/routes/project/$projectId/-hooks/use-editor-spellcheck";
+
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 
 export type { EditorComments, EditorSnapshot };
