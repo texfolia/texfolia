@@ -6,33 +6,28 @@ contains, where its result lives, and who hears about it. The Go compiler
 `COMPILER_URL` through the wire in `@texfolia/contracts/compiler`, with the
 project's engine in the manifest.
 
-| Module                     | Contents                                                                                                                          |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `client.ts`                | `fetchBuilds` and `buildsFetcher`, the only way other features reach a project's builds                                           |
-| `project-builds.server.ts` | The `ProjectBuilds` and `CompileUsage` Durable Objects and the queue consumer                                                     |
-| `coordinator.ts`           | `ProjectCoordinatorCore`: revisions, 300 ms debounce, cancellation, retries, publication, and retention                           |
-| `coordinator-api.ts`       | The HTTP routes of one project                                                                                                    |
-| `compiler.ts`              | Runs a build on the compiler: incremental requests, cache archives, cancellation, and per-plan priority                           |
-| `artifacts.ts`             | Streams a build's artifacts to storage as the compiler sends them                                                                 |
-| `live-pdf.ts`              | The PDF of a running build, for viewers that keep up and those that do not                                                        |
-| `live-object.server.ts`    | `LiveProject`: hibernatable viewer sockets, guarded streams, and access revocation                                                |
-| `live-access.ts`           | Cached viewer access, and the check before each delivery                                                                          |
-| `limits.ts`                | Plan timeouts, rolling fair use, and submission admission                                                                         |
-| `queues.ts`                | The Pro and Free overflow lanes, the dead-letter queue, and background work (queued email and AI usage reconciliation)            |
-| `source-sync.ts`           | Source deltas, server resyncs, and snapshots                                                                                      |
-| `storage.ts`               | Workers storage: artifacts in `BUILD_ARTIFACTS`, saved sources read from `SOURCES`, and drafts in the Durable Object's own SQLite |
+| Module                      | Contents                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `client.ts`                 | `buildsFor`, `connectBuilds`, `previewBuild` and the change notices, the only way other features reach a project's builds |
+| `project-builds.server.ts`  | The `ProjectBuilds` and `CompileUsage` Durable Objects, their RPC methods, and the queue consumer                         |
+| `submission.ts`             | `submitBuild`: admission, then handing a submission to the coordinator                                                    |
+| `build-input.ts`            | What a build compiles (engine, main file, saved version) and its digest                                                   |
+| `job-persistence.server.ts` | The `project_job` row: reservation, preview timing, and reconciliation with the coordinator                               |
+| `coordinator.ts`            | `ProjectCoordinatorCore`: revisions, 300 ms debounce, cancellation, retries, publication, and retention                   |
+| `compiler.ts`               | Runs a build on the compiler: requests, cache archives, cancellation, and per-plan priority                               |
+| `artifacts.ts`              | Streams a build's artifacts to storage as the compiler sends them                                                         |
+| `live-pdf.ts`               | The PDF of a running build, for viewers that keep up and those that do not                                                |
+| `live-object.server.ts`     | `LiveProject`: hibernatable viewer sockets, guarded streams, and access revocation                                        |
+| `live-access.ts`            | Cached viewer access, and the check before each delivery                                                                  |
+| `limits.ts`                 | Plan timeouts, rolling fair use, and submission admission                                                                 |
+| `queues.ts`                 | The Pro and Free overflow lanes, the dead-letter queue, and background work (queued email and AI usage reconciliation)    |
+| `storage.ts`                | Build artifacts in `BUILD_ARTIFACTS`                                                                                      |
 
 ## Sources
 
-A build's manifest names each file by SHA-256 hash. Saved files are read from
-`projects/<id>/sources/<hash>` in the app's bucket when they are compiled; they
-are never copied. Submitted text that is not saved yet is a draft in the
-coordinator's SQLite until no build refers to it. A server resync carries only
-hashes and sizes. A saved object that disappears before its build runs fails
-that build and forces the next submission to resync.
-
-A submission is at most 12 MiB of JSON. Sources reach the compiler as the request
-is sent: small files a few at a time, large ones streamed from storage.
+A build names the project, its engine, its main file, and the version of the
+saved sources it was asked for. The compiler reads the saved sources from
+Postgres and the sources bucket itself, so a build uploads nothing.
 
 ## Memory
 
@@ -67,8 +62,8 @@ terminal failure through the dead-letter queue.
 ## Checks
 
 ```sh
-bun test apps/app/src/lib/builds
-bun run --cwd apps/app test:compile-engine
+bun test apps/web/src/lib/builds
+bun run --cwd apps/web test:compile-engine
 ```
 
 The second command runs the Durable Objects in workerd against the real compiler

@@ -41,9 +41,9 @@ Router owns the settings route. The auth route receives Stripe webhooks.
 ## Checks
 
 ```sh
-bun test apps/app/src/lib/billing
+bun test apps/web/src/lib/billing
 ```
 
 The database and Stripe paths are covered by the app's integration scripts:
-`bun run --cwd apps/app test:ai-billing` (needs `INTEGRATION_DATABASE_URL`) and
+`bun run --cwd apps/web test:ai-billing` (needs `INTEGRATION_DATABASE_URL`) and
 `test:billing` (also needs a Stripe sandbox key and prices).

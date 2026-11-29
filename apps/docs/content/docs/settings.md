@@ -81,7 +81,7 @@ on Apply or Save. The editor's **Add to dictionary** saves immediately. See
 
 ## Keyboard shortcuts
 
-`apps/app/src/lib/shortcuts/shortcuts.ts` owns the action catalog, default bindings,
+`apps/web/src/lib/shortcuts/shortcuts.ts` owns the action catalog, default bindings,
 validation, and conflict checks. Defaults copy VS Code unless that would take
 over an important browser or editor function. The recorder accepts one chord or
 up to four chords separated by spaces. Enter finishes recording. Escape cancels
@@ -136,7 +136,7 @@ as separate chunks the first time someone chooses them. Open editors switch
 when the preference is saved. If a chunk fails to load, the editor shows an
 error and keeps the default keys.
 
-`apps/app/src/lib/editor/keymaps/keymaps.ts` lists the Ctrl and Alt chords each
+`apps/web/src/lib/editor/keymaps/keymaps.ts` lists the Ctrl and Alt chords each
 keymap binds. Inside an editor running Vim or Emacs, an app shortcut whose
 first chord is on that list gives the key to the editor. For example, Ctrl+B is
 Vim's page up rather than Bold, and Emacs's Ctrl+K kills the line instead of
@@ -152,7 +152,7 @@ shared Yjs undo manager in collaborative files. Vim ex commands such as `:w` are
 not connected to app actions.
 
 The Emacs package marks its key registration `/*@__PURE__*/`, so bundlers drop
-it. The Vite plugin in `apps/app/scripts/vite-emacs-keymap.ts` removes those
+it. The Vite plugin in `apps/web/scripts/vite-emacs-keymap.ts` removes those
 annotations in builds and in dev prebundling. Check it when you upgrade the package.
 
 ## Account pages
@@ -226,11 +226,11 @@ a time. Archives of more than 65,535 files or 4 GiB use ZIP64.
 
 ## Verification
 
-`bun run --cwd apps/app test:settings` checks the project access gate, the account export, and Usage
+`bun run --cwd apps/web test:settings` checks the project access gate, the account export, and Usage
 queries against an isolated database named by `INTEGRATION_DATABASE_URL`.
-`bun run --cwd apps/app test:editor-keymaps` checks Vim and Emacs in a browser:
+`bun run --cwd apps/web test:editor-keymaps` checks Vim and Emacs in a browser:
 switching without a reload, undo through Yjs, and shortcut yielding.
-`bun run --cwd apps/app test:themes` checks drafts, theme preview, shortcut
+`bun run --cwd apps/web test:themes` checks drafts, theme preview, shortcut
 recording, remapped editor actions, close guards, and responsive dialog layout.
 The UI overhaul suite checks settings routes, Preferences navigation blocking,
 billing plan links, and key sequences in the projects list.

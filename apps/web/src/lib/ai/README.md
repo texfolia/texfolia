@@ -32,7 +32,7 @@ The core takes the rest as arguments:
 - `workspace`: an `AssistantWorkspace`, which holds the project lock and the
   node, source, Git, and compile operations. Each operation checks access itself.
   `assistant.server.ts` builds it.
-- `config`: the Gateway and meter settings, checked by `parseAiConfig`. `ai-config.server.ts`
+- `config`: the Gateway and meter settings, checked by `parseAiConfig`. `aiConfig` in `gateway.server.ts`
   reads the secrets.
 - `connectionString` and `createAuth`: `startAssistant` opens its own database
   client, because the reply stream outlives the request handler, and rechecks
