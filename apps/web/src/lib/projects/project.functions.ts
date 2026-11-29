@@ -12,6 +12,7 @@ import {
   createNodeSchema,
   createProjectSchema,
   updateProjectFormattingSchema,
+  updateProjectEngineSchema,
   updateProjectMainFileSchema,
   updateProjectSpellingSchema,
   renameNodeSchema,
@@ -178,6 +179,18 @@ export const updateProjectSpelling = createServerFn({ method: "POST" })
     const session = await ensureSession();
     const server = await import("./server");
     return server.updateProjectSpelling({
+      db: context.db,
+      ownerId: session.user.id,
+      data,
+    });
+  });
+
+export const updateProjectEngine = createServerFn({ method: "POST" })
+  .validator(updateProjectEngineSchema)
+  .handler(async ({ data, context }) => {
+    const session = await ensureSession();
+    const server = await import("./server");
+    return server.updateProjectEngine({
       db: context.db,
       ownerId: session.user.id,
       data,

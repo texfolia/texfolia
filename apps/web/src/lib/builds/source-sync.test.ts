@@ -33,6 +33,7 @@ for (const fixture of pathPolicy)
 
 test("resync accepts an 8 MiB binary and rejects malformed base64", () => {
   const delta = {
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 0,
     revision: 1,
@@ -140,6 +141,7 @@ test("deltas compose debounced edits, survive restarts, and keep only referenced
   const f = await fixture();
   try {
     const initial: SourceDelta = {
+      engine: "pdflatex",
       mainFile: "main.tex",
       baseRevision: 0,
       revision: 1,
@@ -163,6 +165,7 @@ test("deltas compose debounced edits, survive restarts, and keep only referenced
     });
 
     const changed = {
+      engine: "pdflatex",
       mainFile: "main.tex",
       baseRevision: 1,
       revision: 2,
@@ -276,6 +279,7 @@ test("saved sources are read from the app's bucket by hash and never copied", as
     const image = new Uint8Array([1, 2, 3]);
     const imageHash = await hashOf(image);
     const delta: SourceDelta = {
+      engine: "pdflatex",
       mainFile: "main.tex",
       baseRevision: 0,
       revision: 1,
@@ -305,6 +309,7 @@ test("saved sources are read from the app's bucket by hash and never copied", as
     expect(
       (
         await f.submit({
+          engine: "pdflatex",
           mainFile: "main.tex",
           baseRevision: 1,
           revision: 2,
@@ -321,6 +326,7 @@ test("saved sources are read from the app's bucket by hash and never copied", as
     expect(
       (
         await f.submit({
+          engine: "pdflatex",
           mainFile: "main.tex",
           baseRevision: 1,
           revision: 2,
@@ -421,6 +427,7 @@ test("the total source quota applies across deltas without persisting rejected c
     expect(
       (
         await f.submit({
+          engine: "pdflatex",
           mainFile: "main.tex",
           baseRevision: 0,
           revision: 1,
@@ -433,6 +440,7 @@ test("the total source quota applies across deltas without persisting rejected c
     expect(
       (
         await f.submit({
+          engine: "pdflatex",
           mainFile: "main.tex",
           baseRevision: 1,
           revision: 2,

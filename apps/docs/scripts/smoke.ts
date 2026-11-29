@@ -140,7 +140,7 @@ try {
     ["/ai-assistant/", "Configure the managed assistant"],
     ["/billing/", "Configure subscription billing"],
     ["/source-paths/", "Project path policy"],
-    ["/compile-engines/", "Multiple compile engine plan"],
+    ["/compile-engines/", "Compile engines"],
     ["/compile-telemetry/", "Compile telemetry"],
     ["/database-deployment/", "Set up Neon and Hyperdrive"],
     ["/auth-abuse-protection/", "Public auth abuse protection"],

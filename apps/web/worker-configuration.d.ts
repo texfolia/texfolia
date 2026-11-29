@@ -13,10 +13,10 @@ interface __BaseEnv_Env {
 	COMPILE_LIMIT: RateLimit;
 	EMAIL_FROM: string;
 	TURNSTILE_HOSTNAMES: string;
+	COMPILER_URL?: string;
 	COLLABORATION: DurableObjectNamespace<import("./src/worker").ProjectCollaboration>;
 	BUILDS: DurableObjectNamespace<import("./src/worker").ProjectBuilds>;
 	COMPILE_USAGE: DurableObjectNamespace<import("./src/worker").CompileUsage>;
-	COMPILER: Fetcher /* texfolia-compiler */ | Fetcher /* texfolia-compiler-local */;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
@@ -35,10 +35,10 @@ declare namespace Cloudflare {
 		COMPILE_LIMIT: RateLimit;
 		EMAIL_FROM: string;
 		TURNSTILE_HOSTNAMES: string;
+		COMPILER_URL: string;
 		COLLABORATION: DurableObjectNamespace<import("./src/worker").ProjectCollaboration>;
 		BUILDS: DurableObjectNamespace<import("./src/worker").ProjectBuilds>;
 		COMPILE_USAGE: DurableObjectNamespace<import("./src/worker").CompileUsage>;
-		COMPILER: Fetcher /* texfolia-compiler */;
 	}
 	interface Env extends __BaseEnv_Env {}
 }
@@ -47,7 +47,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "EMAIL_FROM" | "TURNSTILE_HOSTNAMES">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "EMAIL_FROM" | "TURNSTILE_HOSTNAMES" | "COMPILER_URL">> {}
 }
 declare module "*.txt" {
 	const value: string;

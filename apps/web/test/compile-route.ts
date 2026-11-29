@@ -40,7 +40,10 @@ import {
   revokeShareLink,
 } from "../src/lib/sharing/project-share-links.server";
 import { shareCookieName } from "../src/lib/sharing/share-token";
-import { createCompilerFixture } from "./builds/compiler-fixture";
+import {
+  createCompilerFixture,
+  serveCompiler,
+} from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
 import {
   bundleWorkerdScript,
@@ -79,6 +82,13 @@ const compiler = createCompilerFixture(({ options, sources }) => {
   }
   return { pdf: "%PDF-compile-route-test", log: "compiled" };
 });
+const served = serveCompiler(async (request) =>
+  compiler.fetch(request.url, {
+    method: request.method,
+    headers: [...request.headers.entries()],
+    body: request.method === "POST" ? await request.arrayBuffer() : undefined,
+  }),
+);
 const sourceBytes = (content: string | { base64: string }) =>
   typeof content === "string"
     ? Buffer.from(content)
@@ -110,15 +120,9 @@ const mf = new Miniflare({
       GITLAB_CLIENT_SECRET: "fixture",
       MICROSOFT_CLIENT_ID: "fixture",
       MICROSOFT_CLIENT_SECRET: "fixture",
+      ...served.bindings,
     },
     serviceBindings: {
-      COMPILER: async (request) =>
-        compiler.fetch(request.url, {
-          method: request.method,
-          headers: [...request.headers.entries()],
-          body:
-            request.method === "POST" ? await request.arrayBuffer() : undefined,
-        }),
       // Observes submissions inside the coordinator's Durable Object.
       SUBMISSIONS: async (request) => {
         if (new URL(request.url).pathname === "/before") {
@@ -884,5 +888,6 @@ try {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));
   await db.$client.end();
   await mf.dispose();
+  await served.stop();
   await rm(directory, { recursive: true, force: true });
 }

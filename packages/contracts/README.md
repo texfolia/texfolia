@@ -8,11 +8,11 @@ Schemas, types and constants that more than one app uses. The root entry holds:
 - [`builds.ts`](src/builds.ts): compile job responses and the build snapshot,
   which the product app's server sends to its browser.
 
-The product app and the compiler share one server-only entry:
+The product app and the Go compiler share one server-only entry:
 
 - [`compiler.ts`](src/compiler.ts) (`@texfolia/contracts/compiler`): the compile
   wire schemas in Zod, with [`archive.ts`](src/archive.ts), its archive codec.
-  The Go engine implements the same layout.
+  The Go compiler in `apps/compiler` implements the same layout.
 
 One zod-free entry holds public plan pricing:
 
@@ -25,7 +25,7 @@ fields.
 
 The Go engine cannot import TypeScript. Its path policy is checked against
 [`fixtures/path-policy.json`](fixtures/path-policy.json), which this package's
-tests and `apps/compiler/engine/path_policy_test.go` both read.
+tests and `apps/compiler/path_policy_test.go` both read.
 
 ## Commands
 

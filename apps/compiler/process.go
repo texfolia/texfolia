@@ -11,7 +11,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 const (
@@ -32,10 +31,24 @@ type sandbox struct {
 	uid, gid int
 }
 
-// limitedCommand is a command for untrusted input. It leads a process group, so
-// that stopping it also stops what it started.
+// The program that starts untrusted commands: this one, through execLimited.
+// Tests replace it with a copy the sandbox accounts can run.
+var limiter, _ = os.Executable()
+
+const limitedSubcommand = "exec-limited"
+
+// execLimited exits with this when it cannot start the command at all.
+const limiterFailed = 125
+
+// limitedCommand is a command for untrusted input. This program starts it
+// through execLimited, so the limits hold before the command runs. It leads a
+// process group, so that stopping it also stops what it started.
 func limitedCommand(ctx context.Context, box *sandbox, name string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, name, args...)
+	processes := "0"
+	if box != nil {
+		processes = strconv.Itoa(maxSandboxProcesses)
+	}
+	cmd := exec.CommandContext(ctx, limiter, append([]string{limitedSubcommand, processes, name}, args...)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if box != nil {
 		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(box.uid), Gid: uint32(box.gid), Groups: []uint32{}}
@@ -45,31 +58,42 @@ func limitedCommand(ctx context.Context, box *sandbox, name string, args ...stri
 	return cmd
 }
 
-// runLimited runs a limitedCommand. Go cannot set limits between fork and exec,
-// so they are set as soon as the process exists: before it can have read any
-// input, and before it can have started a child that would not inherit them.
-func runLimited(cmd *exec.Cmd, box *sandbox) error {
-	if err := cmd.Start(); err != nil {
+// execLimited is this program as `exec-limited <processes> <name> <args>`: it
+// lowers its own limits, which needs no privilege, then becomes the command.
+// Go cannot set limits between fork and exec, and Docker denies setting them on
+// another account's process.
+func execLimited(args []string) error {
+	if len(args) < 2 {
+		return errors.New("usage: exec-limited <processes> <name> [args]")
+	}
+	processes, err := strconv.ParseUint(args[0], 10, 64)
+	if err != nil {
 		return err
 	}
 	limits := map[int]uint64{syscall.RLIMIT_AS: maxProcessBytes, syscall.RLIMIT_FSIZE: maxFileBytes, syscall.RLIMIT_CORE: 0}
-	if box != nil {
-		limits[rlimitNproc] = maxSandboxProcesses
+	if processes > 0 {
+		limits[rlimitNproc] = processes
 	}
-	var limitErr error
 	for resource, limit := range limits {
-		if err := limitProcess(cmd.Process.Pid, resource, limit); err != nil && !errors.Is(err, syscall.ESRCH) {
-			limitErr = err
-			_ = killGroup(cmd.Process.Pid)
+		if err := syscall.Setrlimit(resource, &syscall.Rlimit{Cur: limit, Max: limit}); err != nil {
+			return os.NewSyscallError("setrlimit", err)
 		}
 	}
-	err := cmd.Wait()
-	// Nothing a command started may outlive it, even in a session of its own.
-	_ = killGroup(cmd.Process.Pid)
-	box.reap()
-	if limitErr != nil {
-		return os.NewSyscallError("prlimit", limitErr)
+	path, err := exec.LookPath(args[1])
+	if err != nil {
+		return err
 	}
+	return syscall.Exec(path, args[1:], os.Environ())
+}
+
+// runLimited runs a limitedCommand to its end.
+func runLimited(cmd *exec.Cmd, box *sandbox) error {
+	err := cmd.Run()
+	// Nothing a command started may outlive it, even in a session of its own.
+	if cmd.Process != nil {
+		_ = killGroup(cmd.Process.Pid)
+	}
+	box.reap()
 	return err
 }
 
@@ -79,15 +103,6 @@ func killGroup(pid int) error {
 		return os.ErrProcessDone
 	}
 	return err
-}
-
-func limitProcess(pid, resource int, limit uint64) error {
-	value := syscall.Rlimit{Cur: limit, Max: limit}
-	_, _, errno := syscall.RawSyscall6(syscall.SYS_PRLIMIT64, uintptr(pid), uintptr(resource), uintptr(unsafe.Pointer(&value)), 0, 0, 0)
-	if errno != 0 {
-		return errno
-	}
-	return nil
 }
 
 // reap kills every process of the sandbox account until none is left.

@@ -3,7 +3,7 @@ title: Local development
 ---
 
 Texfolia has two environments: local development and production. Local development
-uses local Postgres, Docker compiler containers, and Wrangler's local storage and
+uses local Postgres, a Docker compiler container, and Wrangler's local storage and
 Durable Object emulation through Vite. Production resources and secrets belong
 only in the Cloudflare deployment configuration and production secret store.
 Never put production database URLs or secrets in local environment files.
@@ -67,17 +67,17 @@ starts Postgres. The product app needs the compiler to build PDFs, so run
 any [Turbo filter](https://turborepo.com/docs/reference/run#--filter-string):
 `bun run dev --filter=app --filter=compiler`.
 
-The compiler builds the LaTeX engine image before it starts. The first build
-downloads and caches the base LaTeX packages; additional packages may need a
-network connection when first used. The compiler starts a Docker engine
-container for the first compile and reuses it, up to 20 at once, until the pool
-has been idle for ten minutes.
+The compiler builds its image, then runs it as the `texfolia-compiler` Docker
+container. The first build installs TeX Live, about ten minutes; later builds
+reuse Docker's cache. Every package the image installs is there offline. The
+app reaches it with the token `local-compiler-token`, which it assumes for a
+loopback `COMPILER_URL`.
 
-Press Ctrl+C to stop the apps. Postgres and engine containers keep running:
+Press Ctrl+C to stop the apps, which also stops the compiler. Postgres keeps
+running:
 
 ```sh
 bun run db:stop
-docker ps -aq --filter label=texfolia.compiler | xargs docker rm -f
 ```
 
 Database data persists in the Compose volume. Build history and artifacts

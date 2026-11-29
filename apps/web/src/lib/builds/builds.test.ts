@@ -22,7 +22,7 @@ import { HttpError, type ObjectStore } from "./types";
 
 const timing = {
   ...unknownEngineTiming,
-  engine: "tectonic",
+  engine: "pdflatex",
   compileMs: 10,
 } as const;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -47,6 +47,8 @@ async function createBuildFixture() {
   const engine: TestEngine = async (project, context) => {
     const text = await sourceText(project, context);
     calls.push({ text, clean: context.clean ?? false });
+    if (project.engine !== "pdflatex")
+      return { ...output(text), timing: { ...timing, engine: project.engine } };
     if (text === "broken")
       throw new HttpError(422, "Bad TeX", "new failure log", timing);
     if (text === "cache fails" && !context.clean)
@@ -65,7 +67,11 @@ async function createBuildFixture() {
     );
   const snapshot = async () =>
     coordinatorSnapshotSchema.parse(await (await request("")).json());
-  async function compile(text: string, clean = false) {
+  async function compile(
+    text: string,
+    clean = false,
+    engine?: "pdflatex" | "xelatex" | "lualatex",
+  ) {
     const id = crypto.randomUUID();
     expect(
       (
@@ -78,6 +84,7 @@ async function createBuildFixture() {
             "X-Clean-Build": clean ? "1" : "0",
           },
           body: JSON.stringify({
+            ...(engine ? { engine } : {}),
             mainFile: "main.tex",
             files: { "main.tex": text },
           }),
@@ -126,7 +133,7 @@ test("shared build and archive survive a failed compile and restart", async () =
     let good = await compile("first");
     expect(good.artifacts).toMatchObject({
       builtBy: "Ada",
-      engine: "tectonic",
+      engine: "pdflatex",
       revision: 1,
     });
     expect(good.artifacts?.files.map((file) => file.path).sort()).toEqual([
@@ -201,6 +208,24 @@ test("cache failures retry cleanly and explicit clean builds bypass a populated 
     ).toEqual([false, true]);
     await compile("clean", true);
     expect(calls.at(-1)).toEqual({ text: "clean", clean: true });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("a project that switches engine starts from scratch, both ways", async () => {
+  const fixture = await createBuildFixture();
+  const { compile, calls } = fixture;
+  try {
+    await compile("pdflatex");
+    await compile("pdflatex again");
+    expect(calls.at(-1)).toEqual({ text: "pdflatex again", clean: false });
+    await compile("xelatex", false, "xelatex");
+    expect(calls.at(-1)).toEqual({ text: "xelatex", clean: true });
+    await compile("xelatex again", false, "xelatex");
+    expect(calls.at(-1)).toEqual({ text: "xelatex again", clean: false });
+    await compile("back to pdflatex");
+    expect(calls.at(-1)).toEqual({ text: "back to pdflatex", clean: true });
   } finally {
     await fixture.close();
   }
@@ -367,7 +392,11 @@ test("publication stays atomic through a storage failure; retention removes aban
     const id = crypto.randomUUID();
     await core.submit(
       id,
-      { mainFile: "main.tex", files: { "main.tex": "atomic" } },
+      {
+        engine: "pdflatex",
+        mainFile: "main.tex",
+        files: { "main.tex": "atomic" },
+      },
       "digest",
       "free",
     );
@@ -383,7 +412,11 @@ test("publication stays atomic through a storage failure; retention removes aban
     fail = false;
     await core.submit(
       crypto.randomUUID(),
-      { mainFile: "main.tex", files: { "main.tex": "atomic" } },
+      {
+        engine: "pdflatex",
+        mainFile: "main.tex",
+        files: { "main.tex": "atomic" },
+      },
       "digest",
       "free",
     );

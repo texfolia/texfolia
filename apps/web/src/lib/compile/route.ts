@@ -2,6 +2,7 @@ import {
   acceptedJobSchema,
   compileJobSchema,
   previewTimingSchema,
+  type CompileEngine,
 } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
@@ -255,6 +256,7 @@ export const compileHandlers = {
       | { reserved: false; conflict: boolean }
       | {
           reserved: true;
+          engine: CompileEngine;
           version: string;
           nodes: Awaited<
             ReturnType<Db["query"]["projectNode"]["findMany"]>
@@ -262,7 +264,7 @@ export const compileHandlers = {
         };
     try {
       prep = await db.transaction(async (tx) => {
-        await lockProject({
+        const { engine } = await lockProject({
           tx,
           projectId: params.projectId,
           userId: denied.userId,
@@ -301,7 +303,7 @@ export const compileHandlers = {
                   deletedAt: { isNull: true },
                 },
               });
-        return { reserved: true as const, version, nodes };
+        return { reserved: true as const, engine, version, nodes };
       });
     } catch (error) {
       if (error instanceof Error && error.message === "Project not found")
@@ -355,6 +357,7 @@ export const compileHandlers = {
       };
       let { sources, version } = await buildSnapshot({
         projectId: params.projectId,
+        engine: prep.engine,
         mainFile: body.mainFile,
         sourceRevision: body.baseRevision,
         version: prep.version,

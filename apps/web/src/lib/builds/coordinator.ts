@@ -753,7 +753,8 @@ export class ProjectCoordinatorCore {
       cacheUsed =
         !build.clean &&
         this.state.cacheValid &&
-        manifest?.engine === "tectonic";
+        // Another engine's auxiliary files would mislead this one.
+        manifest?.engine === project.engine;
       const context = {
         projectId: this.options.projectId,
         jobId: build.id,

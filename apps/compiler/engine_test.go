@@ -199,6 +199,8 @@ huge) truncate -s 67108865 "$out/$name.pdf" ;;
 stale) [ ! -f "$out/main.log" ] && [ -f "$out/main.aux" ] || printf unexpected > "$out/$name.log"; exit 1 ;;
 outputs) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log"; echo sync > "$out/$name.synctex.gz"; echo aux > "$out/$name.aux"; echo xdv > "$out/$name.xdv" ;;
 engine) printf '%%PDF-1.5 %s' "$2" > "$out/$name.pdf" ;;
+spy) { id -u; cat "$WORK"/slot-0/texfolia-run/source/secret.tex "$WORK"/slot-0/blobs/* 2>/dev/null; ls "$WORK" 2>/dev/null; } > "$out/spy.txt" || true; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
+daemon) setsid sleep 60 >/dev/null 2>&1 < /dev/null & echo $! > "$MARKER"; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
 nested) [ "$(cat ../shared.tex)" = shared ]; printf '%%PDF-1.5 %s' "$(pwd)" > "$out/$name.pdf"; mkdir -p "$out/chapters"; echo aux > "$out/chapters/one.aux" ;;
 escape) ln -s /etc/hostname "$out/$name.pdf" ;;
 escape-dir) rm -rf "$out"; ln -s /etc "$out" ;;
@@ -214,6 +216,7 @@ esac
 
 type testOptions struct {
 	slots     int
+	uidBase   int
 	maxQueued int
 	queueWait time.Duration
 }
@@ -223,8 +226,8 @@ type testOptions struct {
 func testService(t *testing.T, options testOptions) (*service, string, string) {
 	t.Helper()
 	bin, work, marker := t.TempDir(), filepath.Join(t.TempDir(), "work"), filepath.Join(t.TempDir(), "started")
-	script := strings.ReplaceAll(fakeLatexmk, "$MARKER", marker)
-	if err := os.WriteFile(filepath.Join(bin, "latexmk"), []byte(script), 0700); err != nil {
+	script := strings.NewReplacer("$MARKER", marker, "$WORK", work).Replace(fakeLatexmk)
+	if err := os.WriteFile(filepath.Join(bin, "latexmk"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -235,7 +238,27 @@ func testService(t *testing.T, options testOptions) (*service, string, string) {
 	if options.queueWait == 0 {
 		options.queueWait = 10 * time.Second
 	}
-	s, err := newService(config{token: testToken, slots: options.slots, maxQueued: options.maxQueued, queueWait: options.queueWait, workDir: work})
+	if options.uidBase > 0 {
+		// Sandbox accounts must reach the script, the work directory and the marker.
+		for _, dir := range []string{filepath.Dir(bin), bin, filepath.Dir(work), filepath.Dir(marker)} {
+			if err := os.Chmod(dir, 0777); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// They cannot reach the test binary where go test builds it.
+		self, err := os.ReadFile(limiter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		copied := filepath.Join(bin, "limiter")
+		if err := os.WriteFile(copied, self, 0755); err != nil {
+			t.Fatal(err)
+		}
+		original := limiter
+		limiter = copied
+		t.Cleanup(func() { limiter = original })
+	}
+	s, err := newService(config{token: testToken, slots: options.slots, maxQueued: options.maxQueued, queueWait: options.queueWait, workDir: work, uidBase: options.uidBase})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,7 +530,7 @@ func TestQueueTimeoutSaturationAndRecovery(t *testing.T) {
 
 func TestWaitingCompilesRunByPriorityThenAge(t *testing.T) {
 	slots := []*slot{{index: 0}}
-	s := &scheduler{slots: slots, maxQueued: 10}
+	s := newScheduler(slots, 10)
 	held, _, err := s.acquire(context.Background(), "running", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -540,11 +563,11 @@ func TestWaitingCompilesRunByPriorityThenAge(t *testing.T) {
 
 func TestCompilesPreferTheSlotThatHoldsTheirSources(t *testing.T) {
 	now := time.Now()
-	s := &scheduler{slots: []*slot{
+	s := newScheduler([]*slot{
 		{index: 0, owner: "b", used: now.Add(-time.Minute)},
 		{index: 1, owner: "a", used: now},
 		{index: 2, owner: "c", used: now.Add(-time.Hour)},
-	}}
+	}, 0)
 	for _, test := range []struct {
 		affinity string
 		slot     int
@@ -1094,4 +1117,44 @@ func (s *service) running(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.runs[id] != nil
+}
+
+func TestSandboxKeepsSlotsApart(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("starting TeX as each slot's account needs root")
+	}
+	handler, work, marker := testService(t, testOptions{slots: 2, maxQueued: 10, uidBase: 30_000})
+	owner := sources(map[string]string{"main.tex": "hello", "secret.tex": "SECRET-A"})
+	if response := owner.send(t, handler); response.Code != 200 {
+		t.Fatalf("owner: %d %s", response.Code, response.Body)
+	}
+	spy := source("spy").with(func(c *compileRequest) { c.affinity, c.id = "b", "spy" })
+	response := spy.send(t, handler)
+	if response.Code != 200 {
+		t.Fatalf("spy: %d %s", response.Code, response.Body)
+	}
+	found := string(readResponse(t, response.Body).artifact(t, "spy.txt"))
+	if strings.Contains(found, "SECRET-A") || strings.Contains(found, "slot-0") {
+		t.Fatalf("one slot read another: %q", found)
+	}
+	if strings.TrimSpace(found) != "30001" {
+		t.Fatalf("TeX ran as %q, not the slot's account", found)
+	}
+	// A new session escapes the process group, but not the account.
+	if response := source("daemon").with(func(c *compileRequest) { c.affinity = "b" }).send(t, handler); response.Code != 200 {
+		t.Fatalf("daemon: %d", response.Code)
+	}
+	processGone(t, marker)
+	if info, err := os.Stat(blobPath(work, "SECRET-A")); err != nil || info.Mode().Perm() != 0440 {
+		t.Fatalf("a retained source is writable or missing: %v %v", info, err)
+	}
+}
+
+// The test binary is also the limiter that starts each fake latexmk.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == limitedSubcommand {
+		_, _ = os.Stderr.WriteString(execLimited(os.Args[2:]).Error())
+		os.Exit(limiterFailed)
+	}
+	os.Exit(m.Run())
 }

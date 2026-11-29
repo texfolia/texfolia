@@ -15,24 +15,44 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
 import { hashSource } from "#/lib/compile";
 
-import { createLocalCompiler } from "../../compiler/src/local";
-import { dockerContainers } from "../../compiler/src/local-containers";
-import { memoryPoolStore } from "../../compiler/src/pool";
+import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
 
-// Real build coordinators in workerd, the real compiler, Docker, and Tectonic.
-// Needs Docker and the engine image; it is not part of CI.
+// Real build coordinators in workerd and the real Go compiler with TeX Live,
+// running in Docker as `turbo run dev --filter=compiler` starts it.
+const compilerUrl = process.env.COMPILER_URL ?? "http://127.0.0.1:8080";
+const compilerToken = process.env.COMPILER_TOKEN ?? "local-compiler-token";
+const compilerContainer = process.env.COMPILER_CONTAINER ?? "texfolia-compiler";
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-engine-"));
-const compiler = createLocalCompiler({
-  variables: { POOL_MAX_INSTANCES: "2" },
-  store: memoryPoolStore(),
-  containers: dockerContainers({
-    socket: process.env.DOCKER_SOCKET ?? "/var/run/docker.sock",
-    image: process.env.ENGINE_IMAGE ?? "texfolia-latex-engine:local",
-    concurrency: 1,
-  }),
-  maintenance: false,
+let compileRequests = 0;
+const bytesSent: number[] = [];
+// Counts what the app sends, then passes it on with the real token.
+const served = serveCompiler(async (request) => {
+  const body =
+    request.method === "POST" ? await request.arrayBuffer() : undefined;
+  if (body) {
+    compileRequests++;
+    bytesSent.push(body.byteLength);
+  }
+  const headers = new Headers(request.headers);
+  headers.set("Authorization", `Bearer ${compilerToken}`);
+  const { pathname } = new URL(request.url);
+  return fetch(new URL(pathname, compilerUrl), {
+    method: request.method,
+    headers,
+    body,
+  });
 });
+async function compilerHealthy() {
+  const deadline = Date.now() + 60_000;
+  while (
+    !(await fetch(new URL("/health", compilerUrl)).catch(() => null))?.ok
+  ) {
+    assert(Date.now() < deadline, `No compiler answers at ${compilerUrl}`);
+    await Bun.sleep(250);
+  }
+}
+await compilerHealthy();
 const worker = await build({
   stdin: {
     contents: `
@@ -70,8 +90,6 @@ const worker = await build({
 });
 const script = worker.outputFiles[0]?.text;
 assert(script);
-let compileRequests = 0;
-const bytesSent: number[] = [];
 const mf = new Miniflare({
   ...convertV4MiniflareOptions({
     name: "compile-engine-test",
@@ -80,23 +98,7 @@ const mf = new Miniflare({
     compatibilityDate: "2026-10-31",
     compatibilityFlags: ["nodejs_compat"],
     ...buildsBindings,
-    serviceBindings: {
-      COMPILER: async (request) => {
-        const body =
-          request.method === "POST" ? await request.arrayBuffer() : undefined;
-        if (body) {
-          compileRequests++;
-          bytesSent.push(body.byteLength);
-        }
-        return compiler.fetch(
-          new Request(request.url, {
-            method: request.method,
-            headers: [...request.headers.entries()],
-            body,
-          }),
-        );
-      },
-    },
+    bindings: served.bindings,
   }),
   resourcePersistencePath: directory,
 });
@@ -177,6 +179,7 @@ try {
   });
 
   const first = await submit({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 0,
     revision: 1,
@@ -206,6 +209,7 @@ try {
 
   // An edit sends one file to the same warm container.
   const second = await submit({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 1,
     revision: 2,
@@ -223,6 +227,7 @@ try {
 
   // A TeX failure is terminal, keeps the last PDF, and exposes its log.
   const failed = await submit({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 2,
     revision: 3,
@@ -236,6 +241,7 @@ try {
 
   // A newer revision stops the TeX run it replaces.
   const endless = await submit({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 3,
     revision: 4,
@@ -247,13 +253,15 @@ try {
     deleted: [],
   });
   while (
-    !(await compiler.snapshot()).containers.some((container) =>
-      container.slots.some((slot) => slot.lease),
-    )
+    compileJobSchema.parse(await (await request(`/jobs/${endless}`)).json())
+      .status !== "running"
   )
     await Bun.sleep(10);
+  // Give TeX time to start, so the cancel stops a running process.
+  await Bun.sleep(1_000);
   const replaced = performance.now();
   const last = await submit({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 4,
     revision: 5,
@@ -265,11 +273,17 @@ try {
   assert.equal((await settled(endless)).status, "failed");
   assert(performance.now() - replaced < 20_000, "Cancellation took too long");
 
-  // A lost container costs one resync, and the build cache survives in storage.
-  for (const { name } of (await compiler.snapshot()).containers)
-    Bun.spawnSync(["docker", "restart", "-t", "0", `texfolia-${name}`]);
+  // A restarted compiler costs one resync, and the build cache survives in
+  // storage.
+  assert.equal(
+    Bun.spawnSync(["docker", "restart", "-t", "0", compilerContainer]).exitCode,
+    0,
+    `Could not restart the ${compilerContainer} container`,
+  );
+  await compilerHealthy();
   const before = compileRequests;
   const recovered = await submit({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: 5,
     revision: 6,
@@ -279,14 +293,34 @@ try {
   const recoveredJob = await settled(recovered);
   assert.equal(recoveredJob.status, "succeeded", JSON.stringify(recoveredJob));
   assert(compileRequests - before >= 2);
+
+  // Each engine compiles the same project, and a switch never reuses another
+  // engine's cache.
+  let revision = 6;
+  for (const engine of ["xelatex", "lualatex", "pdflatex"] as const) {
+    const switched = await submit({
+      engine,
+      mainFile: "main.tex",
+      baseRevision: revision,
+      revision: ++revision,
+      files: { "main.tex": await text(document(`Engine ${engine}.`)) },
+      deleted: [],
+    });
+    const job = await settled(switched);
+    assert.equal(job.status, "succeeded", JSON.stringify(job));
+    assert.equal(job.timing?.engine, engine);
+    assert.notEqual(
+      job.timing?.archiveStatus,
+      "warm",
+      `${engine} reused another engine's cache`,
+    );
+  }
   socket.close();
   console.info(
-    `Compile engine passed with real Tectonic: streamed PDF, artifacts, pushed completion, incremental edit (${bytesSent[0]} → ${bytesSent[1]} bytes), TeX failure, supersede and cancel, and container loss.`,
+    `Compile engine passed with the Go compiler and TeX Live: streamed PDF, artifacts, pushed completion, incremental edit (${bytesSent[0]} → ${bytesSent[1]} bytes), TeX failure, supersede and cancel, a compiler restart, and switching between pdfLaTeX, XeLaTeX and LuaLaTeX.`,
   );
 } finally {
   await mf.dispose();
-  for (const { name } of (await compiler.snapshot()).containers)
-    Bun.spawnSync(["docker", "rm", "-f", `texfolia-${name}`]);
-  await compiler.close();
+  await served.stop();
   await rm(directory, { recursive: true, force: true });
 }

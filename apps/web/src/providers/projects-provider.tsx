@@ -97,6 +97,7 @@ export function createProjectsStore({
           formatWrap: true,
           formatWidth: 80,
           spellcheckLanguage: "en-US",
+          engine: "pdflatex",
           mainFile: null,
           organizationRole: null,
           collaborators: [],

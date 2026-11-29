@@ -133,11 +133,6 @@ export function selectChecks(paths, { fallback = false } = {}) {
   const docs =
     full ||
     paths.some((path) => path.startsWith("apps/docs/") && !documentation(path));
-  const crossPackage = paths.some(
-    (path) =>
-      path.startsWith("apps/compiler/src/") ||
-      path === "apps/compiler/scripts/engine-client.ts",
-  );
   const runtime = paths.some(
     (path) =>
       path.startsWith(web) &&
@@ -161,7 +156,6 @@ export function selectChecks(paths, { fallback = false } = {}) {
       full ||
         runtime ||
         unknownTest ||
-        (crossPackage && name === "compile-route") ||
         // The engine's image holds everything in the compiler.
         (compiler && suite.job === "engine") ||
         changed(suite.inputs),
@@ -178,9 +172,8 @@ export function selectChecks(paths, { fallback = false } = {}) {
     full,
     compiler,
     docs,
-    "web-checks": webChanged || crossPackage,
+    "web-checks": webChanged,
     "package-checks": webChanged || compiler || docs,
-    "cross-package": crossPackage,
     "production-assets": productionAssets,
     postgres: inJob("postgres"),
     "postgres-build": inJob("postgres", (suite) => suite.build),
@@ -218,7 +211,6 @@ if (
     plan = selectChecks(changedPaths(base));
     if (!plan.full) {
       filter = `--filter=...[${base}]`;
-      if (plan["cross-package"]) filter += " --filter=web";
       if (!plan.compiler) filter += " --filter=!compiler";
       if (!plan.docs) filter += " --filter=!docs";
       if (!plan["web-checks"]) filter += " --filter=!web";

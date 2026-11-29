@@ -1,4 +1,8 @@
-import { sourcePathSchema } from "@texfolia/contracts";
+import {
+  compileEngineSchema,
+  defaultCompileEngine,
+  sourcePathSchema,
+} from "@texfolia/contracts";
 import { z } from "zod";
 
 import { mapLimit } from "#/lib/map-limit";
@@ -31,6 +35,7 @@ const contentSchema = z.union([z.string(), base64ContentSchema]);
 // so the coordinator need not look it up.
 export const sourceDeltaSchema = z
   .object({
+    engine: compileEngineSchema,
     mainFile: mainFileSchema,
     baseRevision: revisionSchema,
     revision: revisionSchema,
@@ -60,6 +65,7 @@ export type SourceDelta = z.infer<typeof sourceDeltaSchema>;
 // A complete set of sources with no revision, such as a template snapshot. A
 // file is inline content or the key of a saved object.
 export const sourceSnapshotSchema = z.object({
+  engine: compileEngineSchema.default(defaultCompileEngine),
   mainFile: mainFileSchema.default("main.tex"),
   files: z.record(
     sourcePathSchema,
@@ -73,7 +79,10 @@ export const sourceSnapshotSchema = z.object({
 export type SourceSnapshot = z.infer<typeof sourceSnapshotSchema>;
 
 // What a build compiles. A file without a key is a draft.
+// Builds saved before engines existed ran Tectonic, the closest of which is
+// pdfLaTeX.
 export const syncedProjectSchema = z.object({
+  engine: compileEngineSchema.default(defaultCompileEngine),
   mainFile: sourcePathSchema,
   revision: revisionSchema,
   files: z.record(
@@ -151,6 +160,7 @@ export async function applySnapshot(
   checkFiles(snapshot.mainFile, files);
   for (const [hash, bytes] of drafts) sources.drafts.write(hash, bytes);
   return {
+    engine: snapshot.engine,
     mainFile: snapshot.mainFile,
     revision: 0,
     files: Object.fromEntries(files),
@@ -210,6 +220,7 @@ export async function applySourceDelta(options: {
   checkFiles(delta.mainFile, files);
   for (const [hash, bytes] of drafts) sources.drafts.write(hash, bytes);
   return {
+    engine: delta.engine,
     mainFile: delta.mainFile,
     revision: delta.revision,
     files: Object.fromEntries(files),

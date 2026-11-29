@@ -81,7 +81,7 @@ export function fixtureResponse(
         "Content-Type": "application/x-tar",
         [compileHeaders.timing]: JSON.stringify(
           output.timing ?? {
-            engine: "tectonic",
+            engine: "pdflatex",
             temperature: "warm",
             inputPrepMs: 1,
             compileMs: 1,
@@ -180,5 +180,31 @@ export function createCompilerFixture(
       headers.set(compileHeaders.placement, placement);
       return new Response(output.body, { status: output.status, headers });
     },
+  };
+}
+
+/**
+ * Serves a compiler on a loopback port and returns the bindings that point
+ * the app at it, the way COMPILER_URL and COMPILER_TOKEN do in production.
+ */
+export function serveCompiler(
+  handle: (request: Request) => Response | Promise<Response>,
+) {
+  const token = crypto.randomUUID();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    idleTimeout: 0,
+    fetch: (request) =>
+      request.headers.get("Authorization") === `Bearer ${token}`
+        ? handle(request)
+        : Response.json(
+            { error: "Unauthorized", code: "invalid" },
+            { status: 401 },
+          ),
+  });
+  return {
+    bindings: { COMPILER_URL: server.url.origin, COMPILER_TOKEN: token },
+    stop: () => server.stop(true),
   };
 }

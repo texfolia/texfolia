@@ -19,11 +19,8 @@ import {
 } from "#/lib/projects";
 import { decodeSource } from "#/lib/storage";
 
-import {
-  compileOnEngine,
-  type Files,
-} from "../../compiler/scripts/engine-client";
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
+import { compileOnCompiler, type Files } from "./compiler-client";
 import type { UploadTest } from "./editor-runtime/browser";
 import { createWorkspaceServer } from "./editor-runtime/workspace-server";
 
@@ -33,8 +30,6 @@ declare global {
   }
 }
 
-const engineUrl = process.env.ENGINE_URL;
-assert(engineUrl, "Set ENGINE_URL to a local Tectonic engine");
 const projectId = crypto.randomUUID();
 const rootId = crypto.randomUUID();
 const mainId = crypto.randomUUID();
@@ -55,6 +50,7 @@ const project: ProjectDetails = {
   formatWrap: true,
   formatWidth: 80,
   spellcheckLanguage: "en-US",
+  engine: "pdflatex",
   mainFile: null,
   organizationRole: null,
   role: "editor",
@@ -315,10 +311,10 @@ const backend = Bun.serve({
         }
       }
       jobId = request.headers.get("X-Compilation-Id") ?? "";
-      const output = await compileOnEngine(
-        { mainFile: delta.mainFile, files },
-        engineUrl,
-      );
+      const output = await compileOnCompiler({
+        mainFile: delta.mainFile,
+        files,
+      });
       assert(output.pdf, output.result.error);
       pdf = new Blob([output.pdf]);
       for (const subscriber of subscribers) subscriber.send(event());

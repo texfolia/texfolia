@@ -133,7 +133,7 @@ export class ProjectBuilds extends LiveProject {
       projectId,
       store,
       cacheKey: cacheKey(projectId),
-      fetch: (path, init) => fetchCompiler(path, init, this.env.COMPILER),
+      fetch: (path, init) => fetchCompiler(path, init),
     });
     this.core = new ProjectCoordinatorCore({
       projectId,

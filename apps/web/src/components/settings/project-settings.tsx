@@ -1,4 +1,9 @@
 import { useLiveQuery } from "@tanstack/react-db";
+import {
+  compileEngines,
+  compileEngineSchema,
+  type CompileEngine,
+} from "@texfolia/contracts";
 import { useId, useSyncExternalStore } from "react";
 
 import { LatexFormatSettingsFields } from "#/components/latex-format-settings";
@@ -30,6 +35,7 @@ export function ProjectSettings() {
   return (
     <div className="min-h-64 py-1">
       <MainFileFields />
+      <EngineFields />
       <FormattingFields />
       <SpellingFields />
     </div>
@@ -81,6 +87,66 @@ function MainFileFields() {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+          </Field>
+        </fieldset>
+      </ItemContent>
+    </Item>
+  );
+}
+
+const engineLabels: Record<CompileEngine, { name: string; detail: string }> = {
+  pdflatex: {
+    name: "pdfLaTeX",
+    detail: "The usual choice, and what most templates expect.",
+  },
+  xelatex: {
+    name: "XeLaTeX",
+    detail: "Unicode text and OpenType fonts through fontspec.",
+  },
+  lualatex: {
+    name: "LuaLaTeX",
+    detail: "Unicode, OpenType fonts and Lua code in documents.",
+  },
+};
+
+function EngineFields() {
+  const settings = useSettingsEditing();
+  const id = useId();
+  if (!settings.draftEngine) return null;
+  return (
+    <Item variant="outline" className="mb-4 items-start">
+      <ItemContent>
+        <ItemTitle>Compiler</ItemTitle>
+        <ItemDescription>
+          The TeX Live engine that builds the PDF. Shared by everyone in this
+          project. The first build after a change starts from scratch.
+        </ItemDescription>
+        <fieldset disabled={!settings.project?.canWrite} className="mt-5">
+          <Field>
+            <FieldLabel htmlFor={`${id}-engine`}>Engine</FieldLabel>
+            <NativeSelect
+              id={`${id}-engine`}
+              value={settings.draftEngine}
+              aria-describedby={`${id}-engine-detail`}
+              onChange={(event) => {
+                const engine = compileEngineSchema.safeParse(
+                  event.target.value,
+                );
+                if (engine.success) settings.setDraftEngine(engine.data);
+              }}
+            >
+              {compileEngines.map((engine) => (
+                <NativeSelectOption key={engine} value={engine}>
+                  {engineLabels[engine].name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <p
+              id={`${id}-engine-detail`}
+              className="text-muted-foreground text-sm"
+            >
+              {engineLabels[settings.draftEngine].detail}
+            </p>
           </Field>
         </fieldset>
       </ItemContent>

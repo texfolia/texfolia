@@ -104,6 +104,7 @@ export async function sourceText(
 
 /** A one-file project whose content is never read. */
 export const emptyProject: SyncedProject = {
+  engine: "pdflatex",
   mainFile: "main.tex",
   revision: 0,
   files: { "main.tex": { hash: "0".repeat(64), size: 0 } },

@@ -608,6 +608,7 @@ test("cleanup removes drafts that no build needs and keeps the current ones", as
     await fixture.core.maintain();
   };
   const delta = async (text: string, base: number) => ({
+    engine: "pdflatex",
     mainFile: "main.tex",
     baseRevision: base,
     revision: base + 1,
@@ -937,6 +938,7 @@ test("a build whose saved source disappeared forces a resync that survives a res
   const text = "draft";
   try {
     await fixture.submit("free", {
+      engine: "pdflatex",
       mainFile: "main.tex",
       baseRevision: 0,
       revision: 1,

@@ -26,6 +26,10 @@ const (
 var requiredPrograms = []string{"latexmk", "pdflatex", "xelatex", "lualatex", "biber", "bibtex", "pdftoppm"}
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == limitedSubcommand {
+		log.Print(execLimited(os.Args[2:]))
+		os.Exit(limiterFailed)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
 		port := os.Getenv("PORT")
 		if port == "" {

@@ -8,7 +8,11 @@ import {
 } from "../../../test/builds/compiler-fixture";
 import { collectSinks } from "../../../test/builds/engine";
 import { memoryStore, type StoredObject } from "../../../test/builds/stores";
-import { createCompilerEngine } from "./compiler";
+import {
+  compilerTarget,
+  createCompilerEngine,
+  fetchCompiler,
+} from "./compiler";
 import { sourceHash, type SyncedProject } from "./source-sync";
 import { EngineError, HttpError, MissingSourceError } from "./types";
 import type { Engine } from "./types";
@@ -23,6 +27,7 @@ async function project(
 ) {
   const contents = new Map<string, Uint8Array<ArrayBuffer>>();
   const synced: SyncedProject = {
+    engine: "pdflatex",
     mainFile: "main.tex",
     revision: 1,
     files: {},
@@ -458,4 +463,46 @@ test("the PDF reaches its sink with a first-byte time before the build finishes"
   const output = await run({ "main.tex": "x" });
   expect(output.text("pdf")).toBe("%PDF-early");
   expect(output.timing.firstPdfByteMs).toBeNumber();
+});
+
+test("the compiler is reached over https with its token, or on loopback", () => {
+  expect(
+    compilerTarget({
+      COMPILER_URL: "https://compiler.example",
+      COMPILER_TOKEN: "t",
+    }),
+  ).toEqual({ url: new URL("https://compiler.example"), token: "t" });
+  expect(compilerTarget({ COMPILER_URL: "http://127.0.0.1:8080" }).token).toBe(
+    "local-compiler-token",
+  );
+  expect(compilerTarget({}, true).url.href).toBe("http://localhost:8080/");
+  for (const env of [
+    {},
+    { COMPILER_URL: "http://compiler.example", COMPILER_TOKEN: "t" },
+    { COMPILER_URL: "https://compiler.example" },
+  ])
+    expect(() => compilerTarget(env, false)).toThrow();
+});
+
+test("every compiler request carries the bearer token", async () => {
+  let authorization = null as string | null;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      authorization = request.headers.get("Authorization");
+      return new Response(null, { status: 204 });
+    },
+  });
+  try {
+    const response = await fetchCompiler(
+      "/compilations/job",
+      { method: "DELETE", headers: { Authorization: "Bearer forged" } },
+      { url: server.url, token: "secret" },
+    );
+    expect(response.status).toBe(204);
+    expect(authorization).toBe("Bearer secret");
+  } finally {
+    await server.stop(true);
+  }
 });

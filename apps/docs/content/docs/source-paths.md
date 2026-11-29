@@ -39,15 +39,16 @@ From the repository root, run:
 
 ```sh
 bun test apps/app/src/lib/builds/source-sync.test.ts apps/app/src/lib/projects/node.schema.test.ts apps/app/src/lib/projects/paths.test.ts
-(cd apps/compiler/engine && go test -race ./...)
+(cd apps/compiler && go test -race ./...)
 ```
 
 The Go checks also write each accepted fixture path to the filesystem. The web
 source-storage integration suite covers validation before R2 writes,
 legacy-path repair, and content preservation.
 
-To check boundary paths and generated SyncTeX files with a real local engine, run:
+To check boundary paths and generated SyncTeX files with the real compiler, start
+it with `bun run dev:compiler` and run:
 
 ```sh
-ENGINE_URL=http://127.0.0.1:8080 bun run apps/compiler/test/path-policy.integration.ts
+(cd apps/compiler && go test -tags integration -run IntegrationBoundaryPaths .)
 ```

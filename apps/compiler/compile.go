@@ -203,7 +203,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	}
 	if runErr != nil {
 		var exit *exec.ExitError
-		if errors.As(runErr, &exit) {
+		if errors.As(runErr, &exit) && exit.ExitCode() != limiterFailed {
 			return nil, &httpError{status: 422, message: "LaTeX compilation failed", log: log, logFile: failureLog()}
 		}
 		return nil, runErr

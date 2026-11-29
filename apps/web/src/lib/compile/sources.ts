@@ -1,3 +1,4 @@
+import type { CompileEngine } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import type { projectNode } from "@texfolia/db/schema";
 import type { z } from "zod";
@@ -33,6 +34,7 @@ export type CompileSnapshot = Omit<
     z.infer<typeof compileDeltaSchema>["files"][string] & { size?: number }
   >;
   resync: boolean;
+  engine: CompileEngine;
 };
 
 export async function compileMetadataVersion({
@@ -51,16 +53,24 @@ export async function compileMetadataVersion({
 
 export async function buildSnapshot(options: {
   projectId: string;
+  engine: CompileEngine;
   mainFile: string;
   sourceRevision: number;
   version: string;
   nodes: (typeof projectNode.$inferSelect)[] | null;
   client?: { version: string; delta: z.infer<typeof compileDeltaSchema> };
 }): Promise<{ sources: CompileSnapshot; version: string }> {
-  const { projectId, mainFile, sourceRevision, version, nodes, client } =
-    options;
+  const {
+    projectId,
+    engine,
+    mainFile,
+    sourceRevision,
+    version,
+    nodes,
+    client,
+  } = options;
   if (client && !nodes)
-    return { version, sources: { ...client.delta, resync: false } };
+    return { version, sources: { ...client.delta, resync: false, engine } };
   const saved = nodes ?? [];
   assertProjectSourcePaths(saved);
   const paths = projectPaths(saved);
@@ -95,6 +105,7 @@ export async function buildSnapshot(options: {
   return {
     version,
     sources: {
+      engine,
       mainFile,
       baseRevision: sourceRevision,
       revision: sourceRevision + 1,
@@ -109,10 +120,11 @@ export async function compileSources(
   options: CompileSourceOptions,
 ): Promise<{ sources: CompileSnapshot; version: string }> {
   const { db, projectId, userId, mainFile, sourceRevision, client } = options;
-  const { version, nodes } = await db.transaction(async (tx) => {
-    await lockProject({ tx, projectId, userId });
+  const { version, nodes, engine } = await db.transaction(async (tx) => {
+    const { engine } = await lockProject({ tx, projectId, userId });
     const version = await compileMetadataVersion({ tx, projectId, userId });
     return {
+      engine,
       version,
       nodes:
         version === client?.version
@@ -124,6 +136,7 @@ export async function compileSources(
   });
   return buildSnapshot({
     projectId,
+    engine,
     mainFile,
     sourceRevision,
     version,

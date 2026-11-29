@@ -40,11 +40,19 @@ var errSaturated = &httpError{status: 503, message: "Too many compiles are waiti
 // with the highest priority, then the oldest. A compile prefers the slot that
 // holds its affinity, then an empty one, then the one used longest ago.
 type scheduler struct {
-	mu        sync.Mutex
+	mu sync.Mutex
+	// Signalled whenever a slot is released.
+	released  sync.Cond
 	slots     []*slot
 	waiting   []*ticket
 	maxQueued int
 	seq       uint64
+}
+
+func newScheduler(slots []*slot, maxQueued int) *scheduler {
+	s := &scheduler{slots: slots, maxQueued: maxQueued}
+	s.released.L = &s.mu
+	return s
 }
 
 func (s *scheduler) acquire(ctx context.Context, affinity string, priority int) (*slot, string, error) {
@@ -78,10 +86,11 @@ func (s *scheduler) acquire(ctx context.Context, affinity string, priority int) 
 	}
 }
 
-func (s *scheduler) release(released *slot) {
+func (s *scheduler) release(freed *slot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	released.busy, released.used = false, time.Now()
+	freed.busy, freed.used = false, time.Now()
+	defer s.released.Broadcast()
 	for len(s.waiting) > 0 {
 		next := slices.MinFunc(s.waiting, func(a, b *ticket) int {
 			return cmp.Or(cmp.Compare(b.priority, a.priority), cmp.Compare(a.seq, b.seq))
@@ -93,6 +102,15 @@ func (s *scheduler) release(released *slot) {
 		s.take(found, next.affinity)
 		s.waiting = slices.DeleteFunc(s.waiting, func(other *ticket) bool { return other == next })
 		next.granted <- grant{found, outcome}
+	}
+}
+
+// waitIdle returns once no compile holds a slot.
+func (s *scheduler) waitIdle() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for slices.ContainsFunc(s.slots, func(candidate *slot) bool { return candidate.busy }) {
+		s.released.Wait()
 	}
 }
 

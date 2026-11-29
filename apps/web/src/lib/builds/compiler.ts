@@ -47,21 +47,43 @@ export type FetchCompiler = (
   init: RequestInit,
 ) => Promise<Response>;
 
-/** Calls the private compiler Worker, or the local process in development. */
+// The token `turbo run dev --filter=compiler` starts the local compiler with.
+const localCompilerToken = "local-compiler-token";
+const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Where the compiler service listens, from COMPILER_URL and COMPILER_TOKEN. */
+export function compilerTarget(
+  env: Record<string, string | undefined> = process.env,
+  development = Boolean(import.meta.env?.DEV),
+) {
+  const raw = env.COMPILER_URL ?? (development ? "http://localhost:8080" : "");
+  if (!raw) throw new Error("Set COMPILER_URL to the compiler service");
+  const url = new URL(raw);
+  const loopback = loopbackHosts.has(url.hostname);
+  // The token must never cross a network in the clear.
+  if (url.protocol !== "https:" && !(loopback && url.protocol === "http:"))
+    throw new Error(
+      "COMPILER_URL must use https unless it is a loopback address",
+    );
+  const token =
+    env.COMPILER_TOKEN ?? (loopback ? localCompilerToken : undefined);
+  if (!token) throw new Error("Set COMPILER_TOKEN to the compiler's token");
+  return { url, token };
+}
+
+/** Calls the compiler service. */
 export async function fetchCompiler(
   path: string,
   init: RequestInit,
-  compiler?: Pick<Fetcher, "fetch">,
+  target = compilerTarget(),
 ) {
-  const options: RequestInit = { ...init, redirect: "manual" };
-  const response = import.meta.env.DEV
-    ? await fetch(
-        new URL(path, process.env.COMPILER_URL ?? "http://localhost:8080"),
-        options,
-      )
-    : await (
-        compiler ?? (await import("cloudflare:workers")).env.COMPILER
-      ).fetch(new URL(path, "http://compiler"), options);
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${target.token}`);
+  const response = await fetch(new URL(path, target.url), {
+    ...init,
+    headers,
+    redirect: "manual",
+  });
   if (response.status >= 300 && response.status < 400)
     throw new Error("Compiler returned an unexpected redirect");
   return response;
@@ -182,6 +204,7 @@ export function createCompilerEngine(options: {
     const cache = previous || context.clean ? null : await cacheArchive(timing);
     const body = encodeCompileRequest({
       manifest: {
+        engine: project.engine,
         mainFile: project.mainFile,
         files: Object.fromEntries(
           Object.entries(project.files).map(([path, file]) => [

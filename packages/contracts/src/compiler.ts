@@ -1,6 +1,5 @@
-// The compile wire: sources and options in, artifacts out. The compiler Worker
-// and its callers share these schemas; the Go engine implements the same
-// archive layout.
+// The compile wire: sources and options in, artifacts out. The Go compiler in
+// apps/compiler implements the same archive layout and headers.
 //
 // Request: `manifest.json`, then `blobs/<sha256>` for each source the container
 // may lack, then an optional `cache.tar.zst`. Response: `output.pdf` first, then
@@ -17,6 +16,7 @@ import {
   type ArchiveSink,
 } from "./archive";
 import { maxPdfBytes } from "./builds";
+import { compileEngineSchema } from "./engines";
 
 export const maxCompileTimeoutMs = 300_000;
 export const maxSourceBytes = 10 * 1024 * 1024;
@@ -59,14 +59,15 @@ export const compileOptionsSchema = z.object({
   /** Only orders waiting compiles; higher goes first. */
   priority: headerInt(0, 9),
   /**
-   * Set for an incremental request: the container that ran this affinity's last
-   * compile. The compiler answers `resync` when it is no longer available.
+   * Set for an incremental request: the slot that ran this affinity's last
+   * compile. The compiler answers `resync` when that slot no longer holds it.
    */
   container: tokenSchema.optional(),
 });
 export type CompileOptions = z.infer<typeof compileOptionsSchema>;
 
 export const compileManifestSchema = z.object({
+  engine: compileEngineSchema,
   mainFile: z.string(),
   files: z.record(z.string(), sourceHashSchema),
   clean: z.boolean().optional(),
@@ -89,8 +90,6 @@ export const compileRejectionSchema = z.object({
     "invalid",
     "resync",
     "cancelled",
-    "lease",
-    "busy",
     "saturated",
     "unavailable",
     "internal",
@@ -102,8 +101,8 @@ export type CompileRejection = z.infer<typeof compileRejectionSchema>;
 /** Where a compile ran. */
 export const compilePlacementSchema = z.object({
   container: tokenSchema,
-  /** `affinity` and `spare` found a warm container; `cold` waited for one. */
-  outcome: z.enum(["affinity", "spare", "cold"]),
+  /** `affinity` reused this affinity's sources; `spare` started from nothing. */
+  outcome: z.enum(["affinity", "spare"]),
   waitMs: z.number().finite().nonnegative(),
 });
 export type CompilePlacement = z.infer<typeof compilePlacementSchema>;

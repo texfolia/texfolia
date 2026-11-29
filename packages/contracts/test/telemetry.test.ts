@@ -2,9 +2,15 @@ import { expect, test } from "bun:test";
 
 import { engineSchema, jobTimingSchema, unknownEngineTiming } from "../src";
 
-test("accepts tectonic and unknown engines and rejects unsupported names", () => {
-  expect(engineSchema.parse("tectonic")).toBe("tectonic");
-  expect(engineSchema.parse("unknown")).toBe("unknown");
+test("accepts TeX Live engines, historical Tectonic, and unknown, nothing else", () => {
+  for (const engine of [
+    "pdflatex",
+    "xelatex",
+    "lualatex",
+    "tectonic",
+    "unknown",
+  ] as const)
+    expect(engineSchema.parse(engine)).toBe(engine);
   expect(engineSchema.safeParse("texlive").success).toBe(false);
 });
 

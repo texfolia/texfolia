@@ -55,7 +55,7 @@ test("docs app code changes run docs checks without web, compiler, or browser su
 });
 
 test("Go-only changes run compiler and engine checks without browser or database suites", () => {
-  const plan = selectChecks(["apps/compiler/engine/compile.go"]);
+  const plan = selectChecks(["apps/compiler/compile.go"]);
   assert.deepEqual(selectedSuites(plan), [
     "compile-engine",
     "workspace-upload",
@@ -67,18 +67,6 @@ test("Go-only changes run compiler and engine checks without browser or database
   assert.equal(plan["web-checks"], false);
   assert.equal(plan.postgres, false);
   assert.equal(plan["production-assets"], false);
-});
-
-test("compiler runtime changes also exercise its web consumers", () => {
-  const plan = selectChecks(["apps/compiler/src/local.ts"]);
-  assert.equal(plan["web-checks"], true);
-  assert.equal(plan["cross-package"], true);
-  assert.deepEqual(selectedSuites(plan), [
-    "compile-engine",
-    "workspace-upload",
-    "compile-route",
-  ]);
-  assert.equal(plan["postgres-build"], false);
 });
 
 test("shared contract fixtures run every check", () => {
@@ -187,10 +175,9 @@ test("shared, lockfile, CI, environment, schema, and unknown root changes select
     "apps/web/.dev.vars",
     "apps/web/src/env.ts",
     "apps/web/src/vite-env.d.ts",
-    "apps/compiler/src/environment.ts",
     "apps/web/src/env/config.ts",
     "apps/web/src/lib/projects/project.schema.ts",
-    "apps/compiler/wrangler.jsonc",
+    "go.work",
     "apps/web/worker-configuration.d.ts",
     "new-build-config.json",
   ]) {
@@ -293,7 +280,10 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
       ".oxlintrc.json",
       ".gitignore",
       "apps/web/package.json",
-      "apps/compiler/package.json",
+      "go.work",
+      "apps/compiler/go.mod",
+      "apps/compiler/go.sum",
+      "apps/compiler/turbo.json",
       "apps/docs/package.json",
       "packages/contracts/package.json",
       "packages/db/package.json",
@@ -303,10 +293,10 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
       mkdirSync(dirname(join(cwd, path)), { recursive: true });
       copyFileSync(join(root, path), join(cwd, path));
     }
+    write("apps/compiler/main.go", "package main\n\nfunc main() {}\n");
     for (const path of [
-      "apps/compiler/src/local.ts",
       "packages/contracts/fixtures/path-policy.json",
-      "apps/compiler/engine/compile.go",
+      "apps/compiler/compile.go",
       "apps/web/src/lib/shortcuts/shortcuts.test.ts",
       "packages/db/src/index.ts",
     ])
@@ -328,19 +318,14 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
         ["docs#typecheck", "docs#test"],
       ],
       [
-        "apps/compiler/engine/compile.go",
-        ["@texfolia/contracts", "@texfolia/db", "compiler"],
+        "apps/compiler/compile.go",
+        ["compiler"],
         ["compiler#test", "compiler#lint"],
       ],
       [
         "apps/web/src/lib/shortcuts/shortcuts.test.ts",
         ["@texfolia/contracts", "@texfolia/db", "web"],
         ["web#test"],
-      ],
-      [
-        "apps/compiler/src/local.ts",
-        ["@texfolia/contracts", "@texfolia/db", "compiler", "web"],
-        ["web#typecheck"],
       ],
       [
         "packages/contracts/fixtures/path-policy.json",
@@ -350,7 +335,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
       [
         "packages/db/src/index.ts",
         ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
-        ["web#test", "compiler#test", "web#typecheck"],
+        ["web#test", "web#typecheck"],
       ],
       [
         "packages/tsconfig/base.json",
@@ -359,7 +344,6 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
           "@texfolia/contracts#typecheck",
           "@texfolia/db#typecheck",
           "web#typecheck",
-          "compiler#typecheck",
           "docs#typecheck",
         ],
       ],

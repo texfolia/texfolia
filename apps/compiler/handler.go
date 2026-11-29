@@ -99,7 +99,7 @@ func newService(c config) (*service, error) {
 	for index := range c.slots {
 		s.slots = append(s.slots, newSlot(c.workDir, index, c.uidBase))
 	}
-	s.scheduler = &scheduler{slots: s.slots, maxQueued: c.maxQueued}
+	s.scheduler = newScheduler(s.slots, c.maxQueued)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /compile", s.authorized(s.compile))
@@ -108,8 +108,14 @@ func newService(c config) (*service, error) {
 	return s, nil
 }
 
-// Close forgets every slot's sources. The server must have stopped first.
+// Close stops every compile and forgets every slot's sources.
 func (s *service) Close() error {
+	s.mu.Lock()
+	for _, run := range s.runs {
+		run.cancel()
+	}
+	s.mu.Unlock()
+	s.scheduler.waitIdle()
 	var failure error
 	for _, slot := range s.slots {
 		if err := slot.wipe(); err != nil && failure == nil {

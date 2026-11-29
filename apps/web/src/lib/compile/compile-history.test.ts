@@ -167,7 +167,7 @@ test("invalid timeline parts are dropped individually", () => {
 
 test("container start distinguishes cold, warm, and prewarmed", () => {
   expect(containerStart({ archiveStatus: "warm", cacheUsed: true }).label).toBe(
-    "Warm container, cache hit",
+    "Warm compiler, cache hit",
   );
   expect(containerStart({ archiveStatus: "missing" }).kind).toBe("cold");
   expect(

@@ -266,15 +266,16 @@ stale versions, rollback, deduplication, garbage collection, recursive deletion,
 and concurrent aggregate quotas. Build invalidation calls are best-effort and reach a fixture in this
 standalone check. CI runs this check after applying the database schema.
 
-To check uploads in the rendered workspace, start a local Tectonic engine and run:
+To check uploads in the rendered workspace, start the compiler with
+`bun run dev:compiler` and run:
 
 ```sh
 bun run --cwd apps/app playwright install chromium
-ENGINE_URL=http://127.0.0.1:8081 bun run --cwd apps/app test:workspace-upload
+bun run --cwd apps/app test:workspace-upload
 ```
 
 This separate browser check mounts the production workspace, uploads a PNG,
-compiles it with Tectonic, and renders the PDF with PDF.js without navigation or
+compiles it with the real compiler, and renders the PDF with PDF.js without navigation or
 reload. It also checks uploads that have never been opened, rejected upload and
 deletion rollback, compile retries, text initialization, and hash-only binary
 transport. Authenticated RPCs, source storage, collaboration responses, and build
@@ -387,11 +388,11 @@ intended environment. Use the repository's installed Wrangler version.
 
 Run `bun run deploy` from the repository root to deploy production. Both Worker
 deploy scripts pass `--env production`, and the web build selects
-`CLOUDFLARE_ENV=production`. Turbo deploys `texfolia-compiler` before the web app.
-Production compiler
-requests use the `COMPILER` service binding in `wrangler.jsonc` and need no
-internal token. `COMPILER_URL` is only a development setting and defaults to
-`http://localhost:8080`.
+`CLOUDFLARE_ENV=production`. The compiler is not a Worker: deploy its image from
+`apps/compiler` wherever it runs, then set the web app's `COMPILER_URL` in
+`wrangler.jsonc` to its https address and its token with
+`wrangler secret put COMPILER_TOKEN --env production`. Locally, `COMPILER_URL`
+defaults to `http://localhost:8080` and the token to `local-compiler-token`.
 After changing bindings, run `bun run cf:typegen` to refresh their TypeScript types.
 
 Bindings are configured in `wrangler.jsonc`. See

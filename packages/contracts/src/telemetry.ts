@@ -6,7 +6,14 @@ const instant = z.iso.datetime({ offset: true });
 
 export const planSchema = z.enum(["free", "pro", "team", "unknown"]);
 export type Plan = z.infer<typeof planSchema>;
-export const engineSchema = z.enum(["tectonic", "unknown"]);
+// Tectonic ran builds recorded before the TeX Live compiler.
+export const engineSchema = z.enum([
+  "pdflatex",
+  "xelatex",
+  "lualatex",
+  "tectonic",
+  "unknown",
+]);
 export const temperatureSchema = z.enum(["cold", "warm", "unknown"]);
 export const archiveStatusSchema = z.enum([
   "restored",

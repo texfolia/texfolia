@@ -41,6 +41,7 @@ export function MemberWorkspace({
       spelling: spellingLanguageSchema
         .catch(defaultSpellingLanguage)
         .parse(project.spellcheckLanguage),
+      engine: project.engine,
       setMainFile: files.setMainFile,
     }),
     [project, files],

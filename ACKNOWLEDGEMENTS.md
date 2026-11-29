@@ -6,12 +6,14 @@ license is in `node_modules`, the Go module cache, or the engine image.
 
 ## LaTeX
 
-- [Tectonic](https://tectonic-typesetting.github.io): the TeX engine that builds
-  every PDF (MIT).
+- [TeX Live](https://tug.org/texlive/): pdfTeX, XeTeX and LuaTeX, which build
+  every PDF, and the packages they load (free licenses; see each package).
+- [latexmk](https://ctan.org/pkg/latexmk): runs the engines, BibTeX, biber and
+  makeindex until a document settles (GPL-2.0).
 - [Biber](https://github.com/plk/biber) and [biblatex](https://github.com/plk/biblatex):
   bibliographies (Artistic License 2.0, LPPL).
-- The [TeX Live](https://tug.org/texlive/) and [CTAN](https://ctan.org)
-  communities, whose packages the engine bundle carries.
+- The [CTAN](https://ctan.org) community, whose packages the compiler image
+  carries.
 - [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt): LaTeX source formatter
   (MIT), compiled to WebAssembly in `@texfolia/tex-fmt`.
 

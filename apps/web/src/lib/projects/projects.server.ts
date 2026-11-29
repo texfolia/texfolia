@@ -28,6 +28,7 @@ import type {
   renameProjectSchema,
   projectTagsSchema,
   updateProjectFormattingSchema,
+  updateProjectEngineSchema,
   updateProjectMainFileSchema,
   updateProjectSpellingSchema,
 } from "./project.schema";
@@ -77,6 +78,21 @@ export async function updateProjectSpelling({
       .where(eq(project.id, data.projectId));
     return data.language;
   });
+}
+
+// The next build compiles with the new engine, so open editors hear of it.
+export async function updateProjectEngine({
+  db,
+  ownerId,
+  data,
+}: ProjectOwner & { data: z.infer<typeof updateProjectEngineSchema> }) {
+  const { projectId, engine } = data;
+  await db.transaction(async (tx) => {
+    await lockProject({ tx, projectId, userId: ownerId, access: "write" });
+    await tx.update(project).set({ engine }).where(eq(project.id, projectId));
+  });
+  await notifyProjectMetadataChanged(projectId);
+  return engine;
 }
 
 export async function updateProjectMainFile({

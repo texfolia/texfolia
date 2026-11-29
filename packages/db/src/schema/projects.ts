@@ -34,6 +34,14 @@ export const projectNodeKind = pgEnum("project_node_kind", [
   "binary",
 ]);
 
+// The TeX Live engine a project compiles with. The compiler runs each through
+// latexmk; @texfolia/contracts/compiler holds the same list.
+export const compileEngine = pgEnum("compile_engine", [
+  "pdflatex",
+  "xelatex",
+  "lualatex",
+]);
+
 export const projectJobStatus = pgEnum("project_job_status", [
   "queued",
   "running",
@@ -61,6 +69,7 @@ export const project = pgTable(
     // the file is deleted. Null, or a missing file, means main.tex or the first
     // .tex file.
     mainFile: text("main_file"),
+    engine: compileEngine("engine").notNull().default("pdflatex"),
     // What every member of the owning organization may do, like Google Docs'
     // general access. Null means only the organization's owners and admins,
     // plus the people and teams granted access. Every member could edit before

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { collectArchive, readArchive, writeArchive } from "../src/archive";
 import {
+  compileManifestSchema,
   compileOptionsSchema,
   compileOptionHeaders,
   encodeCompileHeaders,
@@ -12,6 +13,7 @@ import {
   readCompileRejection,
   type CompileOptions,
 } from "../src/compiler";
+import { compileEngines } from "../src/engines";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const collect = async (stream: ReadableStream<Uint8Array>) =>
@@ -170,6 +172,7 @@ test("requests put the manifest first and load blobs lazily in order", async () 
   const hash = "a".repeat(64);
   const request = encodeCompileRequest({
     manifest: {
+      engine: "xelatex",
       mainFile: "main.tex",
       files: { "main.tex": hash },
       incremental: true,
@@ -203,6 +206,7 @@ test("requests put the manifest first and load blobs lazily in order", async () 
   expect(
     JSON.parse(new TextDecoder().decode(entries.get("manifest.json"))),
   ).toEqual({
+    engine: "xelatex",
     mainFile: "main.tex",
     files: { "main.tex": hash },
     incremental: true,
@@ -397,4 +401,19 @@ test("failures, rejections and placement decode, and unknown shapes do not", asy
     ),
   ).toEqual(placement as never);
   expect(readCompilePlacement(new Headers())).toBeNull();
+});
+
+test("a manifest names one of the TeX Live engines", () => {
+  const manifest = {
+    mainFile: "main.tex",
+    files: { "main.tex": "a".repeat(64) },
+  };
+  for (const engine of compileEngines)
+    expect(compileManifestSchema.parse({ ...manifest, engine }).engine).toBe(
+      engine,
+    );
+  for (const engine of [undefined, "tectonic", "latex"])
+    expect(
+      compileManifestSchema.safeParse({ ...manifest, engine }).success,
+    ).toBe(false);
 });
