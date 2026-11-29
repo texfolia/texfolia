@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -55,7 +57,16 @@ func main() {
 			log.Fatalf("%s is not installed: %v", program, err)
 		}
 	}
-	service, err := newService(settings)
+	pool, err := pgxpool.New(context.Background(), settings.databaseURL)
+	if err != nil {
+		log.Fatalf("DATABASE_URL: %v", err)
+	}
+	defer pool.Close()
+	buckets, err := newBuckets(settings.s3Endpoint, settings.s3AccessKey, settings.s3SecretKey, settings.s3Region, settings.sourcesBucket, settings.artifactsBucket)
+	if err != nil {
+		log.Fatal(err)
+	}
+	service, err := newService(settings, storage{projects: postgresProjects{pool}, sources: buckets[0], artifacts: buckets[1]})
 	if err != nil {
 		log.Fatalf("Preparing %s failed: %v", settings.workDir, err)
 	}

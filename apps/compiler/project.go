@@ -42,9 +42,10 @@ type httpError struct {
 	status  int
 	message string
 	code    string
-	missing []string
 	log     string
 	logFile *logArtifact
+	// The failure's saved log, which the result lists.
+	files []artifactFile
 }
 
 func (e *httpError) Error() string { return fmt.Sprintf("%d: %s", e.status, e.message) }

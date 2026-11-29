@@ -1,176 +1,189 @@
 package main
 
 import (
-	"archive/tar"
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
-const maxManifestBytes = 1024 * 1024
+const maxJobBytes = 64 * 1024
 
-// Sources, the restored cache, the manifest, and tar padding.
-const maxRequestBytes = 64 * 1024 * 1024
-
-// The first entry of a compile request. files maps paths to SHA-256 hashes.
-type manifest struct {
-	Engine   string            `json:"engine"`
-	MainFile string            `json:"mainFile"`
-	Files    map[string]string `json:"files"`
-	Clean    bool              `json:"clean"`
-	Preview  bool              `json:"preview"`
-	// The caller's last compile ran in this slot, so its cache is current.
-	Incremental bool `json:"incremental"`
+// The body of POST /compile. The compiler reads the sources the app saved.
+type job struct {
+	ProjectID string `json:"projectId"`
+	Engine    string `json:"engine"`
+	MainFile  string `json:"mainFile"`
+	// Ignore the build cache, as after a build that the cache may have broken.
+	Clean bool `json:"clean"`
 }
 
-func invalidRequest() error {
-	return &httpError{status: 400, message: "Invalid project sources"}
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)
+
+func parseJob(body io.Reader) (*job, error) {
+	invalid := &httpError{status: 400, message: "Invalid compile job"}
+	decoder := json.NewDecoder(io.LimitReader(body, maxJobBytes))
+	decoder.DisallowUnknownFields()
+	var parsed job
+	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) {
+		return nil, invalid
+	}
+	if _, known := engines[parsed.Engine]; !known {
+		return nil, &httpError{status: 400, message: "Unknown engine"}
+	}
+	if !sourcePath(parsed.MainFile) || !strings.HasSuffix(parsed.MainFile, ".tex") {
+		return nil, &httpError{status: 400, message: "Invalid main file"}
+	}
+	return &parsed, nil
 }
 
-func validHash(hash string) bool {
-	decoded, err := hex.DecodeString(hash)
-	return err == nil && len(decoded) == sha256.Size && strings.ToLower(hash) == hash
+// cacheKey is where one engine's build cache for a project lives.
+func cacheKey(projectID, engine string) string {
+	return "projects/" + projectID + "/caches/" + engine + ".tar.zst"
 }
 
-func (m *manifest) validate() error {
-	if _, known := engines[m.Engine]; !known {
-		return &httpError{status: 400, message: "Unknown engine"}
+// buildKey is where a compile's outputs live.
+func buildKey(projectID, compileID, path string) string {
+	return "projects/" + projectID + "/builds/" + compileID + "/" + path
+}
+
+// checkFiles holds a saved project to the limits every compile has.
+func checkFiles(mainFile string, files []savedFile) error {
+	if len(files) > maxSourceFiles {
+		return &httpError{status: 422, message: "Projects can have at most 200 files"}
 	}
-	if len(m.Files) < 1 || len(m.Files) > maxSourceFiles || !sourcePath(m.MainFile) || !strings.HasSuffix(m.MainFile, ".tex") {
-		return invalidRequest()
-	}
-	if _, exists := m.Files[m.MainFile]; !exists {
-		return invalidRequest()
-	}
-	for path, hash := range m.Files {
-		if !sourcePath(path) || !validHash(hash) {
-			return invalidRequest()
+	paths := make(map[string]bool, len(files))
+	var size int64
+	for _, file := range files {
+		if !sourcePath(file.path) {
+			return &httpError{status: 422, message: "The project has an invalid file path: " + file.path}
 		}
-		for parent := path; strings.Contains(parent, "/"); {
-			parent = parent[:strings.LastIndexByte(parent, '/')]
-			if _, exists := m.Files[parent]; exists {
-				return invalidRequest()
-			}
-		}
+		paths[file.path] = true
+		size += file.size
+	}
+	if size >= maxProjectBytes {
+		return &httpError{status: 413, message: "Project exceeds 10 MiB"}
+	}
+	if !paths[mainFile] {
+		return &httpError{status: 422, message: "The main file " + mainFile + " is not saved in the project"}
 	}
 	return nil
 }
 
-func archiveError(err error) error {
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return &httpError{status: 413, message: "Project exceeds 10 MiB"}
-	}
-	var failure *httpError
-	if errors.As(err, &failure) {
-		return failure
-	}
-	return &httpError{status: 400, message: "Invalid compile archive"}
-}
-
-// receive reads one compile request into the slot: the manifest, then source
-// blobs the slot may lack, then an optional cache archive. Blobs stay on disk
-// for the slot's next compile.
-func (s *slot) receive(body io.Reader, timing *engineTiming) (*manifest, error) {
-	archive := tar.NewReader(body)
-	header, err := archive.Next()
-	if err != nil {
-		return nil, archiveError(err)
-	}
-	if header.Name != "manifest.json" || header.Typeflag != tar.TypeReg || header.Size > maxManifestBytes {
-		return nil, &httpError{status: 400, message: "Invalid compile archive"}
-	}
-	raw, err := io.ReadAll(archive)
-	if err != nil {
-		return nil, archiveError(err)
-	}
-	var sources manifest
-	if json.Unmarshal(raw, &sources) != nil {
-		return nil, &httpError{status: 400, message: "Invalid compile manifest"}
-	}
-	if err := sources.validate(); err != nil {
+// fetch brings the slot to the project's saved state: the sources it lacks
+// from storage, and the engine's cache when the slot does not have it.
+func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sources, artifacts objects, timing *engineTiming) (map[string]string, error) {
+	if err := checkFiles(request.MainFile, files); err != nil {
 		return nil, err
 	}
-	expected := make(map[string]bool, len(sources.Files))
-	for _, hash := range sources.Files {
-		expected[hash] = true
-	}
-	// A cache is only good for the engine that wrote it.
-	if sources.Clean || !sources.Incremental || s.cacheEngine != sources.Engine {
-		s.cache, s.cacheEngine = nil, ""
-	}
-	timing.ArchiveStatus = "missing"
-	if s.cacheEngine != "" {
-		timing.ArchiveStatus = "warm"
-	}
-	var received int64
-	for {
-		header, err := archive.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return nil, archiveError(err)
-		}
-		if header.Typeflag != tar.TypeReg {
-			return nil, &httpError{status: 400, message: "Invalid compile archive"}
-		}
-		if header.Name == "cache.tar.zst" {
-			if s.cacheEngine != "" || sources.Clean || header.Size == 0 {
-				continue
-			}
-			started := time.Now()
-			timing.ArchiveBytes = header.Size
-			restored, err := unpackCache(io.LimitReader(archive, maxCacheArchiveBytes), sources.Engine)
-			if err != nil {
-				// A bad archive costs a cold compile, not a failed one.
-				timing.ArchiveStatus = "invalid"
-				continue
-			}
-			s.cache, s.cacheEngine = restored, sources.Engine
-			timing.ArchiveStatus = "restored"
-			timing.ArchiveUnpackMs = elapsedMs(started)
-			continue
-		}
-		hash, found := strings.CutPrefix(header.Name, "blobs/")
-		if !found || !expected[hash] {
-			return nil, &httpError{status: 400, message: "Invalid compile archive"}
-		}
-		received += header.Size
-		if received >= maxProjectBytes {
-			return nil, &httpError{status: 413, message: "Project exceeds 10 MiB"}
-		}
-		if err := s.storeBlob(hash, archive); err != nil {
-			return nil, archiveError(err)
-		}
-	}
-	// Read to the end of the request, not only of the archive: the server then
-	// notices when the caller disconnects, and can reuse the connection.
-	if _, err := io.Copy(io.Discard, body); err != nil {
-		return nil, archiveError(err)
-	}
 	s.dropChangedBlobs()
-	var missing []string
-	var size int64
-	for hash := range expected {
-		if _, exists := s.blobs[hash]; !exists {
-			missing = append(missing, hash)
+	expected := make(map[string]bool, len(files))
+	var missing []savedFile
+	for _, file := range files {
+		if !expected[file.hash] {
+			if _, held := s.blobs[file.hash]; !held {
+				missing = append(missing, file)
+			}
 		}
+		expected[file.hash] = true
 	}
-	if len(missing) > 0 {
-		return nil, &httpError{status: 409, message: "Source resync required", code: "resync", missing: missing}
-	}
-	for _, hash := range sources.Files {
-		size += s.blobs[hash].size
-	}
-	if size >= maxProjectBytes {
-		return nil, &httpError{status: 413, message: "Project exceeds 10 MiB"}
+	if err := s.download(ctx, missing, sources); err != nil {
+		return nil, err
 	}
 	s.keepBlobs(expected)
-	return &sources, nil
+	paths := make(map[string]string, len(files))
+	for _, file := range files {
+		paths[file.path] = s.blobs[file.hash].path
+	}
+	if request.Clean || s.cacheEngine != request.Engine {
+		s.cache, s.cacheEngine = nil, ""
+	}
+	switch {
+	case s.cacheEngine != "":
+		timing.ArchiveStatus = "warm"
+	case request.Clean:
+		timing.ArchiveStatus = "missing"
+	default:
+		s.restoreCache(ctx, cacheKey(request.ProjectID, request.Engine), request.Engine, artifacts, timing)
+	}
+	return paths, nil
+}
+
+// R2 allows six simultaneous connections per request; the compiler keeps to it.
+const storageConcurrency = 6
+
+func (s *slot) download(ctx context.Context, files []savedFile, sources objects) error {
+	var (
+		mu      sync.Mutex
+		failure error
+		wait    sync.WaitGroup
+		limit   = make(chan struct{}, storageConcurrency)
+	)
+	for _, file := range files {
+		wait.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			body, err := s.openSource(ctx, file, sources)
+			if err == nil {
+				err = s.storeBlob(&mu, file.hash, io.LimitReader(body, maxProjectBytes))
+				_ = body.Close()
+			}
+			if err != nil {
+				mu.Lock()
+				failure = firstError(failure, err)
+				mu.Unlock()
+			}
+		})
+	}
+	wait.Wait()
+	return failure
+}
+
+func firstError(first, next error) error {
+	if first != nil {
+		return first
+	}
+	return next
+}
+
+func (s *slot) openSource(ctx context.Context, file savedFile, sources objects) (io.ReadCloser, error) {
+	if file.key == "" {
+		return io.NopCloser(strings.NewReader("")), nil
+	}
+	body, _, err := sources.get(ctx, file.key)
+	if errors.Is(err, errNotFound) {
+		return nil, &httpError{status: 422, message: "The saved file " + file.path + " is missing from storage"}
+	}
+	return body, err
+}
+
+// restoreCache reads a build cache. A missing or bad one costs a cold compile,
+// never a failed one.
+func (s *slot) restoreCache(ctx context.Context, key, engine string, artifacts objects, timing *engineTiming) {
+	started := time.Now()
+	body, size, err := artifacts.get(ctx, key)
+	timing.ArchiveFetchMs = elapsedMs(started)
+	if errors.Is(err, errNotFound) {
+		timing.ArchiveStatus = "missing"
+		return
+	}
+	if err != nil {
+		timing.ArchiveStatus = "unavailable"
+		return
+	}
+	defer body.Close()
+	started = time.Now()
+	timing.ArchiveBytes = size
+	restored, err := unpackCache(io.LimitReader(body, maxCacheArchiveBytes), engine)
+	if err != nil {
+		timing.ArchiveStatus = "invalid"
+		return
+	}
+	s.cache, s.cacheEngine = restored, engine
+	timing.ArchiveStatus = "restored"
+	timing.ArchiveUnpackMs = elapsedMs(started)
 }

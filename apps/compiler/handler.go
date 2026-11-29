@@ -1,19 +1,21 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"log/slog"
 	"mime"
 	"net/http"
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -33,6 +35,10 @@ type service struct {
 	bootID    string
 	bootMs    *float64
 	warmed    atomic.Bool
+
+	projects  projects
+	sources   objects
+	artifacts objects
 
 	mu        sync.Mutex
 	runs      map[string]*activeRun
@@ -76,7 +82,14 @@ func (c *cancellations) take(id string) bool {
 
 var errCancelled = &httpError{status: 409, message: "Compilation cancelled", code: "cancelled"}
 
-func newService(c config) (*service, error) {
+// storage is where the service reads projects and keeps their builds.
+type storage struct {
+	projects  projects
+	sources   objects
+	artifacts objects
+}
+
+func newService(c config, store storage) (*service, error) {
 	if err := serviceDir(c.workDir, c.uidBase > 0); err != nil {
 		return nil, err
 	}
@@ -86,6 +99,9 @@ func newService(c config) (*service, error) {
 	}
 	s := &service{
 		config:    c,
+		projects:  store.projects,
+		sources:   store.sources,
+		artifacts: store.artifacts,
 		bootID:    fmt.Sprintf("%x", identity),
 		bootMs:    elapsedMs(processStarted),
 		runs:      map[string]*activeRun{},
@@ -160,7 +176,7 @@ func freeBytes(path string) (int64, error) {
 
 func (s *service) cancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !validToken(id, 64) {
+	if !uuidPattern.MatchString(id) {
 		writeFailure(w, &httpError{status: 400, message: "Invalid compile ID"})
 		return
 	}
@@ -205,29 +221,16 @@ func (s *service) begin(parent context.Context, id string) (context.Context, fun
 }
 
 type compileHeaders struct {
-	id        string
-	affinity  string
-	priority  int
-	container string
-	timeout   time.Duration
-}
-
-func validToken(value string, maximum int) bool {
-	if value == "" || len(value) > maximum {
-		return false
-	}
-	for _, char := range value {
-		if !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || strings.ContainsRune(":._-", char)) {
-			return false
-		}
-	}
-	return true
+	id       string
+	priority int
+	timeout  time.Duration
 }
 
 func parseCompileHeaders(headers http.Header) (*compileHeaders, error) {
 	invalid := &httpError{status: 400, message: "Invalid compile headers"}
-	parsed := &compileHeaders{id: headers.Get("X-Compile-Id"), affinity: headers.Get("X-Compile-Affinity"), container: headers.Get("X-Compile-Container")}
-	if !validToken(parsed.id, 64) || !validToken(parsed.affinity, 128) || parsed.container != "" && !validToken(parsed.container, 128) {
+	// The ID names the compile's folder in storage, so it is a UUID.
+	parsed := &compileHeaders{id: headers.Get("X-Compile-Id")}
+	if !uuidPattern.MatchString(parsed.id) {
 		return nil, invalid
 	}
 	if raw := headers.Get("X-Compile-Priority"); raw != "" {
@@ -245,22 +248,9 @@ func parseCompileHeaders(headers http.Header) (*compileHeaders, error) {
 	return parsed, nil
 }
 
-// container names one slot of this process, so a caller can tell whether its
-// next compile will find the sources it left there.
-func (s *service) container(index int) string {
-	return s.bootID + "." + strconv.Itoa(index)
-}
-
-func (s *service) holds(container, affinity string) bool {
-	boot, index, found := strings.Cut(container, ".")
-	slot, err := strconv.Atoi(index)
-	return found && err == nil && boot == s.bootID && s.scheduler.holds(slot, affinity)
-}
-
 func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 	// Each phase has its own limit. The response's starts when it does.
 	control := http.NewResponseController(w)
-	_ = control.SetReadDeadline(time.Now().Add(s.config.queueWait + receiveTimeout))
 	_ = control.SetWriteDeadline(time.Time{})
 	headers, err := parseCompileHeaders(r.Header)
 	if err != nil {
@@ -268,13 +258,13 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || contentType != "application/x-tar" {
-		writeFailure(w, &httpError{status: 415, message: "Expected application/x-tar"})
+	if err != nil || contentType != "application/json" {
+		writeFailure(w, &httpError{status: 415, message: "Expected application/json"})
 		return
 	}
-	// The caller sends only what changed. Elsewhere it must send everything.
-	if headers.container != "" && !s.holds(headers.container, headers.affinity) {
-		writeFailure(w, &httpError{status: 409, message: "Source resync required", code: "resync"})
+	request, err := parseJob(r.Body)
+	if err != nil {
+		writeFailure(w, err)
 		return
 	}
 	ctx, done, err := s.begin(r.Context(), headers.id)
@@ -285,7 +275,7 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	queued := time.Now()
 	waiting, stopWaiting := context.WithTimeout(ctx, s.config.queueWait)
-	slot, outcome, err := s.scheduler.acquire(waiting, headers.affinity, headers.priority)
+	slot, outcome, err := s.scheduler.acquire(waiting, request.ProjectID, headers.priority)
 	stopWaiting()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -297,76 +287,81 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.scheduler.release(slot)
-	_ = control.SetReadDeadline(time.Now().Add(receiveTimeout))
-	if encoded, err := json.Marshal(placement{Container: s.container(slot.index), Outcome: outcome, WaitMs: *elapsedMs(queued)}); err == nil {
+	if encoded, err := json.Marshal(placement{Container: s.bootID + "." + strconv.Itoa(slot.index), Outcome: outcome, WaitMs: *elapsedMs(queued)}); err == nil {
 		w.Header().Set("X-Compile-Placement", string(encoded))
 	}
-	timing := engineTiming{Engine: "unknown", Temperature: "cold", ContainerBootID: s.bootID, BootMs: s.bootMs}
+	timing := engineTiming{Engine: request.Engine, Temperature: "cold", ContainerBootID: s.bootID, BootMs: s.bootMs}
 	if s.warmed.Swap(true) {
 		timing.Temperature = "warm"
 	}
 	defer func() {
 		slog.New(slog.NewJSONHandler(os.Stdout, nil)).Info("compile_engine",
-			"event", "compile_engine", "telemetryVersion", 2, "compileId", headers.id, "slot", slot.index, "outcome", outcome, "timing", timing)
+			"event", "compile_engine", "telemetryVersion", 2, "compileId", headers.id, "projectId", request.ProjectID,
+			"slot", slot.index, "outcome", outcome, "timing", timing)
 	}()
-	result, preview, err := s.run(ctx, w, r, slot, headers, &timing)
+	result, err := s.run(ctx, slot, request, headers.timeout, &timing)
 	_ = control.SetWriteDeadline(time.Now().Add(responseTimeout))
 	setTiming(w, &timing)
+	save := func(path string, body io.Reader, size int64) (artifactFile, error) {
+		key := buildKey(request.ProjectID, headers.id, path)
+		return artifactFile{Path: path, Key: key, SizeBytes: size}, s.artifacts.put(ctx, key, body, size)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			err = errCancelled
+		}
+		var failure *httpError
+		if errors.As(err, &failure) && failure.logFile != nil {
+			saved, saveErr := save(failure.logFile.path, bytes.NewReader(failure.logFile.content), int64(len(failure.logFile.content)))
+			if saveErr == nil {
+				failure.files = []artifactFile{saved}
+			} else {
+				log.Printf("Saving a failed build's log failed: %v", saveErr)
+			}
 		}
 		writeFailure(w, err)
 		return
 	}
 	defer result.close()
-	slot.writeResult(w, result, preview)
+	slot.writeResult(w, result, func(path string) (artifactFile, error) {
+		file, err := openRegular(result.source, "out/"+path)
+		if err != nil {
+			return artifactFile{}, err
+		}
+		defer file.Close()
+		stat, err := file.Stat()
+		if err != nil {
+			return artifactFile{}, err
+		}
+		return save(path, file, stat.Size())
+	}, func(cache []byte) error {
+		return s.artifacts.put(ctx, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(cache), int64(len(cache)))
+	})
 }
 
-func (s *service) run(ctx context.Context, w http.ResponseWriter, r *http.Request, slot *slot, headers *compileHeaders, timing *engineTiming) (*result, []byte, error) {
+func (s *service) run(ctx context.Context, slot *slot, request *job, timeout time.Duration, timing *engineTiming) (*result, error) {
 	started := time.Now()
-	if err := slot.assign(headers.affinity); err != nil {
-		return nil, nil, err
+	if err := slot.assign(request.ProjectID); err != nil {
+		return nil, err
 	}
-	// Unblock a half-received body when the compile is cancelled.
-	control := http.NewResponseController(w)
-	stopReading := context.AfterFunc(ctx, func() { _ = control.SetReadDeadline(time.Now()) })
-	sources, err := slot.receive(http.MaxBytesReader(w, r.Body, maxRequestBytes), timing)
-	if !stopReading() {
-		// The interrupted read ended this connection's context for good.
-		w.Header().Set("Connection", "close")
-	}
-	if err == nil {
-		err = ctx.Err()
-	}
+	files, err := s.projects.files(ctx, request.ProjectID)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	timing.Engine = sources.Engine
-	p := project{engine: sources.Engine, mainFile: sources.MainFile, files: make(map[string]string, len(sources.Files)), cache: slot.cache}
-	for path, hash := range sources.Files {
-		p.files[path] = slot.blobs[hash].path
+	paths, err := slot.fetch(ctx, request, files, s.sources, s.artifacts, timing)
+	if err != nil {
+		return nil, err
 	}
-	timing.CacheUsed = len(p.cache) > 0
-	result, err := slot.compile(ctx, p, headers.timeout, timing)
+	timing.CacheUsed = len(slot.cache) > 0
+	p := project{engine: request.Engine, mainFile: request.MainFile, files: paths, cache: slot.cache}
+	result, err := slot.compile(ctx, p, timeout, timing)
 	if timing.InputPrepMs != nil && timing.CompileMs != nil {
-		// Input preparation starts with the request body, not with the first link.
+		// Input preparation includes reading the project from storage.
 		prepared := float64(time.Since(started))/float64(time.Millisecond) - *timing.CompileMs
 		if timing.OutputMs != nil {
 			prepared -= *timing.OutputMs
 		}
 		timing.InputPrepMs = &prepared
 	}
-	if err != nil {
-		return nil, nil, err
-	}
-	if !sources.Preview {
-		return result, nil, nil
-	}
-	preview, err := slot.renderPreview(ctx, result.pdfName)
-	if err != nil {
-		result.close()
-		return nil, nil, err
-	}
-	return result, preview, nil
+	return result, err
 }

@@ -128,21 +128,10 @@ func cacheable(path string) bool {
 }
 
 // resultCache is what the next compile starts from.
-func resultCache(artifacts map[string][]byte) map[string][]byte {
-	files := make(map[string][]byte, len(artifacts))
-	for path, content := range artifacts {
-		if cacheable(path) {
-			files[path] = content
-		}
-	}
-	return files
-}
-
-// resultArtifacts is everything TeX wrote, except for the PDF.
-func resultArtifacts(result *result) (map[string][]byte, error) {
+func resultCache(result *result) (map[string][]byte, error) {
 	files := make(map[string][]byte)
 	for _, path := range result.artifacts {
-		if path == result.pdfName {
+		if !cacheable(path) {
 			continue
 		}
 		content, err := result.source.ReadFile("out/" + path)

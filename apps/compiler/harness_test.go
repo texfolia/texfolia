@@ -1,0 +1,449 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const (
+	testToken   = "test-token-0123456789"
+	testProject = "00000000-0000-4000-8000-000000000001"
+	otherID     = "00000000-0000-4000-8000-000000000002"
+)
+
+// memoryObjects is a bucket in memory that counts its reads.
+type memoryObjects struct {
+	mu      sync.Mutex
+	objects map[string][]byte
+	gets    []string
+}
+
+func (m *memoryObjects) get(_ context.Context, key string) (io.ReadCloser, int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.gets = append(m.gets, key)
+	content, found := m.objects[key]
+	if !found {
+		return nil, 0, errNotFound
+	}
+	return io.NopCloser(bytes.NewReader(content)), int64(len(content)), nil
+}
+
+func (m *memoryObjects) put(_ context.Context, key string, body io.Reader, size int64) error {
+	content, err := io.ReadAll(body)
+	if err != nil {
+		return err
+	}
+	if int64(len(content)) != size {
+		return errors.New("size does not match the body")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.objects[key] = content
+	return nil
+}
+
+func (m *memoryObjects) read(key string) ([]byte, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	content, found := m.objects[key]
+	return content, found
+}
+
+func (m *memoryObjects) takeGets() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	gets := m.gets
+	m.gets = nil
+	return gets
+}
+
+// memoryProjects is the app's database: each project's saved files.
+type memoryProjects struct {
+	mu    sync.Mutex
+	saved map[string][]savedFile
+}
+
+func (m *memoryProjects) files(_ context.Context, projectID string) ([]savedFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.saved[projectID]), nil
+}
+
+type testStorage struct {
+	projects  *memoryProjects
+	sources   *memoryObjects
+	artifacts *memoryObjects
+}
+
+func hashSource(content string) string {
+	digest := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(digest[:])
+}
+
+// save stores a project as the app does: each file under its hash.
+func (s testStorage) save(projectID string, files map[string]string) {
+	saved := make([]savedFile, 0, len(files))
+	for path, content := range files {
+		key := "projects/" + projectID + "/sources/" + hashSource(content)
+		s.sources.mu.Lock()
+		s.sources.objects[key] = []byte(content)
+		s.sources.mu.Unlock()
+		saved = append(saved, savedFile{path: path, hash: hashSource(content), key: key, size: int64(len(content))})
+	}
+	s.projects.mu.Lock()
+	s.projects.saved[projectID] = saved
+	s.projects.mu.Unlock()
+}
+
+// One compile request. files, when set, is saved as the project first.
+type compileRequest struct {
+	id        string
+	priority  int
+	timeoutMs int64
+	job       job
+	files     map[string]string
+}
+
+var compileIDs atomicCounter
+
+type atomicCounter struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *atomicCounter) next() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.n++
+	return "00000000-0000-4000-9000-" + strings.Repeat("0", 12-len(strconv.Itoa(c.n))) + strconv.Itoa(c.n)
+}
+
+func sources(files map[string]string) compileRequest {
+	return compileRequest{timeoutMs: 1000, files: files, job: job{ProjectID: testProject, Engine: "pdflatex", MainFile: "main.tex"}}
+}
+
+func source(content string) compileRequest {
+	return sources(map[string]string{"main.tex": content})
+}
+
+func (c compileRequest) with(change func(*compileRequest)) compileRequest {
+	change(&c)
+	return c
+}
+
+func (c compileRequest) http(t *testing.T, url string) *http.Request {
+	t.Helper()
+	body, err := json.Marshal(c.job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPost, url+"/compile", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := c.id
+	if id == "" {
+		id = compileIDs.next()
+	}
+	request.Header.Set("Authorization", "Bearer "+testToken)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Compile-Id", id)
+	request.Header.Set("X-Compile-Priority", strconv.Itoa(c.priority))
+	request.Header.Set("X-Compile-Timeout-Ms", strconv.FormatInt(c.timeoutMs, 10))
+	return request
+}
+
+// send saves the request's files, then compiles them.
+func (c compileRequest) send(t *testing.T, handler *service) *httptest.ResponseRecorder {
+	t.Helper()
+	if c.files != nil {
+		testStorageOf(handler).save(c.job.ProjectID, c.files)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, c.http(t, ""))
+	return response
+}
+
+type compileResponse struct {
+	order   []string
+	entries map[string][]byte
+	result  resultEntry
+	stored  *memoryObjects
+}
+
+// artifact is one saved output, read back from storage.
+func (c compileResponse) artifact(t *testing.T, path string) []byte {
+	t.Helper()
+	for _, file := range c.result.Files {
+		if file.Path == path {
+			content, found := c.stored.read(file.Key)
+			if !found || int64(len(content)) != file.SizeBytes {
+				t.Fatalf("artifact %q was listed but not saved", path)
+			}
+			return content
+		}
+	}
+	t.Fatalf("missing artifact %q in %+v", path, c.result.Files)
+	return nil
+}
+
+func (c compileResponse) paths() []string {
+	paths := []string{}
+	for _, file := range c.result.Files {
+		paths = append(paths, file.Path)
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+func readResponse(t *testing.T, handler *service, body io.Reader) compileResponse {
+	t.Helper()
+	parsed := compileResponse{entries: map[string][]byte{}, stored: testStorageOf(handler).artifacts}
+	archive := tar.NewReader(body)
+	for {
+		header, err := archive.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(archive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed.order = append(parsed.order, header.Name)
+		parsed.entries[header.Name] = content
+	}
+	if err := json.Unmarshal(parsed.entries["result.json"], &parsed.result); err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
+
+func responseTiming(t *testing.T, response *httptest.ResponseRecorder) engineTiming {
+	t.Helper()
+	var timing engineTiming
+	if err := json.Unmarshal([]byte(response.Header().Get("X-Compile-Timing")), &timing); err != nil {
+		t.Fatal(err)
+	}
+	return timing
+}
+
+func responsePlacement(t *testing.T, response *httptest.ResponseRecorder) placement {
+	t.Helper()
+	var where placement
+	if err := json.Unmarshal([]byte(response.Header().Get("X-Compile-Placement")), &where); err != nil {
+		t.Fatal(err)
+	}
+	return where
+}
+
+func rejectionCode(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	var rejection struct{ Code string }
+	if err := json.Unmarshal(response.Body.Bytes(), &rejection); err != nil {
+		t.Fatalf("not a rejection: %d %s", response.Code, response.Body)
+	}
+	return rejection.Code
+}
+
+// fakeLatexmk stands in for TeX Live. It checks the command and environment
+// the service gives every compile, then acts out the document's one word.
+// $MARKER becomes a file the test watches.
+const fakeLatexmk = `#!/bin/sh
+set -eu
+[ "$1" = -norc ]
+case "$2" in -pdf|-pdfxe|-pdflua) ;; *) exit 98 ;; esac
+[ "$3 $4 $5 $6 $7" = "-silent -interaction=nonstopmode -file-line-error -synctex=1 -no-shell-escape" ]
+[ "$shell_escape" = f ] && [ "$openout_any" = p ] && [ "$openin_any" = a ]
+[ -d "$TMPDIR" ] && [ -d "$HOME" ] && [ "$TEXMFVAR" = "$HOME/texmf-var" ]
+echo private > "$TMPDIR/job-secret"
+[ "${SERVICE_SECRET-unset}" = unset ]
+[ "${COMPILER_TOKEN-unset}" = unset ]
+out="${8#-outdir=}"
+case "$9" in ./*) ;; *) exit 99 ;; esac
+name="${9##*/}"
+name="${name%.tex}"
+text=$(cat "$9")
+case "$text" in
+cache) [ "$(cat "$out/main.aux")" = "cached aux" ]; mkdir -p "$out/custom"; printf 'cached aux' > "$out/main.aux"; printf '\000\001\002\377' > "$out/custom/data.bin"; printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log" ;;
+slow) touch "$MARKER"; exec sleep 5 ;;
+child) sleep 60 & echo $! > "$MARKER"; wait ;;
+orphan) sleep 60 >/dev/null 2>&1 & echo $! > "$MARKER"; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
+limits) printf '%%PDF-1.5' > "$out/$name.pdf"; { ulimit -v; ulimit -f; ulimit -c; } > "$out/limits.txt" ;;
+huge) truncate -s 67108865 "$out/$name.pdf" ;;
+stale) [ ! -f "$out/main.log" ] && [ -f "$out/main.aux" ] || printf unexpected > "$out/$name.log"; exit 1 ;;
+outputs) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log"; echo sync > "$out/$name.synctex.gz"; echo aux > "$out/$name.aux"; echo xdv > "$out/$name.xdv" ;;
+engine) printf '%%PDF-1.5 %s' "$2" > "$out/$name.pdf" ;;
+spy) { id -u; cat "$WORK"/slot-0/texfolia-run/source/secret.tex "$WORK"/slot-0/blobs/* 2>/dev/null; ls "$WORK" 2>/dev/null; } > "$out/spy.txt" || true; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
+daemon) setsid sleep 60 >/dev/null 2>&1 < /dev/null & echo $! > "$MARKER"; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
+nested) [ "$(cat ../shared.tex)" = shared ]; printf '%%PDF-1.5 %s' "$(pwd)" > "$out/$name.pdf"; mkdir -p "$out/chapters"; echo aux > "$out/chapters/one.aux" ;;
+escape) ln -s /etc/hostname "$out/$name.pdf" ;;
+escape-dir) rm -rf "$out"; ln -s /etc "$out" ;;
+bad) echo 'undefined control sequence' >&2; echo 'invalidcommand' > "$out/$name.log"; exit 12 ;;
+tamper) printf hijacked > main.tex && exit 1; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
+long-name) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log"; echo sync > "$out/$name.synctex.gz" ;;
+missing) exit 0 ;;
+large) truncate -s 20971521 "$out/$name.pdf" ;;
+logs) head -c 100000 /dev/zero | tr '\000' x; head -c 100000 /dev/zero | tr '\000' y >&2; printf START > "$out/$name.log"; head -c 100000 /dev/zero | tr '\000' z >> "$out/$name.log"; printf END >> "$out/$name.log"; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
+*) printf '%%PDF-1.5\n' > "$out/$name.pdf"; cat "$9" >> "$out/$name.pdf"; if [ -f sections/hello.tex ]; then cat sections/hello.tex assets/data.bin >> "$out/$name.pdf"; fi; echo transcript > "$out/$name.log"; echo aux > "$out/$name.aux" ;;
+esac
+`
+
+type testOptions struct {
+	slots     int
+	uidBase   int
+	maxQueued int
+	queueWait time.Duration
+}
+
+var storages sync.Map
+
+func testStorageOf(s *service) testStorage {
+	found, _ := storages.Load(s)
+	return found.(testStorage)
+}
+
+// testService exercises process execution, filesystem isolation, storage and
+// HTTP together without TeX Live.
+func testService(t *testing.T, options testOptions) (*service, string, string) {
+	t.Helper()
+	bin, work, marker := t.TempDir(), filepath.Join(t.TempDir(), "work"), filepath.Join(t.TempDir(), "started")
+	script := strings.NewReplacer("$MARKER", marker, "$WORK", work).Replace(fakeLatexmk)
+	if err := os.WriteFile(filepath.Join(bin, "latexmk"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("SERVICE_SECRET", "must not reach TeX")
+	if options.slots == 0 {
+		options.slots = 1
+	}
+	if options.queueWait == 0 {
+		options.queueWait = 10 * time.Second
+	}
+	if options.uidBase > 0 {
+		// Sandbox accounts must reach the script, the work directory and the marker.
+		for _, dir := range []string{filepath.Dir(bin), bin, filepath.Dir(work), filepath.Dir(marker)} {
+			if err := os.Chmod(dir, 0777); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// They cannot reach the test binary where go test builds it.
+		self, err := os.ReadFile(limiter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		copied := filepath.Join(bin, "limiter")
+		if err := os.WriteFile(copied, self, 0755); err != nil {
+			t.Fatal(err)
+		}
+		original := limiter
+		limiter = copied
+		t.Cleanup(func() { limiter = original })
+	}
+	store := testStorage{
+		projects:  &memoryProjects{saved: map[string][]savedFile{}},
+		sources:   &memoryObjects{objects: map[string][]byte{}},
+		artifacts: &memoryObjects{objects: map[string][]byte{}},
+	}
+	s, err := newService(config{token: testToken, slots: options.slots, maxQueued: options.maxQueued, queueWait: options.queueWait, workDir: work, uidBase: options.uidBase},
+		storage{projects: store.projects, sources: store.sources, artifacts: store.artifacts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	storages.Store(s, store)
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+		storages.Delete(s)
+		assertEmpty(t, work)
+	})
+	return s, work, marker
+}
+
+func testEngine(t *testing.T, slots int) (*service, string, string) {
+	t.Helper()
+	return testService(t, testOptions{slots: slots, maxQueued: 100})
+}
+
+func assertEmpty(t *testing.T, path string) {
+	t.Helper()
+	entries, err := os.ReadDir(path)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("temporary projects leaked: %v %v", entries, err)
+	}
+}
+
+// Between compiles a slot holds only its own source blobs.
+func assertOnlyBlobs(t *testing.T, work string, contents ...string) {
+	t.Helper()
+	expected := []string{}
+	for _, content := range contents {
+		expected = append(expected, hashSource(content))
+	}
+	found := []string{}
+	blobs, err := filepath.Glob(filepath.Join(work, "slot-*", "blobs", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range blobs {
+		found = append(found, filepath.Base(path))
+	}
+	slices.Sort(expected)
+	slices.Sort(found)
+	if !slices.Equal(expected, found) {
+		t.Fatalf("slot retained %v, expected %v", found, expected)
+	}
+}
+
+func blobPath(work, content string) string {
+	return filepath.Join(work, "slot-0", "blobs", hashSource(content))
+}
+
+func waitForFile(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("compiler did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func (s *service) running(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runs[id] != nil
+}
+
+// The test binary is also the limiter that starts each fake latexmk.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == limitedSubcommand {
+		_, _ = os.Stderr.WriteString(execLimited(os.Args[2:]).Error())
+		os.Exit(limiterFailed)
+	}
+	os.Exit(m.Run())
+}

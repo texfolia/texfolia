@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -79,13 +80,11 @@ func (s *slot) wipe() error {
 	return os.RemoveAll(s.dir)
 }
 
-func (s *slot) storeBlob(hash string, content io.Reader) (err error) {
+// storeBlob saves one source under its hash. Downloads run in parallel, so mu
+// guards the slot's list of blobs.
+func (s *slot) storeBlob(mu *sync.Mutex, hash string, content io.Reader) (err error) {
 	path := filepath.Join(s.dir, "blobs", hash)
-	if existing, exists := s.blobs[hash]; exists && existing.unchanged() {
-		return nil
-	}
 	_ = os.Remove(path)
-	delete(s.blobs, hash)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -114,7 +113,9 @@ func (s *slot) storeBlob(hash string, content io.Reader) (err error) {
 	if err != nil {
 		return err
 	}
+	mu.Lock()
 	s.blobs[hash] = blob{path: path, size: stat.Size(), modified: stat.ModTime()}
+	mu.Unlock()
 	return nil
 }
 

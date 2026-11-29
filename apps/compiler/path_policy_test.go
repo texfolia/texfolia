@@ -29,8 +29,7 @@ func TestSharedPathPolicy(t *testing.T) {
 			if sourcePath(fixture.Path) != fixture.Source {
 				t.Fatalf("source policy differs for %q", fixture.Path)
 			}
-			request := sources(map[string]string{"main.tex": "main", fixture.Path: "source"})
-			err := request.manifest.validate()
+			err := checkFiles("main.tex", []savedFile{{path: "main.tex"}, {path: fixture.Path}})
 			if (err == nil) != fixture.Source {
 				t.Fatalf("project parser differs for %q: %v", fixture.Path, err)
 			}
@@ -52,11 +51,11 @@ func TestMaximumMainFilenameGeneratedArtifacts(t *testing.T) {
 	handler, _, _ := testEngine(t, 1)
 	for _, main := range []string{strings.Repeat("a", 236) + ".tex", strings.Repeat("é", 118) + ".tex"} {
 		request := sources(map[string]string{main: "long-name"})
-		request.manifest.MainFile = main
+		request.job.MainFile = main
 		response := request.send(t, handler)
 		if response.Code != 200 {
 			t.Fatalf("maximum main filename failed: %s", response.Body.String())
 		}
-		readResponse(t, response.Body).artifact(t, strings.TrimSuffix(main, ".tex")+".synctex.gz")
+		readResponse(t, handler, response.Body).artifact(t, strings.TrimSuffix(main, ".tex")+".synctex.gz")
 	}
 }

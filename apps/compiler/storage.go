@@ -1,0 +1,172 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+)
+
+// savedFile is one source of a project as the app last saved it.
+type savedFile struct {
+	path string
+	hash string
+	// Empty for a text file that was never saved, which compiles as empty.
+	key  string
+	size int64
+}
+
+// projects lists a project's saved sources.
+type projects interface {
+	files(ctx context.Context, projectID string) ([]savedFile, error)
+}
+
+var errNotFound = errors.New("object not found")
+
+// objects is one storage bucket.
+type objects interface {
+	get(ctx context.Context, key string) (io.ReadCloser, int64, error)
+	put(ctx context.Context, key string, body io.Reader, size int64) error
+}
+
+// projectNode is a row of the app's project_node table.
+type projectNode struct {
+	id, parentID, name, kind string
+	objectKey                string
+	size                     int64
+}
+
+var emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+// sourceHash reads the SHA-256 that names a saved source's object, as the
+// app's sourceHashFromKey does.
+var sourceHash = regexp.MustCompile(`(?:^|-)([0-9a-f]{64})$`)
+
+// savedFiles turns the file tree into project paths, as the app's
+// projectNodePaths does: a single root folder is the project itself.
+func savedFiles(projectID string, nodes []projectNode) ([]savedFile, error) {
+	byID := make(map[string]projectNode, len(nodes))
+	var roots []projectNode
+	for _, node := range nodes {
+		byID[node.id] = node
+		if node.parentID == "" {
+			roots = append(roots, node)
+		}
+	}
+	root := ""
+	if len(roots) == 1 && roots[0].kind == "folder" {
+		root = roots[0].id
+	}
+	prefix := "projects/" + projectID + "/sources/"
+	var files []savedFile
+	for _, node := range nodes {
+		if node.kind == "folder" {
+			continue
+		}
+		segments := []string{node.name}
+		visited := map[string]bool{node.id: true}
+		for parent := node.parentID; parent != "" && parent != root && !visited[parent]; {
+			visited[parent] = true
+			folder, found := byID[parent]
+			if !found {
+				break
+			}
+			segments = append([]string{folder.name}, segments...)
+			parent = folder.parentID
+		}
+		file := savedFile{path: strings.Join(segments, "/"), hash: emptyHash}
+		if node.objectKey != "" {
+			match := sourceHash.FindStringSubmatch(node.objectKey[strings.LastIndexByte(node.objectKey, '/')+1:])
+			if !strings.HasPrefix(node.objectKey, prefix) || match == nil {
+				return nil, fmt.Errorf("source %s has an unexpected object key", file.path)
+			}
+			file.hash, file.key, file.size = match[1], node.objectKey, node.size
+		}
+		files = append(files, file)
+	}
+	return files, nil
+}
+
+type postgresProjects struct{ pool *pgxpool.Pool }
+
+func (p postgresProjects) files(ctx context.Context, projectID string) ([]savedFile, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT n.id::text, coalesce(n.parent_id::text, ''), n.name, n.kind::text,
+		       coalesce(n.object_key, ''), n.size_bytes
+		FROM project_node n JOIN project p ON p.id = n.project_id
+		WHERE n.project_id = $1 AND n.deleted_at IS NULL AND p.deleted_at IS NULL`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var nodes []projectNode
+	for rows.Next() {
+		var node projectNode
+		if err := rows.Scan(&node.id, &node.parentID, &node.name, &node.kind, &node.objectKey, &node.size); err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, node)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return savedFiles(projectID, nodes)
+}
+
+type bucket struct {
+	client *minio.Client
+	name   string
+}
+
+// newBuckets connects to R2, or to any S3 API such as MinIO in development.
+func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) ([]objects, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Host == "" {
+		return nil, fmt.Errorf("S3_ENDPOINT must be a URL, not %q", endpoint)
+	}
+	client, err := minio.New(parsed.Host, &minio.Options{
+		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
+		Secure:       parsed.Scheme == "https",
+		Region:       region,
+		BucketLookup: minio.BucketLookupPath,
+	})
+	if err != nil {
+		return nil, err
+	}
+	buckets := make([]objects, len(names))
+	for index, name := range names {
+		buckets[index] = bucket{client: client, name: name}
+	}
+	return buckets, nil
+}
+
+func (b bucket) get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	object, err := b.client.GetObject(ctx, b.name, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := object.Stat()
+	if err != nil {
+		_ = object.Close()
+		if minio.ToErrorResponse(err).Code == minio.NoSuchKey {
+			return nil, 0, errNotFound
+		}
+		return nil, 0, err
+	}
+	return object, info.Size, nil
+}
+
+func (b bucket) put(ctx context.Context, key string, body io.Reader, size int64) error {
+	_, err := b.client.PutObject(ctx, b.name, key, body, size, minio.PutObjectOptions{
+		ContentType:      "application/octet-stream",
+		DisableMultipart: size < 64*1024*1024,
+	})
+	return err
+}

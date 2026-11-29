@@ -4,20 +4,25 @@ import (
 	"archive/tar"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"sort"
-	"strconv"
+	"sync"
 )
 
-// The result.json entry. files names artifacts/0, artifacts/1, ... in order.
+// artifactFile is one output the compiler saved to storage.
+type artifactFile struct {
+	Path      string `json:"path"`
+	Key       string `json:"key"`
+	SizeBytes int64  `json:"sizeBytes"`
+}
+
+// The result.json entry. It comes once every file it lists is saved.
 type resultEntry struct {
-	Error string   `json:"error,omitempty"`
-	Log   string   `json:"log"`
-	PDF   string   `json:"pdf,omitempty"`
-	Files []string `json:"files"`
+	Error string         `json:"error,omitempty"`
+	Log   string         `json:"log"`
+	PDF   string         `json:"pdf,omitempty"`
+	Files []artifactFile `json:"files"`
 }
 
 // Entry names stay short and ASCII, so every reader can use plain ustar.
@@ -96,14 +101,7 @@ func writeFailure(w http.ResponseWriter, err error) {
 	switch failure.status {
 	case http.StatusRequestTimeout, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		archive := newResponseArchive(w, failure.status)
-		entry := resultEntry{Error: failure.message, Log: failure.log, Files: []string{}}
-		if failure.logFile != nil {
-			entry.Files = []string{failure.logFile.path}
-		}
-		archive.result(entry)
-		if failure.logFile != nil {
-			archive.write("artifacts/0", failure.logFile.content)
-		}
+		archive.result(resultEntry{Error: failure.message, Log: failure.log, Files: append([]artifactFile{}, failure.files...)})
 		archive.close()
 		return
 	}
@@ -118,48 +116,69 @@ func writeFailure(w http.ResponseWriter, err error) {
 	}
 	w.WriteHeader(failure.status)
 	_ = json.NewEncoder(w).Encode(struct {
-		Error   string   `json:"error"`
-		Code    string   `json:"code"`
-		Missing []string `json:"missing,omitempty"`
-	}{failure.message, code, failure.missing})
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}{failure.message, code})
 }
 
 // writeResult sends the PDF first and flushes it, so a viewer can render while
-// the remaining files are still being read and compressed.
-func (s *slot) writeResult(w http.ResponseWriter, result *result, preview []byte) {
+// every output is still being saved. result.json follows once they all are.
+func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path string) (artifactFile, error), saveCache func([]byte) error) {
 	stat, err := result.pdf.Stat()
 	if err != nil {
 		writeFailure(w, err)
 		return
 	}
+	saved := make(chan []artifactFile, 1)
+	failed := make(chan error, 1)
+	go func() {
+		files, err := saveAll(result.artifacts, save)
+		if err != nil {
+			failed <- err
+			return
+		}
+		saved <- files
+	}()
 	archive := newResponseArchive(w, http.StatusOK)
 	archive.copy("output.pdf", stat.Size(), result.pdf)
 	archive.flush()
-	files, err := resultArtifacts(result)
-	if err != nil {
+	var files []artifactFile
+	select {
+	case files = <-saved:
+	case err := <-failed:
 		// The response has started; a truncated archive marks it as failed.
-		log.Printf("Reading compilation output failed: %v", err)
+		log.Printf("Saving compilation output failed: %v", err)
 		panic(http.ErrAbortHandler)
 	}
-	s.cache, s.cacheEngine = resultCache(files), result.engine
-	paths := make([]string, 0, len(files))
-	for path := range files {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	archive.result(resultEntry{Log: result.log, PDF: result.pdfName, Files: paths})
+	archive.result(resultEntry{Log: result.log, PDF: result.pdfName, Files: files})
 	archive.flush()
-	if preview != nil {
-		archive.write("preview.png", preview)
+	cache, err := resultCache(result)
+	if err == nil {
+		s.cache, s.cacheEngine = cache, result.engine
+		var packed []byte
+		if packed, err = packCache(cache, result.engine); err == nil {
+			err = saveCache(packed)
+		}
 	}
-	for index, path := range paths {
-		archive.write("artifacts/"+strconv.Itoa(index), files[path])
-	}
-	archive.flush()
-	if cache, err := packCache(s.cache, s.cacheEngine); err == nil {
-		archive.write("cache.tar.zst", cache)
-	} else {
-		log.Printf("Packing the build cache failed: %v", fmt.Errorf("cache: %w", err))
+	if err != nil {
+		log.Printf("Saving the build cache failed: %v", err)
 	}
 	archive.close()
+}
+
+// saveAll saves outputs a few at a time, in the order they are listed.
+func saveAll(paths []string, save func(string) (artifactFile, error)) ([]artifactFile, error) {
+	files := make([]artifactFile, len(paths))
+	errs := make([]error, len(paths))
+	limit := make(chan struct{}, storageConcurrency)
+	var wait sync.WaitGroup
+	for index, path := range paths {
+		wait.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			files[index], errs[index] = save(path)
+		})
+	}
+	wait.Wait()
+	return files, errors.Join(errs...)
 }
