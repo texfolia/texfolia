@@ -1,9 +1,9 @@
 import geistLatin from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import { createRootRoute } from "@tanstack/react-router";
 
-import { RootDocument, RouteNotice } from "#/components/root-document";
 import { getSession } from "#/lib/auth.functions";
 import { isAppPath, themeBootstrap } from "#/lib/theme/theme-bootstrap";
+import { RootDocument, RouteNotice } from "#/routes/-components/root-document";
 
 import appCss from "../styles.css?url";
 

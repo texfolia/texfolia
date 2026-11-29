@@ -389,11 +389,15 @@ try {
   const markdownPreview = page.getByRole("region", {
     name: "Markdown preview",
   });
-  const previewKeyword = markdownPreview.locator("pre code .th-keyword");
+  const previewKeyword = markdownPreview
+    .locator('pre[data-lang="latex"] > code span[style*="--shiki-light"]')
+    .first();
   await previewKeyword.waitFor();
   assert.equal(await previewKeyword.textContent(), String.raw`\section`);
   assert.equal(
-    await markdownPreview.locator("code.language-unrecognized").textContent(),
+    await markdownPreview
+      .locator('pre[data-lang="unrecognized"] > code')
+      .textContent(),
     "<tag>plain & literal</tag>",
   );
 
@@ -588,9 +592,11 @@ try {
   await reasoning.click();
   await assistant.getByText("Links in reply (1)", { exact: true }).waitFor();
   const assistantCode = assistant.locator(
-    '[data-slot="code-block"] pre > code.language-latex',
+    '[data-slot="code-block"] pre[data-lang="latex"] > code',
   );
-  const assistantKeyword = assistantCode.locator(".th-keyword");
+  const assistantKeyword = assistantCode
+    .locator('span[style*="--shiki-light"]')
+    .first();
   await assistantKeyword.waitFor();
   assert.equal(await assistantKeyword.textContent(), String.raw`\section`);
   assert.equal(await assistantCode.textContent(), latexCode);
@@ -604,7 +610,9 @@ try {
     }),
   );
   assert.equal(
-    await assistant.locator("code.language-unrecognized").textContent(),
+    await assistant
+      .locator('pre[data-lang="unrecognized"] > code')
+      .textContent(),
     "<tag>plain & literal</tag>",
   );
   // The latest reply shows its diff.

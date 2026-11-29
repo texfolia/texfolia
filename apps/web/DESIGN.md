@@ -168,7 +168,7 @@ The right sidebar switches among Files, Outline, Search, Git, Comments, and Coll
 
 Problems, Logs, and Terminal share one bottom panel below the dock. It starts closed and opens only when the user asks for it, from the status bar, the View menu, or its shortcut.
 
-Default widths are history (240px), Agents (320px), and right sidebar (288px), bounded by the existing resize range (240–600px). The bottom panel's height is (240px), bounded by (120–640px). The menu header is (40px) high, the status bar (32px), other sidebar headers (36px), and dock tabs (35px). Source authority is `src/lib/workspace/workspace-layout.ts` and `src/components/project/project-workspace.tsx`.
+Default widths are history (240px), Agents (320px), and right sidebar (288px), bounded by the existing resize range (240–600px). The bottom panel's height is (240px), bounded by (120–640px). The menu header is (40px) high, the status bar (32px), other sidebar headers (36px), and dock tabs (35px). Source authority is `src/lib/workspace/workspace-layout.ts` and `src/routes/project/$projectId/-components/project-workspace.tsx`.
 
 Below the existing medium breakpoint (48rem), opening a sidebar closes the others; the sidebars overlay the dock and are capped at (85%) of its width. Layout preferences remain scoped to each user and project.
 
@@ -200,7 +200,7 @@ File, Edit, and View use the existing menubar. Sidebar switches live in the bott
 
 ### File tree
 
-`src/components/project/project-file-tree.tsx` composes Nova SidebarMenu primitives. Folder chevrons, type icons, truncation, selection, hover, focus, and disabled states remain available. Generated files appear under an ordinary `out` folder and are read-only. Preserve permission-aware context actions and the existing dialogs.
+`src/routes/project/$projectId/-components/project-file-tree.tsx` composes Nova SidebarMenu primitives. Folder chevrons, type icons, truncation, selection, hover, focus, and disabled states remain available. Generated files appear under an ordinary `out` folder and are read-only. Preserve permission-aware context actions and the existing dialogs.
 
 ### Dock tabs and PDF
 

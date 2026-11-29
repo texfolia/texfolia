@@ -7,7 +7,7 @@ import Stripe from "stripe";
 
 import { createBillingPlugin } from "#/lib/billing/server";
 import type { EmailMessage } from "#/lib/email";
-import { authSearch } from "#/routes/login";
+import { authSearch } from "#/routes/login/route";
 
 import {
   beforeAuth,
