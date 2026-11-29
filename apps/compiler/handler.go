@@ -77,12 +77,7 @@ func (c *cancellations) take(id string) bool {
 var errCancelled = &httpError{status: 409, message: "Compilation cancelled", code: "cancelled"}
 
 func newService(c config) (*service, error) {
-	// Only the mode matters here: sandbox accounts may pass through, not list.
-	var box *sandbox
-	if c.uidBase > 0 {
-		box = &sandbox{}
-	}
-	if err := box.private(c.workDir); err != nil {
+	if err := serviceDir(c.workDir, c.uidBase > 0); err != nil {
 		return nil, err
 	}
 	identity := make([]byte, 8)

@@ -60,7 +60,7 @@ func (s *slot) assign(affinity string) error {
 	if err := s.wipe(); err != nil {
 		return err
 	}
-	if err := s.box.private(s.dir); err != nil {
+	if err := serviceDir(s.dir, s.box != nil); err != nil {
 		return err
 	}
 	if err := os.Mkdir(filepath.Join(s.dir, "blobs"), 0700); err != nil {

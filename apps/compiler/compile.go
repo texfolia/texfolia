@@ -96,7 +96,7 @@ func (s *slot) prepare(p project) error {
 	if err := os.RemoveAll(s.runDir()); err != nil {
 		return err
 	}
-	if err := s.box.private(s.runDir()); err != nil {
+	if err := serviceDir(s.runDir(), s.box != nil); err != nil {
 		return err
 	}
 	for _, dir := range []string{s.source(), filepath.Join(s.source(), "out"), filepath.Join(s.runDir(), "tmp")} {

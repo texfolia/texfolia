@@ -3,10 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -86,7 +84,6 @@ func execLimited(args []string) error {
 	return syscall.Exec(path, args[1:], os.Environ())
 }
 
-// runLimited runs a limitedCommand to its end.
 func runLimited(cmd *exec.Cmd, box *sandbox) error {
 	err := cmd.Run()
 	// Nothing a command started may outlive it, even in a session of its own.
@@ -161,19 +158,6 @@ func (box *sandbox) own(path string) error {
 	return os.Lchown(path, box.uid, box.gid)
 }
 
-// ownTree gives a directory and everything in it to the sandbox account.
-func (box *sandbox) ownTree(root string) error {
-	if box == nil {
-		return nil
-	}
-	return filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		return box.own(path)
-	})
-}
-
 // share lets the sandbox account read a file the service keeps, never change it.
 func (box *sandbox) share(path string) error {
 	if box == nil {
@@ -185,11 +169,12 @@ func (box *sandbox) share(path string) error {
 	return os.Chmod(path, 0440)
 }
 
-// private makes a directory the sandbox account may pass through but not list
-// or change, so it cannot move what the service later reads.
-func (box *sandbox) private(path string) error {
+// serviceDir makes a directory the service owns. Sandbox accounts may pass
+// through it but not list or change it, so they cannot move what the service
+// later reads.
+func serviceDir(path string, sandboxed bool) error {
 	mode := os.FileMode(0700)
-	if box != nil {
+	if sandboxed {
 		mode = 0711
 	}
 	if err := os.MkdirAll(path, mode); err != nil {
