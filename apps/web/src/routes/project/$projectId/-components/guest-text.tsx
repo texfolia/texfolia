@@ -1,11 +1,22 @@
-import { languageForFilename } from "@texfolia/codemirror-lang-latex";
+import {
+  isLatexFilename,
+  languageForFilename,
+} from "@texfolia/codemirror-lang-latex";
+import { extractLatexMacros, type LatexMacroMap } from "@texfolia/editor";
 import CodeMirror, { EditorState } from "@uiw/react-codemirror";
 import { cn } from "cn";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { CollaborativeFile } from "#/lib/collaboration/browser";
 import { markdownSupport } from "#/lib/editor/markdown";
+import { mathPreview } from "#/lib/editor/math/preview";
 import { extensionOf } from "#/lib/storage/extension";
 
 import type { GuestNode } from "./guest-workspace";
@@ -33,6 +44,13 @@ export function GuestText({
   );
   useEffect(() => () => file.destroy(), [file]);
   const status = useSyncExternalStore(file.subscribe, file.getStatus);
+  const isLatex = isLatexFilename(node.name);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const macroCacheRef = useRef<{ source: string; macros: LatexMacroMap }>({
+    source: "",
+    macros: {},
+  });
   const extensions = useMemo(() => {
     const extension = extensionOf(node.name);
     const texSupport = languageForFilename(node.name, {
@@ -44,8 +62,24 @@ export function GuestText({
       : extension === "md"
         ? [markdownSupport()]
         : [];
-    return [EditorState.readOnly.of(true), ...language];
-  }, [node.name]);
+    const preview = isLatex
+      ? [
+          mathPreview({
+            getMacros: () => {
+              const source = valueRef.current;
+              if (macroCacheRef.current.source !== source) {
+                macroCacheRef.current = {
+                  source,
+                  macros: extractLatexMacros(source),
+                };
+              }
+              return macroCacheRef.current.macros;
+            },
+          }),
+        ]
+      : [];
+    return [EditorState.readOnly.of(true), ...language, ...preview];
+  }, [node.name, isLatex]);
   if (!status.ready)
     return (
       <p

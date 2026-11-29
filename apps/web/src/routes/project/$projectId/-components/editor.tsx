@@ -1,10 +1,11 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { redoDepth, undoDepth } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
-import type { LatexProblem, TableInput } from "@texfolia/editor";
+import type { LatexMacroMap, LatexProblem, TableInput } from "@texfolia/editor";
 import {
   addLatexPackage,
   defaultFormatSettings,
+  extractLatexMacros,
   type FormatSettings,
   insertLatexSymbol,
   insertLatexTable,
@@ -45,6 +46,7 @@ import { useStableCallback } from "#/hooks/use-stable-callback";
 import { documentCachingStopped } from "#/lib/collaboration/browser";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import type { EditorCommand } from "#/lib/editor/editor-command";
+import { mathPreview } from "#/lib/editor/math/preview";
 import {
   type EditorJump,
   type EditorSnapshot,
@@ -293,6 +295,31 @@ export function Editor({
     activePreamble.getSource,
     activePreamble.getSource,
   );
+  const showMathPreview = isLatex && preferences.equationPreview;
+  const preambleSourceRef = useRef(preambleSource);
+  preambleSourceRef.current = preambleSource;
+  const macroCacheRef = useRef<{ source: string; macros: LatexMacroMap }>({
+    source: "",
+    macros: {},
+  });
+  const mathPreviewExtension = useMemo(
+    () =>
+      showMathPreview
+        ? mathPreview({
+            getMacros: () => {
+              const source = preambleSourceRef.current;
+              if (macroCacheRef.current.source !== source) {
+                macroCacheRef.current = {
+                  source,
+                  macros: extractLatexMacros(source),
+                };
+              }
+              return macroCacheRef.current.macros;
+            },
+          })
+        : [],
+    [showMathPreview],
+  );
   const neededPackages =
     isLatex && !readOnly
       ? suggestedPackages.filter(
@@ -405,6 +432,7 @@ export function Editor({
     indent: formatSettings.indent,
     history,
     commentExtension,
+    mathPreviewExtension,
     spellingExtension,
     extraExtension,
     completion,

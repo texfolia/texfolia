@@ -43,6 +43,14 @@ export {
   type EditorLanguageOptions,
   type FixWithAi,
 } from "./language.js";
+export {
+  extractLatexMacros,
+  findMathRanges,
+  mathRangeAt,
+  type LatexMacroMap,
+  type MathDelimiter,
+  type MathRange,
+} from "./math.js";
 export { projectOutline, type OutlineEntry } from "./outline.js";
 export {
   addLatexPackage,
