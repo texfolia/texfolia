@@ -1,0 +1,432 @@
+//go:build integration
+
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"cmp"
+	"compress/gzip"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/minio/minio-go/v7"
+)
+
+// These run against the real image with the app's Postgres and buckets, as
+// `bun run db:start` and `bun run dev:compiler` start them.
+
+// The image's COMPILE_DIR.
+const imageCompileDir = "/var/lib/texfolia-compiler"
+
+type liveEnv struct {
+	url, token         string
+	pool               *pgxpool.Pool
+	sources, artifacts bucket
+}
+
+func setting(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
+
+var connect = sync.OnceValues(func() (*liveEnv, error) {
+	pool, err := pgxpool.New(context.Background(), setting("DATABASE_URL", "postgres://user:password@127.0.0.1:5432/db"))
+	if err != nil {
+		return nil, err
+	}
+	buckets, err := newBuckets(setting("S3_ENDPOINT", "http://127.0.0.1:9000"), setting("S3_ACCESS_KEY_ID", "texfolia"),
+		setting("S3_SECRET_ACCESS_KEY", "texfolia-local-secret"), setting("S3_REGION", "us-east-1"),
+		setting("SOURCES_BUCKET", "texfolia-sources"), setting("ARTIFACTS_BUCKET", "texfolia-compilations"))
+	if err != nil {
+		return nil, err
+	}
+	return &liveEnv{
+		url:   setting("COMPILER_URL", "http://127.0.0.1:8080"),
+		token: setting("COMPILER_TOKEN", "local-compiler-token"),
+		pool:  pool, sources: buckets[0].(bucket), artifacts: buckets[1].(bucket),
+	}, nil
+})
+
+func randomUUID() string {
+	id := make([]byte, 16)
+	_, _ = rand.Read(id)
+	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80
+	text := hex.EncodeToString(id)
+	return text[:8] + "-" + text[8:12] + "-" + text[12:16] + "-" + text[16:20] + "-" + text[20:]
+}
+
+// liveProject is a project saved as the app saves it, owned by its own user.
+type liveProject struct {
+	env *liveEnv
+	id  string
+}
+
+func newProject(t *testing.T) liveProject {
+	t.Helper()
+	env, err := connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, id := randomUUID(), randomUUID()
+	if _, err := env.pool.Exec(t.Context(), `INSERT INTO "user" (id, name, email, created_at, updated_at) VALUES ($1, 'Compiler integration', $1 || '@integration.test', now(), now())`, user); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		// Deleting the user deletes the project and its nodes.
+		if _, err := env.pool.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, user); err != nil {
+			t.Error(err)
+		}
+		for _, b := range []bucket{env.sources, env.artifacts} {
+			for object := range b.client.ListObjects(ctx, b.name, minio.ListObjectsOptions{Prefix: "projects/" + id + "/", Recursive: true}) {
+				if object.Err == nil {
+					_ = b.client.RemoveObject(ctx, b.name, object.Key, minio.RemoveObjectOptions{})
+				}
+			}
+		}
+	})
+	if _, err := env.pool.Exec(t.Context(), `INSERT INTO project (id, owner_id, name) VALUES ($1, $2, 'Compiler integration')`, id, user); err != nil {
+		t.Fatal(err)
+	}
+	return liveProject{env: env, id: id}
+}
+
+// save replaces the project's files: one root folder, a folder per directory,
+// and each file's source in the bucket under a fresh object key.
+func (p liveProject) save(t *testing.T, files map[string]string) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := p.env.pool.Exec(ctx, `DELETE FROM project_node WHERE project_id = $1`, p.id); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(parent *string, name, kind, key string, size int) string {
+		var id string
+		err := p.env.pool.QueryRow(ctx, `INSERT INTO project_node (project_id, parent_id, name, kind, object_key, size_bytes)
+			VALUES ($1, $2, $3, $4, nullif($5, ''), $6) RETURNING id::text`, p.id, parent, name, kind, key, size).Scan(&id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	root := insert(nil, "project", "folder", "", 0)
+	folders := map[string]string{".": root}
+	var folder func(dir string) string
+	folder = func(dir string) string {
+		if id, found := folders[dir]; found {
+			return id
+		}
+		parent := folder(path.Dir(dir))
+		folders[dir] = insert(&parent, path.Base(dir), "folder", "", 0)
+		return folders[dir]
+	}
+	for name, content := range files {
+		key := "projects/" + p.id + "/sources/" + randomUUID() + "-" + hashSource(content)
+		if err := p.env.sources.put(ctx, key, strings.NewReader(content), int64(len(content))); err != nil {
+			t.Fatal(err)
+		}
+		parent := folder(path.Dir(name))
+		insert(&parent, path.Base(name), "text", key, len(content))
+	}
+	saved, err := postgresProjects{p.env.pool}.files(ctx, p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{}
+	for _, file := range saved {
+		paths = append(paths, file.path)
+	}
+	if expected := slices.Sorted(maps.Keys(files)); !slices.Equal(slices.Sorted(slices.Values(paths)), expected) {
+		t.Fatalf("saved %v, expected %v", paths, expected)
+	}
+}
+
+func (p liveProject) sources(files map[string]string) compileRequest {
+	return sources(files).with(func(c *compileRequest) { c.timeoutMs, c.job.ProjectID = 120_000, p.id })
+}
+
+func (p liveProject) source(content string) compileRequest {
+	return p.sources(map[string]string{"main.tex": content})
+}
+
+func withEngine(engine string) func(*compileRequest) {
+	return func(c *compileRequest) { c.job.Engine = engine }
+}
+
+type liveResponse struct {
+	env     *liveEnv
+	status  int
+	timing  engineTiming
+	entries map[string][]byte
+	result  resultEntry
+	body    []byte
+}
+
+// compileLive saves the request's files, when it has any, then compiles them.
+func (p liveProject) compileLive(t *testing.T, request compileRequest) liveResponse {
+	t.Helper()
+	if request.files != nil {
+		p.save(t, request.files)
+	}
+	request.id = randomUUID()
+	httpRequest := request.http(t, p.env.url)
+	httpRequest.Header.Set("Authorization", "Bearer "+p.env.token)
+	response, err := (&http.Client{Timeout: 5 * time.Minute}).Do(httpRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := liveResponse{env: p.env, status: response.StatusCode, entries: map[string][]byte{}, body: body}
+	if raw := response.Header.Get("X-Compile-Timing"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &live.timing); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.HasPrefix(response.Header.Get("Content-Type"), "application/x-tar") {
+		return live
+	}
+	archive := tar.NewReader(bytes.NewReader(body))
+	for {
+		header, err := archive.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if live.entries[header.Name], err = io.ReadAll(archive); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := json.Unmarshal(live.entries["result.json"], &live.result); err != nil {
+		t.Fatal(err)
+	}
+	return live
+}
+
+func (p liveProject) compiled(t *testing.T, request compileRequest) liveResponse {
+	t.Helper()
+	live := p.compileLive(t, request)
+	if live.status != 200 {
+		t.Fatalf("compile failed with %d: %s\n%s", live.status, live.result.Error, live.result.Log+string(live.body[:min(len(live.body), 2000)]))
+	}
+	if !bytes.HasPrefix(live.entries["output.pdf"], []byte("%PDF-")) {
+		t.Fatal("no PDF")
+	}
+	return live
+}
+
+// artifact is one saved output, read back from the artifacts bucket.
+func (l liveResponse) artifact(t *testing.T, name string) []byte {
+	t.Helper()
+	for _, file := range l.result.Files {
+		if file.Path == name {
+			return l.read(t, file)
+		}
+	}
+	t.Fatalf("missing artifact %q in %+v", name, l.result.Files)
+	return nil
+}
+
+func (l liveResponse) read(t *testing.T, file artifactFile) []byte {
+	t.Helper()
+	body, _, err := l.env.artifacts.get(t.Context(), file.Key)
+	if err != nil {
+		t.Fatalf("artifact %q was listed but not saved: %v", file.Path, err)
+	}
+	defer body.Close()
+	content, err := io.ReadAll(body)
+	if err != nil || int64(len(content)) != file.SizeBytes {
+		t.Fatalf("artifact %q was not saved whole: %v", file.Path, err)
+	}
+	return content
+}
+
+const bibliography = `@article{knuth,
+  author = {Donald E. Knuth},
+  title = {Literate Programming},
+  journal = {The Computer Journal},
+  year = {1984},
+}
+`
+
+func TestIntegrationEveryEngineBuildsAPaper(t *testing.T) {
+	paper := `\documentclass{article}
+\usepackage{amsmath,graphicx,hyperref,cleveref,enumitem,booktabs}
+\usepackage[backend=biber]{biblatex}
+\addbibresource{refs.bib}
+\begin{document}
+\section{Intro}\label{sec:intro}
+See \cref{sec:intro} and \cite{knuth}. \input{chapters/one}
+\printbibliography
+\end{document}
+`
+	for engine := range engines {
+		t.Run(engine, func(t *testing.T) {
+			p := newProject(t)
+			request := p.sources(map[string]string{"paper/main.tex": paper, "paper/refs.bib": bibliography, "paper/chapters/one.tex": "Chapter one."}).
+				with(withEngine(engine)).with(func(c *compileRequest) { c.job.MainFile = "paper/main.tex" })
+			live := p.compiled(t, request)
+			if live.timing.Engine != engine {
+				t.Fatalf("timing names another engine: %+v", live.timing)
+			}
+			if !strings.Contains(string(live.artifact(t, "main.bbl")), "Literate Programming") {
+				t.Fatal("biber did not resolve the citation")
+			}
+			synctex, err := gzip.NewReader(bytes.NewReader(live.artifact(t, "main.synctex.gz")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			index, _ := io.ReadAll(synctex)
+			// The web's SyncTeX reader strips everything up to source/ and any ".".
+			if !regexp.MustCompile(`/slot-\d+/texfolia-run/source/paper/(\./)?chapters/one\.tex`).Match(index) {
+				t.Fatalf("SyncTeX lost the project path: %s", index[:min(len(index), 1500)])
+			}
+			request.files = nil
+			if warm := p.compiled(t, request); warm.timing.ArchiveStatus != "warm" {
+				t.Fatalf("the second compile was not warm: %+v", warm.timing)
+			}
+		})
+	}
+}
+
+func TestIntegrationBibTeXAndUnicodeFonts(t *testing.T) {
+	natbib := `\documentclass{article}\usepackage{natbib}\begin{document}\citet{knuth}\bibliographystyle{plainnat}\bibliography{refs}\end{document}`
+	p := newProject(t)
+	live := p.compiled(t, p.sources(map[string]string{"main.tex": natbib, "refs.bib": bibliography}))
+	if !strings.Contains(string(live.artifact(t, "main.bbl")), "Knuth") {
+		t.Fatal("BibTeX did not run")
+	}
+	unicode := `\documentclass{article}\usepackage{fontspec}\setmainfont{TeX Gyre Pagella}\begin{document}Grüße, Ελληνικά, naïve café.\end{document}`
+	for _, engine := range []string{"xelatex", "lualatex"} {
+		p := newProject(t)
+		p.compiled(t, p.source(unicode).with(withEngine(engine)))
+	}
+}
+
+func TestIntegrationDocumentsCannotRunCommands(t *testing.T) {
+	marker := "/tmp/texfolia-escape"
+	documents := map[string]struct {
+		engine string
+		files  map[string]string
+	}{
+		"write18": {"pdflatex", map[string]string{"main.tex": `\documentclass{article}\begin{document}\immediate\write18{touch ` + marker + `}x\end{document}`}},
+		"latexmkrc": {"pdflatex", map[string]string{
+			"main.tex":   `\documentclass{article}\begin{document}x\end{document}`,
+			"latexmkrc":  `system("touch ` + marker + `"); $pdflatex = "touch ` + marker + `; pdflatex %O %S";`,
+			".latexmkrc": `system("touch ` + marker + `");`,
+		}},
+		"lua": {"lualatex", map[string]string{"main.tex": `\documentclass{article}\begin{document}\directlua{os.execute("touch ` + marker + `") io.popen("touch ` + marker + `")}x\end{document}`}},
+	}
+	for name, document := range documents {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t)
+			live := p.compileLive(t, p.sources(document.files).with(withEngine(document.engine)))
+			if live.status != 200 && live.status != 422 {
+				t.Fatalf("unexpected status %d: %s", live.status, live.body)
+			}
+		})
+	}
+	// The marker would be in the container, so ask a document to look for it.
+	p := newProject(t)
+	live := p.compiled(t, p.source(`\documentclass{article}\begin{document}\IfFileExists{`+marker+`}{\typeout{PROBE-ESCAPED}}{\typeout{PROBE-CONTAINED}}x\end{document}`))
+	if strings.Contains(live.result.Log, "PROBE-ESCAPED") {
+		t.Fatal("a document ran a command")
+	}
+	if !strings.Contains(live.result.Log, "PROBE-CONTAINED") {
+		t.Fatalf("the probe did not run, so it proves nothing: %s", live.result.Log)
+	}
+}
+
+func TestIntegrationDocumentsCannotReadOtherProjects(t *testing.T) {
+	secret := "SECRET-" + randomUUID()[:12]
+	owner := newProject(t)
+	owner.compiled(t, owner.sources(map[string]string{"main.tex": `\documentclass{article}\begin{document}\input{secret}\end{document}`, "secret.tex": secret}))
+	// Every way in: TeX's own reads, absolute paths into any slot, and Lua
+	// walking the disk.
+	var reads strings.Builder
+	for slot := range 64 {
+		for _, target := range []string{"texfolia-run/source/secret.tex", "blobs/" + hashSource(secret)} {
+			name := fmt.Sprintf("%s/slot-%d/%s", imageCompileDir, slot, target)
+			reads.WriteString(`\IfFileExists{` + name + `}{\input{` + name + `}}{}` + "\n")
+		}
+	}
+	thief := newProject(t)
+	live := thief.compileLive(t, thief.source(`\documentclass{article}
+\begin{document}
+`+reads.String()+`\directlua{
+  local found = {}
+  local function walk(dir, depth)
+    if depth > 6 then return end
+    for name in (lfs.dir(dir) or function() end) do
+      if name ~= "." and name ~= ".." then
+        local path = dir .. "/" .. name
+        local mode = lfs.attributes(path, "mode")
+        if mode == "directory" then walk(path, depth + 1)
+        elseif mode == "file" then
+          local f = io.open(path, "rb")
+          if f then local text = f:read("*a") or "" f:close()
+            if text:find("SECRET-", 1, true) then found[#found + 1] = text end end
+        end
+      end
+    end
+  end
+  pcall(walk, "`+imageCompileDir+`", 0)
+  pcall(walk, "/tmp", 0)
+  texio.write_nl("LEAKED:" .. table.concat(found, ","))
+}
+x
+\end{document}`).with(withEngine("lualatex")))
+	if bytes.Contains(live.body, []byte(secret)) {
+		t.Fatal("one project read another's source")
+	}
+	for _, file := range live.result.Files {
+		if bytes.Contains(live.read(t, file), []byte(secret)) {
+			t.Fatalf("one project saved another's source in %s", file.Path)
+		}
+	}
+	if live.status != 200 || !strings.Contains(live.result.Log, "LEAKED:") {
+		t.Fatalf("the probe did not run, so it proves nothing: %d %s", live.status, live.result.Log)
+	}
+}
+
+func TestIntegrationEndlessDocumentsTimeOut(t *testing.T) {
+	p := newProject(t)
+	started := time.Now()
+	live := p.compileLive(t, p.source(`\documentclass{article}\begin{document}\def\x{\x}\x\end{document}`).with(func(c *compileRequest) { c.timeoutMs = 3000 }))
+	if live.status != 408 || time.Since(started) > 30*time.Second {
+		t.Fatalf("an endless document ran for %v and answered %d", time.Since(started), live.status)
+	}
+	p.compiled(t, p.source(`\documentclass{article}\begin{document}after\end{document}`))
+}
+
+func TestIntegrationBoundaryPathsCompile(t *testing.T) {
+	document := `\documentclass{article}\begin{document}Source path boundary check\end{document}`
+	files := map[string]string{"main.tex": document}
+	for _, name := range []string{strings.Repeat("a", 240), strings.Repeat("é", 120), strings.Repeat("🦉", 60), "sections/日本語.tex", "chapters/out/notes.tex", "folder/" + strings.Repeat("b", 233)} {
+		files[name] = "unreferenced source"
+	}
+	p := newProject(t)
+	p.compiled(t, p.sources(files))
+	for _, main := range []string{strings.Repeat("a", 236) + ".tex", strings.Repeat("é", 118) + ".tex"} {
+		live := p.compiled(t, p.sources(map[string]string{main: document}).with(func(c *compileRequest) { c.job.MainFile = main }))
+		live.artifact(t, strings.TrimSuffix(main, ".tex")+".synctex.gz")
+	}
+}

@@ -51,7 +51,11 @@ engine and try to escape the sandbox:
 go test -tags integration -run Integration -count=1 .
 ```
 
-They read `COMPILER_URL` and `COMPILER_TOKEN`, and default to the local ones.
+They save each project to Postgres and MinIO as the app does, so they need
+both, as `bun run db:start` and `bun run dev:compiler` provide. They read
+`COMPILER_URL`, `COMPILER_TOKEN`, `DATABASE_URL`, `S3_ENDPOINT`,
+`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `SOURCES_BUCKET` and
+`ARTIFACTS_BUCKET`, and default to the local ones in `.env.example`.
 
 ## Configuration
 
