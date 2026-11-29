@@ -141,9 +141,9 @@ jobs:
     name: LaTeX engine
     runs-on: ubuntu-latest
     env:
-      COMPILER_URL: http://127.0.0.1:8081
-      COMPILER_TOKEN: ci-compiler-token-0123456789
-      COMPILER_CONTAINER: compiler
+      DATABASE_URL: postgres://user:password@127.0.0.1:5432/db
+      COMPILER_URL: http://127.0.0.1:8080
+      COMPILER_CONTAINER: texfolia-compiler
     steps:
       - uses: actions/checkout@v6
         with:
@@ -178,11 +178,15 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=compiler
           cache-to: type=gha,scope=compiler,mode=max,ignore-error=true
-      - name: Start the compiler
+      # The same Postgres, MinIO and compiler as local development.
+      - name: Start Postgres, MinIO and the compiler
         if: steps.select.outputs.engine == 'true'
         run: |
-          docker run -d --name "$COMPILER_CONTAINER" -p 127.0.0.1:8081:8080 -e COMPILER_TOKEN texfolia-compiler:local
-          curl --fail --silent --show-error --retry 60 --retry-delay 1 --retry-all-errors "$COMPILER_URL/health"
+          cp .env.example .env.local
+          grep -E '^[A-Z_]+=' .env.local >> "$GITHUB_ENV"
+          bun run db:start
+          bun run db:push
+          docker compose --env-file .env.local up --detach --wait compiler
       - name: Compile real documents and attack the sandbox
         if: steps.select.outputs.engine == 'true'
         working-directory: apps/compiler
@@ -195,7 +199,7 @@ jobs:
         run: bun run --cwd apps/web test:workspace-upload
       - name: Print compiler logs
         if: failure() && steps.select.outputs.engine == 'true'
-        run: docker logs "$COMPILER_CONTAINER"
+        run: docker compose --env-file .env.local logs compiler
   checks:
     name: Checks
     runs-on: ubuntu-latest
