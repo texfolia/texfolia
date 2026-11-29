@@ -11,6 +11,7 @@ hooks that drive it stay in `src/routes` and `src/hooks`.
 | `@texfolia/editor`                | Framework-agnostic LaTeX editor extensions, analysis, outline, word count, BibTeX, and symbols   |
 | `#/lib/editor/latex/*`            | App-side browser workers (`analysis.worker`, `format.worker`, `formatter`) and SyncTeX           |
 | `#/lib/editor/keymaps/*`          | Vim and Emacs: names, the chords each binds, lazy loading, and the undo hook for Yjs history     |
+| `#/lib/editor/math/*`             | Lazy KaTeX equation renderer and CodeMirror hover/cursor preview tooltip extension               |
 | `#/lib/editor/spelling/*`         | The spell checker, its worker, prose extraction, dictionaries, and the CodeMirror lint extension |
 | `#/lib/editor/themes`             | The curated theme catalog, appearance schema, and CodeMirror theme extensions                    |
 | `#/lib/editor/theme-editor`       | The CodeMirror extension for the selected theme                                                  |

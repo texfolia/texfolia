@@ -5,6 +5,7 @@ import type { LatexProblem, TableInput } from "@texfolia/editor";
 import {
   addLatexPackage,
   defaultFormatSettings,
+  extractLatexMacros,
   type FormatSettings,
   insertLatexSymbol,
   insertLatexTable,
@@ -45,6 +46,7 @@ import { useStableCallback } from "#/hooks/use-stable-callback";
 import { documentCachingStopped } from "#/lib/collaboration/browser";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import type { EditorCommand } from "#/lib/editor/editor-command";
+import { mathPreview } from "#/lib/editor/math/preview";
 import {
   type EditorJump,
   type EditorSnapshot,
@@ -293,6 +295,20 @@ export function Editor({
     activePreamble.getSource,
     activePreamble.getSource,
   );
+  const showMathPreview = isLatex && preferences.equationPreview;
+  const preambleMacros = useMemo(
+    () => (showMathPreview ? extractLatexMacros(preambleSource) : {}),
+    [showMathPreview, preambleSource],
+  );
+  const preambleMacrosRef = useRef(preambleMacros);
+  preambleMacrosRef.current = preambleMacros;
+  const mathPreviewExtension = useMemo(
+    () =>
+      showMathPreview
+        ? mathPreview({ getMacros: () => preambleMacrosRef.current })
+        : [],
+    [showMathPreview],
+  );
   const neededPackages =
     isLatex && !readOnly
       ? suggestedPackages.filter(
@@ -405,6 +421,7 @@ export function Editor({
     indent: formatSettings.indent,
     history,
     commentExtension,
+    mathPreviewExtension,
     spellingExtension,
     extraExtension,
     completion,

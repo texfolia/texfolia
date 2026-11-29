@@ -72,6 +72,7 @@ type Dynamic = {
   editing: Extension;
   comments: Extension;
   language: Extension;
+  mathPreview: Extension;
   spelling: Extension;
   markdown: Extension;
   extra: Extension;
@@ -140,6 +141,7 @@ export function useEditorExtensions({
   indent,
   history,
   commentExtension,
+  mathPreviewExtension,
   spellingExtension,
   extraExtension,
   completion,
@@ -164,6 +166,7 @@ export function useEditorExtensions({
   indent: number;
   history: Extension;
   commentExtension: Extension;
+  mathPreviewExtension: Extension;
   spellingExtension: Extension;
   extraExtension?: Extension;
   completion?: CompletionSource;
@@ -280,6 +283,7 @@ export function useEditorExtensions({
       editing: readOnly ? blockEdits : collaboration ? undoKeymap : none,
       comments: commentExtension,
       language,
+      mathPreview: mathPreviewExtension,
       spelling: spellingExtension,
       markdown,
       extra: extraExtension ?? none,

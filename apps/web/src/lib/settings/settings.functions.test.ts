@@ -62,10 +62,20 @@ function storeFor(
 test("editor preferences persist and survive a fresh store", () => {
   const backend = createStorage();
   const store = storeFor(backend);
-  store.updateEditor({ fontSize: 20, wrapLines: false, keymap: "vim" });
+  store.updateEditor({
+    fontSize: 20,
+    wrapLines: false,
+    keymap: "vim",
+    equationPreview: false,
+  });
   const fresh = storeFor(backend);
   expect(settingsSchema.parse(fresh.get())).toEqual({
-    editor: { fontSize: 20, wrapLines: false, keymap: "vim" },
+    editor: {
+      fontSize: 20,
+      wrapLines: false,
+      keymap: "vim",
+      equationPreview: false,
+    },
     compile: { onSave: true, afterIdle: 0 },
     shortcuts: defaultShortcuts,
     spelling: { words: [] },
@@ -77,13 +87,23 @@ test("active settings consumers see each other's updates in the same tab and acr
   const first = storeFor(backend);
   const second = storeFor(backend);
   first.save({
-    editor: { fontSize: 13, wrapLines: true, keymap: "default" },
+    editor: {
+      fontSize: 13,
+      wrapLines: true,
+      keymap: "default",
+      equationPreview: true,
+    },
     compile: { onSave: true, afterIdle: 0 },
     shortcuts: { ...defaultShortcuts, save: "Mod+Shift+S" },
     spelling: { words: [] },
   });
   expect(second.get().shortcuts.save).toBe("Mod+Shift+S");
-  second.updateEditor({ fontSize: 22, wrapLines: false, keymap: "default" });
+  second.updateEditor({
+    fontSize: 22,
+    wrapLines: false,
+    keymap: "default",
+    equationPreview: true,
+  });
   expect(first.get().editor.fontSize).toBe(22);
   expect(first.get().shortcuts.save).toBe("Mod+Shift+S");
 
@@ -103,7 +123,12 @@ test("storage failure rejects the change and keeps previous preferences", () => 
   const store = storeFor(backend);
   backend.failWrites();
   expect(() =>
-    store.updateEditor({ fontSize: 23, wrapLines: false, keymap: "default" }),
+    store.updateEditor({
+      fontSize: 23,
+      wrapLines: false,
+      keymap: "default",
+      equationPreview: true,
+    }),
   ).toThrow();
   expect(store.get().editor.fontSize).toBe(13);
 });
@@ -119,7 +144,12 @@ test("denied browser storage still allows session preferences", () => {
     },
     "test-user",
   );
-  store.updateEditor({ fontSize: 19, wrapLines: false, keymap: "default" });
+  store.updateEditor({
+    fontSize: 19,
+    wrapLines: false,
+    keymap: "default",
+    equationPreview: true,
+  });
   expect(store.get().editor.fontSize).toBe(19);
   expect(store.warning).toContain("until you leave this page");
 });
@@ -131,7 +161,12 @@ test("corrupt current preferences are reported without overwriting saved data", 
   const store = storeFor(backend);
   expect(store.getLoadError()).toContain("could not be loaded");
   expect(() =>
-    store.updateEditor({ fontSize: 18, wrapLines: true, keymap: "default" }),
+    store.updateEditor({
+      fontSize: 18,
+      wrapLines: true,
+      keymap: "default",
+      equationPreview: true,
+    }),
   ).toThrow();
   expect(backend.storage.getItem(key)).toBe("{broken");
 });
@@ -141,7 +176,12 @@ test("user preferences and shortcuts are isolated by account", () => {
   const first = storeFor(backend, "test-user");
   const second = storeFor(backend, "another-user");
   first.save({
-    editor: { fontSize: 24, wrapLines: false, keymap: "default" },
+    editor: {
+      fontSize: 24,
+      wrapLines: false,
+      keymap: "default",
+      equationPreview: true,
+    },
     compile: { onSave: false, afterIdle: 5 },
     shortcuts: { ...defaultShortcuts, newProject: "G P" },
     spelling: { words: [] },
@@ -168,7 +208,12 @@ test("stored preferences missing newer optional fields receive defaults", () => 
   const store = storeFor(backend);
   expect(store.getLoadError()).toBeNull();
   expect(store.get()).toEqual({
-    editor: { fontSize: 15, wrapLines: true, keymap: "default" },
+    editor: {
+      fontSize: 15,
+      wrapLines: true,
+      keymap: "default",
+      equationPreview: true,
+    },
     compile: { onSave: false, afterIdle: 0 },
     shortcuts: defaultShortcuts,
     spelling: { words: [] },

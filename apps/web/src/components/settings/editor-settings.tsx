@@ -49,6 +49,25 @@ export function EditorSettings() {
         <p className="text-muted-foreground text-xs">
           The editor toolbar’s Wrap lines control saves immediately.
         </p>
+        <Field orientation="horizontal">
+          <Checkbox
+            id={`${id}-equation-preview`}
+            checked={draft.editor.equationPreview}
+            onCheckedChange={(equationPreview) =>
+              setDraft({
+                ...draft,
+                editor: { ...draft.editor, equationPreview },
+              })
+            }
+          />
+          <FieldLabel htmlFor={`${id}-equation-preview`}>
+            Preview equations in the editor
+          </FieldLabel>
+        </Field>
+        <p className="text-muted-foreground text-xs">
+          Shows a rendered preview when hovering over or editing a LaTeX math
+          formula.
+        </p>
         <Field>
           <FieldLabel htmlFor={`${id}-keymap`}>Keymap</FieldLabel>
           <NativeSelect

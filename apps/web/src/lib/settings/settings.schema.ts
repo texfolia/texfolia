@@ -8,6 +8,7 @@ export const editorSettingsSchema = z.object({
   fontSize: z.number().int().min(10).max(24),
   wrapLines: z.boolean(),
   keymap: z.enum(editorKeymaps).default("default"),
+  equationPreview: z.boolean().default(true),
 });
 export const autoCompileDelays = [0, 1, 2, 5] as const;
 export type AutoCompileDelay = (typeof autoCompileDelays)[number];
@@ -45,7 +46,12 @@ export const settingsSchema = z.object({
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
-  editor: { fontSize: 13, wrapLines: true, keymap: "default" },
+  editor: {
+    fontSize: 13,
+    wrapLines: true,
+    keymap: "default",
+    equationPreview: true,
+  },
   compile: { onSave: true, afterIdle: 0 },
   shortcuts: defaultShortcuts,
   spelling: { words: [] },
