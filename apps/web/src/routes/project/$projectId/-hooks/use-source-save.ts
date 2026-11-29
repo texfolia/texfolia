@@ -48,7 +48,7 @@ export function useSourceSave({
 }) {
   const [sourceError, setSourceError] = useState("");
   const [saving, setSaving] = useState(false);
-  const saveInProgress = useRef(false);
+  const running = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -70,9 +70,20 @@ export function useSourceSave({
     return true;
   }
 
-  async function saveSources() {
-    if (!canWrite || !ready || saveInProgress.current) return false;
-    saveInProgress.current = true;
+  /** A save requested during another waits for it, then saves later edits. */
+  async function saveSources(): Promise<boolean> {
+    if (!canWrite || !ready) return false;
+    while (running.current) await running.current;
+    const run = persist();
+    running.current = run;
+    try {
+      return await run;
+    } finally {
+      running.current = null;
+    }
+  }
+
+  async function persist() {
     setSaving(true);
     setSourceError("");
     try {
@@ -103,7 +114,6 @@ export function useSourceSave({
       );
       return false;
     } finally {
-      saveInProgress.current = false;
       setSaving(false);
     }
   }
@@ -175,7 +185,7 @@ export function useSourceSave({
   return {
     saving,
     sourceError,
-    saveInProgress: () => saveInProgress.current,
+    saveInProgress: () => running.current !== null,
     saveSources,
     sourceFiles,
     recordSaved,
