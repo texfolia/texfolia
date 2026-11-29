@@ -89,7 +89,7 @@ assert(
 );
 for (const [library, marker] of [
   ["CodeMirror", "cm-editor"],
-  ["Valibot", "\"valibot\""],
+  ["Valibot", "vendor:`valibot`"],
   ["TanStack DB", "CollectionConfigurationError"],
 ] as const) {
   assert(javascript.includes(marker), `${library} no longer has ${marker}`);
