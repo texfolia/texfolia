@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
-  Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
@@ -173,68 +172,66 @@ export function ChangeCard({
   const counts = diffCounts(diffs.flat());
   const path = change.kind === "rename" ? change.newPath : change.path;
   return (
-    <Trace>
-      <TraceCollapsible defaultOpen={defaultOpen}>
-        <TraceCollapsibleTrigger>
-          <TraceLine>
-            <TraceIcon>
-              <IconFilePencil />
-            </TraceIcon>
-            <TraceTitle>{describeChange(change)}</TraceTitle>
-            {diffs.length > 0 && (
-              <TraceDescription>
-                +{counts.added} −{counts.removed}
-              </TraceDescription>
-            )}
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="space-y-2 text-xs">
-          {change.kind === "edit" &&
-            change.edits.map((edit, index) => (
-              <div key={index} className="space-y-1">
-                <Diff
-                  diff={diffs[index] ?? []}
-                  label={`Edit ${index + 1} of ${change.path}`}
-                />
-                {change.edits.length > 1 && (
-                  <Revert
-                    label="Revert this edit"
-                    change={{ ...change, edits: [edit] }}
-                    editor={editor}
-                    disabled={disabled}
-                  />
-                )}
-              </div>
-            ))}
-          {change.kind === "create" && change.content && (
-            <Diff diff={diffs[0] ?? []} label={`Contents of ${change.path}`} />
+    <TraceCollapsible defaultOpen={defaultOpen}>
+      <TraceCollapsibleTrigger>
+        <TraceLine>
+          <TraceIcon>
+            <IconFilePencil />
+          </TraceIcon>
+          <TraceTitle>{describeChange(change)}</TraceTitle>
+          {diffs.length > 0 && (
+            <TraceDescription>
+              +{counts.added} −{counts.removed}
+            </TraceDescription>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Revert
-              label={
-                change.kind === "edit"
-                  ? change.edits.length > 1
-                    ? "Revert all edits"
-                    : "Revert edit"
-                  : change.kind === "create"
-                    ? "Remove file"
-                    : "Undo rename"
-              }
-              change={change}
-              editor={editor}
-              disabled={disabled}
-            />
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={!editor.files.includes(path)}
-              onClick={() => editor.reveal(path)}
-            >
-              Open file
-            </Button>
-          </div>
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="space-y-2 text-xs">
+        {change.kind === "edit" &&
+          change.edits.map((edit, index) => (
+            <div key={index} className="space-y-1">
+              <Diff
+                diff={diffs[index] ?? []}
+                label={`Edit ${index + 1} of ${change.path}`}
+              />
+              {change.edits.length > 1 && (
+                <Revert
+                  label="Revert this edit"
+                  change={{ ...change, edits: [edit] }}
+                  editor={editor}
+                  disabled={disabled}
+                />
+              )}
+            </div>
+          ))}
+        {change.kind === "create" && change.content && (
+          <Diff diff={diffs[0] ?? []} label={`Contents of ${change.path}`} />
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Revert
+            label={
+              change.kind === "edit"
+                ? change.edits.length > 1
+                  ? "Revert all edits"
+                  : "Revert edit"
+                : change.kind === "create"
+                  ? "Remove file"
+                  : "Undo rename"
+            }
+            change={change}
+            editor={editor}
+            disabled={disabled}
+          />
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={!editor.files.includes(path)}
+            onClick={() => editor.reveal(path)}
+          >
+            Open file
+          </Button>
+        </div>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 }

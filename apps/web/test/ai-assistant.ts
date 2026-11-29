@@ -1217,10 +1217,17 @@ try {
   await page.getByRole("button", { name: "Toggle agents sidebar" }).click();
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByRole("button", { name: "Model for this chat" }).waitFor();
-  await page
-    .getByRole("textbox", { name: "Message the assistant" })
-    .fill("Explain this project.");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const composer = page.getByRole("textbox", { name: "Message the assistant" });
+  await composer.fill("Explain this project and @main");
+  await page.getByRole("option", { name: "main.tex", exact: true }).waitFor();
+  await composer.press("Enter");
+  assert.equal(
+    await composer.inputValue(),
+    "Explain this project and @main.tex ",
+  );
+  await composer.press("Shift+Enter");
+  assert((await composer.inputValue()).endsWith("\n"));
+  await composer.press("Enter");
   await page
     .getByRole("log")
     .getByText("Updated main.tex and submitted a compile.")

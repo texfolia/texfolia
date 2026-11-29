@@ -4,7 +4,7 @@ export function Sources({ urls }: { urls: string[] }) {
   return (
     <details className="text-xs">
       <summary className="text-muted-foreground focus-visible:ring-ring cursor-pointer rounded-sm outline-none focus-visible:ring-2">
-        Sources ({sources.length})
+        Links in reply ({sources.length})
       </summary>
       <ul className="space-y-1 py-2">
         {sources.map((url) => (

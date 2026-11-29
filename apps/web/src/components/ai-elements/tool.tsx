@@ -3,7 +3,6 @@ import type { ToolCallPart, ToolResultPart } from "@tanstack/ai";
 
 import { CodeBlock, CodeBlockContent } from "#/components/ui/code-block";
 import {
-  Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
@@ -63,66 +62,57 @@ function structured(value: unknown): unknown {
   }
 }
 
-// The current shadcn Tool pattern is a Trace with structured input and output.
 export function Tool({
   part,
   result,
   running,
+  title,
 }: {
   part: ToolCallPart;
   result?: ToolResultPart;
   running: boolean;
+  title: string;
 }) {
   const failed = result?.state === "error" || part.state === "error";
-  const complete = !!result || part.state === "complete";
+  const complete = result?.state === "complete" || part.state === "complete";
+  const active = running && !complete && !failed;
+  const line = (
+    <TraceLine status={active ? "running" : failed ? "error" : undefined}>
+      <TraceIcon>
+        <IconTool />
+      </TraceIcon>
+      <TraceTitle>
+        {title} ·{" "}
+        {active
+          ? "Running"
+          : failed
+            ? "Failed"
+            : complete
+              ? "Complete"
+              : "Stopped"}
+      </TraceTitle>
+    </TraceLine>
+  );
+  if (active) return line;
   return (
-    <Trace>
-      <TraceCollapsible>
-        <TraceCollapsibleTrigger>
-          <TraceLine
-            status={
-              failed ? "error" : running && !complete ? "running" : undefined
-            }
-          >
-            <TraceIcon>
-              <IconTool />
-            </TraceIcon>
-            <TraceTitle>
-              {part.name.replaceAll("_", " ")} ·{" "}
-              {failed
-                ? "Failed"
-                : complete
-                  ? "Complete"
-                  : running
-                    ? "Running"
-                    : "Stopped"}
-            </TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="space-y-3 text-xs">
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="space-y-3 text-xs">
+        <div>
+          <p className="mb-2 font-medium">Input</p>
+          <ToolValue value={part.input ?? structured(part.arguments)} />
+        </div>
+        {(result || part.output !== undefined) && (
           <div>
-            <p className="mb-2 font-medium">Input</p>
-            {part.state === "awaiting-input" ||
-            part.state === "input-streaming" ? (
-              <p className="shimmer motion-reduce:shimmer-none">
-                Receiving input…
-              </p>
-            ) : (
-              <ToolValue value={part.input ?? structured(part.arguments)} />
-            )}
+            <p className="mb-2 font-medium">Result</p>
+            <ToolValue
+              value={structured(
+                result?.error ?? result?.content ?? part.output,
+              )}
+            />
           </div>
-          {(result || part.output !== undefined) && (
-            <div>
-              <p className="mb-2 font-medium">Result</p>
-              <ToolValue
-                value={structured(
-                  result?.error ?? result?.content ?? part.output,
-                )}
-              />
-            </div>
-          )}
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
+        )}
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 }

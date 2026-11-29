@@ -28,7 +28,7 @@ export function ModelSelector({
         render={<Button variant="ghost" size="sm" />}
         disabled={disabled}
         aria-label="Model for this chat"
-        className="max-w-full min-w-0"
+        className="max-w-full min-w-0 shrink"
       >
         <span className="truncate">
           {models.find((model) => model.id === (value || defaultModel))?.name ??

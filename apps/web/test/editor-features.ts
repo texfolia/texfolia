@@ -122,14 +122,17 @@ const message = (
 ): StoredMessage => ({ id, role, parts });
 const messages = [
   message("u1", "user", [{ type: "text", content: "Improve sentence 4" }]),
-  message(
-    "a1",
-    "assistant",
-    editCall("first", afterFirst, firstEdits, [
+  message("a1", "assistant", [
+    { type: "thinking", content: "I will revise the two passages." },
+    ...editCall("first", afterFirst, firstEdits, [
       afterFirst.indexOf("A better sentence 4."),
       afterFirst.indexOf("Sentence 21 of"),
     ]),
-  ),
+    {
+      type: "text",
+      content: "More information at [example](https://example.com).",
+    },
+  ]),
   message("u2", "user", [{ type: "text", content: "Even better" }]),
   message(
     "a2",
@@ -547,6 +550,17 @@ try {
   const cards = assistant.getByRole("button", { name: /^Edited main\.tex/ });
   await cards.first().waitFor();
   assert.equal(await cards.count(), 2);
+  const reasoning = assistant.getByRole("button", {
+    name: "Reasoning",
+    exact: true,
+  });
+  assert.equal(await reasoning.getAttribute("aria-expanded"), "false");
+  await reasoning.click();
+  await assistant
+    .getByText("I will revise the two passages.", { exact: true })
+    .waitFor();
+  await reasoning.click();
+  await assistant.getByText("Links in reply (1)", { exact: true }).waitFor();
   // The latest reply shows its diff.
   await assistant
     .getByRole("group", { name: "Edit 1 of main.tex" })

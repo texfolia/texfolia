@@ -8,10 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { ModelSelector } from "#/components/ai-elements/model-selector";
-import { PromptInput } from "#/components/ai-elements/prompt-input";
 import { Suggestion } from "#/components/ai-elements/suggestion";
-import { Button } from "#/components/ui/button";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -38,6 +35,7 @@ import { sendLatestMessage } from "#/lib/ai/threads";
 import { AssistantMessage, messageChanges } from "./assistant-message";
 import { AssistantUsage } from "./assistant-usage";
 import { isFileChange } from "./change-card";
+import { PromptForm } from "./prompt-form";
 
 const maxMessageLength = 32 * 1024;
 
@@ -162,44 +160,34 @@ export function AssistantChat({
   const selected = config.models.find((m) => m.id === (model || defaultModel));
   const remaining =
     config.monthlyCapDollars - config.spentDollars - config.reservedDollars;
+  function chooseModel(value: string) {
+    setActionError("");
+    void changeProjectAssistantThread({
+      data: {
+        projectId,
+        action: { kind: "model", id: threadId, model: value || null },
+      },
+    })
+      .then((response) =>
+        readAssistantResponse(response, "Could not change model."),
+      )
+      .then(() => {
+        setModel(value);
+        onRefresh();
+      })
+      .catch((failure) =>
+        setActionError(failureMessage(failure, "Could not change model.")),
+      );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-2 border-b px-2 py-1">
-        <ModelSelector
-          models={config.models}
-          value={model}
-          defaultModel={defaultModel}
-          disabled={isLoading}
-          onChange={(value) => {
-            setActionError("");
-            void changeProjectAssistantThread({
-              data: {
-                projectId,
-                action: { kind: "model", id: threadId, model: value || null },
-              },
-            })
-              .then((response) =>
-                readAssistantResponse(response, "Could not change model."),
-              )
-              .then(() => {
-                setModel(value);
-                onRefresh();
-              })
-              .catch((failure) =>
-                setActionError(
-                  failureMessage(failure, "Could not change model."),
-                ),
-              );
-          }}
-        />
-      </div>
       <AssistantUsage
         projectId={projectId}
         config={config}
         selected={selected}
         onConfiguration={onConfiguration}
       />
-      <MessageScrollerProvider>
+      <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
         <MessageScroller>
           <MessageScrollerViewport
             aria-label="Conversation"
@@ -209,19 +197,29 @@ export function AssistantChat({
           >
             <MessageScrollerContent className="gap-6 p-3 text-sm">
               {messages.length === 0 && (
-                <Welcome
-                  onSuggestion={(suggestion) => {
-                    setInput(suggestion);
-                    focusEnd();
-                  }}
-                />
+                <MessageScrollerItem>
+                  <Welcome
+                    onSuggestion={(suggestion) => {
+                      setInput(suggestion);
+                      focusEnd();
+                    }}
+                  />
+                </MessageScrollerItem>
               )}
               {messages.map((message, messageIndex) => (
-                <MessageScrollerItem key={message.id}>
+                <MessageScrollerItem
+                  key={message.id}
+                  messageId={message.id}
+                  scrollAnchor={message.role === "user"}
+                >
                   <AssistantMessage
                     message={message}
                     last={messageIndex === messages.length - 1}
-                    running={isLoading}
+                    running={
+                      isLoading &&
+                      message.role === "assistant" &&
+                      messageIndex === messages.length - 1
+                    }
                     disabled={isLoading || undoing}
                     editor={editor}
                     rollback={
@@ -244,28 +242,21 @@ export function AssistantChat({
                 </MessageScrollerItem>
               ))}
               {isLoading && (
-                <p
-                  role="status"
-                  className="shimmer motion-reduce:shimmer-none text-muted-foreground text-xs"
-                >
-                  Assistant is working…
-                </p>
+                <MessageScrollerItem>
+                  <p
+                    role="status"
+                    className="shimmer motion-reduce:shimmer-none text-muted-foreground text-xs"
+                  >
+                    Assistant is working…
+                  </p>
+                </MessageScrollerItem>
               )}
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
-      <form
-        className="shrink-0 space-y-2 border-t p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!input.trim() || isLoading) return;
-          const content = input;
-          setInput("");
-          void sendMessage(content, { body: model ? { model } : {} });
-        }}
-      >
+      <div className="shrink-0 space-y-2 border-t p-3">
         {actionError && (
           <p role="alert" className="text-destructive text-xs">
             {actionError}
@@ -287,38 +278,30 @@ export function AssistantChat({
             usage to settle.
           </p>
         )}
-        <label className="sr-only" htmlFor="assistant-message">
-          Message the assistant
-        </label>
-        <PromptInput
-          id="assistant-message"
-          placeholder="Ask about this project… Type @ to name a file"
+        <PromptForm
           value={input}
           files={editor.files}
           inputRef={inputRef}
           maxLength={maxMessageLength}
+          model={{
+            models: config.models,
+            value: model,
+            defaultModel,
+            onChange: chooseModel,
+          }}
+          busy={isLoading}
           disabled={!selected || remaining <= 0}
           onValueChange={setInput}
+          onSend={(content) => {
+            setInput("");
+            void sendMessage(content, { body: model ? { model } : {} });
+          }}
+          onStop={stop}
         />
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-muted-foreground text-xs">
-            Usage billed to your plan
-          </span>
-          {isLoading ? (
-            <Button type="button" size="sm" variant="ghost" onClick={stop}>
-              Stop
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!input.trim() || !selected || remaining <= 0}
-            >
-              Send
-            </Button>
-          )}
-        </div>
-      </form>
+        <p className="text-muted-foreground text-xs">
+          Usage billed to your plan
+        </p>
+      </div>
     </div>
   );
 }

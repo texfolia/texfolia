@@ -15,6 +15,7 @@ import {
   MessageFooter,
   MessageHeader,
 } from "#/components/ui/message";
+import { Trace } from "#/components/ui/trace";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, assistantChange } from "#/lib/ai/revert";
 
@@ -51,6 +52,66 @@ export function messageChanges(parts: readonly Part[]) {
     changeCache.set(parts, changes);
   }
   return changes;
+}
+
+type MessagePart = UIMessage["parts"][number];
+type TracePart = Extract<MessagePart, { type: "thinking" | "tool-call" }>;
+type MessageBlock =
+  | { kind: "text"; content: string; index: number }
+  | {
+      kind: "trace";
+      entries: { part: TracePart; index: number }[];
+      index: number;
+    };
+
+function messageBlocks(parts: readonly MessagePart[]) {
+  const blocks: MessageBlock[] = [];
+  parts.forEach((part, index) => {
+    if (part.type === "text") {
+      blocks.push({ kind: "text", content: part.content, index });
+    } else if (
+      part.type === "tool-call" ||
+      (part.type === "thinking" && !("redacted" in part && part.redacted))
+    ) {
+      const previous = blocks.at(-1);
+      const entry = { part, index };
+      if (previous?.kind === "trace") previous.entries.push(entry);
+      else blocks.push({ kind: "trace", entries: [entry], index });
+    }
+  });
+  return blocks;
+}
+
+const toolLabels: Readonly<Record<string, string>> = {
+  git_status: "Check Git status",
+  git_diff: "Read Git diff",
+  git_commit: "Commit changes",
+  git_push: "Push changes",
+  git_pull: "Pull changes",
+  git_create_branch: "Create branch",
+  git_checkout: "Switch branch",
+  list_files: "List project files",
+  read_file: "Read file",
+  list_skills: "List project skills",
+  read_scratchpad: "Read scratchpad",
+  search_project: "Search project",
+  edit_file: "Edit file",
+  create_file: "Create file",
+  rename_file: "Rename file",
+  delete_file: "Delete file",
+  compile: "Compile project",
+  read_compile_logs: "Read compile logs",
+};
+
+function toolTitle(part: ToolCallPart) {
+  const label = toolLabels[part.name] ?? part.name.replaceAll("_", " ");
+  const input = part.input;
+  return input &&
+    typeof input === "object" &&
+    "path" in input &&
+    typeof input.path === "string"
+    ? `${label} ${input.path}`
+    : label;
 }
 
 const markdownComponents = {
@@ -95,52 +156,49 @@ export function AssistantMessage({
         <MessageHeader>
           {message.role === "user" ? "You" : "Assistant"}
         </MessageHeader>
-        {message.parts.map((part, index) => {
-          if (part.type === "text")
-            return (
-              <div
-                key={index}
-                className="leading-relaxed [&_a]:underline [&_a]:underline-offset-4 [&_li]:ml-4 [&_ol]:list-decimal [&_p+p]:mt-3 [&_ul]:list-disc"
-              >
-                <Markdown components={markdownComponents}>
-                  {part.content}
-                </Markdown>
-              </div>
-            );
-          if (
-            part.type === "thinking" &&
-            !("redacted" in part && part.redacted)
-          )
-            return (
-              <Reasoning
-                key={index}
-                text={part.content}
-                running={running && last}
-              />
-            );
-          if (part.type === "tool-call") {
-            const change = messageChanges(message.parts).get(part.id);
-            if (change && isFileChange(change))
-              return (
-                <ChangeCard
-                  key={part.id}
-                  change={change}
-                  editor={editor}
-                  disabled={disabled}
-                  defaultOpen={last}
-                />
-              );
-            return (
-              <Tool
-                key={part.id}
-                part={part}
-                result={toolResult(message.parts, part)}
-                running={running}
-              />
-            );
-          }
-          return null;
-        })}
+        {messageBlocks(message.parts).map((block) =>
+          block.kind === "text" ? (
+            <div
+              key={block.index}
+              className="leading-relaxed [&_a]:underline [&_a]:underline-offset-4 [&_li]:ml-4 [&_ol]:list-decimal [&_p+p]:mt-3 [&_ul]:list-disc"
+            >
+              <Markdown components={markdownComponents}>
+                {block.content}
+              </Markdown>
+            </div>
+          ) : (
+            <Trace key={block.index}>
+              {block.entries.map(({ part, index }) => {
+                if (part.type === "thinking")
+                  return (
+                    <Reasoning
+                      key={index}
+                      text={part.content}
+                      running={running && index === message.parts.length - 1}
+                    />
+                  );
+                const change = messageChanges(message.parts).get(part.id);
+                return change && isFileChange(change) ? (
+                  <ChangeCard
+                    key={part.id}
+                    change={change}
+                    editor={editor}
+                    disabled={disabled}
+                    defaultOpen={last}
+                  />
+                ) : (
+                  <Tool
+                    key={part.id}
+                    part={part}
+                    result={toolResult(message.parts, part)}
+                    running={running}
+                    title={change ? describeChange(change) : toolTitle(part)}
+                  />
+                );
+              })}
+            </Trace>
+          ),
+        )}
         {message.role === "assistant" && (
           <Sources
             urls={message.parts
