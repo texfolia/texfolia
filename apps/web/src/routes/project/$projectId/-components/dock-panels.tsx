@@ -27,9 +27,9 @@ import {
   useWorkspaceDiagnostics,
 } from "#/providers/workspace-provider";
 import type { FilePanelParams } from "#/routes/project/$projectId/-hooks/use-dock-panels";
+import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-editor-comments";
 
 import { DocumentEditor } from "./document-editor";
-import type { EditorComments } from "./editor";
 import { GeneratedFile } from "./generated-file";
 import type { MarkdownPreviewParams } from "./markdown-preview";
 import { ScratchpadEditor } from "./scratchpad-editor";
@@ -55,10 +55,6 @@ export function FileEditor({
   const { problems } = useWorkspaceDiagnostics();
   const { drafts } = actions;
   const nodeId = params.node.id;
-  const savedValue = useSyncExternalStore(
-    drafts.subscribe,
-    () => drafts.get(nodeId)?.savedValue ?? "",
-  );
   const path = workspace.paths.get(nodeId) ?? params.node.name;
   const { comments, main } = workspace;
   const mainLoaded = useSyncExternalStore(
@@ -111,11 +107,9 @@ export function FileEditor({
     <DocumentEditor
       id={params.node.id}
       panelApi={panelApi}
-      collaboration={collaboration}
+      file={collaboration}
       canWrite={workspace.canWrite}
       filename={params.node.name}
-      savedValue={savedValue}
-      allowOpenFile={false}
       completion={workspace.completion}
       problems={problems.get(path) ?? noProblems}
       onSyntaxProblems={(problems) => actions.reportSyntax(path, problems)}

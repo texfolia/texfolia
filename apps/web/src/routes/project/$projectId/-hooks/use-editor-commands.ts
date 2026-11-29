@@ -1,4 +1,3 @@
-import { redo, undo } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { TableInput } from "@texfolia/editor";
 import type {
@@ -108,7 +107,7 @@ export function useEditorCommands({
   onCommands,
 }: {
   editor: RefObject<ReactCodeMirrorRef | null>;
-  undoManager?: CollaborativeFile["undoManager"];
+  undoManager: CollaborativeFile["undoManager"];
   readOnly: boolean;
   isLatex: boolean;
   canFormat: boolean;
@@ -123,18 +122,8 @@ export function useEditorCommands({
   const history = useMemo(
     () =>
       keymapHistory.of({
-        undo: (view) =>
-          view.state.readOnly
-            ? null
-            : undoManager
-              ? undoManager.undo()
-              : undo(view),
-        redo: (view) =>
-          view.state.readOnly
-            ? null
-            : undoManager
-              ? undoManager.redo()
-              : redo(view),
+        undo: (view) => (view.state.readOnly ? null : undoManager.undo()),
+        redo: (view) => (view.state.readOnly ? null : undoManager.redo()),
       }),
     [undoManager],
   );
@@ -156,12 +145,10 @@ export function useEditorCommands({
     };
     switch (command) {
       case "undo":
-        if (undoManager) undoManager.undo();
-        else undo(view);
+        undoManager.undo();
         break;
       case "redo":
-        if (undoManager) undoManager.redo();
-        else redo(view);
+        undoManager.redo();
         break;
       case "find":
         // Which focuses the search field.

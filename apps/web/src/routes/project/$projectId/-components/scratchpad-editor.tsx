@@ -103,7 +103,7 @@ export function ScratchpadEditor({ api }: IDockviewPanelProps) {
     <DocumentEditor
       id={scratchpadId}
       panelApi={api}
-      collaboration={scratchpad}
+      file={scratchpad}
       // The server decides, because draft recovery only pauses source edits.
       canWrite
       // Names the language and the downloaded copy.
@@ -116,8 +116,6 @@ export function ScratchpadEditor({ api }: IDockviewPanelProps) {
           ? "Shared Markdown notes for this project… Type @ to mention someone."
           : "No notes yet.",
       }}
-      autosaved
-      allowOpenFile={false}
       formatSettings={formatSettings}
       extraExtension={mentionExtension}
       onOpenPreview={openPreview}
