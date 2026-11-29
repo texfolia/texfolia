@@ -3,7 +3,7 @@ import {
   nodeNameSchema,
   sourcePathSchema,
 } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { spellingLanguageSchema } from "#/lib/editor/spelling/languages";
 import { sourceContentSchema } from "#/lib/storage";
@@ -12,108 +12,122 @@ import { isMainFileCandidate } from "./main-file";
 
 export { nodeNameSchema };
 
-export const createNodeSchema = z
-  .object({
-    id: z.uuid(),
-    projectId: z.uuid(),
-    parentId: z.uuid(),
+export const createNodeSchema = v.pipe(
+  v.object({
+    id: v.pipe(v.string(), v.uuid()),
+    projectId: v.pipe(v.string(), v.uuid()),
+    parentId: v.pipe(v.string(), v.uuid()),
     name: nodeNameSchema,
-    kind: z.enum(["text", "folder", "binary"]),
-    content: sourceContentSchema.optional(),
-  })
-  .refine(
+    kind: v.picklist(["text", "folder", "binary"]),
+    content: v.optional(sourceContentSchema),
+  }),
+  v.check(
     (node) => node.kind !== "binary" || node.content !== undefined,
     "Binary files require content",
-  )
-  .refine(
+  ),
+  v.check(
     (node) => node.kind !== "folder" || node.content === undefined,
     "Folders cannot have content",
-  );
+  ),
+);
 
-export const renameNodeSchema = z.object({
-  projectId: z.uuid(),
-  nodeId: z.uuid(),
-  parentId: z.uuid(),
+export const renameNodeSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+  nodeId: v.pipe(v.string(), v.uuid()),
+  parentId: v.pipe(v.string(), v.uuid()),
   name: nodeNameSchema,
 });
 
-export const projectNameSchema = z.string().trim().min(1, {
-  message: "Please enter a project name.",
-});
+export const projectNameSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1, "Please enter a project name."),
+);
 
-export const createProjectSchema = z.object({
-  id: z.uuid(),
+export const createProjectSchema = v.object({
+  id: v.pipe(v.string(), v.uuid()),
   name: projectNameSchema,
 });
 
 // Bounds mirror maxProjectPageSize in projects.server.ts.
-export const projectsPageSchema = z
-  .object({
-    cursor: z.uuid().optional(),
-    limit: z.number().int().min(1).max(200).optional(),
-  })
-  .optional();
+export const projectsPageSchema = v.optional(
+  v.object({
+    cursor: v.optional(v.pipe(v.string(), v.uuid())),
+    limit: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(200)),
+    ),
+  }),
+);
 
-export const projectIdSchema = z.object({ projectId: z.uuid() });
+export const projectIdSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+});
 
 // How long a project stays in the trash before it is permanently deleted.
 export const trashRetentionDays = 30;
 
-export const renameProjectSchema = z.object({
-  projectId: z.uuid(),
+export const renameProjectSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
   name: projectNameSchema,
 });
-export const projectTagsSchema = z.object({
-  projectId: z.uuid(),
-  tags: z
-    .array(
-      z
-        .string()
-        .transform((name) => name.normalize("NFKC").trim().toLowerCase())
-        .pipe(z.string().min(1).max(32)),
-    )
-    .max(12)
-    .transform((tags) => [...new Set(tags)].sort()),
+export const projectTagsSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+  tags: v.pipe(
+    v.array(
+      v.pipe(
+        v.string(),
+        v.transform((name) => name.normalize("NFKC").trim().toLowerCase()),
+        v.minLength(1),
+        v.maxLength(32),
+      ),
+    ),
+    v.maxLength(12),
+    v.transform((tags) => [...new Set(tags)].sort()),
+  ),
 });
-export const importProjectFilesSchema = z.object({
+export const importProjectFilesSchema = v.object({
   name: projectNameSchema,
-  files: z
-    .array(
-      z.object({
+  files: v.pipe(
+    v.array(
+      v.object({
         path: sourcePathSchema,
-        kind: z.enum(["text", "binary"]),
+        kind: v.picklist(["text", "binary"]),
         content: sourceContentSchema,
       }),
-    )
-    .min(1, "Choose at least one file.")
-    .max(400, "Choose at most 400 files."),
+    ),
+    v.minLength(1, "Choose at least one file."),
+    v.maxLength(400, "Choose at most 400 files."),
+  ),
 });
 
-export const projectFormattingSchema = z.object({
-  indent: z.number().int().min(1).max(8),
-  wrap: z.boolean(),
-  width: z.number().int().min(40).max(200),
+export const projectFormattingSchema = v.object({
+  indent: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
+  wrap: v.boolean(),
+  width: v.pipe(v.number(), v.integer(), v.minValue(40), v.maxValue(200)),
 });
 
-export const updateProjectFormattingSchema = z.object({
-  projectId: z.uuid(),
+export const updateProjectFormattingSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
   formatting: projectFormattingSchema,
 });
 
-export const updateProjectMainFileSchema = z.object({
-  projectId: z.uuid(),
+export const updateProjectMainFileSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
   /** Null returns to the default: main.tex, else the first .tex file. */
-  mainFile: sourcePathSchema
-    .refine(isMainFileCandidate, "Choose a .tex file.")
-    .nullable(),
+  mainFile: v.nullable(
+    v.pipe(
+      sourcePathSchema,
+      v.check(isMainFileCandidate, "Choose a .tex file."),
+    ),
+  ),
 });
 
-export const updateProjectEngineSchema = z.object({
-  projectId: z.uuid(),
+export const updateProjectEngineSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
   engine: compileEngineSchema,
 });
 
-export const updateProjectSpellingSchema = z.object({
-  projectId: z.uuid(),
+export const updateProjectSpellingSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
   language: spellingLanguageSchema,
 });

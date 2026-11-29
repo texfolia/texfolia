@@ -18,7 +18,7 @@ import {
 } from "#/components/ui/context-menu";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { downloadFile } from "#/lib/storage/browser";
+import { downloadFile, fetchSource, sourceUrl } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
@@ -27,9 +27,9 @@ import {
   useWorkspaceDiagnostics,
 } from "#/providers/workspace-provider";
 import type { FilePanelParams } from "#/routes/project/$projectId/-hooks/use-dock-panels";
+import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-editor-comments";
 
 import { DocumentEditor } from "./document-editor";
-import type { EditorComments } from "./editor";
 import { GeneratedFile } from "./generated-file";
 import type { MarkdownPreviewParams } from "./markdown-preview";
 import { ScratchpadEditor } from "./scratchpad-editor";
@@ -45,7 +45,7 @@ const MarkdownPreview = lazyPanel<IDockviewPanelProps<MarkdownPreviewParams>>(
 
 const noProblems: LatexProblem[] = [];
 
-export function FileEditor({
+function FileEditor({
   params,
   api: panelApi,
 }: IDockviewPanelProps<FilePanelParams>) {
@@ -55,10 +55,6 @@ export function FileEditor({
   const { problems } = useWorkspaceDiagnostics();
   const { drafts } = actions;
   const nodeId = params.node.id;
-  const savedValue = useSyncExternalStore(
-    drafts.subscribe,
-    () => drafts.get(nodeId)?.savedValue ?? "",
-  );
   const path = workspace.paths.get(nodeId) ?? params.node.name;
   const { comments, main } = workspace;
   const mainLoaded = useSyncExternalStore(
@@ -111,11 +107,9 @@ export function FileEditor({
     <DocumentEditor
       id={params.node.id}
       panelApi={panelApi}
-      collaboration={collaboration}
+      file={collaboration}
       canWrite={workspace.canWrite}
       filename={params.node.name}
-      savedValue={savedValue}
-      allowOpenFile={false}
       completion={workspace.completion}
       problems={problems.get(path) ?? noProblems}
       onSyntaxProblems={(problems) => actions.reportSyntax(path, problems)}
@@ -146,13 +140,12 @@ function BinaryFile({ node }: { node: ProjectNode }) {
   );
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
-  const url = `/api/sources/${projectId}/${node.id}`;
+  const url = sourceUrl(projectId, node.id);
   async function download() {
     setError("");
     setDownloading(true);
     try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Could not download source");
+      const response = await fetchSource(projectId, node.id, node.name);
       downloadFile(await response.blob(), node.name);
     } catch {
       setError("The file could not be downloaded. Try again when online.");

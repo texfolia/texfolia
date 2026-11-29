@@ -6,7 +6,7 @@ import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { captcha, lastLoginMethod, organization } from "better-auth/plugins";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
-import { z } from "zod";
+import * as v from "valibot";
 
 import {
   type AuditWriter,
@@ -251,7 +251,7 @@ const authoritativePaths = [
 ];
 
 const previousMemberRole = new WeakMap<object, string>();
-const updateRoleBodySchema = z.object({ memberId: z.string() });
+const updateRoleBodySchema = v.object({ memberId: v.string() });
 
 export const beforeAuth = createAuthMiddleware(async (ctx) => {
   assertBillingScope(ctx);
@@ -262,11 +262,11 @@ export const beforeAuth = createAuthMiddleware(async (ctx) => {
     ctx.body &&
     typeof ctx.body === "object"
   ) {
-    const parsed = updateRoleBodySchema.safeParse(ctx.body);
+    const parsed = v.safeParse(updateRoleBodySchema, ctx.body);
     if (parsed.success) {
       const existing = await ctx.context.adapter.findOne<{ role: string }>({
         model: "member",
-        where: [{ field: "id", value: parsed.data.memberId }],
+        where: [{ field: "id", value: parsed.output.memberId }],
       });
       if (existing) previousMemberRole.set(ctx.body, existing.role);
     }
@@ -297,26 +297,29 @@ export const beforeAuth = createAuthMiddleware(async (ctx) => {
   };
 });
 
-const memberSchema = z.object({
-  id: z.string(),
-  organizationId: z.string(),
-  userId: z.string(),
-  role: z.string().optional(),
+const memberSchema = v.object({
+  id: v.string(),
+  organizationId: v.string(),
+  userId: v.string(),
+  role: v.optional(v.string()),
 });
 // Both endpoints return the removed member; failures return an APIError.
-const memberResponseSchema = z.union([
-  z.object({ member: memberSchema }).transform(({ member }) => member),
+const memberResponseSchema = v.union([
+  v.pipe(
+    v.object({ member: memberSchema }),
+    v.transform(({ member }) => member),
+  ),
   memberSchema,
 ]);
-const teamMemberSchema = z.object({
-  id: z.string(),
-  teamId: z.string(),
-  userId: z.string(),
+const teamMemberSchema = v.object({
+  id: v.string(),
+  teamId: v.string(),
+  userId: v.string(),
 });
-const teamMemberBodySchema = z.object({
-  teamId: z.string(),
-  userId: z.coerce.string(),
-  organizationId: z.string().optional(),
+const teamMemberBodySchema = v.object({
+  teamId: v.string(),
+  userId: v.pipe(v.unknown(), v.toString()),
+  organizationId: v.optional(v.string()),
 });
 
 async function recordAfterOrganizationAudit(
@@ -327,29 +330,29 @@ async function recordAfterOrganizationAudit(
   if (ctx.context.returned instanceof Error) return;
 
   if (ctx.path === "/organization/update-member-role") {
-    const updated = memberResponseSchema.safeParse(ctx.context.returned);
+    const updated = v.safeParse(memberResponseSchema, ctx.context.returned);
     if (!updated.success) return;
     const session =
       ctx.context.session ??
       (await getSessionFromCtx(ctx, { disableCookieCache: true }));
     const targetUser = await ctx.context.internalAdapter.findUserById(
-      updated.data.userId,
+      updated.output.userId,
     );
     const previousRole =
       ctx.body && typeof ctx.body === "object"
         ? previousMemberRole.get(ctx.body)
         : undefined;
     await audit({
-      organizationId: updated.data.organizationId,
+      organizationId: updated.output.organizationId,
       actorUserId: session?.user.id ?? null,
       action: "member.role_updated",
       targetType: "member",
-      targetId: updated.data.id,
+      targetId: updated.output.id,
       metadata: {
-        targetUserId: updated.data.userId,
+        targetUserId: updated.output.userId,
         targetEmail: targetUser?.email ?? null,
         previousRole: previousRole ?? null,
-        role: updated.data.role ?? null,
+        role: updated.output.role ?? null,
       },
     });
     return;
@@ -359,7 +362,7 @@ async function recordAfterOrganizationAudit(
     ctx.path === "/organization/remove-member" ||
     ctx.path === "/organization/leave"
   ) {
-    const removed = memberResponseSchema.safeParse(ctx.context.returned);
+    const removed = v.safeParse(memberResponseSchema, ctx.context.returned);
     if (!removed.success) return;
     const leaving = ctx.path === "/organization/leave";
     const session = leaving
@@ -367,18 +370,18 @@ async function recordAfterOrganizationAudit(
       : (ctx.context.session ??
         (await getSessionFromCtx(ctx, { disableCookieCache: true })));
     const targetUser = await ctx.context.internalAdapter.findUserById(
-      removed.data.userId,
+      removed.output.userId,
     );
     await audit({
-      organizationId: removed.data.organizationId,
-      actorUserId: leaving ? removed.data.userId : (session?.user.id ?? null),
+      organizationId: removed.output.organizationId,
+      actorUserId: leaving ? removed.output.userId : (session?.user.id ?? null),
       action: leaving ? "member.left" : "member.removed",
       targetType: "member",
-      targetId: removed.data.id,
+      targetId: removed.output.id,
       metadata: {
-        targetUserId: removed.data.userId,
+        targetUserId: removed.output.userId,
         targetEmail: targetUser?.email ?? null,
-        role: removed.data.role ?? null,
+        role: removed.output.role ?? null,
       },
     });
     return;
@@ -393,21 +396,21 @@ async function recordAfterOrganizationAudit(
     let targetUserId: string;
     let bodyOrgId: string | undefined;
     if (isAdd) {
-      const added = teamMemberSchema.safeParse(ctx.context.returned);
+      const added = v.safeParse(teamMemberSchema, ctx.context.returned);
       if (!added.success) return;
-      teamId = added.data.teamId;
-      targetUserId = added.data.userId;
-      const body = teamMemberBodySchema.safeParse(ctx.body);
-      bodyOrgId = body.success ? body.data.organizationId : undefined;
+      teamId = added.output.teamId;
+      targetUserId = added.output.userId;
+      const body = v.safeParse(teamMemberBodySchema, ctx.body);
+      bodyOrgId = body.success ? body.output.organizationId : undefined;
     } else {
       const returned = ctx.context.returned;
       if (!returned || typeof returned !== "object" || !("message" in returned))
         return;
-      const body = teamMemberBodySchema.safeParse(ctx.body);
+      const body = v.safeParse(teamMemberBodySchema, ctx.body);
       if (!body.success) return;
-      teamId = body.data.teamId;
-      targetUserId = body.data.userId;
-      bodyOrgId = body.data.organizationId;
+      teamId = body.output.teamId;
+      targetUserId = body.output.userId;
+      bodyOrgId = body.output.organizationId;
     }
     const session =
       ctx.context.session ??
@@ -458,12 +461,12 @@ export function createAfterAuth({
     await recordAfterOrganizationAudit(ctx, audit);
     const leaving = ctx.path === "/organization/leave";
     if (!leaving && ctx.path !== "/organization/remove-member") return;
-    const removed = memberResponseSchema.safeParse(ctx.context.returned);
+    const removed = v.safeParse(memberResponseSchema, ctx.context.returned);
     if (!removed.success) return;
-    await invalidateOrganizationAccess({ db, live, ...removed.data });
+    await invalidateOrganizationAccess({ db, live, ...removed.output });
     if (leaving)
-      await syncSeats(ctx, { id: removed.data.userId }, [
-        removed.data.organizationId,
+      await syncSeats(ctx, { id: removed.output.userId }, [
+        removed.output.organizationId,
       ]);
   });
 }
@@ -472,15 +475,23 @@ export function createAfterAuth({
 // (https://app.texfolia.com in production), where OAuth callbacks land.
 export function createAuth(db: Db, live?: LiveProjects) {
   const baseURL = process.env.BETTER_AUTH_URL!;
-  const allowedHostnames = z
-    .array(z.hostname())
-    .nonempty()
-    .parse(
-      (process.env.TURNSTILE_HOSTNAMES ?? new URL(baseURL).hostname)
-        .split(",")
-        .map((hostname) => hostname.trim().toLowerCase())
-        .filter(Boolean),
-    );
+  const allowedHostnames = v.parse(
+    v.pipe(
+      v.array(
+        v.pipe(
+          v.string(),
+          v.regex(
+            /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))*$/i,
+          ),
+        ),
+      ),
+      v.nonEmpty(),
+    ),
+    (process.env.TURNSTILE_HOSTNAMES ?? new URL(baseURL).hostname)
+      .split(",")
+      .map((hostname) => hostname.trim().toLowerCase())
+      .filter(Boolean),
+  );
   // Most requests never reach Stripe.
   const stripeKey = process.env.STRIPE_SECRET_KEY!;
   const stripeClient = lazy(() => getStripeClient(stripeKey));

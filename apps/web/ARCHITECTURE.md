@@ -47,8 +47,7 @@ Owners and editor collaborators can write. Viewer collaborators can read and
 export. Binary writes compare the previous object key to reject stale overwrites.
 Text edits merge through the project's collaboration object.
 Limits are 10 MiB per file and 50 MiB per active project, using actual UTF-8 or
-binary byte counts. Compilation has its separate 10 MiB JSON payload limit,
-including base64 overhead for binary assets.
+binary byte counts.
 
 Postgres and R2 cannot share a distributed transaction, and no transaction stays
 open during an R2 or Durable Object call. Each write checks access, uploads the
@@ -97,8 +96,8 @@ Binary files retain their existing source-storage path.
 
 The room, protocol, browser cache, and drafts live in
 [`#/lib/collaboration`](src/lib/collaboration/README.md).
-`src/lib/collaboration/project-collaboration.server.ts` subclasses its `CollaborationRoom`
-with the app's project lock, share links, build invalidation, and Git. The
+Its `ProjectCollaboration` Durable Object (`src/lib/collaboration/room.ts`) uses
+the app's project lock, share links, build invalidation, and Git. The
 `/api/collaboration` route and the `y-codemirror.next` editor binding stay here.
 
 Open workspaces fetch `/api/projects/:projectId/metadata` after each two-second
@@ -118,8 +117,8 @@ compiler reads those sources from Postgres and R2 itself. A stale session
 therefore cannot omit new files or restore deleted files in the build.
 
 The compile client lives in [`#/lib/compile`](src/lib/compile/README.md).
-`src/lib/compile/compile-route.server.ts` and `src/lib/compile/compile-source.server.ts` only
-bind it to auth, billing, the project aggregate, and Workers bindings.
+`src/lib/compile/route.ts` binds it to auth, billing, the project aggregate,
+and the `ProjectBuilds` Durable Object.
 
 Compile POSTs reserve `X-Compilation-Id` atomically in Postgres. The stored SHA-256
 digest covers the authenticated user, project, main file, metadata version,
@@ -135,7 +134,7 @@ Apply the schema with `bun run db:push` locally. For production, follow the
 Run the route's Postgres regression check with:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/app test:compile-route
+INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:compile-route
 ```
 
 The check runs the production POST and GET handlers with signed sessions,
@@ -260,7 +259,7 @@ prepare and review an upgrade against its actual schema. Follow the
 Run from the repository root against an isolated, schema-initialized database:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run apps/app/test/source-storage.ts
+INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run apps/web/test/source-storage.ts
 ```
 
 This uses the configured R2 binding with isolated temporary local storage and
@@ -273,8 +272,8 @@ To check uploads in the rendered workspace, start the compiler with
 `bun run dev:compiler` and run:
 
 ```sh
-bun run --cwd apps/app playwright install chromium
-bun run --cwd apps/app test:workspace-upload
+bun run --cwd apps/web playwright install chromium
+bun run --cwd apps/web test:workspace-upload
 ```
 
 This separate browser check mounts the production workspace, uploads a PNG,
@@ -288,8 +287,8 @@ runs separately from `bun test` and CI.
 Run the collaboration integration suite against the same isolated test database:
 
 ```sh
-bun run --cwd apps/app playwright install chromium
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/app test:collaboration
+bun run --cwd apps/web playwright install chromium
+INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:collaboration
 ```
 
 The suite runs the production collaboration object in workerd, with local R2,
@@ -360,7 +359,7 @@ Generate the auth schema from the repository root:
 bun run auth:schema
 ```
 
-The same command is available from `apps/app`. It only generates the TypeScript
+The same command is available from `apps/web`. It only generates the TypeScript
 schema in `packages/db`; it does not connect to Postgres, apply migrations, or
 require service credentials. The CLI version matches the installed Better Auth
 version and should be updated with it.
@@ -404,13 +403,13 @@ Bindings are configured in `wrangler.jsonc`. See
 ## Routing and verification
 
 File-based routes live in `src/routes`. Generate `src/routeTree.gen.ts` with
-`bun run --cwd apps/app generate-routes` from the repository root. Auth requests
+`bun run --cwd apps/web generate-routes` from the repository root. Auth requests
 use `/api/auth/$`; unknown paths use the root route's not-found component.
 
 Run the complete workspace metadata check against an isolated test database:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/app test:workspace-metadata
+INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:workspace-metadata
 ```
 
 This builds and serves the production app in workerd with real Postgres, local R2,
@@ -425,7 +424,7 @@ during a build. CI runs this check after applying the database schema.
 ## Managed AI assistant
 
 The assistant lives in [`#/lib/ai`](src/lib/ai/README.md). In it,
-`ai-config.server.ts` reads the secrets and `assistant.server.ts` binds the
+`aiConfig` in `gateway.server.ts` reads the secrets and `assistant.server.ts` binds the
 assistant to project access, node operations, collaboration, Git, and the compile
 route. The `/api/ai/$projectId` route is under `src/routes`.
 

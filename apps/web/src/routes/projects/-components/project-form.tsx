@@ -1,11 +1,15 @@
+import { Form, useField, useForm } from "@formisch/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 import { projectNameSchema } from "#/lib/projects";
 import { useProjects } from "#/providers/projects-provider";
+
+const projectFormSchema = v.object({ name: projectNameSchema });
 
 export function ProjectForm({
   onPendingChange,
@@ -15,25 +19,23 @@ export function ProjectForm({
   const navigate = useNavigate();
   const projects = useProjects();
   const nameId = useId();
-  const [name, setName] = useState("");
-  const [pending, setPending] = useState(false);
+  const form = useForm({
+    schema: projectFormSchema,
+    initialInput: { name: "" },
+  });
+  const name = useField(form, { path: ["name"] });
   const [error, setError] = useState("");
+  const pending = form.isSubmitting;
+  const message = name.errors?.[0] ?? error;
   return (
-    <form
+    <Form
+      of={form}
       className="flex flex-col gap-4"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (pending) return;
-        const parsed = projectNameSchema.safeParse(name);
-        if (!parsed.success) {
-          setError(parsed.error.issues[0]?.message ?? "Enter a name.");
-          return;
-        }
+      onSubmit={async (output) => {
         setError("");
-        setPending(true);
         onPendingChange(true);
         try {
-          const id = await projects.create(parsed.data);
+          const id = await projects.create(output.name);
           await navigate({
             to: "/project/$projectId",
             params: { projectId: id },
@@ -43,7 +45,6 @@ export function ProjectForm({
             "Unable to create your project. Try again or choose a different name.",
           );
         } finally {
-          setPending(false);
           onPendingChange(false);
         }
       }}
@@ -51,22 +52,22 @@ export function ProjectForm({
       <Field>
         <FieldLabel htmlFor={nameId}>Project name</FieldLabel>
         <Input
+          {...name.props}
           id={nameId}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
+          value={name.input ?? ""}
           placeholder="My project"
           required
           disabled={pending}
         />
       </Field>
-      {error && (
+      {message && (
         <p role="alert" className="text-destructive text-sm">
-          {error}
+          {message}
         </p>
       )}
       <Button type="submit" disabled={pending}>
         {pending ? "Creating…" : "Create project"}
       </Button>
-    </form>
+    </Form>
   );
 }

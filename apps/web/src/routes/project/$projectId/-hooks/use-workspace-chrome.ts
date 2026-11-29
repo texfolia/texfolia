@@ -23,7 +23,7 @@ const narrowQuery = "(max-width: 767px)";
 const persistDelayMs = 200;
 
 /** On narrow screens only one sidebar overlays the editor at a time. */
-export function applyChromePatch(
+function applyChromePatch(
   previous: WorkspaceChrome,
   patch: Partial<WorkspaceChrome>,
   narrow: boolean,

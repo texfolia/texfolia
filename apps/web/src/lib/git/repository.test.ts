@@ -11,6 +11,7 @@ import {
 import { dirname, join } from "node:path";
 
 import * as git from "isomorphic-git";
+import * as v from "valibot";
 
 import { gitHttp, GitRepository } from "./repository";
 import { gitBranchSchema, gitRemoteSchema } from "./schema";
@@ -60,13 +61,13 @@ describe("repository URLs and branches", () => {
       "https://github.com/a/b?x=1",
       "https://github.com:8443/a/b",
     ])
-      expect(gitRemoteSchema.safeParse(url).success).toBe(false);
-    expect(gitRemoteSchema.parse("https://github.com/a/b")).toEqual({
+      expect(v.safeParse(gitRemoteSchema, url).success).toBe(false);
+    expect(v.parse(gitRemoteSchema, "https://github.com/a/b")).toEqual({
       provider: "github",
       url: "https://github.com/a/b.git",
     });
     expect(
-      gitRemoteSchema.parse("https://gitlab.com/a/subgroup/b.git").provider,
+      v.parse(gitRemoteSchema, "https://gitlab.com/a/subgroup/b.git").provider,
     ).toBe("gitlab");
     for (const branch of [
       "../main",
@@ -77,7 +78,7 @@ describe("repository URLs and branches", () => {
       "a@{b",
       ".hidden",
     ])
-      expect(gitBranchSchema.safeParse(branch).success).toBe(false);
+      expect(v.safeParse(gitBranchSchema, branch).success).toBe(false);
   });
 });
 

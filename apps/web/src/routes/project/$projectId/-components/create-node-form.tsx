@@ -1,4 +1,5 @@
 import { type Ref, useId, useImperativeHandle, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -89,15 +90,13 @@ export function CreateNodeForm({
           onSubmit={async (event) => {
             event.preventDefault();
             if (pending) return;
-            const parsed = nodeNameSchema.safeParse(name);
+            const parsed = v.safeParse(nodeNameSchema, name);
             if (!parsed.success) {
-              setError(
-                parsed.error.issues[0]?.message ?? "Enter a valid name.",
-              );
+              setError(parsed.issues[0]?.message ?? "Enter a valid name.");
               return;
             }
             try {
-              newProjectNodePath(nodes, parentId, parsed.data);
+              newProjectNodePath(nodes, parentId, parsed.output);
             } catch (error) {
               setError(
                 error instanceof Error ? error.message : "Enter a valid path.",
@@ -108,7 +107,7 @@ export function CreateNodeForm({
               nodes.some(
                 (node) =>
                   node.parentId === parentId &&
-                  node.name.toLowerCase() === parsed.data.toLowerCase(),
+                  node.name.toLowerCase() === parsed.output.toLowerCase(),
               )
             ) {
               setError("A file or folder with this name already exists here.");
@@ -120,7 +119,7 @@ export function CreateNodeForm({
               const node = await files.create({
                 kind,
                 parentId,
-                name: parsed.data,
+                name: parsed.output,
               });
               setKind(null);
               if (node.kind === "text") onCreated(node, true);

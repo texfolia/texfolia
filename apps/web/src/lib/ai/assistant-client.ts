@@ -1,11 +1,11 @@
-import { z } from "zod";
+import * as v from "valibot";
 
-const errorSchema = z.object({ error: z.string() });
+const errorSchema = v.object({ error: v.string() });
 
 /** The server's message, or a general one. */
 export function responseError(body: unknown, fallback: string) {
-  const parsed = errorSchema.safeParse(body);
-  return parsed.success ? parsed.data.error : fallback;
+  const parsed = v.safeParse(errorSchema, body);
+  return parsed.success ? parsed.output.error : fallback;
 }
 
 export function failureMessage(failure: unknown, fallback: string) {

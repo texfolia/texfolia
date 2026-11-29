@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import fixtures from "../fixtures/path-policy.json";
 import {
   artifactPathSchema,
@@ -12,22 +14,22 @@ import {
 // The Go engine reads the same fixtures in engine/path_policy_test.go.
 for (const fixture of fixtures)
   test(`path policy: ${JSON.stringify(fixture.path)}`, () => {
-    expect(artifactPathSchema.safeParse(fixture.path).success).toBe(
+    expect(v.safeParse(artifactPathSchema, fixture.path).success).toBe(
       fixture.artifact,
     );
-    expect(sourcePathSchema.safeParse(fixture.path).success).toBe(
+    expect(v.safeParse(sourcePathSchema, fixture.path).success).toBe(
       fixture.source,
     );
-    expect(nodeNameSchema.safeParse(fixture.path).success).toBe(
+    expect(v.safeParse(nodeNameSchema, fixture.path).success).toBe(
       fixture.artifact &&
         pathBytes(fixture.path) <= maxSourcePathBytes &&
         !fixture.path.includes("/"),
     );
     if (fixture.source)
-      expect(sourcePathSchema.parse(fixture.path)).toBe(fixture.path);
+      expect(v.parse(sourcePathSchema, fixture.path)).toBe(fixture.path);
   });
 
 test("reports the source length limit before other issues", () => {
-  const issues = sourcePathSchema.safeParse("a".repeat(300)).error?.issues;
+  const issues = v.safeParse(sourcePathSchema, "a".repeat(300)).issues;
   expect(issues?.[0]?.message).toContain("240 UTF-8 bytes");
 });

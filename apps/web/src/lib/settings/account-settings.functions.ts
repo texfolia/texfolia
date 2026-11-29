@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { account } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 
+import { dollarCapSchema } from "#/lib/ai/schema";
 import { ensureSession } from "#/lib/auth.functions";
 
 export const getConnections = createServerFn({ method: "GET" }).handler(
@@ -29,14 +30,14 @@ export const getAccountAiSettings = createServerFn({ method: "GET" }).handler(
 );
 export const saveAccountAiSettings = createServerFn({ method: "POST" })
   .validator(
-    z.discriminatedUnion("kind", [
-      z.object({
-        kind: z.literal("model"),
-        model: z.string().min(1).max(200).nullable(),
+    v.variant("kind", [
+      v.object({
+        kind: v.literal("model"),
+        model: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
       }),
-      z.object({
-        kind: z.literal("cap"),
-        dollars: z.number().finite().min(0).max(10000).multipleOf(0.01),
+      v.object({
+        kind: v.literal("cap"),
+        dollars: dollarCapSchema,
       }),
     ]),
   )
@@ -45,10 +46,3 @@ export const saveAccountAiSettings = createServerFn({ method: "POST" })
     const server = await import("./account-settings.server");
     return server.saveAccountAiSettings(context.db, session.user.id, data);
   });
-export const getAccountUsage = createServerFn({ method: "GET" }).handler(
-  async ({ context }) => {
-    const session = await ensureSession();
-    const server = await import("./account-settings.server");
-    return server.getAccountUsage(context.db, session.user.id);
-  },
-);

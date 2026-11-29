@@ -1,5 +1,20 @@
 export type DroppedFile = { path: string[]; file: File };
 
+export function sourceUrl(projectId: string, nodeId: string) {
+  return `/api/sources/${projectId}/${nodeId}`;
+}
+
+/** A project file's stored source. Rejects with `Could not load <label>`. */
+export async function fetchSource(
+  projectId: string,
+  nodeId: string,
+  label: string,
+) {
+  const response = await fetch(sourceUrl(projectId, nodeId));
+  if (!response.ok) throw new Error(`Could not load ${label}`);
+  return response;
+}
+
 export function downloadFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

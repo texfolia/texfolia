@@ -1,3 +1,5 @@
+import * as v from "valibot";
+
 import {
   addPersonalWord,
   defaultSettings,
@@ -51,7 +53,7 @@ function readSettings(
     const raw = storage.getItem(key);
     if (raw === null) return { value: defaultSettings, loadError: null };
     return {
-      value: settingsSchema.parse(JSON.parse(raw)),
+      value: v.parse(settingsSchema, JSON.parse(raw)),
       loadError: null,
     };
   } catch {
@@ -87,7 +89,7 @@ export function createSettingsStore({
 
   function write(next: Settings) {
     if (snapshot.loadError) throw new Error(snapshot.loadError);
-    const parsed = settingsSchema.parse(next);
+    const parsed = v.parse(settingsSchema, next);
     storage.setItem(key, JSON.stringify(parsed));
     snapshot = { value: parsed, loadError: null };
     notifyPeers();

@@ -18,7 +18,7 @@ function initialsOf(name: string) {
   return `${first[0] ?? ""}${parts.at(-1)?.[0] ?? ""}`.toUpperCase();
 }
 
-export function MentionChip({
+function MentionChip({
   mention,
   fallbackName,
   interactive = true,

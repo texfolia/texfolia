@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { buildSnapshotSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
 import {
   parseSyncTex,
@@ -97,7 +98,7 @@ describe("SyncTeX navigation", () => {
   });
 
   test("requires the displayed PDF generation and matching sidecar stem", () => {
-    const build = buildSnapshotSchema.parse({
+    const build = v.parse(buildSnapshotSchema, {
       revision: 2,
       artifacts: {
         id: "saved-build",

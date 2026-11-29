@@ -18,9 +18,9 @@ import {
   useProjectFiles,
 } from "#/providers/project-files-provider";
 
-export type CommentThreads = Awaited<ReturnType<typeof listComments>>;
+type CommentThreads = Awaited<ReturnType<typeof listComments>>;
 export type CommentThread = CommentThreads["threads"][number];
-export type CommentDraft = CommentAnchor & { nodeId: string; quote: string };
+type CommentDraft = CommentAnchor & { nodeId: string; quote: string };
 
 export type Comments = {
   data: CommentThreads | undefined;

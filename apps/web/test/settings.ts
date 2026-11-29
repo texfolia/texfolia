@@ -16,6 +16,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import * as v from "valibot";
 
 import { updateProjectFormattingSchema } from "#/lib/projects";
 
@@ -130,7 +131,7 @@ try {
   assert.equal(unchanged.formatIndent, 3);
   assert.equal(unchanged.formatWidth, 90);
   assert.equal(
-    updateProjectFormattingSchema.safeParse({
+    v.safeParse(updateProjectFormattingSchema, {
       projectId: personalId,
       formatting: { ...first, width: 5 },
     }).success,

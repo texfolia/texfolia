@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -42,7 +43,7 @@ import {
   renameProject,
   setProjectTags,
 } from "#/lib/projects/project.functions";
-import { downloadFile } from "#/lib/storage/browser";
+import { downloadFile, fetchSource } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
 import { useProjects } from "#/providers/projects-provider";
 import { ProjectAccessPanel } from "#/routes/project/$projectId/-components/project-collaboration";
@@ -95,7 +96,7 @@ function EditProject({
             try {
               if (mode === "tags")
                 await setProjectTags({
-                  data: projectTagsSchema.parse({
+                  data: v.parse(projectTagsSchema, {
                     projectId: project.id,
                     tags: value
                       .split(",")
@@ -105,7 +106,7 @@ function EditProject({
                 });
               else
                 await renameProject({
-                  data: renameProjectSchema.parse({
+                  data: v.parse(renameProjectSchema, {
                     projectId: project.id,
                     name: value,
                   }),
@@ -171,8 +172,7 @@ export function ProjectActions({ project }: { project: Project }) {
       const details = await getProject({ data: { projectId: project.id } });
       const files = [];
       for (const [nodeId, path] of projectPaths(details.nodes)) {
-        const response = await fetch(`/api/sources/${project.id}/${nodeId}`);
-        if (!response.ok) throw new Error("Source unavailable");
+        const response = await fetchSource(project.id, nodeId, path);
         files.push({ path, blob: await response.blob() });
       }
       downloadFile(await createZip(files), `${project.name}.zip`);

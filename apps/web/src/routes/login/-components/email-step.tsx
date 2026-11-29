@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { useField } from "@formisch/react";
 
 import { TurnstileField } from "#/components/turnstile-field";
 import { Button } from "#/components/ui/button";
@@ -19,6 +19,8 @@ function LastUsed() {
 export function EmailStep({ login }: { login: Login }) {
   const { form, pending, retryWait, signInWith, captcha, lastUsed } = login;
   const busy = pending !== null;
+  const email = useField(form, { path: ["email"] });
+  const emailError = email.errors?.[0];
   return (
     <FieldGroup className="gap-2">
       {socialProviders.map(({ id, label }) => (
@@ -48,42 +50,23 @@ export function EmailStep({ login }: { login: Login }) {
       ))}
       <FieldSeparator className="my-4">or</FieldSeparator>
       <FieldGroup className="gap-4">
-        <form.Field
-          name="email"
-          validators={{
-            onDynamic: z.email("Enter a valid email address."),
-          }}
-        >
-          {(field) => {
-            const isInvalid = field.state.meta.errors.length > 0;
-            return (
-              <Field data-invalid={isInvalid}>
-                <FieldLabel htmlFor={field.name}>Email</FieldLabel>
-                <Input
-                  className="h-11"
-                  type="email"
-                  aria-invalid={isInvalid}
-                  aria-describedby={isInvalid ? "email-error" : undefined}
-                  disabled={busy}
-                  autoCapitalize="off"
-                  autoComplete="email"
-                  id={field.name}
-                  name={field.name}
-                  onBlur={field.handleBlur}
-                  onChange={(event) => field.handleChange(event.target.value)}
-                  placeholder="you@example.com"
-                  value={field.state.value}
-                />
-                {isInvalid && (
-                  <FieldError
-                    id="email-error"
-                    errors={field.state.meta.errors}
-                  />
-                )}
-              </Field>
-            );
-          }}
-        </form.Field>
+        <Field data-invalid={!!emailError}>
+          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <Input
+            {...email.props}
+            className="h-11"
+            type="email"
+            aria-invalid={!!emailError}
+            aria-describedby={emailError ? "email-error" : undefined}
+            disabled={busy}
+            autoCapitalize="off"
+            autoComplete="email"
+            id="email"
+            placeholder="you@example.com"
+            value={email.input ?? ""}
+          />
+          {emailError && <FieldError id="email-error">{emailError}</FieldError>}
+        </Field>
         <TurnstileField
           {...captcha.field}
           retryDisabled={busy}
@@ -96,33 +79,24 @@ export function EmailStep({ login }: { login: Login }) {
               "The security check does not support this browser. Try another browser or sign-in method.",
           }}
         />
-        <form.Subscribe
-          selector={(state) => ({
-            canSubmit: state.canSubmit,
-            isSubmitting: state.isSubmitting,
-          })}
-        >
-          {({ canSubmit, isSubmitting }) => (
-            <Field>
-              {lastUsed === "email-otp" && <LastUsed />}
-              <Button
-                className="h-11 motion-reduce:transition-none"
-                disabled={
-                  !canSubmit ||
-                  isSubmitting ||
-                  !captcha.token ||
-                  busy ||
-                  retryWait > 0
-                }
-                aria-busy={pending === "send"}
-                size="lg"
-                type="submit"
-              >
-                {pending === "send" ? "Sending code…" : "Continue with email"}
-              </Button>
-            </Field>
-          )}
-        </form.Subscribe>
+        <Field>
+          {lastUsed === "email-otp" && <LastUsed />}
+          <Button
+            className="h-11 motion-reduce:transition-none"
+            disabled={
+              !!emailError ||
+              form.isSubmitting ||
+              !captcha.token ||
+              busy ||
+              retryWait > 0
+            }
+            aria-busy={pending === "send"}
+            size="lg"
+            type="submit"
+          >
+            {pending === "send" ? "Sending code…" : "Continue with email"}
+          </Button>
+        </Field>
       </FieldGroup>
     </FieldGroup>
   );

@@ -1,15 +1,18 @@
-import { z } from "zod";
+import * as v from "valibot";
 
-export const mentionCandidatesSchema = z.object({
-  projectId: z.uuid(),
+export const mentionCandidatesSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
 });
 
-export const syncScratchpadMentionsSchema = z.object({
-  projectId: z.uuid(),
-  body: z.string().max(500_000),
+export const syncScratchpadMentionsSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+  body: v.pipe(v.string(), v.maxLength(500_000)),
 });
 
-export const resolveMentionsSchema = z.object({
-  projectId: z.uuid(),
-  userIds: z.array(z.string().min(1).max(128)).max(200),
+export const resolveMentionsSchema = v.object({
+  projectId: v.pipe(v.string(), v.uuid()),
+  userIds: v.pipe(
+    v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(128))),
+    v.maxLength(200),
+  ),
 });

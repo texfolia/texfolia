@@ -7,7 +7,7 @@
 | `base.json`           | The other configs, and `apps/docs` (Next.js + Fumadocs) |
 | `bun.json`            | `packages/contracts`, `packages/db`, the root           |
 | `react-library.json`  | React workspace libraries                               |
-| `tanstack-start.json` | `apps/app`, `apps/web`                                  |
+| `tanstack-start.json` | `apps/web`                                              |
 
 Add the package to `devDependencies` and extend a config:
 

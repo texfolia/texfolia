@@ -1,14 +1,14 @@
 import { type BuildSnapshot, buildSnapshotSchema } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
-const metadataEventSchema = z.object({
-  type: z.literal("metadata"),
-  version: z.number().int().nonnegative(),
+const metadataEventSchema = v.object({
+  type: v.literal("metadata"),
+  version: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
 
-const commentEventSchema = z.object({
-  type: z.literal("comment"),
-  threadId: z.string().min(1),
+const commentEventSchema = v.object({
+  type: v.literal("comment"),
+  threadId: v.pipe(v.string(), v.minLength(1)),
 });
 
 export type BuildEvent =
@@ -102,29 +102,29 @@ export class ProjectBuildEvents {
     } catch {
       return;
     }
-    const metadata = metadataEventSchema.safeParse(parsed);
+    const metadata = v.safeParse(metadataEventSchema, parsed);
     if (metadata.success) {
       this.attempts = 0;
       this.disconnected = false;
       if (
         this.metadataVersion !== null &&
-        metadata.data.version <= this.metadataVersion
+        metadata.output.version <= this.metadataVersion
       )
         return;
-      this.metadataVersion = metadata.data.version;
-      this.emit({ kind: "metadata", version: metadata.data.version });
+      this.metadataVersion = metadata.output.version;
+      this.emit({ kind: "metadata", version: metadata.output.version });
       return;
     }
-    const comment = commentEventSchema.safeParse(parsed);
+    const comment = v.safeParse(commentEventSchema, parsed);
     if (comment.success) {
       this.attempts = 0;
       this.disconnected = false;
-      this.emit({ kind: "comment", threadId: comment.data.threadId });
+      this.emit({ kind: "comment", threadId: comment.output.threadId });
       return;
     }
-    const result = buildSnapshotSchema.safeParse(parsed);
+    const result = v.safeParse(buildSnapshotSchema, parsed);
     if (!result.success) return;
-    const snapshot = result.data;
+    const snapshot = result.output;
     this.attempts = 0;
     this.disconnected = false;
     const previous = this.snapshot;

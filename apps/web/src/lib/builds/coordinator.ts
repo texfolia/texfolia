@@ -9,7 +9,7 @@ import {
   succeededJobSchema,
   unknownEngineTiming,
 } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { logPath, pdfPath } from "./artifacts";
 import { buildDigest, type BuildInput, buildInputSchema } from "./build-input";
@@ -22,44 +22,56 @@ import { type Engine, EngineError, HttpError, type ObjectStore } from "./types";
 
 // The coordinator stores these fields on each job beyond the shared contract.
 const stored = {
-  digest: z.string(),
+  digest: v.string(),
   plan: planSchema,
-  userId: compileUserSchema.optional(),
-  builtBy: z.string().default("Unknown"),
-  clean: z.boolean().default(false),
-  submissionDigest: z.string().optional(),
+  userId: v.optional(compileUserSchema),
+  builtBy: v.optional(v.string(), "Unknown"),
+  clean: v.optional(v.boolean(), false),
+  submissionDigest: v.optional(v.string()),
 };
-const buildSchema = z.discriminatedUnion("status", [
-  queuedJobSchema.extend(stored),
-  runningJobSchema.extend(stored),
-  succeededJobSchema.extend(stored),
-  failedJobSchema.extend(stored),
+const buildSchema = v.variant("status", [
+  v.object({ ...queuedJobSchema.entries, ...stored }),
+  v.object({ ...runningJobSchema.entries, ...stored }),
+  v.object({ ...succeededJobSchema.entries, ...stored }),
+  v.object({ ...failedJobSchema.entries, ...stored }),
 ]);
-export const coordinatorSnapshotSchema = buildSnapshotSchema.extend({
-  current: buildSchema.nullable(),
-  latestBuild: buildSchema.nullable(),
+const coordinatorSnapshotSchema = v.object({
+  ...buildSnapshotSchema.entries,
+  current: v.nullable(buildSchema),
+  latestBuild: v.nullable(buildSchema),
 });
-export type CoordinatorSnapshot = z.infer<typeof coordinatorSnapshotSchema>;
-type Build = z.infer<typeof buildSchema>;
-export const editorVersionSchema = z.object({
+export type CoordinatorSnapshot = v.InferOutput<
+  typeof coordinatorSnapshotSchema
+>;
+type Build = v.InferOutput<typeof buildSchema>;
+export const editorVersionSchema = v.object({
   editorId: jobIdSchema,
-  sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  sequence: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(0),
+    v.maxValue(Number.MAX_SAFE_INTEGER),
+  ),
 });
-const savedSchema = coordinatorSnapshotSchema.extend({
-  lastActivity: z.number().default(Date.now),
-  cacheValid: z.boolean().default(true),
-  editors: z.record(jobIdSchema, z.number().int().nonnegative()).default({}),
-  maintenanceAt: z.number().nullable().default(null),
+const savedSchema = v.object({
+  ...coordinatorSnapshotSchema.entries,
+  lastActivity: v.optional(v.number(), Date.now),
+  cacheValid: v.optional(v.boolean(), true),
+  editors: v.optional(
+    v.record(jobIdSchema, v.pipe(v.number(), v.integer(), v.minValue(0))),
+    {},
+  ),
+  maintenanceAt: v.optional(v.nullable(v.number()), null),
   // Recent replaced or superseded jobs so direct /jobs/:id lookups work without R2 result files.
-  recentJobs: z.array(buildSchema).default([]),
-  pending: z
-    .object({
+  recentJobs: v.optional(v.array(buildSchema), []),
+  pending: v.nullable(
+    v.object({
       project: buildInputSchema,
-      due: z.number(),
-      attempt: z.number(),
-      delivery: z.enum(["direct", "queued", "sent"]).default("direct"),
-    })
-    .nullable(),
+      due: v.number(),
+      attempt: v.number(),
+      delivery: v.optional(v.picklist(["direct", "queued", "sent"]), "direct"),
+    }),
+  ),
 });
 
 const retentionMs = 30 * 24 * 60 * 60_000;
@@ -74,7 +86,7 @@ type RunContext = {
 
 // Every state transition of a project's builds. Engine I/O runs outside the writer so a newer edit can cancel it immediately.
 export class ProjectCoordinatorCore {
-  private state: z.infer<typeof savedSchema>;
+  private state: v.InferOutput<typeof savedSchema>;
   private writer = Promise.resolve();
   private active: {
     id: string;
@@ -98,14 +110,14 @@ export class ProjectCoordinatorCore {
       schedule: (at: number) => Promise<void>;
       overflow: (
         message: CompileMessage,
-        plan: z.infer<typeof planSchema>,
+        plan: v.InferOutput<typeof planSchema>,
       ) => Promise<void>;
       store: ObjectStore;
       engine: Engine;
     },
   ) {
     this.state = options.saved
-      ? savedSchema.parse(JSON.parse(options.saved))
+      ? v.parse(savedSchema, JSON.parse(options.saved))
       : {
           revision: 0,
           artifacts: null,
@@ -139,7 +151,7 @@ export class ProjectCoordinatorCore {
   private recordEditor({
     editorId,
     sequence,
-  }: z.infer<typeof editorVersionSchema>) {
+  }: v.InferOutput<typeof editorVersionSchema>) {
     delete this.state.editors[editorId];
     this.state.editors[editorId] = sequence;
     this.trimEditors();
@@ -191,8 +203,8 @@ export class ProjectCoordinatorCore {
     id: string,
     input: BuildInput,
     submissionDigest: string,
-    plan: z.infer<typeof planSchema>,
-    version?: z.infer<typeof editorVersionSchema>,
+    plan: v.InferOutput<typeof planSchema>,
+    version?: v.InferOutput<typeof editorVersionSchema>,
     buildOptions: { clean: boolean; builtBy: string; userId?: string } = {
       clean: false,
       builtBy: "Unknown",
@@ -266,7 +278,7 @@ export class ProjectCoordinatorCore {
     });
   }
 
-  async changed(version?: z.infer<typeof editorVersionSchema>) {
+  async changed(version?: v.InferOutput<typeof editorVersionSchema>) {
     return this.exclusive(async () => {
       if (
         version &&

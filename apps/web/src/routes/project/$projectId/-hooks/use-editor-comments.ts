@@ -33,13 +33,13 @@ export function useEditorComments({
   onError,
 }: {
   view: EditorView | null;
-  collaboration?: CollaborativeFile;
+  collaboration: CollaborativeFile;
   comments?: EditorComments;
   onError: (message: string) => void;
 }) {
   const commentsRef = useRef(comments);
   commentsRef.current = comments;
-  const commenting = !!comments && !!collaboration;
+  const commenting = !!comments;
   const canAdd = commenting && !!comments.onAdd;
   const commentExtension = useMemo(
     () =>
@@ -55,7 +55,7 @@ export function useEditorComments({
   // until its author's edits arrive, so retry on document updates until all
   // resolve.
   useEffect(() => {
-    if (!view || !collaboration || !commentThreads) return;
+    if (!view || !commentThreads) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const apply = () => {
       const ranges: CommentRange[] = [];
@@ -85,7 +85,7 @@ export function useEditorComments({
   }, [collaboration, commentThreads, activeCommentId, commentExtension, view]);
 
   function addComment() {
-    if (!view || !collaboration || !comments?.onAdd) return;
+    if (!view || !comments?.onAdd) return;
     let { from, to } = view.state.selection.main;
     // Without a selection, comment on the cursor's line.
     if (from === to) ({ from, to } = view.state.doc.lineAt(from));

@@ -13,6 +13,7 @@ import {
   type SourceFiles,
   sourceHashFromKey,
 } from "#/lib/storage";
+import { fetchSource } from "#/lib/storage/browser";
 import type { useProjectFiles } from "#/providers/project-files-provider";
 import type { FileState } from "#/providers/workspace-provider";
 
@@ -47,7 +48,7 @@ export function useSourceSave({
 }) {
   const [sourceError, setSourceError] = useState("");
   const [saving, setSaving] = useState(false);
-  const saveInProgress = useRef(false);
+  const running = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -69,9 +70,20 @@ export function useSourceSave({
     return true;
   }
 
-  async function saveSources() {
-    if (!canWrite || !ready || saveInProgress.current) return false;
-    saveInProgress.current = true;
+  /** A save requested during another waits for it, then saves later edits. */
+  async function saveSources(): Promise<boolean> {
+    if (!canWrite || !ready) return false;
+    while (running.current) await running.current;
+    const run = persist();
+    running.current = run;
+    try {
+      return await run;
+    } finally {
+      running.current = null;
+    }
+  }
+
+  async function persist() {
     setSaving(true);
     setSourceError("");
     try {
@@ -102,7 +114,6 @@ export function useSourceSave({
       );
       return false;
     } finally {
-      saveInProgress.current = false;
       setSaving(false);
     }
   }
@@ -149,8 +160,7 @@ export function useSourceSave({
       return node.kind === "binary" && path ? [{ id: node.id, path }] : [];
     });
     await mapLimit(binaries, binaryFetchLimit, async ({ id, path }) => {
-      const response = await fetch(`/api/sources/${projectId}/${id}`);
-      if (!response.ok) throw new Error(`Could not load ${path}`);
+      const response = await fetchSource(projectId, id, path);
       sources[path] = {
         base64: encodeSource(new Uint8Array(await response.arrayBuffer())),
       };
@@ -175,7 +185,7 @@ export function useSourceSave({
   return {
     saving,
     sourceError,
-    saveInProgress: () => saveInProgress.current,
+    saveInProgress: () => running.current !== null,
     saveSources,
     sourceFiles,
     recordSaved,

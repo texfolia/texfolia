@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 import {
   maxNameLength,
@@ -25,7 +25,10 @@ export const Route = createFileRoute("/api/collaboration/$projectId/")({
           return new Response("WebSocket required", { status: 426 });
         if (new URL(request.url).origin !== request.headers.get("Origin"))
           return new Response("Invalid origin", { status: 403 });
-        const parsed = z.uuid().safeParse(params.projectId);
+        const parsed = v.safeParse(
+          v.pipe(v.string(), v.uuid()),
+          params.projectId,
+        );
         if (!parsed.success)
           return new Response("Project not found", { status: 404 });
         const searchParams = new URL(request.url).searchParams;
@@ -42,13 +45,13 @@ export const Route = createFileRoute("/api/collaboration/$projectId/")({
           JSON.stringify({
             multiplex: true,
             sessionId: crypto.randomUUID(),
-            projectId: parsed.data,
+            projectId: parsed.output,
             userId: principal.userId,
             name: principal.name.slice(0, maxNameLength),
             people: searchParams.get(peopleSearchParam) === "1",
           }),
         );
-        return env.COLLABORATION.getByName(parsed.data).fetch(
+        return env.COLLABORATION.getByName(parsed.output).fetch(
           new Request(request.url, { headers }),
         );
       },

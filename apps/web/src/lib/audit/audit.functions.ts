@@ -1,20 +1,22 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { ensureSession } from "#/lib/auth.functions";
 
 import { organizationAuditCategories } from "./audit";
 
-const getOrganizationAuditLogSchema = z.object({
-  organizationId: z.string().min(1),
-  category: z.enum(organizationAuditCategories).optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-  cursor: z
-    .object({
-      createdAt: z.string().min(1),
-      id: z.string().uuid(),
-    })
-    .optional(),
+const getOrganizationAuditLogSchema = v.object({
+  organizationId: v.pipe(v.string(), v.minLength(1)),
+  category: v.optional(v.picklist(organizationAuditCategories)),
+  limit: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)),
+  ),
+  cursor: v.optional(
+    v.object({
+      createdAt: v.pipe(v.string(), v.minLength(1)),
+      id: v.pipe(v.string(), v.uuid()),
+    }),
+  ),
 });
 
 /**

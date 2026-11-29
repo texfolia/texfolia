@@ -1,5 +1,6 @@
-import { revalidateLogic, useForm } from "@tanstack/react-form-start";
+import { handleSubmit, useForm } from "@formisch/react";
 import { useEffect, useState } from "react";
+import * as v from "valibot";
 
 import { useEmailOtp } from "#/components/email-otp-step";
 import { authClient } from "#/lib/auth-client";
@@ -20,6 +21,12 @@ const loginMethods = new Set<string>([
   ...socialProviders.map((provider) => provider.id),
   "email-otp",
 ]);
+
+export const emailSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.email("Enter a valid email address."),
+);
 
 function socialErrorMessage(error: { status?: number }) {
   if (error.status === 429) {
@@ -51,15 +58,10 @@ export function useLogin({
   }, []);
 
   const form = useForm({
-    defaultValues: { email: "" },
-    validationLogic: revalidateLogic({
-      mode: "submit",
-      modeAfterSubmission: "change",
-    }),
-    onSubmit: async ({ value }) => {
-      await otp.sendCode(value.email);
-    },
+    schema: v.object({ email: emailSchema }),
+    initialInput: { email: "" },
   });
+  const submitEmail = handleSubmit(form, ({ email }) => otp.sendCode(email));
 
   async function signInWith(provider: SocialProvider) {
     await otp.runRequest(provider, async () => {
@@ -73,7 +75,7 @@ export function useLogin({
     });
   }
 
-  return { ...otp, form, signInWith, lastUsed };
+  return { ...otp, form, submitEmail, signInWith, lastUsed };
 }
 
 export type Login = ReturnType<typeof useLogin>;

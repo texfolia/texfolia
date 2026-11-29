@@ -1,13 +1,16 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
-import { z } from "zod";
+import * as v from "valibot";
 
 /**
  * The document ID of a project's scratchpad: shared Markdown notes that are not
  * a file. Every other document is a text file, identified by its node.
  */
 export const scratchpadId = "scratchpad";
-export const documentIdSchema = z.union([z.uuid(), z.literal(scratchpadId)]);
+export const documentIdSchema = v.union([
+  v.pipe(v.string(), v.uuid()),
+  v.literal(scratchpadId),
+]);
 
 export const maxCollaborationBytes = 20 * 1024 * 1024;
 // A client's frame repeats its user, which the room ignores. What the room keeps is
@@ -42,81 +45,84 @@ export const outdatedClientMessage =
 // stay JSON.
 const frameType = { sync: 0, update: 1, awareness: 2 } as const;
 
-const syncMetaSchema = z.object({
-  dirty: z.boolean(),
-  objectKey: z.string().nullable(),
-  canWrite: z.boolean(),
-  user: z.object({ name: z.string(), color: z.string() }),
+const syncMetaSchema = v.object({
+  dirty: v.boolean(),
+  objectKey: v.nullable(v.string()),
+  canWrite: v.boolean(),
+  user: v.object({ name: v.string(), color: v.string() }),
 });
-const clientControlSchema = z.strictObject({
-  type: z.literal("save"),
-  id: z.uuid(),
+const clientControlSchema = v.strictObject({
+  type: v.literal("save"),
+  id: v.pipe(v.string(), v.uuid()),
 });
-const multiplexNodeIdSchema = z.string().min(1).max(64);
-const multiplexClientControlSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("save"),
+const multiplexNodeIdSchema = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(64),
+);
+const multiplexClientControlSchema = v.variant("type", [
+  v.strictObject({
+    type: v.literal("save"),
     nodeId: multiplexNodeIdSchema,
-    id: z.uuid(),
+    id: v.pipe(v.string(), v.uuid()),
   }),
-  z.strictObject({
-    type: z.literal("close"),
+  v.strictObject({
+    type: v.literal("close"),
     nodeId: multiplexNodeIdSchema,
   }),
 ]);
-const serverControlSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("saved"),
-    id: z.uuid(),
-    value: z.string(),
+const serverControlSchema = v.variant("type", [
+  v.object({
+    type: v.literal("saved"),
+    id: v.pipe(v.string(), v.uuid()),
+    value: v.string(),
     // Null for the scratchpad, which is saved in the room.
-    objectKey: z.string().nullable(),
-    updatedAt: z.number(),
+    objectKey: v.nullable(v.string()),
+    updatedAt: v.number(),
   }),
-  z.object({
-    type: z.literal("error"),
-    message: z.string(),
-    id: z.uuid().optional(),
+  v.object({
+    type: v.literal("error"),
+    message: v.string(),
+    id: v.optional(v.pipe(v.string(), v.uuid())),
   }),
-  // Everyone with a file open in the project, whichever file it is.
-  z.object({
-    type: z.literal("people"),
-    people: z.array(
-      z.object({
-        name: z.string(),
-        color: z.string(),
-        nodeId: documentIdSchema.optional(),
+  v.object({
+    type: v.literal("people"),
+    people: v.array(
+      v.object({
+        name: v.string(),
+        color: v.string(),
+        nodeId: v.optional(documentIdSchema),
       }),
     ),
   }),
 ]);
-const multiplexServerControlSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("saved"),
+const multiplexServerControlSchema = v.variant("type", [
+  v.object({
+    type: v.literal("saved"),
     nodeId: multiplexNodeIdSchema,
-    id: z.uuid(),
-    value: z.string(),
-    objectKey: z.string().nullable(),
-    updatedAt: z.number(),
+    id: v.pipe(v.string(), v.uuid()),
+    value: v.string(),
+    objectKey: v.nullable(v.string()),
+    updatedAt: v.number(),
   }),
-  z.object({
-    type: z.literal("error"),
-    nodeId: multiplexNodeIdSchema.optional(),
-    message: z.string(),
-    id: z.uuid().optional(),
+  v.object({
+    type: v.literal("error"),
+    nodeId: v.optional(multiplexNodeIdSchema),
+    message: v.string(),
+    id: v.optional(v.pipe(v.string(), v.uuid())),
   }),
-  z.object({
-    type: z.literal("closed"),
+  v.object({
+    type: v.literal("closed"),
     nodeId: multiplexNodeIdSchema,
-    reason: z.string(),
+    reason: v.string(),
   }),
-  z.object({
-    type: z.literal("people"),
-    people: z.array(
-      z.object({
-        name: z.string(),
-        color: z.string(),
-        nodeId: multiplexNodeIdSchema.optional(),
+  v.object({
+    type: v.literal("people"),
+    people: v.array(
+      v.object({
+        name: v.string(),
+        color: v.string(),
+        nodeId: v.optional(multiplexNodeIdSchema),
       }),
     ),
   }),
@@ -129,30 +135,30 @@ export type ClientMessage =
   | { type: "awareness"; update: Uint8Array }
   // While synchronized every update has already been sent on the ordered
   // socket, so a save carries no payload.
-  | z.infer<typeof clientControlSchema>;
+  | v.InferOutput<typeof clientControlSchema>;
 export type ServerMessage =
-  | ({ type: "sync"; update: Uint8Array; vector: Uint8Array } & z.infer<
+  | ({ type: "sync"; update: Uint8Array; vector: Uint8Array } & v.InferOutput<
       typeof syncMetaSchema
     >)
   | { type: "update"; update: Uint8Array }
   | { type: "awareness"; update: Uint8Array }
-  | z.infer<typeof serverControlSchema>;
+  | v.InferOutput<typeof serverControlSchema>;
 
 export type MultiplexClientMessage =
   | { type: "sync"; nodeId: string; clientId: number; vector: Uint8Array }
   | { type: "update"; nodeId: string; update: Uint8Array }
   | { type: "awareness"; nodeId: string; update: Uint8Array }
-  | z.infer<typeof multiplexClientControlSchema>;
+  | v.InferOutput<typeof multiplexClientControlSchema>;
 export type MultiplexServerMessage =
   | ({
       type: "sync";
       nodeId: string;
       update: Uint8Array;
       vector: Uint8Array;
-    } & z.infer<typeof syncMetaSchema>)
+    } & v.InferOutput<typeof syncMetaSchema>)
   | { type: "update"; nodeId: string; update: Uint8Array }
   | { type: "awareness"; nodeId: string; update: Uint8Array }
-  | z.infer<typeof multiplexServerControlSchema>;
+  | v.InferOutput<typeof multiplexServerControlSchema>;
 
 function asBytes(data: ArrayBuffer | ArrayBufferView) {
   return data instanceof ArrayBuffer
@@ -185,7 +191,7 @@ export function decodeClientMessage(
   if (typeof data === "string") {
     if (data.length > maxControlLength)
       throw new Error("Invalid collaboration message");
-    return clientControlSchema.parse(JSON.parse(data));
+    return v.parse(clientControlSchema, JSON.parse(data));
   }
   if (data.byteLength < 1 || data.byteLength > maxCollaborationBytes + 1)
     throw new Error("Invalid collaboration message");
@@ -229,7 +235,7 @@ export function encodeServerMessage(message: ServerMessage) {
 
 export function decodeServerMessage(data: unknown): ServerMessage {
   if (typeof data === "string")
-    return serverControlSchema.parse(JSON.parse(data));
+    return v.parse(serverControlSchema, JSON.parse(data));
   if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data))
     throw new Error("Invalid collaboration response");
   const bytes = asBytes(data);
@@ -239,7 +245,8 @@ export function decodeServerMessage(data: unknown): ServerMessage {
       const decoder = decoding.createDecoder(bytes.subarray(1));
       const update = decoding.readVarUint8Array(decoder);
       const vector = decoding.readVarUint8Array(decoder);
-      const meta = syncMetaSchema.parse(
+      const meta = v.parse(
+        syncMetaSchema,
         JSON.parse(decoding.readVarString(decoder)),
       );
       return { type: "sync", update, vector, ...meta };
@@ -283,21 +290,22 @@ export function decodeMultiplexClientMessage(
   if (typeof data === "string") {
     if (data.length > maxControlLength)
       throw new Error("Invalid collaboration message");
-    return multiplexClientControlSchema.parse(JSON.parse(data));
+    return v.parse(multiplexClientControlSchema, JSON.parse(data));
   }
   if (data.byteLength < 1 || data.byteLength > maxCollaborationBytes + 64)
     throw new Error("Invalid collaboration message");
   const bytes = asBytes(data);
   const decoder = decoding.createDecoder(bytes.subarray(1));
-  const nodeId = multiplexNodeIdSchema.parse(decoding.readVarString(decoder));
+  const nodeId = v.parse(
+    multiplexNodeIdSchema,
+    decoding.readVarString(decoder),
+  );
   switch (bytes[0]) {
     case frameType.sync: {
-      const clientId = z
-        .number()
-        .int()
-        .nonnegative()
-        .max(0xffffffff)
-        .parse(decoding.readVarUint(decoder));
+      const clientId = v.parse(
+        v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(0xffffffff)),
+        decoding.readVarUint(decoder),
+      );
       const vector = bytes.subarray(1 + decoder.pos);
       return { type: "sync", nodeId, clientId, vector };
     }
@@ -351,18 +359,22 @@ export function decodeMultiplexServerMessage(
   data: unknown,
 ): MultiplexServerMessage {
   if (typeof data === "string")
-    return multiplexServerControlSchema.parse(JSON.parse(data));
+    return v.parse(multiplexServerControlSchema, JSON.parse(data));
   if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data))
     throw new Error("Invalid collaboration response");
   const bytes = asBytes(data);
   if (bytes.byteLength < 1) throw new Error("Invalid collaboration response");
   const decoder = decoding.createDecoder(bytes.subarray(1));
-  const nodeId = multiplexNodeIdSchema.parse(decoding.readVarString(decoder));
+  const nodeId = v.parse(
+    multiplexNodeIdSchema,
+    decoding.readVarString(decoder),
+  );
   switch (bytes[0]) {
     case frameType.sync: {
       const update = decoding.readVarUint8Array(decoder);
       const vector = decoding.readVarUint8Array(decoder);
-      const meta = syncMetaSchema.parse(
+      const meta = v.parse(
+        syncMetaSchema,
         JSON.parse(decoding.readVarString(decoder)),
       );
       return { type: "sync", nodeId, update, vector, ...meta };
@@ -383,22 +395,21 @@ export function decodeMultiplexServerMessage(
       throw new Error("Invalid collaboration response");
   }
 }
-const positionId = z.object({
-  client: z.number().int().nonnegative(),
-  clock: z.number().int().nonnegative(),
+const positionId = v.object({
+  client: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  clock: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
-const relativePosition = z.object({
-  type: positionId.nullable().optional(),
+const relativePosition = v.object({
+  type: v.optional(v.nullable(positionId)),
   // Every document has one root type.
-  tname: z.literal("source").nullable().optional(),
-  item: positionId.nullable().optional(),
-  assoc: z.number().int().optional(),
+  tname: v.optional(v.nullable(v.literal("source"))),
+  item: v.optional(v.nullable(positionId)),
+  assoc: v.optional(v.pipe(v.number(), v.integer())),
 });
-const awarenessState = z.object({
-  cursor: z
-    .object({ anchor: relativePosition, head: relativePosition })
-    .nullable()
-    .optional(),
+const awarenessState = v.object({
+  cursor: v.optional(
+    v.nullable(v.object({ anchor: relativePosition, head: relativePosition })),
+  ),
 });
 
 export function awarenessFrame(
@@ -427,7 +438,7 @@ export function readAwareness(bytes: Uint8Array, clientId: number) {
   const cursor =
     raw === null
       ? null
-      : JSON.stringify(awarenessState.parse(raw).cursor ?? null);
+      : JSON.stringify(v.parse(awarenessState, raw).cursor ?? null);
   if (cursor !== null && cursor.length > maxCursorLength)
     throw new Error("Invalid collaboration message");
   return { clock, cursor };

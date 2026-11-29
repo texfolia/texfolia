@@ -21,7 +21,7 @@ export type MeteringConfig = {
 };
 
 /** The provider's cost for one request, in US dollars. */
-export type UsageCost = {
+type UsageCost = {
   model: string;
   cost?: number | null;
   tokensIn?: number;

@@ -135,4 +135,3 @@ export async function saveOrganizationAiCap(
     metadata: { monthlyCapDollars: dollars },
   });
 }
-export type BillingOverview = Awaited<ReturnType<typeof billingOverview>>;

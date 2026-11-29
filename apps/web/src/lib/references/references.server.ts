@@ -1,5 +1,5 @@
 import { parseReferenceId, type ReferenceId } from "@texfolia/editor";
-import { z } from "zod";
+import * as v from "valibot";
 
 // Looks up citation metadata and formats it as one BibTeX entry.
 //
@@ -20,43 +20,44 @@ const maxRedirects = 5;
 export class ReferenceNotFoundError extends Error {}
 export class ReferenceSourceError extends Error {}
 
-const text = z.union([z.string(), z.number()]).transform(String);
-const name = z.object({
-  family: z.string().optional(),
-  given: z.string().optional(),
-  literal: z.string().optional(),
+const text = v.pipe(v.union([v.string(), v.number()]), v.transform(String));
+const name = v.object({
+  family: v.optional(v.string()),
+  given: v.optional(v.string()),
+  literal: v.optional(v.string()),
   // Crossref puts organization names here.
-  name: z.string().optional(),
+  name: v.optional(v.string()),
 });
-const date = z.object({
-  "date-parts": z.array(z.array(z.union([z.number(), z.string()]))).optional(),
+const date = v.object({
+  "date-parts": v.optional(v.array(v.array(v.union([v.number(), v.string()])))),
 });
-const titleText = z
-  .union([z.string(), z.array(z.string())])
-  .transform((value) => (Array.isArray(value) ? value[0] : value));
-const csl = z.object({
-  type: z.string().catch("article"),
-  title: titleText.optional(),
-  subtitle: titleText.optional(),
-  author: z.array(name).optional(),
-  editor: z.array(name).optional(),
-  issued: date.optional(),
-  "container-title": titleText.optional(),
-  "collection-title": titleText.optional(),
-  publisher: z.string().optional(),
-  "publisher-place": z.string().optional(),
+const titleText = v.pipe(
+  v.union([v.string(), v.array(v.string())]),
+  v.transform((value) => (Array.isArray(value) ? value[0] : value)),
+);
+const csl = v.object({
+  type: v.fallback(v.string(), "article"),
+  title: v.optional(titleText),
+  subtitle: v.optional(titleText),
+  author: v.optional(v.array(name)),
+  editor: v.optional(v.array(name)),
+  issued: v.optional(date),
+  "container-title": v.optional(titleText),
+  "collection-title": v.optional(titleText),
+  publisher: v.optional(v.string()),
+  "publisher-place": v.optional(v.string()),
   // Crossref sends its own name for publisher-place.
-  "publisher-location": z.string().optional(),
-  volume: text.optional(),
-  issue: text.optional(),
-  page: text.optional(),
-  edition: text.optional(),
-  number: text.optional(),
-  DOI: z.string().optional(),
-  URL: z.string().optional(),
-  ISBN: z.union([z.string(), z.array(z.string())]).optional(),
+  "publisher-location": v.optional(v.string()),
+  volume: v.optional(text),
+  issue: v.optional(text),
+  page: v.optional(text),
+  edition: v.optional(text),
+  number: v.optional(text),
+  DOI: v.optional(v.string()),
+  URL: v.optional(v.string()),
+  ISBN: v.optional(v.union([v.string(), v.array(v.string())])),
 });
-export type CslItem = z.infer<typeof csl>;
+export type CslItem = v.InferOutput<typeof csl>;
 
 const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 const stopWords = new Set(
@@ -124,7 +125,7 @@ function title(value: string) {
   );
 }
 
-function person(value: z.infer<typeof name>) {
+function person(value: v.InferOutput<typeof name>) {
   const literal = value.literal ?? value.name;
   if (!value.family) return literal ? `{${escape(literal)}}` : "";
   return value.given
@@ -132,7 +133,7 @@ function person(value: z.infer<typeof name>) {
     : escape(value.family);
 }
 
-function people(values: z.infer<typeof name>[] | undefined) {
+function people(values: v.InferOutput<typeof name>[] | undefined) {
   const names = (values ?? []).map(person).filter(Boolean);
   return names.length ? names.join(" and ") : undefined;
 }
@@ -378,14 +379,14 @@ function doiUrl(doi: string) {
   return `https://doi.org/${doi.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-const openLibraryBook = z.object({
-  title: z.string(),
-  subtitle: z.string().optional(),
-  authors: z.array(z.object({ name: z.string() })).optional(),
-  publishers: z.array(z.object({ name: z.string() })).optional(),
-  publish_places: z.array(z.object({ name: z.string() })).optional(),
-  publish_date: z.string().optional(),
-  url: z.string().optional(),
+const openLibraryBook = v.object({
+  title: v.string(),
+  subtitle: v.optional(v.string()),
+  authors: v.optional(v.array(v.object({ name: v.string() }))),
+  publishers: v.optional(v.array(v.object({ name: v.string() }))),
+  publish_places: v.optional(v.array(v.object({ name: v.string() }))),
+  publish_date: v.optional(v.string()),
+  url: v.optional(v.string()),
 });
 
 /** Open Library gives whole names; split off the last word as the family. */
@@ -395,13 +396,13 @@ function splitName(full: string) {
   return parts.length ? { family, given: parts.join(" ") } : { family };
 }
 
-const lookupSchema = z.object({
-  key: z.string(),
-  bibtex: z.string(),
-  source: z.enum(["doi", "arxiv", "isbn"]),
+const lookupSchema = v.object({
+  key: v.string(),
+  bibtex: v.string(),
+  source: v.picklist(["doi", "arxiv", "isbn"]),
 });
 
-export type ReferenceLookup = z.infer<typeof lookupSchema>;
+export type ReferenceLookup = v.InferOutput<typeof lookupSchema>;
 
 export async function lookupReference(
   id: ReferenceId,
@@ -413,12 +414,13 @@ export async function lookupReference(
       `https://openlibrary.org/api/books?bibkeys=ISBN:${id.id}&format=json&jscmd=data`,
       "application/json",
     );
-    const book = openLibraryBook.safeParse(
+    const book = v.safeParse(
+      openLibraryBook,
       (response as Record<string, unknown> | null)?.[`ISBN:${id.id}`],
     );
     if (!book.success)
       throw new ReferenceNotFoundError("No book was found for this ISBN.");
-    const { data } = book;
+    const data = book.output;
     const item: CslItem = {
       type: "book",
       title: data.title,
@@ -440,18 +442,19 @@ export async function lookupReference(
 
   const arxiv = id.kind === "arxiv" ? id.id.replace(/v\d+$/i, "") : undefined;
   const doi = arxiv ? `10.48550/arXiv.${arxiv}` : id.id;
-  const parsed = csl.safeParse(
+  const parsed = v.safeParse(
+    csl,
     await request(
       fetcher,
       doiUrl(doi),
       "application/vnd.citationstyles.csl+json",
     ),
   );
-  if (!parsed.success || !parsed.data.title)
+  if (!parsed.success || !parsed.output.title)
     throw new ReferenceSourceError(
       "The metadata service sent a record that could not be read.",
     );
-  const item = { ...parsed.data, DOI: parsed.data.DOI ?? doi };
+  const item = { ...parsed.output, DOI: parsed.output.DOI ?? doi };
   return {
     key: citationKey(item),
     bibtex: cslToBibtex(item, { arxiv }),
@@ -496,10 +499,11 @@ export async function findReferenceForUser({
   );
   const cached = await cache?.match(cacheKey).catch(() => undefined);
   if (cached) {
-    const parsed = lookupSchema.safeParse(
+    const parsed = v.safeParse(
+      lookupSchema,
       await cached.json().catch(() => null),
     );
-    if (parsed.success) return { kind: "found", reference: parsed.data };
+    if (parsed.success) return { kind: "found", reference: parsed.output };
   }
 
   if (limiter) {

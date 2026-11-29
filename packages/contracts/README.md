@@ -11,15 +11,15 @@ Schemas, types and constants that more than one app uses. The root entry holds:
 The product app and the Go compiler share one server-only entry:
 
 - [`compiler.ts`](src/compiler.ts) (`@texfolia/contracts/compiler`): the compile
-  wire schemas in Zod, with [`archive.ts`](src/archive.ts), its archive codec.
+  wire schemas in Valibot, with [`archive.ts`](src/archive.ts), its archive codec.
   The Go compiler in `apps/compiler` implements the same layout.
 
-One zod-free entry holds public plan pricing:
+One schema-free entry holds public plan pricing:
 
 - [`plans.ts`](src/plans.ts) (`@texfolia/contracts/plans`): public plan names and
   monthly prices.
 
-The package has no runtime dependencies besides its `zod` peer. The product app
+The package has no runtime dependencies besides its `valibot` peer. The product app
 extends these schemas with fields it keeps to itself, such as its stored job
 fields.
 

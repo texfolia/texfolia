@@ -14,5 +14,5 @@ access to bindings or secrets; callers pass them in.
   sharing requests don't wait for delivery; `handleBuildQueue` sends it.
 
 ```sh
-bun test apps/app/src/lib/email
+bun test apps/web/src/lib/email
 ```

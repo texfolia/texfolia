@@ -11,8 +11,8 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   awarenessFrame,
@@ -179,9 +179,10 @@ export async function checkRevocation({
           const response = await mf.dispatchFetch(
             `${origin}/usage/${projectId}`,
           );
-          return z
-            .object({ databaseUses: z.number(), alarms: z.number() })
-            .parse(await response.json());
+          return v.parse(
+            v.object({ databaseUses: v.number(), alarms: v.number() }),
+            await response.json(),
+          );
         }
         // Edits and cursors from users with unchanged access must not touch Postgres.
         async function checkEditsSkipDatabase(...clients: Client[]) {
@@ -255,9 +256,10 @@ export async function checkRevocation({
           const response = await fetch(
             `${origin}/fixture/subscribers/${projectId}`,
           );
-          return z
-            .object({ recipients: z.number(), checks: z.number() })
-            .parse(await response.json());
+          return v.parse(
+            v.object({ recipients: v.number(), checks: v.number() }),
+            await response.json(),
+          );
         }
         async function openPdf(userId: string) {
           const response = await fetch(

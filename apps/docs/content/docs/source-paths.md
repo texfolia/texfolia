@@ -38,7 +38,7 @@ node IDs, source object keys, file contents, and collaboration documents.
 From the repository root, run:
 
 ```sh
-bun test apps/app/src/lib/builds/source-sync.test.ts apps/app/src/lib/projects/node.schema.test.ts apps/app/src/lib/projects/paths.test.ts
+bun test apps/web/src/lib/projects/node.schema.test.ts apps/web/src/lib/projects/paths.test.ts
 (cd apps/compiler && go test -race ./...)
 ```
 

@@ -18,7 +18,7 @@ import { and, eq } from "drizzle-orm";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { chromium, type Page } from "playwright";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { buildInputSchema } from "#/lib/builds/build-input";
 import { projectMetadataSchema, projectMetadataVersion } from "#/lib/projects";
@@ -58,7 +58,7 @@ const { connectionString, db } = requireTestDb(
 const root = new URL("../dist/server/", import.meta.url).pathname;
 const directory = await mkdtemp(join(tmpdir(), "texfolia-workspace-metadata-"));
 const secret = "workspace-metadata-secret-not-for-production";
-const submissions: z.infer<typeof buildInputSchema>[] = [];
+const submissions: v.InferOutput<typeof buildInputSchema>[] = [];
 let submissionGate: Promise<void> | undefined;
 const subscribers = new Set<ReadableStreamDefaultController<Uint8Array>>();
 let snapshot: BuildSnapshot = {
@@ -107,7 +107,7 @@ const mf = new Miniflare({
       return new Response(null, { status: 204 });
     }
     if (url.pathname.endsWith("/compile")) {
-      submissions.push(buildInputSchema.parse(await request.json()));
+      submissions.push(v.parse(buildInputSchema, await request.json()));
       const id = request.headers.get("X-Compilation-Id");
       assert(id);
       const revision = snapshot.revision + 1;
@@ -476,7 +476,10 @@ try {
   const savedResponse = await editorContext.request.get(
     `${origin}/api/projects/${projectId}/metadata`,
   );
-  const savedMetadata = projectMetadataSchema.parse(await savedResponse.json());
+  const savedMetadata = v.parse(
+    projectMetadataSchema,
+    await savedResponse.json(),
+  );
   assert.equal(
     savedMetadata.sourceVersions[main.id]?.objectKey,
     version.objectKey,

@@ -3,7 +3,7 @@ import {
   jobTimingSchema,
   previewTimingSchema,
 } from "@texfolia/contracts";
-import { z } from "zod";
+import * as v from "valibot";
 
 // "Recent compiles" in the Logs tab lists this many compiles.
 export const compileHistoryLimit = 10;
@@ -16,61 +16,65 @@ export const timelineRetentionMs = 24 * 60 * 60_000;
 // The browser sends how long the editor has been open, measured on its
 // monotonic clock, so the server resolves the session start on its own clock.
 export const sessionHistoryParam = "sessionMs";
-export const sessionElapsedSchema = z.coerce
-  .number()
-  .int()
-  .min(0)
-  .max(365 * timelineRetentionMs);
+export const sessionElapsedSchema = v.pipe(
+  v.unknown(),
+  v.toNumber(),
+  v.integer(),
+  v.minValue(0),
+  v.maxValue(365 * timelineRetentionMs),
+);
 
-const instant = z.iso.datetime({ offset: true });
+const instant = v.pipe(v.string(), v.isoTimestamp());
 
 // Persisted on project_job.timing. Each part is optional because jobs can fail
 // before the compiler runs, and browser reporting is best effort.
-export const compilerTimelineSchema = z.looseObject({
-  ...jobTimingSchema.partial().shape,
+const compilerTimelineSchema = v.looseObject({
+  ...v.partial(jobTimingSchema).entries,
   // Coordinator acceptance; the debounce starts here.
-  acceptedAt: instant.optional(),
+  acceptedAt: v.optional(instant),
 });
-export const jobTimelineSchema = z.object({
-  web: z.object({ receivedAt: instant }).optional(),
-  compiler: compilerTimelineSchema.optional(),
-  client: previewTimingSchema.optional(),
+const jobTimelineSchema = v.object({
+  web: v.optional(v.object({ receivedAt: instant })),
+  compiler: v.optional(compilerTimelineSchema),
+  client: v.optional(previewTimingSchema),
 });
-export type JobTimeline = z.infer<typeof jobTimelineSchema>;
+export type JobTimeline = v.InferOutput<typeof jobTimelineSchema>;
 
 export function parseJobTimeline(value: unknown): JobTimeline {
-  const parsed = jobTimelineSchema.safeParse(value);
-  if (parsed.success) return parsed.data;
+  const parsed = v.safeParse(jobTimelineSchema, value);
+  if (parsed.success) return parsed.output;
   // Keep any part that is still valid rather than dropping the whole record.
   const record =
     value && typeof value === "object"
       ? (value as Record<string, unknown>)
       : {};
-  const part = <T>(schema: z.ZodType<T>, key: string) => {
-    const result = schema.safeParse(record[key]);
-    return result.success ? result.data : undefined;
+  const part = <T>(schema: v.GenericSchema<unknown, T>, key: string) => {
+    const result = v.safeParse(schema, record[key]);
+    return result.success ? result.output : undefined;
   };
   return {
-    web: part(jobTimelineSchema.shape.web, "web"),
+    web: part(jobTimelineSchema.entries.web, "web"),
     compiler: part(compilerTimelineSchema, "compiler"),
     client: part(previewTimingSchema, "client"),
   };
 }
 
-export const compileHistoryEntrySchema = z.object({
-  id: z.uuid(),
+const compileHistoryEntrySchema = v.object({
+  id: v.pipe(v.string(), v.uuid()),
   status: buildStatusSchema,
-  error: z.string().nullable(),
+  error: v.nullable(v.string()),
   createdAt: instant,
-  startedAt: instant.nullable(),
-  finishedAt: instant.nullable(),
-  timing: z.unknown().transform(parseJobTimeline),
+  startedAt: v.nullable(instant),
+  finishedAt: v.nullable(instant),
+  timing: v.pipe(v.unknown(), v.transform(parseJobTimeline)),
 });
-export type CompileHistoryEntry = z.infer<typeof compileHistoryEntrySchema>;
-export const compileHistorySchema = z.object({
-  jobs: z.array(compileHistoryEntrySchema),
+export type CompileHistoryEntry = v.InferOutput<
+  typeof compileHistoryEntrySchema
+>;
+export const compileHistorySchema = v.object({
+  jobs: v.array(compileHistoryEntrySchema),
   // More jobs matched than the response lists.
-  truncated: z.boolean().default(false),
+  truncated: v.optional(v.boolean(), false),
 });
 
 export type TimelineEvent = {

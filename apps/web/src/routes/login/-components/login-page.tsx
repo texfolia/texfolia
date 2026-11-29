@@ -26,7 +26,7 @@ function SignInForm({
   failed: boolean;
 }) {
   const login = useLogin({ redirectTo, failed });
-  const { form, flow, error, retryWait } = login;
+  const { flow, error, retryWait } = login;
   const checkingCode = flow.step === "code";
 
   return (
@@ -56,7 +56,7 @@ function SignInForm({
         onSubmit={(event) => {
           event.preventDefault();
           if (checkingCode) void login.verifyCode();
-          else void form.handleSubmit();
+          else void login.submitEmail();
         }}
       >
         <AuthMessages error={error} />

@@ -31,7 +31,7 @@ export type DailyAiPoint = {
   requests: number;
 };
 
-export type AiModelBreakdown = {
+type AiModelBreakdown = {
   model: string;
   chargedDollars: number;
   reservedDollars: number;
@@ -40,7 +40,7 @@ export type AiModelBreakdown = {
   requests: number;
 };
 
-export type AiProjectBreakdown = {
+type AiProjectBreakdown = {
   projectId: string;
   projectName: string;
   chargedDollars: number;
@@ -50,7 +50,7 @@ export type AiProjectBreakdown = {
   requests: number;
 };
 
-export type AiMemberBreakdown = {
+type AiMemberBreakdown = {
   userId: string;
   name: string;
   email: string;
@@ -69,7 +69,7 @@ export type DailyCompilePoint = {
   minutes: number;
 };
 
-export type ProjectCompileBreakdown = {
+type ProjectCompileBreakdown = {
   projectId: string;
   projectName: string;
   total: number;
@@ -78,7 +78,7 @@ export type ProjectCompileBreakdown = {
   minutes: number;
 };
 
-export type ProjectStorageBreakdown = {
+type ProjectStorageBreakdown = {
   projectId: string;
   projectName: string;
   sourceBytes: string;
@@ -97,7 +97,7 @@ export type StripeMeterSummary = {
   note?: string;
 };
 
-export type EstimatedInvoiceLine = {
+type EstimatedInvoiceLine = {
   description: string;
   amountDollars: number;
   quantity: number | null;

@@ -15,7 +15,7 @@ import { useHasBeen } from "#/hooks/use-has-been";
 import { buildFileUrl } from "#/lib/compile";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";
-import { downloadFile } from "#/lib/storage/browser";
+import { downloadFile, sourceUrl } from "#/lib/storage/browser";
 import { type SidebarView } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
@@ -140,7 +140,7 @@ export function ProjectSidebar({
         : undefined;
       const url = artifact
         ? buildFileUrl(projectId, artifact)
-        : `/api/sources/${projectId}/${node.id}`;
+        : sourceUrl(projectId, node.id);
       const response = await fetch(url);
       if (!response.ok)
         throw new Error("Could not download this file. Try again.");

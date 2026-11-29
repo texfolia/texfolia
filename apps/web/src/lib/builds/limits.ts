@@ -1,11 +1,16 @@
-import { planSchema } from "@texfolia/contracts";
-import { z } from "zod";
+import type { planSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
+import type { RejectedBuild } from "./submission";
 import { EngineError, HttpError } from "./types";
 import type { Engine } from "./types";
 
-export type Plan = z.infer<typeof planSchema>;
-export const compileUserSchema = z.string().min(1).max(256);
+export type Plan = v.InferOutput<typeof planSchema>;
+export const compileUserSchema = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(256),
+);
 export const rollingWindowMs = 60 * 60_000;
 export const isPaid = (plan: Plan) => plan === "pro" || plan === "team";
 // Paid compiles wait less when containers are scarce: they queue ahead, and
@@ -16,10 +21,10 @@ export function compilePolicy(plan: Plan) {
     : { timeoutMs: 15_000, fairUseMs: 180_000, priority: 0, yieldMs: 25 };
 }
 
-const usageSchema = z.object({
-  completed: z.array(z.object({ at: z.number(), ms: z.number() })),
-  reserved: z.array(
-    z.object({ id: z.string(), until: z.number(), ms: z.number() }),
+const usageSchema = v.object({
+  completed: v.array(v.object({ at: v.number(), ms: v.number() })),
+  reserved: v.array(
+    v.object({ id: v.string(), until: v.number(), ms: v.number() }),
   ),
 });
 type Admission = { allowed: true } | { allowed: false; retryAfter: number };
@@ -45,7 +50,7 @@ export class CompileUsageCore {
   private load() {
     const saved = this.storage.read();
     const state = saved
-      ? usageSchema.parse(JSON.parse(saved))
+      ? v.parse(usageSchema, JSON.parse(saved))
       : { completed: [], reserved: [] };
     const now = this.now();
     // A crashed attempt keeps its reserved cost; it ages out without a midnight reset.
@@ -59,7 +64,11 @@ export class CompileUsageCore {
     return state;
   }
 
-  private record(state: z.infer<typeof usageSchema>, at: number, ms: number) {
+  private record(
+    state: v.InferOutput<typeof usageSchema>,
+    at: number,
+    ms: number,
+  ) {
     if (ms === 0) return;
     // Round up to a second so storage stays bounded without expiring work early.
     const bucket = Math.ceil(at / 1000) * 1000;
@@ -68,7 +77,7 @@ export class CompileUsageCore {
     else state.completed.push({ at: bucket, ms });
   }
 
-  private allowance(state: z.infer<typeof usageSchema>, plan: Plan) {
+  private allowance(state: v.InferOutput<typeof usageSchema>, plan: Plan) {
     return (
       compilePolicy(plan).fairUseMs -
       state.completed.reduce((sum, run) => sum + run.ms, 0) -
@@ -76,7 +85,7 @@ export class CompileUsageCore {
     );
   }
 
-  private retryAfter(state: z.infer<typeof usageSchema>) {
+  private retryAfter(state: v.InferOutput<typeof usageSchema>) {
     const next = Math.min(
       ...state.completed.map((run) => run.at + rollingWindowMs),
       ...state.reserved.map((run) => run.until),
@@ -176,44 +185,27 @@ export function withCompileUsage(
 }
 
 export async function checkCompileAdmission(
-  request: Request,
+  { userId, plan }: { userId?: string; plan: Plan },
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   usageFor: (userId: string) => CompileUsage,
-) {
-  const parsed = compileUserSchema.safeParse(
-    request.headers.get("X-Compile-User"),
-  );
+): Promise<RejectedBuild | null> {
+  const parsed = v.safeParse(compileUserSchema, userId);
   if (!parsed.success)
-    return Response.json(
-      { error: "Compile user is required" },
-      { status: 400 },
-    );
-  const userId = parsed.data;
-  const plan = planSchema
-    .catch("unknown")
-    .parse(request.headers.get("X-Compile-Plan"));
-  if (!isPaid(plan) && !(await limiter.limit({ key: userId })).success) {
-    return Response.json(
-      { error: "You're compiling quickly. Please try again in a few seconds." },
-      {
-        status: 429,
-        headers: { "Retry-After": "10", "Cache-Control": "no-store" },
-      },
-    );
-  }
-  const admission = await usageFor(userId).check(plan);
-  if (!admission.allowed) {
-    const error = fairUseError(userId, plan, admission.retryAfter);
-    return Response.json(
-      { error: error.message },
-      {
-        status: 429,
-        headers: {
-          "Retry-After": String(admission.retryAfter),
-          "Cache-Control": "no-store",
-        },
-      },
-    );
-  }
-  return null;
+    return { ok: false, status: 400, error: "Compile user is required" };
+  if (!isPaid(plan) && !(await limiter.limit({ key: parsed.output })).success)
+    return {
+      ok: false,
+      status: 429,
+      error: "You're compiling quickly. Please try again in a few seconds.",
+      retryAfter: 10,
+    };
+  const admission = await usageFor(parsed.output).check(plan);
+  if (admission.allowed) return null;
+  const error = fairUseError(parsed.output, plan, admission.retryAfter);
+  return {
+    ok: false,
+    status: 429,
+    error: error.message,
+    retryAfter: admission.retryAfter,
+  };
 }

@@ -2,7 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode, user } from "@texfolia/db/schema";
 import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
-import { fetchBuilds } from "#/lib/builds/client";
+import { buildsFor } from "#/lib/builds/client";
 import {
   cleanupDeletedCollaboration,
   type CollaborationCleanup,
@@ -39,11 +39,7 @@ export async function trashProject({
   });
   await invalidateProjectAccess(live, projectId);
   try {
-    const response = await fetchBuilds(`/projects/${projectId}/build`, {
-      method: "DELETE",
-    });
-    if (!response.ok)
-      throw new Error(`Build cleanup returned ${response.status}`);
+    await (await buildsFor(projectId)).clear(projectId);
   } catch (error) {
     // The coordinator's retention alarm also removes artifacts if immediate cleanup is unavailable.
     console.error("Trashed project build cleanup failed", { projectId, error });

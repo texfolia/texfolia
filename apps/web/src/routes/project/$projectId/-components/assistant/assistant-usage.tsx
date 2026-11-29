@@ -1,4 +1,5 @@
 import { useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -49,7 +50,7 @@ export function AssistantUsage({
         response,
         "Could not save AI settings.",
       );
-      onConfiguration(aiConfigurationSchema.parse(body));
+      onConfiguration(v.parse(aiConfigurationSchema, body));
       setSaved(true);
     } catch (failure) {
       setError(failureMessage(failure, "Could not save settings. Try again."));

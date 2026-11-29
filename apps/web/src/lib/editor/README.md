@@ -31,21 +31,21 @@ not part of this feature. It lives in `#/lib/compile`.
 
 `themes/theme-catalog.ts` holds the curated theme metadata. Every page loads
 `themes.ts` and the catalog to apply the theme's colors, so they must import
-neither CodeMirror nor Zod. Only pages with an editor load
+neither CodeMirror nor Valibot. Only pages with an editor load
 `theme-extensions.ts`; a test checks this.
 
 ## Checks
 
 ```sh
-bun test apps/app/src/lib/editor
+bun test apps/web/src/lib/editor
 ```
 
-`bun run --cwd apps/app test:editor-runtime` runs the workspace in a browser and
+`bun run --cwd apps/web test:editor-runtime` runs the workspace in a browser and
 checks what typing renders, undo across settings and access changes, the
 clipboard, worker counts, and layout writes.
 `test:editor-features` uses the same fixture (`test/editor-runtime/harness.ts`) to
 check previews, the main document, go to file, and the assistant's changes. Set
 `SCREENSHOT_DIR` to save its screenshots.
 
-The SyncTeX fixture in `apps/app/test/fixtures/synctex` is also used by the
+The SyncTeX fixture in `apps/web/test/fixtures/synctex` is also used by the
 `test:synctex` browser suite.

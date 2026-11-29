@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { ensureSession } from "#/lib/auth.functions";
 import { gitActionSchema, gitRemoteSchema } from "#/lib/git";
@@ -15,7 +15,7 @@ export const getGitAccounts = createServerFn({ method: "GET" }).handler(
 );
 
 export const getGitBranch = createServerFn({ method: "GET" })
-  .validator(z.object({ projectId: z.uuid() }))
+  .validator(v.object({ projectId: v.pipe(v.string(), v.uuid()) }))
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const { gitBranch } = await import("./server");
@@ -27,7 +27,12 @@ export const getGitBranch = createServerFn({ method: "GET" })
   });
 
 export const gitAction = createServerFn({ method: "POST" })
-  .validator(z.object({ projectId: z.uuid(), action: gitActionSchema }))
+  .validator(
+    v.object({
+      projectId: v.pipe(v.string(), v.uuid()),
+      action: gitActionSchema,
+    }),
+  )
   .handler(async ({ data }) => {
     const session = await ensureSession();
     if (data.action.kind === "import")
@@ -44,7 +49,7 @@ export const gitAction = createServerFn({ method: "POST" })
   });
 
 export const importGitProject = createServerFn({ method: "POST" })
-  .validator(z.object({ name: projectNameSchema, remote: gitRemoteSchema }))
+  .validator(v.object({ name: projectNameSchema, remote: gitRemoteSchema }))
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const { createProject, deleteTrashedProject, trashProject } =

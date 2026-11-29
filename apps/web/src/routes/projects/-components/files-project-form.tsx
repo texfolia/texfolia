@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { sourcePathSchema } from "@texfolia/contracts";
 import { useId, useRef, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -71,12 +72,12 @@ export function FilesProjectForm({
             const path = file.webkitRelativePath
               ? file.webkitRelativePath.split("/").slice(1).join("/")
               : file.name;
-            const parsed = sourcePathSchema.safeParse(path);
+            const parsed = v.safeParse(sourcePathSchema, path);
             if (!parsed.success)
-              throw new Error(`${path}: ${parsed.error.issues[0]?.message}`);
+              throw new Error(`${path}: ${parsed.issues[0]?.message}`);
             const kind = sourceFileKind(file);
             sources.push({
-              path: parsed.data,
+              path: parsed.output,
               kind,
               content: encodeSource(new Uint8Array(await file.arrayBuffer())),
             });

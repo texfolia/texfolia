@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import { collectArchive, readArchive, writeArchive } from "../src/archive";
 import {
   compileHeaders,
@@ -151,7 +153,7 @@ test("options survive their headers, and invalid ones are refused", () => {
   };
   const parse = (headers: Record<string, string>) => {
     const request = new Headers(headers);
-    return compileOptionsSchema.parse({
+    return v.parse(compileOptionsSchema, {
       id: request.get(compileHeaders.id),
       timeoutMs: request.get(compileHeaders.timeoutMs),
       priority: request.get(compileHeaders.priority),
@@ -174,14 +176,14 @@ test("options survive their headers, and invalid ones are refused", () => {
 test("a job names a project, one of the TeX Live engines and a main file", () => {
   const job = { projectId: crypto.randomUUID(), mainFile: "main.tex" };
   for (const engine of compileEngines)
-    expect(compileJobSchema.parse({ ...job, engine }).engine).toBe(engine);
+    expect(v.parse(compileJobSchema, { ...job, engine }).engine).toBe(engine);
   for (const change of [
     { engine: undefined },
     { engine: "tectonic" },
     { projectId: "project" },
   ])
     expect(
-      compileJobSchema.safeParse({ ...job, engine: "pdflatex", ...change })
+      v.safeParse(compileJobSchema, { ...job, engine: "pdflatex", ...change })
         .success,
     ).toBe(false);
 });

@@ -1,7 +1,7 @@
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import {
   invalidateSourceBuild,
@@ -31,10 +31,10 @@ export async function createProjectNode({
 }: {
   db: Db;
   ownerId: string;
-  data: z.infer<typeof createNodeSchema>;
+  data: v.InferOutput<typeof createNodeSchema>;
   bucket?: SourceBucket;
 }) {
-  data = createNodeSchema.parse(data);
+  data = v.parse(createNodeSchema, data);
   const { content, ...metadata } = data;
   const { projectId, kind } = data;
   const check = async (tx: ProjectTransaction) => {
@@ -111,9 +111,9 @@ export async function renameProjectNode({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof renameNodeSchema>;
+  data: v.InferOutput<typeof renameNodeSchema>;
 }) {
-  data = renameNodeSchema.parse(data);
+  data = v.parse(renameNodeSchema, data);
   await db.transaction(async (tx) => {
     const found = await lockProject({ tx, projectId: data.projectId, userId });
     const nodes = await tx.query.projectNode.findMany({

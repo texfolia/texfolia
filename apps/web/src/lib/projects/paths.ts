@@ -1,4 +1,5 @@
 import { nodeNameSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
 import {
   assertSourcePath,
@@ -53,16 +54,16 @@ export function newProjectNodePath(
   parentId: string,
   name: string,
 ) {
-  const parsed = nodeNameSchema.safeParse(name);
+  const parsed = v.safeParse(nodeNameSchema, name);
   if (!parsed.success)
-    throw new Error(parsed.error.issues[0]?.message ?? "Invalid name.");
+    throw new Error(parsed.issues[0]?.message ?? "Invalid name.");
   const parent = nodes.find(
     (node) => node.id === parentId && node.kind === "folder",
   );
   if (!parent) throw new Error("Folder not found");
   const prefix = projectNodePaths(nodes).get(parentId);
   const path =
-    parent.parentId === null ? parsed.data : `${prefix}/${parsed.data}`;
+    parent.parentId === null ? parsed.output : `${prefix}/${parsed.output}`;
   assertSourcePath(path);
   return path;
 }
@@ -90,9 +91,9 @@ export function renamedProjectNodes(
   name: string,
   parentId: string,
 ) {
-  const parsed = nodeNameSchema.safeParse(name);
+  const parsed = v.safeParse(nodeNameSchema, name);
   if (!parsed.success)
-    throw new Error(parsed.error.issues[0]?.message ?? "Invalid name.");
+    throw new Error(parsed.issues[0]?.message ?? "Invalid name.");
   const node = nodes.find((node) => node.id === nodeId);
   if (!node || node.parentId === null)
     throw new Error("File or folder not found");
@@ -117,7 +118,7 @@ export function renamedProjectNodes(
   )
     throw new Error("A file or folder with this name already exists here.");
   const next = nodes.map((node) =>
-    node.id === nodeId ? { ...node, parentId, name: parsed.data } : node,
+    node.id === nodeId ? { ...node, parentId, name: parsed.output } : node,
   );
   const before = projectNodePaths(nodes);
   for (const [id, path] of projectNodePaths(next)) {

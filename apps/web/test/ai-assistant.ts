@@ -20,8 +20,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { chromium } from "playwright";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import { applyChanges, assistantChange, revertEdits } from "#/lib/ai/revert";
 import {
@@ -188,11 +188,13 @@ const mf = new Miniflare({
             });
             assert.equal(request.headers.get("cf-aig-gateway-id"), "test");
             assert.equal(request.headers.get("cf-aig-max-attempts"), "1");
-            const metadata = z
-              .object({ runId: z.uuid(), requestId: z.uuid() })
-              .parse(
-                JSON.parse(request.headers.get("cf-aig-metadata") ?? "{}"),
-              );
+            const metadata = v.parse(
+              v.object({
+                runId: v.pipe(v.string(), v.uuid()),
+                requestId: v.pipe(v.string(), v.uuid()),
+              }),
+              JSON.parse(request.headers.get("cf-aig-metadata") ?? "{}"),
+            );
             const [reserved] = await db
               .select()
               .from(aiRequest)
@@ -527,13 +529,16 @@ function chatBody(modelId = model.id) {
   };
 }
 function toolNames(body: unknown) {
-  return z
-    .object({
-      tools: z
-        .array(z.object({ function: z.object({ name: z.string() }) }))
-        .default([]),
-    })
-    .parse(body)
+  return v
+    .parse(
+      v.object({
+        tools: v.optional(
+          v.array(v.object({ function: v.object({ name: v.string() }) })),
+          [],
+        ),
+      }),
+      body,
+    )
     .tools.map((tool) => tool.function.name)
     .sort();
 }
@@ -644,7 +649,8 @@ try {
     { projectId: paidProject, action: { kind: "create" } },
   );
   assert.equal(firstThreadResponse.status, 200);
-  const firstThread = threadHistorySchema.parse(
+  const firstThread = v.parse(
+    threadHistorySchema,
     await firstThreadResponse.json(),
   );
   const body = { ...chatBody(), threadId: firstThread.thread.id };
@@ -664,7 +670,8 @@ try {
       ).every((r) => r.ai_request.status === "reported"),
     "successful run bills",
   );
-  const savedHistory = threadHistorySchema.parse(
+  const savedHistory = v.parse(
+    threadHistorySchema,
     await (
       await aiRpc("getProjectAssistantThread", userId, {
         projectId: paidProject,
@@ -716,7 +723,8 @@ try {
     ).status,
     200,
   );
-  const list = z.object({ threads: z.array(threadSchema) }).parse(
+  const list = v.parse(
+    v.object({ threads: v.array(threadSchema) }),
     await (
       await aiRpc("listProjectAssistantThreads", userId, {
         projectId: paidProject,
@@ -783,7 +791,8 @@ try {
   await db
     .insert(projectCollaborator)
     .values({ projectId: paidProject, userId: viewerId, role: "viewer" });
-  const viewerThread = threadHistorySchema.parse(
+  const viewerThread = v.parse(
+    threadHistorySchema,
     await (
       await aiRpc("changeProjectAssistantThread", viewerId, {
         projectId: paidProject,
@@ -848,7 +857,8 @@ try {
     JSON.stringify(inference.at(-1)?.body).includes(scratchpadNotes),
     "viewers' assistants read the scratchpad",
   );
-  const fileThread = threadHistorySchema.parse(
+  const fileThread = v.parse(
+    threadHistorySchema,
     await (
       await aiRpc("changeProjectAssistantThread", userId, {
         projectId: paidProject,
@@ -877,7 +887,8 @@ try {
     !JSON.stringify(inference.slice(fileCalls)).includes('\\"context\\"'),
     "what undoes an edit is not sent to the model",
   );
-  const fileHistory = threadHistorySchema.parse(
+  const fileHistory = v.parse(
+    threadHistorySchema,
     await (
       await aiRpc("getProjectAssistantThread", userId, {
         projectId: paidProject,
@@ -960,8 +971,10 @@ try {
   });
   assert.equal(generated.status, 200, await generated.clone().text());
   assert(
-    z.object({ message: z.string().min(1) }).parse(await generated.json())
-      .message,
+    v.parse(
+      v.object({ message: v.pipe(v.string(), v.minLength(1)) }),
+      await generated.json(),
+    ).message,
   );
   const generationCall = inference.at(-1);
   assert(
@@ -989,7 +1002,8 @@ try {
     503,
     "failed generation reports an error instead of suggesting a partial message",
   );
-  const failureThread = threadHistorySchema.parse(
+  const failureThread = v.parse(
+    threadHistorySchema,
     await (
       await aiRpc("changeProjectAssistantThread", userId, {
         projectId: paidProject,
@@ -1081,7 +1095,8 @@ try {
     [200, 409, 409],
     "concurrent creations cannot pass the limit of 200 chats",
   );
-  const firstPage = threadListSchema.parse(
+  const firstPage = v.parse(
+    threadListSchema,
     await (
       await aiRpc("listProjectAssistantThreads", userId, {
         projectId: otherProject.id,
@@ -1091,7 +1106,8 @@ try {
   assert.equal(firstPage.threads.length, 50);
   assert(firstPage.more);
   assert.equal(firstPage.threads[1]?.title, "Chat 0");
-  const allThreads = threadListSchema.parse(
+  const allThreads = v.parse(
+    threadListSchema,
     await (
       await aiRpc("listProjectAssistantThreads", userId, {
         projectId: otherProject.id,
@@ -1252,9 +1268,10 @@ try {
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   const lastCall = inference.at(-1);
   assert(lastCall);
-  const stoppedRunId = z
-    .object({ runId: z.uuid() })
-    .parse(JSON.parse(lastCall.headers.get("cf-aig-metadata") ?? "{}")).runId;
+  const stoppedRunId = v.parse(
+    v.object({ runId: v.pipe(v.string(), v.uuid()) }),
+    JSON.parse(lastCall.headers.get("cf-aig-metadata") ?? "{}"),
+  ).runId;
   await eventually(async () => {
     const [run] = await db
       .select()
@@ -1352,7 +1369,8 @@ try {
     .from(aiThread)
     .where(eq(aiThread.projectId, paidProject));
   assert(finalThreads.length >= 4);
-  const disposable = threadHistorySchema.parse(
+  const disposable = v.parse(
+    threadHistorySchema,
     await (
       await aiRpc("changeProjectAssistantThread", userId, {
         projectId: paidProject,

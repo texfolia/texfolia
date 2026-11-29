@@ -1,26 +1,26 @@
-import { z } from "zod";
+import * as v from "valibot";
 
-export const storedMessageSchema = z.object({
-  id: z.string().min(1).max(200),
-  role: z.enum(["user", "assistant"]),
-  parts: z.array(
-    z.discriminatedUnion("type", [
-      z.object({ type: z.literal("text"), content: z.string() }),
-      z.object({
-        type: z.literal("thinking"),
-        content: z.string(),
-        stepId: z.string().optional(),
-        signature: z.string().optional(),
-        redacted: z.boolean().optional(),
+export const storedMessageSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+  role: v.picklist(["user", "assistant"]),
+  parts: v.array(
+    v.variant("type", [
+      v.object({ type: v.literal("text"), content: v.string() }),
+      v.object({
+        type: v.literal("thinking"),
+        content: v.string(),
+        stepId: v.optional(v.string()),
+        signature: v.optional(v.string()),
+        redacted: v.optional(v.boolean()),
       }),
-      z.object({
-        type: z.literal("tool-call"),
-        id: z.string(),
-        name: z.string(),
-        arguments: z.string(),
-        input: z.unknown().optional(),
-        output: z.unknown().optional(),
-        state: z.enum([
+      v.object({
+        type: v.literal("tool-call"),
+        id: v.string(),
+        name: v.string(),
+        arguments: v.string(),
+        input: v.optional(v.unknown()),
+        output: v.optional(v.unknown()),
+        state: v.picklist([
           "awaiting-input",
           "input-streaming",
           "input-complete",
@@ -30,49 +30,52 @@ export const storedMessageSchema = z.object({
           "error",
         ]),
       }),
-      z.object({
-        type: z.literal("tool-result"),
-        toolCallId: z.string(),
-        content: z.string(),
-        state: z.enum(["streaming", "complete", "error"]),
-        error: z.string().optional(),
+      v.object({
+        type: v.literal("tool-result"),
+        toolCallId: v.string(),
+        content: v.string(),
+        state: v.picklist(["streaming", "complete", "error"]),
+        error: v.optional(v.string()),
       }),
     ]),
   ),
 });
-export type StoredMessage = z.infer<typeof storedMessageSchema>;
-export const threadSchema = z.object({
-  id: z.uuid(),
-  title: z.string(),
-  model: z.string().nullable(),
-  updatedAt: z.string(),
+export type StoredMessage = v.InferOutput<typeof storedMessageSchema>;
+export const threadSchema = v.object({
+  id: v.pipe(v.string(), v.uuid()),
+  title: v.string(),
+  model: v.nullable(v.string()),
+  updatedAt: v.string(),
 });
-export type AssistantThread = z.infer<typeof threadSchema>;
+export type AssistantThread = v.InferOutput<typeof threadSchema>;
 /** How many more chats the history list loads at a time. */
 export const threadPageSize = 50;
-export const threadListSchema = z.object({
-  threads: z.array(threadSchema),
-  more: z.boolean(),
+export const threadListSchema = v.object({
+  threads: v.array(threadSchema),
+  more: v.boolean(),
 });
-export const threadHistorySchema = z.object({
+export const threadHistorySchema = v.object({
   thread: threadSchema,
-  messages: z.array(storedMessageSchema),
+  messages: v.array(storedMessageSchema),
 });
-export const threadActionSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("create"),
-    title: z.string().trim().min(1).max(200).default("New chat"),
+export const threadActionSchema = v.variant("kind", [
+  v.object({
+    kind: v.literal("create"),
+    title: v.optional(
+      v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+      "New chat",
+    ),
   }),
-  z.object({
-    kind: z.literal("rename"),
-    id: z.uuid(),
-    title: z.string().trim().min(1).max(200),
+  v.object({
+    kind: v.literal("rename"),
+    id: v.pipe(v.string(), v.uuid()),
+    title: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
   }),
-  z.object({ kind: z.literal("delete"), id: z.uuid() }),
-  z.object({
-    kind: z.literal("model"),
-    id: z.uuid(),
-    model: z.string().min(1).max(200).nullable(),
+  v.object({ kind: v.literal("delete"), id: v.pipe(v.string(), v.uuid()) }),
+  v.object({
+    kind: v.literal("model"),
+    id: v.pipe(v.string(), v.uuid()),
+    model: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
   }),
 ]);
 

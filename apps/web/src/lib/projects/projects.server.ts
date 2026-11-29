@@ -12,7 +12,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import { notifyProjectMetadataChanged } from "#/lib/builds/client";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
@@ -40,7 +40,9 @@ export async function updateProjectFormatting({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof updateProjectFormattingSchema> }) {
+}: ProjectOwner & {
+  data: v.InferOutput<typeof updateProjectFormattingSchema>;
+}) {
   return db.transaction(async (tx) => {
     await lockProject({
       tx,
@@ -64,7 +66,7 @@ export async function updateProjectSpelling({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof updateProjectSpellingSchema> }) {
+}: ProjectOwner & { data: v.InferOutput<typeof updateProjectSpellingSchema> }) {
   return db.transaction(async (tx) => {
     await lockProject({
       tx,
@@ -85,7 +87,7 @@ export async function updateProjectEngine({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof updateProjectEngineSchema> }) {
+}: ProjectOwner & { data: v.InferOutput<typeof updateProjectEngineSchema> }) {
   const { projectId, engine } = data;
   await db.transaction(async (tx) => {
     await lockProject({ tx, projectId, userId: ownerId, access: "write" });
@@ -99,7 +101,7 @@ export async function updateProjectMainFile({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof updateProjectMainFileSchema> }) {
+}: ProjectOwner & { data: v.InferOutput<typeof updateProjectMainFileSchema> }) {
   const { projectId, mainFile } = data;
   const saved = await db.transaction(async (tx) => {
     await lockProject({ tx, projectId, userId: ownerId, access: "write" });
@@ -121,7 +123,7 @@ export async function createProject({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof createProjectSchema> }) {
+}: ProjectOwner & { data: v.InferOutput<typeof createProjectSchema> }) {
   return db.transaction(async (tx) => {
     const [newProject] = await tx
       .insert(project)
@@ -176,8 +178,8 @@ export async function createProject({
   });
 }
 
-export const projectPageSize = 100;
-export const maxProjectPageSize = 200;
+const projectPageSize = 100;
+const maxProjectPageSize = 200;
 
 // Projects the viewer may open: live personal projects they own or collaborate
 // on; organization projects open to every member, or shared with them or one
@@ -349,7 +351,7 @@ export async function renameProject({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof renameProjectSchema> }) {
+}: ProjectOwner & { data: v.InferOutput<typeof renameProjectSchema> }) {
   await db.transaction(async (tx) => {
     await lockProject({ tx, projectId: data.projectId, userId: ownerId });
     await tx
@@ -363,7 +365,7 @@ export async function setProjectTags({
   db,
   ownerId,
   data,
-}: ProjectOwner & { data: z.infer<typeof projectTagsSchema> }) {
+}: ProjectOwner & { data: v.InferOutput<typeof projectTagsSchema> }) {
   await db.transaction(async (tx) => {
     // Private labels serialize per user, including when that user labels different projects.
     await tx

@@ -8,6 +8,7 @@ import {
   latexTags,
 } from "@texfolia/codemirror-lang-latex";
 import { EditorState, EditorView, type Extension } from "@uiw/react-codemirror";
+import * as v from "valibot";
 
 import {
   appearanceSchema,
@@ -95,16 +96,18 @@ test("appearance v2 is account-scoped, follows GitHub system modes, and has no i
     selection: { kind: "theme", id: "dracula" },
     pdfMode: "match",
   } satisfies import("./appearance").Appearance;
-  expect(appearanceSchema.parse(JSON.parse(JSON.stringify(saved)))).toEqual(
+  expect(v.parse(appearanceSchema, JSON.parse(JSON.stringify(saved)))).toEqual(
     saved,
   );
   expect(
-    appearanceSchema.safeParse({ selection: { kind: "imported", theme: {} } })
-      .success,
+    v.safeParse(appearanceSchema, {
+      selection: { kind: "imported", theme: {} },
+    }).success,
   ).toBe(false);
   expect(
-    appearanceSchema.safeParse({ selection: { kind: "theme", id: "missing" } })
-      .success,
+    v.safeParse(appearanceSchema, {
+      selection: { kind: "theme", id: "missing" },
+    }).success,
   ).toBe(false);
 });
 

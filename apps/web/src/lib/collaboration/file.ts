@@ -33,6 +33,8 @@ import {
 } from "./protocol";
 
 type Saved = Extract<ServerMessage, { type: "saved" }>;
+/** A place in the text that moves with the edits made around it. */
+export type TextPosition = Y.RelativePosition;
 type FileStatus = {
   ready: boolean;
   connected: boolean;
@@ -519,6 +521,18 @@ export class CollaborativeFile {
     if (this.acknowledgedRevision !== this.localRevision) return;
     removeMarkers(this.markers);
     this.markers.clear();
+  }
+
+  position(index: number): TextPosition {
+    return Y.createRelativePositionFromTypeIndex(this.text, index);
+  }
+
+  /** Where a position is now; 0 when its text is gone. */
+  index(position: TextPosition) {
+    return (
+      Y.createAbsolutePositionFromRelativePosition(position, this.doc)?.index ??
+      0
+    );
   }
 
   /** Whether this browser has edits the server may still be missing. */

@@ -6,7 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import {
   failureMessage,
@@ -37,14 +37,15 @@ export function useAssistantThreads(
   // Reloading the list keeps as many chats as were loaded.
   const listed = useRef(threadPageSize);
   const [selected, setSelected] =
-    useState<z.infer<typeof threadHistorySchema>>();
+    useState<v.InferOutput<typeof threadHistorySchema>>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [mutating, setMutating] = useState(false);
   const loadSequence = useRef(0);
   const loadList = useCallback(
     async (signal?: AbortSignal) => {
-      const data = threadListSchema.parse(
+      const data = v.parse(
+        threadListSchema,
         await readAssistantResponse(
           await listProjectAssistantThreads({
             data: { projectId, limit: listed.current },
@@ -67,7 +68,8 @@ export function useAssistantThreads(
       setLoading(true);
       setError("");
       try {
-        const data = threadHistorySchema.parse(
+        const data = v.parse(
+          threadHistorySchema,
           await readAssistantResponse(
             await getProjectAssistantThread({
               data: { projectId, threadId: id },
@@ -112,7 +114,8 @@ export function useAssistantThreads(
     setMutating(true);
     setError("");
     try {
-      const data = threadHistorySchema.parse(
+      const data = v.parse(
+        threadHistorySchema,
         await readAssistantResponse(
           await changeProjectAssistantThread({
             data: { projectId, action: { kind: "create" } },

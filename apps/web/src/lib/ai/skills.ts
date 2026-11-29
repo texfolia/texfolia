@@ -12,8 +12,7 @@ import { parse } from "yaml";
  *   folder (scripts, references, assets such as LaTeX snippets) are ordinary
  *   project files.
  */
-export const agentsFileName = "AGENTS.md";
-export const skillsFolder = ".agents/skills";
+const agentsFileName = "AGENTS.md";
 const skillPath = /^\.agents\/skills\/([^/]+)\/SKILL\.md$/;
 
 /** Frontmatter limits from the Agent Skills specification. */

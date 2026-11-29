@@ -2,10 +2,10 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { jobIdSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
+import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
 import { ProjectCoordinatorCore } from "#/lib/builds/coordinator";
-import { createCoordinatorApp } from "#/lib/builds/coordinator-api";
 import {
   checkCompileAdmission,
   type CompileUsage,
@@ -13,6 +13,7 @@ import {
   withCompileUsage,
 } from "#/lib/builds/limits";
 import { compileQueue, processQueueMessage } from "#/lib/builds/queues";
+import { type BuildSubmission, submitBuild } from "#/lib/builds/submission";
 import type { ObjectStore } from "#/lib/builds/types";
 
 import { savedOutputs, type TestEngine } from "./engine";
@@ -124,11 +125,6 @@ export function createBuildsRuntime(options: {
       return { success: ++window.count <= 2 };
     },
   };
-  // Local scripts may omit identity; production always sends X-Compile-User.
-  const admit = async (request: Request) =>
-    request.headers.has("X-Compile-User")
-      ? checkCompileAdmission(request, limiter, usageFor)
-      : null;
   let closed = false;
   const loadCoordinator = db.query<
     { state: string; alarm: number | null },
@@ -144,7 +140,6 @@ export function createBuildsRuntime(options: {
     string,
     {
       core: ProjectCoordinatorCore;
-      app: ReturnType<typeof createCoordinatorApp>;
       alarm: ReturnType<typeof setTimeout> | undefined;
     }
   >();
@@ -191,9 +186,8 @@ export function createBuildsRuntime(options: {
     });
     const entry: {
       core: ProjectCoordinatorCore;
-      app: ReturnType<typeof createCoordinatorApp>;
       alarm: ReturnType<typeof setTimeout> | undefined;
-    } = { core, app: createCoordinatorApp(core, admit), alarm: undefined };
+    } = { core, alarm: undefined };
     coordinators.set(projectId, entry);
     if (saved?.alarm) void schedule(saved.alarm);
     return entry;
@@ -252,23 +246,26 @@ export function createBuildsRuntime(options: {
   }, 250);
   return {
     store,
-    fetch: (request: Request) => {
-      const path = new URL(request.url).pathname;
-      if (path.startsWith("/projects/")) {
-        const id = jobIdSchema.safeParse(path.split("/")[2]);
-        if (!id.success)
-          return Promise.resolve(
-            Response.json({ error: "Invalid project ID" }, { status: 400 }),
-          );
-        return coordinatorFor(id.data).app.fetch(request);
-      }
-      return Promise.resolve(
-        path === "/health"
-          ? Response.json(
-              { status: "ready" },
-              { headers: { "Cache-Control": "no-store" } },
-            )
-          : Response.json({ error: "Not found" }, { status: 404 }),
+    coordinator: (projectId: string) => coordinatorFor(projectId).core,
+    async submit(
+      projectId: string,
+      input: v.InferInput<typeof buildInputSchema>,
+      options: Partial<Omit<BuildSubmission, "input" | "digest">> = {},
+    ) {
+      const build = v.parse(buildInputSchema, input);
+      const submission = {
+        id: crypto.randomUUID(),
+        input: build,
+        digest: await buildDigest(build),
+        plan: "unknown" as const,
+        clean: false,
+        builtBy: "Unknown",
+        ...options,
+      };
+      return submitBuild(coordinatorFor(projectId).core, submission, () =>
+        submission.userId
+          ? checkCompileAdmission(submission, limiter, usageFor)
+          : Promise.resolve(null),
       );
     },
     async close() {

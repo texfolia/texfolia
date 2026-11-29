@@ -9,7 +9,7 @@ export const source = loader({
 
 export type DocsPage = InferPageType<typeof source>;
 
-export function getPageMarkdownUrl(url: string): string {
+function getPageMarkdownUrl(url: string): string {
   const slug = url.replace(/^\/+|\/+$/g, "");
   return slug ? `/llms.mdx/${slug}.md` : "/llms.mdx/index.md";
 }

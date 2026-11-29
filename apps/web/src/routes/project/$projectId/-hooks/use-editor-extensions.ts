@@ -158,7 +158,7 @@ export function useEditorExtensions({
   view: EditorView | null;
   filename: string;
   isMarkdown: boolean;
-  collaboration?: CollaborativeFile;
+  collaboration: CollaborativeFile;
   readOnly: boolean;
   keymapPreference: EditorKeymap;
   fontSize: number;
@@ -248,11 +248,9 @@ export function useEditorExtensions({
   // follow edits of a configuration that the text binding does not use.
   const binding = useMemo(
     () =>
-      collaboration
-        ? yCollab(collaboration.text, collaboration.awareness, {
-            undoManager: collaboration.undoManager,
-          })
-        : none,
+      yCollab(collaboration.text, collaboration.awareness, {
+        undoManager: collaboration.undoManager,
+      }),
     [collaboration],
   );
   const font = useMemo(
@@ -280,7 +278,7 @@ export function useEditorExtensions({
       keymap: keymapExtension ?? none,
       history,
       collaboration: binding,
-      editing: readOnly ? blockEdits : collaboration ? undoKeymap : none,
+      editing: readOnly ? blockEdits : undoKeymap,
       comments: commentExtension,
       language,
       mathPreview: mathPreviewExtension,

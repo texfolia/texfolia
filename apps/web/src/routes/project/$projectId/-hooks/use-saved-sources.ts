@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
+import { fetchSource } from "#/lib/storage/browser";
 import type { useProjectFiles } from "#/providers/project-files-provider";
 import type { FileState } from "#/providers/workspace-provider";
 
@@ -57,11 +58,11 @@ export function useSavedSources({
     await mapLimit(changed, binaryFetchLimit, async ({ id, objectKey }) => {
       let value = "";
       if (objectKey) {
-        const response = await fetch(`/api/sources/${projectId}/${id}`);
-        if (!response.ok)
-          throw new Error(
-            `Could not load ${files.nodes.get(id)?.name ?? "a project file"}`,
-          );
+        const response = await fetchSource(
+          projectId,
+          id,
+          files.nodes.get(id)?.name ?? "a project file",
+        );
         value = await response.text();
       }
       // The file may have been opened meanwhile; its document is newer.

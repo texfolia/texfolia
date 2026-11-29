@@ -1,6 +1,7 @@
 import type { Db } from "@texfolia/db";
 import { aiMessage, aiThread } from "@texfolia/db/schema";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
+import * as v from "valibot";
 
 import { AiError } from "./schema";
 import {
@@ -17,7 +18,7 @@ export const threadOwner = (projectId: string, userId: string, id: string) =>
   );
 
 /** How many chats one user can keep in one project. */
-export const maxThreads = 200;
+const maxThreads = 200;
 // Chats from before the limit stay reachable.
 const maxListedThreads = 1000;
 
@@ -66,7 +67,7 @@ export async function readAssistantThread(
       model: thread.model,
       updatedAt: thread.updatedAt,
     },
-    messages: rows.map((row) => storedMessageSchema.parse(row.message)),
+    messages: rows.map((row) => v.parse(storedMessageSchema, row.message)),
   };
 }
 
@@ -76,9 +77,9 @@ export async function manageAssistantThread(
   userId: string,
   body: unknown,
 ) {
-  const parsed = threadActionSchema.safeParse(body);
+  const parsed = v.safeParse(threadActionSchema, body);
   if (!parsed.success) throw new AiError("Choose a valid chat action.", 400);
-  const action = parsed.data;
+  const action = parsed.output;
   if (action.kind === "create") {
     const thread = await db.transaction(async (tx) => {
       // Serializes one user's creations, so the count below holds.

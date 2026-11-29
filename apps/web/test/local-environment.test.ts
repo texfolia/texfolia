@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 // eslint-disable-next-line import/default -- TypeScript is CommonJS and Bun provides its default import.
 import ts from "typescript";
+import * as v from "valibot";
 import { getPlatformProxy } from "wrangler";
-import { z } from "zod";
 
 import { assertLocalEnvironment } from "../../../scripts/local-environment.mts";
 import { migrateLocalSources } from "../scripts/migrate-local-storage";
@@ -134,26 +134,30 @@ test("web configuration has local resources and one explicit production environm
     new URL("../wrangler.jsonc", import.meta.url),
     "utf8",
   );
-  const bindings = z.object({
-    name: z.string(),
-    r2_buckets: z.array(
-      z.object({ bucket_name: z.string(), remote: z.boolean().optional() }),
+  const bindings = v.object({
+    name: v.string(),
+    r2_buckets: v.array(
+      v.object({ bucket_name: v.string(), remote: v.optional(v.boolean()) }),
     ),
-    durable_objects: z.object({
-      bindings: z.array(
-        z.object({
-          script_name: z.string().optional(),
-          remote: z.boolean().optional(),
+    durable_objects: v.object({
+      bindings: v.array(
+        v.object({
+          script_name: v.optional(v.string()),
+          remote: v.optional(v.boolean()),
         }),
       ),
     }),
-    hyperdrive: z.array(
-      z.object({ id: z.string(), remote: z.boolean().optional() }),
+    hyperdrive: v.array(
+      v.object({ id: v.string(), remote: v.optional(v.boolean()) }),
     ),
   });
-  const config = bindings
-    .extend({ env: z.record(z.string(), bindings) })
-    .parse(ts.parseConfigFileTextToJson("wrangler.jsonc", text).config);
+  const config = v.parse(
+    v.object({
+      ...bindings.entries,
+      env: v.record(v.string(), bindings),
+    }),
+    ts.parseConfigFileTextToJson("wrangler.jsonc", text).config,
+  );
   expect(Object.keys(config.env)).toEqual(["production"]);
   const production = config.env.production;
   expect(production).toBeDefined();
@@ -172,14 +176,14 @@ test("web configuration has local resources and one explicit production environm
   expect(config.hyperdrive[0]?.id).not.toBe(production?.hyperdrive[0]?.id);
   // The compiler is a separate service that production reaches over https.
   // Its token is a secret, never a variable.
-  const vars = z
-    .object({
-      env: z.object({
-        production: z.object({ vars: z.record(z.string(), z.string()) }),
+  const vars = v.parse(
+    v.object({
+      env: v.object({
+        production: v.object({ vars: v.record(v.string(), v.string()) }),
       }),
-    })
-    .parse(ts.parseConfigFileTextToJson("wrangler.jsonc", text).config).env
-    .production.vars;
+    }),
+    ts.parseConfigFileTextToJson("wrangler.jsonc", text).config,
+  ).env.production.vars;
   expect(Object.keys(vars)).toContain("COMPILER_URL");
   expect(Object.keys(vars)).not.toContain("COMPILER_TOKEN");
 });

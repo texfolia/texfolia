@@ -34,11 +34,11 @@ storage settings use the compiler's names (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`,
 the same objects as the compiler. MinIO's console is at
 [localhost:9001](http://localhost:9001). Run it again at any time.
 
-In `apps/app/.env`, configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`, your Turnstile site key and secret, and credentials for the OAuth providers you use. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock.
+In `apps/web/.env`, configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`, your Turnstile site key and secret, and credentials for the OAuth providers you use. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock.
 
-Run `bun run --cwd apps/app billing:setup` to create or reuse the $15 Pro and $20/user Team monthly prices, then copy its price IDs into `apps/app/.env`. See [subscription billing setup and verification](/billing/) for shared billing, portal configuration, and sandbox checks.
+Run `bun run --cwd apps/web billing:setup` to create or reuse the $15 Pro and $20/user Team monthly prices, then copy its price IDs into `apps/web/.env`. See [subscription billing setup and verification](/billing/) for shared billing, portal configuration, and sandbox checks.
 
-Set `DATABASE_URL` in `packages/db/.env` to your local database. Keep `DATABASE_URL` and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `apps/app/.env` pointed at the same database. The example values match the Compose Postgres credentials and use `db` on `localhost:5432`.
+Set `DATABASE_URL` in `packages/db/.env` to your local database. Keep `DATABASE_URL` and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `apps/web/.env` pointed at the same database. The example values match the Compose Postgres credentials and use `db` on `localhost:5432`.
 
 Local database, storage, compiler, and engine URLs must use `localhost`, `127.0.0.1`, or
 `[::1]`. Startup rejects cloud URLs and `CLOUDFLARE_ENV` overrides. Vite disables
@@ -78,7 +78,7 @@ stripe login
 stripe listen --forward-to localhost:3000/api/auth/stripe/webhook
 ```
 
-The listener forwards events to `localhost:3000/api/auth/stripe/webhook`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET` in `apps/app/.env`, then start or restart the app. Keep the listener running while testing subscriptions. Use the listener's signing secret for local forwarding, rather than a dashboard webhook endpoint's secret. This follows [Better Auth's local webhook setup](https://better-auth.com/docs/plugins/stripe#testing-webhooks-locally).
+The listener forwards events to `localhost:3000/api/auth/stripe/webhook`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET` in `apps/web/.env`, then start or restart the app. Keep the listener running while testing subscriptions. Use the listener's signing secret for local forwarding, rather than a dashboard webhook endpoint's secret. This follows [Better Auth's local webhook setup](https://better-auth.com/docs/plugins/stripe#testing-webhooks-locally).
 
 ## Start the app
 
@@ -136,7 +136,7 @@ and webhook signature verification.
 
 The web app reads `env.HYPERDRIVE.connectionString` in both environments. Local
 development uses `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` from
-`apps/app/.env`. Compiler requests use loopback HTTP locally and a service
+`apps/web/.env`. Compiler requests use loopback HTTP locally and a service
 binding on Cloudflare. The compiler stores no jobs or PDFs.
 
 See the [database guide](../../../../packages/db/README.md) for standalone schema operations

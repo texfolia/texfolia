@@ -4,8 +4,8 @@ import type { Db } from "@texfolia/db";
 import { project, projectCollaborator, projectNode } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
+import * as v from "valibot";
 import * as Y from "yjs";
-import { z } from "zod";
 
 import {
   type ClientMessage,
@@ -127,13 +127,14 @@ export async function checkRooms({
   }
   async function usage() {
     const response = await mf.dispatchFetch(`${origin}/usage/${projectId}`);
-    return z
-      .object({
-        databaseUses: z.number(),
-        alarms: z.number(),
-        documents: z.array(z.string()),
-      })
-      .parse(await response.json());
+    return v.parse(
+      v.object({
+        databaseUses: v.number(),
+        alarms: v.number(),
+        documents: v.array(v.string()),
+      }),
+      await response.json(),
+    );
   }
   async function stored(nodeId: string) {
     const node = await db.query.projectNode.findFirst({

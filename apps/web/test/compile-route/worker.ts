@@ -1,7 +1,8 @@
 import { createDb } from "@texfolia/db";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { projectTools } from "#/lib/ai/tools.server";
+import type { BuildSubmission } from "#/lib/builds/submission";
 
 import { createAuth } from "../../src/lib/auth";
 import {
@@ -17,29 +18,20 @@ export { CompileUsage };
 
 // The real coordinator, reporting each submission to the test.
 export class ProjectBuilds extends Builds {
-  override async fetch(request: Request) {
-    if (!new URL(request.url).pathname.endsWith("/compile"))
-      return super.fetch(request);
+  override async submit(projectId: string, submission: BuildSubmission) {
     const { SUBMISSIONS } = this.env as TestEnv;
     await SUBMISSIONS.fetch("http://submissions/before");
-    const body = await request.text();
-    const response = await super.fetch(
-      new Request(request.url, {
-        method: request.method,
-        headers: request.headers,
-        body,
-      }),
-    );
+    const result = await super.submit(projectId, submission);
     const reported = await SUBMISSIONS.fetch("http://submissions/after", {
       method: "POST",
       body: JSON.stringify({
-        id: request.headers.get("X-Compilation-Id") ?? "",
-        body: JSON.parse(body),
-        status: response.status,
+        id: submission.id,
+        body: submission.input,
+        status: result.ok ? 202 : result.status,
       }),
     });
     if (!reported.ok) throw new Error("Lost coordinator acceptance response");
-    return response;
+    return result;
   }
 }
 
@@ -49,6 +41,10 @@ export default {
     const projectId = new URL(request.url).pathname.split("/").at(-1) ?? "";
     const db = createDb(env.HYPERDRIVE.connectionString);
     try {
+      if (new URL(request.url).searchParams.has("wipe")) {
+        await env.BUILDS.getByName(projectId).clear(projectId);
+        return new Response(null, { status: 204 });
+      }
       const auth = createAuth(db);
       if (new URL(request.url).searchParams.has("assistant")) {
         const session = await auth.api.getSession({ headers: request.headers });
@@ -64,9 +60,10 @@ export default {
           signal: request.signal,
         }).find((tool) => tool.name === "compile");
         if (!compile?.execute) throw new Error("Missing compile tool");
-        const input = z
-          .object({ mainFile: z.string() })
-          .parse(await request.json());
+        const input = v.parse(
+          v.object({ mainFile: v.string() }),
+          await request.json(),
+        );
         return Response.json(await compile.execute(input));
       }
       const handlers = Route.options.server?.handlers;

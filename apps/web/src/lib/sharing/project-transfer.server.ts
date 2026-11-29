@@ -8,7 +8,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import type { z } from "zod";
+import * as v from "valibot";
 
 import {
   availableProjectName,
@@ -33,7 +33,7 @@ export async function transferProject({
 }: {
   db: Db;
   userId: string;
-  data: z.infer<typeof transferProjectSchema>;
+  data: v.InferOutput<typeof transferProjectSchema>;
   live?: LiveProjects;
 }) {
   const result = await db.transaction(async (tx) => {

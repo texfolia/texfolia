@@ -9,7 +9,7 @@ import {
   memberAc,
   ownerAc,
 } from "better-auth/plugins/organization/access";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { hasRenewingSubscription } from "#/lib/billing/stripe";
 
@@ -74,13 +74,13 @@ function isOwner(member: Pick<Member, "role"> | undefined | null) {
   return !!member && hasOrgRole(member.role, "owner");
 }
 
-const inviteSchema = z.object({
-  role: z.union([z.string(), z.array(z.string())]),
-  organizationId: z.string().optional(),
+const inviteSchema = v.object({
+  role: v.union([v.string(), v.array(v.string())]),
+  organizationId: v.optional(v.string()),
 });
-const removeSchema = z.object({
-  memberIdOrEmail: z.string(),
-  organizationId: z.string().optional(),
+const removeSchema = v.object({
+  memberIdOrEmail: v.string(),
+  organizationId: v.optional(v.string()),
 });
 
 /**
@@ -95,24 +95,26 @@ export async function assertOrganizationPolicy(ctx: AuthContext) {
   const inviting = ctx.path === "/organization/invite-member";
   if (!inviting && ctx.path !== "/organization/remove-member") return;
   // The endpoint rejects bodies and sessions that this cannot use.
-  const body = (inviting ? inviteSchema : removeSchema).safeParse(ctx.body);
+  const body = inviting
+    ? v.safeParse(inviteSchema, ctx.body)
+    : v.safeParse(removeSchema, ctx.body);
   if (!body.success) return;
   const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
   if (!session) return;
   const organizationId =
-    body.data.organizationId ?? session.session.activeOrganizationId;
+    body.output.organizationId ?? session.session.activeOrganizationId;
   if (typeof organizationId !== "string") return;
   const actor = await findMember(ctx, organizationId, session.user.id);
   if (!actor || isOwner(actor)) return;
-  if ("role" in body.data) {
-    const roles = [body.data.role].flat().flatMap((role) => role.split(","));
+  if ("role" in body.output) {
+    const roles = [body.output.role].flat().flatMap((role) => role.split(","));
     if (roles.some((role) => role.trim() !== "member"))
       throw new APIError("FORBIDDEN", {
         message: "Only an organization owner can invite owners and admins.",
       });
     return;
   }
-  const { memberIdOrEmail } = body.data;
+  const { memberIdOrEmail } = body.output;
   let target: Member | null;
   if (memberIdOrEmail.includes("@")) {
     const found =
@@ -250,16 +252,16 @@ export async function memberOrganizations(ctx: AuthContext, userId: string) {
   return members.map(({ organizationId }) => organizationId);
 }
 
-const organizationBodySchema = z.object({
-  organizationId: z.string().optional(),
+const organizationBodySchema = v.object({
+  organizationId: v.optional(v.string()),
 });
 
 async function assertOwner(ctx: AuthContext) {
   const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
   if (!session) return;
-  const body = organizationBodySchema.safeParse(ctx.body);
+  const body = v.safeParse(organizationBodySchema, ctx.body);
   const organizationId =
-    (body.success ? body.data.organizationId : undefined) ??
+    (body.success ? body.output.organizationId : undefined) ??
     session.session.activeOrganizationId;
   if (typeof organizationId !== "string") return;
   const actor = await findMember(ctx, organizationId, session.user.id);

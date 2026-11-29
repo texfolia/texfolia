@@ -13,7 +13,6 @@ import {
   revokeShareLinkSchema,
   revokeTeamAccessSchema,
   setOrganizationRoleSchema,
-  shareLinksSchema,
   transferProjectSchema,
 } from "./project-sharing.schema";
 
@@ -113,7 +112,7 @@ export const revokeTeamAccess = createServerFn({ method: "POST" })
   });
 
 export const listShareLinks = createServerFn({ method: "GET" })
-  .validator(shareLinksSchema)
+  .validator(projectAccessSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const server = await import("./project-share-links.server");

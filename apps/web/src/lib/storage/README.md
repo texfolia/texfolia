@@ -49,7 +49,7 @@ binding stay outside the feature.
 ## Checks
 
 ```sh
-bun test apps/app/src/lib/storage
+bun test apps/web/src/lib/storage
 ```
 
 The ZIP test shells out to `unzip` and `python3`.

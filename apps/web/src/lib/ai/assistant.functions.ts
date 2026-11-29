@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { projectIdSchema } from "#/lib/projects";
 
@@ -23,7 +23,9 @@ export const getAssistantConfiguration = createServerFn({ method: "GET" })
   });
 
 export const saveAssistantPreferences = createServerFn({ method: "POST" })
-  .validator(projectIdSchema.extend({ preferences: aiPreferencesSchema }))
+  .validator(
+    v.object({ ...projectIdSchema.entries, preferences: aiPreferencesSchema }),
+  )
   .handler(async ({ context, data }) => {
     const { assistantRequest } = await import("./assistant.server");
     const { updateAiPreferences } = await import("./chat.server");
@@ -45,7 +47,10 @@ export const saveAssistantPreferences = createServerFn({ method: "POST" })
 
 export const listProjectAssistantThreads = createServerFn({ method: "GET" })
   .validator(
-    projectIdSchema.extend({ limit: z.number().int().positive().optional() }),
+    v.object({
+      ...projectIdSchema.entries,
+      limit: v.optional(v.pipe(v.number(), v.integer(), v.gtValue(0))),
+    }),
   )
   .handler(async ({ context, data }) => {
     const { assistantRequest } = await import("./assistant.server");
@@ -60,7 +65,7 @@ export const listProjectAssistantThreads = createServerFn({ method: "GET" })
   });
 
 export const getProjectAssistantThread = createServerFn({ method: "GET" })
-  .validator(projectIdSchema.extend({ threadId: z.string() }))
+  .validator(v.object({ ...projectIdSchema.entries, threadId: v.string() }))
   .handler(async ({ context, data }) => {
     const { assistantRequest } = await import("./assistant.server");
     const { readAssistantThread } = await import("./threads.server");
@@ -69,7 +74,7 @@ export const getProjectAssistantThread = createServerFn({ method: "GET" })
       projectId: data.projectId,
       context,
       operation: ({ userId }) => {
-        if (!z.uuid().safeParse(data.threadId).success)
+        if (!v.safeParse(v.pipe(v.string(), v.uuid()), data.threadId).success)
           throw new AiError("Chat not found.", 404);
         return readAssistantThread(
           context.db,
@@ -82,7 +87,9 @@ export const getProjectAssistantThread = createServerFn({ method: "GET" })
   });
 
 export const changeProjectAssistantThread = createServerFn({ method: "POST" })
-  .validator(projectIdSchema.extend({ action: threadActionSchema }))
+  .validator(
+    v.object({ ...projectIdSchema.entries, action: threadActionSchema }),
+  )
   .handler(async ({ context, data }) => {
     const { assistantRequest } = await import("./assistant.server");
     const { manageAssistantThread } = await import("./threads.server");

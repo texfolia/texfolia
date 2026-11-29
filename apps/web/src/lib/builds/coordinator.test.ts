@@ -8,7 +8,6 @@ import { unknownEngineTiming } from "@texfolia/contracts";
 import { type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
 import { buildText } from "../../../test/builds/stores";
-import { coordinatorSnapshotSchema } from "./coordinator";
 
 const output = (source: string) => ({
   pdf: new TextEncoder().encode(`%PDF-${source}`),
@@ -16,10 +15,7 @@ const output = (source: string) => ({
   timing: unknownEngineTiming,
 });
 const source = (text: string) => ({ mainFile: "main.tex", version: text });
-async function eventually<T>(
-  read: () => Promise<T>,
-  check: (value: T) => boolean,
-) {
+async function eventually<T>(read: () => T, check: (value: T) => boolean) {
   const deadline = Date.now() + 4000;
   while (true) {
     const value = await read();
@@ -30,27 +26,17 @@ async function eventually<T>(
   }
 }
 
-function request(path: string, init?: RequestInit) {
-  return new Request(`http://local${path}`, init);
-}
 function submit(
   runtime: ReturnType<typeof createBuildsRuntime>,
   projectId: string,
   id: string,
   text: string,
 ) {
-  return runtime.fetch(
-    request(`/projects/${projectId}/compile`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Compilation-Id": id,
-        "X-Compile-User": "coordinator-user",
-        "X-Compile-Plan": "pro",
-      },
-      body: JSON.stringify(source(text)),
-    }),
-  );
+  return runtime.submit(projectId, source(text), {
+    id,
+    userId: "coordinator-user",
+    plan: "pro",
+  });
 }
 
 test("rapid revisions debounce; cancelled engines settle before replacement; late PDF cannot win", async () => {
@@ -81,28 +67,25 @@ test("rapid revisions debounce; cancelled engines settle before replacement; lat
   const projectId = crypto.randomUUID();
   const ids = Array.from({ length: 4 }, () => crypto.randomUUID());
   try {
-    expect((await submit(runtime, projectId, ids[0]!, "first")).status).toBe(
-      202,
-    );
+    expect(await submit(runtime, projectId, ids[0]!, "first")).toMatchObject({
+      ok: true,
+    });
     await firstStarted.promise;
-    expect((await submit(runtime, projectId, ids[1]!, "discard")).status).toBe(
-      202,
-    );
+    expect(await submit(runtime, projectId, ids[1]!, "discard")).toMatchObject({
+      ok: true,
+    });
     await cancellation.promise;
     expect(
-      (await submit(runtime, projectId, ids[2]!, "discard too")).status,
-    ).toBe(202);
-    expect((await submit(runtime, projectId, ids[3]!, "newest")).status).toBe(
-      202,
-    );
+      await submit(runtime, projectId, ids[2]!, "discard too"),
+    ).toMatchObject({ ok: true });
+    expect(await submit(runtime, projectId, ids[3]!, "newest")).toMatchObject({
+      ok: true,
+    });
     await Bun.sleep(400);
     expect(runs).toEqual(["first"]);
     release.resolve();
     const state = await eventually(
-      async () =>
-        coordinatorSnapshotSchema.parse(
-          await (await runtime.fetch(request(`/projects/${projectId}`))).json(),
-        ),
+      () => runtime.coordinator(projectId).snapshot(),
       (value) => value.current?.status === "succeeded",
     );
     expect(state).toMatchObject({
@@ -111,33 +94,23 @@ test("rapid revisions debounce; cancelled engines settle before replacement; lat
     });
     expect(runs).toEqual(["first", "newest"]);
     expect(maxActive).toBe(1);
-    const supersededJob = (await (
-      await runtime.fetch(request(`/projects/${projectId}/jobs/${ids[0]}`))
-    ).json()) as { status: string; error?: string };
+    const core = runtime.coordinator(projectId);
+    const supersededJob = await core.get(ids[0]!);
     expect(supersededJob).toMatchObject({
       status: "failed",
       error: "Compilation superseded by a newer revision",
     });
-    expect(
-      (
-        await runtime.fetch(
-          request(`/projects/${projectId}/compilations/${ids[0]}.pdf`),
-        )
-      ).status,
-    ).toBe(404);
-    expect(
-      await (
-        await runtime.fetch(
-          request(`/projects/${projectId}/compilations/${ids[3]}.pdf`),
-        )
-      ).text(),
-    ).toBe("%PDF-newest");
-    expect((await submit(runtime, projectId, ids[3]!, "changed")).status).toBe(
-      409,
+    expect(await core.artifact(ids[0]!)).toBeNull();
+    expect(await new Response(await core.artifact(ids[3]!)).text()).toBe(
+      "%PDF-newest",
     );
-    expect((await submit(runtime, projectId, ids[3]!, "newest")).status).toBe(
-      202,
-    );
+    expect(await submit(runtime, projectId, ids[3]!, "changed")).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    expect(await submit(runtime, projectId, ids[3]!, "newest")).toMatchObject({
+      ok: true,
+    });
   } finally {
     release.resolve();
     await runtime.close();
@@ -172,44 +145,23 @@ test("project engines run independently and durable snapshots resume after a res
   const restarted = createBuildsRuntime({ path, projectEngine });
   try {
     await eventually(
-      async () =>
-        coordinatorSnapshotSchema.parse(
-          await (await restarted.fetch(request(`/projects/${a}`))).json(),
-        ),
+      () => restarted.coordinator(a).snapshot(),
       (value) => value.current?.status === "succeeded",
     );
     await eventually(
-      async () =>
-        coordinatorSnapshotSchema.parse(
-          await (await restarted.fetch(request(`/projects/${b}`))).json(),
-        ),
+      () => restarted.coordinator(b).snapshot(),
       (value) => value.current?.status === "succeeded",
     );
     expect(owners.sort()).toEqual([a, b].sort());
-    expect(
-      (
-        await restarted.fetch(
-          request(`/projects/${a}/compilations/${jobB}.pdf`),
-        )
-      ).status,
-    ).toBe(404);
-    expect(
-      await (
-        await restarted.fetch(
-          request(`/projects/${a}/compilations/${jobA}.pdf`),
-        )
-      ).text(),
-    ).toBe("%PDF-a");
+    const core = restarted.coordinator(a);
+    expect(await core.artifact(jobB)).toBeNull();
+    expect(await new Response(await core.artifact(jobA)).text()).toBe("%PDF-a");
   } finally {
     together.resolve();
     await restarted.close();
   }
   const reopened = createBuildsRuntime({ path, projectEngine });
-  expect(
-    coordinatorSnapshotSchema.parse(
-      await (await reopened.fetch(request(`/projects/${a}`))).json(),
-    ).latestBuild?.id,
-  ).toBe(jobA);
+  expect(reopened.coordinator(a).snapshot().latestBuild?.id).toBe(jobA);
   await reopened.close();
   await rm(root, { recursive: true, force: true });
 });
@@ -224,33 +176,29 @@ test("out-of-order editor requests cannot replace a newer source revision", asyn
     runtime: ReturnType<typeof createBuildsRuntime>,
     sequence: number,
   ) =>
-    runtime.fetch(
-      request(`/projects/${projectId}/compile`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Editor-Id": editorId,
-          "X-Editor-Sequence": String(sequence),
-        },
-        body: JSON.stringify(source(String(sequence))),
-      }),
-    );
+    runtime.submit(projectId, source(String(sequence)), {
+      editor: { editorId, sequence },
+    });
   const first = createBuildsRuntime({
     path,
     projectEngine: () => engine,
   });
-  expect((await submitVersion(first, 2)).status).toBe(202);
-  expect((await submitVersion(first, 1)).status).toBe(409);
+  expect(await submitVersion(first, 2)).toMatchObject({ ok: true });
+  expect(await submitVersion(first, 1)).toMatchObject({
+    ok: false,
+    status: 409,
+  });
   await first.close();
   const restarted = createBuildsRuntime({
     path,
     projectEngine: () => engine,
   });
   try {
-    expect((await submitVersion(restarted, 1)).status).toBe(409);
-    const state = coordinatorSnapshotSchema.parse(
-      await (await restarted.fetch(request(`/projects/${projectId}`))).json(),
-    );
+    expect(await submitVersion(restarted, 1)).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    const state = restarted.coordinator(projectId).snapshot();
     expect(state.revision).toBe(1);
   } finally {
     await restarted.close();

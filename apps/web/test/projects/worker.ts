@@ -12,6 +12,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
+import * as v from "valibot";
 
 import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
 import {
@@ -595,7 +596,7 @@ export default {
       await setProjectTags({
         db,
         ownerId,
-        data: projectTagsSchema.parse({
+        data: v.parse(projectTagsSchema, {
           projectId: created.id,
           tags: [" Research ", "DRAFT", "research"],
         }),

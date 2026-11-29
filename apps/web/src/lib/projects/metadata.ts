@@ -1,33 +1,33 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { hashSource } from "#/lib/storage";
 
-export const projectMetadataSchema = z.object({
-  nodes: z.array(
-    z.object({
-      id: z.uuid(),
-      projectId: z.uuid(),
-      parentId: z.uuid().nullable(),
-      name: z.string(),
-      kind: z.enum(["folder", "text", "binary"]),
+export const projectMetadataSchema = v.object({
+  nodes: v.array(
+    v.object({
+      id: v.pipe(v.string(), v.uuid()),
+      projectId: v.pipe(v.string(), v.uuid()),
+      parentId: v.nullable(v.pipe(v.string(), v.uuid())),
+      name: v.string(),
+      kind: v.picklist(["folder", "text", "binary"]),
     }),
   ),
-  sourceVersions: z.record(
-    z.string(),
-    z.object({ objectKey: z.string().nullable(), updatedAt: z.number() }),
+  sourceVersions: v.record(
+    v.string(),
+    v.object({ objectKey: v.nullable(v.string()), updatedAt: v.number() }),
   ),
-  canWrite: z.boolean(),
-  canComment: z.boolean().optional(),
+  canWrite: v.boolean(),
+  canComment: v.optional(v.boolean()),
   // The chosen main document's path. See `projectMainFile`.
-  mainFile: z.string().nullable().default(null),
+  mainFile: v.optional(v.nullable(v.string()), null),
   // Changes whenever the project's review comments change. Absent for
   // share-link guests.
-  commentsVersion: z.string().optional(),
+  commentsVersion: v.optional(v.string()),
   // Changes whenever the project's linked Git repository changes. Absent for
   // share-link guests.
-  gitVersion: z.string().optional(),
+  gitVersion: v.optional(v.string()),
 });
-export type ProjectMetadata = z.infer<typeof projectMetadataSchema>;
+export type ProjectMetadata = v.InferOutput<typeof projectMetadataSchema>;
 
 /** Changes with the metadata, whatever order its files are listed in. */
 export function projectMetadataHash({

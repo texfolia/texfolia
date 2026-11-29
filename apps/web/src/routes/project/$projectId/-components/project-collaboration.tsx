@@ -1,5 +1,6 @@
 import { IconRefresh } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
@@ -293,7 +294,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
           onSubmit={(event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
-            const parsed = grantProjectAccessSchema.safeParse({
+            const parsed = v.safeParse(grantProjectAccessSchema, {
               projectId,
               email: fields.get("email"),
               role: fields.get("role"),
@@ -304,7 +305,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             }
             void run(
               async () => {
-                await grantProjectAccess({ data: parsed.data });
+                await grantProjectAccess({ data: parsed.output });
                 form.current?.reset();
               },
               organization

@@ -1,15 +1,15 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 import { applyTextEdits } from "#/lib/projects/search";
 
 /** How much text around an edit its result keeps, to find the edit again. */
 const contextLength = 80;
 
-const editSchema = z.object({ oldText: z.string(), newText: z.string() });
+const editSchema = v.object({ oldText: v.string(), newText: v.string() });
 /** The text just around an edit's new text, as it was saved. */
-const contextSchema = z.object({ before: z.string(), after: z.string() });
-export type AppliedEdit = z.infer<typeof editSchema> &
-  z.infer<typeof contextSchema>;
+const contextSchema = v.object({ before: v.string(), after: v.string() });
+export type AppliedEdit = v.InferOutput<typeof editSchema> &
+  v.InferOutput<typeof contextSchema>;
 
 /** A file change the assistant made, read from its tool call and result. */
 export type AssistantChange =
@@ -31,18 +31,21 @@ export function editContext(
 }
 
 const callSchemas = {
-  edit_file: z.object({ path: z.string(), edits: z.array(editSchema) }),
-  create_file: z.object({ path: z.string(), content: z.string().default("") }),
-  rename_file: z.object({ path: z.string(), newPath: z.string() }),
-  delete_file: z.object({ path: z.string() }),
+  edit_file: v.object({ path: v.string(), edits: v.array(editSchema) }),
+  create_file: v.object({
+    path: v.string(),
+    content: v.optional(v.string(), ""),
+  }),
+  rename_file: v.object({ path: v.string(), newPath: v.string() }),
+  delete_file: v.object({ path: v.string() }),
 };
 const resultSchemas = {
   // Edits of chats from before this feature have no context.
-  edit_file: z.object({
-    nodeId: z.string(),
-    context: z.array(contextSchema),
+  edit_file: v.object({
+    nodeId: v.string(),
+    context: v.array(contextSchema),
   }),
-  node: z.object({ nodeId: z.string() }),
+  node: v.object({ nodeId: v.string() }),
 };
 
 function json(text: string): unknown {
@@ -66,19 +69,19 @@ export function assistantChange(
   const output =
     typeof result.content === "string" ? json(result.content) : result.content;
   // A tool's error is a result too.
-  if (z.object({ error: z.string() }).safeParse(output).success) return null;
+  if (v.safeParse(v.object({ error: v.string() }), output).success) return null;
   switch (call.name) {
     case "edit_file": {
-      const edit = callSchemas.edit_file.safeParse(input);
-      const saved = resultSchemas.edit_file.safeParse(output);
+      const edit = v.safeParse(callSchemas.edit_file, input);
+      const saved = v.safeParse(resultSchemas.edit_file, output);
       if (!edit.success || !saved.success) return null;
-      const { nodeId, context } = saved.data;
-      if (context.length !== edit.data.edits.length) return null;
+      const { nodeId, context } = saved.output;
+      if (context.length !== edit.output.edits.length) return null;
       return {
         kind: "edit",
-        path: edit.data.path,
+        path: edit.output.path,
         nodeId,
-        edits: edit.data.edits.map((change, index) => ({
+        edits: edit.output.edits.map((change, index) => ({
           ...change,
           before: context[index]?.before ?? "",
           after: context[index]?.after ?? "",
@@ -86,23 +89,23 @@ export function assistantChange(
       };
     }
     case "create_file": {
-      const created = callSchemas.create_file.safeParse(input);
-      const saved = resultSchemas.node.safeParse(output);
+      const created = v.safeParse(callSchemas.create_file, input);
+      const saved = v.safeParse(resultSchemas.node, output);
       return created.success && saved.success
-        ? { kind: "create", ...created.data, nodeId: saved.data.nodeId }
+        ? { kind: "create", ...created.output, nodeId: saved.output.nodeId }
         : null;
     }
     case "rename_file": {
-      const renamed = callSchemas.rename_file.safeParse(input);
-      const saved = resultSchemas.node.safeParse(output);
+      const renamed = v.safeParse(callSchemas.rename_file, input);
+      const saved = v.safeParse(resultSchemas.node, output);
       return renamed.success && saved.success
-        ? { kind: "rename", ...renamed.data, nodeId: saved.data.nodeId }
+        ? { kind: "rename", ...renamed.output, nodeId: saved.output.nodeId }
         : null;
     }
     case "delete_file": {
-      const deleted = callSchemas.delete_file.safeParse(input);
+      const deleted = v.safeParse(callSchemas.delete_file, input);
       return deleted.success
-        ? { kind: "delete", path: deleted.data.path }
+        ? { kind: "delete", path: deleted.output.path }
         : null;
     }
     case "git_pull":

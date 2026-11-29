@@ -9,6 +9,7 @@ import {
   type SavedOutput,
   writeArchive,
 } from "@texfolia/contracts/compiler";
+import * as v from "valibot";
 
 import { logPath, pdfPath } from "#/lib/builds/artifacts";
 
@@ -125,12 +126,12 @@ export function createCompilerFixture(
       }
       assert.equal(pathname, "/compile");
       const request = new Request("http://compiler/compile", init);
-      const options = compileOptionsSchema.parse({
+      const options = v.parse(compileOptionsSchema, {
         id: request.headers.get(compileHeaders.id),
         timeoutMs: request.headers.get(compileHeaders.timeoutMs),
         priority: request.headers.get(compileHeaders.priority),
       });
-      const job = compileJobSchema.parse(await request.json());
+      const job = v.parse(compileJobSchema, await request.json());
       const parsed = { options, job };
       requests.push(parsed);
       const outcome = held.has(job.projectId) ? "affinity" : "spare";

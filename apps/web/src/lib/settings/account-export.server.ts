@@ -16,6 +16,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import * as v from "valibot";
 
 import { storedMessageSchema } from "#/lib/ai/threads";
 import { nanoDollars } from "#/lib/billing";
@@ -233,12 +234,12 @@ async function* exportEntries(
     const messages = rows.map(({ message, createdAt }) => {
       if (ownerId === userId) return { message, createdAt };
       // Tool calls and reasoning quote files, which stay with their owner.
-      const parsed = storedMessageSchema.safeParse(message);
+      const parsed = v.safeParse(storedMessageSchema, message);
       return {
         message: parsed.success
           ? {
-              ...parsed.data,
-              parts: parsed.data.parts.filter((part) => part.type === "text"),
+              ...parsed.output,
+              parts: parsed.output.parts.filter((part) => part.type === "text"),
             }
           : null,
         createdAt,

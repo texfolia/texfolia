@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import * as v from "valibot";
+
 import {
   bindingKeyShortcuts,
   bindingLabel,
@@ -14,7 +16,9 @@ import {
 } from "./shortcuts";
 
 test("defaults are complete, valid, and resolve the old sidebar/Bold conflict", () => {
-  expect(shortcutMapSchema.parse(defaultShortcuts)).toEqual(defaultShortcuts);
+  expect(v.parse(shortcutMapSchema, defaultShortcuts)).toEqual(
+    defaultShortcuts,
+  );
   expect(shortcutConflicts(defaultShortcuts)).toEqual([]);
   expect(
     shortcutConflicts({ ...defaultShortcuts, sidebar: "Mod+B" }),
@@ -36,8 +40,8 @@ test("stored shortcuts gain new actions without taking over a binding in use", (
     commandPalette: _palette,
     ...stored
   } = defaultShortcuts;
-  expect(shortcutMapSchema.parse(stored)).toEqual(defaultShortcuts);
-  const customized = shortcutMapSchema.parse({
+  expect(v.parse(shortcutMapSchema, stored)).toEqual(defaultShortcuts);
+  const customized = v.parse(shortcutMapSchema, {
     ...stored,
     compile: "Mod+Shift+P",
   });
@@ -116,7 +120,7 @@ test("save defaults follow VS Code and Clean build starts unassigned", () => {
   expect(defaultShortcuts.cleanBuild).toBe("");
 });
 test("unassigned bindings parse and never conflict", () => {
-  const map = shortcutMapSchema.parse({
+  const map = v.parse(shortcutMapSchema, {
     ...defaultShortcuts,
     save: " ",
     compile: "",

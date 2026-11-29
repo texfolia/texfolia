@@ -10,7 +10,7 @@ export function stopDocumentCaching() {
   cachingStopped = true;
 }
 
-export function unsyncedPrefix(userId: string) {
+function unsyncedPrefix(userId: string) {
   return `texfolia.unsynced.${userId}.`;
 }
 

@@ -4,10 +4,10 @@ import {
   setResponseHeader,
 } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 export const findReference = createServerFn({ method: "GET" })
-  .validator(z.object({ input: z.string() }))
+  .validator(v.object({ input: v.string() }))
   .handler(async ({ data, context }) => {
     const { findReferenceForUser } = await import("./references.server");
     setResponseHeader("Cache-Control", "no-store");

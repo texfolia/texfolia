@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { crc32, deflateSync } from "node:zlib";
 
 import { chromium, type Page } from "playwright";
+import * as v from "valibot";
 
 import { editContext } from "#/lib/ai/revert";
 import type { StoredMessage } from "#/lib/ai/threads";
@@ -202,7 +203,7 @@ const workspace = await startWorkspace({
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/fixture/rename") {
-      const { nodeId, name } = renameNodeSchema.parse(await request.json());
+      const { nodeId, name } = v.parse(renameNodeSchema, await request.json());
       const renamed = project.nodes.find(({ id }) => id === nodeId);
       if (renamed) renamed.name = name;
       return new Response(null, { status: 204 });

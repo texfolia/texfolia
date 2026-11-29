@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
+import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
@@ -110,9 +111,10 @@ const backend = Bun.serve({
     if (url.pathname === "/fixture/formatting") {
       if (rejectFormatting)
         return new Response("Project settings unavailable", { status: 503 });
-      const data = (
-        await import("#/lib/projects")
-      ).updateProjectFormattingSchema.parse(await request.json());
+      const data = v.parse(
+        (await import("#/lib/projects")).updateProjectFormattingSchema,
+        await request.json(),
+      );
       formattingSaves++;
       project.formatIndent = data.formatting.indent;
       project.formatWrap = data.formatting.wrap;

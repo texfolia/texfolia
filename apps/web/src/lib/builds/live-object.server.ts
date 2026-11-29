@@ -1,17 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
-import { z } from "zod";
+import * as v from "valibot";
 
 import { DutyAlarm } from "#/lib/duty-alarm";
 
 import { liveUserHeader } from "./client";
 import { LiveAccess } from "./live-access";
 
-const viewerSchema = z.object({
-  projectId: z.string(),
+const viewerSchema = v.object({
+  projectId: v.string(),
   // Null for the app's own Workers, which hold no project access to lose.
-  userId: z.string().nullable(),
+  userId: v.nullable(v.string()),
 });
-type Viewer = z.infer<typeof viewerSchema>;
+type Viewer = v.InferOutput<typeof viewerSchema>;
 type Duty = "work" | "access";
 
 /**
@@ -58,7 +58,7 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
   }
 
   private viewer(ws: WebSocket): Viewer {
-    return viewerSchema.parse(ws.deserializeAttachment());
+    return v.parse(viewerSchema, ws.deserializeAttachment());
   }
 
   /** Accepts a viewer's socket. The caller has already authenticated them. */

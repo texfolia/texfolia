@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { type BuildSnapshot, previewTimingSchema } from "@texfolia/contracts";
+import * as v from "valibot";
 
 import { requestCompilation } from "./compile-project";
 import { reportCompilePreview, trackCompilePreview } from "./compile-telemetry";
@@ -132,7 +133,7 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
     source.message(snapshot(jobId, saveStatus));
     const final = await result;
     expect(
-      previewTimingSchema.parse(await reportReady.promise).firstPdfByteMs,
+      v.parse(previewTimingSchema, await reportReady.promise).firstPdfByteMs,
     ).toBeNumber();
     expect(reports).toBe(1);
     if (saveStatus === "succeeded") {
@@ -322,7 +323,7 @@ test("submission carries the browser job ID and preview reports only once after 
     reportCompilePreview(new File(["manual"], "manual.pdf"), "rendered");
     await reportReady.promise;
     expect(reports).toHaveLength(1);
-    const timing = previewTimingSchema.parse(reports[0]);
+    const timing = v.parse(previewTimingSchema, reports[0]);
     expect(timing.outcome).toBe("rendered");
     expect(timing.actionToPdfMs).toBeGreaterThanOrEqual(0);
     expect(timing.keystrokeToPdfMs).not.toBeNull();
@@ -362,7 +363,7 @@ test("preview failures and PDFs without edits remain distinct from keystroke sam
       downloadMs: 0,
     });
     reportCompilePreview(file, "preview_failed");
-    expect(previewTimingSchema.parse(await report.promise)).toMatchObject({
+    expect(v.parse(previewTimingSchema, await report.promise)).toMatchObject({
       outcome: "preview_failed",
       keystrokeToPdfMs: null,
     });

@@ -9,10 +9,9 @@ const padding = (size: number) =>
   (blockBytes - (size % blockBytes)) % blockBytes;
 
 /** The bytes one entry occupies, including its header and padding. */
-export const archiveEntryBytes = (size: number) =>
-  blockBytes + size + padding(size);
+const archiveEntryBytes = (size: number) => blockBytes + size + padding(size);
 /** The zero blocks that end an archive. */
-export const archiveEndBytes = 2 * blockBytes;
+const archiveEndBytes = 2 * blockBytes;
 
 function header(name: string, size: number): Bytes {
   const bytes = new Uint8Array(blockBytes);

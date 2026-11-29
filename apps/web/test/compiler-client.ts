@@ -10,6 +10,7 @@ import {
 import { createDb } from "@texfolia/db";
 import { project, projectNode, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
+import * as v from "valibot";
 
 import { hashSource } from "#/lib/storage";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
@@ -40,7 +41,7 @@ const bucket = (name: string) =>
     region: storageSettings.S3_REGION,
     bucket: name,
   });
-export const sources = bucket(storageSettings.SOURCES_BUCKET);
+const sources = bucket(storageSettings.SOURCES_BUCKET);
 export const artifacts = bucket(storageSettings.ARTIFACTS_BUCKET);
 
 async function withDb<T>(action: (db: ReturnType<typeof createDb>) => T) {
@@ -225,7 +226,8 @@ export async function compileOnCompiler(
     result,
     pdf: result.pdf === undefined ? undefined : Buffer.concat(chunks),
     placement: readCompilePlacement(response.headers),
-    timing: engineTimingSchema.parse(
+    timing: v.parse(
+      engineTimingSchema,
       JSON.parse(response.headers.get(compileHeaders.timing) ?? "null"),
     ),
   };
