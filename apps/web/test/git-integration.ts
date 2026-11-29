@@ -147,7 +147,7 @@ try {
   );
   await assert.rejects(
     action(localProject.id, { kind: "initialize" }),
-    /Invalid input|invalid_union|kind/,
+    /Invalid type|kind/,
     "Texfolia no longer creates remote-free repositories",
   );
   await assert.rejects(
