@@ -1,16 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { AuthMessages, AuthShell } from "#/components/auth-shell";
+import { EmailOtpCodeStep } from "#/components/email-otp-step";
 
-import { PasswordStep } from "./-components/password-step";
-import { TwoFactorStep } from "./-components/two-factor-step";
+import { EmailStep } from "./-components/email-step";
 import { useLogin } from "./-components/use-login";
 
 // oxlint-disable-next-line no-control-regex -- Redirect targets must reject control characters.
 const redirectTarget = /^\/(?!\/)[^\u0000-\u0020\\]*$/;
 
 // Always return the keys: the router keeps raw search values a validator omits.
-/** Search params shared by the sign-in, sign-up, and password pages. */
+/** Search params shared by the sign-in and sign-up pages. */
 export function authSearch({ redirectTo, error }: Record<string, unknown>): {
   redirectTo?: string;
   error?: string;
@@ -34,26 +34,19 @@ export const Route = createFileRoute("/login")({
 function RouteComponent() {
   const { redirectTo = "/projects", error: callbackError } = Route.useSearch();
   const login = useLogin({ redirectTo, failed: !!callbackError });
-  const { form, step, twoFactorMode, error, retryWait } = login;
+  const { form, flow, error, retryWait } = login;
+  const checkingCode = flow.step === "code";
 
   return (
     <AuthShell
-      title={
-        step === "password"
-          ? "Sign in to Texfolia"
-          : "Two-factor authentication"
-      }
+      title={checkingCode ? "Enter your sign-in code" : "Sign in to Texfolia"}
       description={
-        step === "twoFactor" ? (
-          <span id="two-factor-help">
-            {twoFactorMode === "totp"
-              ? "Enter the six-digit code from your authenticator app."
-              : "Enter one of your single-use recovery backup codes."}
-          </span>
-        ) : undefined
+        checkingCode
+          ? `We sent a 6-digit code to ${flow.email}. It expires in 5 minutes.`
+          : undefined
       }
       footer={
-        step === "password" && (
+        !checkingCode && (
           <>
             New to Texfolia?{" "}
             <Link to="/sign-up" search={{ redirectTo }}>
@@ -66,11 +59,12 @@ function RouteComponent() {
       <form
         id="auth-form"
         tabIndex={-1}
-        aria-label="Sign in"
+        aria-label={checkingCode ? "Enter your sign-in code" : "Sign in"}
         className="space-y-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.handleSubmit();
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (checkingCode) void login.verifyCode();
+          else void form.handleSubmit();
         }}
       >
         <AuthMessages error={error} />
@@ -79,10 +73,10 @@ function RouteComponent() {
             Try again in {retryWait}s.
           </p>
         )}
-        {step === "password" ? (
-          <PasswordStep login={login} redirectTo={redirectTo} />
+        {checkingCode ? (
+          <EmailOtpCodeStep otp={login} />
         ) : (
-          <TwoFactorStep login={login} />
+          <EmailStep login={login} />
         )}
       </form>
     </AuthShell>

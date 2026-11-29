@@ -5,16 +5,23 @@ import { createDb } from "@texfolia/db";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 
-import {
-  resetPasswordEmail,
-  verifyEmailEmail,
-  type EmailMessage,
-} from "#/lib/email";
+import { verifyEmailEmail, type EmailMessage } from "#/lib/email";
 
 import { createAuth } from "./auth";
 
 let clientId = 0;
-const knownPassword = "a-long-password-123";
+let outbox: EmailMessage[] = [];
+
+void mock.module("cloudflare:workers", () => ({
+  env: {
+    EMAIL_FROM: "noreply@texfolia.com",
+    EMAIL: {
+      async send({ from: _from, ...message }: EmailMessage & { from: string }) {
+        outbox.push(message);
+      },
+    },
+  },
+}));
 
 function productionOptions(
   hostnames: string | null = "localhost, www.texfolia.com",
@@ -60,8 +67,6 @@ function createTestAuth(hostnames?: string | null) {
     account: [],
     verification: [],
     rateLimit: [],
-    twoFactor: [],
-    passkey: [],
   };
   const stripePlugin = options.plugins.find((plugin) => plugin.id === "stripe");
   assert(stripePlugin && "options" in stripePlugin);
@@ -89,12 +94,6 @@ function createTestAuth(hostnames?: string | null) {
     secret: "auth-abuse-integration-test-secret-at-least-32-characters",
     database: memoryAdapter(database),
     logger: { disabled: true },
-    emailAndPassword: {
-      ...options.emailAndPassword,
-      async sendResetPassword({ user, url }) {
-        emails.push(resetPasswordEmail({ to: user.email, url }));
-      },
-    },
     emailVerification: {
       ...options.emailVerification,
       async sendVerificationEmail({ user, url }) {
@@ -102,6 +101,7 @@ function createTestAuth(hostnames?: string | null) {
       },
     },
   });
+  outbox = emails;
   const ip = `192.0.2.${++clientId}`;
   const post = (
     path: string,
@@ -125,16 +125,10 @@ function createTestAuth(hostnames?: string | null) {
     );
   const seedUser = async ({ emailVerified = true } = {}) => {
     const context = await auth.$context;
-    const user = await context.internalAdapter.createUser(
+    await context.internalAdapter.createUser(
       { email: "known@example.com", name: "Known user", emailVerified },
-      { method: "email" },
+      { method: "email-otp" },
     );
-    await context.internalAdapter.linkAccount({
-      userId: user.id,
-      providerId: "credential",
-      accountId: user.id,
-      password: await context.password.hash(knownPassword),
-    });
   };
   return {
     auth,
@@ -148,23 +142,19 @@ function createTestAuth(hostnames?: string | null) {
   };
 }
 
-const newAccount = {
+const freshAccount = {
   email: "new@example.com",
   name: "New user",
-  password: knownPassword,
 };
+
+const signInCode = { type: "sign-in" as const };
 
 // Each sender answers known and unknown addresses alike; only email reveals it.
 const senders = [
   {
-    path: "/sign-up/email",
-    body: { name: "New user", password: knownPassword },
-    sent: { known: 0, unknown: 1 },
-  },
-  {
-    path: "/request-password-reset",
-    body: { redirectTo: "/reset-password" },
-    sent: { known: 1, unknown: 0 },
+    path: "/email-otp/send-verification-otp",
+    body: signInCode,
+    sent: { known: 1, unknown: 1 },
   },
   {
     path: "/send-verification-email",
@@ -172,6 +162,12 @@ const senders = [
     sent: { known: 1, unknown: 0 },
   },
 ];
+
+function codeFrom(message: EmailMessage | undefined) {
+  const code = /sign-in code is ([^.]+)\./.exec(message?.text ?? "")?.[1];
+  assert(code);
+  return code;
+}
 
 afterEach(() => {
   mock.restore();
@@ -299,6 +295,11 @@ for (const result of [
   });
 }
 
+const signInCodeRequest = {
+  email: freshAccount.email,
+  ...signInCode,
+};
+
 test("a second configured hostname is accepted", async () => {
   const { post, emails } = createTestAuth();
   mockSiteverify({
@@ -306,9 +307,15 @@ test("a second configured hostname is accepted", async () => {
     hostname: "www.texfolia.com",
     action: "auth-email",
   });
-  expect((await post("/sign-up/email", newAccount, "valid-token")).status).toBe(
-    200,
-  );
+  expect(
+    (
+      await post(
+        "/email-otp/send-verification-otp",
+        signInCodeRequest,
+        "valid-token",
+      )
+    ).status,
+  ).toBe(200);
   expect(emails).toHaveLength(1);
 });
 
@@ -319,127 +326,155 @@ test("Siteverify outages fail closed", async () => {
       preconnect: globalThis.fetch.preconnect,
     }),
   );
-  expect((await post("/sign-up/email", newAccount, "token")).status).toBe(500);
+  expect(
+    (await post("/email-otp/send-verification-otp", signInCodeRequest, "token"))
+      .status,
+  ).toBe(500);
   expect(database.user).toHaveLength(0);
   expect(emails).toHaveLength(0);
 });
 
-test("sign-up sends a verification link, and the account cannot sign in until it is opened", async () => {
-  const { auth, post, database, emails, customerSearch, customerCreate } =
+test("an email code signs in once and creates a verified user", async () => {
+  const { post, database, emails, customerSearch, customerCreate } =
     createTestAuth();
   mockSiteverify();
-  const signUp = await post("/sign-up/email", newAccount, "valid-token");
-  expect(signUp.status).toBe(200);
-  expect(await signUp.json()).toMatchObject({
-    token: null,
-    user: { emailVerified: false },
-  });
-  expect(signUp.headers.getSetCookie()).toEqual([]);
-  expect(database.session).toHaveLength(0);
-  expect(emails).toHaveLength(1);
-
-  const signIn = await post(
-    "/sign-in/email",
-    { email: newAccount.email, password: newAccount.password },
+  const sent = await post(
+    "/email-otp/send-verification-otp",
+    { ...signInCodeRequest, name: freshAccount.name },
     "valid-token",
   );
-  expect(signIn.status).toBe(403);
-  expect(await signIn.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+  expect(sent.status).toBe(200);
+  expect(database.user).toHaveLength(0);
   expect(database.session).toHaveLength(0);
-  // Signing in again resends the link.
-  expect(emails).toHaveLength(2);
+  expect(emails).toHaveLength(1);
+  const code = codeFrom(emails[0]);
 
-  const link = /(http\S+?)\.? The link/.exec(emails[1]?.text ?? "")?.[1];
-  assert(link);
-  const verified = await auth.handler(new Request(link));
-  expect(verified.status).toBe(302);
-  expect(database.user).toMatchObject([{ emailVerified: true }]);
+  const signIn = await post("/sign-in/email-otp", {
+    email: freshAccount.email,
+    otp: code,
+    name: freshAccount.name,
+  });
+  expect(signIn.status).toBe(200);
+  expect(database.user).toMatchObject([
+    {
+      email: freshAccount.email,
+      name: freshAccount.name,
+      emailVerified: true,
+    },
+  ]);
   expect(database.session).toHaveLength(1);
+  expect(signIn.headers.getSetCookie().join("\n")).toContain(
+    "better-auth.last_used_login_method=email-otp",
+  );
   expect(customerSearch).not.toHaveBeenCalled();
   expect(customerCreate).not.toHaveBeenCalled();
+
+  const again = await post("/sign-in/email-otp", {
+    email: freshAccount.email,
+    otp: code,
+  });
+  expect(again.status).toBe(400);
+  expect(await again.json()).toMatchObject({ code: "INVALID_OTP" });
+  expect(database.session).toHaveLength(1);
 });
 
-test("a password reset link works once and signs out every session", async () => {
-  const { auth, post, database, emails, seedUser } = createTestAuth();
-  await seedUser();
+test("a wrong email code is rejected and attempts are limited", async () => {
+  const { post, emails } = createTestAuth();
   mockSiteverify();
   expect(
     (
       await post(
-        "/sign-in/email",
-        { email: "known@example.com", password: knownPassword },
+        "/email-otp/send-verification-otp",
+        signInCodeRequest,
         "valid-token",
       )
     ).status,
   ).toBe(200);
-  expect(database.session).toHaveLength(1);
-
-  expect(
-    (
-      await post(
-        "/request-password-reset",
-        { email: "known@example.com", redirectTo: "/reset-password" },
-        "valid-token",
-      )
-    ).status,
-  ).toBe(200);
-  const link = /(http\S+?)\.? The link/.exec(emails[0]?.text ?? "")?.[1];
-  assert(link);
-  const opened = await auth.handler(new Request(link));
-  expect(opened.status).toBe(302);
-  const token = new URL(
-    opened.headers.get("location") ?? "",
-    "http://localhost:3000",
-  ).searchParams.get("token");
-  assert(token);
-
-  const newPassword = "a-new-long-password-456";
-  expect((await post("/reset-password", { token, newPassword })).status).toBe(
-    200,
-  );
-  expect(database.session).toHaveLength(0);
-  expect(
-    (await post("/reset-password", { token, newPassword: "x".repeat(12) }))
-      .status,
-  ).toBe(400);
-  expect(
-    (
-      await post(
-        "/sign-in/email",
-        { email: "known@example.com", password: newPassword },
-        "valid-token",
-      )
-    ).status,
-  ).toBe(200);
-});
-
-test("OTP sign-in endpoints no longer exist", async () => {
-  const { post, emails } = createTestAuth();
-  for (const path of [
-    "/email-otp/send-verification-otp",
-    "/sign-in/email-otp",
-    "/email-otp/request-email-change",
-  ]) {
-    expect(
-      (await post(path, { email: "known@example.com", type: "sign-in" }))
-        .status,
-    ).toBe(404);
+  const code = codeFrom(emails[0]);
+  const wrong = {
+    email: freshAccount.email,
+    otp: code === "000000" ? "000001" : "000000",
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await post("/sign-in/email-otp", wrong);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "INVALID_OTP" });
   }
-  expect(emails).toHaveLength(0);
+  const locked = await post("/sign-in/email-otp", wrong, undefined, {
+    "cf-connecting-ip": "192.0.2.40",
+    "x-forwarded-for": "192.0.2.40",
+  });
+  expect(locked.status).toBe(403);
+  expect(await locked.json()).toMatchObject({ code: "TOO_MANY_ATTEMPTS" });
+  const afterLock = await post(
+    "/sign-in/email-otp",
+    { email: freshAccount.email, otp: code },
+    undefined,
+    { "cf-connecting-ip": "192.0.2.41", "x-forwarded-for": "192.0.2.41" },
+  );
+  expect(afterLock.status).toBe(400);
+  expect(await afterLock.json()).toMatchObject({ code: "INVALID_OTP" });
 });
 
-test("password sign-in requires CAPTCHA", async () => {
-  const { post, seedUser } = createTestAuth();
+test("email code sends are rate limited", async () => {
+  const { post, emails } = createTestAuth();
+  mockSiteverify();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    expect(
+      (
+        await post(
+          "/email-otp/send-verification-otp",
+          signInCodeRequest,
+          "valid-token",
+        )
+      ).status,
+    ).toBe(200);
+  }
+  expect(
+    (
+      await post(
+        "/email-otp/send-verification-otp",
+        signInCodeRequest,
+        "valid-token",
+      )
+    ).status,
+  ).toBe(429);
+  expect(emails).toHaveLength(3);
+});
+
+test.each(["email-verification", "forget-password"])(
+  "a %s code request answers known and unknown addresses alike and sends nothing",
+  async (type) => {
+    const { post, emails, seedUser } = createTestAuth();
+    await seedUser();
+    mockSiteverify();
+    for (const email of ["known@example.com", "unknown@example.com"]) {
+      const response = await post(
+        "/email-otp/send-verification-otp",
+        { email, type },
+        "valid-token",
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ success: true });
+    }
+    expect(emails).toHaveLength(0);
+  },
+);
+
+test.each([
+  "/email-otp/request-password-reset",
+  "/forget-password/email-otp",
+  "/email-otp/reset-password",
+])("%s is disabled", async (path) => {
+  const { post, emails, seedUser } = createTestAuth();
   await seedUser();
-  const verify = mockSiteverify();
-  const body = { email: "known@example.com", password: "wrong-password-123" };
-  const missing = await post("/sign-in/email", body);
-  expect(missing.status).toBe(400);
-  expect(await missing.json()).toMatchObject({ code: "MISSING_RESPONSE" });
-  expect(verify).not.toHaveBeenCalled();
-  // A valid token reaches the password check.
-  expect((await post("/sign-in/email", body, "valid-token")).status).toBe(401);
-  expect(verify).toHaveBeenCalledTimes(1);
+  const response = await post(path, {
+    email: "known@example.com",
+    otp: "000000",
+    password: "a-long-password-123",
+  });
+  expect(response.status).toBe(404);
+  expect(emails).toHaveLength(0);
 });
 
 test("email change requires CAPTCHA before its session check", async () => {
@@ -454,7 +489,10 @@ test("email change requires CAPTCHA before its session check", async () => {
 
 test("rate limits are counted in the database, except for session reads and Stripe webhooks", async () => {
   const { auth, post, database } = createTestAuth();
-  await post("/reset-password", { token: "unknown", newPassword: "x" });
+  await post("/sign-in/email-otp", {
+    email: "unknown@example.com",
+    otp: "000000",
+  });
   expect(database.rateLimit).toMatchObject([{ count: 1 }]);
   await auth.handler(
     new Request("http://localhost:3000/api/auth/get-session", {
@@ -480,16 +518,16 @@ test("email change and organization invitations require a session", async () => 
 });
 
 for (const path of [
-  "/request-password-reset/",
-  "//request-password-reset",
-  "/sign-up//email",
-  "/%73ign-up/email",
+  "/email-otp/send-verification-otp/",
+  "//email-otp/send-verification-otp",
+  "/email-otp//send-verification-otp",
+  "/%65mail-otp/send-verification-otp",
 ]) {
   test(`path normalization cannot bypass CAPTCHA: ${path}`, async () => {
     const { post, emails, database, seedUser } = createTestAuth();
     await seedUser();
     expect(
-      (await post(path, { ...newAccount, email: "known@example.com" })).ok,
+      (await post(path, { email: "known@example.com", ...signInCode })).ok,
     ).toBe(false);
     expect(database.user).toHaveLength(1);
     expect(emails).toHaveLength(0);
@@ -507,28 +545,18 @@ test("empty or malformed hostname policy is rejected", () => {
   }
 });
 
-test("password attempts are rate limited", async () => {
-  const { post, seedUser } = createTestAuth();
-  await seedUser();
-  mockSiteverify();
-  const attempt = () =>
-    post(
-      "/sign-in/email",
-      { email: "known@example.com", password: "wrong-password-123" },
-      "valid-token",
-    );
-  for (let i = 0; i < 3; i++) {
-    expect((await attempt()).status).toBe(401);
-  }
-  expect((await attempt()).status).toBe(429);
-});
-
 test("an absent hostname list allows only the configured auth hostname", async () => {
   const { post, emails } = createTestAuth(null);
   const verify = mockSiteverify();
-  expect((await post("/sign-up/email", newAccount, "valid-token")).status).toBe(
-    200,
-  );
+  expect(
+    (
+      await post(
+        "/email-otp/send-verification-otp",
+        signInCodeRequest,
+        "valid-token",
+      )
+    ).status,
+  ).toBe(200);
   verify.mockRestore();
   mockSiteverify({
     success: true,
@@ -538,8 +566,8 @@ test("an absent hostname list allows only the configured auth hostname", async (
   expect(
     (
       await post(
-        "/sign-up/email",
-        { ...newAccount, email: "other@example.com" },
+        "/email-otp/send-verification-otp",
+        { email: "other@example.com", ...signInCode },
         "other-host-token",
       )
     ).status,
@@ -551,111 +579,21 @@ test("signing out clears the build files the browser kept", async () => {
   const { post } = createTestAuth();
   const response = await post("/sign-out", {});
   expect(response.headers.get("Clear-Site-Data")).toBe('"cache"');
-  const other = await post("/sign-in/email", {});
+  const other = await post("/sign-in/email-otp", {});
   expect(other.headers.has("Clear-Site-Data")).toBe(false);
 });
 
 test("hostname configuration accepts whitespace and normalizes case", async () => {
   const { post, emails } = createTestAuth(" LOCALHOST, WWW.TEXFOLIA.COM ");
   mockSiteverify();
-  expect((await post("/sign-up/email", newAccount, "valid-token")).status).toBe(
-    200,
-  );
+  expect(
+    (
+      await post(
+        "/email-otp/send-verification-otp",
+        signInCodeRequest,
+        "valid-token",
+      )
+    ).status,
+  ).toBe(200);
   expect(emails).toHaveLength(1);
-});
-
-test("unused 2FA email OTP endpoints are disabled", async () => {
-  const { post } = createTestAuth();
-  for (const path of ["/two-factor/send-otp", "/two-factor/verify-otp"]) {
-    expect((await post(path, { code: "123456" })).status).toBe(404);
-  }
-});
-
-for (const path of [
-  "/two-factor/verify-totp",
-  "/two-factor/verify-backup-code",
-]) {
-  test(`2FA verification endpoints are rate limited: ${path}`, async () => {
-    const { post } = createTestAuth();
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const response = await post(path, { code: "000000" });
-      expect(response.status).toBe(401);
-    }
-    const limited = await post(path, { code: "000000" });
-    expect(limited.status).toBe(429);
-  });
-}
-
-test("public passkey authentication routes are rate limited", async () => {
-  const { auth, post } = createTestAuth();
-  const ip = `192.0.2.${++clientId}`;
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const response = await auth.handler(
-      new Request(
-        "http://localhost:3000/api/auth/passkey/generate-authenticate-options",
-        {
-          method: "GET",
-          headers: {
-            origin: "http://localhost:3000",
-            "cf-connecting-ip": ip,
-          },
-        },
-      ),
-    );
-    expect(response.status).toBe(200);
-  }
-  const limitedOptions = await auth.handler(
-    new Request(
-      "http://localhost:3000/api/auth/passkey/generate-authenticate-options",
-      {
-        method: "GET",
-        headers: {
-          origin: "http://localhost:3000",
-          "cf-connecting-ip": ip,
-        },
-      },
-    ),
-  );
-  expect(limitedOptions.status).toBe(429);
-
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const response = await post("/passkey/verify-authentication", {
-      response: {},
-    });
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(response.status).toBeLessThan(429);
-  }
-  const limitedVerify = await post("/passkey/verify-authentication", {
-    response: {},
-  });
-  expect(limitedVerify.status).toBe(429);
-});
-
-test("2FA and passkey management endpoints require an authenticated session", async () => {
-  const { auth, post } = createTestAuth();
-  for (const path of [
-    "/two-factor/enable",
-    "/two-factor/disable",
-    "/two-factor/generate-backup-codes",
-    "/passkey/update-passkey",
-    "/passkey/delete-passkey",
-  ]) {
-    const response = await post(path, { id: "pk-1", name: "Key" });
-    expect(response.status).toBe(401);
-  }
-  for (const path of [
-    "/passkey/generate-register-options",
-    "/passkey/list-user-passkeys",
-  ]) {
-    const response = await auth.handler(
-      new Request(`http://localhost:3000/api/auth${path}`, {
-        method: "GET",
-        headers: {
-          origin: "http://localhost:3000",
-          "cf-connecting-ip": `192.0.2.${++clientId}`,
-        },
-      }),
-    );
-    expect(response.status).toBe(401);
-  }
 });

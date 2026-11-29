@@ -11,12 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BillingRouteRouteImport } from './routes/billing/route'
-import { Route as ForgotPasswordRouteRouteImport } from './routes/forgot-password/route'
 import { Route as LoginRouteRouteImport } from './routes/login/route'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProjectsRouteRouteImport } from './routes/projects/route'
-import { Route as ResetPasswordRouteRouteImport } from './routes/reset-password/route'
 import { Route as SettingsRouteRouteImport } from './routes/settings/route'
 import { Route as SignUpRouteRouteImport } from './routes/sign-up/route'
 import { Route as TermsRouteImport } from './routes/terms'
@@ -53,11 +51,6 @@ const BillingRouteRoute = BillingRouteRouteImport.update({
   path: '/billing',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ForgotPasswordRouteRoute = ForgotPasswordRouteRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LoginRouteRoute = LoginRouteRouteImport.update({
   id: '/login',
   path: '/login',
@@ -76,11 +69,6 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const ProjectsRouteRoute = ProjectsRouteRouteImport.update({
   id: '/projects',
   path: '/projects',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResetPasswordRouteRoute = ResetPasswordRouteRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRouteRoute = SettingsRouteRouteImport.update({
@@ -220,10 +208,8 @@ const ApiSourcesProjectIdNodeIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/billing': typeof BillingRouteRoute
-  '/forgot-password': typeof ForgotPasswordRouteRoute
   '/login': typeof LoginRouteRoute
   '/projects': typeof ProjectsRouteRoute
-  '/reset-password': typeof ResetPasswordRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
   '/sign-up': typeof SignUpRouteRoute
   '/pricing': typeof PricingRoute
@@ -255,10 +241,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/billing': typeof BillingRouteRoute
-  '/forgot-password': typeof ForgotPasswordRouteRoute
   '/login': typeof LoginRouteRoute
   '/projects': typeof ProjectsRouteRoute
-  '/reset-password': typeof ResetPasswordRouteRoute
   '/sign-up': typeof SignUpRouteRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
@@ -290,10 +274,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/billing': typeof BillingRouteRoute
-  '/forgot-password': typeof ForgotPasswordRouteRoute
   '/login': typeof LoginRouteRoute
   '/projects': typeof ProjectsRouteRoute
-  '/reset-password': typeof ResetPasswordRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
   '/sign-up': typeof SignUpRouteRoute
   '/pricing': typeof PricingRoute
@@ -327,10 +309,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/billing'
-    | '/forgot-password'
     | '/login'
     | '/projects'
-    | '/reset-password'
     | '/settings'
     | '/sign-up'
     | '/pricing'
@@ -362,10 +342,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/billing'
-    | '/forgot-password'
     | '/login'
     | '/projects'
-    | '/reset-password'
     | '/sign-up'
     | '/pricing'
     | '/privacy'
@@ -396,10 +374,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/billing'
-    | '/forgot-password'
     | '/login'
     | '/projects'
-    | '/reset-password'
     | '/settings'
     | '/sign-up'
     | '/pricing'
@@ -432,10 +408,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BillingRouteRoute: typeof BillingRouteRoute
-  ForgotPasswordRouteRoute: typeof ForgotPasswordRouteRoute
   LoginRouteRoute: typeof LoginRouteRoute
   ProjectsRouteRoute: typeof ProjectsRouteRoute
-  ResetPasswordRouteRoute: typeof ResetPasswordRouteRoute
   SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
   SignUpRouteRoute: typeof SignUpRouteRoute
   PricingRoute: typeof PricingRoute
@@ -473,13 +447,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BillingRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/forgot-password': {
-      id: '/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof ForgotPasswordRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -506,13 +473,6 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof ProjectsRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -722,10 +682,8 @@ const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BillingRouteRoute: BillingRouteRoute,
-  ForgotPasswordRouteRoute: ForgotPasswordRouteRoute,
   LoginRouteRoute: LoginRouteRoute,
   ProjectsRouteRoute: ProjectsRouteRoute,
-  ResetPasswordRouteRoute: ResetPasswordRouteRoute,
   SettingsRouteRoute: SettingsRouteRouteWithChildren,
   SignUpRouteRoute: SignUpRouteRoute,
   PricingRoute: PricingRoute,

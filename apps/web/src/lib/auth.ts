@@ -1,10 +1,10 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import { passkey } from "@better-auth/passkey";
 import { type Db } from "@texfolia/db";
 import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { captcha, organization, twoFactor } from "better-auth/plugins";
+import { captcha, lastLoginMethod, organization } from "better-auth/plugins";
+import { emailOTP } from "better-auth/plugins/email-otp";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { z } from "zod";
 
@@ -23,8 +23,8 @@ import {
   changeEmailConfirmationEmail,
   deleteAccountEmail,
   invitationEmail,
-  resetPasswordEmail,
   sendEmail,
+  signInCodeEmail,
   verifyEmailEmail,
   type DeliverEmail,
   type EmailMessage,
@@ -51,22 +51,6 @@ import { AUTH_EMAIL_CAPTCHA_ACTION } from "./roles";
 async function deliver(message: EmailMessage) {
   const { env } = await import("cloudflare:workers");
   await sendEmail(env, message);
-}
-
-export function createTwoFactorPlugin() {
-  return twoFactor({
-    issuer: "Texfolia",
-    allowPasswordless: true,
-  });
-}
-
-export function createPasskeyPlugin(baseURL: string) {
-  const url = new URL(baseURL);
-  return passkey({
-    rpID: url.hostname,
-    rpName: "Texfolia",
-    origin: url.origin,
-  });
 }
 
 export function createOrganizationPlugin({
@@ -261,8 +245,6 @@ export const sessionOptions = {
 const authoritativePaths = [
   "/organization/",
   "/subscription/",
-  "/two-factor/",
-  "/passkey/",
   "/revoke-session",
   "/revoke-other-sessions",
   "/revoke-sessions",
@@ -516,18 +498,7 @@ export function createAuth(db: Db, live?: LiveProjects) {
       schema,
     }),
     session: sessionOptions,
-    emailAndPassword: {
-      enabled: true,
-      requireEmailVerification: true,
-      revokeSessionsOnPasswordReset: true,
-      async sendResetPassword({ user, url }) {
-        await deliver(resetPasswordEmail({ to: user.email, url }));
-      },
-    },
     emailVerification: {
-      sendOnSignUp: true,
-      sendOnSignIn: true,
-      autoSignInAfterVerification: true,
       async sendVerificationEmail({ user, url }) {
         await deliver(verifyEmailEmail({ to: user.email, url }));
       },
@@ -535,8 +506,9 @@ export function createAuth(db: Db, live?: LiveProjects) {
     disabledPaths: [
       "/get-access-token",
       "/refresh-token",
-      "/two-factor/send-otp",
-      "/two-factor/verify-otp",
+      "/email-otp/request-password-reset",
+      "/forget-password/email-otp",
+      "/email-otp/reset-password",
     ],
     // Counters live in Postgres: each Worker isolate has its own memory, so
     // in-memory limits would reset per isolate.
@@ -548,9 +520,6 @@ export function createAuth(db: Db, live?: LiveProjects) {
         "/get-session": false,
         // Verified by signature, and all Stripe deliveries share a few IPs.
         "/stripe/webhook": false,
-        // Public passkey auth routes: no email/signup, but bound challenge/verify floods.
-        "/passkey/generate-authenticate-options": { window: 60, max: 10 },
-        "/passkey/verify-authentication": { window: 60, max: 10 },
       },
     },
     hooks: {
@@ -627,15 +596,23 @@ export function createAuth(db: Db, live?: LiveProjects) {
         allowedHostnames,
         expectedAction: AUTH_EMAIL_CAPTCHA_ACTION,
         endpoints: [
-          "/sign-up/email",
-          "/sign-in/email",
-          "/request-password-reset",
+          "/email-otp/send-verification-otp",
           "/send-verification-email",
           "/change-email",
         ],
       }),
-      createTwoFactorPlugin(),
-      createPasskeyPlugin(baseURL),
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 300,
+        allowedAttempts: 3,
+        storeOTP: "hashed",
+        async sendVerificationOTP({ email, otp, type }) {
+          // The send endpoint accepts any OTP type, but only sign-in codes are used.
+          if (type !== "sign-in") return;
+          await deliver(signInCodeEmail({ to: email, code: otp }));
+        },
+      }),
+      lastLoginMethod(),
       createBillingPlugin({
         stripeClient,
         // Unverified sign-ups must not create Stripe customers; checkout does.

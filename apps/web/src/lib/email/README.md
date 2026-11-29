@@ -3,7 +3,7 @@
 Email messages and delivery. The feature depends on no other feature and has no
 access to bindings or secrets; callers pass them in.
 
-- **Messages:** `verifyEmailEmail`, `resetPasswordEmail`,
+- **Messages:** `verifyEmailEmail`, `signInCodeEmail`,
   `changeEmailConfirmationEmail`, `invitationEmail`,
   `projectCollaboratorEmail`, `projectShareLinkEmail`, and `deleteAccountEmail`
   build the subject, text, and HTML. `#/lib/auth` sends auth and organization messages;

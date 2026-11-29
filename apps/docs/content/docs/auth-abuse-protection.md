@@ -3,34 +3,34 @@ title: Public auth abuse protection
 ---
 
 Auth is configured in `apps/web/src/lib/auth.ts` using Better Auth's
-built-in flows only. The login page supports email and password, passkeys
-(WebAuthn, including Conditional UI), and GitHub, Google, GitLab, and Microsoft
-OAuth, with optional TOTP two-factor authentication and single-use recovery
-backup codes. Email and password accounts must verify their address by link
-before they can sign in. Stripe customers are created at checkout, not at
-sign-up, so unverified accounts never reach Stripe.
+built-in flows only. The login page supports GitHub, Google, GitLab, and
+Microsoft, plus a 6-digit email code. The code expires in 5 minutes, is stored
+hashed, and allows 3 attempts. Verifying it signs in an existing account or
+creates a verified one. Stripe customers are created at checkout, not when the
+account is created, so a code request never reaches Stripe. The login page reads
+Better Auth's `better-auth.last_used_login_method` cookie after mount and shows
+a **Last used** badge on the matching provider or on **Continue with email**.
+The cookie is not copied into the database.
 
 All paths below are relative to `/api/auth`. This inventory covers the
 unauthenticated HTTP routes in Better Auth 1.7.15 and the configured plugins.
 
 | Method and path                                                                     | Side effects and controls                                                                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST `/sign-up/email`                                                               | Creates an unverified account and sends a verification link. No session until the link is opened. Requires Turnstile. Three requests per IP and path in 10 seconds. An existing address gets the same response and no email.                    |
-| POST `/sign-in/email`                                                               | Password verification and session creation. Requires Turnstile. Three requests per IP and path in 10 seconds. Unverified accounts get `EMAIL_NOT_VERIFIED` and a fresh verification link. Returns a 2FA challenge when 2FA is enabled.          |
-| POST `/send-verification-email`                                                     | Resends a verification link to an unverified account. Requires Turnstile. Unknown and verified addresses get the same response and no email.                                                                                                    |
-| POST `/request-password-reset`                                                      | Sends a reset link to an existing account. Requires Turnstile. Unknown addresses get the same response and no email.                                                                                                                            |
-| GET `/verify-email`, GET `/reset-password/:token`, POST `/reset-password`           | Complete a verification or reset with a signed or stored, single-use token that expires after one hour. A reset revokes every session. Use the default rate limit.                                                                              |
+| POST `/email-otp/send-verification-otp`                                             | Sends a sign-in code when `type` is `sign-in`. Requires Turnstile. Three requests per IP and path in 60 seconds. Known and unknown addresses get the same response and an email. Does not create the user. The sender throws for any other OTP type, so no mail goes out. |
+| POST `/sign-in/email-otp`                                                           | Checks the code, then opens a session. Creates a verified user when the address is new. The code works once. A wrong code returns `INVALID_OTP`. After 3 wrong codes the next check returns `TOO_MANY_ATTEMPTS`. An expired code returns `OTP_EXPIRED`. Three requests per IP and path in 60 seconds. |
+| POST `/send-verification-email`                                                     | Sends a verification link to an unverified account. Requires Turnstile. Unknown and verified addresses get the same response and no email. Changing email still uses this link for the new address.                                              |
+| GET `/verify-email`                                                                 | Completes an email verification with a signed, single-use token that expires after one hour. Uses the default rate limit.                                                                                                                       |
 | POST `/sign-in/social`                                                              | Starts OAuth or verifies a provider ID token. Three requests per IP and path in 10 seconds.                                                                                                                                                     |
-| GET/POST `/callback/:id`                                                            | Completes OAuth using provider proof and the OAuth state flow. Better Auth's `twoFactor` plugin does not challenge OAuth sign-ins. Uses the default rate limit.                                                                                 |
-| POST `/two-factor/verify-totp`, `/two-factor/verify-backup-code`                    | Completes a pending 2FA challenge using a signed `two_factor` cookie and stored verification token. Three requests per IP and path in 10 seconds, 5 attempts per challenge, and temporary account lockout after 10 consecutive failures.        |
-| GET `/passkey/generate-authenticate-options`, POST `/passkey/verify-authentication` | Issues a single-use WebAuthn challenge and verifies a cryptographic passkey assertion scoped to the app origin (`rpID` / `origin` from `BETTER_AUTH_URL`). No email or account creation. Ten requests per IP and path in 60 seconds.            |
+| GET/POST `/callback/:id`                                                            | Completes OAuth using provider proof and the OAuth state flow. Uses the default rate limit.                                                                                                                                                     |
 | GET `/get-session`, POST `/sign-out`, GET `/error`                                  | Session lookup/refresh, session removal, or error redirect. No email or customer creation. Uses the default rate limit, except that `/get-session` has none.                                                                                    |
 | GET `/delete-user/callback`                                                         | Completes an account deletion from its confirmation email. Requires a session and that user's stored token. Redirects to Account settings without deleting while the account is the only owner of an organization. Uses the default rate limit. |
 | POST `/stripe/webhook`                                                              | Requires a valid Stripe webhook signature. Has no rate limit.                                                                                                                                                                                   |
 
-The default rate limit is 100 requests per IP and path in 10 seconds; Better
-Auth applies tighter built-in limits to sign-in, sign-up, and email senders. Limits run
-before CAPTCHA verification, including on invalid and missing-token requests.
+The default rate limit is 100 requests per IP and path in 10 seconds. The email
+OTP plugin tightens code send and code sign-in to 3 requests per IP and path in
+60 seconds. Limits run before CAPTCHA verification, including on invalid and
+missing-token requests.
 Counters live in the `rate_limit` Postgres table, so every Worker isolate
 shares them. Turnstile is required for every public email sender.
 
@@ -59,7 +59,7 @@ where only the cookie is checked. These always read the database:
 - WebSocket upgrades, through `requestPrincipal`. Reading the database there also
   sets no cookie, which would make TanStack Start rebuild the 101 response and fail
   the upgrade.
-- `/organization/*`, `/subscription/*`, `/two-factor/*`, `/passkey/*`, and session
+- `/organization/*`, `/subscription/*`, and session
   revocation routes (`/revoke-session`, `/revoke-other-sessions`, `/revoke-sessions`),
   whose requests lose the cached cookie in `beforeAuth`.
 - Better Auth's own account, email, and deletion endpoints.
@@ -67,9 +67,7 @@ where only the cookie is checked. These always read the database:
 ## Disabled routes
 
 `disabledPaths` keeps OAuth tokens on the server by disabling
-`/get-access-token` and `/refresh-token`, and disables `/two-factor/send-otp` and
-`/two-factor/verify-otp` because 2FA uses TOTP and backup codes rather than
-same-channel email codes. `viewBackupCodes` is server-only and has no HTTP route.
+`/get-access-token` and `/refresh-token`.
 
 ## Turnstile configuration
 
@@ -86,10 +84,11 @@ Missing tokens, failed verification, missing/mismatched hostname or action,
 duplicate/expired tokens, and provider outages fail before any email is sent.
 Turnstile's Siteverify service enforces token expiry and single use.
 
-Sign-up, resend, and reset requests return the same response body whether or not
-an account exists; only the recipient's inbox differs. CAPTCHA failures and
-rate-limit responses do not include account information. These are
-response-body guarantees; local tests do not establish constant timing.
+Code requests return the same response body whether or not an account exists.
+Both addresses receive a code. The account is created only when the code is
+verified. CAPTCHA failures and rate-limit responses do not include account
+information. These are response-body guarantees. Local tests do not establish
+constant timing.
 
 ## Verification
 
@@ -103,5 +102,6 @@ bun test apps/web/src/lib/auth.test.ts apps/web/src/lib/auth-abuse.test.ts
 handler, a memory adapter, captured email delivery, and mocked external
 Turnstile/Stripe boundaries. It checks valid/missing/invalid tokens, hostname
 and action enforcement, provider failures, generic responses, rate limits,
-path normalization, the verification and reset flows, and that sign-up never
-reaches Stripe. No external provider requests are made.
+path normalization, one-time sign-in codes, attempt limits, and that creating
+an account from a code never reaches Stripe. No external provider requests are
+made.

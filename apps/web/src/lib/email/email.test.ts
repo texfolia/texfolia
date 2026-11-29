@@ -8,8 +8,8 @@ import {
   invitationEmail,
   projectCollaboratorEmail,
   projectShareLinkEmail,
-  resetPasswordEmail,
   sendEmail,
+  signInCodeEmail,
   verifyEmailEmail,
   type EmailJob,
 } from "./index";
@@ -19,11 +19,22 @@ const message = verifyEmailEmail({
   url: "https://app.texfolia.com/api/auth/verify-email?token=t",
 });
 
+test("sign-in codes stay out of the subject and are escaped in HTML", () => {
+  const code = `1<2>&"'`;
+  const email = signInCodeEmail({ to: "writer@example.com", code });
+  expect(email.subject).toBe("Your Texfolia sign-in code");
+  expect(email.subject).not.toContain(code);
+  expect(email.text).toContain(`code is ${code}.`);
+  expect(email.text).toContain("5 minutes");
+  expect(email.html).toContain("1&lt;2&gt;&amp;&quot;&#39;");
+  expect(email.html).not.toContain("<2>");
+  expect(email.html).toContain("5 minutes");
+});
+
 test("auth links are escaped in HTML only", () => {
-  const url = 'https://app.texfolia.com/api/auth/reset-password/t?a=1&b="2"';
+  const url = 'https://app.texfolia.com/api/auth/verify-email?a=1&b="2"';
   for (const email of [
     verifyEmailEmail({ to: "writer@example.com", url }),
-    resetPasswordEmail({ to: "writer@example.com", url }),
     changeEmailConfirmationEmail({
       to: "writer@example.com",
       newEmail: "new<b>@example.com",

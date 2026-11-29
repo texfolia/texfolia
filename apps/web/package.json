@@ -50,7 +50,6 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@better-auth/drizzle-adapter": "1.7.15",
-    "@better-auth/passkey": "1.7.15",
     "@better-auth/stripe": "1.7.15",
     "@codemirror/autocomplete": "^6.20.0",
     "@codemirror/commands": "^6.11.1",
