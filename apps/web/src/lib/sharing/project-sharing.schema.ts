@@ -30,7 +30,6 @@ export const revokeTeamAccessSchema = projectAccessSchema.extend({
   teamId: z.string().min(1),
 });
 
-export const shareLinksSchema = projectAccessSchema;
 export const createShareLinkSchema = projectAccessSchema.extend({
   role: projectRoleSchema,
   recipientEmail: z.string().trim().toLowerCase().pipe(z.email()).optional(),

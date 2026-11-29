@@ -17,7 +17,7 @@ export const threadOwner = (projectId: string, userId: string, id: string) =>
   );
 
 /** How many chats one user can keep in one project. */
-export const maxThreads = 200;
+const maxThreads = 200;
 // Chats from before the limit stay reachable.
 const maxListedThreads = 1000;
 

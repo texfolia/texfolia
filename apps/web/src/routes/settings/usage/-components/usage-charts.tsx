@@ -34,7 +34,7 @@ export const formatUsd = (amount: number, maxFractionDigits = 4) =>
     maximumFractionDigits: maxFractionDigits,
   }).format(amount);
 
-export const formatShortDate = (isoDay: string) => {
+const formatShortDate = (isoDay: string) => {
   const parts = isoDay.split("-");
   if (parts.length !== 3) return isoDay;
   const date = new Date(

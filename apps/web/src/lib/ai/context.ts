@@ -4,7 +4,7 @@ import type { ModelMessage } from "@tanstack/ai";
  * Estimated input tokens for the conversation history of one model request.
  * The system prompt and tool schemas are sent on top of this.
  */
-export const historyTokenBudget = 24_000;
+const historyTokenBudget = 24_000;
 /** Strings longer than this in earlier turns' tool traffic are elided. */
 const staleStringLimit = 400;
 /** Upper bound for the digest of dropped turns. */

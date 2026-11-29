@@ -4,22 +4,21 @@ import { editorKeymaps } from "#/lib/editor/keymaps/keymaps";
 import { defaultShortcuts, shortcutMapSchema } from "#/lib/shortcuts/shortcuts";
 export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects";
 
-export const editorSettingsSchema = z.object({
+const editorSettingsSchema = z.object({
   fontSize: z.number().int().min(10).max(24),
   wrapLines: z.boolean(),
   keymap: z.enum(editorKeymaps).default("default"),
   equationPreview: z.boolean().default(true),
 });
 export const autoCompileDelays = [0, 1, 2, 5] as const;
-export type AutoCompileDelay = (typeof autoCompileDelays)[number];
-export const compileSettingsSchema = z.object({
+const compileSettingsSchema = z.object({
   onSave: z.boolean(),
   /** Seconds of editing inactivity before saving and compiling; 0 is off. */
   afterIdle: z.literal(autoCompileDelays).default(0),
 });
 const personalWordPattern = /^[^\s\\{}$%]{1,64}$/u;
 export const maxPersonalWords = 5000;
-export const spellingSettingsSchema = z.object({
+const spellingSettingsSchema = z.object({
   /** The personal dictionary, shared by every project in this browser. */
   words: z.array(z.string().regex(personalWordPattern)).max(maxPersonalWords),
 });

@@ -36,7 +36,7 @@ import {
 import { sharePath } from "./share-token";
 import { takeSharingEmail } from "./sharing-limit.server";
 
-export async function hashShareToken(token: string) {
+async function hashShareToken(token: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(token),

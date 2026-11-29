@@ -62,7 +62,7 @@ export async function gitAccounts({ db, userId }: { db: Db; userId: string }) {
  * The user's linked OAuth account for a platform. Throws unless it grants
  * repository access. The app exchanges it for an access token.
  */
-export async function gitAccount({
+async function gitAccount({
   db,
   userId,
   provider,
@@ -83,7 +83,7 @@ export async function gitAccount({
 }
 
 /** Returns an OAuth access token for the user's account on `provider`. */
-export type GitAccessToken = (request: {
+type GitAccessToken = (request: {
   db: Db;
   userId: string;
   provider: GitProvider;

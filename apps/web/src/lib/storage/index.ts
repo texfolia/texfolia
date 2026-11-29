@@ -117,5 +117,3 @@ export function assertSourcePath(path: string) {
   if (error)
     throw new InvalidSourcePathError(`${JSON.stringify(path)}: ${error}`);
 }
-
-export { crc32, createZip, zipStream } from "./zip";

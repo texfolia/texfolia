@@ -89,7 +89,7 @@ export function fixtureProject(
 }
 
 /** A build's snapshot, with the PDF at `output.pdf`. */
-export function fixtureBuild(revision: number): BuildSnapshot {
+function fixtureBuild(revision: number): BuildSnapshot {
   const build = {
     id: crypto.randomUUID(),
     revision,

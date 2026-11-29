@@ -1,7 +1,7 @@
 /** The fixed scales offered by the zoom menus of previews. */
 export const zoomPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3] as const;
 
-export function clampZoom(scale: number, min: number, max: number) {
+function clampZoom(scale: number, min: number, max: number) {
   return Math.min(max, Math.max(min, scale));
 }
 

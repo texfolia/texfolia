@@ -45,10 +45,3 @@ export const saveAccountAiSettings = createServerFn({ method: "POST" })
     const server = await import("./account-settings.server");
     return server.saveAccountAiSettings(context.db, session.user.id, data);
   });
-export const getAccountUsage = createServerFn({ method: "GET" }).handler(
-  async ({ context }) => {
-    const session = await ensureSession();
-    const server = await import("./account-settings.server");
-    return server.getAccountUsage(context.db, session.user.id);
-  },
-);

@@ -208,7 +208,7 @@ export async function updateAiPreferences({
   return assistantConfiguration({ db, userId, config });
 }
 
-export function meteredGatewayFetch({
+function meteredGatewayFetch({
   db,
   runId,
   userId,

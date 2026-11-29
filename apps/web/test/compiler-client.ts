@@ -40,7 +40,7 @@ const bucket = (name: string) =>
     region: storageSettings.S3_REGION,
     bucket: name,
   });
-export const sources = bucket(storageSettings.SOURCES_BUCKET);
+const sources = bucket(storageSettings.SOURCES_BUCKET);
 export const artifacts = bucket(storageSettings.ARTIFACTS_BUCKET);
 
 async function withDb<T>(action: (db: ReturnType<typeof createDb>) => T) {

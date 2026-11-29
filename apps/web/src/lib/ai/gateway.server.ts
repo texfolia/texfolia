@@ -39,7 +39,7 @@ export function aiConfig() {
   });
 }
 
-export async function cloudflareJson(
+async function cloudflareJson(
   config: Pick<AiConfig, "accountId" | "apiToken">,
   path: string,
   fetcher: AiFetch = fetch,
@@ -186,7 +186,7 @@ export async function gatewayModels(
   return catalog.models;
 }
 
-export const gatewayLogSchema = z.object({
+const gatewayLogSchema = z.object({
   success: z.literal(true),
   result: z.object({
     id: z.string(),

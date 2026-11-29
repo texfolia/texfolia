@@ -22,7 +22,7 @@ type OtpError = {
   status?: number;
 };
 
-export function otpErrorMessage(error: OtpError) {
+function otpErrorMessage(error: OtpError) {
   if (error.status === 429) {
     return "Too many attempts. Wait for the countdown, then try again.";
   }

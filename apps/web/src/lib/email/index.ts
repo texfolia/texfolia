@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export * from "./messages";
 
-export const emailMessageSchema = z.object({
+const emailMessageSchema = z.object({
   to: z.string().min(1),
   subject: z.string(),
   html: z.string(),

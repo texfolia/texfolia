@@ -8,7 +8,7 @@ export type TextItem = {
 };
 
 /** Part of one item of a page. */
-export type TextRange = { item: number; from: number; to: number };
+type TextRange = { item: number; from: number; to: number };
 export type PdfMatch = {
   page: number;
   x: number;

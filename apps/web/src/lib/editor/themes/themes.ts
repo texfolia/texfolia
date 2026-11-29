@@ -2,7 +2,7 @@ import { themeCatalog as catalog, type ThemeId } from "./theme-catalog";
 
 export type { ThemeId };
 
-export type ThemeSettings = {
+type ThemeSettings = {
   background: string;
   foreground: string;
   caret?: string;
