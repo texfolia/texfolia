@@ -21,16 +21,6 @@ export function artifactStore(bucket: R2Bucket): ObjectStore {
     async create(key, value) {
       return (await bucket.put(key, value, createOptions(key))) !== null;
     },
-    upload(key, size, { create }) {
-      // R2 needs the length of a streamed body up front.
-      const { readable, writable } = new FixedLengthStream(size);
-      return {
-        body: writable,
-        saved: bucket
-          .put(key, readable, create ? createOptions(key) : undefined)
-          .then((object) => object !== null),
-      };
-    },
     remove: (key) => bucket.delete(key),
     async *keys(prefix, before) {
       let cursor: string | undefined;

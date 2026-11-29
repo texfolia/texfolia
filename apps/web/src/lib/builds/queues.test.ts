@@ -8,13 +8,9 @@ import { planSchema, unknownEngineTiming } from "@texfolia/contracts";
 import { unstable_readConfig } from "wrangler";
 import { z } from "zod";
 
-import { streamed, type TestEngine } from "../../../test/builds/engine";
+import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
-import {
-  memorySources,
-  memoryStore,
-  type StoredObject,
-} from "../../../test/builds/stores";
+import { memoryStore, type StoredObject } from "../../../test/builds/stores";
 import {
   ProjectCoordinatorCore,
   type CoordinatorSnapshot,
@@ -26,10 +22,9 @@ import {
   processQueueMessage,
   type CompileMessage,
 } from "./queues";
-import { sourceHash } from "./source-sync";
-import { HttpError, MissingSourceError } from "./types";
+import { HttpError } from "./types";
 
-const project = { mainFile: "main.tex", files: { "main.tex": "source" } };
+const project = { mainFile: "main.tex", version: "source" };
 const output = {
   pdf: new TextEncoder().encode("%PDF-test"),
   log: "compiled",
@@ -55,7 +50,7 @@ async function waitUntil(check: () => boolean) {
 function harness(engine: TestEngine) {
   const objects = new Map<string, StoredObject>();
   const store = memoryStore(objects);
-  const drafts = new Map<string, Uint8Array>();
+  const projectId = crypto.randomUUID();
   const messages: { queue: string; body: CompileMessage }[] = [];
   const state: {
     saved: string | null;
@@ -69,10 +64,9 @@ function harness(engine: TestEngine) {
   const alarms: number[] = [];
   const published: CoordinatorSnapshot[] = [];
   const options = {
-    projectId: crypto.randomUUID(),
+    projectId,
     store,
-    sources: memorySources(new Map(), drafts),
-    engine: streamed(engine),
+    engine: savedOutputs(engine, store, projectId),
     saved: null,
     save(value: string) {
       state.saved = value;
@@ -96,7 +90,6 @@ function harness(engine: TestEngine) {
     },
     store,
     objects,
-    drafts,
     messages,
     state,
     alarms,
@@ -598,40 +591,6 @@ test("maintenance is delayed, capped to daily hops, and a paused sweep does not 
   }
 });
 
-test("cleanup removes drafts that no build needs and keeps the current ones", async () => {
-  const fixture = harness(async () => output);
-  const hash = (text: string) => sourceHash(new TextEncoder().encode(text));
-  const maintain = async () => {
-    await fixture.restart((saved) => {
-      saved.maintenanceAt = Date.now() - 1;
-    });
-    await fixture.core.maintain();
-  };
-  const delta = async (text: string, base: number) => ({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: base,
-    revision: base + 1,
-    resync: true,
-    files: { "main.tex": { hash: await hash(text), content: text } },
-    deleted: [],
-  });
-  try {
-    await fixture.submit("free", await delta("old", 0));
-    await fixture.core.wake();
-    await fixture.submit("free", await delta("new", 1));
-    // A pending build keeps its drafts through an early sweep.
-    await maintain();
-    expect(fixture.drafts.has(await hash("new"))).toBe(true);
-    await fixture.core.wake();
-    expect(fixture.core.snapshot().current?.status).toBe("succeeded");
-    await maintain();
-    expect([...fixture.drafts.keys()]).toEqual([await hash("new")]);
-  } finally {
-    await fixture.core.close();
-  }
-});
-
 test("local Pro builds progress while a Free build is blocked", async () => {
   const root = await mkdtemp(join(tmpdir(), "priority-queues-"));
   const started = Promise.withResolvers<void>();
@@ -768,68 +727,6 @@ test("retention uses a single native alarm without sweeping early; empty coordin
   }
 });
 
-test("template preview builds serve a PNG, survive pruning, expire after a day, and clear with the build", async () => {
-  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1]);
-  const fixture = harness(async () => ({ ...output, preview: png }));
-  const app = () => createCoordinatorApp(fixture.core);
-  const prefix = `projects/${fixture.projectId}/`;
-  const image = (id: string) =>
-    app().fetch(
-      new Request(
-        `http://local/projects/${fixture.projectId}/compilations/${id}.png`,
-      ),
-    );
-  const maintain = async (lastActivity?: number) => {
-    await fixture.restart((saved) => {
-      saved.maintenanceAt = Date.now() - 1;
-      if (lastActivity !== undefined) saved.lastActivity = lastActivity;
-    });
-    await fixture.core.wake();
-  };
-  try {
-    await fixture.submit("pro", { ...project, preview: true });
-    await fixture.core.wake();
-    const build = fixture.core.snapshot().current;
-    expect(build?.status).toBe("succeeded");
-    const id = build!.id;
-    const response = await image(id);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toBe("image/png");
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(png);
-    expect((await image(crypto.randomUUID())).status).toBe(404);
-
-    await maintain();
-    expect((await image(id)).status).toBe(200);
-    const { lastActivity } = persistedSchema.parse(
-      JSON.parse(fixture.state.saved ?? "null"),
-    );
-    expect(fixture.alarms.at(-1)).toBe(lastActivity + 24 * 60 * 60_000);
-
-    await maintain(Date.now() - 24 * 60 * 60_000 - 1000);
-    expect(
-      [...fixture.objects.keys()].some((key) => key.startsWith(prefix)),
-    ).toBe(false);
-    expect(fixture.core.snapshot().current).toBeNull();
-
-    await fixture.submit("pro", { ...project, preview: true });
-    await fixture.core.wake();
-    const next = fixture.core.snapshot().current!.id;
-    expect((await image(next)).status).toBe(200);
-    const cleared = await app().fetch(
-      new Request(`http://local/projects/${fixture.projectId}/build`, {
-        method: "DELETE",
-      }),
-    );
-    expect(cleared.status).toBe(204);
-    expect((await image(next)).status).toBe(404);
-    expect(
-      [...fixture.objects.keys()].some((key) => key.startsWith(prefix)),
-    ).toBe(false);
-  } finally {
-    await fixture.core.close();
-  }
-});
-
 test("ordinary project builds keep the 30-day retention", async () => {
   const fixture = harness(async () => output);
   try {
@@ -926,46 +823,6 @@ test("only editors are remembered, and only the most recent ones", async () => {
     const { revision } = fixture.core.snapshot();
     await changed({ editorId: ids[6], sequence: 1 });
     expect(fixture.core.snapshot().revision).toBe(revision);
-  } finally {
-    await fixture.core.close();
-  }
-});
-
-test("a build whose saved source disappeared forces a resync that survives a restart", async () => {
-  const fixture = harness(async () => {
-    throw new MissingSourceError();
-  });
-  const text = "draft";
-  try {
-    await fixture.submit("free", {
-      engine: "pdflatex",
-      mainFile: "main.tex",
-      baseRevision: 0,
-      revision: 1,
-      resync: true,
-      files: {
-        "main.tex": {
-          hash: await sourceHash(new TextEncoder().encode(text)),
-          content: text,
-        },
-      },
-      deleted: [],
-    });
-    let cleared = false;
-    let { saved } = fixture.state;
-    // The manifest must be gone before the failed build is recorded.
-    Object.defineProperty(fixture.state, "saved", {
-      get: () => saved,
-      set(value: string) {
-        saved = value;
-        const state = JSON.parse(value);
-        if (state.sources === null && state.current?.status === "running")
-          cleared = true;
-      },
-    });
-    await fixture.core.wake();
-    expect(cleared).toBe(true);
-    expect(fixture.core.snapshot().current?.status).toBe("failed");
   } finally {
     await fixture.core.close();
   }

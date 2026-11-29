@@ -45,13 +45,6 @@ export interface ObjectStore {
     offset?: number,
   ): Promise<{ size: number; body: ReadableStream<Uint8Array> } | null>;
   create(key: string, value: string | Uint8Array): Promise<boolean>;
-  // Writes exactly `size` bytes as they arrive. `saved` is false when `create`
-  // is set and the object already exists.
-  upload(
-    key: string,
-    size: number,
-    options: { create: boolean },
-  ): { body: WritableStream<Uint8Array>; saved: Promise<boolean> };
   remove(key: string): Promise<void>;
   keys(prefix: string, before?: number): AsyncIterable<string>;
 }

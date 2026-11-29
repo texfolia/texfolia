@@ -7,7 +7,7 @@ import { unknownEngineTiming } from "@texfolia/contracts";
 
 import { type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
-import { sourceText } from "../../../test/builds/stores";
+import { buildText } from "../../../test/builds/stores";
 import { coordinatorSnapshotSchema } from "./coordinator";
 
 const output = (source: string) => ({
@@ -15,10 +15,7 @@ const output = (source: string) => ({
   log: source,
   timing: unknownEngineTiming,
 });
-const source = (text: string) => ({
-  mainFile: "main.tex",
-  files: { "main.tex": text },
-});
+const source = (text: string) => ({ mainFile: "main.tex", version: text });
 async function eventually<T>(
   read: () => Promise<T>,
   check: (value: T) => boolean,
@@ -65,7 +62,7 @@ test("rapid revisions debounce; cancelled engines settle before replacement; lat
   let active = 0;
   let maxActive = 0;
   const engine: TestEngine = async (project, context) => {
-    const text = await sourceText(project, context);
+    const text = buildText(project);
     runs.push(text);
     maxActive = Math.max(maxActive, ++active);
     if (text === "first") {
@@ -160,13 +157,12 @@ test("project engines run independently and durable snapshots resume after a res
   const together = Promise.withResolvers<void>();
   const projectEngine =
     (owner: string): TestEngine =>
-    async (project, context) => {
-      expect(context.projectId).toBe(owner);
+    async (project) => {
       owners.push(owner);
       started.add(owner);
       if (started.size === 2) together.resolve();
       await together.promise;
-      return output(await sourceText(project, context));
+      return output(buildText(project));
     };
   const first = createBuildsRuntime({ path, projectEngine });
   await submit(first, a, jobA, "a");
@@ -223,8 +219,7 @@ test("out-of-order editor requests cannot replace a newer source revision", asyn
   const path = join(root, "state.sqlite");
   const projectId = crypto.randomUUID(),
     editorId = crypto.randomUUID();
-  const engine: TestEngine = async (project, context) =>
-    output(await sourceText(project, context));
+  const engine: TestEngine = async (project) => output(buildText(project));
   const submitVersion = (
     runtime: ReturnType<typeof createBuildsRuntime>,
     sequence: number,

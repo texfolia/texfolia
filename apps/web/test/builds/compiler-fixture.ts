@@ -2,52 +2,58 @@ import assert from "node:assert/strict";
 
 import {
   compileHeaders,
-  compileManifestSchema,
+  compileJobSchema,
   compileOptionsSchema,
-  compileOptionHeaders,
-  collectArchive,
   writeArchive,
-  type CompileManifest,
+  type CompileJob,
   type CompileOptions,
+  type SavedOutput,
 } from "@texfolia/contracts/compiler";
 
-const decodeOptions = (input: unknown) => compileOptionsSchema.parse(input);
-const decodeManifest = (text: string) =>
-  compileManifestSchema.parse(JSON.parse(text));
+import { logPath, pdfPath } from "#/lib/builds/artifacts";
+
 const encode = (value: string | Uint8Array) =>
   typeof value === "string" ? new TextEncoder().encode(value) : value;
 
-export type FixtureRequest = {
-  options: CompileOptions;
-  manifest: CompileManifest;
-  /** Every source the engine would compile. */
-  sources: Record<string, Uint8Array>;
-  /** Hashes whose content this request carried. */
-  received: string[];
-  cache: Uint8Array | null;
-};
+export type FixtureRequest = { options: CompileOptions; job: CompileJob };
 export type FixtureOutput = {
   status?: 200 | 408 | 413 | 422;
   error?: string;
   pdf?: string | Uint8Array;
   log?: string;
   files?: Record<string, string | Uint8Array>;
-  preview?: Uint8Array;
-  cache?: string | Uint8Array;
   timing?: Record<string, unknown>;
 };
 
-/** A compile response in the wire's own archive format. */
-export function fixtureResponse(
-  manifest: Pick<CompileManifest, "mainFile">,
+/** Where the fixture saves outputs: the artifacts bucket the app reads. */
+export type FixtureStorage = (key: string, bytes: Uint8Array) => Promise<void>;
+
+/**
+ * A compile response in the wire's own format. Like the compiler, it saves
+ * every output under the compile's ID before it sends the result.
+ */
+export async function fixtureResponse(
+  request: FixtureRequest,
   output: FixtureOutput,
+  save: FixtureStorage,
   headers: Record<string, string> = {},
 ) {
-  const name = (manifest.mainFile.split("/").at(-1) ?? "").replace(
-    /\.tex$/,
-    "",
+  const folder = `projects/${request.job.projectId}/builds/${request.options.id}/`;
+  const outputs = new Map<string, Uint8Array>(
+    Object.entries(output.files ?? {}).map(([path, content]) => [
+      path,
+      encode(content),
+    ]),
   );
-  const files = Object.entries(output.files ?? {});
+  if (output.pdf !== undefined)
+    outputs.set(pdfPath(request.job.mainFile), encode(output.pdf));
+  if (!outputs.has(logPath(request.job.mainFile)))
+    outputs.set(logPath(request.job.mainFile), encode(output.log ?? ""));
+  const files: SavedOutput[] = [];
+  for (const [path, content] of outputs) {
+    await save(folder + path, content);
+    files.push({ path, key: folder + path, sizeBytes: content.byteLength });
+  }
   const entries: [string, Uint8Array][] = [];
   if (output.pdf !== undefined)
     entries.push(["output.pdf", encode(output.pdf)]);
@@ -56,17 +62,14 @@ export function fixtureResponse(
     encode(
       JSON.stringify({
         log: output.log ?? "",
-        files: files.map(([path]) => path),
+        files,
         ...(output.error === undefined ? {} : { error: output.error }),
-        ...(output.pdf === undefined ? {} : { pdf: `${name}.pdf` }),
+        ...(output.pdf === undefined
+          ? {}
+          : { pdf: pdfPath(request.job.mainFile) }),
       }),
     ),
   ]);
-  if (output.preview) entries.push(["preview.png", output.preview]);
-  for (const [index, [, content]] of files.entries())
-    entries.push([`artifacts/${index}`, encode(content)]);
-  if (output.cache !== undefined)
-    entries.push(["cache.tar.zst", encode(output.cache)]);
   return new Response(
     writeArchive(
       entries.map(([name, content]) => ({
@@ -81,7 +84,7 @@ export function fixtureResponse(
         "Content-Type": "application/x-tar",
         [compileHeaders.timing]: JSON.stringify(
           output.timing ?? {
-            engine: "pdflatex",
+            engine: request.job.engine,
             temperature: "warm",
             inputPrepMs: 1,
             compileMs: 1,
@@ -95,30 +98,24 @@ export function fixtureResponse(
 }
 
 /**
- * The compiler's HTTP surface over a fixture engine. Like a real container, it
- * keeps each affinity's sources and answers `resync` when it lacks one.
+ * The compiler's HTTP surface over a fixture engine. Like the compiler, it
+ * reads nothing from the request but the job, and saves outputs to `save`.
  */
 export function createCompilerFixture(
   compile: (
     request: FixtureRequest,
   ) => Promise<FixtureOutput | Response> | FixtureOutput | Response,
+  save: FixtureStorage,
 ) {
-  let container = "compiler-1";
-  const retained = new Map<string, Map<string, Uint8Array>>();
   const cancelled: string[] = [];
   const requests: FixtureRequest[] = [];
-  const resync = (missing: string[] = []) =>
-    Response.json(
-      { error: "Source resync required", code: "resync", missing },
-      { status: 409 },
-    );
+  const held = new Set<string>();
   return {
     requests,
     cancelled,
-    /** Replaces the container, as a drain or a deploy does. */
+    /** Forgets which projects it held, as a restart or a deploy does. */
     restart() {
-      container = `compiler-${crypto.randomUUID()}`;
-      retained.clear();
+      held.clear();
     },
     async fetch(path: string, init: RequestInit = {}): Promise<Response> {
       const { pathname } = new URL(path, "http://compiler");
@@ -128,52 +125,24 @@ export function createCompilerFixture(
       }
       assert.equal(pathname, "/compile");
       const request = new Request("http://compiler/compile", init);
-      const options = decodeOptions(compileOptionHeaders(request.headers));
-      if (options.container !== undefined && options.container !== container)
-        return resync();
-      assert(request.body);
-      const entries = await collectArchive(request.body, {
-        maxBytes: 64 * 1024 * 1024,
+      const options = compileOptionsSchema.parse({
+        id: request.headers.get(compileHeaders.id),
+        timeoutMs: request.headers.get(compileHeaders.timeoutMs),
+        priority: request.headers.get(compileHeaders.priority),
       });
-      const manifest = decodeManifest(
-        new TextDecoder().decode(entries.get("manifest.json")),
-      );
-      const blobs =
-        retained.get(options.affinity) ?? new Map<string, Uint8Array>();
-      const received: string[] = [];
-      for (const [name, content] of entries)
-        if (name.startsWith("blobs/")) {
-          const hash = name.slice("blobs/".length);
-          received.push(hash);
-          blobs.set(hash, content);
-        }
-      const missing = Object.values(manifest.files).filter(
-        (hash) => !blobs.has(hash),
-      );
-      if (missing.length) return resync(missing);
-      retained.set(options.affinity, blobs);
-      const sources: Record<string, Uint8Array> = {};
-      for (const [path, hash] of Object.entries(manifest.files))
-        Object.defineProperty(sources, path, {
-          enumerable: true,
-          value: blobs.get(hash),
-        });
-      const parsed = {
-        options,
-        manifest,
-        sources,
-        received,
-        cache: entries.get("cache.tar.zst") ?? null,
-      };
+      const job = compileJobSchema.parse(await request.json());
+      const parsed = { options, job };
       requests.push(parsed);
+      const outcome = held.has(job.projectId) ? "affinity" : "spare";
+      held.add(job.projectId);
       const output = await compile(parsed);
       const placement = JSON.stringify({
-        container,
-        outcome: options.container === undefined ? "spare" : "affinity",
+        container: "compiler.0",
+        outcome,
         waitMs: 1,
       });
       if (!(output instanceof Response))
-        return fixtureResponse(manifest, output, {
+        return fixtureResponse(parsed, output, save, {
           [compileHeaders.placement]: placement,
         });
       const headers = new Headers(output.headers);

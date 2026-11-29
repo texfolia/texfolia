@@ -9,38 +9,33 @@ import {
   fixtureResponse,
 } from "../../../test/builds/compiler-fixture";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
-import { sourceText } from "../../../test/builds/stores";
 import { createCompilerEngine } from "./compiler";
-import { cacheKey, coordinatorSnapshotSchema } from "./coordinator";
-import type { Engine } from "./types";
+import { coordinatorSnapshotSchema } from "./coordinator";
+import type { ObjectStore } from "./types";
 
-for (const scenario of [
-  "none",
-  "artifact",
-  "late-artifact",
-  "disconnected",
-] as const) {
-  test(`PDF reaches its viewer before the engine tail; ${scenario} preserves atomic publication`, async () => {
+for (const scenario of ["none", "disconnected"] as const) {
+  test(`PDF reaches its viewer before the result; ${scenario} keeps publication atomic`, async () => {
     const root = await mkdtemp(join(tmpdir(), "streaming-"));
     const path = join(root, "store.sqlite");
     const projectId = crypto.randomUUID();
     const release = Promise.withResolvers<void>();
-    const pdfReady = Promise.withResolvers<void>();
     let tailArrived = false;
     const pdf = "%PDF-streamed";
-    const compiler = createCompilerFixture(async ({ manifest, sources }) => {
-      const text = new TextDecoder().decode(sources["main.tex"]);
-      if (text === "baseline")
+    let store: ObjectStore | undefined;
+    const save = async (key: string, bytes: Uint8Array) =>
+      void (await store!.create(key, bytes));
+    const compiler = createCompilerFixture(async (request) => {
+      if (request.job.mainFile === "baseline.tex")
         return {
           pdf: "%PDF-baseline",
           log: "baseline log",
           files: { "main.aux": "aux" },
         };
-      const response = fixtureResponse(manifest, {
-        pdf,
-        log: "stream log",
-        files: { "main.aux": "aux" },
-      });
+      const response = await fixtureResponse(
+        request,
+        { pdf, log: "stream log", files: { "main.aux": "aux" } },
+        save,
+      );
       const bytes = new Uint8Array(await response.arrayBuffer());
       // The PDF entry: its header block and one padded content block.
       const split = 1024;
@@ -57,31 +52,16 @@ for (const scenario of [
         }),
         { headers: response.headers },
       );
-    });
+    }, save);
     const runtime = createBuildsRuntime({
       path,
-      projectEngine: (owner, store) => {
-        const client = createCompilerEngine({
+      projectEngine: (owner, coordinatorStore) => {
+        store = coordinatorStore;
+        return createCompilerEngine({
           projectId: owner,
-          store,
-          cacheKey: cacheKey(owner),
+          store: coordinatorStore,
           fetch: compiler.fetch,
         });
-        const engine: Engine = (project, context) =>
-          client(project, {
-            ...context,
-            artifacts: {
-              ...context.artifacts,
-              async pdf(size) {
-                const sink = await context.artifacts.pdf(size);
-                void sourceText(project, context).then((text) => {
-                  if (text === "streamed") pdfReady.resolve();
-                });
-                return sink;
-              },
-            },
-          });
-        return engine;
       },
     });
     const request = (suffix: string, init?: RequestInit) =>
@@ -90,15 +70,12 @@ for (const scenario of [
       );
     const snapshot = async () =>
       coordinatorSnapshotSchema.parse(await (await request("")).json());
-    const submit = async (text: string) => {
+    const submit = async (mainFile: string) => {
       const id = crypto.randomUUID();
       const response = await request("/compile", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Compilation-Id": id },
-        body: JSON.stringify({
-          mainFile: "main.tex",
-          files: { "main.tex": text },
-        }),
+        body: JSON.stringify({ mainFile }),
       });
       expect(response.status).toBe(202);
       return id;
@@ -117,17 +94,9 @@ for (const scenario of [
     };
     const db = new Database(path);
     try {
-      await submit("baseline");
+      await submit("baseline.tex");
       const baseline = await terminal();
-      const id = await submit("streamed");
-      const saveFails = scenario === "artifact" || scenario === "late-artifact";
-      if (saveFails) {
-        const pattern = "projects/*/builds/*/main.aux";
-        db.exec(
-          `CREATE TRIGGER fail_save BEFORE INSERT ON objects WHEN NEW.key GLOB '${pattern}' BEGIN SELECT RAISE(FAIL, 'injected save failure'); END`,
-        );
-      }
-      if (scenario === "late-artifact") await pdfReady.promise;
+      const id = await submit("main.tex");
       const preview = await request(`/jobs/${id}/pdf`);
       expect(preview.status).toBe(200);
       expect(preview.headers.get("Content-Type")).toBe("application/pdf");
@@ -151,27 +120,14 @@ for (const scenario of [
       expect(instants.every((value) => typeof value === "string")).toBe(true);
       const times = instants.map((value) => Date.parse(value!));
       expect(times).toEqual([...times].sort((a, b) => a - b));
-      if (!saveFails) {
-        expect(after.current?.status).toBe("succeeded");
-        expect(after.latestBuild?.id).toBe(id);
-        expect(after.artifacts?.id).toBe(id);
-        expect(after.artifacts?.files.map((file) => file.path).sort()).toEqual([
-          "main.aux",
-          "main.log",
-          "main.pdf",
-        ]);
-      } else {
-        expect(after.current).toMatchObject({
-          status: "failed",
-          error: "PDF compiled but could not be saved. Recompile to try again.",
-        });
-        expect(after.latestBuild).toEqual(baseline.latestBuild);
-        expect(after.artifacts).toEqual(baseline.artifacts);
-        expect((await request(`/compilations/${id}.pdf`)).status).toBe(404);
-        expect(await (await request("/build/files?path=main.pdf")).text()).toBe(
-          "%PDF-baseline",
-        );
-      }
+      expect(after.current?.status).toBe("succeeded");
+      expect(after.latestBuild?.id).toBe(id);
+      expect(after.artifacts?.id).toBe(id);
+      expect(after.artifacts?.files.map((file) => file.path).sort()).toEqual([
+        "main.aux",
+        "main.log",
+        "main.pdf",
+      ]);
     } finally {
       release.resolve();
       await runtime.close();

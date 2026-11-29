@@ -6,19 +6,18 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { fill, streamed, type TestEngine } from "../../../test/builds/engine";
+import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
 import {
-  memorySources,
+  buildText,
   memoryStore,
-  sourceText,
   type StoredObject,
 } from "../../../test/builds/stores";
 import {
   coordinatorSnapshotSchema,
   ProjectCoordinatorCore,
 } from "./coordinator";
-import { HttpError, type ObjectStore } from "./types";
+import { EngineError, HttpError } from "./types";
 
 const timing = {
   ...unknownEngineTiming,
@@ -30,7 +29,6 @@ const output = (text: string) => ({
   pdf: new TextEncoder().encode(`%PDF-${text}`),
   log: `log-${text}`,
   timing,
-  cacheArchive: encode(`archive-${text}`),
   files: {
     "main.pdf": encode(`%PDF-${text}`),
     "main.log": encode(`log-${text}`),
@@ -45,7 +43,7 @@ async function createBuildFixture() {
   const projectId = crypto.randomUUID();
   const calls: { text: string; clean: boolean }[] = [];
   const engine: TestEngine = async (project, context) => {
-    const text = await sourceText(project, context);
+    const text = buildText(project);
     calls.push({ text, clean: context.clean ?? false });
     if (project.engine !== "pdflatex")
       return { ...output(text), timing: { ...timing, engine: project.engine } };
@@ -53,9 +51,7 @@ async function createBuildFixture() {
       throw new HttpError(422, "Bad TeX", "new failure log", timing);
     if (text === "cache fails" && !context.clean)
       throw new HttpError(422, "Bad cache", "bad cache", timing);
-    return text === "foreign engine"
-      ? { ...output(text), timing: { ...timing, engine: "unknown" } }
-      : output(text);
+    return output(text);
   };
   let runtime = createBuildsRuntime({
     path,
@@ -86,7 +82,7 @@ async function createBuildFixture() {
           body: JSON.stringify({
             ...(engine ? { engine } : {}),
             mainFile: "main.tex",
-            files: { "main.tex": text },
+            version: text,
           }),
         })
       ).status,
@@ -213,7 +209,7 @@ test("cache failures retry cleanly and explicit clean builds bypass a populated 
   }
 });
 
-test("a project that switches engine starts from scratch, both ways", async () => {
+test("switching engine needs no clean build: the compiler keeps a cache per engine", async () => {
   const fixture = await createBuildFixture();
   const { compile, calls } = fixture;
   try {
@@ -221,25 +217,23 @@ test("a project that switches engine starts from scratch, both ways", async () =
     await compile("pdflatex again");
     expect(calls.at(-1)).toEqual({ text: "pdflatex again", clean: false });
     await compile("xelatex", false, "xelatex");
-    expect(calls.at(-1)).toEqual({ text: "xelatex", clean: true });
+    expect(calls.at(-1)).toEqual({ text: "xelatex", clean: false });
     await compile("xelatex again", false, "xelatex");
     expect(calls.at(-1)).toEqual({ text: "xelatex again", clean: false });
     await compile("back to pdflatex");
-    expect(calls.at(-1)).toEqual({ text: "back to pdflatex", clean: true });
+    expect(calls.at(-1)).toEqual({ text: "back to pdflatex", clean: false });
   } finally {
     await fixture.close();
   }
 });
 
-test("engine changes invalidate the cache and cleanup removes old build generations", async () => {
+test("cleanup removes old build generations", async () => {
   const fixture = await createBuildFixture();
-  const { compile, calls, path, projectId, request, snapshot, file } = fixture;
+  const { compile, path, request, snapshot, file } = fixture;
   try {
     const first = await compile("first");
     const firstId = first.artifacts!.id;
-    await compile("foreign engine");
-    await compile("after engine change");
-    expect(calls.at(-1)?.clean).toBe(true);
+    await compile("second");
     expect((await request(`/compilations/${firstId}.pdf`)).status).toBe(404);
     const db = new Database(path, { readonly: true });
     const cleanupDeadline = Date.now() + 3000;
@@ -258,14 +252,6 @@ test("engine changes invalidate the cache and cleanup removes old build generati
       )
       .all();
     expect(artifacts).toHaveLength(4);
-    const archive = db
-      .query<{ body: Uint8Array }, [string]>(
-        "SELECT body FROM objects WHERE key = ?",
-      )
-      .get(`projects/${projectId}/cache.tar.zst`);
-    expect(new TextDecoder().decode(archive?.body)).toBe(
-      "archive-after engine change",
-    );
     db.close();
     await fixture.restart();
     expect((await request("/build", { method: "DELETE" })).status).toBe(204);
@@ -313,7 +299,7 @@ test("collaborator edits before and during a build mark it stale; older notifica
         "X-Editor-Id": editorId,
         "X-Editor-Sequence": "2",
       },
-      body: JSON.stringify({ files: { "main.tex": "good" } }),
+      body: JSON.stringify({ mainFile: "main.tex", version: "good" }),
     });
     await started.promise;
     await changed(3);
@@ -332,7 +318,7 @@ test("collaborator edits before and during a build mark it stale; older notifica
         "X-Editor-Id": editorId,
         "X-Editor-Sequence": "4",
       },
-      body: JSON.stringify({ files: { "main.tex": "good" } }),
+      body: JSON.stringify({ mainFile: "main.tex", version: "good" }),
     });
     for (
       let count = 0;
@@ -350,33 +336,17 @@ test("collaborator edits before and during a build mark it stale; older notifica
   }
 });
 
-test("publication stays atomic through a storage failure; retention removes abandoned and active artifacts", async () => {
+test("a compiler that fails to save publishes nothing; retention removes old artifacts", async () => {
   const objects = new Map<string, StoredObject>();
-  const drafts = new Map<string, Uint8Array>();
   const persisted: { value: string | null } = { value: null };
-  const pause = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  let writes = 0;
-  let fail = true;
   const memory = memoryStore(objects);
-  const store: ObjectStore = {
-    ...memory,
-    upload(key, size, options) {
-      const upload = memory.upload(key, size, options);
-      if (!key.includes("/builds/") || ++writes !== 2 || !fail) return upload;
-      pause.resolve();
-      return {
-        body: upload.body,
-        saved: release.promise.then(() => {
-          throw new Error("Storage unavailable");
-        }),
-      };
-    },
-    // Sweep objects written in this same millisecond too.
-    keys: (prefix) => memory.keys(prefix),
-  };
+  // Sweep objects written in this same millisecond too.
+  const store = { ...memory, keys: (prefix: string) => memory.keys(prefix) };
+  const projectId = crypto.randomUUID();
+  let fail = true;
+  const saving = savedOutputs(async () => output("atomic"), store, projectId);
   const options = {
-    projectId: crypto.randomUUID(),
+    projectId,
     saved: null,
     save: (value: string) => {
       persisted.value = value;
@@ -384,40 +354,31 @@ test("publication stays atomic through a storage failure; retention removes aban
     schedule: async () => {},
     overflow: async () => {},
     store,
-    sources: memorySources(new Map(), drafts),
-    engine: streamed(async () => output("atomic")),
+    engine: async (...parameters: Parameters<typeof saving>) => {
+      if (fail) throw new EngineError(new Error("Storage unavailable"), timing);
+      return saving(...parameters);
+    },
   };
   const core = new ProjectCoordinatorCore(options);
   try {
+    const input = {
+      engine: "pdflatex" as const,
+      mainFile: "main.tex",
+      version: "1",
+    };
     const id = crypto.randomUUID();
-    await core.submit(
-      id,
-      {
-        engine: "pdflatex",
-        mainFile: "main.tex",
-        files: { "main.tex": "atomic" },
-      },
-      "digest",
-      "free",
-    );
+    await core.submit(id, { ...input }, "digest", "free");
     await Bun.sleep(310);
-    const running = core.wake();
-    await pause.promise;
+    await core.wake();
     expect(core.snapshot().artifacts).toBeNull();
     expect(await core.artifact(id)).toBeNull();
-    release.resolve();
-    await running;
-    expect(core.snapshot().artifacts).toBeNull();
-    expect(core.snapshot().current).toMatchObject({ status: "failed" });
+    // The overflow queue retries a build the compiler could not finish.
+    expect(core.snapshot().current).toMatchObject({ status: "queued" });
     fail = false;
     await core.submit(
       crypto.randomUUID(),
-      {
-        engine: "pdflatex",
-        mainFile: "main.tex",
-        files: { "main.tex": "atomic" },
-      },
-      "digest",
+      { ...input, version: "2" },
+      "next",
       "free",
     );
     await Bun.sleep(310);
@@ -444,10 +405,8 @@ test("publication stays atomic through a storage failure; retention removes aban
     await expired.wake();
     expect(expired.snapshot().artifacts).toBeNull();
     expect(objects.size).toBe(0);
-    expect(drafts.size).toBe(0);
     await expired.close();
   } finally {
-    release.resolve();
     await core.close();
   }
 });
@@ -455,13 +414,21 @@ test("publication stays atomic through a storage failure; retention removes aban
 test("the first failed compile exposes its full log without inventing a PDF", async () => {
   const root = await mkdtemp(join(tmpdir(), "first-failure-"));
   const rawLog = "full TeX log\n".repeat(10_000);
-  const engine: TestEngine = async (_project, { artifacts }) => {
-    await fill(artifacts.file("main.log", rawLog.length), rawLog);
-    throw new HttpError(422, "Bad TeX", "bounded summary", timing);
-  };
   const runtime = createBuildsRuntime({
     path: join(root, "state.sqlite"),
-    projectEngine: () => engine,
+    // The compiler saves a failed build's log and lists it.
+    projectEngine: (projectId, store) => async () => {
+      const key = `projects/${projectId}/builds/${crypto.randomUUID()}/main.log`;
+      await store.create(key, rawLog);
+      throw new HttpError(
+        422,
+        "Bad TeX",
+        "bounded summary",
+        timing,
+        undefined,
+        [{ path: "main.log", key, sizeBytes: rawLog.length }],
+      );
+    },
   });
   const projectId = crypto.randomUUID();
   const request = (suffix: string, init?: RequestInit) =>
@@ -472,7 +439,7 @@ test("the first failed compile exposes its full log without inventing a PDF", as
     await request("/compile", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ files: { "main.tex": "bad" } }),
+      body: JSON.stringify({ mainFile: "main.tex", version: "bad" }),
     });
     let state;
     for (let count = 0; count < 200; count++) {
