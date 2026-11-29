@@ -1,7 +1,7 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { redoDepth, undoDepth } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
-import type { LatexProblem, TableInput } from "@texfolia/editor";
+import type { LatexMacroMap, LatexProblem, TableInput } from "@texfolia/editor";
 import {
   addLatexPackage,
   defaultFormatSettings,
@@ -296,16 +296,27 @@ export function Editor({
     activePreamble.getSource,
   );
   const showMathPreview = isLatex && preferences.equationPreview;
-  const preambleMacros = useMemo(
-    () => (showMathPreview ? extractLatexMacros(preambleSource) : {}),
-    [showMathPreview, preambleSource],
-  );
-  const preambleMacrosRef = useRef(preambleMacros);
-  preambleMacrosRef.current = preambleMacros;
+  const preambleSourceRef = useRef(preambleSource);
+  preambleSourceRef.current = preambleSource;
+  const macroCacheRef = useRef<{ source: string; macros: LatexMacroMap }>({
+    source: "",
+    macros: {},
+  });
   const mathPreviewExtension = useMemo(
     () =>
       showMathPreview
-        ? mathPreview({ getMacros: () => preambleMacrosRef.current })
+        ? mathPreview({
+            getMacros: () => {
+              const source = preambleSourceRef.current;
+              if (macroCacheRef.current.source !== source) {
+                macroCacheRef.current = {
+                  source,
+                  macros: extractLatexMacros(source),
+                };
+              }
+              return macroCacheRef.current.macros;
+            },
+          })
         : [],
     [showMathPreview],
   );

@@ -2,7 +2,7 @@ import {
   isLatexFilename,
   languageForFilename,
 } from "@texfolia/codemirror-lang-latex";
-import { extractLatexMacros } from "@texfolia/editor";
+import { extractLatexMacros, type LatexMacroMap } from "@texfolia/editor";
 import CodeMirror, { EditorState } from "@uiw/react-codemirror";
 import { cn } from "cn";
 import {
@@ -45,12 +45,12 @@ export function GuestText({
   useEffect(() => () => file.destroy(), [file]);
   const status = useSyncExternalStore(file.subscribe, file.getStatus);
   const isLatex = isLatexFilename(node.name);
-  const macros = useMemo(
-    () => (isLatex ? extractLatexMacros(value) : {}),
-    [isLatex, value],
-  );
-  const macrosRef = useRef(macros);
-  macrosRef.current = macros;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const macroCacheRef = useRef<{ source: string; macros: LatexMacroMap }>({
+    source: "",
+    macros: {},
+  });
   const extensions = useMemo(() => {
     const extension = extensionOf(node.name);
     const texSupport = languageForFilename(node.name, {
@@ -63,7 +63,20 @@ export function GuestText({
         ? [markdownSupport()]
         : [];
     const preview = isLatex
-      ? [mathPreview({ getMacros: () => macrosRef.current })]
+      ? [
+          mathPreview({
+            getMacros: () => {
+              const source = valueRef.current;
+              if (macroCacheRef.current.source !== source) {
+                macroCacheRef.current = {
+                  source,
+                  macros: extractLatexMacros(source),
+                };
+              }
+              return macroCacheRef.current.macros;
+            },
+          }),
+        ]
       : [];
     return [EditorState.readOnly.of(true), ...language, ...preview];
   }, [node.name, isLatex]);
