@@ -29,7 +29,7 @@ import {
   threadSchema,
 } from "#/lib/ai/threads";
 import { encodeClientMessage, scratchpadId } from "#/lib/collaboration";
-import { hashSource } from "#/lib/compile";
+import { hashSource } from "#/lib/storage";
 import { GitRepository } from "#/lib/git/server";
 import { memoryFiles, repositoryArchive } from "#/lib/git/testing";
 

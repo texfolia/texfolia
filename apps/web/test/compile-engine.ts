@@ -13,7 +13,7 @@ import {
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
-import { hashSource } from "#/lib/compile";
+import { hashSource } from "#/lib/storage";
 
 import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
