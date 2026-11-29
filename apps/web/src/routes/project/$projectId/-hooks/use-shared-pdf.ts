@@ -10,7 +10,7 @@ import {
   sharedPdfStep,
   shownPdfBuildId,
 } from "#/lib/compile";
-import { buildFileUrl } from "#/lib/compile/build";
+import { buildFileUrl } from "#/lib/compile";
 
 /**
  * Follows the project's shared PDF, showing this tab's own builds until the

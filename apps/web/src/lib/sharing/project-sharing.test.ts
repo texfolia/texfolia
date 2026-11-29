@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 
-import { createShareLinkSchema } from "./project-share-links.schema";
-import { grantProjectAccessSchema } from "./project-sharing.schema";
+import {
+  createShareLinkSchema,
+  grantProjectAccessSchema,
+} from "./project-sharing.schema";
 
 const projectId = "00000000-0000-4000-8000-000000000001";
 

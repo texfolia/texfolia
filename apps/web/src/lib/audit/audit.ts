@@ -191,7 +191,6 @@ function num(metadata: AuditMetadata, key: string): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** Human-readable summary of an audit event for the organization settings UI. */
 export function describeAuditEvent(
   event: Pick<
     OrganizationAuditEventRecord,
@@ -206,252 +205,194 @@ export function describeAuditEvent(
   const projectName = str(m, "projectName");
   const plan = str(m, "plan");
   const seats = num(m, "seats");
+  const squeeze = (text: string) => text.replace(/\s+/g, " ");
+  const out = (summary: string, detail: string | null = null) => ({
+    summary,
+    detail,
+  });
+  const roleDiff = previousRole && role ? `${previousRole} → ${role}` : null;
+  const formerRole = previousRole ? `Former role: ${previousRole}` : null;
+  const formerCurrentRole = role ? `Former role: ${role}` : null;
+  const planDetail = plan ? `Plan: ${plan}` : null;
 
   switch (event.action) {
     case "organization.updated":
-      return {
-        summary: str(m, "name")
+      return out(
+        str(m, "name")
           ? `Renamed organization to ${str(m, "name")}`
           : "Updated organization settings",
-        detail: null,
-      };
+      );
     case "invitation.created":
-      return {
-        summary: email
+      return out(
+        email
           ? `Invited ${email}${role ? ` as ${role}` : ""}`
           : "Sent an invitation",
-        detail: null,
-      };
+      );
     case "invitation.accepted":
-      return {
-        summary: email
+      return out(
+        email
           ? `Accepted invitation for ${email}${role ? ` (${role})` : ""}`
           : "Accepted an invitation",
-        detail: null,
-      };
+      );
     case "invitation.rejected":
-      return {
-        summary: email
-          ? `Declined invitation for ${email}`
-          : "Declined an invitation",
-        detail: null,
-      };
+      return out(
+        email ? `Declined invitation for ${email}` : "Declined an invitation",
+      );
     case "invitation.canceled":
-      return {
-        summary: email
-          ? `Canceled invitation for ${email}`
-          : "Canceled an invitation",
-        detail: null,
-      };
+      return out(
+        email ? `Canceled invitation for ${email}` : "Canceled an invitation",
+      );
     case "invitation.expired":
-      return {
-        summary: email
-          ? `Invitation expired for ${email}`
-          : "Invitation expired",
-        detail: role ? `Invited role: ${role}` : null,
-      };
+      return out(
+        email ? `Invitation expired for ${email}` : "Invitation expired",
+        role ? `Invited role: ${role}` : null,
+      );
     case "member.added":
-      return {
-        summary: email
-          ? `Added ${email}${role ? ` as ${role}` : ""}`
-          : "Added a member",
-        detail: null,
-      };
+      return out(
+        email ? `Added ${email}${role ? ` as ${role}` : ""}` : "Added a member",
+      );
     case "member.role_updated":
-      return {
-        summary: email
-          ? `Changed role for ${email}`
-          : "Changed a member's role",
-        detail:
-          previousRole && role
-            ? `${previousRole} → ${role}`
-            : role
-              ? `Role: ${role}`
-              : null,
-      };
+      return out(
+        email ? `Changed role for ${email}` : "Changed a member's role",
+        roleDiff ?? (role ? `Role: ${role}` : null),
+      );
     case "member.removed":
-      return {
-        summary: email ? `Removed ${email}` : "Removed a member",
-        detail: role ? `Former role: ${role}` : null,
-      };
+      return out(
+        email ? `Removed ${email}` : "Removed a member",
+        formerCurrentRole,
+      );
     case "member.left":
-      return {
-        summary: email
-          ? `${email} left the organization`
-          : "Left the organization",
-        detail: role ? `Former role: ${role}` : null,
-      };
+      return out(
+        email ? `${email} left the organization` : "Left the organization",
+        formerCurrentRole,
+      );
     case "team.created":
-      return {
-        summary: teamName ? `Created team ${teamName}` : "Created a team",
-        detail: null,
-      };
+      return out(teamName ? `Created team ${teamName}` : "Created a team");
     case "team.updated":
-      return {
-        summary: teamName ? `Updated team ${teamName}` : "Updated a team",
-        detail: null,
-      };
+      return out(teamName ? `Updated team ${teamName}` : "Updated a team");
     case "team.deleted":
-      return {
-        summary: teamName ? `Deleted team ${teamName}` : "Deleted a team",
-        detail: null,
-      };
+      return out(teamName ? `Deleted team ${teamName}` : "Deleted a team");
     case "team.member_added":
-      return {
-        summary:
-          email && teamName
-            ? `Added ${email} to ${teamName}`
-            : teamName
-              ? `Added a member to ${teamName}`
-              : "Added a member to a team",
-        detail: null,
-      };
+      return out(
+        email && teamName
+          ? `Added ${email} to ${teamName}`
+          : teamName
+            ? `Added a member to ${teamName}`
+            : "Added a member to a team",
+      );
     case "team.member_removed":
-      return {
-        summary:
-          email && teamName
-            ? `Removed ${email} from ${teamName}`
-            : teamName
-              ? `Removed a member from ${teamName}`
-              : "Removed a member from a team",
-        detail: null,
-      };
+      return out(
+        email && teamName
+          ? `Removed ${email} from ${teamName}`
+          : teamName
+            ? `Removed a member from ${teamName}`
+            : "Removed a member from a team",
+      );
     case "billing.subscription_started":
-      return {
-        summary: plan ? `Started ${plan} subscription` : "Started subscription",
-        detail:
-          seats !== null ? `${seats} seat${seats === 1 ? "" : "s"}` : null,
-      };
+      return out(
+        plan ? `Started ${plan} subscription` : "Started subscription",
+        seats !== null ? `${seats} seat${seats === 1 ? "" : "s"}` : null,
+      );
     case "billing.seats_updated":
-      return {
-        summary:
-          seats !== null
-            ? `Updated subscription seats to ${seats}`
-            : "Updated subscription seats",
-        detail: plan ? `Plan: ${plan}` : null,
-      };
+      return out(
+        seats !== null
+          ? `Updated subscription seats to ${seats}`
+          : "Updated subscription seats",
+        planDetail,
+      );
     case "billing.subscription_updated":
-      return {
-        summary: plan ? `Updated ${plan} subscription` : "Updated subscription",
-        detail: str(m, "status") ? `Status: ${str(m, "status")}` : null,
-      };
+      return out(
+        plan ? `Updated ${plan} subscription` : "Updated subscription",
+        str(m, "status") ? `Status: ${str(m, "status")}` : null,
+      );
     case "billing.subscription_cancel_scheduled":
-      return {
-        summary: "Scheduled subscription cancellation",
-        detail: plan ? `Plan: ${plan}` : null,
-      };
+      return out("Scheduled subscription cancellation", planDetail);
     case "billing.subscription_canceled":
-      return {
-        summary: "Subscription ended",
-        detail: plan ? `Plan: ${plan}` : null,
-      };
+      return out("Subscription ended", planDetail);
     case "billing.payment_failed": {
       const amountDue = num(m, "amountDue");
       const currency = str(m, "currency");
-      const detail =
+      return out(
+        "Subscription payment failed",
         amountDue !== null && currency
           ? `${(amountDue / 100).toFixed(2)} ${currency.toUpperCase()}`
-          : null;
-      return {
-        summary: "Subscription payment failed",
-        detail,
-      };
+          : null,
+      );
     }
     case "billing.ai_cap_updated": {
       const dollars = num(m, "monthlyCapDollars");
-      return {
-        summary:
-          dollars !== null
-            ? `Updated monthly AI spend cap to $${dollars.toFixed(2)}`
-            : "Updated monthly AI spend cap",
-        detail: null,
-      };
+      return out(
+        dollars !== null
+          ? `Updated monthly AI spend cap to $${dollars.toFixed(2)}`
+          : "Updated monthly AI spend cap",
+      );
     }
     case "project.share_link_created":
-      return {
-        summary: projectName
-          ? `Created ${role ?? ""} share link on ${projectName}`.replace(
-              /\s+/g,
-              " ",
-            )
+      return out(
+        projectName
+          ? squeeze(`Created ${role ?? ""} share link on ${projectName}`)
           : "Created a project share link",
-        detail: m.emailedRecipient === true ? "Sent link by email" : null,
-      };
+        m.emailedRecipient === true ? "Sent link by email" : null,
+      );
     case "project.share_link_revoked":
-      return {
-        summary: projectName
-          ? `Revoked ${role ?? ""} share link on ${projectName}`.replace(
-              /\s+/g,
-              " ",
-            )
+      return out(
+        projectName
+          ? squeeze(`Revoked ${role ?? ""} share link on ${projectName}`)
           : "Revoked a project share link",
-        detail: null,
-      };
+      );
     case "project.organization_role_updated":
-      return {
-        summary: projectName
+      return out(
+        projectName
           ? `Updated organization access on ${projectName}`
           : "Updated organization project access",
-        detail: `${previousRole ?? "none"} → ${role ?? "none"}`,
-      };
+        `${previousRole ?? "none"} → ${role ?? "none"}`,
+      );
     case "project.collaborator_granted":
-      return {
-        summary:
-          email && projectName
-            ? `Granted ${email} ${role ?? ""} access to ${projectName}`.replace(
-                /\s+/g,
-                " ",
-              )
-            : "Granted collaborator access on a project",
-        detail: null,
-      };
+      return out(
+        email && projectName
+          ? squeeze(`Granted ${email} ${role ?? ""} access to ${projectName}`)
+          : "Granted collaborator access on a project",
+      );
     case "project.collaborator_updated":
-      return {
-        summary:
-          email && projectName
-            ? `Updated ${email}'s access on ${projectName}`
-            : "Updated collaborator access on a project",
-        detail: previousRole && role ? `${previousRole} → ${role}` : null,
-      };
+      return out(
+        email && projectName
+          ? `Updated ${email}'s access on ${projectName}`
+          : "Updated collaborator access on a project",
+        roleDiff,
+      );
     case "project.collaborator_revoked":
-      return {
-        summary: projectName
+      return out(
+        projectName
           ? `Revoked collaborator access on ${projectName}`
           : "Revoked collaborator access on a project",
-        detail: previousRole ? `Former role: ${previousRole}` : null,
-      };
+        formerRole,
+      );
     case "project.team_access_granted":
-      return {
-        summary:
-          teamName && projectName
-            ? `Granted team ${teamName} ${role ?? ""} access to ${projectName}`.replace(
-                /\s+/g,
-                " ",
-              )
-            : "Granted team access on a project",
-        detail: null,
-      };
+      return out(
+        teamName && projectName
+          ? squeeze(
+              `Granted team ${teamName} ${role ?? ""} access to ${projectName}`,
+            )
+          : "Granted team access on a project",
+      );
     case "project.team_access_updated":
-      return {
-        summary:
-          teamName && projectName
-            ? `Updated team ${teamName}'s access on ${projectName}`
-            : "Updated team access on a project",
-        detail: previousRole && role ? `${previousRole} → ${role}` : null,
-      };
+      return out(
+        teamName && projectName
+          ? `Updated team ${teamName}'s access on ${projectName}`
+          : "Updated team access on a project",
+        roleDiff,
+      );
     case "project.team_access_revoked":
-      return {
-        summary: projectName
+      return out(
+        projectName
           ? `Revoked team access on ${projectName}`
           : "Revoked team access on a project",
-        detail: previousRole ? `Former role: ${previousRole}` : null,
-      };
+        formerRole,
+      );
     default:
-      return {
-        summary: event.action,
-        detail: event.targetId
-          ? `${event.targetType}: ${event.targetId}`
-          : null,
-      };
+      return out(
+        event.action,
+        event.targetId ? `${event.targetType}: ${event.targetId}` : null,
+      );
   }
 }

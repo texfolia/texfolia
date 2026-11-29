@@ -1,9 +1,19 @@
-import { EditorView } from "@uiw/react-codemirror";
+import { type EditorState, EditorView } from "@uiw/react-codemirror";
 
-/** The first visible line, and how far its top sits above the viewport. */
+export type EditorCommand =
+  | "undo"
+  | "redo"
+  | "find"
+  | "format"
+  | "wrap"
+  | "symbols"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "selectAll";
+
 export type ScrollAnchor = { pos: number; margin: number };
 
-/** Selection and scroll position, as document offsets. */
 export type EditorSnapshot = {
   anchor: number;
   head: number;
@@ -14,9 +24,20 @@ export type EditorJump = {
   line: number;
   column?: number;
   length?: number;
-  // Scrolls to this range without moving the selection or focus.
   range?: { from: number; to: number };
 };
+
+export function selectedLines(state: EditorState) {
+  const { main } = state.selection;
+  const { from, to } = main.empty ? state.doc.lineAt(main.head) : main;
+  // A selection that ends at the start of a line does not include that line.
+  const end = to > from && state.doc.lineAt(to).from === to ? to - 1 : to;
+  return {
+    text: state.sliceDoc(from, to),
+    from: state.doc.lineAt(from).number,
+    to: state.doc.lineAt(end).number,
+  };
+}
 
 export function jumpTo(view: EditorView, jump: EditorJump) {
   if (jump.range) {

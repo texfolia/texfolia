@@ -10,13 +10,13 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 
-import { createProjectNode } from "../src/lib/projects/project-node.server";
+import { createProjectNode } from "../src/lib/projects/server";
 import {
   createProject,
   getProject,
   getProjects,
   trashProject,
-} from "../src/lib/projects/project.server";
+} from "../src/lib/projects/server";
 import { checkAuthRateLimit } from "./postgres/auth-rate-limit";
 import { checkComments } from "./postgres/comments";
 import { checkMentions } from "./postgres/mentions";

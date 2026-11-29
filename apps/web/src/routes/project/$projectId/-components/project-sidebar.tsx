@@ -1,4 +1,5 @@
 import { IconX } from "@tabler/icons-react";
+import type { BuildSnapshot } from "@texfolia/contracts";
 import { useMemo, useState, type RefObject } from "react";
 
 import { lazyPanel } from "#/components/lazy-panel";
@@ -11,7 +12,7 @@ import {
   DialogDescription,
 } from "#/components/ui/dialog";
 import { useHasBeen } from "#/hooks/use-has-been";
-import { buildFileUrl } from "#/lib/compile/build";
+import { buildFileUrl } from "#/lib/compile";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
@@ -24,11 +25,39 @@ import {
 } from "#/providers/workspace-provider";
 
 import { CreateNodeForm, type CreateNodeHandle } from "./create-node-form";
-import { generatedTreeNodes } from "./generated-files";
 import { ProjectExport, type ProjectExportHandle } from "./project-export";
 import { ProjectFileTree } from "./project-file-tree";
 import type { SearchRequest } from "./project-search";
 import { UploadSource, type UploadSourceHandle } from "./upload-source";
+
+function generatedTreeNodes(
+  build: BuildSnapshot | null,
+  rootId: string | undefined,
+): ProjectNode[] {
+  if (!rootId || !build?.artifacts) return [];
+  const nodes = new Map<string, ProjectNode>();
+  nodes.set("out:", {
+    id: "out:",
+    projectId: "out",
+    parentId: rootId,
+    name: "out",
+    kind: "folder",
+  });
+  for (const file of build.artifacts.files) {
+    const parts = file.path.split("/");
+    for (let index = 0; index < parts.length; index++) {
+      const path = parts.slice(0, index + 1).join("/");
+      nodes.set(`out:${path}`, {
+        id: `out:${path}`,
+        projectId: "out",
+        parentId: index ? `out:${parts.slice(0, index).join("/")}` : "out:",
+        name: parts[index] ?? path,
+        kind: index === parts.length - 1 ? "binary" : "folder",
+      });
+    }
+  }
+  return [...nodes.values()];
+}
 
 const GitPanel = lazyPanel("Git", async () => {
   const { GitPanel } = await import("./git-panel");
@@ -181,14 +210,12 @@ export function ProjectSidebar({
       {ready && canWrite && (
         <>
           <CreateNodeForm
-            hideTrigger
             ref={createRef}
             nodes={nodes}
             activeId={activeId}
             onCreated={onOpen}
           />
           <UploadSource
-            hideTrigger
             ref={uploadRef}
             nodes={nodes}
             activeId={activeId}

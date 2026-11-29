@@ -216,6 +216,37 @@ export function createBillingPlugin({
     stripeCustomerId: string,
   ) => Promise<string | null>;
 }) {
+  const recordSubscriptionStarted = async ({
+    event,
+    stripeSubscription,
+    subscription,
+  }: {
+    event: { id: string };
+    stripeSubscription: { id: string; status: string };
+    subscription: {
+      plan: string;
+      referenceId: string;
+      seats?: number;
+      stripeCustomerId?: string;
+    };
+  }) => {
+    if (!onAuditEvent || subscription.plan !== "team") return;
+    await onAuditEvent({
+      organizationId: subscription.referenceId,
+      actorUserId: null,
+      action: "billing.subscription_started",
+      targetType: "subscription",
+      targetId: stripeSubscription.id,
+      metadata: {
+        plan: subscription.plan,
+        status: stripeSubscription.status,
+        seats: subscription.seats,
+        stripeSubscriptionId: stripeSubscription.id,
+        stripeCustomerId: subscription.stripeCustomerId,
+        stripeEventId: event.id,
+      },
+    });
+  };
   return stripe({
     stripeClient,
     stripeWebhookSecret: webhookSecret,
@@ -260,45 +291,11 @@ export function createBillingPlugin({
       enabled: true,
       authorizeReference: authorizeOrganizationBilling,
       plans: subscriptionPlans({ proPriceId, teamPriceId }),
-      async onSubscriptionComplete({
-        event,
-        stripeSubscription,
-        subscription,
-      }) {
-        if (!onAuditEvent || subscription.plan !== "team") return;
-        await onAuditEvent({
-          organizationId: subscription.referenceId,
-          actorUserId: null,
-          action: "billing.subscription_started",
-          targetType: "subscription",
-          targetId: stripeSubscription.id,
-          metadata: {
-            plan: subscription.plan,
-            status: stripeSubscription.status,
-            seats: subscription.seats,
-            stripeSubscriptionId: stripeSubscription.id,
-            stripeCustomerId: subscription.stripeCustomerId,
-            stripeEventId: event.id,
-          },
-        });
+      async onSubscriptionComplete(args) {
+        await recordSubscriptionStarted(args);
       },
-      async onSubscriptionCreated({ event, stripeSubscription, subscription }) {
-        if (!onAuditEvent || subscription.plan !== "team") return;
-        await onAuditEvent({
-          organizationId: subscription.referenceId,
-          actorUserId: null,
-          action: "billing.subscription_started",
-          targetType: "subscription",
-          targetId: stripeSubscription.id,
-          metadata: {
-            plan: subscription.plan,
-            status: stripeSubscription.status,
-            seats: subscription.seats,
-            stripeSubscriptionId: stripeSubscription.id,
-            stripeCustomerId: subscription.stripeCustomerId,
-            stripeEventId: event.id,
-          },
-        });
+      async onSubscriptionCreated(args) {
+        await recordSubscriptionStarted(args);
       },
       async onSubscriptionCancel({
         event,

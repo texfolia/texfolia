@@ -161,6 +161,14 @@ export function pdfSaveState(
   return active(build, streamed.id) ? "saving" : "not-saved";
 }
 
+export type BuildFile = NonNullable<
+  BuildSnapshot["artifacts"]
+>["files"][number];
+
+export function buildFileUrl(projectId: string, file: BuildFile) {
+  return `/api/compile/${encodeURIComponent(projectId)}?file=${encodeURIComponent(file.path)}&version=${encodeURIComponent(file.key)}`;
+}
+
 export function sharedPdfFile(build: BuildSnapshot | null) {
   return build?.artifacts?.files.find(
     (file) => file.path === build.artifacts?.pdf,

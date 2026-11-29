@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { createHmac, createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createDb } from "@texfolia/db";
 import {
   invitation,
   member,
@@ -28,24 +27,26 @@ import {
 import {
   createProject,
   getProjects,
+  lockProject,
   setProjectTags,
-} from "../src/lib/projects/project.server";
-import { lockProject } from "../src/lib/sharing/project-access.server";
+} from "../src/lib/projects/server";
 import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../src/lib/sharing/project-sharing.server";
 import { withBuildsFixture } from "./builds/miniflare";
+import {
+  builtServerWorkerOptions,
+  oauthFixtureBindings,
+  requireTestDb,
+  reserveLocalPort,
+  signSessionCookieValue,
+} from "./harness";
 import { pdfFixture } from "./pdf-fixture";
 
-const connectionString = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connectionString && new URL(connectionString).pathname.includes("test"),
+const { connectionString, db } = requireTestDb(
   "Use an isolated Postgres test database",
 );
-const db = createDb(connectionString);
-const root = new URL("../dist/server/", import.meta.url).pathname;
-const filenames = await readdir(root, { recursive: true });
 const directory = await mkdtemp(join(tmpdir(), "texfolia-ui-"));
 const screenshots = new URL("../../../.audit/nat-314/", import.meta.url)
   .pathname;
@@ -56,48 +57,19 @@ const readerId = crypto.randomUUID();
 const organizationId = crypto.randomUUID();
 const invitationId = crypto.randomUUID();
 let showArtifacts = false;
-const portReservation = Bun.serve({
-  hostname: "127.0.0.1",
-  port: 0,
-  fetch: () => new Response(),
-});
-const port = portReservation.port;
-await portReservation.stop(true);
-assert(port);
+const { port, origin: localOrigin } = await reserveLocalPort();
 const mf = new Miniflare({
   ...withBuildsFixture(
-    {
+    await builtServerWorkerOptions({
       name: "ui-overhaul-test",
-      modules: filenames
-        .filter((path) => path.endsWith(".js"))
-        .sort((a, b) =>
-          a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
-        )
-        .map((path) => ({ type: "ESModule", path: join(root, path) })),
-      modulesRoot: root,
-      compatibilityDate: "2026-10-31",
-      compatibilityFlags: ["nodejs_compat"],
-      assets: {
-        directory: new URL("../dist/client/", import.meta.url).pathname,
-        routerConfig: { has_user_worker: true },
-      },
-      durableObjects: {
-        COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
-      },
-      r2Buckets: ["SOURCES"],
-      hyperdrives: { HYPERDRIVE: connectionString },
+      connectionString,
       bindings: {
         BETTER_AUTH_SECRET: secret,
-        BETTER_AUTH_URL: `http://127.0.0.1:${port}`,
+        BETTER_AUTH_URL: localOrigin,
         STRIPE_SECRET_KEY: "sk_test_ui",
-        ...Object.fromEntries(
-          ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
-            [`${provider}_CLIENT_ID`, "fixture"],
-            [`${provider}_CLIENT_SECRET`, "fixture"],
-          ]),
-        ),
+        ...oauthFixtureBindings,
       },
-    },
+    }),
     async (request) => {
       const path = new URL(request.url).pathname;
       if (path.endsWith("/build/files"))
@@ -319,9 +291,6 @@ try {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    const signature = createHmac("sha256", secret)
-      .update(token)
-      .digest("base64");
     const context = await browser.newContext({
       viewport: { width: 1440, height: 1000 },
       acceptDownloads: true,
@@ -329,7 +298,7 @@ try {
     await context.addCookies([
       {
         name: "better-auth.session_token",
-        value: encodeURIComponent(`${token}.${signature}`),
+        value: signSessionCookieValue(secret, token),
         url: origin,
       },
     ]);

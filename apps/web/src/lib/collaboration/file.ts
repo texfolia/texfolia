@@ -13,6 +13,7 @@ import {
   documentCachingStopped,
   stopDocumentCaching,
 } from "./cache";
+import { markUnsynced, removeMarkers, unsyncedMarkers } from "./cache";
 import type {
   CollaborationChannel,
   CollaborationConnection,
@@ -28,7 +29,6 @@ import {
   type Person,
   type ServerMessage,
 } from "./protocol";
-import { markUnsynced, removeMarkers, unsyncedMarkers } from "./unsynced";
 
 type Saved = Extract<ServerMessage, { type: "saved" }>;
 type FileStatus = {

@@ -2,13 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { renderSVG } from "uqr";
 
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
@@ -30,6 +24,42 @@ function extractTotpSecret(uri: string): string | null {
   } catch {
     return null;
   }
+}
+
+function BackupCodesGrid({ codes }: { codes: string[] }) {
+  return (
+    <ul className="bg-muted/50 grid grid-cols-2 gap-1.5 rounded-md border p-3 font-mono text-xs sm:grid-cols-5">
+      {codes.map((code) => (
+        <li key={code} className="select-all">
+          {code}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PasswordPromptField({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field className="mt-2">
+      <FieldLabel htmlFor={id}>Current password</FieldLabel>
+      <Input
+        id={id}
+        type="password"
+        required
+        autoComplete="current-password"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
+  );
 }
 
 export function TwoFactorSection({
@@ -364,13 +394,7 @@ export function TwoFactorSection({
                   Store these codes somewhere safe. Each code can be used once
                   if you lose access to your authenticator app.
                 </p>
-                <ul className="bg-muted/50 grid grid-cols-2 gap-1.5 rounded-md border p-3 font-mono text-xs sm:grid-cols-5">
-                  {setupBackupCodes.map((code) => (
-                    <li key={code} className="select-all">
-                      {code}
-                    </li>
-                  ))}
-                </ul>
+                <BackupCodesGrid codes={setupBackupCodes} />
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -508,13 +532,7 @@ export function TwoFactorSection({
                     All backup codes have been used. Regenerate a new set.
                   </p>
                 ) : (
-                  <ul className="bg-muted/50 grid grid-cols-2 gap-1.5 rounded-md border p-3 font-mono text-xs sm:grid-cols-5">
-                    {visibleBackupCodes.map((code) => (
-                      <li key={code} className="select-all">
-                        {code}
-                      </li>
-                    ))}
-                  </ul>
+                  <BackupCodesGrid codes={visibleBackupCodes} />
                 )}
                 {isRegeneratedView && (
                   <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -534,96 +552,47 @@ export function TwoFactorSection({
           </div>
         )}
 
-        <AlertDialog
+        <ConfirmAlert
           open={regenerateDialogOpen}
           onOpenChange={setRegenerateDialogOpen}
+          title="Regenerate backup codes?"
+          description="This invalidates all of your existing backup codes and creates a fresh set of 10 single-use codes."
+          variant="default"
+          pending={busy}
+          disabled={hasPassword && !regeneratePassword}
+          action="Regenerate codes"
+          pendingAction="Generating…"
+          onConfirm={() => void handleRegenerateBackupCodes()}
         >
-          <AlertDialogContent>
-            <AlertDialogTitle>Regenerate backup codes?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This invalidates all of your existing backup codes and creates a
-              fresh set of 10 single-use codes.
-            </AlertDialogDescription>
-            {hasPassword && (
-              <Field className="mt-2">
-                <FieldLabel htmlFor="two-factor-regenerate-password">
-                  Current password
-                </FieldLabel>
-                <Input
-                  id="two-factor-regenerate-password"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={regeneratePassword}
-                  onChange={(event) =>
-                    setRegeneratePassword(event.target.value)
-                  }
-                />
-              </Field>
-            )}
-            <AlertDialogFooter>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => setRegenerateDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                disabled={busy || (hasPassword && !regeneratePassword)}
-                onClick={() => void handleRegenerateBackupCodes()}
-              >
-                {busy ? "Generating…" : "Regenerate codes"}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          {hasPassword && (
+            <PasswordPromptField
+              id="two-factor-regenerate-password"
+              value={regeneratePassword}
+              onChange={setRegeneratePassword}
+            />
+          )}
+        </ConfirmAlert>
 
-        <AlertDialog
+        <ConfirmAlert
           open={disableDialogOpen}
           onOpenChange={setDisableDialogOpen}
+          title="Disable two-factor authentication?"
+          description="Your authenticator app and recovery backup codes will be removed, and trusted devices will be cleared."
+          pending={busy}
+          disabled={hasPassword && !disablePassword}
+          cancelLabel="Keep 2FA enabled"
+          action="Disable 2FA"
+          pendingAction="Disabling…"
+          onConfirm={() => void handleDisableTwoFactor()}
         >
-          <AlertDialogContent>
-            <AlertDialogTitle>
-              Disable two-factor authentication?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Your authenticator app and recovery backup codes will be removed,
-              and trusted devices will be cleared.
-            </AlertDialogDescription>
-            {hasPassword && (
-              <Field className="mt-2">
-                <FieldLabel htmlFor="two-factor-disable-password">
-                  Current password
-                </FieldLabel>
-                <Input
-                  id="two-factor-disable-password"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={disablePassword}
-                  onChange={(event) => setDisablePassword(event.target.value)}
-                />
-              </Field>
-            )}
-            <AlertDialogFooter>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => setDisableDialogOpen(false)}
-              >
-                Keep 2FA enabled
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={busy || (hasPassword && !disablePassword)}
-                onClick={() => void handleDisableTwoFactor()}
-              >
-                {busy ? "Disabling…" : "Disable 2FA"}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          {hasPassword && (
+            <PasswordPromptField
+              id="two-factor-disable-password"
+              value={disablePassword}
+              onChange={setDisablePassword}
+            />
+          )}
+        </ConfirmAlert>
       </ItemContent>
     </Item>
   );

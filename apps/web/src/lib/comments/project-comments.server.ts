@@ -27,10 +27,7 @@ import {
   recordMentionNotifications,
 } from "#/lib/notifications/notifications.server";
 import type { ProjectTransaction } from "#/lib/projects/server";
-import {
-  lockProject,
-  shareLinkIdOf,
-} from "#/lib/sharing/project-access.server";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
 
 import { decodeCommentPosition } from "./anchor";
 import {
@@ -116,6 +113,139 @@ async function lockComment(
   return found;
 }
 
+async function loadCommentThreads(
+  tx: ProjectTransaction,
+  found: Awaited<ReturnType<typeof lockForComments>>,
+  projectId: string,
+  threadId?: string,
+) {
+  const resolver = alias(user, "resolver");
+  const threads = await tx
+    .select({
+      id: projectCommentThread.id,
+      nodeId: projectCommentThread.nodeId,
+      anchorStart: projectCommentThread.anchorStart,
+      anchorEnd: projectCommentThread.anchorEnd,
+      quote: projectCommentThread.quote,
+      createdBy: projectCommentThread.createdBy,
+      createdAt: projectCommentThread.createdAt,
+      resolvedAt: projectCommentThread.resolvedAt,
+      resolvedByName: resolver.name,
+    })
+    .from(projectCommentThread)
+    .innerJoin(projectNode, eq(projectNode.id, projectCommentThread.nodeId))
+    .leftJoin(resolver, eq(resolver.id, projectCommentThread.resolvedBy))
+    .where(
+      and(
+        threadId ? eq(projectCommentThread.id, threadId) : undefined,
+        eq(projectCommentThread.projectId, projectId),
+        isNull(projectNode.deletedAt),
+      ),
+    )
+    .orderBy(asc(projectCommentThread.createdAt));
+  if (!threads.length)
+    return { threads: [], mentions: {} as Record<string, ResolvedMention> };
+  const comments = await tx
+    .select({
+      id: projectComment.id,
+      threadId: projectComment.threadId,
+      authorId: projectComment.authorId,
+      authorName: user.name,
+      authorImage: user.image,
+      body: projectComment.body,
+      createdAt: projectComment.createdAt,
+      editedAt: projectComment.editedAt,
+    })
+    .from(projectComment)
+    .innerJoin(user, eq(user.id, projectComment.authorId))
+    .where(
+      inArray(
+        projectComment.threadId,
+        threads.map((thread) => thread.id),
+      ),
+    )
+    .orderBy(asc(projectComment.createdAt), asc(projectComment.id));
+  const mentionedIds = new Set<string>();
+  for (const comment of comments) {
+    for (const id of extractMentionedUserIds(comment.body))
+      mentionedIds.add(id);
+  }
+  if (!threadId && comments.length) {
+    const storedMentions = await tx
+      .select({ mentionedUserId: projectCommentMention.mentionedUserId })
+      .from(projectCommentMention)
+      .where(
+        inArray(
+          projectCommentMention.commentId,
+          comments.map((comment) => comment.id),
+        ),
+      );
+    for (const row of storedMentions) mentionedIds.add(row.mentionedUserId);
+  }
+  const mentions = await resolveProjectMentions(tx, found, [...mentionedIds]);
+  const byThread = new Map<string, typeof comments>();
+  for (const comment of comments) {
+    const items = byThread.get(comment.threadId);
+    if (items) items.push(comment);
+    else byThread.set(comment.threadId, [comment]);
+  }
+  return {
+    mentions,
+    threads: threads.flatMap((thread) => {
+      const items = byThread.get(thread.id);
+      return items ? [{ ...thread, comments: items }] : [];
+    }),
+  };
+}
+
+async function storeCommentMentions({
+  tx,
+  actorId,
+  projectId,
+  projectName,
+  threadId,
+  commentId,
+  recipientIds,
+  accessiblePeople,
+  sanitizedBody,
+  email,
+}: {
+  tx: ProjectTransaction;
+  actorId: string;
+  projectId: string;
+  projectName: string;
+  threadId: string;
+  commentId: string;
+  recipientIds: string[];
+  accessiblePeople: Awaited<ReturnType<typeof listProjectAccessiblePeople>>;
+  sanitizedBody: string;
+  email?: EmailDelivery;
+}) {
+  if (!recipientIds.length) return [];
+  await tx
+    .insert(projectCommentMention)
+    .values(
+      recipientIds.map((mentionedUserId) => ({ commentId, mentionedUserId })),
+    )
+    .onConflictDoNothing();
+  return recordMentionNotifications({
+    tx,
+    actorId,
+    projectId,
+    projectName,
+    kind: "comment_mention",
+    threadId,
+    commentId,
+    recipientIds,
+    accessiblePeople,
+    excerpt: mentionExcerpt(
+      sanitizedBody,
+      (id, fallback) => accessiblePeople.get(id)?.name ?? fallback,
+    ),
+    emailBaseURL: email?.baseURL,
+  });
+}
+
 export async function listComments({
   db,
   userId,
@@ -127,87 +257,17 @@ export async function listComments({
 }) {
   return db.transaction(async (tx) => {
     const found = await lockForComments(tx, projectId, userId, "read");
-    const { canWrite, canComment } = found;
-    const resolver = alias(user, "resolver");
-    const threads = await tx
-      .select({
-        id: projectCommentThread.id,
-        nodeId: projectCommentThread.nodeId,
-        anchorStart: projectCommentThread.anchorStart,
-        anchorEnd: projectCommentThread.anchorEnd,
-        quote: projectCommentThread.quote,
-        createdBy: projectCommentThread.createdBy,
-        createdAt: projectCommentThread.createdAt,
-        resolvedAt: projectCommentThread.resolvedAt,
-        resolvedByName: resolver.name,
-      })
-      .from(projectCommentThread)
-      .innerJoin(projectNode, eq(projectNode.id, projectCommentThread.nodeId))
-      .leftJoin(resolver, eq(resolver.id, projectCommentThread.resolvedBy))
-      .where(
-        and(
-          eq(projectCommentThread.projectId, projectId),
-          isNull(projectNode.deletedAt),
-        ),
-      )
-      .orderBy(asc(projectCommentThread.createdAt));
-    const comments = threads.length
-      ? await tx
-          .select({
-            id: projectComment.id,
-            threadId: projectComment.threadId,
-            authorId: projectComment.authorId,
-            authorName: user.name,
-            authorImage: user.image,
-            body: projectComment.body,
-            createdAt: projectComment.createdAt,
-            editedAt: projectComment.editedAt,
-          })
-          .from(projectComment)
-          .innerJoin(user, eq(user.id, projectComment.authorId))
-          .where(
-            inArray(
-              projectComment.threadId,
-              threads.map((thread) => thread.id),
-            ),
-          )
-          .orderBy(asc(projectComment.createdAt), asc(projectComment.id))
-      : [];
-    const mentionedIds = new Set<string>();
-    for (const comment of comments) {
-      for (const id of extractMentionedUserIds(comment.body))
-        mentionedIds.add(id);
-    }
-    if (comments.length) {
-      const storedMentions = await tx
-        .select({ mentionedUserId: projectCommentMention.mentionedUserId })
-        .from(projectCommentMention)
-        .where(
-          inArray(
-            projectCommentMention.commentId,
-            comments.map((comment) => comment.id),
-          ),
-        );
-      for (const row of storedMentions) mentionedIds.add(row.mentionedUserId);
-    }
-    const mentions = await resolveProjectMentions(tx, found, [...mentionedIds]);
-    const byThread = new Map<string, typeof comments>();
-    for (const comment of comments) {
-      const items = byThread.get(comment.threadId);
-      if (items) items.push(comment);
-      else byThread.set(comment.threadId, [comment]);
-    }
+    const { threads, mentions } = await loadCommentThreads(
+      tx,
+      found,
+      projectId,
+    );
     return {
       userId,
-      canComment,
-      canModerate: canWrite,
+      canComment: found.canComment,
+      canModerate: found.canWrite,
       mentions,
-      // A thread whose every comment was deleted with its author's account
-      // has nothing left to show.
-      threads: threads.flatMap((thread) => {
-        const items = byThread.get(thread.id);
-        return items ? [{ ...thread, comments: items }] : [];
-      }),
+      threads,
     };
   });
 }
@@ -215,7 +275,6 @@ export async function listComments({
 export type CommentThreads = Awaited<ReturnType<typeof listComments>>;
 export type CommentThread = CommentThreads["threads"][number];
 
-/** Loads a single comment thread and its comments, or null if deleted. */
 export async function getCommentThread({
   db,
   userId,
@@ -235,65 +294,18 @@ export async function getCommentThread({
 }> {
   return db.transaction(async (tx) => {
     const found = await lockForComments(tx, projectId, userId, "read");
-    const { canWrite, canComment } = found;
-    const resolver = alias(user, "resolver");
-    const [thread] = await tx
-      .select({
-        id: projectCommentThread.id,
-        nodeId: projectCommentThread.nodeId,
-        anchorStart: projectCommentThread.anchorStart,
-        anchorEnd: projectCommentThread.anchorEnd,
-        quote: projectCommentThread.quote,
-        createdBy: projectCommentThread.createdBy,
-        createdAt: projectCommentThread.createdAt,
-        resolvedAt: projectCommentThread.resolvedAt,
-        resolvedByName: resolver.name,
-      })
-      .from(projectCommentThread)
-      .innerJoin(projectNode, eq(projectNode.id, projectCommentThread.nodeId))
-      .leftJoin(resolver, eq(resolver.id, projectCommentThread.resolvedBy))
-      .where(
-        and(
-          eq(projectCommentThread.id, threadId),
-          eq(projectCommentThread.projectId, projectId),
-          isNull(projectNode.deletedAt),
-        ),
-      );
-    if (!thread)
-      return {
-        userId,
-        canComment,
-        canModerate: canWrite,
-        mentions: {},
-        thread: null,
-      };
-    const comments = await tx
-      .select({
-        id: projectComment.id,
-        threadId: projectComment.threadId,
-        authorId: projectComment.authorId,
-        authorName: user.name,
-        authorImage: user.image,
-        body: projectComment.body,
-        createdAt: projectComment.createdAt,
-        editedAt: projectComment.editedAt,
-      })
-      .from(projectComment)
-      .innerJoin(user, eq(user.id, projectComment.authorId))
-      .where(eq(projectComment.threadId, thread.id))
-      .orderBy(asc(projectComment.createdAt), asc(projectComment.id));
-    const mentionedIds = new Set<string>();
-    for (const comment of comments) {
-      for (const id of extractMentionedUserIds(comment.body))
-        mentionedIds.add(id);
-    }
-    const mentions = await resolveProjectMentions(tx, found, [...mentionedIds]);
+    const { threads, mentions } = await loadCommentThreads(
+      tx,
+      found,
+      projectId,
+      threadId,
+    );
     return {
       userId,
-      canComment,
-      canModerate: canWrite,
+      canComment: found.canComment,
+      canModerate: found.canWrite,
       mentions,
-      thread: comments.length ? { ...thread, comments } : null,
+      thread: threads[0] ?? null,
     };
   });
 }
@@ -381,36 +393,20 @@ export async function createCommentThread({
       .insert(projectComment)
       .values({ threadId: thread.id, authorId: userId, body: sanitizedBody })
       .returning({ id: projectComment.id });
-    if (comment && mentionedIds.length) {
-      await tx
-        .insert(projectCommentMention)
-        .values(
-          mentionedIds.map((mentionedUserId) => ({
-            commentId: comment.id,
-            mentionedUserId,
-          })),
-        )
-        .onConflictDoNothing();
-    }
-    const queuedEmails =
-      comment && mentionedIds.length
-        ? await recordMentionNotifications({
-            tx,
-            actorId: userId,
-            projectId: data.projectId,
-            projectName: found.name,
-            kind: "comment_mention",
-            threadId: thread.id,
-            commentId: comment.id,
-            recipientIds: mentionedIds,
-            accessiblePeople,
-            excerpt: mentionExcerpt(
-              sanitizedBody,
-              (id, fallback) => accessiblePeople.get(id)?.name ?? fallback,
-            ),
-            emailBaseURL: email?.baseURL,
-          })
-        : [];
+    const queuedEmails = comment
+      ? await storeCommentMentions({
+          tx,
+          actorId: userId,
+          projectId: data.projectId,
+          projectName: found.name,
+          threadId: thread.id,
+          commentId: comment.id,
+          recipientIds: mentionedIds,
+          accessiblePeople,
+          sanitizedBody,
+          email,
+        })
+      : [];
     return { threadId: thread.id, emails: queuedEmails };
   });
   await deliverQueuedEmails(email, emails);
@@ -453,41 +449,24 @@ export async function replyToCommentThread({
         body: sanitizedBody,
       })
       .returning({ id: projectComment.id });
-    if (comment && mentionedIds.length) {
-      await tx
-        .insert(projectCommentMention)
-        .values(
-          mentionedIds.map((mentionedUserId) => ({
-            commentId: comment.id,
-            mentionedUserId,
-          })),
-        )
-        .onConflictDoNothing();
-    }
-    // Replying to a resolved thread reopens it.
     await tx
       .update(projectCommentThread)
       .set({ resolvedAt: null, resolvedBy: null, updatedAt: sql`now()` })
       .where(eq(projectCommentThread.id, data.threadId));
-    const queuedEmails =
-      comment && mentionedIds.length
-        ? await recordMentionNotifications({
-            tx,
-            actorId: userId,
-            projectId: data.projectId,
-            projectName: found.name,
-            kind: "comment_mention",
-            threadId: data.threadId,
-            commentId: comment.id,
-            recipientIds: mentionedIds,
-            accessiblePeople,
-            excerpt: mentionExcerpt(
-              sanitizedBody,
-              (id, fallback) => accessiblePeople.get(id)?.name ?? fallback,
-            ),
-            emailBaseURL: email?.baseURL,
-          })
-        : [];
+    const queuedEmails = comment
+      ? await storeCommentMentions({
+          tx,
+          actorId: userId,
+          projectId: data.projectId,
+          projectName: found.name,
+          threadId: data.threadId,
+          commentId: comment.id,
+          recipientIds: mentionedIds,
+          accessiblePeople,
+          sanitizedBody,
+          email,
+        })
+      : [];
     return { commentId: comment?.id, emails: queuedEmails };
   });
   await deliverQueuedEmails(email, emails);
@@ -604,37 +583,20 @@ export async function updateComment({
           ),
         );
     }
-    if (added.length) {
-      await tx
-        .insert(projectCommentMention)
-        .values(
-          added.map((mentionedUserId) => ({
-            commentId: data.commentId,
-            mentionedUserId,
-          })),
-        )
-        .onConflictDoNothing();
-    }
     await touchThread(tx, threadId);
 
-    const queuedEmails = added.length
-      ? await recordMentionNotifications({
-          tx,
-          actorId: userId,
-          projectId: data.projectId,
-          projectName: found.name,
-          kind: "comment_mention",
-          threadId,
-          commentId: data.commentId,
-          recipientIds: added,
-          accessiblePeople,
-          excerpt: mentionExcerpt(
-            sanitizedBody,
-            (id, fallback) => accessiblePeople.get(id)?.name ?? fallback,
-          ),
-          emailBaseURL: email?.baseURL,
-        })
-      : [];
+    const queuedEmails = await storeCommentMentions({
+      tx,
+      actorId: userId,
+      projectId: data.projectId,
+      projectName: found.name,
+      threadId,
+      commentId: data.commentId,
+      recipientIds: added,
+      accessiblePeople,
+      sanitizedBody,
+      email,
+    });
     return { threadId, emails: queuedEmails };
   });
   await deliverQueuedEmails(email, emails);

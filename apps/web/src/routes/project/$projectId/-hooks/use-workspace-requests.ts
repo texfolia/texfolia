@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { selectionPrompt } from "#/lib/ai/editor";
 import { sourceToPdf, type SyncTexIndex } from "#/lib/editor/latex/synctex";
-import { selectedLines } from "#/lib/editor/selection";
+import { selectedLines } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
 import type { WorkspaceBuild } from "#/providers/workspace-provider";

@@ -14,7 +14,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import { isOrgAdmin } from "#/lib/auth/roles";
-import { accessibleProjects } from "#/lib/projects/project.server";
+import { accessibleProjects } from "#/lib/projects/server";
 
 import { getAiSettings, getOrganizationAiSettings } from "./metering";
 import { getStripeClient } from "./stripe";
@@ -335,6 +335,30 @@ export async function getUsageDashboard(
         ? getStripeClient(process.env.STRIPE_SECRET_KEY)
         : null;
 
+  const aiMetricColumns = {
+    chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
+    reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
+    inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
+    outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
+    requests: sql<number>`count(*)::int`,
+  };
+  const aiSpendOrder = desc(
+    sql`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
+  );
+  const compileMetricColumns = {
+    total: sql<number>`count(*)::int`,
+    succeeded: sql<number>`count(*) filter (where ${projectJob.status} = 'succeeded')::int`,
+    failed: sql<number>`count(*) filter (where ${projectJob.status} = 'failed')::int`,
+    durationMs: sql<string>`coalesce(sum(coalesce(${projectJob.durationMs}::double precision, (${projectJob.timing}->'compiler'->>'compileMs')::double precision, greatest(0, extract(epoch from (${projectJob.finishedAt} - ${projectJob.startedAt})) * 1000), 0)), 0)`,
+  };
+  const compilePeriodWhere = and(
+    inArray(projectJob.projectId, projectIds),
+    gte(projectJob.createdAt, resolved.start),
+    lt(projectJob.createdAt, resolved.end),
+  );
+  const aiDayExpr = sql<string>`to_char(${aiRequest.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+  const compileDayExpr = sql<string>`to_char(${projectJob.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+
   const [
     capSettings,
     aiTotalsRows,
@@ -355,10 +379,10 @@ export async function getUsageDashboard(
       : getAiSettings(db, userId),
     db
       .select({
-        chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
-        reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
-        inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
-        outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
+        chargedNanos: aiMetricColumns.chargedNanos,
+        reservedNanos: aiMetricColumns.reservedNanos,
+        inputTokens: aiMetricColumns.inputTokens,
+        outputTokens: aiMetricColumns.outputTokens,
         pendingRequests: sql<number>`count(*) filter (where ${aiRequest.status} in ('pending', 'priced'))::int`,
         needsReview: sql<boolean>`coalesce(bool_or(${aiRequest.status} = 'needs_review'), false)`,
       })
@@ -366,125 +390,59 @@ export async function getUsageDashboard(
       .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
       .where(and(aiScopeCondition, aiDateCondition)),
     db
-      .select({
-        day: sql<string>`to_char(${aiRequest.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
-        chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
-        reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
-        inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
-        outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
-        requests: sql<number>`count(*)::int`,
-      })
+      .select({ day: aiDayExpr, ...aiMetricColumns })
       .from(aiRequest)
       .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
       .where(and(aiScopeCondition, aiDateCondition))
-      .groupBy(
-        sql`to_char(${aiRequest.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
-      )
-      .orderBy(
-        sql`to_char(${aiRequest.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
-      ),
+      .groupBy(aiDayExpr)
+      .orderBy(aiDayExpr),
     db
-      .select({
-        model: aiRequest.model,
-        chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
-        reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
-        inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
-        outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
-        requests: sql<number>`count(*)::int`,
-      })
+      .select({ model: aiRequest.model, ...aiMetricColumns })
       .from(aiRequest)
       .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
       .where(and(aiScopeCondition, aiDateCondition))
       .groupBy(aiRequest.model)
-      .orderBy(
-        desc(
-          sql`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
-        ),
-      ),
+      .orderBy(aiSpendOrder),
     db
       .select({
         projectId: aiRun.projectId,
         projectName: project.name,
-        chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
-        reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
-        inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
-        outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
-        requests: sql<number>`count(*)::int`,
+        ...aiMetricColumns,
       })
       .from(aiRequest)
       .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
       .leftJoin(project, eq(project.id, aiRun.projectId))
       .where(and(aiScopeCondition, aiDateCondition))
       .groupBy(aiRun.projectId, project.name)
-      .orderBy(
-        desc(
-          sql`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
-        ),
-      ),
+      .orderBy(aiSpendOrder),
     selectedOrg
       ? db
           .select({
             userId: aiRun.userId,
             name: user.name,
             email: user.email,
-            chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
-            reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
-            inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
-            outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
-            requests: sql<number>`count(*)::int`,
+            ...aiMetricColumns,
           })
           .from(aiRequest)
           .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
           .leftJoin(user, eq(user.id, aiRun.userId))
           .where(and(aiScopeCondition, aiDateCondition))
           .groupBy(aiRun.userId, user.name, user.email)
-          .orderBy(
-            desc(
-              sql`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
-            ),
-          )
+          .orderBy(aiSpendOrder)
       : Promise.resolve([]),
     projectIds.length
       ? db
-          .select({
-            day: sql<string>`to_char(${projectJob.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
-            total: sql<number>`count(*)::int`,
-            succeeded: sql<number>`count(*) filter (where ${projectJob.status} = 'succeeded')::int`,
-            failed: sql<number>`count(*) filter (where ${projectJob.status} = 'failed')::int`,
-            durationMs: sql<string>`coalesce(sum(coalesce(${projectJob.durationMs}::double precision, (${projectJob.timing}->'compiler'->>'compileMs')::double precision, greatest(0, extract(epoch from (${projectJob.finishedAt} - ${projectJob.startedAt})) * 1000), 0)), 0)`,
-          })
+          .select({ day: compileDayExpr, ...compileMetricColumns })
           .from(projectJob)
-          .where(
-            and(
-              inArray(projectJob.projectId, projectIds),
-              gte(projectJob.createdAt, resolved.start),
-              lt(projectJob.createdAt, resolved.end),
-            ),
-          )
-          .groupBy(
-            sql`to_char(${projectJob.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
-          )
-          .orderBy(
-            sql`to_char(${projectJob.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
-          )
+          .where(compilePeriodWhere)
+          .groupBy(compileDayExpr)
+          .orderBy(compileDayExpr)
       : Promise.resolve([]),
     projectIds.length
       ? db
-          .select({
-            projectId: projectJob.projectId,
-            total: sql<number>`count(*)::int`,
-            succeeded: sql<number>`count(*) filter (where ${projectJob.status} = 'succeeded')::int`,
-            failed: sql<number>`count(*) filter (where ${projectJob.status} = 'failed')::int`,
-            durationMs: sql<string>`coalesce(sum(coalesce(${projectJob.durationMs}::double precision, (${projectJob.timing}->'compiler'->>'compileMs')::double precision, greatest(0, extract(epoch from (${projectJob.finishedAt} - ${projectJob.startedAt})) * 1000), 0)), 0)`,
-          })
+          .select({ projectId: projectJob.projectId, ...compileMetricColumns })
           .from(projectJob)
-          .where(
-            and(
-              inArray(projectJob.projectId, projectIds),
-              gte(projectJob.createdAt, resolved.start),
-              lt(projectJob.createdAt, resolved.end),
-            ),
-          )
+          .where(compilePeriodWhere)
           .groupBy(projectJob.projectId)
           .orderBy(desc(sql`count(*)`))
       : Promise.resolve([]),
@@ -638,6 +596,20 @@ export async function getUsageDashboard(
     };
   }
 
+  const formatAiMetrics = (row: {
+    chargedNanos: string;
+    reservedNanos: string;
+    inputTokens: number;
+    outputTokens: number;
+    requests: number;
+  }) => ({
+    chargedDollars: roundDollars(Number(row.chargedNanos) / nanoDollars),
+    reservedDollars: roundDollars(Number(row.reservedNanos) / nanoDollars),
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    requests: row.requests,
+  });
+
   return {
     scope,
     payerLabel: selectedOrg ? selectedOrg.name : "Personal",
@@ -668,30 +640,18 @@ export async function getUsageDashboard(
       daily: dailyAi,
       byModel: aiModelRows.map((row) => ({
         model: row.model,
-        chargedDollars: roundDollars(Number(row.chargedNanos) / nanoDollars),
-        reservedDollars: roundDollars(Number(row.reservedNanos) / nanoDollars),
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        requests: row.requests,
+        ...formatAiMetrics(row),
       })),
       byProject: aiProjectRows.map((row) => ({
         projectId: row.projectId,
         projectName: row.projectName ?? "Deleted project",
-        chargedDollars: roundDollars(Number(row.chargedNanos) / nanoDollars),
-        reservedDollars: roundDollars(Number(row.reservedNanos) / nanoDollars),
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        requests: row.requests,
+        ...formatAiMetrics(row),
       })),
       byMember: aiMemberRows.map((row) => ({
         userId: row.userId,
         name: row.name ?? "Deleted user",
         email: row.email ?? "",
-        chargedDollars: roundDollars(Number(row.chargedNanos) / nanoDollars),
-        reservedDollars: roundDollars(Number(row.reservedNanos) / nanoDollars),
-        inputTokens: row.inputTokens,
-        outputTokens: row.outputTokens,
-        requests: row.requests,
+        ...formatAiMetrics(row),
       })),
       stripeMeterSummary,
     },

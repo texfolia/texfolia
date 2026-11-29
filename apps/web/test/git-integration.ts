@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createDb } from "@texfolia/db";
 import {
   account,
   project,
@@ -16,7 +13,6 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
-import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import * as Y from "yjs";
 import { z } from "zod";
@@ -31,15 +27,18 @@ import { gitProvider, type GitProvider } from "#/lib/git";
 import { GitRepository, gitHttp } from "#/lib/git/server";
 import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
 
-import { createProject } from "../src/lib/projects/project.server";
+import { createProject } from "../src/lib/projects/server";
 import { withBuildsFixture } from "./builds/miniflare";
+import {
+  bundleWorkerdScript,
+  oauthFixtureBindings,
+  requireTestDb,
+  signSessionCookieHeader,
+} from "./harness";
 
-const connection = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connection && new URL(connection).pathname.includes("test"),
+const { connectionString: connection, db } = requireTestDb(
   "Use an isolated Postgres test database",
 );
-const db = createDb(connection);
 const directory = await mkdtemp(join(tmpdir(), "texfolia-git-worker-"));
 const host = await gitServer();
 const secret = "git-integration-test-secret-not-for-production";
@@ -49,30 +48,9 @@ assert(ownerId && viewerId && editorId);
 let currentProject: string | undefined;
 let duringRemote: (() => Promise<void>) | undefined;
 const lockedRequests: string[] = [];
-const worker = await build({
-  entryPoints: [new URL("./git/worker.ts", import.meta.url).pathname],
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "neutral",
-  mainFields: ["module", "main"],
-  conditions: ["workerd"],
-  banner: {
-    js: 'import { createRequire } from "node:module"; const require = createRequire("file:///worker.js");',
-  },
-  external: [
-    ...builtinModules,
-    "node:*",
-    "cloudflare:workers",
-    "cloudflare:sockets",
-    "#tanstack-router-entry",
-    "#tanstack-start-entry",
-    "tanstack-start-manifest:v",
-  ],
-  define: { "import.meta.env.DEV": "false" },
-});
-const script = worker.outputFiles[0]?.text;
-assert(script);
+const script = await bundleWorkerdScript(
+  new URL("./git/worker.ts", import.meta.url),
+);
 const options = {
   ...withBuildsFixture(
     {
@@ -91,14 +69,7 @@ const options = {
         BETTER_AUTH_SECRET: secret,
         BETTER_AUTH_URL: "http://localhost",
         STRIPE_SECRET_KEY: "sk_test_git",
-        GITHUB_CLIENT_ID: "fixture",
-        GITHUB_CLIENT_SECRET: "fixture",
-        GITLAB_CLIENT_ID: "fixture",
-        GITLAB_CLIENT_SECRET: "fixture",
-        GOOGLE_CLIENT_ID: "fixture",
-        GOOGLE_CLIENT_SECRET: "fixture",
-        MICROSOFT_CLIENT_ID: "fixture",
-        MICROSOFT_CLIENT_SECRET: "fixture",
+        ...oauthFixtureBindings,
       },
       outboundService: async (request: Request) => {
         const url = new URL(request.url);
@@ -259,16 +230,13 @@ try {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
-    const signature = createHmac("sha256", secret)
-      .update(sessionToken)
-      .digest("base64");
     const socketResponse = await mf.dispatchFetch(
       `${(await mf.ready).origin}/api/collaboration/${projectId}/${node.id}?${protocolSearchParam}=${collaborationProtocol}`,
       {
         headers: {
           Upgrade: "websocket",
           Origin: (await mf.ready).origin,
-          Cookie: `better-auth.session_token=${encodeURIComponent(`${sessionToken}.${signature}`)}`,
+          Cookie: signSessionCookieHeader(secret, sessionToken),
         },
       },
     );

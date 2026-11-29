@@ -6,6 +6,7 @@ import {
 
 import {
   encodeSource,
+  hashSource,
   maxSourceFileBytes,
   sourceFileKind,
   sourceHashFromKey,
@@ -237,12 +238,7 @@ export async function uploadProjectFiles({
 
 async function sha256Hex(bytes: Uint8Array): Promise<string | null> {
   if (!globalThis.crypto?.subtle) return null;
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", copy);
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  return hashSource(bytes);
 }
 
 /**

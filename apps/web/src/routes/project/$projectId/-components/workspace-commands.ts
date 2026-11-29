@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 
-import type { EditorCommand } from "#/lib/editor/editor-command";
+import type { EditorCommand } from "#/lib/editor/position";
 import type {
   PanelView,
   SidebarView,

@@ -3,6 +3,7 @@ import type { EditorState } from "@codemirror/state";
 import { MATH_ENVS } from "@texfolia/codemirror-lang-latex";
 
 import { maskLatexSource } from "./analysis.js";
+import { scanBalanced, skipSpace } from "./scan.js";
 
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]>;
 
@@ -220,92 +221,23 @@ export function mathRangeAt(
   return range;
 }
 
-function skipWhitespace(source: string, index: number): number {
-  let i = index;
-  while (i < source.length && /\s/.test(source[i]!)) i++;
-  return i;
-}
-
-/** Reads a balanced `{...}` group starting at `index`, returning its inner content and next offset. */
-function readBalancedBraces(
-  source: string,
-  index: number,
-): { value: string; next: number } | null {
-  if (source[index] !== "{") return null;
-  let depth = 0;
-  let i = index;
-  while (i < source.length) {
-    const ch = source[i];
-    if (ch === "\\") {
-      // Skip escaped character (e.g. \{ or \}).
-      i += 2;
-      continue;
-    }
-    if (ch === "{") depth++;
-    else if (ch === "}") {
-      depth--;
-      if (depth === 0) {
-        return { value: source.slice(index + 1, i), next: i + 1 };
-      }
-    }
-    i++;
-  }
-  return null;
-}
-
-/** Reads a `[...]` bracket group starting at `index`. */
-function readBrackets(
-  source: string,
-  index: number,
-): { value: string; next: number } | null {
-  if (source[index] !== "[") return null;
-  let depth = 0;
-  let i = index;
-  while (i < source.length) {
-    const ch = source[i];
-    if (ch === "\\") {
-      i += 2;
-      continue;
-    }
-    if (ch === "[") depth++;
-    else if (ch === "]") {
-      depth--;
-      if (depth === 0) {
-        return { value: source.slice(index + 1, i), next: i + 1 };
-      }
-    }
-    i++;
-  }
-  return null;
-}
-
-/** Reads a macro name like `{\R}` or `\R` starting at `index`. */
 function readMacroName(
   source: string,
   index: number,
 ): { name: string; next: number } | null {
-  const i = skipWhitespace(source, index);
+  const i = skipSpace(source, index);
   if (source[i] === "{") {
-    const braced = readBalancedBraces(source, i);
+    const braced = scanBalanced(source, i);
     if (!braced) return null;
-    const trimmed = braced.value.trim();
+    const trimmed = braced.text.trim();
     if (!/^\\[a-zA-Z@]+$/.test(trimmed)) return null;
-    return { name: trimmed, next: braced.next };
+    return { name: trimmed, next: braced.end };
   }
   const match = /^\\[a-zA-Z@]+/.exec(source.slice(i));
   if (!match) return null;
   return { name: match[0], next: i + match[0].length };
 }
 
-/**
- * Extracts user-defined math macros (`\newcommand`, `\renewcommand`,
- * `\providecommand`, and `\DeclareMathOperator`) from LaTeX source into a
- * KaTeX-compatible macro map.
- *
- * Comments and verbatim environments are ignored. Macros with optional default
- * arguments (`\newcommand{\foo}[2][default]{...}`) are skipped because KaTeX's
- * macro map does not model LaTeX optional defaults directly.
- */
 export function extractLatexMacros(source: string): LatexMacroMap {
   const masked = maskLatexSource(source);
   const macros: LatexMacroMap = {};
@@ -320,30 +252,28 @@ export function extractLatexMacros(source: string): LatexMacroMap {
 
     const macroName = readMacroName(masked, cursor);
     if (!macroName) continue;
-    cursor = skipWhitespace(masked, macroName.next);
+    cursor = skipSpace(masked, macroName.next);
 
     if (kind === "DeclareMathOperator") {
-      const body = readBalancedBraces(masked, cursor);
+      const body = scanBalanced(masked, cursor);
       if (!body) continue;
       const op = starred ? "\\operatorname*" : "\\operatorname";
-      macros[macroName.name] = `${op}{${body.value}}`;
+      macros[macroName.name] = `${op}{${body.text}}`;
       continue;
     }
 
-    // Optional argument count: [n]
     if (masked[cursor] === "[") {
-      const argCount = readBrackets(masked, cursor);
+      const argCount = scanBalanced(masked, cursor, "[", "]");
       if (!argCount) continue;
-      if (!/^\s*\d+\s*$/.test(argCount.value)) continue;
-      cursor = skipWhitespace(masked, argCount.next);
+      if (!/^\s*\d+\s*$/.test(argCount.text)) continue;
+      cursor = skipSpace(masked, argCount.end);
 
-      // Optional default argument: [default] -> skip unsupported form.
       if (masked[cursor] === "[") continue;
     }
 
-    const body = readBalancedBraces(masked, cursor);
+    const body = scanBalanced(masked, cursor);
     if (!body) continue;
-    macros[macroName.name] = body.value;
+    macros[macroName.name] = body.text;
   }
 
   return macros;

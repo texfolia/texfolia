@@ -13,12 +13,83 @@ import { Button } from "#/components/ui/button";
 export type Confirmation = {
   title: string;
   description: ReactNode;
-  /** What the confirming button does, such as "Delete thread". */
   action: string;
   onConfirm: () => void;
 };
 
-/** Asks before an action that cannot be undone, in place of window.confirm. */
+export function ConfirmAlert({
+  open,
+  onOpenChange,
+  title,
+  description,
+  action,
+  pendingAction,
+  cancelLabel = "Cancel",
+  variant = "destructive",
+  pending = false,
+  disabled = false,
+  error,
+  alert,
+  finalFocus,
+  onConfirm,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: ReactNode;
+  description: ReactNode;
+  action: ReactNode;
+  pendingAction?: ReactNode;
+  cancelLabel?: string;
+  variant?: ComponentProps<typeof Button>["variant"];
+  pending?: boolean;
+  disabled?: boolean;
+  error?: string | null;
+  alert?: ReactNode;
+  finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
+  onConfirm: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent finalFocus={finalFocus}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {children}
+        {alert ??
+          (error ? (
+            <p role="alert" className="text-destructive text-sm">
+              {error}
+            </p>
+          ) : null)}
+        <AlertDialogFooter>
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={variant}
+            disabled={pending || disabled}
+            onClick={onConfirm}
+          >
+            {pending && pendingAction ? pendingAction : action}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function ConfirmDialog({
   confirmation,
   onClose,
@@ -26,39 +97,25 @@ export function ConfirmDialog({
 }: {
   confirmation: Confirmation | null;
   onClose: () => void;
-  /** What to focus once closed, instead of what had focus before. */
   finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
 }) {
   // Kept while the dialog animates closed.
   const [shown, setShown] = useState(confirmation);
   if (confirmation && confirmation !== shown) setShown(confirmation);
   return (
-    <AlertDialog
+    <ConfirmAlert
       open={!!confirmation}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-    >
-      <AlertDialogContent finalFocus={finalFocus}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{shown?.title}</AlertDialogTitle>
-          <AlertDialogDescription>{shown?.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              onClose();
-              confirmation?.onConfirm();
-            }}
-          >
-            {shown?.action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      finalFocus={finalFocus}
+      title={shown?.title}
+      description={shown?.description}
+      action={shown?.action}
+      onConfirm={() => {
+        onClose();
+        confirmation?.onConfirm();
+      }}
+    />
   );
 }

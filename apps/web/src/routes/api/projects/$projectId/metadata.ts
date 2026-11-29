@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import { matchesEtag, weakEtag } from "#/lib/etag";
 import { projectMetadataHash } from "#/lib/projects";
-import { getProjectMetadata } from "#/lib/projects/project-metadata.server";
+import { getProjectMetadata } from "#/lib/projects/server";
 
 export const Route = createFileRoute("/api/projects/$projectId/metadata")({
   server: {

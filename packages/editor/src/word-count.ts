@@ -1,4 +1,5 @@
 import { maskLatexSource } from "./analysis.js";
+import { resolveTexInclude, scanBalanced, skipSpace } from "./scan.js";
 
 /**
  * Texcount-style word counting. Like texcount's default totals, body text,
@@ -148,25 +149,8 @@ const citeMacro = /^(?:[a-z]*cite[a-z]*|nocite)$/i;
 const accents = /^['"`^~=.]$/;
 const wordCharacter = /[\p{L}\p{N}]/u;
 
-function skipSpace(source: string, index: number) {
-  while (/\s/.test(source[index] ?? "")) index++;
-  return index;
-}
-
-function group(source: string, start: number, open = "{", close = "}") {
-  if (source[start] !== open) return;
-  let depth = 1;
-  for (let index = start + 1; index < source.length; index++) {
-    if (source[index] === "\\") {
-      index++;
-      continue;
-    }
-    if (source[index] === open) depth++;
-    else if (source[index] === close && --depth === 0)
-      return { text: source.slice(start + 1, index), end: index + 1 };
-  }
-  return { text: source.slice(start + 1), end: source.length };
-}
+const group = (source: string, start: number, open = "{", close = "}") =>
+  scanBalanced(source, start, open, close, true);
 
 export type WordEventOptions = {
   /** Called with each word's range, including words that are not counted. */
@@ -437,23 +421,6 @@ export function wordEvents(
   return events;
 }
 
-function resolve(from: string, target: string, files: ReadonlySet<string>) {
-  const normalize = (path: string) => {
-    const parts: string[] = [];
-    for (const part of path.split("/")) {
-      if (part === "..") parts.pop();
-      else if (part && part !== ".") parts.push(part);
-    }
-    return parts.join("/");
-  };
-  const directory = from.split("/").slice(0, -1).join("/");
-  for (const candidate of [target, `${directory}/${target}`]) {
-    const path = normalize(candidate);
-    if (files.has(path)) return path;
-    if (files.has(`${path}.tex`)) return `${path}.tex`;
-  }
-}
-
 const zero = (): WordCounts => ({ text: 0, headers: 0, captions: 0 });
 
 /** Totals a project's word count from its main file, following includes. */
@@ -493,7 +460,7 @@ export function countWords(
       if (event.type === "document") active = event.open;
       else if (event.type === "count" && event.preamble) tally(path, event);
       else if (event.type === "include") {
-        const target = resolve(path, event.target, paths);
+        const target = resolveTexInclude(path, event.target, paths);
         if (target) walk(target);
       } else if (!active) continue;
       else if (event.type === "section") {

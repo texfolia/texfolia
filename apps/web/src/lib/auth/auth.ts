@@ -40,7 +40,6 @@ import {
   type LiveProjects,
 } from "#/lib/projects/live";
 
-import { AUTH_EMAIL_CAPTCHA_ACTION } from "./captcha";
 import {
   assertAccountDeletable,
   assertOrganizationPolicy,
@@ -49,6 +48,7 @@ import {
   organizationRoles,
   syncSeats,
 } from "./organization-policy";
+import { AUTH_EMAIL_CAPTCHA_ACTION } from "./roles";
 import { enforceTwoFactorOnSignIn } from "./two-factor";
 
 // Loaded on first use because only Workers provide the binding module.
@@ -417,50 +417,31 @@ async function recordAfterOrganizationAudit(
     return;
   }
 
-  if (ctx.path === "/organization/add-team-member") {
-    const added = teamMemberSchema.safeParse(ctx.context.returned);
-    if (!added.success) return;
-    const session =
-      ctx.context.session ??
-      (await getSessionFromCtx(ctx, { disableCookieCache: true }));
-    const body = teamMemberBodySchema.safeParse(ctx.body);
-    const teamRecord = await ctx.context.adapter.findOne<{
-      id: string;
-      name: string;
-      organizationId: string;
-    }>({
-      model: "team",
-      where: [{ field: "id", value: added.data.teamId }],
-    });
-    const organizationId =
-      teamRecord?.organizationId ??
-      (body.success ? body.data.organizationId : undefined) ??
-      session?.session.activeOrganizationId;
-    if (!organizationId) return;
-    const targetUser = await ctx.context.internalAdapter.findUserById(
-      added.data.userId,
-    );
-    await audit({
-      organizationId,
-      actorUserId: session?.user.id ?? null,
-      action: "team.member_added",
-      targetType: "team",
-      targetId: added.data.teamId,
-      metadata: {
-        teamName: teamRecord?.name ?? null,
-        targetUserId: added.data.userId,
-        targetEmail: targetUser?.email ?? null,
-      },
-    });
-    return;
-  }
-
-  if (ctx.path === "/organization/remove-team-member") {
-    const returned = ctx.context.returned;
-    if (!returned || typeof returned !== "object" || !("message" in returned))
-      return;
-    const body = teamMemberBodySchema.safeParse(ctx.body);
-    if (!body.success) return;
+  if (
+    ctx.path === "/organization/add-team-member" ||
+    ctx.path === "/organization/remove-team-member"
+  ) {
+    const isAdd = ctx.path === "/organization/add-team-member";
+    let teamId: string;
+    let targetUserId: string;
+    let bodyOrgId: string | undefined;
+    if (isAdd) {
+      const added = teamMemberSchema.safeParse(ctx.context.returned);
+      if (!added.success) return;
+      teamId = added.data.teamId;
+      targetUserId = added.data.userId;
+      const body = teamMemberBodySchema.safeParse(ctx.body);
+      bodyOrgId = body.success ? body.data.organizationId : undefined;
+    } else {
+      const returned = ctx.context.returned;
+      if (!returned || typeof returned !== "object" || !("message" in returned))
+        return;
+      const body = teamMemberBodySchema.safeParse(ctx.body);
+      if (!body.success) return;
+      teamId = body.data.teamId;
+      targetUserId = body.data.userId;
+      bodyOrgId = body.data.organizationId;
+    }
     const session =
       ctx.context.session ??
       (await getSessionFromCtx(ctx, { disableCookieCache: true }));
@@ -470,25 +451,24 @@ async function recordAfterOrganizationAudit(
       organizationId: string;
     }>({
       model: "team",
-      where: [{ field: "id", value: body.data.teamId }],
+      where: [{ field: "id", value: teamId }],
     });
     const organizationId =
       teamRecord?.organizationId ??
-      body.data.organizationId ??
+      bodyOrgId ??
       session?.session.activeOrganizationId;
     if (!organizationId) return;
-    const targetUser = await ctx.context.internalAdapter.findUserById(
-      body.data.userId,
-    );
+    const targetUser =
+      await ctx.context.internalAdapter.findUserById(targetUserId);
     await audit({
       organizationId,
       actorUserId: session?.user.id ?? null,
-      action: "team.member_removed",
+      action: isAdd ? "team.member_added" : "team.member_removed",
       targetType: "team",
-      targetId: body.data.teamId,
+      targetId: teamId,
       metadata: {
         teamName: teamRecord?.name ?? null,
-        targetUserId: body.data.userId,
+        targetUserId,
         targetEmail: targetUser?.email ?? null,
       },
     });

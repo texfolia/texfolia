@@ -6,7 +6,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
-import type { ProjectAccessRequest } from "#/lib/projects/server";
+import { lockProject, type ProjectTransaction } from "#/lib/projects/access";
 import {
   checkProjectQuota,
   commitSources,
@@ -15,96 +15,92 @@ import {
   type SourceUpload,
 } from "#/lib/storage/server";
 
-// Locks the project row and checks access, throwing to deny. The app owns which
-// grants apply, such as collaborators and share links.
-export type CollaborationLock = (request: ProjectAccessRequest) => Promise<{
-  canWrite: boolean;
-  /** Anonymous share-link guests. */
-  guest: boolean;
-}>;
-
-export async function projectCollaborationAccess(
+async function withCollaborationAccess<T>(
   db: Db,
   projectId: string,
   userId: string,
-  options: { lock: CollaborationLock; register?: boolean },
+  options: { register?: boolean } | undefined,
+  resolve: (
+    tx: ProjectTransaction,
+    access: { canWrite: boolean; guest: boolean },
+  ) => Promise<T>,
 ) {
   return db.transaction(async (tx) => {
-    const access = await options.lock({
-      tx,
-      projectId,
-      userId,
-      access: "read",
-    });
-    if (options.register)
+    const access = await lockProject({ tx, projectId, userId, access: "read" });
+    const result = await resolve(tx, access);
+    if (options?.register)
       await tx
         .insert(projectCollaboration)
         .values({ projectId })
         .onConflictDoNothing();
-    return { canWrite: access.canWrite };
+    return result;
   });
 }
 
-export async function collaborationAccess(
+export function projectCollaborationAccess(
+  db: Db,
+  projectId: string,
+  userId: string,
+  options?: { register?: boolean },
+) {
+  return withCollaborationAccess(
+    db,
+    projectId,
+    userId,
+    options,
+    async (_, a) => ({
+      canWrite: a.canWrite,
+    }),
+  );
+}
+
+export function collaborationAccess(
   db: Db,
   projectId: string,
   nodeId: string,
   userId: string,
-  options: { lock: CollaborationLock; register?: boolean },
+  options?: { register?: boolean },
 ) {
-  return db.transaction(async (tx) => {
-    const access = await options.lock({
-      tx,
-      projectId,
-      userId,
-      access: "read",
-    });
-    const node = await tx.query.projectNode.findFirst({
-      where: {
-        id: nodeId,
-        projectId,
-        kind: "text",
-        deletedAt: { isNull: true },
-      },
-    });
-    if (!node) throw new Error("File not found");
-    if (options.register)
-      await tx
-        .insert(projectCollaboration)
-        .values({ projectId })
-        .onConflictDoNothing();
-    return { node, canWrite: access.canWrite };
-  });
+  return withCollaborationAccess(
+    db,
+    projectId,
+    userId,
+    options,
+    async (tx, { canWrite }) => {
+      const node = await tx.query.projectNode.findFirst({
+        where: {
+          id: nodeId,
+          projectId,
+          kind: "text",
+          deletedAt: { isNull: true },
+        },
+      });
+      if (!node) throw new Error("File not found");
+      return { node, canWrite };
+    },
+  );
 }
 
-// The scratchpad is for people signed in with access to the project, including
-// through a share link; anonymous guests cannot open it. Editors may edit it.
-export async function scratchpadAccess(
+export function scratchpadAccess(
   db: Db,
   projectId: string,
   userId: string,
-  options: { lock: CollaborationLock; register?: boolean },
+  options?: { register?: boolean },
 ) {
-  return db.transaction(async (tx) => {
-    const { canWrite, guest } = await options.lock({
-      tx,
-      projectId,
-      userId,
-      access: "read",
-    });
-    if (guest) throw new Error("File not found");
-    if (options.register)
-      await tx
-        .insert(projectCollaboration)
-        .values({ projectId })
-        .onConflictDoNothing();
-    return { canWrite };
-  });
+  return withCollaborationAccess(
+    db,
+    projectId,
+    userId,
+    options,
+    async (_, { canWrite, guest }) => {
+      if (guest) throw new Error("File not found");
+      return { canWrite };
+    },
+  );
 }
 
 export type SourceNode = { objectKey: string | null; updatedAt: Date };
 
-// Callers verify access first; this only reads a live text node.
 export async function sourceNode(
   db: Db,
   projectId: string,
@@ -130,14 +126,11 @@ export async function sourceNode(
   return node;
 }
 
-// Accepted edits remain durable even if their author's access is later revoked
-// or the project moves to the trash. Returns null when the file is gone.
 export async function persistMergedSource(options: {
   db: Db;
   bucket: SourceBucket;
   projectId: string;
   nodeId: string;
-  /** The versions this save may replace, besides its own from an earlier try. */
   expectedObjectKeys: readonly (string | null)[];
   upload: SourceUpload;
 }) {
@@ -152,7 +145,6 @@ export async function persistMergedSource(options: {
         deletedAt: { isNull: true },
       },
     });
-  // A file that is gone or over its quota must not leave an upload per edit.
   const found = await readNode(db);
   if (!found) return null;
   await checkProjectQuota(db, projectId, {
@@ -179,7 +171,6 @@ export async function persistMergedSource(options: {
         previousSize: node.sizeBytes,
         sizeBytes,
       });
-      // A retry after a successful SQL commit is safe; other external writes are conflicts.
       if (
         node.objectKey !== objectKey &&
         !expectedObjectKeys.includes(node.objectKey)

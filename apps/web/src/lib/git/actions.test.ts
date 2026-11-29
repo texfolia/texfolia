@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { Db } from "@texfolia/db";
 import { projectGit, projectNode } from "@texfolia/db/schema";
 
-import type { LockProject } from "#/lib/projects/server";
+import type { lockProject } from "#/lib/projects/server";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { gitVersion, runGit } from "./actions";
@@ -120,7 +120,7 @@ function createHarness({
     }),
   } as unknown as Db;
 
-  const lock: LockProject = async () => ({
+  const lock: typeof lockProject = async () => ({
     id: projectId,
     ownerId: user.id,
     organizationId: null,

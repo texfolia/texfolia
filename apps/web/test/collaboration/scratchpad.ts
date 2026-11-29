@@ -16,7 +16,7 @@ import {
 } from "#/lib/collaboration";
 import { shareCookieName } from "#/lib/sharing/share-token";
 
-import { createProject } from "../../src/lib/projects/project.server";
+import { createProject } from "../../src/lib/projects/server";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

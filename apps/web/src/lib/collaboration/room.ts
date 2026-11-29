@@ -10,15 +10,24 @@ import { and, eq, isNull } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 
+import {
+  buildsFetcher,
+  invalidateSourceBuild,
+  notifyProjectMetadataChanged,
+} from "#/lib/builds/client";
 import { DutyAlarm } from "#/lib/duty-alarm";
+import type { GitAction } from "#/lib/git";
+import { runGit } from "#/lib/git/actions";
 import { mapLimit } from "#/lib/map-limit";
-import { liveAccessMs } from "#/lib/projects/live-access-interval";
-import type {
-  ProjectAccessRequest,
-  ProjectTransaction,
-} from "#/lib/projects/server";
+import { liveAccessMs } from "#/lib/projects";
+import {
+  lockProject,
+  lockProjectReaders,
+  shareLinkIdOf,
+} from "#/lib/projects/access";
 import {
   decodeSource,
+  hashSource,
   sourceHashFromKey,
   type saveSourceSchema,
 } from "#/lib/storage";
@@ -45,7 +54,6 @@ import {
   projectCollaborationAccess,
   scratchpadAccess,
   sourceNode,
-  type CollaborationLock,
   type SourceNode,
 } from "./sources";
 import {
@@ -171,49 +179,26 @@ function replaceText(doc: Y.Doc, value: string) {
   });
 }
 
-async function hashText(value: string) {
-  return Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-    ),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
+function hashText(value: string) {
+  return hashSource(new TextEncoder().encode(value));
 }
-
-// The bindings every room reads. Apps extend this with their own.
-export type CollaborationEnv = {
-  HYPERDRIVE: { connectionString: string };
-  SOURCES: R2Bucket;
-};
 
 type Saved = { objectKey: string; updatedAt: number; value: string };
 
+const isAnonymous = (userId: string) => shareLinkIdOf(userId) !== null;
+
 // The Yjs room for one project: a Durable Object that syncs, persists, and
-// flushes collaborative sources. Apps subclass it to supply what collaboration
-// does not own: project access, which principals are anonymous, and what to do
-// after sources change. The subclass is the class Wrangler binds.
-//
-// Work on one document runs in that document's queue, so documents never wait for
-// each other. Saving a document and checking access happen outside the queues:
-// only loading a document, and delivering to someone whose access is unknown,
-// wait for a database inside one.
-export abstract class CollaborationRoom<
-  E extends CollaborationEnv = CollaborationEnv,
-> extends DurableObject<E> {
-  // Locks the project and checks access. Runs inside a Postgres transaction.
-  protected abstract lockProject(
-    request: ProjectAccessRequest,
-  ): ReturnType<CollaborationLock>;
-  // The same check for several people at once, leaving out those it denies.
-  protected abstract lockReaders(request: {
-    tx: ProjectTransaction;
-    projectId: string;
-    userIds: readonly string[];
-  }): Promise<Map<string, { canWrite: boolean }>>;
-  // Anonymous principals, such as share-link viewers, have no presence.
-  protected abstract isAnonymous(userId: string): boolean;
-  // Runs after the room persists sources, for example to invalidate builds.
-  protected abstract sourcesChanged(projectId: string): Promise<void>;
+// flushes collaborative sources. Work on one document runs in that document's
+// queue, so documents never wait for each other. Saving a document and checking
+// access happen outside the queues.
+export class ProjectCollaboration extends DurableObject<Env> {
+  private async sourcesChanged(projectId: string) {
+    const builds = buildsFetcher(this.env.BUILDS);
+    await Promise.all([
+      invalidateSourceBuild(projectId, builds),
+      notifyProjectMetadataChanged(projectId, builds),
+    ]);
+  }
 
   private documents = new Map<string, Y.Doc>();
   private usedAt = new Map<string, number>();
@@ -239,7 +224,7 @@ export abstract class CollaborationRoom<
   private verification: Promise<void> = Promise.resolve();
   private alarms: DutyAlarm<"save" | "access">;
 
-  constructor(ctx: DurableObjectState, env: E) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const { sql } = ctx.storage;
     sql.exec(`CREATE TABLE IF NOT EXISTS documents (
@@ -559,7 +544,7 @@ export abstract class CollaborationRoom<
   // Removes the documents of deleted files.
   private async purge(
     projectId: string,
-    read: Awaited<ReturnType<CollaborationRoom<E>["readNodes"]>>,
+    read: Awaited<ReturnType<ProjectCollaboration["readNodes"]>>,
   ) {
     for (const nodeId of read.removed)
       await this.enqueue(nodeId, async () => this.removeDocument(nodeId));
@@ -806,7 +791,7 @@ export abstract class CollaborationRoom<
     let readers = new Map<string, { canWrite: boolean }>();
     try {
       readers = await this.withDb((db) =>
-        db.transaction((tx) => this.lockReaders({ tx, projectId, userIds })),
+        db.transaction((tx) => lockProjectReaders({ tx, projectId, userIds })),
       );
     } catch (error) {
       console.error("Collaboration access check failed", { projectId, error });
@@ -878,8 +863,7 @@ export abstract class CollaborationRoom<
     // never see who else is in the project.
     const supportsBinary = isMultiplex(info) || info.binary;
     return (
-      (supportsBinary || !binary) &&
-      !(presence && this.isAnonymous(info.userId))
+      (supportsBinary || !binary) && !(presence && isAnonymous(info.userId))
     );
   }
 
@@ -950,12 +934,12 @@ export abstract class CollaborationRoom<
       if (isMultiplex(info)) {
         if (ws === closing && !closingNodeId) continue;
         if (ws === closing && closingNodeId) closingSessionId = info.sessionId;
-        if (!this.isAnonymous(info.userId))
+        if (!isAnonymous(info.userId))
           multiplexSessions.set(info.sessionId, info);
         continue;
       }
       if (ws === closing) continue;
-      if (!info.binary || this.isAnonymous(info.userId)) continue;
+      if (!info.binary || isAnonymous(info.userId)) continue;
       const at = info.awareness?.at ?? 0;
       const existing = users.get(info.userId);
       if (!existing || at >= existing.at)
@@ -1027,10 +1011,7 @@ export abstract class CollaborationRoom<
     );
     const { projectId, userId } = info;
     const started = { generation: this.accessGeneration, at: Date.now() };
-    const access = {
-      register: true,
-      lock: (request: ProjectAccessRequest) => this.lockProject(request),
-    };
+    const access = { register: true };
     if (isMultiplex(info)) {
       let canWrite: boolean;
       try {
@@ -1081,7 +1062,7 @@ export abstract class CollaborationRoom<
       if (!this.verified(userId))
         return new Response("File not found", { status: 404 });
       const joined =
-        info.binary && !this.isAnonymous(userId) && !this.present().has(userId);
+        info.binary && !isAnonymous(userId) && !this.present().has(userId);
       const pair = new WebSocketPair();
       pair[1].serializeAttachment(info);
       this.ctx.acceptWebSocket(pair[1], [nodeId]);
@@ -1260,21 +1241,21 @@ export abstract class CollaborationRoom<
             null,
           );
           await this.broadcast(nodeId, { type: "awareness", update }, ws);
-          if (!this.isAnonymous(info.userId)) this.broadcastPeople(ws);
+          if (!isAnonymous(info.userId)) this.broadcastPeople(ws);
         }
         return undefined;
       }
       await this.verify([ws]);
       const access = this.verified(info.userId);
       if (!access) throw new Error("Project not found");
-      if (nodeId === scratchpadId && this.isAnonymous(info.userId))
+      if (nodeId === scratchpadId && isAnonymous(info.userId))
         throw new Error("File not found");
       const docInfo: DocumentInfo = { projectId: info.projectId, nodeId };
       const doc = await this.document(docInfo);
       switch (data.type) {
         case "sync": {
           const joined =
-            !this.isAnonymous(info.userId) && !this.present().has(info.userId);
+            !isAnonymous(info.userId) && !this.present().has(info.userId);
           this.ctx.storage.sql.exec(
             `INSERT INTO socket_docs (session_id, node_id, client_id) VALUES (?, ?, ?)
              ON CONFLICT (session_id, node_id) DO UPDATE SET client_id = excluded.client_id`,
@@ -1327,7 +1308,7 @@ export abstract class CollaborationRoom<
           );
           break;
         case "awareness": {
-          if (this.isAnonymous(info.userId)) break;
+          if (isAnonymous(info.userId)) break;
           const sub = this.socketDoc(info.sessionId, nodeId);
           if (!sub) break;
           const { clock, cursor } = readAwareness(data.update, sub.client_id);
@@ -1415,7 +1396,7 @@ export abstract class CollaborationRoom<
           break;
         case "awareness": {
           // Share-link viewers are not shown to collaborators.
-          if (this.isAnonymous(info.userId)) break;
+          if (isAnonymous(info.userId)) break;
           const { clock, cursor } = readAwareness(data.update, info.clientId);
           if (info.awareness && clock < info.awareness.clock) break;
           const previousActiveNodeId = this.present().get(info.userId)?.nodeId;
@@ -1654,10 +1635,7 @@ export abstract class CollaborationRoom<
       const generation = this.accessGeneration;
       const seen = this.version(nodeId);
       const { node, canWrite } = await this.withDb((db) =>
-        collaborationAccess(db, projectId, nodeId, userId, {
-          register: true,
-          lock: (request) => this.lockProject(request),
-        }),
+        collaborationAccess(db, projectId, nodeId, userId, { register: true }),
       );
       if (!canWrite) throw new Error("Viewers cannot edit documents");
       applied = await this.edit(nodeId, async () => {
@@ -1689,12 +1667,9 @@ export abstract class CollaborationRoom<
     return { objectKey: saved.objectKey, updatedAt: saved.updatedAt };
   }
 
-  // The scratchpad's text, for people with their own access to the project.
   async readScratchpad(options: { projectId: string; userId: string }) {
     await this.withDb((db) =>
-      scratchpadAccess(db, options.projectId, options.userId, {
-        lock: (request) => this.lockProject(request),
-      }),
+      scratchpadAccess(db, options.projectId, options.userId),
     );
     return this.edit(scratchpadId, async () =>
       // Reading a scratchpad nobody has opened must not create it.
@@ -1706,11 +1681,29 @@ export abstract class CollaborationRoom<
     );
   }
 
-  // Runs an operation that reads or rewrites a project's saved sources outside
-  // collaboration, such as Git, after checking access and saving accepted edits.
-  // The operation rewrites sources inside `exclusively`, which holds off edits,
-  // saves the latest ones first, and brings open documents up to date afterward.
-  protected async withSavedSources<T>(options: {
+  async gitAction(options: {
+    projectId: string;
+    user: { id: string; name: string; email: string };
+    action: GitAction;
+  }) {
+    const readOnly =
+      options.action.kind === "status" || options.action.kind === "diff";
+    const result = await this.withSavedSources({
+      projectId: options.projectId,
+      userId: options.user.id,
+      access: readOnly ? "read" : "write",
+      run: (db, exclusively) =>
+        runGit({ db, bucket: this.env.SOURCES, exclusively, ...options }),
+    });
+    if (!readOnly)
+      await notifyProjectMetadataChanged(
+        options.projectId,
+        buildsFetcher(this.env.BUILDS),
+      );
+    return result;
+  }
+
+  private async withSavedSources<T>(options: {
     projectId: string;
     userId: string;
     access: "read" | "write";
@@ -1722,7 +1715,7 @@ export abstract class CollaborationRoom<
     const { projectId, userId, access } = options;
     const read = await this.withDb(async (db) => {
       await db.transaction((tx) =>
-        this.lockProject({ tx, projectId, userId, access }),
+        lockProject({ tx, projectId, userId, access }),
       );
       return this.readNodes(db, projectId);
     });
@@ -1802,7 +1795,7 @@ export abstract class CollaborationRoom<
           }),
         ),
       );
-      if (!this.isAnonymous(info.userId) && !this.present(ws).has(info.userId))
+      if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
         this.broadcastPeople(ws, ws);
       ws.close(closeCode(code), reason);
       return;
@@ -1817,10 +1810,7 @@ export abstract class CollaborationRoom<
           null,
         );
         await this.broadcast(info.nodeId, { type: "awareness", update }, ws);
-        if (
-          !this.isAnonymous(info.userId) &&
-          !this.present(ws).has(info.userId)
-        )
+        if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
           this.broadcastPeople(ws, ws);
       }
       ws.close(closeCode(code), reason);

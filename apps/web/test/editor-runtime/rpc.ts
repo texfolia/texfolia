@@ -1,5 +1,74 @@
-// Adds the rest of the workspace's server functions to the upload fixture's.
-export * from "../workspace-upload/rpc";
+import type { z } from "zod";
+
+import type { createNodeSchema, renameNodeSchema } from "#/lib/projects";
+
+import type { createProjectNode as createNode } from "../../src/lib/projects/server";
+
+async function postFixture(path: string, data: unknown) {
+  const response = await fetch(path, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) throw new Error(await response.text());
+  return response;
+}
+
+export async function createProjectNode({
+  data,
+}: {
+  data: z.input<typeof createNodeSchema>;
+}): Promise<Awaited<ReturnType<typeof createNode>>> {
+  return (await postFixture("/fixture/nodes", data)).json();
+}
+
+export async function deleteProjectNode() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  throw new Error("Delete unavailable");
+}
+
+export async function saveProjectSource() {
+  throw new Error("Unexpected legacy draft migration");
+}
+
+export async function renameProjectNode({
+  data,
+}: {
+  data: z.input<typeof renameNodeSchema>;
+}) {
+  await postFixture("/fixture/rename", data);
+}
+
+export async function gitAction() {
+  return {
+    status: {
+      remote: null,
+      branch: null,
+      branches: [],
+      commits: [],
+      changes: [],
+    },
+  };
+}
+export async function getGitBranch() {
+  return null;
+}
+export async function getGitAccounts() {
+  return { github: false, gitlab: false };
+}
+export async function getProjectAccess() {
+  return { canManage: false, organization: null, owner: null, people: [] };
+}
+
+export async function updateProjectFormatting({
+  data,
+}: {
+  data: {
+    projectId: string;
+    formatting: { indent: number; wrap: boolean; width: number };
+  };
+}) {
+  return (await postFixture("/fixture/formatting", data)).json();
+}
 
 export async function listComments() {
   const response = await fetch("/fixture/comments");
@@ -15,6 +84,7 @@ export async function listComments() {
     key === "createdAt" ? new Date(String(value)) : value,
   ) as unknown;
 }
+
 export async function getCommentThread({
   data,
 }: {
@@ -35,6 +105,7 @@ export async function getCommentThread({
     thread: all.threads.find((item) => item.id === data.threadId) ?? null,
   };
 }
+
 export async function listMentionCandidates() {
   return { people: [] };
 }
@@ -49,6 +120,7 @@ export async function listNotifications() {
 }
 export async function markNotificationRead() {}
 export async function markAllNotificationsRead() {}
+
 export async function deleteCommentThread({
   data,
 }: {
@@ -59,32 +131,37 @@ export async function deleteCommentThread({
     body: JSON.stringify(data),
   });
 }
+
 export async function updateProjectMainFile({
   data,
 }: {
   data: { mainFile: string | null };
 }) {
-  const response = await fetch("/fixture/main-file", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-  if (!response.ok) throw new Error(await response.text());
+  await postFixture("/fixture/main-file", data);
 }
+
 async function unavailable() {
   throw new Error("Outside the editor runtime fixture");
 }
+
 export {
   unavailable as createCommentThread,
   unavailable as createShareLink,
   unavailable as createProject,
   unavailable as deleteComment,
   unavailable as deleteProject,
+  unavailable as grantProjectAccess,
+  unavailable as grantTeamAccess,
+  unavailable as importGitProject,
   unavailable as updateComment,
   unavailable as listShareLinks,
   unavailable as getProjects,
   unavailable as getProject,
   unavailable as replyToCommentThread,
   unavailable as resolveCommentThread,
+  unavailable as revokeProjectAccess,
   unavailable as revokeShareLink,
+  unavailable as revokeTeamAccess,
+  unavailable as setOrganizationRole,
   unavailable as updateProjectSpelling,
 };

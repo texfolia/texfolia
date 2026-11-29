@@ -1,6 +1,6 @@
+import { unsyncedDocuments } from "./cache";
 import { CollaborationConnection } from "./connection";
 import { CollaborativeFile } from "./file";
-import { unsyncedDocuments } from "./unsynced";
 
 type FileOptions = ConstructorParameters<typeof CollaborativeFile>[0];
 type Saved = Parameters<NonNullable<FileOptions["onSaved"]>>[0];

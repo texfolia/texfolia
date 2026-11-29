@@ -1,19 +1,20 @@
-import type { LockProject, ProjectTransaction } from "./access";
+import type { Db } from "@texfolia/db";
 
-// The file tree, saved source versions, main document, and access, read
-// inside the caller's transaction under a shared project lock.
+import { commentsVersion } from "#/lib/comments/project-comments.server";
+import { gitVersion } from "#/lib/git/actions";
+
+import { lockProject, shareLinkIdOf, type ProjectTransaction } from "./access";
+
 export async function readProjectMetadata({
   tx,
   projectId,
   userId,
-  lock,
 }: {
   tx: ProjectTransaction;
   projectId: string;
   userId: string;
-  lock: LockProject;
 }) {
-  const { canWrite, canComment, mainFile } = await lock({
+  const { canWrite, canComment, mainFile } = await lockProject({
     tx,
     projectId,
     userId,
@@ -42,4 +43,27 @@ export async function readProjectMetadata({
     canComment,
     mainFile,
   };
+}
+
+export function getProjectMetadata({
+  db,
+  ...options
+}: {
+  db: Db;
+  projectId: string;
+  userId: string;
+}) {
+  return db.transaction(async (tx) => {
+    const metadata = await readProjectMetadata({ tx, ...options });
+    const signedIn = shareLinkIdOf(options.userId) === null;
+    return {
+      ...metadata,
+      commentsVersion: signedIn
+        ? await commentsVersion(tx, options.projectId, metadata.canComment)
+        : undefined,
+      gitVersion: signedIn
+        ? await gitVersion(tx, options.projectId)
+        : undefined,
+    };
+  });
 }

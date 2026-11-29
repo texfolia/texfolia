@@ -1,7 +1,7 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
 import { useEffect, useState } from "react";
 
-import { buildFileUrl } from "#/lib/compile/build";
+import { buildFileUrl } from "#/lib/compile";
 import {
   parseSyncTex,
   readSyncTex,

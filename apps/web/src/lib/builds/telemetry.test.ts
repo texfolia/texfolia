@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { jobTimingSchema } from "@texfolia/contracts";
 
-import { parseEngineTiming } from "./telemetry";
+import { parseEngineTiming } from "./compiler";
 
 const timing = {
   temperature: "cold",

@@ -1,64 +1,50 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
-import { Button } from "#/components/ui/button";
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth/auth-client";
 
 import { check, type OrganizationState } from "./use-organization";
 
-/** Asks before a member is removed or leaves, or the organization is deleted. */
 export function OrganizationConfirmation({ org }: { org: OrganizationState }) {
   const { organization, confirmation, error, pending, run, refresh } = org;
   const close = org.closeConfirmation;
-  return (
-    <AlertDialog
-      open={!!confirmation}
-      onOpenChange={(open) => {
-        if (!open && !pending) close();
-      }}
-    >
-      <AlertDialogContent>
-        {confirmation?.kind === "remove" && (
-          <ConfirmationBody
-            title={`Remove ${confirmation.member.name}?`}
-            description={`They lose access to ${organization.name}'s projects, and the seat count is updated.`}
-            error={error}
-            pending={pending}
-            action="Remove member"
-            onCancel={close}
-            onConfirm={() =>
-              void run(async () => {
-                check(
-                  await authClient.organization.removeMember({
-                    organizationId: organization.id,
-                    memberIdOrEmail: confirmation.member.id,
-                  }),
-                  "The member could not be removed. Try again.",
-                );
-                close();
-                await refresh();
-                return "Member removed. Billing follows current membership.";
-              })
-            }
-          />
-        )}
-        {confirmation?.kind === "leave" && (
-          <ConfirmationBody
-            title={`Leave ${organization.name}?`}
-            description="You lose access to its projects until someone invites you again."
-            error={error}
-            pending={pending}
-            action="Leave organization"
-            onCancel={close}
-            onConfirm={() =>
+  const [typedName, setTypedName] = useState("");
+  const closeAll = () => {
+    setTypedName("");
+    close();
+  };
+
+  const config =
+    confirmation?.kind === "remove"
+      ? {
+          title: `Remove ${confirmation.member.name}?`,
+          description: `They lose access to ${organization.name}'s projects, and the seat count is updated.`,
+          action: "Remove member",
+          disabled: false,
+          onConfirm: () =>
+            void run(async () => {
+              check(
+                await authClient.organization.removeMember({
+                  organizationId: organization.id,
+                  memberIdOrEmail: confirmation.member.id,
+                }),
+                "The member could not be removed. Try again.",
+              );
+              closeAll();
+              await refresh();
+              return "Member removed. Billing follows current membership.";
+            }),
+        }
+      : confirmation?.kind === "leave"
+        ? {
+            title: `Leave ${organization.name}?`,
+            description:
+              "You lose access to its projects until someone invites you again.",
+            action: "Leave organization",
+            disabled: false,
+            onConfirm: () =>
               void run(async () => {
                 check(
                   await authClient.organization.leave({
@@ -67,100 +53,56 @@ export function OrganizationConfirmation({ org }: { org: OrganizationState }) {
                   "You could not leave the organization. Try again.",
                 );
                 await org.left();
-              })
+              }),
+          }
+        : confirmation?.kind === "delete"
+          ? {
+              title: `Delete ${organization.name}?`,
+              description:
+                "Its projects are deleted for every member. This cannot be undone.",
+              action: "Delete organization",
+              disabled: typedName !== organization.name,
+              onConfirm: () =>
+                void run(async () => {
+                  check(
+                    await authClient.organization.delete({
+                      organizationId: organization.id,
+                    }),
+                    "The organization could not be deleted. Try again.",
+                  );
+                  await org.left();
+                }),
             }
-          />
-        )}
-        {confirmation?.kind === "delete" && <DeleteOrganization org={org} />}
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
+          : null;
 
-/** Asks for the organization's name, too. */
-function DeleteOrganization({ org }: { org: OrganizationState }) {
-  const { organization, error, pending, run } = org;
-  const close = org.closeConfirmation;
-  const [typedName, setTypedName] = useState("");
   return (
-    <ConfirmationBody
-      title={`Delete ${organization.name}?`}
-      description="Its projects are deleted for every member. This cannot be undone."
+    <ConfirmAlert
+      open={!!config}
+      onOpenChange={(open) => {
+        if (!open) closeAll();
+      }}
+      title={config?.title}
+      description={config?.description}
       error={error}
       pending={pending}
-      disabled={typedName !== organization.name}
-      action="Delete organization"
-      onCancel={close}
-      onConfirm={() =>
-        void run(async () => {
-          check(
-            await authClient.organization.delete({
-              organizationId: organization.id,
-            }),
-            "The organization could not be deleted. Try again.",
-          );
-          await org.left();
-        })
-      }
+      disabled={config?.disabled}
+      action={config?.action}
+      pendingAction="Working…"
+      onConfirm={() => config?.onConfirm()}
     >
-      <Field>
-        <FieldLabel htmlFor="delete-organization-name">
-          Type {organization.name} to confirm
-        </FieldLabel>
-        <Input
-          id="delete-organization-name"
-          autoComplete="off"
-          value={typedName}
-          onChange={(event) => setTypedName(event.target.value)}
-        />
-      </Field>
-    </ConfirmationBody>
-  );
-}
-
-function ConfirmationBody({
-  title,
-  description,
-  error,
-  pending,
-  disabled = false,
-  action,
-  onCancel,
-  onConfirm,
-  children,
-}: {
-  title: string;
-  description: string;
-  error: string;
-  pending: boolean;
-  disabled?: boolean;
-  action: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-  children?: ReactNode;
-}) {
-  return (
-    <>
-      <AlertDialogTitle>{title}</AlertDialogTitle>
-      <AlertDialogDescription>{description}</AlertDialogDescription>
-      {children}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
+      {confirmation?.kind === "delete" && (
+        <Field>
+          <FieldLabel htmlFor="delete-organization-name">
+            Type {organization.name} to confirm
+          </FieldLabel>
+          <Input
+            id="delete-organization-name"
+            autoComplete="off"
+            value={typedName}
+            onChange={(event) => setTypedName(event.target.value)}
+          />
+        </Field>
       )}
-      <AlertDialogFooter>
-        <Button variant="outline" disabled={pending} onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button
-          variant="destructive"
-          disabled={pending || disabled}
-          onClick={onConfirm}
-        >
-          {pending ? "Working…" : action}
-        </Button>
-      </AlertDialogFooter>
-    </>
+    </ConfirmAlert>
   );
 }

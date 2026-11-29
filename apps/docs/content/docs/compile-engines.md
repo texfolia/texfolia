@@ -34,7 +34,7 @@ NAT-316's multiple-engine acceptance criteria.
 
 ## Current compile path
 
-The authenticated [web compile route](../../../web/src/lib/compile/compile-route.server.ts)
+The authenticated [web compile route](../../../web/src/lib/compile/route.ts)
 checks project access, reserves a job using `compileRequestDigest`, reconciles
 sources, and forwards the request to the private compiler. Its digest includes
 the submitted source delta and clean-build flag, but no engine choice.
@@ -213,7 +213,7 @@ deployment has moved to the new protocol.
 ## Proposed telemetry
 
 Telemetry currently records `engine: "tectonic" | "unknown"` in
-[build telemetry](../../../web/src/lib/builds/telemetry.ts) and the web timing parser.
+[build telemetry](../../../web/src/lib/builds/compiler.ts) and the web timing parser.
 Only `tectonic` and `unknown` are accepted by `engineSchema`. Restore a
 `texlive` value only when a TeX Live mode actually ships. Add `engineId` and
 `cacheVersion` to distinguish actual compile modes and toolchains. Old timing

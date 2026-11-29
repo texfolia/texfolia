@@ -9,7 +9,7 @@ import {
   type SourceBucket,
 } from "#/lib/storage/server";
 
-import { availableProjectName, type LockProject } from "./access";
+import { availableProjectName, lockProject } from "./access";
 
 // Copies a readable project's saved sources, main document, formatting, and
 // spelling settings into a new personal project. Collaborators, share links, comments, chats,
@@ -19,13 +19,11 @@ export async function duplicateProject({
   bucket,
   userId,
   projectId,
-  lock,
 }: {
   db: Db;
   bucket: SourceBucket;
   userId: string;
   projectId: string;
-  lock: LockProject;
 }) {
   const { source, nodes } = await db.transaction(async (tx) => {
     const [owner] = await tx
@@ -33,7 +31,7 @@ export async function duplicateProject({
       .from(user)
       .where(eq(user.id, userId));
     if (!owner) throw new Error("Project not found");
-    const source = await lock({ tx, projectId, userId, access: "read" });
+    const source = await lockProject({ tx, projectId, userId, access: "read" });
     if (source.guest) throw new Error("Project not found");
     const nodes = await tx.query.projectNode.findMany({
       where: { projectId, deletedAt: { isNull: true } },

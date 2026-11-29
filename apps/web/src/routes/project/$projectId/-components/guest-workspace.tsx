@@ -7,10 +7,10 @@ import { BinaryPreview } from "#/components/binary-preview";
 import { lazyPanel } from "#/components/lazy-panel";
 import { PanelHeader } from "#/components/panel-header";
 import { ProjectBuildEvents } from "#/lib/compile";
-import { buildFileUrl } from "#/lib/compile/build";
+import { buildFileUrl } from "#/lib/compile";
 import { projectMainFile, projectPaths } from "#/lib/projects";
 import type { GuestProject } from "#/lib/projects/project.functions";
-import { imageType } from "#/lib/storage/preview";
+import { imageType } from "#/lib/storage";
 import { ThemeProvider } from "#/providers/theme-provider";
 
 const PdfViewer = lazy(() => import("./pdf"));

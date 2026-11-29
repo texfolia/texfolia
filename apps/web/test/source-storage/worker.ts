@@ -21,25 +21,25 @@ import {
 } from "#/lib/storage";
 import { collectSourceGarbage, type SourceBucket } from "#/lib/storage/server";
 
-import { compileResync } from "../../src/lib/compile/compile-source.server";
-import { getProjectMetadata } from "../../src/lib/projects/project-metadata.server";
-import {
-  createProjectNode,
-  renameProjectNode,
-} from "../../src/lib/projects/project-node.server";
+import { compileResync } from "../../src/lib/compile/sources";
 import {
   deleteProjectNode,
   readProjectSource,
   saveProjectSource,
 } from "../../src/lib/projects/project-source.server";
+import { getProjectMetadata } from "../../src/lib/projects/server";
+import {
+  createProjectNode,
+  renameProjectNode,
+} from "../../src/lib/projects/server";
 import {
   createProject,
   deleteTrashedProject,
   getProject,
   trashProject,
-} from "../../src/lib/projects/project.server";
+} from "../../src/lib/projects/server";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/project-collaboration.server";
+export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 import { collectProjectSources } from "../collection";
 
 async function deleteForever(db: Db, userId: string, projectId: string) {

@@ -4,7 +4,6 @@ import {
   defaultSpellingLanguage,
   spellingLanguageSchema,
 } from "#/lib/editor/spelling/languages";
-import { editorThemes } from "#/lib/editor/themes/theme-extensions";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import {
   ProjectFilesProvider,
@@ -47,7 +46,7 @@ export function MemberWorkspace({
     [project, files],
   );
   return (
-    <ThemeProvider userId={userId} editorThemes={editorThemes}>
+    <ThemeProvider userId={userId}>
       <SettingsProvider key={project.id} userId={userId} project={settings}>
         <ProjectFilesProvider store={files}>
           <ProjectWorkspace

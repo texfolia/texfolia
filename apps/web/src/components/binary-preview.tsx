@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense } from "react";
 
 import { ImagePreview } from "#/components/image-preview";
 import { useSourceFile } from "#/hooks/use-source-file";
-import { previewType } from "#/lib/storage/preview";
+import { previewType } from "#/lib/storage";
 
 const PdfViewer = lazy(
   () => import("#/routes/project/$projectId/-components/pdf"),

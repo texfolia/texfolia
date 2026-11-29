@@ -11,7 +11,7 @@ import {
 import { eq, inArray } from "drizzle-orm";
 
 import type { EmailMessage } from "../../src/lib/email";
-import { createProject } from "../../src/lib/projects/project.server";
+import { createProject } from "../../src/lib/projects/server";
 import {
   createShareLink,
   listShareLinks,

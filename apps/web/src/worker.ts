@@ -1,19 +1,21 @@
 import handler from "@tanstack/react-start/server-entry";
 import { createDb, type Db } from "@texfolia/db";
 
-import { gatewayRequestCost } from "#/lib/ai/gateway";
+import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { expireOrganizationInvitations } from "#/lib/audit/audit.server";
 import { reconcileAiUsage } from "#/lib/billing/server";
-import { handleBuildQueue } from "#/lib/builds/server";
+import { handleBuildQueue } from "#/lib/builds/project-builds.server";
 import { collectGitObjects } from "#/lib/git/server";
 
-import { aiConfig } from "./lib/ai/ai-config.server";
 import { collectProjectSources } from "./lib/projects/project-source.server";
-import { deleteExpiredProjects } from "./lib/projects/project.server";
+import { deleteExpiredProjects } from "./lib/projects/server";
 import { cspNonceHeader, withSecurityHeaders } from "./lib/security-headers";
 
-export { CompileUsage, ProjectBuilds } from "./lib/builds/server";
-export { ProjectCollaboration } from "./lib/collaboration/project-collaboration.server";
+export {
+  CompileUsage,
+  ProjectBuilds,
+} from "./lib/builds/project-builds.server";
+export { ProjectCollaboration } from "./lib/collaboration/room";
 
 // Runs a job on its own Postgres connection so concurrent jobs do not contend
 // on a single-connection pool. Jobs that do not need Postgres never open one.

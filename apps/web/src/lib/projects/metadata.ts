@@ -1,11 +1,6 @@
 import { z } from "zod";
 
-async function sha256Hex(bytes: Uint8Array<ArrayBuffer>) {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
+import { hashSource } from "#/lib/storage";
 
 export const projectMetadataSchema = z.object({
   nodes: z.array(
@@ -41,7 +36,7 @@ export function projectMetadataHash({
   ...rest
 }: ProjectMetadata) {
   const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-  return sha256Hex(
+  return hashSource(
     new TextEncoder().encode(
       JSON.stringify([
         [...nodes].sort((a, b) => byId(a.id, b.id)),
@@ -81,7 +76,7 @@ export function projectMetadataVersion(
     textSource?: "saved" | "live";
   },
 ) {
-  return sha256Hex(
+  return hashSource(
     new TextEncoder().encode(projectSourcesFingerprint(options)),
   );
 }

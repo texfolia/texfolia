@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { liveAccessMs } from "#/lib/projects/live-access-interval";
+import { liveAccessMs } from "#/lib/projects";
 
 import { LiveAccess } from "./live-access";
 

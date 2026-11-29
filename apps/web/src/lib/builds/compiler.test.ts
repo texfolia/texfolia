@@ -9,8 +9,8 @@ import {
 import { collectSinks } from "../../../test/builds/engine";
 import { memoryStore, type StoredObject } from "../../../test/builds/stores";
 import { createCompilerEngine } from "./compiler";
-import { EngineError, HttpError, MissingSourceError } from "./project";
 import { sourceHash, type SyncedProject } from "./source-sync";
+import { EngineError, HttpError, MissingSourceError } from "./types";
 import type { Engine } from "./types";
 
 const bytes = (text: string) => new TextEncoder().encode(text);

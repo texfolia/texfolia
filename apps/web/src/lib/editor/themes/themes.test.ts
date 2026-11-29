@@ -15,8 +15,7 @@ import {
   migrateAppearance,
   selectedTheme,
 } from "./appearance";
-import { editorTheme } from "./theme-editor";
-import { loadedThemeExtension, loadThemeExtension } from "./theme-extensions";
+import { editorTheme, themeExtension } from "./theme-extensions";
 import {
   appearanceStorageKey,
   catalogTheme,
@@ -25,16 +24,15 @@ import {
   themeCatalog,
 } from "./themes";
 
-test("catalog has unique themes with matching CodeMirror extensions and modes", async () => {
+test("catalog has unique themes with matching CodeMirror extensions and modes", () => {
   expect(themeCatalog.length).toBeGreaterThanOrEqual(8);
   expect(new Set(themeCatalog.map((theme) => theme.id)).size).toBe(
     themeCatalog.length,
   );
   for (const definition of themeCatalog) {
     const resolved = resolveTheme(definition);
-    const loaded = await loadThemeExtension(definition.id);
-    expect(loadedThemeExtension(definition.id)).toBe(loaded);
-    const extension = editorTheme(resolved, loaded);
+    expect(themeExtension(definition.id)).toBe(themeExtension(definition.id));
+    const extension = editorTheme(resolved);
     expect(resolved.variables["--background"]).toBe(
       definition.settings.background,
     );
@@ -69,12 +67,9 @@ test("catalog has unique themes with matching CodeMirror extensions and modes", 
   ).not.toBe("none");
 });
 
-test("theme highlighting handles the inherited LaTeX tags", async () => {
+test("theme highlighting handles the inherited LaTeX tags", () => {
   const state = EditorState.create({
-    extensions: editorTheme(
-      resolveTheme(catalogTheme("dracula")),
-      await loadThemeExtension("dracula"),
-    ),
+    extensions: editorTheme(resolveTheme(catalogTheme("dracula"))),
   });
   expect(highlightingFor(state, [latexTags.command])).toBe(
     highlightingFor(state, [tags.keyword]),

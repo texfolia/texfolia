@@ -12,7 +12,7 @@ import {
   MenubarGroup,
   MenubarCheckboxItem,
 } from "#/components/ui/menubar";
-import type { EditorCommand } from "#/lib/editor/editor-command";
+import type { EditorCommand } from "#/lib/editor/position";
 import type { ShortcutAction } from "#/lib/shortcuts/shortcuts";
 import type {
   PanelView,

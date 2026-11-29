@@ -1,4 +1,5 @@
 import {
+  extractLatexMacros,
   type LatexMacroMap,
   type MathRange,
   mathRangeAt,
@@ -28,6 +29,21 @@ export type MathPreviewOptions = {
   /** Returns user-defined LaTeX macros from the project preamble and/or current file. */
   getMacros?: () => LatexMacroMap;
 };
+
+export function cachedLatexMacros(
+  getSource: () => string,
+): () => LatexMacroMap {
+  let cachedSource = "";
+  let macros: LatexMacroMap = {};
+  return () => {
+    const source = getSource();
+    if (source !== cachedSource) {
+      cachedSource = source;
+      macros = extractLatexMacros(source);
+    }
+    return macros;
+  };
+}
 
 type CursorPreviewState = {
   range: MathRange;

@@ -18,8 +18,7 @@ import {
   coordinatorSnapshotSchema,
   ProjectCoordinatorCore,
 } from "./coordinator";
-import { HttpError } from "./project";
-import type { ObjectStore } from "./types";
+import { HttpError, type ObjectStore } from "./types";
 
 const timing = {
   ...unknownEngineTiming,

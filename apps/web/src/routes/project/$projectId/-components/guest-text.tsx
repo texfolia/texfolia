@@ -2,7 +2,6 @@ import {
   isLatexFilename,
   languageForFilename,
 } from "@texfolia/codemirror-lang-latex";
-import { extractLatexMacros, type LatexMacroMap } from "@texfolia/editor";
 import CodeMirror, { EditorState } from "@uiw/react-codemirror";
 import { cn } from "cn";
 import {
@@ -16,8 +15,8 @@ import {
 import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { CollaborativeFile } from "#/lib/collaboration/browser";
 import { markdownSupport } from "#/lib/editor/markdown";
-import { mathPreview } from "#/lib/editor/math/preview";
-import { extensionOf } from "#/lib/storage/extension";
+import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
+import { extensionOf } from "#/lib/storage";
 
 import type { GuestNode } from "./guest-workspace";
 
@@ -47,10 +46,6 @@ export function GuestText({
   const isLatex = isLatexFilename(node.name);
   const valueRef = useRef(value);
   valueRef.current = value;
-  const macroCacheRef = useRef<{ source: string; macros: LatexMacroMap }>({
-    source: "",
-    macros: {},
-  });
   const extensions = useMemo(() => {
     const extension = extensionOf(node.name);
     const texSupport = languageForFilename(node.name, {
@@ -63,20 +58,7 @@ export function GuestText({
         ? [markdownSupport()]
         : [];
     const preview = isLatex
-      ? [
-          mathPreview({
-            getMacros: () => {
-              const source = valueRef.current;
-              if (macroCacheRef.current.source !== source) {
-                macroCacheRef.current = {
-                  source,
-                  macros: extractLatexMacros(source),
-                };
-              }
-              return macroCacheRef.current.macros;
-            },
-          }),
-        ]
+      ? [mathPreview({ getMacros: cachedLatexMacros(() => valueRef.current) })]
       : [];
     return [EditorState.readOnly.of(true), ...language, ...preview];
   }, [node.name, isLatex]);

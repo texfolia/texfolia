@@ -16,12 +16,12 @@ import { projectCollaboratorEmail, type EmailDelivery } from "#/lib/email";
 import {
   invalidateProjectAccess,
   isProjectManager,
-  requireProjectManager,
+  lockManagedProject as lockManaged,
+  lockProject,
   type LiveProjects,
   type ProjectTransaction,
 } from "#/lib/projects/server";
 
-import { lockProject } from "./project-access.server";
 import type {
   grantProjectAccessSchema,
   grantTeamAccessSchema,
@@ -33,18 +33,17 @@ import { takeSharingEmail } from "./sharing-limit.server";
 
 type AccessRequest = { db: Db; userId: string; projectId: string };
 
-// Locks the project for writing, and allows only the people who manage it: a
-// personal project's owner, or its organization's owners and admins.
-async function lockManagedProject(
+function lockManagedProject(
   tx: ProjectTransaction,
   projectId: string,
   userId: string,
 ) {
-  const found = await lockProject({ tx, projectId, userId });
-  await requireProjectManager(tx, found, userId).catch(() => {
-    throw new Error("Only people who manage this project can manage access.");
-  });
-  return found;
+  return lockManaged(
+    tx,
+    projectId,
+    userId,
+    "Only people who manage this project can manage access.",
+  );
 }
 
 function requireOrganizationProject(found: { organizationId: string | null }) {

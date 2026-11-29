@@ -12,8 +12,8 @@ import {
   collectCollaborationSources,
   requestCollaborationCleanup,
   type CollaborationCleanup,
-} from "#/lib/collaboration/server";
-import { lockProject } from "#/lib/sharing/project-access.server";
+} from "#/lib/collaboration/cleanup";
+import { lockProject } from "#/lib/projects/server";
 import { decodeSource, type saveSourceSchema } from "#/lib/storage";
 import {
   checkProjectQuota,

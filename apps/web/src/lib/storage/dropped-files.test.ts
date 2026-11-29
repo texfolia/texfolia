@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { readDroppedFiles } from "./dropped-files";
+import { readDroppedFiles } from "./browser";
 
 function file(name: string) {
   const value = new File([name], name);

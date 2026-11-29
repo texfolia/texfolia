@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
@@ -333,42 +327,25 @@ export function PasskeysSection({
           </ul>
         )}
 
-        <AlertDialog
+        <ConfirmAlert
           open={deletingPasskey !== null}
           onOpenChange={(open) => {
             if (!open) setDeletingPasskey(null);
           }}
-        >
-          <AlertDialogContent>
-            <AlertDialogTitle>Remove passkey?</AlertDialogTitle>
-            <AlertDialogDescription>
-              You will no longer be able to sign in with{" "}
-              {deletingPasskey?.name ||
-                getAuthenticatorName(deletingPasskey?.aaguid ?? undefined) ||
-                "this passkey"}
-              .
-            </AlertDialogDescription>
-            <AlertDialogFooter>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => setDeletingPasskey(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={busy || !deletingPasskey}
-                onClick={() => {
-                  if (deletingPasskey)
-                    void handleDeletePasskey(deletingPasskey.id);
-                }}
-              >
-                {busy ? "Removing…" : "Remove passkey"}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          title="Remove passkey?"
+          description={`You will no longer be able to sign in with ${
+            deletingPasskey?.name ||
+            getAuthenticatorName(deletingPasskey?.aaguid ?? undefined) ||
+            "this passkey"
+          }.`}
+          pending={busy}
+          disabled={!deletingPasskey}
+          action="Remove passkey"
+          pendingAction="Removing…"
+          onConfirm={() => {
+            if (deletingPasskey) void handleDeletePasskey(deletingPasskey.id);
+          }}
+        />
       </ItemContent>
     </Item>
   );

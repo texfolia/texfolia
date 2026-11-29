@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-import { decodeSource, sourceContentSchema } from "#/lib/storage";
+import { decodeSource, hashSource, sourceContentSchema } from "#/lib/storage";
+
+export { hashSource };
 
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const compileDeltaSchema = z.object({
@@ -23,13 +25,6 @@ export type CompileSources = Record<
   string,
   string | { base64: string } | { hash: string; key?: string }
 >;
-
-export async function hashSource(bytes: Uint8Array<ArrayBuffer>) {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 export class ProjectSourceSync {
   private revision = 0;

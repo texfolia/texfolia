@@ -1,9 +1,12 @@
 import { toolDefinition } from "@tanstack/ai";
+import type { Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import type { Auth } from "#/lib/auth/auth";
 import { parseCompileLog } from "#/lib/compile";
+import { compileHandlers } from "#/lib/compile/route";
 import { gitBranchSchema, type GitAction } from "#/lib/git";
 import { mapLimit } from "#/lib/map-limit";
 import {
@@ -11,12 +14,15 @@ import {
   projectNodePaths,
   projectPaths,
 } from "#/lib/projects";
+import { deleteProjectNode } from "#/lib/projects/project-source.server";
+import { createProjectNode, renameProjectNode } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
 import { editContext } from "./revert";
 import { isAgentsFile, parseSkill, skillFolderName } from "./skills";
 import { readConcurrency, searchSources } from "./source-search";
-import type { AssistantContext, AssistantWorkspace } from "./workspace";
+
+export type AssistantEnv = Pick<Env, "SOURCES" | "COLLABORATION">;
 
 /** Tools that change project state; offered only to collaborators who can edit. */
 const writeToolNames = new Set([
@@ -40,14 +46,16 @@ const maxAgentsFiles = 100;
 export function projectTools({
   db,
   auth,
-  workspace,
+  env,
   projectId,
   userId,
   canWrite,
   headers,
   signal,
-}: AssistantContext & {
-  workspace: AssistantWorkspace;
+}: {
+  db: Db;
+  auth: Auth;
+  env: AssistantEnv;
   projectId: string;
   userId: string;
   canWrite: boolean;
@@ -120,9 +128,10 @@ export function projectTools({
         continue;
       }
       signal.throwIfAborted();
-      const created = await workspace.createNode({
+      const created = await createProjectNode({
         db,
-        userId,
+        ownerId: userId,
+        bucket: env.SOURCES,
         data: {
           id: crypto.randomUUID(),
           projectId,
@@ -148,9 +157,8 @@ export function projectTools({
     if (!node) throw new Error("Text file not found");
     if (node.sizeBytes > BigInt(maxEditBytes))
       throw new Error("File exceeds the assistant's 64 KiB read limit");
-    // A replaced object outlives this read, so no transaction stays open for it.
     const object = node.objectKey
-      ? await workspace.bucket.get(node.objectKey)
+      ? await env.SOURCES.get(node.objectKey)
       : null;
     if (node.objectKey && !object) throw new Error("Saved source is missing");
     return { node, content: object ? await object.text() : "" };
@@ -168,7 +176,7 @@ export function projectTools({
   async function gitAction(action: GitAction) {
     signal.throwIfAborted();
     const user = await loadUser();
-    const result = await workspace.gitAction({
+    const result = await env.COLLABORATION.getByName(projectId).gitAction({
       projectId,
       user: { id: userId, name: user.name, email: user.email },
       action,
@@ -262,7 +270,7 @@ export function projectTools({
               problems: ["SKILL.md exceeds the assistant's 64 KiB read limit."],
             };
           const object = node.objectKey
-            ? await workspace.bucket.get(node.objectKey)
+            ? await env.SOURCES.get(node.objectKey)
             : null;
           return parseSkill(node.path, object ? await object.text() : "");
         },
@@ -290,7 +298,10 @@ export function projectTools({
     }).server(async () => {
       signal.throwIfAborted();
       const bytes = new TextEncoder().encode(
-        await workspace.readScratchpad({ projectId, userId }),
+        await env.COLLABORATION.getByName(projectId).readScratchpad({
+          projectId,
+          userId,
+        }),
       );
       return {
         // A character cut at the limit is left out.
@@ -314,9 +325,7 @@ export function projectTools({
         files: nodes.filter((node) => node.kind === "text"),
         async read({ objectKey }) {
           signal.throwIfAborted();
-          const object = objectKey
-            ? await workspace.bucket.get(objectKey)
-            : null;
+          const object = objectKey ? await env.SOURCES.get(objectKey) : null;
           return object ? object.text() : "";
         },
         query,
@@ -374,7 +383,7 @@ export function projectTools({
       if (new TextEncoder().encode(updated).byteLength > maxEditBytes)
         throw new Error("Edited file exceeds 64 KiB");
       signal.throwIfAborted();
-      const version = await workspace.saveSource({
+      const version = await env.COLLABORATION.getByName(projectId).saveSource({
         userId,
         name: "Texfolia assistant",
         data: {
@@ -414,9 +423,10 @@ export function projectTools({
         throw new Error("File exceeds 64 KiB");
       const { parentId, name } = await parentFolder(project, path);
       signal.throwIfAborted();
-      const created = await workspace.createNode({
+      const created = await createProjectNode({
         db,
-        userId,
+        ownerId: userId,
+        bucket: env.SOURCES,
         data: {
           id: crypto.randomUUID(),
           projectId,
@@ -443,7 +453,7 @@ export function projectTools({
       const node = findPath(project, path);
       const { parentId, name } = await parentFolder(project, newPath);
       signal.throwIfAborted();
-      await workspace.renameNode({
+      await renameProjectNode({
         db,
         userId,
         data: { projectId, nodeId: node.id, parentId, name },
@@ -458,11 +468,12 @@ export function projectTools({
     }).server(async ({ path }) => {
       const node = findPath(await tree(), path);
       signal.throwIfAborted();
-      await workspace.deleteNode({
+      await deleteProjectNode({
         db,
         userId,
         projectId,
         nodeId: node.id,
+        collaboration: env.COLLABORATION,
       });
       return { path, deleted: true };
     }),
@@ -479,7 +490,7 @@ export function projectTools({
       requestHeaders.set("Content-Type", "application/json");
       // Without editor metadata, the route snapshots every saved source under lock.
       requestHeaders.delete("X-Source-Metadata");
-      const response = await workspace.compile.POST({
+      const response = await compileHandlers.POST({
         request: new Request(`https://internal/api/compile/${projectId}`, {
           method: "POST",
           headers: requestHeaders,
@@ -510,7 +521,7 @@ export function projectTools({
       }),
     }).server(async ({ jobId, mainFile }) => {
       const { nodes, main } = await files();
-      const response = await workspace.compile.GET({
+      const response = await compileHandlers.GET({
         request: new Request(
           `https://internal/api/compile/${projectId}?job=${jobId}`,
           { headers, signal },

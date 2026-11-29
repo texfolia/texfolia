@@ -1,11 +1,18 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { redoDepth, undoDepth } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
-import type { LatexMacroMap, LatexProblem, TableInput } from "@texfolia/editor";
+import {
+  IconDots,
+  IconEye,
+  IconFolderOpen,
+  IconMathSymbols,
+  IconMessagePlus,
+  IconSearch,
+} from "@tabler/icons-react";
+import type { LatexProblem, TableInput } from "@texfolia/editor";
 import {
   addLatexPackage,
   defaultFormatSettings,
-  extractLatexMacros,
   type FormatSettings,
   insertLatexSymbol,
   insertLatexTable,
@@ -29,6 +36,11 @@ import {
 } from "react";
 
 import { type Confirmation, ConfirmDialog } from "#/components/confirm-dialog";
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/panel-header";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
@@ -37,29 +49,36 @@ import {
   ContextMenuTrigger,
 } from "#/components/ui/context-menu";
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { useLatexFormatter } from "#/hooks/use-latex-formatter";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { documentCachingStopped } from "#/lib/collaboration/browser";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
-import type { EditorCommand } from "#/lib/editor/editor-command";
-import { mathPreview } from "#/lib/editor/math/preview";
+import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import {
+  type EditorCommand,
   type EditorJump,
   type EditorSnapshot,
   jumpTo,
   restoreSnapshot,
+  selectedLines,
 } from "#/lib/editor/position";
-import { selectedLines } from "#/lib/editor/selection";
 import { formatImageSnippet } from "#/lib/projects";
+import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
-import { hasSourcePreview, imageType } from "#/lib/storage/preview";
 import { useSettings } from "#/providers/settings-provider";
 
-import { useEditorCommands } from "../-hooks/use-editor-commands";
+import {
+  isEditorCommandDisabled,
+  useEditorCommands,
+} from "../-hooks/use-editor-commands";
 import {
   type EditorComments,
   useEditorComments,
@@ -67,20 +86,6 @@ import {
 import { useEditorExtensions } from "../-hooks/use-editor-extensions";
 import { useEditorShortcuts } from "../-hooks/use-editor-shortcuts";
 import { useEditorSpellcheck } from "../-hooks/use-editor-spellcheck";
-import {
-  AddCommentAction,
-  AddReferenceItem,
-  ContextCommand,
-  EditorMenuProvider,
-  EditorToolbar,
-  FindAction,
-  MoreActions,
-  MoreCommand,
-  OpenFileAction,
-  PreviewAction,
-  SymbolsAction,
-  WrapLinesItem,
-} from "./editor-menus";
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 
 export type { EditorComments, EditorSnapshot };
@@ -298,24 +303,11 @@ export function Editor({
   const showMathPreview = isLatex && preferences.equationPreview;
   const preambleSourceRef = useRef(preambleSource);
   preambleSourceRef.current = preambleSource;
-  const macroCacheRef = useRef<{ source: string; macros: LatexMacroMap }>({
-    source: "",
-    macros: {},
-  });
   const mathPreviewExtension = useMemo(
     () =>
       showMathPreview
         ? mathPreview({
-            getMacros: () => {
-              const source = preambleSourceRef.current;
-              if (macroCacheRef.current.source !== source) {
-                macroCacheRef.current = {
-                  source,
-                  macros: extractLatexMacros(source),
-                };
-              }
-              return macroCacheRef.current.macros;
-            },
+            getMacros: cachedLatexMacros(() => preambleSourceRef.current),
           })
         : [],
     [showMathPreview],
@@ -554,13 +546,15 @@ export function Editor({
     }
   }
 
+  const commandProps = (command: EditorCommand) => ({
+    disabled:
+      isEditorCommandDisabled(command, { readOnly, status }) ||
+      (command === "format" && formatting),
+    onClick: () => runCommand(command),
+  });
+
   return (
-    <EditorMenuProvider
-      readOnly={readOnly}
-      formatting={formatting}
-      status={status}
-      run={runCommand}
-    >
+    <>
       <ContextMenu>
         <ContextMenuTrigger
           render={<div />}
@@ -569,47 +563,94 @@ export function Editor({
           aria-label={labels?.region ?? "Source editor"}
           className="bg-background flex h-full min-h-0 min-w-0 flex-col"
         >
-          <EditorToolbar title={labels?.title ?? name}>
-            {onOpenPreview && previewLabel && (
-              <PreviewAction label={previewLabel} onClick={onOpenPreview} />
-            )}
-            {allowOpenFile && (
-              <OpenFileAction onClick={() => fileInput.current?.click()} />
-            )}
-            {canAddComment && <AddCommentAction onClick={addComment} />}
-            <FindAction onClick={find} />
-            {isLatex && (
-              <SymbolsAction
-                expanded={showSymbols}
-                onClick={() => setShowSymbols((open) => !open)}
-              />
-            )}
-            <MoreActions>
-              {onRevealPdf && (
-                <DropdownMenuItem onClick={revealLine}>
-                  Reveal in PDF
-                </DropdownMenuItem>
+          <PanelHeader title={labels?.title ?? name}>
+            <PanelActions label="Editor actions">
+              {onOpenPreview && previewLabel && (
+                <PanelAction
+                  label={`${previewLabel} (⌘/Ctrl+Shift+V)`}
+                  onClick={onOpenPreview}
+                >
+                  <IconEye />
+                </PanelAction>
               )}
-              <MoreCommand command="undo">Undo</MoreCommand>
-              <MoreCommand command="redo">Redo</MoreCommand>
-              {onAskAi && (
-                <DropdownMenuItem onClick={askAi}>
-                  Ask AI about selection
-                </DropdownMenuItem>
+              {allowOpenFile && (
+                <PanelAction
+                  label="Open source file"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <IconFolderOpen />
+                </PanelAction>
               )}
-              {onAddReference && canFormat && (
-                <AddReferenceItem onClick={() => onAddReference()} />
+              {canAddComment && (
+                <PanelAction label="Add comment" onClick={addComment}>
+                  <IconMessagePlus />
+                </PanelAction>
               )}
-              {canFormat && (
-                <MoreCommand command="format">Format document</MoreCommand>
+              <PanelAction label="Find and replace" onClick={find}>
+                <IconSearch />
+              </PanelAction>
+              {isLatex && (
+                <PanelAction
+                  label="LaTeX symbols"
+                  disabled={readOnly}
+                  aria-expanded={showSymbols}
+                  onClick={() => setShowSymbols((open) => !open)}
+                >
+                  <IconMathSymbols />
+                </PanelAction>
               )}
-              <WrapLinesItem checked={preferences.wrapLines} />
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={download}>
-                Download source
-              </DropdownMenuItem>
-            </MoreActions>
-          </EditorToolbar>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button variant="ghost" size="icon-xs" />}
+                  aria-label="More editor actions"
+                  title="More editor actions"
+                >
+                  <IconDots />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {onRevealPdf && (
+                    <DropdownMenuItem onClick={revealLine}>
+                      Reveal in PDF
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem {...commandProps("undo")}>
+                    Undo
+                  </DropdownMenuItem>
+                  <DropdownMenuItem {...commandProps("redo")}>
+                    Redo
+                  </DropdownMenuItem>
+                  {onAskAi && (
+                    <DropdownMenuItem onClick={askAi}>
+                      Ask AI about selection
+                    </DropdownMenuItem>
+                  )}
+                  {onAddReference && canFormat && (
+                    <DropdownMenuItem
+                      disabled={readOnly}
+                      onClick={() => onAddReference()}
+                    >
+                      Add reference…
+                    </DropdownMenuItem>
+                  )}
+                  {canFormat && (
+                    <DropdownMenuItem {...commandProps("format")}>
+                      Format document
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuCheckboxItem
+                    checked={preferences.wrapLines}
+                    onCheckedChange={() => runCommand("wrap")}
+                  >
+                    Wrap lines
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={download}>
+                    Download source
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </PanelActions>
+          </PanelHeader>
           {isLatex && !readOnly && showSymbols && (
             <SymbolPalette
               preamble={preamble ?? ownPreamble}
@@ -732,18 +773,24 @@ export function Editor({
           {canAddComment && (
             <ContextMenuItem onClick={addComment}>Add comment</ContextMenuItem>
           )}
-          <ContextCommand command="cut">Cut</ContextCommand>
-          <ContextCommand command="copy">Copy</ContextCommand>
-          <ContextCommand command="paste">Paste</ContextCommand>
-          <ContextCommand command="selectAll">Select all</ContextCommand>
-          <ContextCommand command="undo">Undo</ContextCommand>
-          <ContextCommand command="redo">Redo</ContextCommand>
-          <ContextCommand command="find">Find</ContextCommand>
+          <ContextMenuItem {...commandProps("cut")}>Cut</ContextMenuItem>
+          <ContextMenuItem {...commandProps("copy")}>Copy</ContextMenuItem>
+          <ContextMenuItem {...commandProps("paste")}>Paste</ContextMenuItem>
+          <ContextMenuItem {...commandProps("selectAll")}>
+            Select all
+          </ContextMenuItem>
+          <ContextMenuItem {...commandProps("undo")}>Undo</ContextMenuItem>
+          <ContextMenuItem {...commandProps("redo")}>Redo</ContextMenuItem>
+          <ContextMenuItem {...commandProps("find")}>Find</ContextMenuItem>
           {canFormat && (
-            <ContextCommand command="format">Format document</ContextCommand>
+            <ContextMenuItem {...commandProps("format")}>
+              Format document
+            </ContextMenuItem>
           )}
           {isLatex && (
-            <ContextCommand command="symbols">Symbol palette</ContextCommand>
+            <ContextMenuItem {...commandProps("symbols")}>
+              Symbol palette
+            </ContextMenuItem>
           )}
         </ContextMenuContent>
       </ContextMenu>
@@ -752,6 +799,6 @@ export function Editor({
         onClose={() => setConfirmation(null)}
         finalFocus={() => editor.current?.view?.contentDOM}
       />
-    </EditorMenuProvider>
+    </>
   );
 }

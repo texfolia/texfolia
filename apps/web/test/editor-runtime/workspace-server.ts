@@ -3,19 +3,9 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { createServer } from "vite";
 
-/**
- * Serves a browser entry that mounts the real workspace, with every server
- * function replaced by the fixture's and other requests sent to `backend`.
- */
-export function createWorkspaceServer({
-  entry,
-  backend,
-}: {
-  entry: "editor-runtime" | "workspace-upload";
-  backend: URL;
-}) {
+export function createWorkspaceServer({ backend }: { backend: URL }) {
   const webRoot = fileURLToPath(new URL("../../", import.meta.url));
-  const script = `test/${entry}/browser.tsx`;
+  const script = "test/editor-runtime/browser.tsx";
   return createServer({
     configFile: false,
     root: webRoot,

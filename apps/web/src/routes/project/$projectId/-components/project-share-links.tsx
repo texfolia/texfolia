@@ -16,11 +16,11 @@ import {
   createShareLink,
   listShareLinks,
   revokeShareLink,
-} from "#/lib/sharing/project-share-links.functions";
+} from "#/lib/sharing/project-sharing.functions";
 import {
   createShareLinkSchema,
   projectRoleSchema,
-} from "#/lib/sharing/project-share-links.schema";
+} from "#/lib/sharing/project-sharing.schema";
 import { sharePath } from "#/lib/sharing/share-token";
 
 const roleOptions = [...projectRoles].reverse();

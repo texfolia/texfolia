@@ -54,7 +54,7 @@ foreground, caret, and selection. Supporting surfaces and borders mix foreground
 with background. Gutter border shorthands supply a color when present; otherwise
 workspace borders use a mix.
 
-[theme-editor.ts](../../../web/src/lib/editor/themes/theme-editor.ts) uses the package's extension
+[theme-extensions.ts](../../../web/src/lib/editor/themes/theme-extensions.ts) uses the package's extension
 directly. [LaTeX tags](../../../../packages/codemirror-lang-latex/src/tags.ts) inherit standard CodeMirror
 highlight tags. There is no TextMate scope mapper.
 [ThemeProvider](../../../web/src/providers/theme-provider.tsx) applies workspace

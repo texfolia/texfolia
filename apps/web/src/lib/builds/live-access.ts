@@ -1,4 +1,4 @@
-import { liveAccessMs } from "#/lib/projects/live-access-interval";
+import { liveAccessMs } from "#/lib/projects";
 
 /** Who may receive a project's live build data, as far as this object knows. */
 export class LiveAccess {

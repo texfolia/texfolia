@@ -8,7 +8,7 @@ import { collectGitObjects } from "#/lib/git/server";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";
-export { ProjectCollaboration } from "../../src/lib/collaboration/project-collaboration.server";
+export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 import { afterNow, collectProjectSources } from "../collection";
 
 export default {

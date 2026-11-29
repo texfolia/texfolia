@@ -1,14 +1,6 @@
 import { EditorSelection, type StateCommand } from "@codemirror/state";
 
-function closingBrace(source: string, from: number) {
-  let depth = 1;
-  for (let index = from; index < source.length; index++) {
-    if (source[index] === "\\") index++;
-    else if (source[index] === "{") depth++;
-    else if (source[index] === "}" && --depth === 0) return index;
-  }
-  return undefined;
-}
+import { scanBalanced } from "./scan.js";
 
 export function toggleLatexCommand(
   command: "textbf" | "textit" | "underline",
@@ -41,7 +33,7 @@ export function toggleLatexCommand(
             };
           if (
             text.startsWith(prefix) &&
-            closingBrace(text, prefix.length) === text.length - 1
+            scanBalanced(text, prefix.length - 1)?.end === text.length
           ) {
             const content = text.slice(prefix.length, -1);
             return {
@@ -103,10 +95,12 @@ export function applyLatexHeading(
           text.match(
             /^\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?(?:\[[^\]]*\])?\{/,
           )?.[0] ?? "";
-        const close = prefix ? closingBrace(text, prefix.length) : undefined;
+        const heading = prefix
+          ? scanBalanced(text, prefix.length - 1)
+          : undefined;
         const isHeading =
-          close !== undefined && text.slice(close + 1).trim() === "";
-        const content = isHeading ? text.slice(prefix.length, close) : text;
+          heading !== undefined && text.slice(heading.end).trim() === "";
+        const content = isHeading ? heading.text : text;
         const contentFrom =
           line.from + indent.length + (isHeading ? prefix.length : 0);
         return {

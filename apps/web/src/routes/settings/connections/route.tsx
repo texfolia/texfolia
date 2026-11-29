@@ -1,14 +1,8 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { connectGitAccount } from "#/components/git-remote-form";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
 import { Button } from "#/components/ui/button";
 import {
   Item,
@@ -196,44 +190,26 @@ function ConnectionsPage() {
           </Item>
         );
       })}
-      <AlertDialog
+      <ConfirmAlert
         open={!!disconnecting}
         onOpenChange={(open) => {
-          if (!open && !pending) setDisconnecting(null);
+          if (!open) setDisconnecting(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogTitle>
-            Disconnect {disconnecting?.label}?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            Texfolia deletes its access tokens.{" "}
-            {disconnecting && isGitProvider(disconnecting.id)
-              ? "Pushing, pulling and importing stop working until you connect again. "
-              : ""}
-            You can still sign in with a code sent to {user.email}. To remove
-            Texfolia from the list of apps at {disconnecting?.label}, use its
-            own settings.
-          </AlertDialogDescription>
-          {alert}
-          <AlertDialogFooter>
-            <Button
-              variant="outline"
-              disabled={pending !== null}
-              onClick={() => setDisconnecting(null)}
-            >
-              Keep connected
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pending !== null}
-              onClick={() => disconnecting && disconnect(disconnecting)}
-            >
-              {pending ? "Disconnecting…" : "Disconnect"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`Disconnect ${disconnecting?.label}?`}
+        description={`Texfolia deletes its access tokens. ${
+          disconnecting && isGitProvider(disconnecting.id)
+            ? "Pushing, pulling and importing stop working until you connect again. "
+            : ""
+        }You can still sign in with a code sent to ${user.email}. To remove Texfolia from the list of apps at ${disconnecting?.label}, use its own settings.`}
+        alert={alert}
+        pending={pending !== null}
+        cancelLabel="Keep connected"
+        action="Disconnect"
+        pendingAction="Disconnecting…"
+        onConfirm={() => {
+          if (disconnecting) disconnect(disconnecting);
+        }}
+      />
     </div>
   );
 }
