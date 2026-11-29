@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": ["out/**"],
+      "outputs": ["out/**", ".next/**", "!.next/cache/**"],
       "passThroughEnv": ["NEXT_TELEMETRY_DISABLED"]
     },
     "test": {
