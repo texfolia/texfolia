@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { FormatResponse } from "@texfolia/editor";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import { chromium, type Browser } from "playwright";
+import { type Browser, chromium } from "playwright";
 
 import {
   builtServerWorkerOptions,

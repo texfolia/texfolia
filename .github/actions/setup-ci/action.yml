@@ -1,48 +1,79 @@
 name: Set up CI dependencies and caches
-description: Install Bun packages and restore task and browser caches
+description: Install Bun dependencies and optionally Chromium
 inputs:
   playwright:
     description: Install Chromium and its system dependencies
     default: "false"
+  workspace-cache:
+    description: Share the cache for jobs that build only web's workspace dependencies
+    default: "false"
 runs:
   using: composite
   steps:
-    - uses: oven-sh/setup-bun@v2
+    - name: Read Bun version
+      id: bun
+      shell: bash
+      run: echo "version=$(node -p 'require("./package.json").packageManager.slice(4)')" >> "$GITHUB_OUTPUT"
+    # The native linter is currently available in the pinned npm canary.
+    - uses: actions/cache@v5
+      id: bun-cache
       with:
-        bun-version: 1.4.4
+        path: ${{ runner.temp }}/texfolia-bun
+        key: ${{ runner.os }}-${{ runner.arch }}-bun-cli-${{ steps.bun.outputs.version }}
+    - name: Install Bun
+      if: steps.bun-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        BUN_VERSION: ${{ steps.bun.outputs.version }}
+      run: npm install --global --prefix "$RUNNER_TEMP/texfolia-bun" "bun@$BUN_VERSION"
+    - name: Add Bun to PATH
+      shell: bash
+      run: |
+        bun_bin="$RUNNER_TEMP/texfolia-bun/bin"
+        echo "$bun_bin" >> "$GITHUB_PATH"
+        echo "TURBO_BUN_REVISION=$("$bun_bin/bun" --revision)" >> "$GITHUB_ENV"
     - name: Cache Bun downloads
       uses: actions/cache@v5
       with:
         path: ~/.bun/install/cache
-        key: ${{ runner.os }}-${{ runner.arch }}-bun-1.4.4-${{ hashFiles('bun.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-bun-1.4.4-
+        key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
+        restore-keys: ${{ runner.os }}-${{ runner.arch }}-bun-
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile
+    - name: Select Turbo cache scope
+      id: turbo
+      shell: bash
+      env:
+        WORKSPACE_CACHE: ${{ inputs.workspace-cache }}
+      run: |
+        if [[ "$WORKSPACE_CACHE" == true ]]; then
+          echo "scope=workspace" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$(git rev-parse HEAD:packages)" >> "$GITHUB_OUTPUT"
+        else
+          echo "scope=$GITHUB_JOB" >> "$GITHUB_OUTPUT"
+          echo "snapshot=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        fi
     - name: Cache Turbo tasks
       uses: actions/cache@v5
       with:
-        path: .turbo
-        key: ${{ runner.os }}-${{ runner.arch }}-turbo-bun-1.4.4-${{ github.job }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+        path: .turbo/cache
+        key: ${{ runner.os }}-${{ runner.arch }}-turbo-v3-${{ steps.bun.outputs.version }}-${{ steps.turbo.outputs.scope }}-${{ hashFiles('bun.lock', 'package.json', 'turbo.json', 'tsconfig.json', 'apps/web/package.json') }}-${{ steps.turbo.outputs.snapshot }}
         restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-turbo-bun-1.4.4-${{ github.job }}-${{ hashFiles('bun.lock') }}-
-          ${{ runner.os }}-${{ runner.arch }}-turbo-bun-1.4.4-${{ github.job }}-
-    - name: Build workspace packages
-      shell: bash
-      run: bunx turbo run build --filter=./packages/*
+          ${{ runner.os }}-${{ runner.arch }}-turbo-v3-${{ steps.bun.outputs.version }}-${{ steps.turbo.outputs.scope }}-${{ hashFiles('bun.lock', 'package.json', 'turbo.json', 'tsconfig.json', 'apps/web/package.json') }}-
+          ${{ runner.os }}-${{ runner.arch }}-turbo-v3-${{ steps.bun.outputs.version }}-${{ steps.turbo.outputs.scope }}-
     - name: Read Playwright version
       if: inputs.playwright == 'true'
       id: playwright
       shell: bash
-      run: echo "version=$(bun -p 'require("./apps/web/node_modules/playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+      working-directory: apps/web
+      run: echo "version=$(bun -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
     - name: Cache Chromium
       if: inputs.playwright == 'true'
       uses: actions/cache@v5
       with:
         path: ~/.cache/ms-playwright
         key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright.outputs.version }}-chromium
-    # The installer reuses cached binaries; Linux libraries still need installing.
     - name: Install Chromium and system dependencies
       if: inputs.playwright == 'true'
       shell: bash

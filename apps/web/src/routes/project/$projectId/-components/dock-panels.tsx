@@ -12,9 +12,9 @@ import { lazyPanel } from "#/components/lazy-panel";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
-  ContextMenuTrigger,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuTrigger,
 } from "#/components/ui/context-menu";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
 import type { ProjectNode } from "#/lib/projects/project.functions";

@@ -11,22 +11,24 @@ import * as Y from "yjs";
 import {
   collaborationCachePrefix,
   documentCachingStopped,
+  markUnsynced,
+  removeMarkers,
   stopDocumentCaching,
+  unsyncedMarkers,
 } from "./cache";
-import { markUnsynced, removeMarkers, unsyncedMarkers } from "./cache";
 import type {
   CollaborationChannel,
   CollaborationConnection,
 } from "./connection";
 import {
+  type ClientMessage,
   collaborationProtocol,
   decodeServerMessage,
   encodeClientMessage,
-  peopleSearchParam,
-  protocolSearchParam,
-  type ClientMessage,
   type MultiplexServerMessage,
+  peopleSearchParam,
   type Person,
+  protocolSearchParam,
   type ServerMessage,
 } from "./protocol";
 

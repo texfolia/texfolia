@@ -30,10 +30,7 @@ import {
 import { useTheme } from "#/providers/theme-provider";
 
 export type SettingsSection =
-  | "Appearance"
-  | "Editor"
-  | "Spelling"
-  | "Keyboard shortcuts";
+  "Appearance" | "Editor" | "Spelling" | "Keyboard shortcuts";
 type SettingsProject = {
   id: string;
   canWrite: boolean;

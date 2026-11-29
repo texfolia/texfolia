@@ -10,7 +10,9 @@ way in both. Production resources and secrets belong
 only in the Cloudflare deployment configuration and production secret store.
 Never put production database URLs or secrets in local environment files.
 
-Install [Bun](https://bun.sh) 1.4.4, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Start Docker before running the app. Postgres, the Workers runtime, compiler storage, and email delivery run locally. API integrations use your configured credentials.
+Install [Bun](https://bun.sh) `1.4.5-canary.20261129.1`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Start Docker before running the app. Postgres, the Workers runtime, compiler storage, and email delivery run locally. API integrations use your configured credentials.
+
+Install the pinned Bun canary with `npm install -g bun@1.4.5-canary.20261129.1`. This build includes `bun lint`.
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
@@ -42,6 +44,30 @@ Local database, storage, compiler, and engine URLs must use `localhost`, `127.0.
 `[::1]`. Startup rejects cloud URLs and `CLOUDFLARE_ENV` overrides. Vite disables
 remote bindings. `db:push` and `auth:schema` also require a local database.
 Keep local integration credentials separate from production credentials.
+
+## Upgrade a local Postgres 18 database
+
+Compose uses PostgreSQL 19 Alpine with the existing `pgdata` volume.
+PostgreSQL 19 needs its own data directory. Dump the database while the
+PostgreSQL 18 container is still running.
+
+```sh
+docker compose --env-file .env.local exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > texfolia-pg18.dump
+```
+
+After the dump succeeds, stop the local services. Move the stopped 18 cluster
+aside inside the volume so the 19 image can initialize its own directory.
+
+```sh
+bun run db:stop
+docker compose --env-file .env.local run --rm --no-deps --entrypoint sh db \
+  -ec 'cd /var/lib/postgresql/18 && test ! -e docker.pg18 && mv docker docker.pg18'
+bun run db:start
+docker compose --env-file .env.local exec -T db sh -c 'pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < texfolia-pg18.dump
+bun run db:push
+```
+
+The original cluster stays in `pgdata` at `18/docker.pg18`.
 
 ## Forward Stripe webhooks
 

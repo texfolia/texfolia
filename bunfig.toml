@@ -1,0 +1,27 @@
+[fmt]
+printWidth = 80
+sortImports = true
+sortTailwindcss = true
+sortPackageJson = { sortScripts = true }
+ignorePatterns = [
+  ".agents/skills/*",
+  "apps/*/src/routeTree.gen.ts",
+  "apps/web/worker-configuration.d.ts",
+  "packages/codemirror-lang-latex/src/parser.js",
+  "packages/codemirror-lang-latex/src/parser.terms.js",
+  "packages/codemirror-lang-latex/src/bibtex-parser.js",
+  "packages/codemirror-lang-latex/src/bibtex-parser.terms.js",
+  "packages/tex-fmt/src/wasm/*",
+]
+
+[lint]
+ignorePatterns = [
+  ".agents/skills/*",
+  "apps/*/src/routeTree.gen.ts",
+  "apps/web/worker-configuration.d.ts",
+  "packages/codemirror-lang-latex/src/parser.js",
+  "packages/codemirror-lang-latex/src/parser.terms.js",
+  "packages/codemirror-lang-latex/src/bibtex-parser.js",
+  "packages/codemirror-lang-latex/src/bibtex-parser.terms.js",
+  "packages/tex-fmt/src/wasm/*",
+]

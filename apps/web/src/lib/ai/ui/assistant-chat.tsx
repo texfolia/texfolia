@@ -20,7 +20,7 @@ import {
 
 import type { AssistantEditor, RevertOutcome } from "../editor";
 import type { AssistantChange } from "../revert";
-import { aiConfigurationSchema, type AiConfiguration } from "../schema";
+import { type AiConfiguration, aiConfigurationSchema } from "../schema";
 import { sendLatestMessage } from "../threads";
 import {
   assistantJson,

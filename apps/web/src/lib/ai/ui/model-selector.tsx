@@ -3,10 +3,10 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 
 export function ModelSelector({

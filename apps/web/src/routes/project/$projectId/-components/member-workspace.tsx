@@ -6,8 +6,8 @@ import {
 } from "#/lib/editor/spelling/languages";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import {
-  ProjectFilesProvider,
   type createProjectFilesStore,
+  ProjectFilesProvider,
 } from "#/providers/project-files-provider";
 import { SettingsProvider } from "#/providers/settings-provider";
 import { ThemeProvider } from "#/providers/theme-provider";

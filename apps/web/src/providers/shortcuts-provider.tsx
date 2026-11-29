@@ -1,10 +1,10 @@
 import {
   createContext,
+  type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useRef,
-  type ReactNode,
-  type RefObject,
 } from "react";
 
 import type { EditorKeymap } from "#/lib/editor/keymaps/keymaps";
@@ -13,10 +13,10 @@ import {
   eventChord,
   isMac,
   isTypingTarget,
-  shortcutActions,
-  startsWithModifier,
   type ShortcutAction,
+  shortcutActions,
   type ShortcutMap,
+  startsWithModifier,
   yieldsToKeymap,
 } from "#/lib/shortcuts/shortcuts";
 

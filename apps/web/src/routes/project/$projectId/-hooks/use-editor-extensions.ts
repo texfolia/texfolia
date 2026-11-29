@@ -36,8 +36,8 @@ import {
   hasDraggedImages,
 } from "#/lib/editor/image-drop";
 import {
-  loadKeymapExtension,
   loadedKeymapExtension,
+  loadKeymapExtension,
 } from "#/lib/editor/keymaps/extension";
 import {
   type EditorKeymap,

@@ -15,17 +15,17 @@ import {
 import {
   createNodeSchema,
   projectNodePaths,
-  renameNodeSchema,
   renamedProjectNodes,
+  renameNodeSchema,
 } from "#/lib/projects";
 import { decodeSource, hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
 import {
   compileOnCompiler,
+  type Files,
   removeProject,
   saveProject,
-  type Files,
 } from "./compiler-client";
 import type { UploadTest } from "./editor-runtime/browser";
 import { createWorkspaceServer } from "./editor-runtime/workspace-server";

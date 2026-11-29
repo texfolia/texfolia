@@ -22,8 +22,8 @@ import { mapLimit } from "#/lib/map-limit";
 import {
   planSingleReplacement,
   planTextReplacements,
-  searchProject,
   type ProjectSearchMatch,
+  searchProject,
 } from "#/lib/projects";
 import { draftSources } from "#/lib/workspace/file-drafts";
 import {

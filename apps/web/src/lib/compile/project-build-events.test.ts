@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ProjectBuildEvents, type BuildEvent } from "./project-build-events";
+import { type BuildEvent, ProjectBuildEvents } from "./project-build-events";
 
 class FakeSocket {
   readyState = 0;

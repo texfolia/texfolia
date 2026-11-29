@@ -10,8 +10,8 @@ import {
 } from "#/lib/projects";
 import {
   encodeSource,
-  sourceHashFromKey,
   type SourceFiles,
+  sourceHashFromKey,
 } from "#/lib/storage";
 import type { useProjectFiles } from "#/providers/project-files-provider";
 import type { FileState } from "#/providers/workspace-provider";

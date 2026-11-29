@@ -21,7 +21,7 @@ A browser-based LaTeX workspace. Edit project files, check LaTeX errors, and com
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.4.4, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli).
+Requires [Bun](https://bun.sh) `1.4.5-canary.20261129.1`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli).
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
@@ -41,8 +41,7 @@ Then create a project and press Cmd/Ctrl+S to save and compile.
 | [Compiler](apps/compiler/README.md)  | `bun run dev:compiler` | `http://localhost:8080`                 |
 
 Other root commands: `build`, `test`, `typecheck`, `lint`, `format`,
-`db:start`, `db:stop`, and `db:push`. Each delegates to the
-workspace that owns it. Secrets, Stripe webhooks and the rest are covered in the
+`db:start`, `db:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks. Bun lints and formats the repository. Secrets, Stripe webhooks and the rest are covered in the
 [local development guide](apps/docs/content/docs/local-development.md).
 
 ## System design

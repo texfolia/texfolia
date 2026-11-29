@@ -5,7 +5,7 @@ import {
   rotatePdfPoint,
   type SyncTexLocation,
 } from "#/lib/editor/latex/synctex";
-import type { PagesLayout, PageBox, PageSize } from "#/lib/pdf/layout";
+import type { PageBox, PageSize, PagesLayout } from "#/lib/pdf/layout";
 import { markItem } from "#/lib/pdf/search";
 
 type ItemMarks = ReadonlyMap<

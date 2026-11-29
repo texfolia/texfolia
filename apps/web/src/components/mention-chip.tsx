@@ -40,7 +40,7 @@ export function MentionChip({
         : "Account deleted";
 
   const chipClasses = cn(
-    "inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 align-baseline text-[0.95em] font-medium leading-tight",
+    "inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 align-baseline text-[0.95em] leading-tight font-medium",
     isHistorical
       ? "bg-muted text-muted-foreground"
       : "bg-primary/12 text-primary hover:bg-primary/20",

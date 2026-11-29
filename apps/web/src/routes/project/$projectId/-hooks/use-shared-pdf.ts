@@ -2,6 +2,7 @@ import { type BuildSnapshot } from "@texfolia/contracts";
 import { useCallback, useEffect, useEffectEvent, useReducer } from "react";
 
 import {
+  buildFileUrl,
   type BuildRef,
   initialSharedPdf,
   pdfSaveState,
@@ -10,7 +11,6 @@ import {
   sharedPdfStep,
   shownPdfBuildId,
 } from "#/lib/compile";
-import { buildFileUrl } from "#/lib/compile";
 
 /**
  * Follows the project's shared PDF, showing this tab's own builds until the

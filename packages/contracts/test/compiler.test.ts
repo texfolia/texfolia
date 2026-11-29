@@ -4,12 +4,12 @@ import { collectArchive, readArchive, writeArchive } from "../src/archive";
 import {
   compileHeaders,
   compileJobSchema,
+  type CompileOptions,
   compileOptionsSchema,
   encodeCompileHeaders,
   readCompilePlacement,
   readCompileRejection,
   readCompileResponse,
-  type CompileOptions,
 } from "../src/compiler";
 import { compileEngines } from "../src/engines";
 

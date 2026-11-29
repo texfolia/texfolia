@@ -25,29 +25,27 @@ import { type SourceBucket } from "#/lib/storage/server";
 import { importProjectFiles } from "../../src/lib/projects/project-import.server";
 import {
   deleteProjectNode,
-  saveProjectSource,
   readProjectSource,
+  saveProjectSource,
 } from "../../src/lib/projects/project-source.server";
-import { getProjectMetadata } from "../../src/lib/projects/server";
-import {
-  createProjectNode,
-  renameProjectNode,
-} from "../../src/lib/projects/server";
 import {
   createProject,
+  createProjectNode,
   deleteExpiredProjects,
   deleteTrashedProject,
   duplicateProject,
   getProject,
+  getProjectMetadata,
   getProjects,
   getTrashedProjects,
   renameProject,
+  renameProjectNode,
   restoreProject,
   setProjectTags,
+  sharePrincipal,
   trashProject,
   updateProjectMainFile,
 } from "../../src/lib/projects/server";
-import { sharePrincipal } from "../../src/lib/projects/server";
 import {
   createShareLink,
   getSharedProject,

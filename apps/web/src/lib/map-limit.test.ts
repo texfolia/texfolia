@@ -28,8 +28,7 @@ describe("mapLimit", () => {
       if (item === 2) throw new Error("boom");
       return item;
     });
-    expect(run).rejects.toThrow("boom");
-    await run.catch(() => {});
+    await expect(run).rejects.toThrow("boom");
     expect(started).toEqual([1, 2]);
   });
 

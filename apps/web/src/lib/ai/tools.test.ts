@@ -4,7 +4,7 @@ import { createDb } from "@texfolia/db";
 
 import type { Auth } from "#/lib/auth";
 
-import { projectTools, type AssistantEnv } from "./tools.server";
+import { type AssistantEnv, projectTools } from "./tools.server";
 
 function toolNames(canWrite: boolean) {
   return projectTools({

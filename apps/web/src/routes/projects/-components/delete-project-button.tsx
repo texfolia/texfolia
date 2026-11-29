@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ConfirmAlert } from "#/components/confirm-dialog";
 import { toast } from "#/components/ui/toast";
 import { trashRetentionDays } from "#/lib/projects";
-import { restoreProject, type Project } from "#/lib/projects/project.functions";
+import { type Project, restoreProject } from "#/lib/projects/project.functions";
 import { useProjects } from "#/providers/projects-provider";
 
 export function DeleteProjectButton({

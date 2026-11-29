@@ -1,7 +1,7 @@
 // Test helpers for Bun: a local Git smart HTTP server backed by
 // `git http-backend`, a `git` command runner, and working trees and archives in
 // memory. Not for production code.
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

@@ -4,8 +4,8 @@ import { BillingError } from "#/lib/billing";
 import { getUsageDashboard } from "#/lib/billing/server";
 import {
   formatUsageCsv,
-  usagePeriods,
   type UsagePeriod,
+  usagePeriods,
 } from "#/lib/billing/usage-analytics";
 
 function parsePeriod(raw: string | null): UsagePeriod {

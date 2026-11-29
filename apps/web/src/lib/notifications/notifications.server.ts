@@ -3,9 +3,9 @@ import { project, user, userNotification } from "@texfolia/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import {
-  mentionEmail,
   type EmailDelivery,
   type EmailMessage,
+  mentionEmail,
 } from "#/lib/email";
 import type { AccessibleProjectPerson } from "#/lib/mentions/people.server";
 import type { ProjectTransaction } from "#/lib/projects/server";

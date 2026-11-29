@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Auth } from "#/lib/auth";
 import { parseCompileLog } from "#/lib/compile";
 import { compileHandlers } from "#/lib/compile/route";
-import { gitBranchSchema, type GitAction } from "#/lib/git";
+import { type GitAction, gitBranchSchema } from "#/lib/git";
 import { mapLimit } from "#/lib/map-limit";
 import {
   projectMainFile,

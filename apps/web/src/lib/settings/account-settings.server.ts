@@ -1,5 +1,5 @@
 import type { Db } from "@texfolia/db";
-import { aiSettings, projectNode, projectJob } from "@texfolia/db/schema";
+import { aiSettings, projectJob, projectNode } from "@texfolia/db/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { aiConfig, gatewayModels } from "#/lib/ai/gateway.server";
@@ -29,8 +29,7 @@ export async function saveAccountAiSettings(
   db: Db,
   userId: string,
   data:
-    | { kind: "model"; model: string | null }
-    | { kind: "cap"; dollars: number },
+    { kind: "model"; model: string | null } | { kind: "cap"; dollars: number },
 ) {
   if (
     data.kind === "model" &&

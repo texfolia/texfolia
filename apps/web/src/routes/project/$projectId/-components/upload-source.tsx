@@ -1,16 +1,16 @@
-import { useRef, useState, useImperativeHandle, type Ref } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
 } from "#/components/ui/dialog";
 import { uploadProjectFiles } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { readDroppedFiles, type DroppedFile } from "#/lib/storage/browser";
+import { type DroppedFile, readDroppedFiles } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 
 export type UploadSourceHandle = {

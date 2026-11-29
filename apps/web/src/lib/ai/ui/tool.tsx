@@ -5,10 +5,10 @@ import { CodeBlock, CodeBlockContent } from "#/components/ui/code-block";
 import {
   Trace,
   TraceCollapsible,
-  TraceCollapsibleTrigger,
   TraceCollapsibleContent,
-  TraceLine,
+  TraceCollapsibleTrigger,
   TraceIcon,
+  TraceLine,
   TraceTitle,
 } from "#/components/ui/trace";
 

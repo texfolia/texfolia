@@ -5,8 +5,8 @@ import { Button } from "#/components/ui/button";
 import {
   Item,
   ItemContent,
-  ItemTitle,
   ItemDescription,
+  ItemTitle,
 } from "#/components/ui/item";
 import {
   getAccountAiSettings,

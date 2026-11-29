@@ -5,8 +5,8 @@ import { useLatexAnalysis } from "#/hooks/use-latex-analysis";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { useStableValue } from "#/hooks/use-stable-value";
 import {
-  type ProjectNode,
   projectMainFile,
+  type ProjectNode,
   projectPaths,
 } from "#/lib/projects";
 

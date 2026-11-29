@@ -13,9 +13,9 @@ import type { z } from "zod";
 import {
   availableProjectName,
   invalidateProjectAccess,
+  type LiveProjects,
   lockProject,
   requireProjectManager,
-  type LiveProjects,
 } from "#/lib/projects/server";
 
 import type { transferProjectSchema } from "./project-sharing.schema";

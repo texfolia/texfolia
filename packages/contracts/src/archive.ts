@@ -39,8 +39,7 @@ export type ArchiveEntry = {
   name: string;
   size: number;
   content:
-    | Uint8Array
-    | (() => Promise<Uint8Array | ReadableStream<Uint8Array>>);
+    Uint8Array | (() => Promise<Uint8Array | ReadableStream<Uint8Array>>);
 };
 
 /**

@@ -2,9 +2,9 @@ import { z } from "zod";
 
 import {
   gitHostsLabel,
+  type GitProvider,
   gitProviderForHost,
   gitProviderIds,
-  type GitProvider,
 } from "./providers";
 
 export type { GitProvider } from "./providers";

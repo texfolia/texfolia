@@ -9,9 +9,9 @@ import { z } from "zod";
 
 import {
   awarenessFrame,
+  type ClientMessage,
   decodeServerMessage,
   encodeClientMessage,
-  type ClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration";
 import { shareCookieName } from "#/lib/sharing/share-token";

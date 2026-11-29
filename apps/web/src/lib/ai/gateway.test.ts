@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type AiConfig,
+  type AiFetch,
   fetchGatewayModels,
   gatewayModels,
   parseAiConfig,
-  type AiFetch,
-  type AiConfig,
 } from "./gateway.server";
 const config: AiConfig = {
   accountId: "a".repeat(32),

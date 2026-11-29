@@ -25,14 +25,14 @@ import { gitVersion } from "./metadata.server";
 import { projectPaths } from "./paths";
 import type {
   createProjectSchema,
-  renameProjectSchema,
   projectTagsSchema,
-  updateProjectFormattingSchema,
+  renameProjectSchema,
   updateProjectEngineSchema,
+  updateProjectFormattingSchema,
   updateProjectMainFileSchema,
   updateProjectSpellingSchema,
 } from "./project.schema";
-import { projectPermissions, strongerRole, type ProjectRole } from "./roles";
+import { projectPermissions, type ProjectRole, strongerRole } from "./roles";
 
 type ProjectOwner = { db: Db; ownerId: string };
 

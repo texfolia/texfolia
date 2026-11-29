@@ -15,8 +15,8 @@ import type { DroppedFile } from "#/lib/storage/browser";
 
 import {
   newProjectNodePath,
-  projectNodePaths,
   type ProjectNode,
+  projectNodePaths,
 } from "./paths";
 
 export const defaultAssetFolder = "figures";

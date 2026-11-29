@@ -8,9 +8,7 @@ type Overview = Awaited<ReturnType<typeof getOrganizations>>;
 export type Organization = NonNullable<Overview["selected"]>;
 export type Member = Organization["members"][number];
 export type Confirmation =
-  | { kind: "remove"; member: Member }
-  | { kind: "leave" }
-  | { kind: "delete" };
+  { kind: "remove"; member: Member } | { kind: "leave" } | { kind: "delete" };
 
 /** Throws what the auth client returned instead of throwing. */
 export function check(

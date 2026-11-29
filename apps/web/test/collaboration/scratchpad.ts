@@ -8,10 +8,10 @@ import * as Y from "yjs";
 import { z } from "zod";
 
 import {
+  type ClientMessage,
   decodeServerMessage,
   encodeClientMessage,
   scratchpadId,
-  type ClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration";
 import { shareCookieName } from "#/lib/sharing/share-token";

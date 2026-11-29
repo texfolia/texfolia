@@ -10,7 +10,7 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "#/components/ui/input-otp";
-import { useCaptcha, type Captcha } from "#/hooks/use-captcha";
+import { type Captcha, useCaptcha } from "#/hooks/use-captcha";
 import { authClient } from "#/lib/auth-client";
 
 export type EmailOtpFlow = { step: "email" } | { step: "code"; email: string };

@@ -3,8 +3,8 @@ import { TanStackDevtools } from "@tanstack/react-devtools";
 import {
   createRootRoute,
   HeadContent,
-  Outlet,
   Link,
+  Outlet,
   Scripts,
   useRouterState,
 } from "@tanstack/react-router";

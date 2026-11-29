@@ -1,4 +1,4 @@
-import { maskLatexSource, type WordSpan, wordEvents } from "@texfolia/editor";
+import { maskLatexSource, wordEvents, type WordSpan } from "@texfolia/editor";
 
 /** A prose word to spell check, with its range in the source. */
 export type ProseWord = { from: number; to: number; word: string };

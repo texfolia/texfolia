@@ -22,8 +22,9 @@ for (const scenario of ["none", "disconnected"] as const) {
     let tailArrived = false;
     const pdf = "%PDF-streamed";
     let store: ObjectStore | undefined;
-    const save = async (key: string, bytes: Uint8Array) =>
-      void (await store!.create(key, bytes));
+    const save = async (key: string, bytes: Uint8Array) => {
+      await store!.create(key, bytes);
+    };
     const compiler = createCompilerFixture(async (request) => {
       if (request.job.mainFile === "baseline.tex")
         return {

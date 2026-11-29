@@ -5,9 +5,9 @@ import { defaultShortcuts } from "#/lib/shortcuts/shortcuts";
 import {
   createBrowserSettingsStore,
   createSettingsStore,
-  userSettingsStorageKey,
   type StorageApi,
   type StorageEventApi,
+  userSettingsStorageKey,
 } from "./settings.functions";
 import { settingsSchema } from "./settings.schema";
 

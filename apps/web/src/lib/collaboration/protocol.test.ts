@@ -12,9 +12,9 @@ import {
   encodeServerMessage,
   maxCollaborationBytes,
   maxNameLength,
-  readAwareness,
   type MultiplexClientMessage,
   type MultiplexServerMessage,
+  readAwareness,
   type ServerMessage,
 } from "./protocol";
 

@@ -13,8 +13,7 @@ export type FormatRequest = {
   settings: FormatSettings;
 };
 export type FormatResponse = { id: number } & (
-  | { changes: FormatChange[] }
-  | { error: string }
+  { changes: FormatChange[] } | { error: string }
 );
 
 export function formatChanges(

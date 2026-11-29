@@ -6,8 +6,8 @@ import * as Y from "yjs";
 
 import {
   keymapHistory,
-  loadKeymapExtension,
   loadedKeymapExtension,
+  loadKeymapExtension,
 } from "#/lib/editor/keymaps/extension";
 import type { EditorKeymap } from "#/lib/editor/keymaps/keymaps";
 

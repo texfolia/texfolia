@@ -54,7 +54,7 @@ function Diff({ diff, label }: { diff: DiffLine[]; label: string }) {
         <div
           key={index}
           className={cn(
-            "flex gap-2 px-2 whitespace-pre-wrap wrap-anywhere",
+            "flex gap-2 px-2 wrap-anywhere whitespace-pre-wrap",
             kind === "removed" && "bg-destructive/10",
             kind === "added" && "bg-success/10",
           )}

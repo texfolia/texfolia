@@ -1,9 +1,9 @@
 import {
   IconBrain,
+  IconChartBar,
   IconCreditCard,
   IconPlug,
   IconSettings,
-  IconChartBar,
   IconUser,
   IconUsersGroup,
 } from "@tabler/icons-react";

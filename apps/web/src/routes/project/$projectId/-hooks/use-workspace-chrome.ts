@@ -12,10 +12,10 @@ import { documentCachingStopped } from "#/lib/collaboration/browser";
 import { debounce } from "#/lib/debounce";
 import {
   defaultWorkspaceChrome,
-  readWorkspaceLayout,
-  writeWorkspaceLayout,
   type PanelView,
+  readWorkspaceLayout,
   type WorkspaceChrome,
+  writeWorkspaceLayout,
 } from "#/lib/workspace/workspace-layout";
 
 const narrowQuery = "(max-width: 767px)";

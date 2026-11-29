@@ -12,8 +12,8 @@ import { linter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import {
   type Input,
-  type Parser,
   parseMixed,
+  type Parser,
   type SyntaxNodeRef,
 } from "@lezer/common";
 
@@ -67,8 +67,7 @@ function foldEnvironment(tree: {
 }
 
 export type CodeLanguageResolver =
-  | readonly LanguageDescription[]
-  | ((info: string) => Language | Parser | null);
+  readonly LanguageDescription[] | ((info: string) => Language | Parser | null);
 
 export type LatexConfig = {
   /** Enable built-in LaTeX command & environment autocompletion. Default: `true`. */

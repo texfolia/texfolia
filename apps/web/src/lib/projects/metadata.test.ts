@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 
 import {
+  type ProjectMetadata,
   projectMetadataSchema,
   projectMetadataVersion,
   projectSourcesFingerprint,
-  type ProjectMetadata,
 } from "./metadata";
 
 const main = {

@@ -3,9 +3,9 @@ import {
   createFilteredRowModel,
   createSortedRowModel,
   filterFn_includesString,
-  sortFn_basic,
   rowSortingFeature,
   sortFn_alphanumeric,
+  sortFn_basic,
   sortFn_datetime,
   tableFeatures,
 } from "@tanstack/react-table";

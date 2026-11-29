@@ -5,8 +5,8 @@ import {
   member,
   organization,
   project,
-  projectCollaborator,
   projectCollaboration,
+  projectCollaborator,
   projectNode,
   user,
 } from "@texfolia/db/schema";
@@ -16,9 +16,9 @@ import * as Y from "yjs";
 import { z } from "zod";
 
 import {
+  type ClientMessage,
   decodeServerMessage,
   encodeClientMessage,
-  type ClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration";
 import { hashSource } from "#/lib/storage";

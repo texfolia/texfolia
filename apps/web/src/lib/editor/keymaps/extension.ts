@@ -1,5 +1,5 @@
 import { redo, undo } from "@codemirror/commands";
-import { EditorView, Facet, Prec, type Extension } from "@uiw/react-codemirror";
+import { EditorView, type Extension, Facet, Prec } from "@uiw/react-codemirror";
 
 import type { EditorKeymap } from "./keymaps";
 

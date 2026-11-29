@@ -10,7 +10,11 @@
       ]
     },
     "format:check": {
-      "command": ["gofmt", "-d", "."]
+      "command": [
+        "sh",
+        "-ec",
+        "files=$(gofmt -l .); test -z \"$files\" || { printf '%s\\n' \"$files\"; exit 1; }"
+      ]
     },
     "image": {
       "command": [
@@ -24,7 +28,8 @@
         "Dockerfile",
         "../.."
       ],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["*"]
     },
     "dev": {
       "dependsOn": ["image"],
@@ -39,7 +44,8 @@
         "compiler"
       ],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["$TURBO_EXTENDS$"]
     }
   }
 }

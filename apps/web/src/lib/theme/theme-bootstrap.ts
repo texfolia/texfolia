@@ -1,8 +1,8 @@
 import {
   appearanceStorageKey,
   catalogTheme,
-  themeCatalog,
   resolveTheme,
+  themeCatalog,
 } from "#/lib/editor/themes/themes";
 
 export function isAppPath(pathname: string) {

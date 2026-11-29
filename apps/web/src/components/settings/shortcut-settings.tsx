@@ -14,10 +14,10 @@ import {
   eventChord,
   isMac,
   normalizeBinding,
+  type ShortcutAction,
   shortcutActions,
   shortcutConflicts,
   shortcutIds,
-  type ShortcutAction,
   yieldsToKeymap,
 } from "#/lib/shortcuts/shortcuts";
 import { useSettingsEditing } from "#/providers/settings-provider";

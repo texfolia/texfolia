@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { keymapChords, type EditorKeymap } from "#/lib/editor/keymaps/keymaps";
+import { type EditorKeymap, keymapChords } from "#/lib/editor/keymaps/keymaps";
 
 type ShortcutDefinition = {
   label: string;

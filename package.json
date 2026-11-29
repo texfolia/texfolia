@@ -22,29 +22,23 @@
     "dev:compiler": "turbo run dev --filter=compiler",
     "dev:docs": "turbo run dev --filter=docs",
     "dev:web": "bun run db:start && turbo run dev --filter=web",
-    "format": "oxfmt && turbo run format",
-    "format:check": "oxfmt --check && turbo run format:check",
-    "lint": "bun run check:repo && oxlint && turbo run lint",
-    "lint:fix": "oxlint --fix",
+    "format": "bun fmt && turbo run format --filter=compiler",
+    "format:check": "bun fmt --check && turbo run format:check --filter=compiler",
+    "lint": "bun run check:repo && bun run lint:js && turbo run lint --filter=compiler",
+    "lint:fix": "bun run lint:js --fix",
+    "lint:js": "bun lint --no-script",
     "release": "turbo run build --filter=@texfolia/codemirror-lang-latex --filter=@texfolia/tex-fmt --filter=@texfolia/editor && changeset publish",
     "setup": "bun run scripts/setup.ts",
-    "test": "turbo run test",
-    "typecheck": "turbo run typecheck",
+    "test": "turbo run test --filter=!go-workspace",
+    "test:repo": "bun test ./scripts/*.test.mjs",
+    "typecheck": "turbo run typecheck --filter=!go-workspace",
     "version-packages": "changeset version"
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.4",
     "@types/bun": "^1.4.4",
-    "oxfmt": "^0.78.0",
-    "oxlint": "^1.93.0",
-    "oxlint-tsgolint": "^7.0.2008",
     "postcss": "8.5.33",
     "turbo": "2.11.10"
   },
-  "devEngines": {
-    "packageManager": {
-      "name": "bun",
-      "version": "1.4.4"
-    }
-  }
+  "packageManager": "bun@1.4.5-canary.20261129.1"
 }

@@ -7,10 +7,10 @@ import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { importProjectFiles } from "#/lib/projects/project.functions";
 import {
-  sourceFileKind,
   encodeSource,
   maxSourceFileBytes,
   maxSourceProjectBytes,
+  sourceFileKind,
 } from "#/lib/storage";
 
 export function FilesProjectForm({

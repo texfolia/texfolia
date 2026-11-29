@@ -4,13 +4,13 @@ import { ShortcutMenuItem, useMenuShortcut } from "#/components/menu-shortcut";
 import { NotificationsMenu } from "#/components/notifications-menu";
 import {
   Menubar,
-  MenubarMenu,
-  MenubarTrigger,
-  MenubarContent,
-  MenubarItem,
-  MenubarSeparator,
-  MenubarGroup,
   MenubarCheckboxItem,
+  MenubarContent,
+  MenubarGroup,
+  MenubarItem,
+  MenubarMenu,
+  MenubarSeparator,
+  MenubarTrigger,
 } from "#/components/ui/menubar";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { ShortcutAction } from "#/lib/shortcuts/shortcuts";

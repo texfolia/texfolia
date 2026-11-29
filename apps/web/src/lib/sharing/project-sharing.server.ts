@@ -11,13 +11,13 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import { projectCollaboratorEmail, type EmailDelivery } from "#/lib/email";
+import { type EmailDelivery, projectCollaboratorEmail } from "#/lib/email";
 import {
   invalidateProjectAccess,
   isProjectManager,
+  type LiveProjects,
   lockManagedProject as lockManaged,
   lockProject,
-  type LiveProjects,
   type ProjectTransaction,
 } from "#/lib/projects/server";
 import { isOrgAdmin } from "#/lib/roles";

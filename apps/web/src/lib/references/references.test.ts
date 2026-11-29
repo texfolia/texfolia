@@ -6,8 +6,8 @@ import {
   cslToBibtex,
   lookupReference,
   ReferenceNotFoundError,
-  ReferenceSourceError,
   referenceResponse,
+  ReferenceSourceError,
   userAgent,
 } from "./references.server";
 
