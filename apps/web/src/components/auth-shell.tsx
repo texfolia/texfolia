@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-/** The centered page around the sign-in, sign-up and password forms. */
+/** The centered page around the sign-in and sign-up forms. */
 export function AuthShell({
   title,
   description,

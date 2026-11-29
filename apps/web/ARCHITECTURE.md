@@ -6,8 +6,10 @@ code lives, and how to verify it. Start with the [README](README.md) to run the 
 ## Authentication
 
 OAuth configuration in `.env.example` covers GitHub, Google, GitLab, and Microsoft.
-Set credentials for the providers you use. The email sign-in flow uses the local
-Cloudflare email binding during development.
+Set credentials for the providers you use. Email sign-in sends a 6-digit code
+through the local Cloudflare email binding during development. The login page
+shows which provider or email code was used last, from a cookie only.
+Sign-up collects a name, then uses the same code step as login.
 
 See [Public auth abuse protection](../docs/content/docs/auth-abuse-protection.md) for the
 enabled routes, CAPTCHA policy, rate limits, and verification commands.

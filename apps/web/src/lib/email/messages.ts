@@ -36,18 +36,19 @@ export function verifyEmailEmail({
   };
 }
 
-export function resetPasswordEmail({
+export function signInCodeEmail({
   to,
-  url,
+  code,
 }: {
   to: string;
-  url: string;
+  code: string;
 }): EmailMessage {
+  const safeCode = escapeHtml(code);
   return {
     to,
-    subject: "Reset your Texfolia password",
-    text: `Choose a new Texfolia password: ${url}. The link expires in 1 hour. If you did not request this, ignore this email.`,
-    html: `<p>Choose a new Texfolia password:</p><p><a href="${escapeHtml(url)}">Reset password</a></p><p>The link expires in 1 hour. If you did not request this, ignore this email.</p>`,
+    subject: "Your Texfolia sign-in code",
+    text: `Your Texfolia sign-in code is ${code}. It expires in 5 minutes. If you did not try to sign in, ignore this email.`,
+    html: `<p>Your Texfolia sign-in code is <strong>${safeCode}</strong>.</p><p>It expires in 5 minutes. If you did not try to sign in, ignore this email.</p>`,
   };
 }
 

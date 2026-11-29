@@ -161,19 +161,12 @@ Account saves profile name and image through Better Auth. Changing email uses
 Better Auth's built-in flow: a confirmation link goes to the current address,
 then a verification link to the new one.
 
-Two-factor authentication uses authenticator-app TOTP codes and single-use
-recovery backup codes. Users without a password (OAuth or passkey only) can
-enroll, regenerate backup codes, and disable 2FA directly; users with a password
-must confirm their current password. After enrollment, password sign-ins
-challenge for a TOTP or backup code unless the browser holds a valid 30-day
-trusted-device cookie. This is Better Auth's stock `twoFactor` behavior, so
-OAuth sign-ins are not challenged.
-
-Passkeys let signed-in users register, list, rename, and remove WebAuthn
-credentials (Touch ID, Face ID, Windows Hello, or hardware security keys) scoped
-to the app origin. Signing in with a passkey on `/login` (via Conditional UI
-autofill or the passkey button) satisfies MFA directly without a second TOTP
-prompt.
+Sign-in is a social provider (GitHub, GitLab, Google, or Microsoft) or an
+emailed 6-digit code. `/login` and `/sign-up` share the code step. Sign-up
+collects a name first. Verifying the code creates the account when the address
+is new. After a successful sign-in, the login page shows **Last used** on the
+provider or email button that matches the `better-auth.last_used_login_method`
+cookie. The page reads that cookie in the browser after mount.
 
 Account also lists active sessions, which can be signed out,
 and **Download my data** exports it; see [Account export](#account-export).

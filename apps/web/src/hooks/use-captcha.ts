@@ -1,9 +1,9 @@
+import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import { useRef, useState } from "react";
-import type { BoundTurnstileObject } from "react-turnstile";
 
 /** A Turnstile token for one auth request. Each token works once. */
 export function useCaptcha() {
-  const widget = useRef<BoundTurnstileObject | null>(null);
+  const widget = useRef<TurnstileInstance | null>(null);
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -17,10 +17,8 @@ export function useCaptcha() {
       widget.current?.reset();
     },
     field: {
+      ref: widget,
       error,
-      onLoad(loaded: BoundTurnstileObject) {
-        widget.current = loaded;
-      },
       onVerify(verified: string) {
         setToken(verified);
         setError(null);
@@ -30,7 +28,8 @@ export function useCaptcha() {
         setError(message);
       },
       onRetry() {
-        if (widget.current) widget.current.reset();
+        // The widget ref exists even when the Turnstile script never loaded.
+        if (window.turnstile) widget.current?.reset();
         else window.location.reload();
       },
     },
