@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { chromium } from "playwright";
 import * as Y from "yjs";
+import { z } from "zod";
 
 import {
   decodeClientMessage,
@@ -11,16 +12,21 @@ import {
   multiplexCollaborationProtocol,
   protocolSearchParam,
 } from "#/lib/collaboration";
-import { compileDeltaSchema, hashSource } from "#/lib/compile";
 import {
   createNodeSchema,
+  projectNodePaths,
   renameNodeSchema,
   renamedProjectNodes,
 } from "#/lib/projects";
-import { decodeSource } from "#/lib/storage";
+import { decodeSource, hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
-import { compileOnCompiler, type Files } from "./compiler-client";
+import {
+  compileOnCompiler,
+  removeProject,
+  saveProject,
+  type Files,
+} from "./compiler-client";
 import type { UploadTest } from "./editor-runtime/browser";
 import { createWorkspaceServer } from "./editor-runtime/workspace-server";
 
@@ -70,7 +76,9 @@ const sourceObjects = new Map<string, Uint8Array>();
 const mainDoc = new Y.Doc();
 mainDoc.getText("source").insert(0, main);
 documents.set(mainId, mainDoc);
-const submissions: Array<ReturnType<typeof compileDeltaSchema.parse>> = [];
+const submissions: unknown[] = [];
+// The project as the compiler read it from Postgres and MinIO.
+let compiled: Files | null = null;
 let failUpload = true;
 let failCompile = true;
 let pdf: Blob | null = null;
@@ -90,7 +98,7 @@ function snapshot() {
           digest: "upload-test",
           builtAt: new Date().toISOString(),
           builtBy: "upload-test",
-          engine: "tectonic",
+          engine: "pdflatex",
           pdf: "output.pdf",
           files: [{ path: "output.pdf", key: jobId, sizeBytes: pdf.size }],
         }
@@ -102,7 +110,8 @@ function event() {
 }
 
 // The network boundary is a fixture; React, upload, collection, collaboration
-// client, workspace, compile transport, TeX Live, and PDF.js all run for real.
+// client, workspace, compile request, the compiler with TeX Live, and PDF.js
+// all run for real.
 const backend = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -282,8 +291,8 @@ const backend = Bun.serve({
         headers: { "Content-Type": "application/pdf" },
       });
     if (request.method === "POST") {
-      const delta = compileDeltaSchema.parse(await request.json());
-      submissions.push(delta);
+      const body: unknown = await request.json();
+      submissions.push(body);
       if (failCompile) {
         failCompile = false;
         return Response.json(
@@ -291,30 +300,29 @@ const backend = Bun.serve({
           { status: 503 },
         );
       }
+      const { mainFile } = z.object({ mainFile: z.string() }).parse(body);
+      // Saves the project as acknowledged, so the compiler reads only what
+      // the workspace saved.
       const files: Files = {};
-      for (const [path, source] of Object.entries(delta.files)) {
-        if (path.endsWith(".png")) {
-          assert.deepEqual(
-            Object.keys(source).sort(),
-            ["hash", "key"],
-            "Binary compile transport must reference only its saved hash and key",
-          );
-          const bytes = sourceObjects.get(source.hash);
-          assert(bytes, "Compile referenced an unacknowledged object");
-          files[path] = new Uint8Array(bytes);
-        } else {
-          const bytes = sourceObjects.get(source.hash);
-          assert(source.content !== undefined || bytes);
-          const { content } = source;
-          assert(typeof content !== "object", "Text is sent as text");
-          files[path] = content ?? new TextDecoder().decode(bytes);
-        }
+      const paths = projectNodePaths(project.nodes);
+      for (const node of project.nodes) {
+        const path = paths.get(node.id);
+        if (node.kind === "folder" || !path) continue;
+        const hash = sourceHashFromKey(
+          project.sourceVersions[node.id]?.objectKey,
+        );
+        const bytes = hash ? sourceObjects.get(hash) : undefined;
+        assert(hash === null || bytes, `${path} names an unsaved object`);
+        files[path] =
+          node.kind === "text"
+            ? new TextDecoder().decode(bytes)
+            : new Uint8Array(bytes ?? []);
       }
+      if (compiled) await removeProject(projectId);
+      await saveProject({ projectId, files, mainFile });
+      compiled = files;
       jobId = request.headers.get("X-Compilation-Id") ?? "";
-      const output = await compileOnCompiler({
-        mainFile: delta.mainFile,
-        files,
-      });
+      const output = await compileOnCompiler(projectId, { mainFile });
       assert(output.pdf, output.result.error);
       pdf = new Blob([output.pdf]);
       for (const subscriber of subscribers) subscriber.send(event());
@@ -499,10 +507,10 @@ try {
     .getByRole("alert")
     .filter({ hasText: /compiler/i })
     .waitFor();
-  assert.equal(
-    submissions.length,
-    1,
-    "Acknowledged binary hash must reach the workspace compile request",
+  assert.deepEqual(
+    submissions,
+    [{ mainFile: "main.tex" }],
+    "The compile request names only the main file",
   );
   assert.equal(
     await page
@@ -528,13 +536,19 @@ try {
   assert.deepEqual(
     submissions[1],
     submissions[0],
-    "Rejected compile must resend the full delta",
+    "Rejected compile must be retried with the same request",
   );
-  assert.deepEqual(Object.keys(submissions[1]?.files ?? {}).sort(), [
+  assert.deepEqual(Object.keys(compiled ?? {}).sort(), [
     "image.png",
     "main.tex",
     "unopened.png",
   ]);
+  assert.deepEqual(
+    compiled?.["image.png"],
+    new Uint8Array(image.buffer),
+    "The compiler reads the acknowledged upload",
+  );
+  assert.equal(compiled?.["main.tex"], main, "The compiler reads saved text");
   const created = await page.evaluate(async (rootId) => {
     const text = await window.uploadTest.create({
       parentId: rootId,
@@ -647,11 +661,12 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.info(
-    "Binary upload failure → retry → compile failure → retry → real compiler PDF rendered without navigation; binary transport is hash-only.",
+    "Binary upload failure → retry → compile failure → retry → the saved project compiled on the real compiler, PDF rendered without navigation; the compile request names only the main file.",
   );
 } finally {
   await browser.close();
   await vite.close();
   await backend.stop(true);
   for (const doc of documents.values()) doc.destroy();
+  if (compiled) await removeProject(projectId);
 }

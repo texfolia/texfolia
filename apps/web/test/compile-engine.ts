@@ -8,50 +8,56 @@ import { crc32, deflateSync } from "node:zlib";
 import {
   buildSnapshotSchema,
   compileJobSchema,
+  type CompileEngine,
   type CompileJob,
 } from "@texfolia/contracts";
+import {
+  compileHeaders,
+  compileJobSchema as compilerJobSchema,
+  type CompileJob as CompilerJob,
+} from "@texfolia/contracts/compiler";
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 
-import { hashSource } from "#/lib/storage";
-
 import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
+import {
+  artifacts,
+  compilerHealthy,
+  compilerToken,
+  compilerUrl,
+  removeProject,
+  saveFiles,
+  saveProject,
+  storageSettings,
+} from "./compiler-client";
 
 // Real build coordinators in workerd and the real Go compiler with TeX Live,
-// running in Docker as `turbo run dev --filter=compiler` starts it.
-const compilerUrl = process.env.COMPILER_URL ?? "http://127.0.0.1:8080";
-const compilerToken = process.env.COMPILER_TOKEN ?? "local-compiler-token";
-const compilerContainer = process.env.COMPILER_CONTAINER ?? "texfolia-compiler";
+// running in Docker as `turbo run dev --filter=compiler` starts it. Both read
+// the project saved in Postgres and MinIO, as the app and the compiler do.
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-engine-"));
-let compileRequests = 0;
-const bytesSent: number[] = [];
-// Counts what the app sends, then passes it on with the real token.
+const compiles: Array<{ id: string; job: CompilerJob }> = [];
+const cancelled: string[] = [];
+// Records what the app sends, then passes it on with the real token.
 const served = serveCompiler(async (request) => {
   const body =
     request.method === "POST" ? await request.arrayBuffer() : undefined;
-  if (body) {
-    compileRequests++;
-    bytesSent.push(body.byteLength);
-  }
+  const { pathname } = new URL(request.url);
+  if (body)
+    compiles.push({
+      id: request.headers.get(compileHeaders.id) ?? "",
+      job: compilerJobSchema.parse(JSON.parse(new TextDecoder().decode(body))),
+    });
+  if (request.method === "DELETE")
+    cancelled.push(pathname.split("/").at(-1) ?? "");
   const headers = new Headers(request.headers);
   headers.set("Authorization", `Bearer ${compilerToken}`);
-  const { pathname } = new URL(request.url);
   return fetch(new URL(pathname, compilerUrl), {
     method: request.method,
     headers,
     body,
   });
 });
-async function compilerHealthy() {
-  const deadline = Date.now() + 60_000;
-  while (
-    !(await fetch(new URL("/health", compilerUrl)).catch(() => null))?.ok
-  ) {
-    assert(Date.now() < deadline, `No compiler answers at ${compilerUrl}`);
-    await Bun.sleep(250);
-  }
-}
 await compilerHealthy();
 const worker = await build({
   stdin: {
@@ -90,27 +96,6 @@ const worker = await build({
 });
 const script = worker.outputFiles[0]?.text;
 assert(script);
-const mf = new Miniflare({
-  ...convertV4MiniflareOptions({
-    name: "compile-engine-test",
-    modules: true,
-    script,
-    compatibilityDate: "2026-10-31",
-    compatibilityFlags: ["nodejs_compat"],
-    ...buildsBindings,
-    bindings: served.bindings,
-  }),
-  resourcePersistencePath: directory,
-});
-const projectId = crypto.randomUUID();
-const origin = (await mf.ready).origin;
-const request = (path: string, init?: RequestInit) =>
-  fetch(`${origin}/projects/${projectId}${path}`, init);
-const encoder = new TextEncoder();
-const text = async (content: string) => ({
-  hash: await hashSource(encoder.encode(content)),
-  content,
-});
 const document = (body: string) =>
   String.raw`\documentclass{article}\usepackage{graphicx}\begin{document}\tableofcontents\section{One}\label{one}${body} See~\ref{one}.\includegraphics[width=1cm]{image.png}\end{document}`;
 // A valid one-pixel PNG; xdvipdfmx rejects a wrong checksum.
@@ -132,7 +117,35 @@ const image = (() => {
     ]),
   );
 })();
-async function submit(body: object, headers: Record<string, string> = {}) {
+const projectId = await saveProject({
+  files: { "main.tex": document("First."), "image.png": image },
+});
+const mf = new Miniflare({
+  ...convertV4MiniflareOptions({
+    name: "compile-engine-test",
+    modules: true,
+    script,
+    compatibilityDate: "2026-10-31",
+    compatibilityFlags: ["nodejs_compat"],
+    ...buildsBindings,
+    // The S3 settings swap the R2 bindings for the compiler's MinIO buckets.
+    bindings: { ...served.bindings, ...storageSettings },
+  }),
+  resourcePersistencePath: directory,
+});
+const origin = (await mf.ready).origin;
+const request = (path: string, init?: RequestInit) =>
+  fetch(`${origin}/projects/${projectId}${path}`, init);
+let version = 0;
+// Each submission names a new saved version, as the route does after a save.
+async function submit(
+  options: {
+    engine?: CompileEngine;
+    mainFile?: string;
+    files?: Parameters<typeof saveFiles>[1];
+  } = {},
+) {
+  if (options.files) await saveFiles(projectId, options.files);
   const id = crypto.randomUUID();
   const response = await request("/compile", {
     method: "POST",
@@ -141,9 +154,12 @@ async function submit(body: object, headers: Record<string, string> = {}) {
       "X-Compilation-Id": id,
       "X-Compile-Plan": "pro",
       "X-Compile-User": "engine-test",
-      ...headers,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      engine: options.engine ?? "pdflatex",
+      mainFile: options.mainFile ?? "main.tex",
+      version: `v${++version}`,
+    }),
   });
   assert.equal(response.status, 202, await response.text());
   return id;
@@ -159,11 +175,16 @@ async function settled(id: string): Promise<CompileJob> {
     await Bun.sleep(25);
   }
 }
+const snapshot = async () =>
+  buildSnapshotSchema.parse(await (await request("")).json());
+const buildFile = async (path: string) => {
+  const response = await request(
+    `/build/files?path=${encodeURIComponent(path)}`,
+  );
+  assert(response.ok, `${path} is not in the build`);
+  return new Uint8Array(await response.arrayBuffer());
+};
 try {
-  const bucket = await mf.getR2Bucket("SOURCES");
-  const imageHash = await hashSource(image);
-  await bucket.put(`projects/${projectId}/sources/${imageHash}`, image);
-
   // Completion is pushed: one socket reports every transition.
   const events: string[] = [];
   const socket = new WebSocket(
@@ -178,18 +199,9 @@ try {
     socket.onopen = resolve;
   });
 
-  const first = await submit({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: 0,
-    revision: 1,
-    resync: true,
-    files: {
-      "main.tex": await text(document("First.")),
-      "image.png": { hash: imageHash },
-    },
-    deleted: [],
-  });
+  // The PDF streams while the compiler saves it, and the build lists every
+  // output the compiler saved.
+  const first = await submit();
   const preview = await request(`/jobs/${first}/pdf`);
   if (preview.status !== 200) assert.fail(JSON.stringify(await settled(first)));
   assert.equal(preview.headers.get("Content-Type"), "application/pdf");
@@ -198,59 +210,99 @@ try {
   const firstJob = await settled(first);
   assert.equal(firstJob.status, "succeeded", JSON.stringify(firstJob));
   assert.deepEqual(
+    compiles.map(({ job }) => job),
+    [{ projectId, engine: "pdflatex", mainFile: "main.tex" }],
+    "The coordinator names the saved project, not its sources",
+  );
+  assert.deepEqual(
     new Uint8Array(
       await (await request(`/compilations/${first}.pdf`)).arrayBuffer(),
     ),
     streamed,
   );
-  assert((await request("/build/files?path=main.synctex.gz")).ok);
+  const built = (await snapshot()).artifacts;
+  assert.equal(built?.id, first);
+  assert.equal(built.pdf, "main.pdf");
+  const paths = built.files.map((file) => file.path);
+  for (const path of ["main.pdf", "main.aux", "main.log", "main.synctex.gz"])
+    assert(
+      paths.includes(path),
+      `The build has no ${path}: ${paths.join(", ")}`,
+    );
+  const folder = `projects/${projectId}/builds/${compiles[0]?.id}/`;
+  for (const file of built.files)
+    assert(file.key.startsWith(folder), `${file.key} is outside ${folder}`);
+  const aux = built.files.find((file) => file.path === "main.aux");
+  const saved = await artifacts.get(aux?.key ?? "");
+  assert(saved, "The compiler did not save main.aux");
+  assert.deepEqual(
+    await buildFile("main.aux"),
+    new Uint8Array(await saved.arrayBuffer()),
+    "The coordinator serves the outputs the compiler saved",
+  );
+  assert.match(new TextDecoder().decode(await buildFile("main.aux")), /one/);
+  assert.match(
+    new TextDecoder().decode(await buildFile("main.log")),
+    /Output written on out\/main\.pdf/,
+  );
+  // gzip's magic number.
+  assert.deepEqual(
+    (await buildFile("main.synctex.gz")).slice(0, 2),
+    new Uint8Array([0x1f, 0x8b]),
+  );
   for (const status of ["queued", "running", "succeeded"])
     assert(events.includes(status), `The socket never reported ${status}`);
 
-  // An edit sends one file to the same warm container.
+  // A saved edit compiles in the same warm slot with the build cache.
   const second = await submit({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: 1,
-    revision: 2,
-    files: { "main.tex": await text(document("Second.")) },
-    deleted: [],
+    files: { "main.tex": document("Second.") },
   });
   const secondJob = await settled(second);
   assert.equal(secondJob.status, "succeeded", JSON.stringify(secondJob));
   assert.equal(secondJob.timing?.archiveStatus, "warm");
   assert.equal(secondJob.timing?.cacheUsed, true);
-  assert(
-    (bytesSent[1] ?? Infinity) < (bytesSent[0] ?? 0),
-    "An incremental compile must send less than a full one",
+  assert.equal(secondJob.timing?.prewarmed, false);
+  assert.notEqual(
+    (await snapshot()).artifacts?.files.find((file) => file.path === "main.pdf")
+      ?.key,
+    built.files.find((file) => file.path === "main.pdf")?.key,
+    "Each build saves its own outputs",
   );
 
-  // A TeX failure is terminal, keeps the last PDF, and exposes its log.
+  // A TeX failure is terminal, keeps the last PDF, and exposes its log. It
+  // compiled with the cache, so it is retried once without it.
+  const before = compiles.length;
   const failed = await submit({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: 2,
-    revision: 3,
-    files: { "main.tex": await text(String.raw`\undefinedcommand`) },
-    deleted: [],
+    files: { "main.tex": String.raw`\undefinedcommand` },
   });
   const failedJob = await settled(failed);
   assert.equal(failedJob.status, "failed");
   assert(failedJob.log.includes("undefinedcommand"));
-  assert((await request("/build/files?path=main.pdf")).ok);
+  assert.deepEqual(
+    compiles.slice(before).map(({ job }) => job.clean),
+    [undefined, true],
+    "A failure with the cache is retried clean",
+  );
+  assert.equal((await snapshot()).artifacts?.id, second);
+  assert((await buildFile("main.pdf")).length > 0);
+  assert.match(
+    new TextDecoder().decode(await buildFile("main.log")),
+    /undefinedcommand/,
+  );
+
+  // A main file the project does not have fails before TeX runs.
+  const missing = await settled(await submit({ mainFile: "missing.tex" }));
+  assert.equal(missing.status, "failed");
+  assert(
+    missing.status === "failed" && missing.error.includes("missing.tex"),
+    JSON.stringify(missing),
+  );
 
   // A newer revision stops the TeX run it replaces.
   const endless = await submit({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: 3,
-    revision: 4,
     files: {
-      "main.tex": await text(
-        String.raw`\documentclass{article}\begin{document}\def\x{\x}\x\end{document}`,
-      ),
+      "main.tex": String.raw`\documentclass{article}\begin{document}\def\x{\x}\x\end{document}`,
     },
-    deleted: [],
   });
   while (
     compileJobSchema.parse(await (await request(`/jobs/${endless}`)).json())
@@ -259,54 +311,21 @@ try {
     await Bun.sleep(10);
   // Give TeX time to start, so the cancel stops a running process.
   await Bun.sleep(1_000);
+  const endlessCompile = compiles.at(-1)?.id;
   const replaced = performance.now();
-  const last = await submit({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: 4,
-    revision: 5,
-    files: { "main.tex": await text(document("Last.")) },
-    deleted: [],
-  });
+  const last = await submit({ files: { "main.tex": document("Last.") } });
   const lastJob = await settled(last);
   assert.equal(lastJob.status, "succeeded", JSON.stringify(lastJob));
   assert.equal((await settled(endless)).status, "failed");
+  assert(endlessCompile && cancelled.includes(endlessCompile));
   assert(performance.now() - replaced < 20_000, "Cancellation took too long");
-
-  // A restarted compiler costs one resync, and the build cache survives in
-  // storage.
-  assert.equal(
-    Bun.spawnSync(["docker", "restart", "-t", "0", compilerContainer]).exitCode,
-    0,
-    `Could not restart the ${compilerContainer} container`,
-  );
-  await compilerHealthy();
-  const before = compileRequests;
-  const recovered = await submit({
-    engine: "pdflatex",
-    mainFile: "main.tex",
-    baseRevision: 5,
-    revision: 6,
-    files: { "main.tex": await text(document("Recovered.")) },
-    deleted: [],
-  });
-  const recoveredJob = await settled(recovered);
-  assert.equal(recoveredJob.status, "succeeded", JSON.stringify(recoveredJob));
-  assert(compileRequests - before >= 2);
 
   // Each engine compiles the same project, and a switch never reuses another
   // engine's cache.
-  let revision = 6;
   for (const engine of ["xelatex", "lualatex", "pdflatex"] as const) {
-    const switched = await submit({
-      engine,
-      mainFile: "main.tex",
-      baseRevision: revision,
-      revision: ++revision,
-      files: { "main.tex": await text(document(`Engine ${engine}.`)) },
-      deleted: [],
-    });
-    const job = await settled(switched);
+    const job = await settled(
+      await submit({ engine, files: { "main.tex": document(`${engine}.`) } }),
+    );
     assert.equal(job.status, "succeeded", JSON.stringify(job));
     assert.equal(job.timing?.engine, engine);
     assert.notEqual(
@@ -314,13 +333,15 @@ try {
       "warm",
       `${engine} reused another engine's cache`,
     );
+    assert.equal(compiles.at(-1)?.job.engine, engine);
   }
   socket.close();
   console.info(
-    `Compile engine passed with the Go compiler and TeX Live: streamed PDF, artifacts, pushed completion, incremental edit (${bytesSent[0]} → ${bytesSent[1]} bytes), TeX failure, supersede and cancel, a compiler restart, and switching between pdfLaTeX, XeLaTeX and LuaLaTeX.`,
+    "Compile engine passed with the Go compiler and TeX Live: pushed completion, streamed PDF, saved artifacts served from MinIO, a warm edit, a TeX failure retried clean, a missing main file, supersede and cancel, and switching between pdfLaTeX, XeLaTeX and LuaLaTeX.",
   );
 } finally {
   await mf.dispose();
   await served.stop();
+  await removeProject(projectId);
   await rm(directory, { recursive: true, force: true });
 }

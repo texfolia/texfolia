@@ -21,13 +21,13 @@ import {
 } from "#/lib/storage";
 import { collectSourceGarbage, type SourceBucket } from "#/lib/storage/server";
 
-import { compileResync } from "../../src/lib/compile/sources";
+import { compileMetadataVersion } from "../../src/lib/compile/sources";
 import {
   deleteProjectNode,
   readProjectSource,
   saveProjectSource,
 } from "../../src/lib/projects/project-source.server";
-import { getProjectMetadata } from "../../src/lib/projects/server";
+import { getProjectMetadata, lockProject } from "../../src/lib/projects/server";
 import {
   createProjectNode,
   renameProjectNode,
@@ -174,41 +174,15 @@ export default {
         .update(projectNode)
         .set({ name: "chapter:1.tex" })
         .where(eq(projectNode.id, boundary.id));
-      await assert.rejects(
-        compileResync({
-          db,
-          userId: ownerId,
-          projectId: pathProject.id,
-          mainFile: "main.tex",
-          sourceRevision: 0,
-        }),
-        /colons/,
-      );
-      const invalidMetadata = await getProjectMetadata({
-        db,
-        projectId: pathProject.id,
-        userId: ownerId,
-      });
-      await assert.rejects(
-        compileResync({
-          db,
-          userId: ownerId,
-          projectId: pathProject.id,
-          mainFile: "main.tex",
-          sourceRevision: 0,
-          client: {
-            version: await projectMetadataVersion(invalidMetadata),
-            delta: {
-              mainFile: "main.tex",
-              baseRevision: 0,
-              revision: 1,
-              files: {},
-              deleted: [],
-            },
-          },
-        }),
-        /colons/,
-      );
+      const pathVersion = () =>
+        db.transaction((tx) =>
+          compileMetadataVersion({
+            tx,
+            userId: ownerId,
+            projectId: pathProject.id,
+          }),
+        );
+      await assert.rejects(pathVersion(), /colons/);
       await assert.rejects(
         renameProjectNode({
           db,
@@ -251,18 +225,17 @@ export default {
         await (await bucket.get(recovered?.objectKey ?? ""))?.text(),
         "preserved source",
       );
-      const recoveredSources = await compileResync({
-        db,
-        userId: ownerId,
-        projectId: pathProject.id,
-        mainFile: "main.tex",
-        sourceRevision: 0,
-      });
-      assert.deepEqual(recoveredSources.files["chapters/intro.tex"], {
-        hash: sourceHashFromKey(boundary.sourceVersion.objectKey),
-        key: boundary.sourceVersion.objectKey,
-        size: "preserved source".length,
-      });
+      assert.equal(
+        await pathVersion(),
+        await projectMetadataVersion(
+          await getProjectMetadata({
+            db,
+            projectId: pathProject.id,
+            userId: ownerId,
+          }),
+        ),
+        "Renaming away the colon makes the project compilable again",
+      );
       await renameProjectNode({
         db,
         userId: ownerId,
@@ -522,39 +495,12 @@ export default {
         sourceHashFromKey(binary.sourceVersion.objectKey),
         sourceHashFromKey(duplicate.sourceVersion.objectKey),
       );
-      const resync = await compileResync({
-        db,
-        projectId,
-        userId: editorId,
-        mainFile: "main.tex",
-        sourceRevision: 7,
-      });
-      assert.equal(resync.baseRevision, 7);
-      assert.equal(resync.revision, 8);
-      assert.equal(resync.resync, true);
-      assert.equal(
-        resync.files["main.tex"]?.hash,
-        sourceHashFromKey(edited.objectKey),
-      );
-      assert.equal(resync.files["main.tex"]?.key, edited.objectKey);
-      assert.equal(
-        resync.files["image.png"]?.hash,
-        sourceHashFromKey(binary.sourceVersion.objectKey),
-      );
-      assert.equal(
-        resync.files["image.png"]?.key,
-        binary.sourceVersion.objectKey,
-      );
-      assert.equal(resync.files["image.png"]?.size, binaryBytes.length);
       await assert.rejects(
-        compileResync({
-          db,
-          projectId,
-          userId: viewerId,
-          mainFile: "main.tex",
-          sourceRevision: 7,
-        }),
+        db.transaction((tx) =>
+          lockProject({ tx, projectId, userId: viewerId, access: "write" }),
+        ),
         /Project not found/,
+        "Viewers cannot compile",
       );
       assert.deepEqual(
         await readProjectSource({
