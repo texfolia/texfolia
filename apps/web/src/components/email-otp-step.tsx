@@ -1,10 +1,15 @@
 import { IconArrowLeft } from "@tabler/icons-react";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { useEffect, useRef, useState } from "react";
 
 import { TurnstileField } from "#/components/turnstile-field";
 import { Button } from "#/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSlot,
+} from "#/components/ui/input-otp";
 import { useCaptcha, type Captcha } from "#/hooks/use-captcha";
 import { authClient } from "#/lib/auth-client";
 
@@ -212,20 +217,26 @@ export function EmailOtpCodeStep({ otp }: { otp: EmailOtpCodeStepProps }) {
       </Button>
       <Field>
         <FieldLabel htmlFor={inputId}>Sign-in code</FieldLabel>
-        <Input
+        <InputOTP
           id={inputId}
-          className="h-11 tracking-[0.3em]"
           name="otp"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9]*"
           maxLength={6}
+          pattern={REGEXP_ONLY_DIGITS}
           value={code}
           disabled={busy}
-          onChange={(event) =>
-            setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-          }
-        />
+          onChange={setCode}
+          containerClassName="justify-center"
+        >
+          <InputOTPGroup>
+            {Array.from({ length: 6 }, (_, index) => (
+              <InputOTPSlot
+                key={index}
+                index={index}
+                className="size-11 text-base"
+              />
+            ))}
+          </InputOTPGroup>
+        </InputOTP>
       </Field>
       <Button
         className="h-11"

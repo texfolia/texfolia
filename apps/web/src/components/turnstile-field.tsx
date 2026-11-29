@@ -1,20 +1,20 @@
-import { Turnstile, type BoundTurnstileObject } from "react-turnstile";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 
 import { Button } from "#/components/ui/button";
 import { AUTH_EMAIL_CAPTCHA_ACTION } from "#/lib/roles";
 
 export function TurnstileField({
+  ref,
   error,
   retryDisabled,
-  onLoad,
   onVerify,
   onError,
   onRetry,
   messages,
 }: {
+  ref: React.Ref<TurnstileInstance | null>;
   error: string | null;
   retryDisabled?: boolean;
-  onLoad: (widget: BoundTurnstileObject) => void;
   onVerify: (token: string) => void;
   onError: (message: string) => void;
   onRetry: () => void;
@@ -25,22 +25,25 @@ export function TurnstileField({
     unsupported?: string;
   };
 }) {
+  const unavailable = () =>
+    onError(
+      messages?.unavailable ??
+        "The security check is unavailable. Try again later.",
+    );
   return (
     <>
       <Turnstile
-        action={AUTH_EMAIL_CAPTCHA_ACTION}
-        sitekey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
-        theme="auto"
-        size="flexible"
+        ref={ref}
+        siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
+        options={{
+          action: AUTH_EMAIL_CAPTCHA_ACTION,
+          theme: "auto",
+          size: "flexible",
+        }}
+        scriptOptions={{ onError: unavailable }}
         className="w-full"
-        onLoad={(_id, widget) => onLoad(widget)}
-        onVerify={onVerify}
-        onError={() =>
-          onError(
-            messages?.unavailable ??
-              "The security check is unavailable. Try again later.",
-          )
-        }
+        onSuccess={onVerify}
+        onError={unavailable}
         onExpire={() =>
           onError(
             messages?.expired ??
