@@ -19,8 +19,9 @@ bun dev:compiler
 
 Compose starts the compiler at `http://localhost:8080` alongside Postgres and
 MinIO. The local image builds the Go binary and uses the TeX tools already
-installed in `texlive/texlive:latest-medium`. Its package coverage follows
-that image. Compose uses `apps/compiler/.env.example` for defaults and reads
+installed in `texlive/texlive:latest-medium`. The production image installs
+full TeX Live, so a document that compiles in production can still miss a
+package locally. Compose uses `apps/compiler/.env.example` for defaults and reads
 `apps/compiler/.env` for overrides such as the compiler token.
 
 `bun dev` starts the compiler with the other apps. To rebuild after editing
@@ -121,7 +122,7 @@ where compiles cannot reach internal services.
 *.go              The service, in one package
 *_test.go         Unit tests; integration_test.go needs the image
 Dockerfile        Debian, TeX Live from texlive.profile, Poppler, tini, the binary
-texlive.profile   scheme-medium with latexextra and bibtexextra
+texlive.profile   scheme-full without TeXworks, for the production image
 testdata/         The document that warms font caches while the image builds
 ```
 
