@@ -173,7 +173,7 @@ jobs:
           docker compose up --wait db storage
           docker compose run --rm storage-setup
           bun --env-file="$compiler_env" run db:push
-          docker run --detach --init --network host --env-file "$compiler_env" --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          docker run --detach --network host --env-file "$compiler_env" --name "$COMPILER_CONTAINER" texfolia-compiler:local
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Compile real documents and attack the sandbox
         working-directory: apps/compiler
@@ -184,6 +184,13 @@ jobs:
       - name: Exercise uploads, compile retries, and the PDF in a browser
         if: fromJSON(needs.select.outputs.plan)['workspace-upload']
         run: bun run --cwd apps/web test:workspace-upload
+      - name: Fail on unreaped compiler processes
+        run: |
+          zombies=$(docker exec "$COMPILER_CONTAINER" sh -c 'cat /proc/[0-9]*/status 2>/dev/null || true' | awk '/^Name:/{name=$2} /^State:\tZ/{printf "%s ", name}')
+          if [ -n "$zombies" ]; then
+            echo "::error::Zombie processes in the compiler container: $zombies"
+            exit 1
+          fi
       - name: Print compiler logs
         if: failure()
         run: docker logs "$COMPILER_CONTAINER"

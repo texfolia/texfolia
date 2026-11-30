@@ -120,7 +120,7 @@ where compiles cannot reach internal services.
 ```text
 *.go              The service, in one package
 *_test.go         Unit tests; integration_test.go needs the image
-Dockerfile        Debian, TeX Live from texlive.profile, Poppler, the binary
+Dockerfile        Debian, TeX Live from texlive.profile, Poppler, tini, the binary
 texlive.profile   scheme-medium with latexextra and bibtexextra
 testdata/         The document that warms font caches while the image builds
 ```
