@@ -1,12 +1,12 @@
 import { toolDefinition } from "@tanstack/ai";
 import type { Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
+import { parseLatexLog, projectFileResolver } from "@texfolia/latex-log";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth";
-import { parseCompileLog } from "#/lib/compile";
 import { compileHandlers } from "#/lib/compile/route";
 import { type GitAction, gitActionSchema } from "#/lib/git";
 import { mapLimit } from "#/lib/map-limit";
@@ -578,16 +578,20 @@ export function projectTools({
         await response.json(),
       );
       const log = (result.log ?? "").slice(-48 * 1024);
+      const compiled = mainFile ?? main ?? "main.tex";
       return {
         jobId,
         status: result.status,
         error: result.error,
         log,
-        diagnostics: parseCompileLog(
-          log,
-          nodes.map((n) => n.path),
-          mainFile ?? main ?? "main.tex",
-        ).slice(0, 100),
+        diagnostics: parseLatexLog(log, {
+          resolvePath: projectFileResolver(
+            nodes.map((n) => n.path),
+            { mainFile: compiled },
+          ),
+          mainFile: compiled,
+          hints: true,
+        }).slice(0, 100),
       };
     }),
   ];

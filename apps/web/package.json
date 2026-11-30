@@ -79,6 +79,7 @@
     "@texfolia/contracts": "workspace:*",
     "@texfolia/db": "workspace:*",
     "@texfolia/editor": "workspace:*",
+    "@texfolia/latex-log": "workspace:*",
     "@texfolia/tex-fmt": "workspace:*",
     "@uiw/react-codemirror": "^4.25.12",
     "@valibot/to-json-schema": "^1.8.0",

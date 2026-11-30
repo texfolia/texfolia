@@ -273,7 +273,7 @@ set -eu
 [ "$1" = -norc ]
 case "$2" in -pdf|-pdfxe|-pdflua) ;; *) exit 98 ;; esac
 [ "$3 $4 $5 $6 $7" = "-silent -interaction=nonstopmode -file-line-error -synctex=1 -no-shell-escape" ]
-[ "$shell_escape" = f ] && [ "$openout_any" = p ] && [ "$openin_any" = a ]
+[ "$shell_escape" = f ] && [ "$openout_any" = p ] && [ "$openin_any" = a ] && [ "$max_print_line" = 10000 ]
 [ -d "$TMPDIR" ] && [ -d "$HOME" ] && [ "$TEXMFVAR" = "$HOME/texmf-var" ]
 echo private > "$TMPDIR/job-secret"
 [ "${SERVICE_SECRET-unset}" = unset ]
