@@ -4,9 +4,9 @@ import { buildSnapshotSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
 import {
-  parseSyncTex,
+  loadSyncTex,
   pdfToSource,
-  readSyncTex,
+  projectInput,
   rotatePdfPoint,
   sourceToPdf,
   syncTexArtifact,
@@ -16,10 +16,12 @@ const fixture = await Bun.file(
   new URL("../../../../test/fixtures/synctex/main.synctex", import.meta.url),
 ).text();
 const paths = ["main.tex", "chapters/one.tex", "appendices/one.tex"];
+const load = (text: string, projectPaths = paths) =>
+  loadSyncTex(new Blob([text]), projectPaths);
 
 describe("SyncTeX navigation", () => {
-  test("maps real XeTeX output across two pages and same-named project files", () => {
-    const index = parseSyncTex(fixture, paths);
+  test("maps real XeTeX output across two pages and same-named project files", async () => {
+    const index = await load(fixture);
     for (const [path, page] of [
       ["chapters/one.tex", 1],
       ["appendices/one.tex", 2],
@@ -42,6 +44,7 @@ describe("SyncTeX navigation", () => {
     expect(appendix?.x).toBeCloseTo(133.768372, 4);
     expect(appendix?.y).toBeCloseTo(182.533485, 4);
     expect(appendix?.height).toBeCloseTo(9.075951, 4);
+    // Clicks far from any text don't navigate.
     expect(pdfToSource(index, 2, 0, 0)).toBeNull();
     expect(sourceToPdf(index, "missing.tex", 1)).toBeNull();
     expect(sourceToPdf(index, "chapters/one.tex", 99)?.path).toBe(
@@ -50,51 +53,47 @@ describe("SyncTeX navigation", () => {
   });
 
   test("reads plain and gzip artifacts, rejects corrupt and incomplete maps", async () => {
-    expect(await readSyncTex(new Blob([fixture]))).toBe(fixture);
-    expect(await readSyncTex(new Blob([Bun.gzipSync(fixture)]))).toBe(fixture);
-    await expect(
-      readSyncTex(new Blob([new Uint8Array([31, 139, 0])])),
-    ).rejects.toThrow();
-    expect(() => parseSyncTex("not synctex", paths)).toThrow();
-    expect(() =>
-      parseSyncTex(fixture.split("Postamble:")[0] ?? "", paths),
-    ).toThrow();
-    expect(() => parseSyncTex(fixture + "Magnification:2\n", paths)).toThrow();
-  });
-
-  test("uses preamble units, magnification and offsets", () => {
-    const modified = fixture
-      .replace("Unit:1", "Unit:2")
-      .replace("Magnification:1000", "Magnification:1200")
-      .replace("X Offset:0", "X Offset:6578176")
-      .replace("Y Offset:0", "Y Offset:3289088");
-    const location = sourceToPdf(
-      parseSyncTex(modified, paths),
-      "appendices/one.tex",
-      2,
+    const plain = await loadSyncTex(new Blob([fixture]), paths);
+    const gzip = await loadSyncTex(new Blob([Bun.gzipSync(fixture)]), paths);
+    expect(gzip.files).toEqual(plain.files);
+    expect(sourceToPdf(gzip, "main.tex", 3)).toEqual(
+      sourceToPdf(plain, "main.tex", 3),
     );
-    expect(location?.x).toBeCloseTo(133.76837287418277 * 2.4 + 200, 4);
-    expect(location?.y).toBeCloseTo(182.53348648622355 * 2.4 + 100, 4);
+    await expect(
+      loadSyncTex(new Blob([new Uint8Array([31, 139, 0])]), paths),
+    ).rejects.toThrow();
+    await expect(load("not synctex")).rejects.toThrow();
+    await expect(load(fixture.split("Postamble:")[0] ?? "")).rejects.toThrow();
+    await expect(load(`${fixture}Magnification:2\n`)).rejects.toThrow();
   });
 
-  test("resolves only exact project paths and excludes system inputs", () => {
-    expect(() => parseSyncTex(fixture, ["one.tex"])).toThrow();
+  test("resolves only exact project paths and excludes system inputs", async () => {
+    await expect(load(fixture, ["one.tex"])).rejects.toThrow(
+      "no usable source locations",
+    );
     const relative = fixture.replaceAll(
       "/private/tmp/texfolia-synctex-fixture/source/./",
       "./",
     );
     expect(
-      sourceToPdf(parseSyncTex(relative, paths), "appendices/one.tex", 2)?.page,
+      sourceToPdf(await load(relative), "appendices/one.tex", 2)?.page,
     ).toBe(2);
-    expect(() =>
-      parseSyncTex(
+    await expect(
+      load(
         relative.replaceAll("./appendices/one.tex", "../../appendices/one.tex"),
         ["appendices/one.tex"],
       ),
-    ).toThrow();
-    expect([...parseSyncTex(fixture, paths).sources.keys()].sort()).toEqual(
-      [...paths].sort(),
+    ).rejects.toThrow();
+    expect([...(await load(fixture)).files].sort()).toEqual([...paths].sort());
+
+    const resolve = projectInput(paths);
+    expect(resolve("/tmp/texfolia-abc/source/./chapters/one.tex")).toBe(
+      "chapters/one.tex",
     );
+    expect(resolve("chapters/../main.tex")).toBe("main.tex");
+    expect(resolve("../main.tex")).toBeUndefined();
+    expect(resolve("/usr/share/texlive/article.cls")).toBeUndefined();
+    expect(resolve("/tmp/texfolia-abc/source/other.tex")).toBeUndefined();
   });
 
   test("requires the displayed PDF generation and matching sidecar stem", () => {

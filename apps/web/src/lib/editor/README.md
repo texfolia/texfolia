@@ -9,6 +9,7 @@ hooks that drive it stay in `src/routes` and `src/hooks`.
 | `@texfolia/codemirror-lang-latex` | Lezer LaTeX and BibTeX grammars, `.bst` support, tree-driven linter, and built-in completions    |
 | `@texfolia/tex-fmt`               | WebAssembly build and TypeScript wrapper for upstream MIT `tex-fmt`                              |
 | `@texfolia/editor`                | Framework-agnostic LaTeX editor extensions, analysis, outline, word count, BibTeX, and symbols   |
+| `@texfolia/synctex`               | SyncTeX reader: source line to PDF boxes and back, checked against the `synctex` tool            |
 | `#/lib/editor/latex/*`            | App-side browser workers (`analysis.worker`, `format.worker`, `formatter`) and SyncTeX           |
 | `#/lib/editor/keymaps/*`          | Vim and Emacs: names, the chords each binds, lazy loading, and the undo hook for Yjs history     |
 | `#/lib/editor/math/*`             | Lazy KaTeX equation renderer and CodeMirror hover/cursor preview tooltip extension               |

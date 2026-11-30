@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { selectionPrompt } from "#/lib/ai/editor";
-import { sourceToPdf, type SyncTexIndex } from "#/lib/editor/latex/synctex";
+import { sourceToPdf, type SyncTex } from "#/lib/editor/latex/synctex";
 import { selectedLines } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
@@ -24,7 +24,7 @@ export function useWorkspaceRequests({
     "activeEditor" | "openGenerated"
   >;
   build: WorkspaceBuild["build"];
-  synctex: SyncTexIndex | null;
+  synctex: SyncTex | null;
   updateChrome: (patch: Partial<WorkspaceChrome>) => void;
 }) {
   const [pdfJump, setPdfJump] = useState<WorkspaceBuild["pdfJump"]>(null);

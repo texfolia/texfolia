@@ -3,10 +3,9 @@ import { useEffect, useState } from "react";
 
 import { buildFileUrl } from "#/lib/compile";
 import {
-  parseSyncTex,
-  readSyncTex,
+  loadSyncTex,
+  type SyncTex,
   syncTexArtifact,
-  type SyncTexIndex,
 } from "#/lib/editor/latex/synctex";
 
 export function useSyncTex({
@@ -27,7 +26,7 @@ export function useSyncTex({
   const [loaded, setLoaded] = useState<{
     url: string;
     paths: ReadonlyMap<string, string>;
-    index: SyncTexIndex;
+    index: SyncTex;
   } | null>(null);
   useEffect(() => {
     if (!url || stale) return;
@@ -36,9 +35,12 @@ export function useSyncTex({
       try {
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) return;
-        const text = await readSyncTex(await response.blob());
+        const index = await loadSyncTex(
+          response,
+          paths.values(),
+          controller.signal,
+        );
         if (controller.signal.aborted) return;
-        const index = parseSyncTex(text, paths.values());
         setLoaded({ url, paths, index });
       } catch {
         // SyncTeX is optional; a missing or damaged sidecar leaves the PDF usable.

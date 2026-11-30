@@ -1,0 +1,8 @@
+\documentclass{article}
+\begin{document}
+Text before the form.
+\setbox0=\hbox{Text inside a form.}
+\ifdefined\pdfxform \pdfxform0 \pdfrefxform\pdflastxform \else \box0 \fi
+
+Text after the form.
+\end{document}
