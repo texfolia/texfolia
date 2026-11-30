@@ -190,9 +190,57 @@ the **Notifications** menu in the workspace header (and by email). See
 [Review comments](project-controls.md#review-comments).
 
 **Scratchpad** in the status bar or View menu opens the project's shared Markdown
-notes as a tab. It edits like a Markdown file, with live cursors, `@`-mentions of
-project collaborators rendered as inline chips, and the same preview (Mod+Shift+V),
-and saves itself. See [Scratchpad](project-controls.md#scratchpad).
+notes as a tab. It is a rich-text (Tiptap) editor over the stored Markdown, with
+live edits from collaborators, `@`-mentions of project collaborators as inline
+chips, links, and the same preview (Mod+Shift+V), and saves itself. See
+[Scratchpad](project-controls.md#scratchpad) and [Visual editing](#visual-editing).
+
+## Visual editing
+
+`.tex` and `.ltx` files open in the CodeMirror source editor. **Visual editor** in
+the editor toolbar switches that tab to a Tiptap rich-text view of the same file;
+**Source editor** switches back. The choice is per user and per file, kept in
+`localStorage` (`useEditorMode` in `visual-editor.tsx`); every collaborator
+chooses for themselves. `.sty`, `.cls`, `.bib`, Markdown and other files stay
+source-only (`hasVisualMode` in `#/lib/rich-text/formats`).
+
+The stored document never changes type. It is still the file's `Y.Text("source")`
+(and the scratchpad's Markdown in its own `Y.Text`). Tiptap is a view of that
+text, kept in step by `SourceBinding` (`#/lib/rich-text/binding.ts`), not by
+Tiptap Collaboration or a `Y.XmlFragment`:
+
+- **Parsing is exact.** `parseLatex` and `parseMarkdown` turn source into the
+  schemas in `#/lib/rich-text/latex` and `#/lib/rich-text/markdown`. Every node
+  keeps the markup it does not show (gaps between blocks, command spellings,
+  optional arguments, list markers), and each block and inline group is checked
+  against its source. What does not round-trip becomes a raw node holding the
+  exact text, so `serialize(parse(source)) === source` for any input; the unit
+  tests check this on fixtures and random input.
+- **Local edits** are serialized and written to the `Y.Text` as the smallest
+  character changes (`textChanges`), so comment anchors and collaborators'
+  cursors in unchanged text stay put. Typed text is escaped (`%` becomes `\%`).
+- **Everything else** (peers, the assistant, undo, source mode in another
+  browser) changes the `Y.Text`; the binding parses it and patches only the
+  nodes that differ. After typing pauses it does the same for local edits, so
+  the view shows what the source means. An empty paragraph the cursor is in,
+  which source cannot hold, survives this.
+- **Undo** uses the file's `Y.UndoManager`, shared with source mode.
+- **Raw nodes** (the preamble, figures, tables, unknown commands, comments)
+  are edited as source in place; the edit replaces their source range in the
+  `Y.Text`. Insertions that produce source (figures and tables from the NAT-500
+  forms, citations from Add reference, pasted images and spreadsheet tables,
+  pasted LaTeX) go through the same path.
+- **Positions** map both ways with a `SourceMap` built while serializing.
+  Comment ranges, collaborators' cursors (the same awareness `cursor` field
+  `y-codemirror.next` uses, so source and visual mode see each other),
+  SyncTeX's line, and jumps from the PDF or Problems use it.
+
+The workspace reaches either editor through `EditorHandle`
+(`#/lib/editor/handle.ts`), which speaks in source offsets. Find, Format and
+line wrapping switch to source mode. Spelling uses the browser's checker in
+visual mode. `bun run --cwd apps/web test:visual-editor` checks source as the
+default, typing and formatting, a source-mode peer, undo, raw edits, presence,
+scratchpad mentions and the assistant prompt in Chromium.
 
 Chat history is a separate sidebar to the left of Agents, hidden by default.
 The bottom-left history button opens it without embedding a thread list above

@@ -1,24 +1,124 @@
-import { cn } from "cn";
+import { Extension } from "@tiptap/core";
+import { Placeholder } from "@tiptap/extensions";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { EditorContent, useEditor } from "@tiptap/react";
+import Suggestion from "@tiptap/suggestion";
 import {
   type ComponentProps,
   type RefObject,
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
 
+import {
+  createSuggestionStore,
+  type SuggestionItem,
+  SuggestionList,
+  suggestionRender,
+  type SuggestionState,
+  useSuggestionAria,
+} from "#/components/rich-text/suggestions";
 import { Button } from "#/components/ui/button";
 import { InputGroupAddon } from "#/components/ui/input-group";
 import { ModelSelector } from "#/components/ui/model-selector";
 import { PromptInput } from "#/components/ui/prompt-input";
-import { fileMention, mentionBefore } from "#/lib/ai/editor";
+import {
+  parsePrompt,
+  promptExtensions,
+  type ReferenceKind,
+  referenceKind,
+  serializePrompt,
+} from "#/lib/ai/prompt-document";
+import { skillFolderName } from "#/lib/ai/skills";
+import type { Store } from "#/lib/external-store";
 import { fuzzyFilter } from "#/lib/fuzzy";
 
 const maxFiles = 8;
 
-const messageInputId = "assistant-message";
+/** What the chat can do with the prompt. */
+export type PromptHandle = {
+  /** Focuses the prompt with the cursor at the end. */
+  focusEnd: () => void;
+};
+
+/**
+ * `@` names a project file and `/` an Agent Skill. Both insert a chip that
+ * the message sends as the path, which the assistant reads with `read_file`.
+ */
+function referenceSuggestion({
+  char,
+  kind,
+  items,
+  store,
+}: {
+  char: string;
+  kind: ReferenceKind;
+  items: (query: string) => SuggestionItem[];
+  store: Store<SuggestionState>;
+}) {
+  const pluginKey = new PluginKey(`prompt-${kind}`);
+  return Extension.create({
+    name: `${kind}Suggestion`,
+    addProseMirrorPlugins() {
+      return [
+        Suggestion<SuggestionItem>({
+          editor: this.editor,
+          char,
+          pluginKey,
+          items: ({ query }) => items(query),
+          command: ({ editor, range, props }) =>
+            editor
+              .chain()
+              .focus()
+              .insertContentAt(range, [
+                { type: "reference", attrs: { path: props.id, kind } },
+                { type: "text", text: " " },
+              ])
+              .run(),
+          render: suggestionRender(store, pluginKey),
+        }),
+      ];
+    },
+  });
+}
+
+/** Sends on Enter, as the textarea did; Shift+Enter starts a new line. */
+const SubmitOnEnter = Extension.create<{
+  submit: () => void;
+  suggesting: () => boolean;
+}>({
+  name: "submitOnEnter",
+  addOptions: () => ({ submit: () => {}, suggesting: () => false }),
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        if (this.options.suggesting()) return false;
+        this.options.submit();
+        return true;
+      },
+      "Shift-Enter": ({ editor }) => editor.commands.splitBlock(),
+    };
+  },
+});
+
+/** Keeps a message within its length limit. */
+const MaxLength = Extension.create<{ max: number }>({
+  name: "maxLength",
+  addOptions: () => ({ max: Infinity }),
+  addProseMirrorPlugins() {
+    const max = this.options.max;
+    return [
+      new Plugin({
+        filterTransaction: (tr) =>
+          !tr.docChanged || serializePrompt(tr.doc).length <= max,
+      }),
+    ];
+  },
+});
 
 export function PromptForm({
   value,
@@ -35,7 +135,7 @@ export function PromptForm({
   value: string;
   files: readonly string[];
   onValueChange: (value: string) => void;
-  inputRef: RefObject<HTMLTextAreaElement | null>;
+  inputRef: RefObject<PromptHandle | null>;
   maxLength: number;
   model: Omit<ComponentProps<typeof ModelSelector>, "disabled">;
   busy: boolean;
@@ -45,123 +145,138 @@ export function PromptForm({
 }) {
   const canSend = !busy && !disabled && !!value.trim();
   const id = useId();
-  // Null while nothing is selected, or after Escape.
-  const [cursor, setCursor] = useState<number | null>(null);
-  const [active, setActive] = useState(0);
-  const placeCursor = useRef<number>(null);
-  const mention = useMemo(
-    () => (cursor === null ? null : mentionBefore(value.slice(0, cursor))),
-    [value, cursor],
-  );
-  const matches = useMemo(
-    () =>
-      mention
-        ? fuzzyFilter(mention.query, files, (path) => path).slice(0, maxFiles)
-        : [],
-    [mention, files],
-  );
-  const open = matches.length > 0;
-  const selected = Math.min(active, matches.length - 1);
-  useEffect(() => {
-    if (placeCursor.current === null) return;
-    inputRef.current?.setSelectionRange(
-      placeCursor.current,
-      placeCursor.current,
-    );
-    placeCursor.current = null;
-  }, [value, inputRef]);
+  const form = useRef<HTMLFormElement>(null);
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const kindOf = useMemo(() => referenceKind(new Set(files)), [files]);
+  const kindRef = useRef(kindOf);
+  kindRef.current = kindOf;
+  const [fileList] = useState(createSuggestionStore);
+  const [skillList] = useState(createSuggestionStore);
+  // The text the editor last reported, so outside changes can be told apart.
+  const reported = useRef(value);
+  const onChange = useRef(onValueChange);
+  onChange.current = onValueChange;
 
-  function choose(path: string) {
-    if (!mention || cursor === null) return;
-    const inserted = `${fileMention(path)} `;
-    placeCursor.current = mention.from + inserted.length;
-    onValueChange(
-      value.slice(0, mention.from) + inserted + value.slice(cursor),
-    );
-    setCursor(null);
-    inputRef.current?.focus();
-  }
-  function track(element: HTMLTextAreaElement) {
-    const { selectionStart, selectionEnd } = element;
-    setCursor(selectionStart === selectionEnd ? selectionStart : null);
-  }
+  const extensions = useMemo(
+    () => [
+      ...promptExtensions,
+      Placeholder.configure({
+        placeholder:
+          "Ask about this project… Type @ for a file or / for a skill",
+      }),
+      MaxLength.configure({ max: maxLength }),
+      SubmitOnEnter.configure({
+        submit: () => form.current?.requestSubmit(),
+        suggesting: () => !!fileList.get() || !!skillList.get(),
+      }),
+      referenceSuggestion({
+        char: "@",
+        kind: "file",
+        store: fileList,
+        items: (query) =>
+          fuzzyFilter(query, filesRef.current, (path) => path)
+            .slice(0, maxFiles)
+            .map(({ item }) => ({ id: item, label: item })),
+      }),
+      referenceSuggestion({
+        char: "/",
+        kind: "skill",
+        store: skillList,
+        items: (query) =>
+          fuzzyFilter(
+            query,
+            filesRef.current.filter((path) => skillFolderName(path)),
+            (path) => skillFolderName(path) ?? path,
+          )
+            .slice(0, maxFiles)
+            .map(({ item }) => ({
+              id: item,
+              label: skillFolderName(item) ?? item,
+              detail: item,
+            })),
+      }),
+    ],
+    [maxLength, fileList, skillList],
+  );
+
+  const editor = useEditor(
+    {
+      extensions,
+      content: parsePrompt(value, kindOf).toJSON(),
+      editable: !disabled,
+      immediatelyRender: false,
+      editorProps: {
+        attributes: {
+          class:
+            "rich-text-prompt max-h-40 min-h-24 overflow-y-auto p-3 outline-none",
+          role: "textbox",
+          "aria-multiline": "true",
+          "aria-label": "Message the assistant",
+          "data-slot": "input-group-control",
+        },
+      },
+      onUpdate: ({ editor }) => {
+        const next = serializePrompt(editor.state.doc);
+        reported.current = next;
+        onChange.current(next);
+      },
+    },
+    [extensions],
+  );
+
+  // Text set from outside: a suggestion, Fix with AI, or clearing on send.
+  useEffect(() => {
+    if (!editor || value === reported.current) return;
+    reported.current = value;
+    editor.commands.setContent(parsePrompt(value, kindRef.current).toJSON(), {
+      emitUpdate: false,
+    });
+  }, [editor, value]);
+  useEffect(() => {
+    if (editor && editor.isEditable === disabled) editor.setEditable(!disabled);
+  }, [editor, disabled]);
+  useImperativeHandle(
+    inputRef,
+    () => ({
+      focusEnd: () => {
+        if (!editor) return;
+        editor.commands.focus("end");
+        editor.view.dom.scrollTop = editor.view.dom.scrollHeight;
+      },
+    }),
+    [editor],
+  );
+  useSuggestionAria(editor, [
+    { store: fileList, id: `${id}-files` },
+    { store: skillList, id: `${id}-skills` },
+  ]);
+
   return (
     <form
+      ref={form}
       className="relative"
+      // The message as it will be sent.
+      data-message={value}
       onSubmit={(event) => {
         event.preventDefault();
         if (canSend) onSend(value);
       }}
     >
-      <label className="sr-only" htmlFor={messageInputId}>
-        Message the assistant
-      </label>
-      {open && (
-        <ul
-          id={`${id}-files`}
-          role="listbox"
-          aria-label="Project files"
-          className="bg-popover text-popover-foreground ring-foreground/10 absolute inset-x-0 bottom-full z-50 mb-1 max-h-56 overflow-y-auto rounded-lg p-1 text-xs shadow-md ring-1"
-        >
-          {matches.map(({ item }, index) => (
-            // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- The textarea handles the keyboard.
-            <li
-              key={item}
-              id={`${id}-file-${index}`}
-              role="option"
-              aria-selected={index === selected}
-              className={cn(
-                "cursor-default truncate rounded-md px-2 py-1",
-                index === selected && "bg-accent text-accent-foreground",
-              )}
-              // The textarea keeps focus.
-              onPointerDown={(event) => event.preventDefault()}
-              onPointerMove={() => setActive(index)}
-              onClick={() => choose(item)}
-            >
-              {item}
-            </li>
-          ))}
-        </ul>
-      )}
-      <PromptInput
-        id={messageInputId}
-        placeholder="Ask about this project… Type @ to name a file"
-        maxLength={maxLength}
-        disabled={disabled}
-        ref={inputRef}
-        value={value}
-        aria-autocomplete="list"
-        aria-controls={open ? `${id}-files` : undefined}
-        aria-activedescendant={open ? `${id}-file-${selected}` : undefined}
-        onChange={(event) => {
-          onValueChange(event.target.value);
-          setActive(0);
-          track(event.target);
-        }}
-        onSelect={(event) => track(event.currentTarget)}
-        onBlur={() => setCursor(null)}
-        onKeyDown={(event) => {
-          if (!open || event.nativeEvent.isComposing) return;
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault();
-            const step = event.key === "ArrowDown" ? 1 : -1;
-            setActive((selected + step + matches.length) % matches.length);
-          } else if (
-            (event.key === "Enter" && !event.shiftKey) ||
-            event.key === "Tab"
-          ) {
-            const match = matches[selected];
-            if (!match) return;
-            event.preventDefault();
-            choose(match.item);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            setCursor(null);
-          }
-        }}
-      >
+      <SuggestionList
+        store={fileList}
+        id={`${id}-files`}
+        label="Project files"
+        placement="above"
+      />
+      <SuggestionList
+        store={skillList}
+        id={`${id}-skills`}
+        label="Skills"
+        placement="above"
+      />
+      <PromptInput disabled={disabled}>
+        <EditorContent editor={editor} className="w-full min-w-0" />
         <InputGroupAddon align="block-end" className="justify-between">
           <ModelSelector {...model} disabled={busy} />
           {busy ? (

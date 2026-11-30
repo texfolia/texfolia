@@ -36,7 +36,7 @@ import { sendLatestMessage } from "#/lib/ai/threads";
 import { AssistantMessage, messageChanges } from "./assistant-message";
 import { AssistantUsage } from "./assistant-usage";
 import { isFileChange } from "./change-card";
-import { PromptForm } from "./prompt-form";
+import { PromptForm, type PromptHandle } from "./prompt-form";
 
 const maxMessageLength = 32 * 1024;
 
@@ -55,16 +55,10 @@ export function AssistantChat({
 }) {
   const { thread, initialMessages, onBusy, onRefresh } = useAssistantThread();
   const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<PromptHandle>(null);
   const focusEnd = useCallback(() => {
     // After the new text is in the field.
-    requestAnimationFrame(() => {
-      const element = inputRef.current;
-      if (!element) return;
-      element.focus();
-      element.setSelectionRange(element.value.length, element.value.length);
-      element.scrollTop = element.scrollHeight;
-    });
+    requestAnimationFrame(() => inputRef.current?.focusEnd());
   }, []);
   // The editor's own requests, such as Fix with AI, wait here to be sent.
   const { prompt } = editor;

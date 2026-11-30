@@ -116,8 +116,16 @@ context and cannot be reverted.
 ### Requests from the editor
 
 **Fix with AI** and **Ask AI about selection** write into the message field, and
-start a chat when there is none. They never send it. Typing `@` completes a project
-file's path; the assistant reads the file with `read_file`.
+start a chat when there is none. They never send it.
+
+The message field is a Tiptap editor (`prompt-form.tsx`). Typing `@` lists project
+files and `/` lists the project's skills (`.agents/skills/<name>/SKILL.md`, the set
+`list_skills` returns), above the field as an ARIA listbox: arrows move, Enter or
+Tab picks, Escape closes. A pick inserts a chip. Sending serializes chips with
+`fileMention` (`@path` or `@"path with spaces"`), a skill as its `SKILL.md` path,
+so the message is still a plain string and the assistant reads either with
+`read_file` (`#/lib/ai/prompt-document.ts`). Text put in the field from outside,
+such as Fix with AI's request, shows known paths as chips and sends unchanged.
 
 Git tools can inspect status and diffs, commit, push, pull, create branches, and
 switch branches. The assistant instructions require an explicit user request before

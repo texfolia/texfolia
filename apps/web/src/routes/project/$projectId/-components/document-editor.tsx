@@ -8,6 +8,7 @@ import {
   IconPhotoPlus,
   IconSearch,
   IconTablePlus,
+  IconTypography,
 } from "@tabler/icons-react";
 import type { LatexProblem, LatexSnippet, TableInput } from "@texfolia/editor";
 import {
@@ -70,6 +71,7 @@ import type {
   CollaborativeFile,
   TextPosition,
 } from "#/lib/collaboration/browser";
+import { codeMirrorHandle, type EditorHandle } from "#/lib/editor/handle";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import {
   type EditorCommand,
@@ -80,6 +82,7 @@ import {
   selectedLines,
 } from "#/lib/editor/position";
 import { formatImageSnippet } from "#/lib/projects";
+import { hasVisualMode } from "#/lib/rich-text/formats";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
 import { useSettings } from "#/providers/settings-provider";
@@ -104,17 +107,12 @@ import {
   InsertFigureForm,
   InsertTableForm,
 } from "./insert-float";
+import { PackageSuggestions } from "./package-suggestions";
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
+import { useEditorMode, VisualEditor } from "./visual-editor";
 
 // A constant, because a new object makes CodeMirror rebuild its extensions.
 const basicSetup = { history: false };
-
-const packageReasons: Record<string, string> = {
-  graphicx: "\\includegraphics",
-  booktabs: "\\toprule/\\midrule/\\bottomrule",
-  multirow: "\\multirow",
-  float: "[H]",
-};
 
 /** What a dock tab passes through to its editor. */
 type EditorOptions = {
@@ -146,13 +144,15 @@ type EditorOptions = {
   floats?: FloatInsertContext;
 };
 
-type EditorProps = EditorOptions & {
+export type EditorProps = EditorOptions & {
   file: CollaborativeFile;
   readOnly: boolean;
   jump?: EditorJump;
   onCursorPosition: (position: { line: number; column: number }) => void;
   onCommands: (run: ((command: EditorCommand) => void) | null) => void;
-  onCreateEditor: (view: EditorView) => void;
+  onCreateEditor: (editor: EditorHandle) => void;
+  /** Switches between source and visual mode, where a file has both. */
+  onToggleMode?: () => void;
   // Restored once when the view is created.
   initialSnapshot?: EditorSnapshot;
   // Called when the view is destroyed.
@@ -185,9 +185,19 @@ export function DocumentEditor({
   canWrite: boolean;
   jump?: Workspace["jump"];
 }) {
-  const { registerEditor, registerCommands, reportCursor, holdDocument } =
-    useWorkspaceActions();
-  const editor = useRef<EditorView | null>(null);
+  const {
+    projectId,
+    registerEditor,
+    registerCommands,
+    reportCursor,
+    holdDocument,
+  } = useWorkspaceActions();
+  const editor = useRef<EditorHandle | null>(null);
+  const [mode, setMode] = useEditorMode(
+    projectId,
+    id,
+    hasVisualMode(options.filename) && !options.labels,
+  );
   const commandsChanged = useCallback<EditorProps["onCommands"]>(
     (run) => registerCommands(id, run),
     [id, registerCommands],
@@ -250,7 +260,7 @@ export function DocumentEditor({
         margin: saved.scroll.margin,
       },
     };
-  }, [visible, file]);
+  }, [visible, file, mode]);
   const jump =
     requestedJump !== appliedJump.current ? requestedJump : undefined;
   if (!file || !status?.ready)
@@ -261,6 +271,7 @@ export function DocumentEditor({
     );
   if (!visible) return null;
   const readOnly = !canWrite || !status.canWrite;
+  const Mode = mode === "visual" ? VisualEditor : Editor;
   return (
     <div className="flex h-full min-h-0 flex-col">
       {(!status.connected || status.error) && (
@@ -268,21 +279,35 @@ export function DocumentEditor({
           {status.error || "Offline. Edits will merge when reconnected."}
         </p>
       )}
-      <Editor
+      <Mode
         {...options}
+        onToggleMode={
+          mode
+            ? () => {
+                // Carries the selection over to the other mode.
+                const selection = editor.current?.selection();
+                if (selection)
+                  snapshot.current = {
+                    anchor: file.position(selection.from),
+                    head: file.position(selection.to),
+                  };
+                setMode(mode === "visual" ? "source" : "visual");
+              }
+            : undefined
+        }
         onCommands={commandsChanged}
         onCursorPosition={cursorMoved}
         file={file}
         // The editor binds one document for its whole life.
-        key={file.doc.clientID}
+        key={`${file.doc.clientID}:${mode}`}
         readOnly={readOnly}
         onAddReference={readOnly ? undefined : onAddReference}
         onFixWithAi={readOnly ? undefined : onFixWithAi}
         onUploadImages={readOnly ? undefined : onUploadImages}
-        onCreateEditor={(view) => {
-          editor.current = view;
-          registerEditor(id, view);
-          if (panelApi.isActive) view.focus();
+        onCreateEditor={(handle) => {
+          editor.current = handle;
+          registerEditor(id, handle);
+          if (panelApi.isActive) handle.focus();
         }}
         jump={jump}
         initialSnapshot={initialSnapshot}
@@ -305,6 +330,7 @@ export function DocumentEditor({
 }
 
 function Editor({
+  onToggleMode,
   onCursorPosition,
   onCommands,
   file,
@@ -617,7 +643,7 @@ function Editor({
     if (initialSnapshot) restoreSnapshot(view, initialSnapshot);
     // Files connect when opened, so a jump can precede the editor.
     if (jump) jumpTo(view, jump);
-    onCreateEditor?.(view);
+    onCreateEditor?.(codeMirrorHandle(view));
     reportPosition(view.state);
   });
   function reportPosition(state: EditorState) {
@@ -689,6 +715,11 @@ function Editor({
       >
         <PanelHeader title={labels?.title ?? filename}>
           <PanelActions label="Editor actions">
+            {onToggleMode && (
+              <PanelAction label="Visual editor" onClick={onToggleMode}>
+                <IconTypography />
+              </PanelAction>
+            )}
             {onOpenPreview && previewLabel && (
               <PanelAction
                 label={`${previewLabel} (⌘/Ctrl+Shift+V)`}
@@ -841,47 +872,22 @@ function Editor({
               : `Uploading ${uploadingImages} images…`}
           </p>
         )}
-        {neededPackages.map((packageName) => (
-          <div
-            key={packageName}
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
-          >
-            <span>
-              Load <code>{packageName}</code> in {activePreamble.filename} so{" "}
-              <code>{packageReasons[packageName] ?? packageName}</code>{" "}
-              compiles.
-            </span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-xs"
-                onClick={() => {
-                  activePreamble.addPackage(packageName);
-                  setSuggestedPackages((previous) =>
-                    previous.filter((pkg) => pkg !== packageName),
-                  );
-                  editor.current?.view?.focus();
-                }}
-              >
-                Add <code>{`\\usepackage{${packageName}}`}</code>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-xs"
-                onClick={() =>
-                  setSuggestedPackages((previous) =>
-                    previous.filter((pkg) => pkg !== packageName),
-                  )
-                }
-              >
-                Dismiss
-              </Button>
-            </div>
-          </div>
-        ))}
+        <PackageSuggestions
+          packages={neededPackages}
+          preambleFile={activePreamble.filename}
+          onAdd={(packageName) => {
+            activePreamble.addPackage(packageName);
+            setSuggestedPackages((previous) =>
+              previous.filter((pkg) => pkg !== packageName),
+            );
+            editor.current?.view?.focus();
+          }}
+          onDismiss={(packageName) =>
+            setSuggestedPackages((previous) =>
+              previous.filter((pkg) => pkg !== packageName),
+            )
+          }
+        />
         <CodeMirror
           basicSetup={basicSetup}
           readOnly={readOnly}

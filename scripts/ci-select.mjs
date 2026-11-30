@@ -46,6 +46,11 @@ export const suites = {
     inputs: ["workspace-accessibility.ts", "editor-runtime/", "pdf-fixture.ts"],
     browser: true,
   },
+  "visual-editor": {
+    job: "browser",
+    inputs: ["visual-editor.ts", "editor-runtime/", "pdf-fixture.ts"],
+    browser: true,
+  },
   "compile-engine": { job: "engine", inputs: ["compile-engine.ts"] },
   "workspace-upload": {
     job: "engine",
@@ -84,7 +89,13 @@ export const suites = {
 
 const browserShards = {
   account: ["login", "themes", "editor-runtime", "editor-features"],
-  editor: ["editor-keymaps", "spelling", "synctex", "workspace-accessibility"],
+  editor: [
+    "editor-keymaps",
+    "spelling",
+    "synctex",
+    "workspace-accessibility",
+    "visual-editor",
+  ],
 };
 
 const productionAssetInputs = [

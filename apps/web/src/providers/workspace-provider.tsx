@@ -4,11 +4,11 @@ import type {
   latexCompletion,
   LatexProblem,
 } from "@texfolia/editor";
-import type { EditorView } from "@uiw/react-codemirror";
 import { createContext, type ReactNode, useContext } from "react";
 
 import type { Comments } from "#/hooks/use-comments";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { EditorHandle } from "#/lib/editor/handle";
 import type { SyncTex, SyncTexBox } from "#/lib/editor/latex/synctex";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
@@ -56,7 +56,7 @@ export type WorkspaceActions = {
   addReference: (key?: string) => void;
   /** Opens the assistant with text to send, which the user still sends. */
   askAi: (prompt: string) => void;
-  registerEditor: (id: string, view: EditorView | null) => void;
+  registerEditor: (id: string, editor: EditorHandle | null) => void;
   registerCommands: (
     id: string,
     run: ((command: EditorCommand) => void) | null,

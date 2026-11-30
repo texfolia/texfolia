@@ -28,7 +28,10 @@ rename, delete, and switch chats.
 
 ## Asking about your work
 
-- Type `@` to mention a project file. The assistant reads it.
+- Type `@` to mention a project file, or `/` to pick one of the project's
+  [skills](#project-instructions-and-skills). Each becomes a chip in your
+  message, and the assistant reads the file. The arrow keys move through the
+  list, **Enter** or **Tab** picks, and **Escape** closes it.
 - **Ask AI about selection**, in the editor's right-click menu, quotes the
   selection in your message.
 - **Fix with AI**, in **Problems** and the editor's quick fixes, puts the
