@@ -38,7 +38,7 @@
     "@changesets/cli": "^2.29.4",
     "@types/bun": "^1.4.4",
     "postcss": "8.5.33",
-    "turbo": "2.11.10"
+    "turbo": "^2.11.13"
   },
   "packageManager": "bun@1.4.5-canary.20261129.1"
 }
