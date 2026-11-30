@@ -47,6 +47,7 @@ import {
   mentionLabel,
   type ResolvedMention,
 } from "#/lib/mentions/tokens";
+import { SourceDecorations } from "#/lib/rich-text/decorations";
 import { markdownFormat } from "#/lib/rich-text/formats";
 import { downloadFile } from "#/lib/storage/browser";
 import {
@@ -58,6 +59,8 @@ import { scratchpadTitle } from "#/routes/project/$projectId/-hooks/use-dock-pan
 const emptySubscribe = () => () => {};
 const noStatus = () => undefined;
 const maxPeople = 8;
+// The scratchpad has no review comments.
+const noComments = { ranges: [] };
 
 /** A person mentioned in the notes: `@[Name](mention:<userId>)`. */
 function mentionExtension({
@@ -279,17 +282,27 @@ function ScratchpadNotes({
         binding.editSource(range.from, range.to, raw);
       },
     };
-    return markdownEditorExtensions({
-      editing,
-      undoManager: file.undoManager,
-      placeholder:
-        "Shared Markdown notes for this project… Type @ to mention someone.",
-      mention: mentionExtension({
-        people: () => peopleRef.current,
-        resolved: resolvedStore,
-        store: suggestions,
+    return [
+      ...markdownEditorExtensions({
+        editing,
+        undoManager: file.undoManager,
+        placeholder:
+          "Shared Markdown notes for this project… Type @ to mention someone.",
+        mention: mentionExtension({
+          people: () => peopleRef.current,
+          resolved: resolvedStore,
+          store: suggestions,
+        }),
       }),
-    });
+      // Collaborators' cursors, shared with any other editor of the notes.
+      SourceDecorations.configure({
+        format: markdownFormat,
+        doc: file.doc,
+        text: file.text,
+        awareness: file.awareness,
+        comments: () => noComments,
+      }),
+    ];
   }, [file, resolvedStore, suggestions]);
 
   const editorProps = useMemo(
