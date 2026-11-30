@@ -2,7 +2,7 @@
 
 A browser-based LaTeX workspace. Edit project files, check LaTeX errors, and compile a PDF without leaving the editor.
 
-[Website](https://www.texfolia.com) · [Quick start](#quick-start) · [System design](#system-design) · [Repository layout](#repository-layout)
+[Website](https://www.texfolia.com) · [Documentation](https://docs.texfolia.com) · [Quick start](#quick-start) · [System design](#system-design) · [Repository layout](#repository-layout)
 
 > [!WARNING]
 > Texfolia is pre-release. Features, APIs, and data formats may change without notice.
@@ -29,20 +29,20 @@ cd texfolia
 bun install
 ```
 
-Follow the [first-run setup](apps/docs/content/docs/local-development.md) to
+Follow the [first-run setup](docs/development/local-development.md) to
 configure the app and initialize local storage. Start the apps with
 `bun dev`. Create a project and press Cmd/Ctrl+S to save
 and compile.
 
-| App                                  | Run on its own         | URL                                     |
-| ------------------------------------ | ---------------------- | --------------------------------------- |
-| [Web app](apps/web/README.md)        | `bun run dev:web`      | [localhost:3000](http://localhost:3000) |
-| [Documentation](apps/docs/README.md) | `bun run dev:docs`     | [localhost:4322](http://localhost:4322) |
-| [Compiler](apps/compiler/README.md)  | `bun run dev:compiler` | `http://localhost:8080`                 |
+| App                                 | Run on its own         | URL                                     |
+| ----------------------------------- | ---------------------- | --------------------------------------- |
+| [Web app](apps/web/README.md)       | `bun run dev:web`      | [localhost:3000](http://localhost:3000) |
+| [Docs site](apps/docs/README.md)    | `bun run dev:docs`     | [localhost:4322](http://localhost:4322) |
+| [Compiler](apps/compiler/README.md) | `bun run dev:compiler` | `http://localhost:8080`                 |
 
 Other root commands: `build`, `test`, `typecheck`, `lint`, `format`,
 `infra:start`, `infra:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks. Oxlint checks JavaScript and TypeScript. Bun formats the repository. Secrets, Stripe webhooks and the rest are covered in the
-[local development guide](apps/docs/content/docs/local-development.md).
+[local development guide](docs/development/local-development.md).
 
 ## System design
 
@@ -100,18 +100,19 @@ sequenceDiagram
     B->>W: Fetch job status or saved PDF
 ```
 
-More detail: [web app architecture](apps/web/ARCHITECTURE.md), [project builds](apps/web/src/lib/builds/README.md), and the [compiler](apps/compiler/README.md).
+More detail: [contributor docs](docs/README.md), [web app architecture](apps/web/ARCHITECTURE.md), [project builds](apps/web/src/lib/builds/README.md), and the [compiler](apps/compiler/README.md).
 
 ## Repository layout
 
 ```text
 apps/
   compiler/            Compile service: Go, latexmk and TeX Live in one container image
-  docs/                Astro + Starlight documentation site
+  docs/                docs.texfolia.com: user guides and package docs (Next.js + Fumadocs)
   web/                 TanStack Start app: landing, pricing, policies, auth, projects, and the compile endpoint
     src/lib/           App features: ai, auth, billing, builds, collaboration, comments,
                        compile, editor, email, git, projects, references, settings,
                        sharing, shortcuts, storage, theme, workspace
+docs/                  Contributor docs: development, architecture, features, operations, records
 packages/
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   contracts/           Schemas and plan prices shared by the apps

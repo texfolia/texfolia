@@ -1,0 +1,4 @@
+{
+  "title": "codemirror-lang-latex",
+  "pages": ["index", "highlighting", "linting-and-completion", "api"]
+}

@@ -13,14 +13,14 @@
     "lezer",
     "texfolia"
   ],
-  "homepage": "https://github.com/natebabyak/texfolia/tree/main/packages/codemirror-lang-latex",
+  "homepage": "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
   "bugs": {
-    "url": "https://github.com/natebabyak/texfolia/issues"
+    "url": "https://github.com/texfolia/texfolia/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/natebabyak/texfolia.git",
+    "url": "https://github.com/texfolia/texfolia.git",
     "directory": "packages/codemirror-lang-latex"
   },
   "files": [

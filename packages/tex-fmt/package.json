@@ -11,14 +11,14 @@
     "wasm",
     "webassembly"
   ],
-  "homepage": "https://github.com/natebabyak/texfolia/tree/main/packages/tex-fmt",
+  "homepage": "https://docs.texfolia.com/developers/packages/tex-fmt/",
   "bugs": {
-    "url": "https://github.com/natebabyak/texfolia/issues"
+    "url": "https://github.com/texfolia/texfolia/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/natebabyak/texfolia.git",
+    "url": "https://github.com/texfolia/texfolia.git",
     "directory": "packages/tex-fmt"
   },
   "files": [

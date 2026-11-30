@@ -31,7 +31,7 @@ Set `DATABASE_URL` to a loopback database. From the repository root, run
 `db:push` after every schema change. Local development and CI use `db:push`; no
 migrations are tracked until the v1 schema settles. Production must use
 committed migrations: see the
-[Neon and Hyperdrive deployment guide](../../apps/docs/content/docs/database-deployment.md).
+[Neon and Hyperdrive deployment guide](../../docs/operations/database-deployment.md).
 
 ## Layout
 

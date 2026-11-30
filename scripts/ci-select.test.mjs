@@ -21,7 +21,8 @@ function selectedSuites(plan) {
 
 test("documentation keeps repository checks but skips package tests and browsers", () => {
   const plan = selectChecks([
-    "apps/docs/content/docs/projects.md",
+    "apps/docs/content/docs/(guide)/projects.md",
+    "docs/features/projects.md",
     "apps/web/src/lib/builds/README.md",
   ]);
   for (const key of [
@@ -332,7 +333,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
       turbo().tasks.map((task) => [task.taskId, task.hash]),
     );
     for (const [path, expectedPackages, invalidated] of [
-      ["apps/docs/content/docs/ci.md", [], []],
+      ["apps/docs/content/docs/(guide)/compiling.md", [], []],
       [
         "apps/docs/src/app/layout.tsx",
         ["docs"],

@@ -126,27 +126,45 @@ assert.ok(address && typeof address !== "string");
 const baseUrl = `http://127.0.0.1:${address.port}`;
 
 try {
-  // 1. Root page and all migrated guide URLs render with 200.
+  // 1. User guides and developer pages render with 200.
   const expectedPages: Array<[string, string]> = [
     ["/", "Texfolia Documentation"],
-    ["/local-development/", "Local development"],
-    ["/ci/", "CI selection and caches"],
+    ["/getting-started/", "Getting started"],
+    ["/projects/", "Projects"],
+    ["/sharing/", "Sharing"],
+    ["/organizations/", "Organizations"],
     ["/editor-workspace/", "Editor workspace"],
-    ["/projects/", "Projects dashboard"],
-    ["/project-controls/", "Project controls in v1"],
-    ["/settings/", "Settings"],
-    ["/themes/", "Themes"],
+    ["/compiling/", "Compiling"],
+    ["/spelling/", "Spelling"],
+    ["/collaboration/", "Collaboration"],
     ["/git-integration/", "Git integration"],
-    ["/ai-assistant/", "Configure the managed assistant"],
-    ["/billing/", "Configure subscription billing"],
-    ["/source-paths/", "Project path policy"],
-    ["/compile-engines/", "Compile engines"],
-    ["/compile-telemetry/", "Compile telemetry"],
-    ["/database-deployment/", "Set up Neon and Hyperdrive"],
-    ["/auth-abuse-protection/", "Public auth abuse protection"],
-    ["/security-headers/", "Web security headers"],
-    ["/audits/nat-284/", "NAT-284 pre-release audit"],
-    ["/release/nat-299-policy-review/", "NAT-299 policy review"],
+    ["/ai-assistant/", "AI assistant"],
+    ["/settings/", "Settings"],
+    ["/keyboard-shortcuts/", "Keyboard shortcuts"],
+    ["/themes/", "Themes"],
+    ["/billing/", "Plans and billing"],
+    ["/developers/", "Developer documentation"],
+    [
+      "/developers/packages/codemirror-lang-latex/",
+      "@texfolia/codemirror-lang-latex",
+    ],
+    [
+      "/developers/packages/codemirror-lang-latex/highlighting/",
+      "Highlighting",
+    ],
+    [
+      "/developers/packages/codemirror-lang-latex/linting-and-completion/",
+      "Linting and completion",
+    ],
+    ["/developers/packages/codemirror-lang-latex/api/", "API reference"],
+    ["/developers/packages/editor/", "@texfolia/editor"],
+    ["/developers/packages/editor/project-analysis/", "Project analysis"],
+    ["/developers/packages/editor/commands/", "Commands and helpers"],
+    ["/developers/packages/editor/api/", "API reference"],
+    ["/developers/packages/latex-log/", "@texfolia/latex-log"],
+    ["/developers/packages/latex-prose/", "@texfolia/latex-prose"],
+    ["/developers/packages/synctex/", "@texfolia/synctex"],
+    ["/developers/packages/tex-fmt/", "@texfolia/tex-fmt"],
   ];
 
   for (const [pathname, expectedText] of expectedPages) {
@@ -161,10 +179,10 @@ try {
 
   // 2. Non-trailing-slash URLs redirect to the trailing-slash canonical URL.
   for (const slug of [
-    "/local-development",
+    "/getting-started",
     "/editor-workspace",
-    "/audits/nat-284",
-    "/release/nat-299-policy-review",
+    "/developers",
+    "/developers/packages/synctex",
   ]) {
     const res = await fetch(`${baseUrl}${slug}`, { redirect: "manual" });
     assert.equal(res.status, 307, `${slug} should redirect with 307`);
@@ -185,8 +203,8 @@ try {
   const searchClient = staticClient({ from: `${baseUrl}/api/search` });
 
   for (const [term, expectedUrl] of [
-    ["Hyperdrive", "/database-deployment"],
-    ["NAT-284", "/audits/nat-284"],
+    ["share link", "/sharing"],
+    ["SyncTeX", "/developers/packages/synctex"],
     ["Editor workspace", "/editor-workspace"],
   ] as const) {
     const results = await searchClient.search(term);
@@ -221,8 +239,8 @@ try {
   assert.equal(llmsFullRes.status, 200, "/llms-full.txt should return 200");
   const llmsFullText = await llmsFullRes.text();
   assert.ok(
-    llmsFullText.includes("Local development") &&
-      llmsFullText.includes("NAT-284 pre-release audit"),
+    llmsFullText.includes("Getting started") &&
+      llmsFullText.includes("@texfolia/synctex"),
     "/llms-full.txt should include full guide contents",
   );
 
@@ -242,6 +260,12 @@ try {
 
   const missingRes = await fetch(`${baseUrl}/does-not-exist/`);
   assert.equal(missingRes.status, 404, "unknown path should return 404");
+
+  // Contributor docs live in the repository's docs/ folder, not on the site.
+  for (const pathname of ["/local-development/", "/audits/nat-284/"]) {
+    const res = await fetch(`${baseUrl}${pathname}`);
+    assert.equal(res.status, 404, `${pathname} should not be published`);
+  }
 
   console.info(
     `Docs smoke check passed (${expectedPages.length} pages, redirects, ZBSearch queries, llms.txt, llms-full.txt, ${mdLinks.length} markdown routes, and static cache headers).`,

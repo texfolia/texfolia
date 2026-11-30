@@ -1,0 +1,4 @@
+{
+  "title": "editor",
+  "pages": ["index", "project-analysis", "commands", "api"]
+}
