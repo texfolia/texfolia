@@ -756,6 +756,11 @@ try {
   const prompt = assistant.getByRole("textbox", {
     name: "Message the assistant",
   });
+  // The prompt is rich text; this is the message it would send.
+  const message = async () =>
+    (await assistant
+      .locator("form[data-message]")
+      .getAttribute("data-message")) ?? "";
   await page.evaluate(() => {
     const text = window.runtimeTest.text();
     const at = text.indexOf("Sentence 7");
@@ -771,7 +776,7 @@ try {
   await eventually(
     async () =>
       /^About @main\.tex, line \d+:\n\n```\nSentence 7\n```\n\n$/.test(
-        await prompt.inputValue(),
+        await message(),
       ),
     true,
     "The selection is quoted",
@@ -785,7 +790,7 @@ try {
   await page.getByRole("option", { name: "thesis.tex" }).waitFor();
   await shot("assistant-mention");
   await page.keyboard.press("Enter");
-  assert.match(await prompt.inputValue(), /Compare with @thesis\.tex $/);
+  assert.match(await message(), /Compare with @thesis\.tex $/);
   await prompt.fill("");
   await page.evaluate(() => {
     const text = window.runtimeTest.text();
@@ -802,7 +807,7 @@ try {
   await eventually(
     async () =>
       /^Fix this problem in @main\.tex, line \d+: .*missing-label/.test(
-        await prompt.inputValue(),
+        await message(),
       ),
     true,
     "The problem is named",

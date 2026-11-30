@@ -21,6 +21,9 @@ license is in `node_modules`, the Go module cache, or the engine image.
 
 - [CodeMirror](https://codemirror.net) and
   [@uiw/react-codemirror](https://github.com/uiwjs/react-codemirror) (MIT).
+- [Tiptap](https://tiptap.dev) open-source packages and
+  [ProseMirror](https://prosemirror.net): the visual editor, the scratchpad
+  and the assistant prompt (MIT).
 - [Yjs](https://yjs.dev), `y-protocols` and `y-indexeddb`: real-time
   collaboration and the offline cache (MIT).
 - [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0) and

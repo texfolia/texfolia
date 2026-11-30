@@ -1,6 +1,6 @@
 ---
 title: Editor workspace
-description: Panels, tabs, files, search, inserting figures and tables, previews, and the command palette.
+description: Panels, tabs, files, search, the visual editor, inserting figures and tables, previews, and the command palette.
 ---
 
 Opening a project opens its workspace. The **File**, **Edit**, **Insert**, and
@@ -96,6 +96,31 @@ the cursor as one change, so a single undo removes it.
 - Packages the result needs, such as `graphicx`, `booktabs`, or `float`, are
   suggested above the editor. Nothing is added to your preamble until you
   select **Add**.
+
+## Visual editor
+
+`.tex` files open as LaTeX source. Select **Visual editor** in the editor
+toolbar to edit the same file as formatted text, and **Source editor** to go
+back. Each file remembers your choice in this browser. Collaborators choose
+for themselves.
+
+- The file is still its LaTeX source. Typing writes LaTeX: **Mod+B** adds
+  `\textbf`, **Mod+I** adds `\emph`, and characters such as `%`, `&` and `$` are
+  escaped for you. Type `$x$` for math.
+- Headings, paragraphs, lists, quotes, links, math, citations and
+  cross-references show formatted. Everything else, such as the preamble,
+  figures, tables, comments and other commands, shows as LaTeX. Double-click
+  it, or select it and press **Enter**, to edit its source in place.
+  **Mod+Enter** or clicking away keeps the change; **Escape** cancels it.
+- Parts you don't edit are never rewritten, so collaborators in source mode see
+  only your changes. You can both edit the file at once and see each other's
+  cursors.
+- Comments, **Insert** figures and tables, symbols, **Cite**, **Ref**, pasted
+  images and spreadsheet tables, and **Ask AI about selection** work as they do
+  in source mode. Pasted text that looks like LaTeX stays LaTeX.
+- Undo and redo are shared with source mode. **Find**, **Format document** and
+  line wrapping switch to source mode.
+- `.sty`, `.cls`, `.bib` and other files have only the source editor.
 
 ## Previews
 

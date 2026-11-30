@@ -135,6 +135,7 @@ menu.
 - Owners, editors, and organization members edit it together with live cursors. Viewers read it. Share-link guests cannot see, connect to, or read it.
 - It is not a project file. It has no place in the file tree, project search, compiles, Git, ZIP export, or duplicates.
 - It has no review comments. The AI assistant can read it and cannot write it; see [the assistant guide](ai-assistant.md).
+- It is edited as rich text (Tiptap) and stored as Markdown, which stays the only stored form; see [Visual editing](editor-workspace.md#visual-editing).
 - Edits save as they are made. Offline edits stay in the browser and merge on reconnecting, like edits to files.
 - Typing `@` opens a searchable list of people with access to the project and inserts a structured `@[Name](mention:<userId>)` chip. Newly added mentions notify the mentioned collaborator in-app and by email, tracked in `project_scratchpad_mention` so later edits do not resend notifications.
 

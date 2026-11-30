@@ -1168,10 +1168,11 @@ try {
 
   // The scratchpad is its own tab, outside the project's files. The owner
   // edits it while the reader, now a viewer, follows along.
+  // Rich text over the stored Markdown.
   const scratchpadText = (page: Page) =>
-    page
-      .getByRole("region", { name: "Scratchpad editor", exact: true })
-      .locator(".cm-content");
+    page.getByRole("textbox", { name: "Scratchpad", exact: true });
+  const scratchpadHeading = (page: Page, name: string) =>
+    scratchpadText(page).getByRole("heading", { name, exact: true });
   const scratchpadTab = (page: Page, name: string) =>
     page.getByRole("tab", { name, exact: true });
   assert(!sockets.has("scratchpad"), "An unopened scratchpad never connects");
@@ -1181,16 +1182,17 @@ try {
       .click();
   await scratchpadTab(owner, "Scratchpad").waitFor();
   await scratchpadText(owner).click();
-  await owner.keyboard.insertText("# Shared plan\n\n<b id=raw>raw</b>\n");
-  await scratchpadText(reader)
-    .getByText("# Shared plan", { exact: true })
-    .waitFor();
+  // `# ` makes a heading, as in Markdown.
+  await owner.keyboard.type("# Shared plan");
+  await owner.keyboard.press("Enter");
+  await owner.keyboard.type("<b id=raw>raw</b>");
+  await scratchpadHeading(reader, "Shared plan").waitFor();
   assert.equal(
     await scratchpadText(reader).getAttribute("contenteditable"),
     "false",
     "Viewers cannot edit the scratchpad",
   );
-  await reader.locator(".cm-ySelectionCaret").first().waitFor();
+  await reader.locator(".rt-remote-caret").first().waitFor();
   assert.equal(
     await owner
       .getByRole("region", { name: "Scratchpad editor", exact: true })
@@ -1211,7 +1213,8 @@ try {
   await capture(owner, "scratchpad-desktop");
   await scratchpadText(owner).click();
   await owner.keyboard.press("ControlOrMeta+End");
-  await owner.keyboard.insertText("\n## Decisions\n");
+  await owner.keyboard.press("Enter");
+  await owner.keyboard.type("## Decisions");
   await scratchpadPreview
     .getByRole("heading", { name: "Decisions", exact: true })
     .waitFor();
@@ -1234,9 +1237,9 @@ try {
     "Closing the scratchpad closes its collaboration socket",
   );
   await workspaceMenu(owner, "View", "Scratchpad");
-  await scratchpadText(owner).getByText("## Decisions").waitFor();
+  await scratchpadHeading(owner, "Decisions").waitFor();
   await owner.reload();
-  await scratchpadText(owner).getByText("## Decisions").waitFor();
+  await scratchpadHeading(owner, "Decisions").waitFor();
   for (const page of [owner, reader])
     await scratchpadTab(page, "Scratchpad")
       .getByRole("button", { name: "Close tab" })

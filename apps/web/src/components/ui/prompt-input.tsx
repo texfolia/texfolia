@@ -1,32 +1,20 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { InputGroup, InputGroupTextarea } from "#/components/ui/input-group";
+import { InputGroup } from "#/components/ui/input-group";
 
+/** The assistant's message box: a rich-text input with controls below it. */
 export function PromptInput({
   children,
-  onKeyDown,
-  ...props
-}: Omit<ComponentProps<typeof InputGroupTextarea>, "children"> & {
+  disabled,
+}: {
   children: ReactNode;
+  disabled?: boolean;
 }) {
   return (
-    <InputGroup>
-      <InputGroupTextarea
-        className="max-h-40 min-h-24 p-3"
-        {...props}
-        onKeyDown={(event) => {
-          onKeyDown?.(event);
-          if (
-            event.defaultPrevented ||
-            event.nativeEvent.isComposing ||
-            event.key !== "Enter" ||
-            event.shiftKey
-          )
-            return;
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }}
-      />
+    <InputGroup
+      data-disabled={disabled || undefined}
+      className="h-auto flex-col items-stretch"
+    >
       {children}
     </InputGroup>
   );

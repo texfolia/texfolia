@@ -132,10 +132,28 @@ export async function startWorkspace({
 }) {
   const projectId = project.id;
   const documents = new Map<string, Y.Doc>();
+  // Multiplexed sockets that have opened each document, which get the edits
+  // of the others and of the test, as a collaborator would.
+  type Socket = { send(message: string | Uint8Array): unknown };
+  const listeners = new Map<string, Set<Socket>>();
+  const watch = (id: string, doc: Y.Doc) => {
+    doc.on("update", (update: Uint8Array, origin: unknown) => {
+      for (const socket of listeners.get(id) ?? [])
+        if (socket !== origin)
+          socket.send(
+            encodeMultiplexServerMessage({
+              type: "update",
+              nodeId: id,
+              update,
+            }),
+          );
+    });
+    documents.set(id, doc);
+  };
   for (const [id, text] of Object.entries(project.sourceContents)) {
     const doc = new Y.Doc();
     doc.getText("source").insert(0, text);
-    documents.set(id, doc);
+    watch(id, doc);
   }
   let snapshot = fixtureBuild(1);
   const eventSockets = new Set<{ send(message: string): unknown }>();
@@ -151,6 +169,7 @@ export async function startWorkspace({
       },
       close(socket) {
         eventSockets.delete(socket);
+        for (const sockets of listeners.values()) sockets.delete(socket);
       },
       message(socket, raw) {
         if (raw === "ping") return void socket.send("pong");
@@ -159,6 +178,21 @@ export async function startWorkspace({
           if (message.type === "close") return;
           const doc = documents.get(message.nodeId);
           assert(doc);
+          if (message.type === "awareness")
+            for (const other of listeners.get(message.nodeId) ?? [])
+              if (other !== socket)
+                other.send(
+                  encodeMultiplexServerMessage({
+                    type: "awareness",
+                    nodeId: message.nodeId,
+                    update: message.update,
+                  }),
+                );
+          if (message.type === "sync") {
+            let sockets = listeners.get(message.nodeId);
+            if (!sockets) listeners.set(message.nodeId, (sockets = new Set()));
+            sockets.add(socket);
+          }
           if (message.type === "sync")
             socket.send(
               encodeMultiplexServerMessage({
@@ -172,7 +206,8 @@ export async function startWorkspace({
                 user: { name: "Runtime test", color: "#123456" },
               }),
             );
-          if (message.type === "update") Y.applyUpdate(doc, message.update);
+          if (message.type === "update")
+            Y.applyUpdate(doc, message.update, socket);
           if (message.type === "save")
             socket.send(
               encodeMultiplexServerMessage({
@@ -239,7 +274,7 @@ export async function startWorkspace({
         return Response.json(project);
       if (url.pathname === "/fixture/nodes") {
         const input = v.parse(createNodeSchema, await request.json());
-        documents.set(input.id, new Y.Doc());
+        watch(input.id, new Y.Doc());
         const sourceVersion = { objectKey: null, updatedAt: Date.now() };
         project.nodes.push(input);
         project.sourceVersions[input.id] = sourceVersion;
@@ -266,6 +301,13 @@ export async function startWorkspace({
   return {
     url: vite.resolvedUrls?.local[0] ?? "",
     documents,
+    /** Adds a document that is not a project file, such as the scratchpad. */
+    addDocument(id: string, text: string) {
+      const doc = new Y.Doc();
+      doc.getText("source").insert(0, text);
+      watch(id, doc);
+      return doc;
+    },
     /** Tells open tabs about the next finished build. */
     publishBuild() {
       snapshot = fixtureBuild(snapshot.revision + 1);

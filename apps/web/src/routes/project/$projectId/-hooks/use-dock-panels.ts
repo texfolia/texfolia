@@ -1,8 +1,8 @@
-import type { EditorView } from "@uiw/react-codemirror";
 import type { DockviewApi } from "dockview-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { scratchpadId } from "#/lib/collaboration";
+import type { EditorHandle } from "#/lib/editor/handle";
 import type { EditorCommand } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
 import { projectPaths } from "#/lib/projects";
@@ -49,7 +49,7 @@ export function useDockPanels({
   const api = useRef<DockviewApi | null>(null);
   const previewId = useRef<string | null>(null);
   const subscriptions = useRef<Array<{ dispose: () => void }>>([]);
-  const editors = useRef(new Map<string, EditorView>());
+  const editors = useRef(new Map<string, EditorHandle>());
   const commands = useRef(new Map<string, (command: EditorCommand) => void>());
   // Files and build files by when they were last shown, latest first.
   const recent = useRef<string[]>([]);
@@ -71,10 +71,13 @@ export function useDockPanels({
     [paths],
   );
 
-  const registerEditor = useCallback((id: string, view: EditorView | null) => {
-    if (view) editors.current.set(id, view);
-    else editors.current.delete(id);
-  }, []);
+  const registerEditor = useCallback(
+    (id: string, view: EditorHandle | null) => {
+      if (view) editors.current.set(id, view);
+      else editors.current.delete(id);
+    },
+    [],
+  );
   const registerCommands = useCallback(
     (id: string, run: ((command: EditorCommand) => void) | null) => {
       if (run) commands.current.set(id, run);

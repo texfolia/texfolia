@@ -29,14 +29,19 @@ export type MentionSegment =
 const mentionTokenPattern =
   /@\[([^\]\r\n]+)\]\(mention:([A-Za-z0-9_-]{1,128})\)/g;
 
-/** Formats a person into a structured mention token. */
-export function formatMentionToken(person: { id: string; name: string }) {
-  const safeName =
-    person.name
+/** A name as a mention token can hold it. */
+export function mentionLabel(name: string) {
+  return (
+    name
       .replaceAll(/[[\]\r\n]+/g, " ")
       .replaceAll(/\s+/g, " ")
-      .trim() || "User";
-  return `@[${safeName}](mention:${person.id})`;
+      .trim() || "User"
+  );
+}
+
+/** Formats a person into a structured mention token. */
+export function formatMentionToken(person: { id: string; name: string }) {
+  return `@[${mentionLabel(person.name)}](mention:${person.id})`;
 }
 
 /** Splits text into plain text and structured mention segments. */

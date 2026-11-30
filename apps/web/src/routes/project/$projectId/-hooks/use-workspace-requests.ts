@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { selectionPrompt } from "#/lib/ai/editor";
 import { sourceToPdf, type SyncTex } from "#/lib/editor/latex/synctex";
-import { selectedLines } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
 import type { WorkspaceBuild } from "#/providers/workspace-provider";
@@ -43,11 +42,12 @@ export function useWorkspaceRequests({
 
   function openSearch() {
     // Seed the query from a single-line selection, like VS Code's Find in Files.
-    const view = panels.activeEditor();
-    const selection = view?.state.sliceDoc(
-      view.state.selection.main.from,
-      view.state.selection.main.to,
-    );
+    const editor = panels.activeEditor();
+    const range = editor?.selection();
+    const selection =
+      editor && range && range.from !== range.to
+        ? editor.selectedLines().text
+        : undefined;
     updateChrome({ rightOpen: true, rightView: "search" });
     setSearchRequest((previous) => ({
       sequence: previous.sequence + 1,
@@ -62,9 +62,9 @@ export function useWorkspaceRequests({
     assistantPrompt.set(prompt);
   }
   function askAboutSelection() {
-    const view = panels.activeEditor();
-    if (view && activePath)
-      askAi(selectionPrompt(activePath, selectedLines(view.state)));
+    const editor = panels.activeEditor();
+    if (editor && activePath)
+      askAi(selectionPrompt(activePath, editor.selectedLines()));
   }
 
   return {

@@ -1234,15 +1234,22 @@ try {
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByRole("button", { name: "Model for this chat" }).waitFor();
   const composer = page.getByRole("textbox", { name: "Message the assistant" });
+  // The prompt is rich text; this is the message it would send.
+  const message = async () =>
+    (await page.locator("form[data-message]").getAttribute("data-message")) ??
+    "";
   await composer.fill("Explain this project and @main");
   await page.getByRole("option", { name: "main.tex", exact: true }).waitFor();
   await composer.press("Enter");
-  assert.equal(
-    await composer.inputValue(),
-    "Explain this project and @main.tex ",
+  await eventually(
+    async () => (await message()) === "Explain this project and @main.tex ",
+    "A picked file is sent as its path",
   );
   await composer.press("Shift+Enter");
-  assert((await composer.inputValue()).endsWith("\n"));
+  await eventually(
+    async () => (await message()).endsWith("\n"),
+    "Shift+Enter starts a new line",
+  );
   await composer.press("Enter");
   await page
     .getByRole("log")

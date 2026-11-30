@@ -1,4 +1,4 @@
-import { addLatexPackage, packageInsertion } from "@texfolia/editor";
+import { packageInsertion } from "@texfolia/editor";
 import { useState } from "react";
 
 import { isMainFileCandidate } from "#/lib/projects";
@@ -48,9 +48,9 @@ export function useMainDocument({
 
   function addSymbolPackage(packageName: string) {
     if (!writable || !mainId) return;
-    const view = panels.editor(mainId);
-    if (view) {
-      addLatexPackage(packageName)(view);
+    const editor = panels.editor(mainId);
+    if (editor) {
+      editor.addPackage(packageName);
       return;
     }
     collaboration

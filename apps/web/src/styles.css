@@ -208,3 +208,325 @@
   --dv-tabs-and-actions-container-font-size: 13px;
   --dv-tab-font-size: 13px;
 }
+
+/* Rich-text editors: LaTeX visual mode, the scratchpad and the prompt. */
+@utility rich-text {
+  outline: none;
+  min-height: 100%;
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  & > * + * {
+    margin-top: 0.75em;
+  }
+  & h1,
+  & h2 {
+    font-size: 1.5em;
+    font-weight: 600;
+    line-height: 1.3;
+    margin-top: 1.5em;
+  }
+  & h1 {
+    font-size: 1.85em;
+  }
+  & h3 {
+    font-size: 1.25em;
+    font-weight: 600;
+    margin-top: 1.25em;
+  }
+  & h4,
+  & h5,
+  & h6 {
+    font-weight: 600;
+    margin-top: 1em;
+  }
+  & > :first-child {
+    margin-top: 0;
+  }
+  & ul,
+  & ol {
+    padding-left: 1.5em;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & li > * + * {
+    margin-top: 0.25em;
+  }
+  & blockquote {
+    border-left: 2px solid var(--border);
+    padding-left: 1em;
+    color: var(--muted-foreground);
+  }
+  &
+    .rich-text
+    blockquote[data-environment]:not(
+      [data-environment="quote"],
+      [data-environment="quotation"],
+      [data-environment="verse"]
+    ) {
+    color: inherit;
+    border-left-style: dashed;
+  }
+  & blockquote[data-environment]::before {
+    content: attr(data-environment);
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-foreground);
+  }
+  & code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--muted);
+    border-radius: 0.25rem;
+    padding: 0.05em 0.25em;
+  }
+  & pre {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    white-space: pre-wrap;
+    background: var(--muted);
+    border-radius: 0.375rem;
+    padding: 0.5em 0.75em;
+  }
+  & pre code {
+    background: none;
+    padding: 0;
+  }
+  & a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--muted-foreground);
+  }
+  &.ProseMirror-focused .ProseMirror-selectednode,
+  &.ProseMirror-focused .is-selected {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+    border-radius: 0.25rem;
+  }
+
+  /* Source atoms: math, citations, raw LaTeX. */
+  & .rt-inline {
+    white-space: normal;
+  }
+  & .rt-inline[data-kind="cite"],
+  & .rt-inline[data-kind="ref"],
+  & .rt-inline[data-kind="raw"],
+  & .rt-inline[data-kind="image"] {
+    border-radius: 0.25rem;
+    padding: 0 0.25em;
+    font-size: 0.9em;
+  }
+  & .rt-inline[data-kind="cite"] {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+  & .rt-inline[data-kind="ref"] {
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+    color: var(--primary);
+  }
+  & .rt-inline[data-kind="raw"],
+  & .rt-inline[data-kind="image"] {
+    font-family: var(--font-mono);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    display: inline-block;
+    max-width: 24em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+    white-space: nowrap;
+  }
+  & .rt-inline[data-kind="comment"] {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+  & .rt-inline[data-kind="url"] {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+  & .rt-inline [data-error],
+  & .rt-block [data-error] {
+    font-family: var(--font-mono);
+    color: var(--destructive);
+  }
+  & .rt-inline.is-editing,
+  & .rt-block.is-editing {
+    outline: none;
+  }
+  & .rt-block {
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    padding: 0.375em 0.625em;
+    cursor: default;
+  }
+  & .rt-block[data-kind="math"] {
+    border-color: transparent;
+    text-align: center;
+  }
+  & .rt-block[data-kind="math"]:hover,
+  & .rt-block[data-kind="math"].is-selected {
+    border-color: var(--border);
+  }
+  & .rt-block[data-kind="end"],
+  & .rt-block[data-kind="comment"] {
+    border-style: dashed;
+    color: var(--muted-foreground);
+  }
+  & .rt-block pre {
+    background: none;
+    padding: 0;
+    margin: 0;
+  }
+  & .rt-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-foreground);
+    margin-right: 0.5em;
+  }
+  & .rt-summary {
+    display: flex;
+    align-items: baseline;
+    gap: 0.25em;
+    font-size: 0.9em;
+    width: 100%;
+    text-align: left;
+  }
+  & .rt-key {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+    margin-left: 0.5em;
+  }
+  & .rt-formula {
+    overflow-x: auto;
+  }
+  & .rt-source {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    line-height: 1.5;
+    width: 100%;
+    resize: vertical;
+    background: var(--muted);
+    border-radius: 0.25rem;
+    padding: 0.25em 0.5em;
+    outline: 2px solid var(--ring);
+  }
+  & .rt-inline .rt-source {
+    display: inline-block;
+    vertical-align: middle;
+    resize: none;
+    width: auto;
+  }
+
+  /* Comments and collaborators, which live in the source text. */
+  & .rt-comment {
+    background-color: color-mix(in srgb, var(--highlight) 20%, transparent);
+    border-bottom: 2px solid
+      color-mix(in srgb, var(--highlight) 60%, transparent);
+    cursor: pointer;
+  }
+  & .rt-comment-active {
+    background-color: color-mix(in srgb, var(--highlight) 40%, transparent);
+  }
+  & .rt-remote-caret {
+    position: relative;
+    margin-left: -1px;
+    margin-right: -1px;
+    border-left: 2px solid;
+    pointer-events: none;
+  }
+  & .rt-remote-name {
+    position: absolute;
+    top: -1.35em;
+    left: -2px;
+    font-size: 0.7rem;
+    line-height: 1.4;
+    padding: 0 0.3em;
+    border-radius: 0.2rem;
+    color: white;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  /* Scratchpad: flat Markdown list items and mentions. */
+  & [data-item] {
+    position: relative;
+    padding-left: 1.5em;
+  }
+  & [data-item]::before {
+    content: attr(data-marker);
+    position: absolute;
+    left: 0;
+    width: 1.25em;
+    text-align: right;
+    color: var(--muted-foreground);
+  }
+  & [data-item] + [data-item],
+  & blockquote + blockquote {
+    margin-top: 0.15em;
+  }
+  & .rt-mention {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 0.25rem;
+    padding: 0 0.25em;
+    font-size: 0.95em;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+  & .rt-mention[data-status="former"],
+  & .rt-mention[data-status="deleted"] {
+    background: var(--muted);
+    color: var(--muted-foreground);
+  }
+}
+
+/* The assistant prompt, with file and skill chips. */
+@utility rich-text-prompt {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  & p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--muted-foreground);
+  }
+  & .ProseMirror-selectednode {
+    outline: 2px solid var(--ring);
+    border-radius: 0.25rem;
+  }
+  & .rt-reference {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2em;
+    border-radius: 0.25rem;
+    padding: 0 0.3em;
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background: var(--muted);
+  }
+  & .rt-reference[data-kind="skill"] {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    color: var(--primary);
+  }
+}

@@ -41,20 +41,18 @@ export function useReferences({
   /** Opens Add reference, offering to cite at the cursor of a LaTeX tab. */
   function addReference(key?: string) {
     if (!writable) return;
-    const view = panels.activeEditor();
+    const editor = panels.activeEditor();
     const path = panels.activeId ? paths.get(panels.activeId) : undefined;
     setRequest({
       key,
       cite:
-        view && path && /\.(?:tex|ltx)$/i.test(path)
+        editor && path && /\.(?:tex|ltx)$/i.test(path)
           ? {
               path,
               insert: (citation) => {
-                if (!view.dom.isConnected) return;
-                view.dispatch(
-                  view.state.replaceSelection(`\\cite{${citation}}`),
-                );
-                view.focus();
+                if (!editor.isConnected()) return;
+                editor.replaceSelection(`\\cite{${citation}}`);
+                editor.focus();
               },
             }
           : undefined,
