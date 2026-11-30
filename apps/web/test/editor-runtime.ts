@@ -181,17 +181,39 @@ try {
   await eventually(() => text(page), before.slice(7), "Cut");
   await contextCommand("Paste");
   await eventually(() => text(page), before, "Paste");
-  // The clipboard answers late, after other text was selected.
-  await page.evaluate(() => {
-    const read = navigator.clipboard.readText.bind(navigator.clipboard);
-    navigator.clipboard.readText = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      return read();
+  // Hold both clipboard read paths until the selection changes.
+  const clipboardRead = await page.evaluateHandle(() => {
+    const clipboard = navigator.clipboard;
+    const { read, readText } = clipboard;
+    const pending = Promise.withResolvers<void>();
+    let started = false;
+    clipboard.read = async () => {
+      started = true;
+      await pending.promise;
+      return read.call(clipboard);
+    };
+    clipboard.readText = async () => {
+      started = true;
+      await pending.promise;
+      return readText.call(clipboard);
+    };
+    return {
+      get started() {
+        return started;
+      },
+      release() {
+        clipboard.read = read;
+        clipboard.readText = readText;
+        pending.resolve();
+      },
     };
   });
   await page.evaluate(() => window.runtimeTest.select(0));
   await contextCommand("Paste");
+  await page.waitForFunction((read) => read.started, clipboardRead);
   await page.evaluate(() => window.runtimeTest.select(3, 9));
+  await clipboardRead.evaluate(({ release }) => release());
+  await clipboardRead.dispose();
   await page
     .getByRole("alert")
     .filter({ hasText: "The selection changed before the text was pasted" })
