@@ -234,7 +234,11 @@ export function PromptForm({
     });
   }, [editor, value]);
   useEffect(() => {
-    if (editor && editor.isEditable === disabled) editor.setEditable(!disabled);
+    if (!editor || editor.isDestroyed) return;
+    if (editor.isEditable === disabled) editor.setEditable(!disabled);
+    // A textarea said so with `disabled`; a rich-text field needs ARIA.
+    if (disabled) editor.view.dom.setAttribute("aria-disabled", "true");
+    else editor.view.dom.removeAttribute("aria-disabled");
   }, [editor, disabled]);
   useImperativeHandle(
     inputRef,
