@@ -181,7 +181,7 @@ though TeX's account cannot read the service's environment.
 ```text
 *.go              The service, in one package
 *_test.go         Unit tests; integration_test.go needs the image
-Dockerfile        Debian, TeX Live from texlive.profile, Poppler, tini, the binary
+Dockerfile        Debian, TeX Live from texlive.profile, Poppler, Ghostscript, tini, the binary
 cloud-run.yaml    The Cloud Run service
 texlive.profile   scheme-full without TeXworks, for the production image
 testdata/         The document that warms font caches while the image builds

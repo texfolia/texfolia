@@ -430,3 +430,8 @@ func TestIntegrationBoundaryPathsCompile(t *testing.T) {
 		live.artifact(t, strings.TrimSuffix(main, ".tex")+".synctex.gz")
 	}
 }
+
+func TestIntegrationXeLaTeXDrawsPSTricks(t *testing.T) {
+	p := newProject(t)
+	p.compiled(t, p.source(`\documentclass{article}\usepackage{pstricks}\begin{document}\begin{pspicture}(2,2)\psline(0,0)(2,2)\pscircle(1,1){0.5}\end{pspicture}\end{document}`).with(withEngine("xelatex")))
+}

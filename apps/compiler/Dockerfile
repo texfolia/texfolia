@@ -39,6 +39,10 @@ RUN --mount=type=bind,source=apps/compiler/testdata,target=/tmp/testdata \
     TEXMFVAR=/opt/texlive/texmf-var latexmk -norc "$mode" -silent -interaction=nonstopmode warmup.tex || exit 1; \
     latexmk -norc -C warmup.tex; \
     done && cd / && rm -rf /tmp/warm
+# dvipdfmx runs Ghostscript to turn PostScript graphics, such as PSTricks, into
+# PDF. It gets its own layer so the TeX Live layers above stay cached.
+RUN apt-get update && apt-get install -y --no-install-recommends ghostscript \
+    && rm -rf /var/lib/apt/lists/*
 
 FROM ${TEXLIVE_BASE}
 # Cloud Run starts the image with no init, so tini runs as PID 1 to reap the
