@@ -24,6 +24,10 @@ full TeX Live, so a document that compiles in production can still miss a
 package locally. Compose uses `apps/compiler/.env.example` for defaults and reads
 `apps/compiler/.env` for overrides such as the compiler token.
 
+As on Cloud Run, the compile directory is a 2 GiB in-memory filesystem, the
+container's memory is capped at 8 GiB, and tini runs as PID 1 to reap the
+processes that a stopped compile leaves behind.
+
 `bun dev` starts the compiler with the other apps. To rebuild after editing
 compiler code, run `docker compose up --build --wait compiler`.
 
@@ -108,6 +112,57 @@ before it serves another. Storage holds everything a compile needs, so a load
 balancer in front of several instances needs no sticky sessions; landing on the
 slot of the last build only saves downloads.
 
+## Deploy to Cloud Run
+
+[`cloud-run.yaml`](cloud-run.yaml) describes the service. Replace its
+placeholders before you deploy.
+
+1. Build the TeX Live base and push it to Artifact Registry. Do this again only
+   when `texlive.profile` or the `texlive-production` stage changes.
+
+   ```sh
+   base=REGION-docker.pkg.dev/PROJECT_ID/texfolia/texlive:2025-$(sha256sum apps/compiler/texlive.profile | cut -c1-12)
+   docker build -f apps/compiler/Dockerfile --target texlive-production -t "$base" .
+   docker push "$base"
+   ```
+
+2. Build the service on that base. The install stage is skipped, so a deploy
+   pushes only the layers with tini and the binary.
+
+   ```sh
+   image=REGION-docker.pkg.dev/PROJECT_ID/texfolia/compiler:$(git rev-parse --short HEAD)
+   docker build -f apps/compiler/Dockerfile \
+   	--build-arg TEXLIVE_BASE="$(docker inspect --format '{{index .RepoDigests 0}}' "$base")" \
+   	-t "$image" .
+   docker push "$image"
+   ```
+
+3. Put `$image` in `cloud-run.yaml`, then deploy it:
+
+   ```sh
+   gcloud run services replace apps/compiler/cloud-run.yaml
+   ```
+
+The service runs as its own service account. Give that account no project
+roles. It needs `roles/secretmanager.secretAccessor` on the four secrets the
+manifest names, and nothing else. The web app authenticates with
+`COMPILER_TOKEN`, so the service must allow unauthenticated invocation
+(`roles/run.invoker` for `allUsers`).
+
+The request timeout is 660 seconds. A compile can wait 120 seconds for a slot,
+60 to receive the request, 300 to compile, 15 to render the preview, and 150 to
+send the response, 645 seconds in all. Each instance takes 4 compiles, one per
+slot, so Cloud Run starts another instance instead of queuing a fifth.
+
+Instances scale to zero, so the first compile after an idle period waits for a
+cold start that pulls the 7 GB image. Set `minScale` to `1` to keep one
+instance warm, which Cloud Run bills while it idles.
+
+Cloud Run keeps the container's writable layer in memory and gives it no fixed
+size. The compile directory is therefore an in-memory volume capped at 2 GiB,
+so `/health` reports a real free size. The volume counts against the 8 GiB
+memory limit.
+
 ## Security
 
 Each slot's directory is readable only by that slot's account. Retained sources
@@ -116,12 +171,18 @@ code a document controls, so the account boundary, not TeX's own switches, is
 what keeps projects apart. The service does not limit network access. Run it
 where compiles cannot reach internal services.
 
+On Cloud Run, a compile can reach the metadata server and get the service
+account's token. With that token, code a document controls can read the
+secrets the account may access, including `DATABASE_URL` and the S3 keys, even
+though TeX's account cannot read the service's environment.
+
 ## Layout
 
 ```text
 *.go              The service, in one package
 *_test.go         Unit tests; integration_test.go needs the image
 Dockerfile        Debian, TeX Live from texlive.profile, Poppler, tini, the binary
+cloud-run.yaml    The Cloud Run service
 texlive.profile   scheme-full without TeXworks, for the production image
 testdata/         The document that warms font caches while the image builds
 ```

@@ -59,6 +59,11 @@ services:
       dockerfile: apps/compiler/Dockerfile
       args:
         TEXLIVE_BASE: texlive-development
+    # The same bounded, in-memory compile directory as cloud-run.yaml. Biber
+    # unpacks itself into the slot's TMPDIR and runs from there, so it needs exec.
+    tmpfs:
+      - /var/lib/texfolia-compiler:size=2g,exec
+    mem_limit: 8g
     ports:
       - "127.0.0.1:8080:8080"
     env_file:
