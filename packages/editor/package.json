@@ -2,7 +2,7 @@
   "name": "@texfolia/editor",
   "version": "0.1.0",
   "private": true,
-  "description": "Framework-agnostic LaTeX editor extensions, analysis, outline, word count, BibTeX, and symbol utilities for CodeMirror 6.",
+  "description": "Framework-agnostic LaTeX editor extensions, analysis, outline, BibTeX, and symbol utilities for CodeMirror 6.",
   "keywords": [
     "bibtex",
     "codemirror",
@@ -10,8 +10,7 @@
     "editor",
     "latex",
     "outline",
-    "texfolia",
-    "word-count"
+    "texfolia"
   ],
   "homepage": "https://github.com/natebabyak/texfolia/tree/main/packages/editor",
   "bugs": {
@@ -49,6 +48,7 @@
   },
   "dependencies": {
     "@texfolia/codemirror-lang-latex": "workspace:*",
+    "@texfolia/latex-prose": "workspace:*",
     "diff": "^8.0.4"
   },
   "devDependencies": {

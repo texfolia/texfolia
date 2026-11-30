@@ -14,7 +14,7 @@ import {
   IconTimeline,
   IconUsers,
 } from "@tabler/icons-react";
-import type { WordCount } from "@texfolia/editor";
+import type { WordCount } from "@texfolia/latex-prose";
 import { useSyncExternalStore } from "react";
 
 import { Button } from "#/components/ui/button";

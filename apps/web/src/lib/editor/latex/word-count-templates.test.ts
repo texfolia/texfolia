@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { countWords, wordEvents } from "@texfolia/editor";
+import { countWords, wordEvents } from "@texfolia/latex-prose";
 
 const documents = {
   article: String.raw`\documentclass[11pt]{article}

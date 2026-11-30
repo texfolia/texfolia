@@ -2,11 +2,9 @@ import {
   analyzeProject,
   type AnalyzeRequest,
   type AnalyzeResponse,
-  countWords,
   scanFile,
-  type WordEvent,
-  wordEvents,
 } from "@texfolia/editor";
+import { countWords, type WordEvent, wordEvents } from "@texfolia/latex-prose";
 
 const files = new Map<string, ReturnType<typeof scanFile>>();
 const words = new Map<string, WordEvent[]>();

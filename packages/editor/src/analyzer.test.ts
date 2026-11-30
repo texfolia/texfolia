@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 
+import { emptyWordCount } from "@texfolia/latex-prose";
+
 import {
   type AnalyzeRequest,
   type AnalyzeResponse,
   emptyAnalysis,
 } from "./analysis";
 import { LatexAnalyzer } from "./analyzer";
-import { emptyWordCount } from "./word-count";
 
 function setup() {
   const workers: {

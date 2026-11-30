@@ -80,6 +80,7 @@
     "@texfolia/db": "workspace:*",
     "@texfolia/editor": "workspace:*",
     "@texfolia/latex-log": "workspace:*",
+    "@texfolia/latex-prose": "workspace:*",
     "@texfolia/synctex": "workspace:*",
     "@texfolia/tex-fmt": "workspace:*",
     "@uiw/react-codemirror": "^4.25.12",

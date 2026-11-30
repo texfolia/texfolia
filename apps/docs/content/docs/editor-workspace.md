@@ -70,8 +70,9 @@ dictionary**. Spelling stays in the editor and is not listed in Problems.
 
 Only prose is checked. Commands, environment names, math, comments, verbatim
 material, `\label`, `\ref` and `\cite` keys, file, unit and glossary arguments,
-and the preamble (except `\title`) are skipped. The checker reuses the word
-counter's parser; see `apps/web/src/lib/editor/spelling/prose.ts`. Hyphenated words are
+and the preamble (except `\title`) are skipped. The checker and the word
+count share `@texfolia/latex-prose`, which keeps the word count texcount-compatible
+and skips the extra arguments only when checking; see `packages/latex-prose`. Hyphenated words are
 checked part by part, accent commands such as `caf\'e` are read as the letters
 they typeset, and acronyms, numbers and single letters are skipped. Package and
 class files are not checked.

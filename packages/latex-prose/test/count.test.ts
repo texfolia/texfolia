@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { countWords, wordEvents } from "./word-count.js";
+import { countWords, wordEvents } from "../src/index.js";
 
 function count(files: Record<string, string>, root = "main.tex") {
   return countWords(

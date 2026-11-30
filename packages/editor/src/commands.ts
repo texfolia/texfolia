@@ -1,6 +1,5 @@
 import { EditorSelection, type StateCommand } from "@codemirror/state";
-
-import { scanBalanced } from "./scan.js";
+import { scanBalanced } from "@texfolia/latex-prose";
 
 export function toggleLatexCommand(
   command: "textbf" | "textit" | "underline",
