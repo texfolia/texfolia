@@ -91,7 +91,7 @@ rejected.
 ## Performance
 
 `bun run bench:build` compiles a 293-page thesis with Docker and Texfolia's
-compiler image; `bun run bench` reads and searches it. On a laptop with Bun:
+TeX Live image; `bun run bench` reads and searches it. On a laptop with Bun:
 
 | Measure        | Result                            |
 | -------------- | --------------------------------- |
@@ -106,7 +106,8 @@ compiler image; `bun run bench` reads and searches it. On a laptop with Bun:
 The tests read hand-made documents in `test/fixtures`, compiled with every
 engine, and the answers of the `synctex` command line tool for every source
 line and for a grid of points on every page. `bun run fixtures` regenerates
-them with Docker and Texfolia's compiler image.
+them with Docker and the public TeX Live image Texfolia's compiler is built
+on (`ghcr.io/texfolia/texfolia-texlive`), so nothing needs building first.
 
 ```sh
 bun test

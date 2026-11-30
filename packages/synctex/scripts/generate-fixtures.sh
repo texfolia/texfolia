@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compiles the hand-made documents in test/fixtures with the compiler image's
+# Compiles the hand-made documents in test/fixtures with the TeX Live image's
 # TeX Live and records what the official `synctex` command line tool answers,
 # so the tests can compare against it without TeX or Docker.
 #
@@ -18,7 +18,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-image="${1:-texfolia-compiler:latest}"
+# The public TeX Live base the compiler image is built on, at the tag CI uses.
+image="${1:-ghcr.io/texfolia/texfolia-texlive:$(../../apps/compiler/scripts/texlive-base-tag.sh)}"
 
 docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp/home \
   -v "$PWD/test/fixtures:/fixtures" --entrypoint bash "$image" -c '
