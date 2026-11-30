@@ -137,6 +137,11 @@ jobs:
     needs: select
     if: fromJSON(needs.select.outputs.plan).engine
     runs-on: ubuntu-latest
+    # Permissions can't depend on the event, so the publish step's condition
+    # keeps pull requests from pushing. A fork's token stays read-only.
+    permissions:
+      contents: read
+      packages: write
     env:
       COMPILER_URL: http://127.0.0.1:8080
       COMPILER_CONTAINER: texfolia-compiler
@@ -153,6 +158,48 @@ jobs:
             go.work.sum
             apps/compiler/go.sum
       - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        # Without a login, a private base reads as missing and TeX Live builds
+        # from source.
+        continue-on-error: true
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Find the TeX Live base
+        id: base
+        run: |
+          ref=ghcr.io/texfolia/texfolia-texlive:$(apps/compiler/scripts/texlive-base-tag.sh)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          if digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}'); then
+            echo "digest=${digest//\"/}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish the TeX Live base
+        id: publish
+        if: ${{ !steps.base.outputs.digest && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/compiler/Dockerfile
+          target: texlive-production
+          platforms: linux/amd64
+          tags: ${{ steps.base.outputs.ref }}
+          labels: org.opencontainers.image.source=https://github.com/texfolia/texfolia
+          push: true
+          provenance: false
+          cache-from: type=gha,scope=texlive
+          cache-to: type=gha,scope=texlive,mode=max,ignore-error=true
+      - name: Pick the compiler's base
+        id: compiler
+        env:
+          REF: ${{ steps.base.outputs.ref }}
+          DIGEST: ${{ steps.base.outputs.digest || steps.publish.outputs.digest }}
+        run: |
+          if [ -n "$DIGEST" ]; then
+            echo "build-args=TEXLIVE_BASE=$REF@$DIGEST" >> "$GITHUB_OUTPUT"
+          fi
+      # A cache export includes the base image's layers, so the GHA cache is
+      # used only when TeX Live builds from source.
       - name: Build the compiler image
         uses: docker/build-push-action@v7
         with:
@@ -160,10 +207,11 @@ jobs:
           file: apps/compiler/Dockerfile
           platforms: linux/amd64
           tags: texfolia-compiler:local
+          build-args: ${{ steps.compiler.outputs.build-args }}
           load: true
           provenance: false
-          cache-from: type=gha,scope=compiler
-          cache-to: type=gha,scope=compiler,mode=max,ignore-error=true
+          cache-from: ${{ !steps.compiler.outputs.build-args && 'type=gha,scope=compiler' || '' }}
+          cache-to: ${{ !steps.compiler.outputs.build-args && 'type=gha,scope=compiler,mode=max,ignore-error=true' || '' }}
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
       - name: Start Postgres, MinIO and the compiler

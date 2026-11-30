@@ -117,17 +117,26 @@ slot of the last build only saves downloads.
 [`cloud-run.yaml`](cloud-run.yaml) describes the service. Replace its
 placeholders before you deploy.
 
-1. Build the TeX Live base and push it to Artifact Registry. Do this again only
-   when `texlive.profile` or the `texlive-production` stage changes.
+1. Pull the TeX Live base. CI builds the `texlive-production` stage on `main`
+   and publishes it to GHCR. Its tag is a hash of the stage,
+   `texlive.profile` and `testdata/`, and
+   [`scripts/texlive-base-tag.sh`](scripts/texlive-base-tag.sh) prints it.
 
    ```sh
-   base=REGION-docker.pkg.dev/PROJECT_ID/texfolia/texlive:2025-$(sha256sum apps/compiler/texlive.profile | cut -c1-12)
-   docker build -f apps/compiler/Dockerfile --target texlive-production -t "$base" .
-   docker push "$base"
+   base=ghcr.io/texfolia/texfolia-texlive:$(apps/compiler/scripts/texlive-base-tag.sh)
+   docker pull "$base"
    ```
 
-2. Build the service on that base. The install stage is skipped, so a deploy
-   pushes only the layers with tini and the binary.
+   A GHCR package starts private. To let machines pull it without
+   `docker login`, the package's owner sets its visibility to public once, in
+   the package settings on GitHub. To build the base by hand instead, run
+   `docker build -f apps/compiler/Dockerfile --target texlive-production -t "$base" .`
+   and pass `TEXLIVE_BASE="$base"` in the next step.
+
+2. Build the service on that base and push it to Artifact Registry. Cloud Run
+   cannot pull from GHCR. The build skips the `texlive-production` stage, and
+   after the first push, a deploy uploads only the layers with tini and the
+   binary.
 
    ```sh
    image=REGION-docker.pkg.dev/PROJECT_ID/texfolia/compiler:$(git rev-parse --short HEAD)
@@ -184,6 +193,7 @@ though TeX's account cannot read the service's environment.
 Dockerfile        Debian, TeX Live from texlive.profile, Poppler, Ghostscript, tini, the binary
 cloud-run.yaml    The Cloud Run service
 texlive.profile   scheme-full without TeXworks, for the production image
+scripts/          texlive-base-tag.sh prints the TeX Live base image's tag
 testdata/         The document that warms font caches while the image builds
 ```
 
