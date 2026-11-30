@@ -1,0 +1,108 @@
+---
+title: Editor workspace
+description: Panels, tabs, files, search, previews, and the command palette.
+---
+
+Opening a project opens its workspace. The **File**, **Edit**, and **View**
+menus are at the top, with editor tabs and previews below them. The **Agents**
+sidebar is on the left, one switchable sidebar is on the right, and the status
+bar is at the bottom.
+
+In the shortcuts below, **Mod** is **Cmd** on macOS and **Ctrl** everywhere
+else. You can change most of them; see [Keyboard shortcuts](/keyboard-shortcuts/).
+
+## Right sidebar
+
+Switch views with the icons at the bottom right of the status bar, or the
+**View** menu.
+
+| View          | What it shows                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Files         | The project's files and folders, and generated files under `out`                         |
+| Outline       | The main document's sections, following `\input` and `\include`                          |
+| Search        | Text matches across every file in the project                                            |
+| Git           | Changes, commits, and branches. See [Git integration](/git-integration/).                |
+| Comments      | Open and resolved comment threads. See [Collaboration](/collaboration/#review-comments). |
+| Collaboration | Who has access, and share links. See [Sharing](/sharing/).                               |
+
+## Status bar
+
+The status bar shows problems, compile logs, the compile state, the main
+document's word count, who else is online, the scratchpad, the Git branch, and
+the cursor's line and column. Select the compile state to start a build.
+Select a collaborator to open the file they're in, or follow them as they move
+between files.
+
+## Files
+
+Single-click a file to open it in a preview tab, shown in italics. The next file
+you open replaces it. Double-click a file or tab, start editing, or choose
+**Keep open** to keep the tab.
+
+- Create, upload, and export from the **File** menu. Right-click a file or folder
+  for its actions: rename, move, delete, set as main document, and more.
+- Drag a file onto a folder to move it. Drop files or folders from your computer
+  onto a folder to upload them. Dropped folders merge into folders with the same
+  name.
+- Each file can be up to 10 MiB, and a project up to 50 MiB. A drop that breaks a
+  limit uploads nothing.
+- The `out` folder holds the files your last build generated, such as the PDF.
+  You can open and download them, but not edit them.
+- Right-click a tab to close it, other tabs, all tabs, or tabs to the right.
+  Closing a tab never loses edits.
+
+## Go to file and the command palette
+
+**Go to file** (**Mod+P**) finds files by fuzzy match, with recently used files
+first. End your query with `:12` or `:12:3` to jump to line 12, or line 12,
+column 3.
+
+**Command palette** (**Mod+Shift+P**) finds commands. Typing `>` in Go to file
+does the same. Firefox reserves Ctrl+Shift+P for private windows, so use
+**Mod+P** and `>` there.
+
+## Outline and search
+
+**Outline** lists the main document's parts, chapters, sections, and paragraphs,
+including files it pulls in with `\input` and `\include`. Select a heading to
+jump to it.
+
+**Search in project** (**Mod+Shift+F**) finds text in every text file, including
+edits that haven't been saved yet. Select a result to open its file at the
+match. Results stop at 1,000 matches. **Find** in the **Edit** menu searches only
+the current file.
+
+## Previews
+
+**Images** (PNG, JPG, GIF, WebP, AVIF, BMP, ICO, and SVG) open with their size,
+zoom controls, and a grid that shows transparency. SVG files open as source;
+choose **Open image preview** to see the image beside it.
+
+**PDFs** scroll through every page. Zoom with fit to width, fit to page, presets,
+or Mod + scroll. **Find in PDF** (**Mod+F** in the PDF) ignores case, line breaks,
+and hyphenation. Protected PDFs ask for their password.
+
+When a build finishes, the new PDF replaces the old one without moving your page,
+scroll position, zoom, or rotation.
+
+**Markdown** files open a live preview with **Mod+Shift+V**.
+
+## Problems and logs
+
+The bottom panel holds **Problems**, **Logs**, and **Terminal**. Open it from
+**View → Panel**, the status bar, or **Mod+J**. It never opens on its own. See
+[Compiling](/compiling/#problems-and-logs).
+
+Texfolia has no shell. **Terminal** points you to **Logs**.
+
+## Layout
+
+Drag the dividers between panels to resize them, or focus one and use the arrow
+keys. Your layout is saved in this browser, for each project. On narrow screens
+only one sidebar opens at a time.
+
+## Signing out
+
+Edits you make offline are kept in your browser until they sync. Signing out
+removes them from this browser, so Texfolia warns you first if any haven't
+synced. Cancel, reconnect, and wait for them to sync before you sign out.

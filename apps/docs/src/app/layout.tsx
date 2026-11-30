@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     template: "%s | Texfolia Docs",
   },
   description:
-    "Feature, architecture, and operations documentation for Texfolia.",
+    "How to use Texfolia, and documentation for its open-source packages.",
   icons: {
     icon: "/favicon.svg",
   },

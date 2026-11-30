@@ -5,6 +5,6 @@ export function baseOptions(): BaseLayoutProps {
     nav: {
       title: "Texfolia Docs",
     },
-    githubUrl: "https://github.com/natebabyak/texfolia",
+    githubUrl: "https://github.com/texfolia/texfolia",
   };
 }

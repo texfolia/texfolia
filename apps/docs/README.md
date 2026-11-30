@@ -1,8 +1,18 @@
 # Documentation site
 
-Fumadocs + Next.js documentation site for Texfolia, exported statically to
-`./out` and deployed as Cloudflare Workers static assets (`texfolia-docs`; local
-runs use `texfolia-docs-local`).
+[docs.texfolia.com](https://docs.texfolia.com): Fumadocs + Next.js, exported
+statically to `./out` and deployed as Cloudflare Workers static assets
+(`texfolia-docs`; local runs use `texfolia-docs-local`).
+
+The site has two parts, shown as sidebar tabs:
+
+| Part       | URL            | Content                                                          | Source                     |
+| ---------- | -------------- | ---------------------------------------------------------------- | -------------------------- |
+| Docs       | `/`            | How to use Texfolia, task by task                                | `content/docs/(guide)/`    |
+| Developers | `/developers/` | Docs for the public packages, and later integrations such as MCP | `content/docs/developers/` |
+
+Contributor docs (architecture, CI, operations) are not published here. They
+live in the repository's [`docs/`](../../docs/README.md) folder.
 
 From the repository root:
 
@@ -12,18 +22,32 @@ bun run dev:docs
 
 Open [localhost:4322](http://localhost:4322).
 
-## Content
+## Writing pages
 
-Documentation pages live in `content/docs/` as Markdown or MDX files with
-Fumadocs frontmatter (`title` and optional `description`). Sidebar sections and
-order are configured in `content/docs/meta.json` and folder `meta.json` files.
+Pages are Markdown or MDX with Fumadocs frontmatter (`title` and
+`description`). Each part's `meta.json` sets its sidebar order; `"root": true`
+makes it a tab. The `(guide)` folder name is a group, so its pages have no URL
+prefix.
 
-The site exports:
+- **Docs** pages are for people using the app. Describe what they see and do:
+  menus, settings, limits, and who can do what. Leave out file paths, tables,
+  and internals; those belong in the contributor docs.
+- **Developers** pages are for people building with Texfolia's packages. Each
+  package has an overview with install and a quick start, guides where needed,
+  and an API reference. Each package's README and `homepage` link here, so keep
+  the URL `/developers/packages/<name>/`.
+
+Link between pages with site paths, such as `/sharing/#share-links`. The
+repository link check (`bun run check:repo`) verifies them, including heading
+fragments.
+
+## Exports
 
 - Client-side static search backed by `/api/search` (generated at build time)
-- `/llms.txt`, `/llms-full.txt`, and per-page processed Markdown under `/llms.mdx/*.md`
-- Root-level trailing-slash URLs (for example `/local-development/`); Wrangler's
-  static asset handler redirects non-trailing-slash paths automatically
+- `/llms.txt`, grouped by part, `/llms-full.txt`, and per-page processed
+  Markdown under `/llms.mdx/*.md`
+- Trailing-slash URLs (for example `/sharing/`); Wrangler's static asset handler
+  redirects non-trailing-slash paths automatically
 
 ## Commands
 

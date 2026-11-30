@@ -6,7 +6,9 @@ accepting pull requests yet. Bug reports and feature ideas are welcome as
 
 ## Run it locally
 
-Follow the [quick start](../README.md#quick-start).
+Follow the [quick start](../README.md#quick-start). The
+[contributor docs](../docs/README.md) cover local development, CI,
+architecture, and how each feature works.
 
 Each app and package has a README with its own commands:
 [app](../apps/web/README.md), [web](../apps/web/README.md),

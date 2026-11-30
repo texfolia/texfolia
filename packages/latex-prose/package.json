@@ -13,7 +13,7 @@
     "texcount",
     "word-count"
   ],
-  "homepage": "https://github.com/texfolia/texfolia/tree/main/packages/latex-prose",
+  "homepage": "https://docs.texfolia.com/developers/packages/latex-prose/",
   "bugs": {
     "url": "https://github.com/texfolia/texfolia/issues"
   },

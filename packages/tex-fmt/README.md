@@ -1,8 +1,12 @@
 # @texfolia/tex-fmt
 
-Clean-room WebAssembly build and TypeScript wrapper around upstream MIT [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt).
+The [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt) LaTeX formatter, compiled
+to WebAssembly, with a TypeScript wrapper. A clean-room build of upstream MIT
+tex-fmt.
 
-## Installation
+**Documentation:** [docs.texfolia.com/developers/packages/tex-fmt](https://docs.texfolia.com/developers/packages/tex-fmt/)
+
+## Install
 
 ```sh
 npm install @texfolia/tex-fmt
@@ -15,33 +19,23 @@ import { formatLatex } from "@texfolia/tex-fmt";
 
 const { output, logs } = await formatLatex(
   "\\begin{itemize}\n\\item Hello\n\\end{itemize}\n",
-  {
-    tabsize: 2,
-    wrap: true,
-    wraplen: 80,
-    usetabs: false,
-  },
+  { tabsize: 2, wrap: true, wraplen: 80 },
 );
 ```
 
-### Custom WASM URL or Module
+See the [documentation](https://docs.texfolia.com/developers/packages/tex-fmt/)
+for every option and for loading the WebAssembly from your own URL.
 
-By default, `@texfolia/tex-fmt` resolves its bundled `tex_fmt_bg.wasm` relative to the module URL (which Vite and modern bundlers emit as a hashed static asset automatically, and Node/Bun load from disk). To host the WASM binary elsewhere or pass a precompiled module:
+## Development
 
-```ts
-import { createTexFmt } from "@texfolia/tex-fmt";
-
-const formatter = createTexFmt({ wasmUrl: "/assets/tex_fmt_bg.wasm" });
-const { output } = await formatter.format(source, { tabsize: 2 });
-```
-
-## Rebuilding the WASM binary
+Rebuilding the WebAssembly needs Docker. It compiles upstream
+`WGUNDERWOOD/tex-fmt` v0.5.7 for `wasm32-unknown-unknown` with `--features wasm`.
 
 ```sh
-bun run --cwd packages/tex-fmt build:wasm
+bun run build:wasm
+bun run build
+bun test
 ```
-
-Requires Docker. Compiles upstream MIT `WGUNDERWOOD/tex-fmt` v0.5.7 for `wasm32-unknown-unknown` with `--features wasm`.
 
 ## License
 

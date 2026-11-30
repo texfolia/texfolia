@@ -1,0 +1,25 @@
+{
+  "title": "Docs",
+  "description": "Using Texfolia",
+  "root": true,
+  "pages": [
+    "index",
+    "getting-started",
+    "---Projects---",
+    "projects",
+    "sharing",
+    "organizations",
+    "---Writing---",
+    "editor-workspace",
+    "compiling",
+    "spelling",
+    "collaboration",
+    "git-integration",
+    "ai-assistant",
+    "---Account---",
+    "settings",
+    "keyboard-shortcuts",
+    "themes",
+    "billing"
+  ]
+}

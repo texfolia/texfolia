@@ -1,10 +1,13 @@
 # @texfolia/editor
 
-Framework-agnostic LaTeX editor extensions and tooling for CodeMirror 6: language integration, project diagnostics, completions, formatting commands, outline extraction, BibTeX helpers, and symbol insertion.
+Project-aware LaTeX editing for CodeMirror 6: diagnostics and completions across
+files, formatting commands, symbols, tables pasted from spreadsheets, outline,
+math ranges, and BibTeX helpers. Works with vanilla CodeMirror,
+`@uiw/react-codemirror`, or any other wrapper.
 
-Built against `@codemirror/*` peer dependencies so it works with vanilla CodeMirror 6, `@uiw/react-codemirror`, or any other framework wrapper.
+**Documentation:** [docs.texfolia.com/developers/packages/editor](https://docs.texfolia.com/developers/packages/editor/)
 
-## Installation
+## Install
 
 ```sh
 npm install @texfolia/editor @codemirror/autocomplete @codemirror/language @codemirror/lint @codemirror/state @codemirror/view @lezer/highlight
@@ -37,23 +40,19 @@ const view = new EditorView({
   parent: document.body,
 });
 
-// Run a CodeMirror StateCommand directly:
 toggleLatexCommand("textbf")(view);
 ```
 
-## Exports
+See the [documentation](https://docs.texfolia.com/developers/packages/editor/)
+for project analysis in a Web Worker, commands and helpers, and the API
+reference.
 
-- **Language & lint**: `editorLanguage`, `projectDiagnostics`, `projectProblemsChanged`
-- **Completions**: `latexCompletion`
-- **Commands**: `toggleLatexCommand`, `applyLatexHeading`, `headingCommands`
-- **Symbols & preamble**: `latexSymbols`, `searchLatexSymbols`, `latexPreamble`, `packageInsertion`, `addLatexPackage`, `insertLatexSymbol`
-- **Project analysis**: `scanFile`, `analyzeProject`, `isIncludePath`, `emptyAnalysis`, `LatexAnalyzer`
-- **Outline**: `projectOutline`
-- **BibTeX**: `parseReferenceId`, `bibEntryKeys`, `setEntryKey`, `uniqueEntryKey`, `entryAppendix`, `validEntryKey`, `similarKeys`, `newBibFile`
-- **Format diffs**: `formatChanges`, `defaultFormatSettings`
+## Development
 
-Word counting, comment and verbatim masking, and prose extraction live in
-[`@texfolia/latex-prose`](../latex-prose).
+```sh
+bun run build
+bun test
+```
 
 ## License
 

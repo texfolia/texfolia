@@ -1,0 +1,74 @@
+---
+title: Compiling
+description: Main document, TeX engines, packages, problems, and build logs.
+---
+
+Texfolia compiles your project with TeX Live and shows the PDF beside your
+source.
+
+## Start a build
+
+- **Mod+S** saves and compiles. To only save, turn off **Compile after saving**
+  in [Settings](/settings/#preferences).
+- **Save & compile** (**Mod+Shift+B**) always compiles.
+- **Clean build** compiles from scratch, ignoring cached files from earlier
+  builds.
+- Select the compile state in the status bar.
+
+Everyone in the project sees the same build. Generated files appear under `out`
+in **Files**.
+
+## Main document
+
+Texfolia compiles one main document. A star marks it in **Files**. To change it,
+right-click a `.tex` file and choose **Set as main document**, or use the
+command palette or **Settings → Project**. The choice is shared with everyone in
+the project, and follows the file when you rename or move it.
+
+Without a choice, or while the chosen file is missing, the main document is
+`main.tex`, or else the first `.tex` file, starting from the outermost folders.
+
+## Engines
+
+Each project uses one engine: **pdfLaTeX** (the default), **XeLaTeX**, or
+**LuaLaTeX**. Editors change it in **Settings → Project → Compiler**, and it
+applies to everyone in the project. The first build after a change starts from
+scratch.
+
+Builds run latexmk, which runs BibTeX, Biber, and makeindex when your document
+needs them.
+
+## Packages
+
+Texfolia uses TeX Live 2025 with a broad set of packages, including the
+`latexextra` and `bibtexextra` collections, so packages such as biblatex,
+cleveref, and titlesec are available. A package that isn't installed fails the
+build with TeX's usual "File not found" error.
+
+For security, documents can't run commands: shell escape is off, and
+`latexmkrc` files in the project are ignored.
+
+## Time limits
+
+| Plan      | Compile timeout |
+| --------- | --------------- |
+| Free      | 15 seconds      |
+| Pro, Team | 5 minutes       |
+
+Compiling on every plan is subject to fair use. See [Plans and billing](/billing/).
+
+## Problems and logs
+
+**Problems** lists errors and warnings from the editor and from the last build.
+Select one to jump to its line. **Fix with AI** puts the problem in the
+assistant's message box for you to send.
+
+**Logs** lists the project's 10 most recent builds. Select one to see its raw
+TeX log and a timeline of its steps, in your local time. Anyone who can open the
+project can read its logs.
+
+## Word count
+
+The status bar shows the main document's word count, including files it pulls in
+with `\input` and `\include`. It follows texcount's rules: it counts the text in
+the document body, and counts headings and captions separately.

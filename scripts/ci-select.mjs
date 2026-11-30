@@ -100,7 +100,7 @@ function matches(path, input) {
 function documentation(path) {
   return (
     /(^|\/)README\.md$/.test(path) ||
-    ["apps/docs/content/docs/", ".agents/", ".zed/"].some((input) =>
+    ["apps/docs/content/docs/", "docs/", ".agents/", ".zed/"].some((input) =>
       path.startsWith(input),
     ) ||
     path === "LICENSE"

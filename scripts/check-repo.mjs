@@ -21,20 +21,23 @@ const files = execFileSync(
   .filter(Boolean);
 const errors = [];
 
+// Folders named in parentheses, such as `(guide)`, group pages without adding
+// to their URL.
+const docsRoots = [docsContentRoot, resolve(docsContentRoot, "(guide)")];
+
 /** The page that a site path such as `/projects/` shows, if there is one. */
 function docsPage(target) {
   const slug = target.replace(/^\/+|\/+$/g, "");
-  const candidates = slug
-    ? [
-        resolve(docsContentRoot, `${slug}.md`),
-        resolve(docsContentRoot, `${slug}.mdx`),
-        resolve(docsContentRoot, slug, "index.md"),
-        resolve(docsContentRoot, slug, "index.mdx"),
-      ]
-    : [
-        resolve(docsContentRoot, "index.md"),
-        resolve(docsContentRoot, "index.mdx"),
-      ];
+  const candidates = docsRoots.flatMap((docsRoot) =>
+    slug
+      ? [
+          resolve(docsRoot, `${slug}.md`),
+          resolve(docsRoot, `${slug}.mdx`),
+          resolve(docsRoot, slug, "index.md"),
+          resolve(docsRoot, slug, "index.mdx"),
+        ]
+      : [resolve(docsRoot, "index.md"), resolve(docsRoot, "index.mdx")],
+  );
   return candidates.find((candidate) => existsSync(candidate));
 }
 

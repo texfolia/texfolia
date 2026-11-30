@@ -1,0 +1,15 @@
+{
+  "title": "Developers",
+  "description": "Build with Texfolia",
+  "root": true,
+  "pages": [
+    "index",
+    "---Packages---",
+    "packages/codemirror-lang-latex",
+    "packages/editor",
+    "packages/latex-log",
+    "packages/latex-prose",
+    "packages/synctex",
+    "packages/tex-fmt"
+  ]
+}
