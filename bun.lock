@@ -70,6 +70,7 @@
         "@texfolia/db": "workspace:*",
         "@texfolia/editor": "workspace:*",
         "@texfolia/latex-log": "workspace:*",
+        "@texfolia/synctex": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
         "@uiw/react-codemirror": "^4.25.12",
         "@valibot/to-json-schema": "^1.8.0",
@@ -217,6 +218,15 @@
     },
     "packages/latex-log": {
       "name": "@texfolia/latex-log",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+    },
+    "packages/synctex": {
+      "name": "@texfolia/synctex",
       "version": "0.0.0",
       "devDependencies": {
         "@texfolia/tsconfig": "workspace:*",
@@ -1024,6 +1034,8 @@
     "@texfolia/editor": ["@texfolia/editor@workspace:packages/editor"],
 
     "@texfolia/latex-log": ["@texfolia/latex-log@workspace:packages/latex-log"],
+
+    "@texfolia/synctex": ["@texfolia/synctex@workspace:packages/synctex"],
 
     "@texfolia/tex-fmt": ["@texfolia/tex-fmt@workspace:packages/tex-fmt"],
 

@@ -5,8 +5,8 @@ import { Button } from "#/components/ui/button";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import {
   pdfToSource,
-  type SyncTexIndex,
-  type SyncTexLocation,
+  type SyncTex,
+  type SyncTexBox,
 } from "#/lib/editor/latex/synctex";
 import { useTheme } from "#/providers/theme-provider";
 import { usePdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
@@ -34,9 +34,9 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 ).toString();
 
 type PdfSync = {
-  index: SyncTexIndex;
+  index: SyncTex;
   reveal: (path: string, line: number) => void;
-  target: SyncTexLocation | null;
+  target: SyncTexBox | null;
 };
 type PdfViewerProps = { file: PdfFile; filename?: string; sync?: PdfSync };
 

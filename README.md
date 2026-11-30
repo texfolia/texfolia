@@ -118,6 +118,7 @@ packages/
   db/                  Drizzle schema, PostgreSQL client, and migrations
   editor/              LaTeX editor extensions and project analysis
   latex-log/           LaTeX, BibTeX and Biber log parser
+  synctex/             SyncTeX reader for forward and inverse search
   tex-fmt/             WebAssembly build of the tex-fmt formatter
   tsconfig/            TypeScript settings every workspace extends
 ```

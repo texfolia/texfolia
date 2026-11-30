@@ -1,0 +1,33 @@
+\documentclass{article}
+\usepackage{amsmath}
+
+\begin{document}
+\section{Introduction}
+First page source, with a paragraph long enough to wrap onto a second line of
+the page, so that one source line maps to more than one line of output.
+% A comment line produces no output.
+
+Text after a blank line and a comment.\footnote{A footnote on page one.}
+\begin{itemize}
+  \item An item.
+  \item Another item with \emph{emphasis}.
+\end{itemize}
+\begin{equation}
+  E = mc^2 + \sum_{k=1}^{n} \frac{1}{k^2}
+\end{equation}
+\input{chapters/one}
+\begin{tabular}{lr}
+  Left & Right \\
+  Cell & 42 \\
+\end{tabular}
+
+\newpage
+Second page source.
+\input{appendices/one}
+\begin{figure}[h]
+  \centering
+  \rule{4cm}{2cm}
+  \caption{A black box.}
+\end{figure}
+Last line of the document.
+\end{document}
