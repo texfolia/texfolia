@@ -13,13 +13,13 @@ import {
 const fixtures = join(import.meta.dir, "fixtures");
 
 function logs(fixture: string, extension = ".log") {
-  return readdirSync(join(fixtures, fixture, "logs"))
+  return readdirSync(join(fixtures, fixture, "transcripts"))
     .filter((name) => name.endsWith(extension))
     .sort();
 }
 
 function parse(fixture: string, name: string, paths: string[]) {
-  const log = readFileSync(join(fixtures, fixture, "logs", name), "utf8");
+  const log = readFileSync(join(fixtures, fixture, "transcripts", name), "utf8");
   return parseLatexLog(log, {
     resolvePath: projectFileResolver(paths, { mainFile: "main.tex" }),
     mainFile: "main.tex",

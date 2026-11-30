@@ -1,0 +1,54 @@
+This is BibTeX, Version 0.99e (TeX Live 2026)
+Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
+The top-level auxiliary file: main.aux
+The style file: plain.bst
+Database file #1: refs.bib
+I was expecting a `,' or a `}'---line 15 of file refs.bib
+ :   
+ :   author = {B. Author},
+(Error may have been on previous line)
+I'm skipping whatever remains of this entry
+Warning--I didn't find a database entry for "missingkey"
+Warning--empty journal in broken
+You've used 2 entries,
+            2118 wiz_defined-function locations,
+            507 strings with 4080 characters,
+and the built_in function-call counts, 440 in all, are:
+= -- 38
+> -- 14
+< -- 0
++ -- 7
+- -- 4
+* -- 18
+:= -- 85
+add.period$ -- 6
+call.type$ -- 2
+change.case$ -- 7
+chr.to.int$ -- 0
+cite$ -- 3
+duplicate$ -- 22
+empty$ -- 40
+format.name$ -- 4
+if$ -- 87
+int.to.chr$ -- 0
+int.to.str$ -- 2
+missing$ -- 3
+newline$ -- 13
+num.names$ -- 4
+pop$ -- 14
+preamble$ -- 1
+purify$ -- 6
+quote$ -- 0
+skip$ -- 13
+stack$ -- 0
+substring$ -- 11
+swap$ -- 1
+text.length$ -- 0
+text.prefix$ -- 0
+top$ -- 0
+type$ -- 6
+warning$ -- 1
+while$ -- 4
+width$ -- 3
+write$ -- 21
+(There was 1 error message)
