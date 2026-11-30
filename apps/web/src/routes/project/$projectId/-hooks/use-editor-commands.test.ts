@@ -16,6 +16,8 @@ test("blocks mutating commands in read-only mode while allowing read commands", 
     "cut",
     "paste",
     "symbols",
+    "figure",
+    "table",
   ] as const)
     expect(isEditorCommandDisabled(command, { readOnly: true })).toBe(true);
 

@@ -47,5 +47,14 @@ export function useProjectDocuments(
     () => latexCompletion(readAnalysis, filenames),
     [readAnalysis, filenames],
   );
-  return { paths, filenames, mainFile, result, update, revision, completion };
+  return {
+    paths,
+    filenames,
+    mainFile,
+    result,
+    update,
+    revision,
+    completion,
+    readAnalysis,
+  };
 }

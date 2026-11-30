@@ -145,6 +145,37 @@ has `latex`, the `packages` it needs, `rows`, and `columns`.
 
 ### `escapeLatexCell(text: string): string`
 
+## Figures and tables
+
+### `figureSnippet(options?: FigureOptions): LatexSnippet`
+
+### `tableSnippet(options: TableSnippetOptions): LatexSnippet`
+
+`LatexSnippet` is `{ text: string; cursor: number; packages: string[] }`.
+
+### `insertLatexSnippet(snippet: LatexSnippet): StateCommand`
+
+Replaces the main selection in one undoable change, on lines of its own and
+indented to match the line, and leaves the cursor at `snippet.cursor`.
+
+### `graphicsPath(imagePath: string, mainPath?: string): string`
+
+### `labelFromCaption(prefix: "fig" | "tab", caption: string): string`
+
+### `uniqueLabel(label: string, taken: Iterable<string>): string`
+
+### `latexCaption(caption: string): string`
+
+### `captionProblem(caption: string): string | undefined`
+
+### `validLabel(label: string): boolean`
+
+### `validLength(width: string): boolean`
+
+### `validFloatPlacement(placement: string, starred?: boolean): boolean`
+
+`defaultFloatPlacement` is `"htbp"` and `defaultFigureWidth` is `"0.8\linewidth"`.
+
 ## Outline
 
 ### `projectOutline(sources: ReadonlyMap<string, string>, root: string | undefined): OutlineEntry[]`

@@ -28,6 +28,25 @@ export {
 } from "./commands.js";
 export { latexCompletion } from "./completion.js";
 export {
+  captionProblem,
+  defaultFigureWidth,
+  defaultFloatPlacement,
+  figureSnippet,
+  graphicsPath,
+  insertLatexSnippet,
+  labelFromCaption,
+  latexCaption,
+  tableSnippet,
+  uniqueLabel,
+  validFloatPlacement,
+  validLabel,
+  validLength,
+  type FigureOptions,
+  type FloatPlacement,
+  type LatexSnippet,
+  type TableSnippetOptions,
+} from "./floats.js";
+export {
   defaultFormatSettings,
   formatChanges,
   type FormatChange,

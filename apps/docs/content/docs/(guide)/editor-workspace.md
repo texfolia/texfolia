@@ -1,10 +1,10 @@
 ---
 title: Editor workspace
-description: Panels, tabs, files, search, previews, and the command palette.
+description: Panels, tabs, files, search, inserting figures and tables, previews, and the command palette.
 ---
 
-Opening a project opens its workspace. The **File**, **Edit**, and **View**
-menus are at the top, with editor tabs and previews below them. The **Agents**
+Opening a project opens its workspace. The **File**, **Edit**, **Insert**, and
+**View** menus are at the top, with editor tabs and previews below them. The **Agents**
 sidebar is on the left, one switchable sidebar is on the right, and the status
 bar is at the bottom.
 
@@ -71,6 +71,31 @@ jump to it.
 edits that haven't been saved yet. Select a result to open its file at the
 match. Results stop at 1,000 matches. **Find** in the **Edit** menu searches only
 the current file.
+
+## Inserting figures and tables
+
+In a `.tex` file you can edit, choose **Figure…** or **Table…** from the
+**Insert** menu, the editor toolbar, the editor's right-click menu, or the
+command palette. A form opens beside the toolbar and inserts the environment at
+the cursor as one change, so a single undo removes it.
+
+- **Figure** lists the project's images, or uploads one from your computer.
+  Pick **Choose later** to type the path yourself; the cursor waits in
+  `\includegraphics{}`. Width defaults to `0.8\linewidth`, and the figure is
+  centered.
+- **Table** has a size grid of up to 8 rows and 10 columns. Use the arrow keys
+  or the pointer to pick a size. Tables use booktabs rules by default, put the
+  caption above, and leave the cursor in the first cell.
+- Both default to the `[htbp]` placement. **Exactly here (H)** needs the
+  `float` package, and **Span both columns** uses `figure*` or `table*`.
+- The label follows the caption, as `fig:` or `tab:` and the caption's first
+  words, until you edit it. A label already used in the project is flagged, and
+  you can take a free one instead.
+- Captions can hold `$math$` and commands. `%`, `&`, `#`, `_`, and `^` outside
+  math are escaped for you.
+- Packages the result needs, such as `graphicx`, `booktabs`, or `float`, are
+  suggested above the editor. Nothing is added to your preamble until you
+  select **Add**.
 
 ## Previews
 

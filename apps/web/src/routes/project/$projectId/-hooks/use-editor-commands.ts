@@ -18,6 +18,8 @@ const readonlyBlockedCommands = new Set<EditorCommand>([
   "cut",
   "paste",
   "symbols",
+  "figure",
+  "table",
 ]);
 
 export type HistoryStatus = { undo: boolean; redo: boolean };
@@ -103,6 +105,7 @@ export function useEditorCommands({
   onPasteTable,
   onToggleWrap,
   onToggleSymbols,
+  onInsertFloat,
   onError,
   onCommands,
 }: {
@@ -116,6 +119,8 @@ export function useEditorCommands({
   onPasteTable?: (input: TableInput) => boolean;
   onToggleWrap: () => void;
   onToggleSymbols: () => void;
+  /** Opens the figure or table form; only LaTeX documents have one. */
+  onInsertFloat?: (kind: "figure" | "table") => void;
   onError: (message: string) => void;
   onCommands?: (run: ((command: EditorCommand) => void) | null) => void;
 }) {
@@ -163,6 +168,11 @@ export function useEditorCommands({
       case "symbols":
         if (isLatex) onToggleSymbols();
         break;
+      case "figure":
+      case "table":
+        // The form takes focus itself.
+        onInsertFloat?.(command);
+        return;
       case "selectAll":
         view.dispatch({
           selection: { anchor: 0, head: view.state.doc.length },

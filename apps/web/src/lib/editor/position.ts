@@ -7,6 +7,8 @@ export type EditorCommand =
   | "format"
   | "wrap"
   | "symbols"
+  | "figure"
+  | "table"
   | "cut"
   | "copy"
   | "paste"

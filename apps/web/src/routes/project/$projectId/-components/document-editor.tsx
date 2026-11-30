@@ -5,13 +5,16 @@ import {
   IconEye,
   IconMathSymbols,
   IconMessagePlus,
+  IconPhotoPlus,
   IconSearch,
+  IconTablePlus,
 } from "@tabler/icons-react";
-import type { LatexProblem, TableInput } from "@texfolia/editor";
+import type { LatexProblem, LatexSnippet, TableInput } from "@texfolia/editor";
 import {
   addLatexPackage,
   defaultFormatSettings,
   type FormatSettings,
+  insertLatexSnippet,
   insertLatexSymbol,
   insertLatexTable,
   packageInsertion,
@@ -55,6 +58,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "#/components/ui/popover";
 import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { useLatexFormatter } from "#/hooks/use-latex-formatter";
 import { useStableCallback } from "#/hooks/use-stable-callback";
@@ -91,6 +99,11 @@ import { useEditorExtensions } from "#/routes/project/$projectId/-hooks/use-edit
 import { useEditorShortcuts } from "#/routes/project/$projectId/-hooks/use-editor-shortcuts";
 import { useEditorSpellcheck } from "#/routes/project/$projectId/-hooks/use-editor-spellcheck";
 
+import {
+  type FloatInsertContext,
+  InsertFigureForm,
+  InsertTableForm,
+} from "./insert-float";
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 
 // A constant, because a new object makes CodeMirror rebuild its extensions.
@@ -100,6 +113,7 @@ const packageReasons: Record<string, string> = {
   graphicx: "\\includegraphics",
   booktabs: "\\toprule/\\midrule/\\bottomrule",
   multirow: "\\multirow",
+  float: "[H]",
 };
 
 /** What a dock tab passes through to its editor. */
@@ -128,6 +142,8 @@ type EditorOptions = {
   formatSettings?: FormatSettings;
   preamble?: SymbolPreambleSource;
   comments?: EditorComments;
+  /** Project images and labels for the figure and table forms. */
+  floats?: FloatInsertContext;
 };
 
 type EditorProps = EditorOptions & {
@@ -145,6 +161,7 @@ type EditorProps = EditorOptions & {
 
 const emptySubscribe = () => () => {};
 const noStatus = () => undefined;
+const noFloats: FloatInsertContext = { images: [], labels: () => [] };
 
 /**
  * The editor of one collaborative document, in a dock tab. The document stays
@@ -309,6 +326,7 @@ function Editor({
   formatSettings = defaultFormatSettings,
   preamble,
   comments,
+  floats,
   initialSnapshot,
   onSnapshot,
 }: EditorProps) {
@@ -330,6 +348,7 @@ function Editor({
   const [uploadingImages, setUploadingImages] = useState(0);
   const [suggestedPackages, setSuggestedPackages] = useState<string[]>([]);
   const [showSymbols, setShowSymbols] = useState(false);
+  const [insertForm, setInsertForm] = useState<"figure" | "table" | null>(null);
   const [status, setStatus] = useState({ undo: false, redo: false });
   const { undoManager } = file;
   const createdView = useRef<EditorView | null>(null);
@@ -353,6 +372,9 @@ function Editor({
 
   const isLatex = /\.(?:tex|ltx|sty|cls)$/i.test(filename);
   const isMarkdown = /\.(?:md|markdown)$/i.test(filename);
+  // Floats belong in documents, not in packages or classes.
+  const floatFile = /\.(?:tex|ltx)$/i.test(filename);
+  const canInsertFloat = floatFile && !readOnly;
   const previewLabel = isMarkdown
     ? "Open Markdown preview"
     : imageType(filename)
@@ -470,6 +492,29 @@ function Editor({
     return true;
   });
 
+  // Back to the text, unless focus has already moved on, as a dialog opened
+  // while the form was closing would have taken it.
+  const returnFocusToEditor = () => {
+    const active = document.activeElement;
+    const lost =
+      !active ||
+      active === document.body ||
+      !!active.closest("[data-slot=popover-content]");
+    return lost ? (createdView.current?.contentDOM ?? true) : false;
+  };
+
+  const insertSnippet = useStableCallback((snippet: LatexSnippet) => {
+    const currentView = createdView.current;
+    setInsertForm(null);
+    if (!currentView?.dom.isConnected) return;
+    if (!insertLatexSnippet(snippet)(currentView)) {
+      setError("This file can't be edited right now.");
+      return;
+    }
+    currentView.focus();
+    suggestPackages(snippet.packages);
+  });
+
   const { history, runCommand } = useEditorCommands({
     editor,
     undoManager,
@@ -482,6 +527,10 @@ function Editor({
     onToggleWrap: () =>
       void updateEditor({ ...preferences, wrapLines: !preferences.wrapLines }),
     onToggleSymbols: () => setShowSymbols((open) => !open),
+    onInsertFloat: canInsertFloat
+      ? // After the menu or palette that ran it has closed.
+        (kind) => setTimeout(() => setInsertForm(kind))
+      : undefined,
     onError: setError,
     onCommands,
   });
@@ -666,6 +715,46 @@ function Editor({
                 <IconMathSymbols />
               </PanelAction>
             )}
+            {floatFile &&
+              (["figure", "table"] as const).map((kind) => (
+                <Popover
+                  key={kind}
+                  open={insertForm === kind}
+                  onOpenChange={(open) => setInsertForm(open ? kind : null)}
+                >
+                  <PopoverTrigger
+                    render={
+                      <PanelAction
+                        label={`Insert ${kind}`}
+                        disabled={readOnly}
+                      />
+                    }
+                  >
+                    {kind === "figure" ? <IconPhotoPlus /> : <IconTablePlus />}
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    className="w-80"
+                    finalFocus={returnFocusToEditor}
+                  >
+                    {(() => {
+                      const Form =
+                        kind === "figure" ? InsertFigureForm : InsertTableForm;
+                      return (
+                        <Form
+                          context={{
+                            ...(floats ?? noFloats),
+                            upload: onUploadImages,
+                          }}
+                          indent={" ".repeat(formatSettings.indent)}
+                          onInsert={insertSnippet}
+                          onCancel={() => setInsertForm(null)}
+                        />
+                      );
+                    })()}
+                  </PopoverContent>
+                </Popover>
+              ))}
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={<Button variant="ghost" size="icon-xs" />}
@@ -843,6 +932,16 @@ function Editor({
           <ContextMenuItem {...commandProps("symbols")}>
             Symbol palette
           </ContextMenuItem>
+        )}
+        {floatFile && (
+          <>
+            <ContextMenuItem {...commandProps("figure")}>
+              Insert figure…
+            </ContextMenuItem>
+            <ContextMenuItem {...commandProps("table")}>
+              Insert table…
+            </ContextMenuItem>
+          </>
         )}
       </ContextMenuContent>
     </ContextMenu>

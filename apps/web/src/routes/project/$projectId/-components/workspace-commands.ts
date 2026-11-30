@@ -21,6 +21,7 @@ export function workspaceCommands({
   ready,
   idle,
   editing,
+  insertAvailable,
   compiling,
   main,
   activePath,
@@ -45,6 +46,8 @@ export function workspaceCommands({
   idle: boolean;
   /** A text editor is on screen. */
   editing: boolean;
+  /** What the active editor can insert. */
+  insertAvailable: { floats: boolean; symbols: boolean };
   compiling: boolean;
   main: string | undefined;
   activePath: string | undefined;
@@ -134,7 +137,21 @@ export function workspaceCommands({
       ...editor("format", true),
     },
     { label: "Toggle line wrapping", ...editor("wrap") },
-    { label: "Symbol palette", ...editor("symbols", true) },
+    {
+      label: "Symbol palette",
+      ...editor("symbols", true),
+      disabled: !insertAvailable.symbols || !writable,
+    },
+    {
+      label: "Insert figure",
+      ...editor("figure", true),
+      disabled: !insertAvailable.floats || !writable,
+    },
+    {
+      label: "Insert table",
+      ...editor("table", true),
+      disabled: !insertAvailable.floats || !writable,
+    },
     {
       label: "Search in project",
       shortcut: "projectSearch",
