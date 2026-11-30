@@ -2,7 +2,6 @@ export {
   analyzeProject,
   emptyAnalysis,
   isIncludePath,
-  maskLatexSource,
   scanFile,
   type AnalyzeRequest,
   type AnalyzeResponse,
@@ -71,15 +70,3 @@ export {
   type TableResult,
   type TableRuleStyle,
 } from "./table.js";
-export {
-  countWords,
-  emptyWordCount,
-  wordEvents,
-  type WordCount,
-  type WordCountFile,
-  type WordCounts,
-  type WordCountSection,
-  type WordEvent,
-  type WordMode,
-  type WordSpan,
-} from "./word-count.js";

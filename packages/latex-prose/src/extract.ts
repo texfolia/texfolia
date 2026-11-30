@@ -1,54 +1,64 @@
-import { maskLatexSource } from "./analysis.js";
-import { resolveTexInclude, scanBalanced, skipSpace } from "./scan.js";
+import {
+  type ArgumentKind,
+  type MacroSignature,
+  macroSignatures,
+} from "./macros.js";
+import { maskLatexSource } from "./mask.js";
+import { scanBalanced, skipSpace } from "./scan.js";
 
 /**
- * Texcount-style word counting. Like texcount's default totals, body text,
- * headings and captions/footnotes are counted, while macros, math, comments,
- * verbatim material and the preamble are not.
+ * Where a span of prose is. `text`, `headers` and `captions` are texcount's
+ * three counts (captions include footnotes). `uncounted` is prose texcount
+ * leaves out, such as float bodies and table cells.
  */
-export type WordCounts = { text: number; headers: number; captions: number };
+export type ProseRole = "text" | "headers" | "captions" | "uncounted";
 
-export type WordCountSection = WordCounts & {
-  path: string;
-  line: number;
-  title: string;
-  level: number;
-};
-
-export type WordCountFile = WordCounts & { path: string };
-
-export type WordCount = WordCounts & {
-  total: number;
-  sections: WordCountSection[];
-  files: WordCountFile[];
-};
-
-export const emptyWordCount: WordCount = {
-  text: 0,
-  headers: 0,
-  captions: 0,
-  total: 0,
-  sections: [],
-  files: [],
-};
-
-export type WordEvent =
-  // `preamble` counts are kept outside the document body, like \title.
-  | ({ type: "count"; preamble?: boolean } & WordCounts)
-  | { type: "section"; level: number; title: string; line: number }
-  | { type: "include"; target: string }
-  | { type: "document"; open: boolean };
-
-// `uncounted` words are prose that texcount leaves out, such as table cells.
-export type WordMode = keyof WordCounts | "ignore" | "uncounted";
-type Mode = WordMode;
-
-/** A word's source range, reported by `wordEvents` for spell checking. */
-export type WordSpan = {
+/** A word of prose and its range in the source. */
+export type ProseSpan = {
+  type: "prose";
   from: number;
   to: number;
-  mode: WordMode;
+  role: ProseRole;
+  /**
+   * The word is typeset from the preamble, such as `\title`, so it counts
+   * even though it is outside the document body.
+   */
   preamble: boolean;
+};
+
+/** Document structure, reported in source order between the words. */
+export type ProseMarker =
+  /** A sectioning command; `level` is 0 for `\part` to 6 for `\subparagraph`. */
+  | {
+      type: "section";
+      from: number;
+      level: number;
+      title: string;
+      line: number;
+    }
+  /** A heading the class typesets without a source word, such as Abstract. */
+  | { type: "heading"; from: number; title: string }
+  /** `\input`, `\include` or `\subfile`, with its target as written. */
+  | { type: "include"; from: number; target: string }
+  /** `\begin{document}` (`open`) or `\end{document}`. */
+  | { type: "document"; from: number; open: boolean };
+
+export type ProseItem = ProseSpan | ProseMarker;
+
+/**
+ * - `count`: texcount's rules, for word counts. Every word is reported whole,
+ *   wherever it is; the caller decides what the document body is.
+ * - `check`: for spell and grammar checking. Arguments that hold keys, paths,
+ *   units or code are skipped too (signatures with `only: "check"`), words
+ *   outside the document body are dropped unless typeset from the preamble,
+ *   and hyphenated or dotted words such as `well-known` are split into parts.
+ */
+export type ProseMode = "count" | "check";
+
+export type ProseOptions = {
+  mode?: ProseMode;
+  /** More macro signatures, which take precedence over the built-in ones. */
+  macros?: Readonly<Record<string, MacroSignature>>;
 };
 
 const sectionLevels = [
@@ -87,85 +97,45 @@ const bodyArguments: Record<string, number> = {
   wrapfigure: 2,
   wraptable: 2,
 };
-// Macros whose required arguments are not text, by number of arguments.
-const ignoredMacros: Record<string, number> = {
-  label: 1,
-  ref: 1,
-  eqref: 1,
-  pageref: 1,
-  autoref: 1,
-  cref: 1,
-  Cref: 1,
-  nameref: 1,
-  usepackage: 1,
-  RequirePackage: 1,
-  documentclass: 1,
-  includegraphics: 1,
-  bibliography: 1,
-  bibliographystyle: 1,
-  addbibresource: 1,
-  url: 1,
-  href: 1,
-  hspace: 1,
-  vspace: 1,
-  setlength: 2,
-  addtolength: 2,
-  setcounter: 2,
-  addtocounter: 2,
-  pagestyle: 1,
-  thispagestyle: 1,
-  pagenumbering: 1,
-  numberwithin: 2,
-  graphicspath: 1,
-  color: 1,
-  textcolor: 1,
-  colorbox: 1,
-  definecolor: 3,
-  hypersetup: 1,
-  geometry: 1,
-  newcommand: 2,
-  renewcommand: 2,
-  providecommand: 2,
-  DeclareMathOperator: 2,
-  newenvironment: 3,
-  renewenvironment: 3,
-  newtheorem: 2,
-  author: 1,
-  date: 1,
-  thanks: 1,
-  bibitem: 1,
-  input: 1,
-  include: 1,
-  subfile: 1,
-  includeonly: 1,
-  rule: 2,
-  raisebox: 1,
-  multicolumn: 2,
-  multirow: 2,
-  cline: 1,
-};
 const captionMacros = /^(?:caption|footnote|footnotetext|marginpar)$/;
 const citeMacro = /^(?:[a-z]*cite[a-z]*|nocite)$/i;
 const accents = /^['"`^~=.]$/;
 const wordCharacter = /[\p{L}\p{N}]/u;
+// Parts of a word to check: split on hyphens, dots and braces, but not within
+// accent commands.
+const wordParts = /(?:\\[^a-zA-Z]\s*(?:\{[^{}]*\})?|[^.{}-])+/gu;
 
 const group = (source: string, start: number, open = "{", close = "}") =>
   scanBalanced(source, start, open, close, true);
 
-export type WordEventOptions = {
-  /** Called with each word's range, including words that are not counted. */
-  onWord?: (span: WordSpan) => void;
-  /** More macros whose arguments are not text, by number of arguments. */
-  ignoredMacros?: Readonly<Record<string, number>>;
-};
+/** The macro signatures that apply in `mode`, keyed by macro name. */
+function signatures(
+  mode: ProseMode,
+  extra: Readonly<Record<string, MacroSignature>>,
+) {
+  const result = new Map<string, readonly ArgumentKind[]>();
+  for (const table of [macroSignatures, extra])
+    for (const [name, signature] of Object.entries(table))
+      if (mode === "check" || signature.only !== "check")
+        result.set(name, signature.arguments);
+      else result.delete(name);
+  return result;
+}
 
-/** Converts a file into word-count events that can be stitched across includes. */
-export function wordEvents(
+/**
+ * Extracts the prose of one LaTeX file: its words, each with its range in
+ * `text`, and the sections, includes and document markers between them.
+ * Commands, math, comments, verbatim material and non-prose macro arguments
+ * are skipped. Ranges are UTF-16 offsets into `text`; a word's range covers
+ * its accent commands, so `caf\'e` is one word (see `decodeLatexWord`).
+ */
+export function extractProse(
   text: string,
-  { onWord, ignoredMacros: extraMacros = {} }: WordEventOptions = {},
-): WordEvent[] {
+  { mode = "count", macros = {} }: ProseOptions = {},
+): ProseItem[] {
   const source = maskLatexSource(text);
-  const events: WordEvent[] = [];
+  const known = signatures(mode, macros);
+  const items: ProseItem[] = [];
   const lineStarts = [0];
   for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1))
     lineStarts.push(i + 1);
@@ -175,34 +145,48 @@ export function wordEvents(
     return line + 1;
   };
 
+  // In check mode, words outside the document body are dropped.
+  let bodyStart = 0;
+  let bodyEnd = text.length;
+  if (mode === "check") {
+    const begin = /\\begin\s*\{document\}/.exec(source);
+    if (begin) {
+      bodyStart = begin.index + begin[0].length;
+      const end = source.indexOf("\\end{document}", bodyStart);
+      if (end !== -1) bodyEnd = end;
+    }
+  }
+
   let inWord = false;
-  let wordMode: Mode = "text";
+  let wordRole: ProseRole = "text";
   let wordStart = 0;
   let wordEnd = 0;
   let preamble = false;
-  function add(mode: keyof WordCounts) {
-    const last = events.at(-1);
-    if (last?.type === "count" && !last.preamble === !preamble) last[mode]++;
-    else
-      events.push({
-        type: "count",
-        text: 0,
-        headers: 0,
-        captions: 0,
-        [mode]: 1,
-        ...(preamble && { preamble }),
-      });
-  }
+
   function endWord() {
     if (!inWord) return;
     inWord = false;
-    onWord?.({ from: wordStart, to: wordEnd, mode: wordMode, preamble });
-    if (wordMode !== "ignore" && wordMode !== "uncounted") add(wordMode);
+    const span = {
+      type: "prose" as const,
+      from: wordStart,
+      to: wordEnd,
+      role: wordRole,
+      preamble,
+    };
+    if (mode === "count") {
+      items.push(span);
+      return;
+    }
+    if (!preamble && (span.from < bodyStart || span.to > bodyEnd)) return;
+    for (const part of text.slice(span.from, span.to).matchAll(wordParts)) {
+      const from = span.from + part.index;
+      items.push({ ...span, from, to: from + part[0].length });
+    }
   }
   /** Adds `from`..`to` to the current word. */
-  function letter(mode: Mode, from: number, to: number) {
+  function letter(role: ProseRole, from: number, to: number) {
     if (!inWord) {
-      wordMode = mode;
+      wordRole = role;
       wordStart = from;
     }
     wordEnd = to;
@@ -225,15 +209,40 @@ export function wordEvents(
     }
     return next;
   }
+  /**
+   * Skips a listed macro's arguments up to its trailing prose ones, which the
+   * caller then reads like any other text.
+   */
+  function skipSignature(
+    index: number,
+    kinds: readonly ArgumentKind[],
+    role: ProseRole,
+    end: number,
+  ) {
+    let last = kinds.length;
+    while (last > 0 && kinds[last - 1] === "prose") last--;
+    let next = skipOptional(index);
+    for (let n = 0; n < last; n++) {
+      if (kinds[n] === "prose") {
+        if (source[next] !== "{") break;
+        next = skipOptional(run(next + 1, role, true, end));
+        continue;
+      }
+      const value = group(source, next);
+      if (!value) break;
+      next = skipOptional(value.end);
+    }
+    return next;
+  }
   function skipTo(index: number, end: string) {
     const found = source.indexOf(end, index);
     return found === -1 ? source.length : found + end.length;
   }
 
-  /** Parses from `start` in `mode`; returns after the matching `}` if nested. */
+  /** Parses from `start` as `role`; returns after the matching `}` if nested. */
   function run(
     start: number,
-    mode: Mode,
+    role: ProseRole,
     nested: boolean,
     end = source.length,
   ) {
@@ -241,7 +250,7 @@ export function wordEvents(
     while (index < end) {
       const char = source[index] ?? "";
       if (wordCharacter.test(char)) {
-        letter(mode, index, index + 1);
+        letter(role, index, index + 1);
         index++;
         continue;
       }
@@ -254,7 +263,7 @@ export function wordEvents(
         continue;
       }
       if (char === "{") {
-        index = run(index + 1, mode, true, end);
+        index = run(index + 1, role, true, end);
         continue;
       }
       if (char === "}") {
@@ -284,7 +293,7 @@ export function wordEvents(
           const start = index;
           index =
             after === "{" ? (group(source, index + 2)?.end ?? end) : index + 3;
-          letter(mode, start, index);
+          letter(role, start, index);
           continue;
         }
       }
@@ -303,17 +312,18 @@ export function wordEvents(
         index = next === "\\" ? skipOptional(index + 2) : index + 2;
         continue;
       }
+      const at = index;
       index += name.length + 1;
       if (source[index] === "*") index++;
-      index = command(name, index, mode, end);
+      index = command(name, at, index, role, end);
     }
     endWord();
     return index;
   }
 
-  /** Parses one argument in a different mode, keeping words from spanning it. */
-  function nestedRun(start: number, mode: Mode, end: number) {
-    const after = run(start, mode, true, end);
+  /** Parses one argument as a different role, keeping words from spanning it. */
+  function nestedRun(start: number, role: ProseRole, end: number) {
+    const after = run(start, role, true, end);
     endWord();
     return after;
   }
@@ -326,13 +336,20 @@ export function wordEvents(
     return source.length;
   }
 
-  function command(name: string, index: number, mode: Mode, end: number) {
+  /** Handles the command at `at`, whose arguments start at `index`. */
+  function command(
+    name: string,
+    at: number,
+    index: number,
+    role: ProseRole,
+    end: number,
+  ) {
     if (name === "begin" || name === "end") {
       const value = group(source, skipSpace(source, index));
       if (!value) return index;
       const environment = value.text.trim();
       if (environment === "document") {
-        events.push({ type: "document", open: name === "begin" });
+        items.push({ type: "document", from: at, open: name === "begin" });
         return value.end;
       }
       if (name === "end") return value.end;
@@ -346,14 +363,15 @@ export function wordEvents(
         const bodyEnd = close === -1 ? end : Math.min(close, end);
         run(
           skipArguments(value.end, bodyArguments[environment] ?? 0),
-          mode === "ignore" ? mode : "uncounted",
+          "uncounted",
           false,
           bodyEnd,
         );
         return bodyEnd;
       }
       // texcount counts the abstract's implicit heading as one header word.
-      if (environment === "abstract") add("headers");
+      if (environment === "abstract")
+        items.push({ type: "heading", from: at, title: "Abstract" });
       return skipArguments(value.end, environmentArguments[environment] ?? 0);
     }
     const level = sectionLevels.indexOf(name);
@@ -362,8 +380,9 @@ export function wordEvents(
       const start = skipSpace(source, short?.end ?? index);
       const title = group(source, start);
       if (!title) return index;
-      events.push({
+      items.push({
         type: "section",
+        from: at,
         level,
         line: lineAt(index),
         title:
@@ -373,11 +392,7 @@ export function wordEvents(
             .replace(/\s+/g, " ")
             .trim() || name,
       });
-      return nestedRun(
-        start + 1,
-        mode === "ignore" || mode === "uncounted" ? mode : "headers",
-        end,
-      );
+      return nestedRun(start + 1, role === "uncounted" ? role : "headers", end);
     }
     if (name === "input" || name === "include" || name === "subfile") {
       const start = skipSpace(source, index);
@@ -388,7 +403,7 @@ export function wordEvents(
           ? /^[^\s%{}\\]+/.exec(source.slice(start))?.[0]
           : undefined);
       if (target?.trim())
-        events.push({ type: "include", target: target.trim() });
+        items.push({ type: "include", from: at, target: target.trim() });
       return value?.end ?? start + (target?.length ?? 0);
     }
     if (captionMacros.test(name)) {
@@ -409,70 +424,12 @@ export function wordEvents(
       const body = source.indexOf("{", index);
       return body === -1 ? end : (group(source, body)?.end ?? end);
     }
-    if (Object.hasOwn(extraMacros, name))
-      return skipArguments(index, extraMacros[name] ?? 0);
-    if (Object.hasOwn(ignoredMacros, name))
-      return skipArguments(index, ignoredMacros[name] ?? 0);
-    // Unknown macros: drop the name and count their arguments as text.
+    const kinds = known.get(name);
+    if (kinds) return skipSignature(index, kinds, role, end);
+    // Unknown macros: drop the name and read their arguments as prose.
     return index;
   }
 
   run(0, "text", false);
-  return events;
-}
-
-const zero = (): WordCounts => ({ text: 0, headers: 0, captions: 0 });
-
-/** Totals a project's word count from its main file, following includes. */
-export function countWords(
-  events: ReadonlyMap<string, readonly WordEvent[]>,
-  root: string | undefined,
-): WordCount {
-  const result: WordCount = { ...zero(), total: 0, sections: [], files: [] };
-  const rootEvents = root ? events.get(root) : undefined;
-  if (!root || !rootEvents) return result;
-  const paths = new Set(events.keys());
-  const files = new Map<string, WordCountFile>();
-  // Like texcount, only the document body counts when the main file has one.
-  let active = !rootEvents.some((event) => event.type === "document");
-  let section: WordCountSection | undefined;
-  const visiting = new Set<string>();
-
-  function tally(path: string, counts: WordCounts) {
-    if (!section) {
-      section = { ...zero(), path, line: 1, title: "Front matter", level: -1 };
-      result.sections.push(section);
-    }
-    let file = files.get(path);
-    if (!file) files.set(path, (file = { ...zero(), path }));
-    for (const key of ["text", "headers", "captions"] as const) {
-      section[key] += counts[key];
-      file[key] += counts[key];
-      result[key] += counts[key];
-    }
-  }
-
-  function walk(path: string) {
-    const list = events.get(path);
-    if (!list || visiting.has(path)) return;
-    visiting.add(path);
-    for (const event of list) {
-      if (event.type === "document") active = event.open;
-      else if (event.type === "count" && event.preamble) tally(path, event);
-      else if (event.type === "include") {
-        const target = resolveTexInclude(path, event.target, paths);
-        if (target) walk(target);
-      } else if (!active) continue;
-      else if (event.type === "section") {
-        const { level, line, title } = event;
-        section = { ...zero(), path, level, line, title };
-        result.sections.push(section);
-      } else if (event.type === "count") tally(path, event);
-    }
-    visiting.delete(path);
-  }
-  walk(root);
-  result.total = result.text + result.headers + result.captions;
-  result.files = [...files.values()];
-  return result;
+  return items;
 }

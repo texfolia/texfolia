@@ -1,9 +1,11 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { MATH_ENVS } from "@texfolia/codemirror-lang-latex";
-
-import { maskLatexSource } from "./analysis.js";
-import { scanBalanced, skipSpace } from "./scan.js";
+import {
+  maskLatexSource,
+  scanBalanced,
+  skipSpace,
+} from "@texfolia/latex-prose";
 
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]>;
 

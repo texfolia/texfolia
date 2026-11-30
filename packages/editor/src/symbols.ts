@@ -1,6 +1,6 @@
 import { EditorSelection, type StateCommand } from "@codemirror/state";
+import { maskLatexSource } from "@texfolia/latex-prose";
 
-import { maskLatexSource } from "./analysis.js";
 import catalog from "./symbols.json" with { type: "json" };
 
 export type LatexSymbol = (typeof catalog)[number];

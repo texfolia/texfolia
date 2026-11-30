@@ -1,5 +1,5 @@
 import { IconTextCaption } from "@tabler/icons-react";
-import type { WordCount, WordCounts } from "@texfolia/editor";
+import type { WordCount, WordCounts } from "@texfolia/latex-prose";
 
 import { Button } from "#/components/ui/button";
 import {

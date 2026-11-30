@@ -1,5 +1,9 @@
-import { maskLatexSource } from "./analysis.js";
-import { resolveTexInclude, scanBalanced, skipSpace } from "./scan.js";
+import {
+  maskLatexSource,
+  resolveTexInclude,
+  scanBalanced,
+  skipSpace,
+} from "@texfolia/latex-prose";
 
 export type OutlineEntry = {
   path: string;

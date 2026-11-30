@@ -70,6 +70,7 @@
         "@texfolia/db": "workspace:*",
         "@texfolia/editor": "workspace:*",
         "@texfolia/latex-log": "workspace:*",
+        "@texfolia/latex-prose": "workspace:*",
         "@texfolia/synctex": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
         "@uiw/react-codemirror": "^4.25.12",
@@ -193,6 +194,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@texfolia/codemirror-lang-latex": "workspace:*",
+        "@texfolia/latex-prose": "workspace:*",
         "diff": "^8.0.4",
       },
       "devDependencies": {
@@ -218,6 +220,15 @@
     },
     "packages/latex-log": {
       "name": "@texfolia/latex-log",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+    },
+    "packages/latex-prose": {
+      "name": "@texfolia/latex-prose",
       "version": "0.0.0",
       "devDependencies": {
         "@texfolia/tsconfig": "workspace:*",
@@ -1034,6 +1045,8 @@
     "@texfolia/editor": ["@texfolia/editor@workspace:packages/editor"],
 
     "@texfolia/latex-log": ["@texfolia/latex-log@workspace:packages/latex-log"],
+
+    "@texfolia/latex-prose": ["@texfolia/latex-prose@workspace:packages/latex-prose"],
 
     "@texfolia/synctex": ["@texfolia/synctex@workspace:packages/synctex"],
 

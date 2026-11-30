@@ -1,9 +1,9 @@
 import {
   type AnalyzeResponse,
   emptyAnalysis,
-  emptyWordCount,
   LatexAnalyzer,
 } from "@texfolia/editor";
+import { emptyWordCount } from "@texfolia/latex-prose";
 import { useCallback, useEffect, useState } from "react";
 
 import { createAnalysisWorker } from "#/lib/editor/latex/workers";
