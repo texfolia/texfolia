@@ -2,43 +2,52 @@
 title: Local development
 ---
 
-Texfolia has two environments: local development and production. Local development
-runs Postgres, MinIO and the compiler in Docker Compose, with Wrangler's Durable
-Object emulation through Vite. Production uses Neon and Cloudflare R2. MinIO serves
+Local development runs Postgres, MinIO, and the compiler in Docker Compose.
+Vite runs the Worker with Wrangler's Durable Object emulation.
+Production uses Neon and Cloudflare R2. MinIO serves
 the same S3 API as R2, so the compiler and the app read and write storage the same
 way in both. Production resources and secrets belong
 only in the Cloudflare deployment configuration and production secret store.
 Never put production database URLs or secrets in local environment files.
 
-Install [Bun](https://bun.sh) `1.4.5-canary.20261129.1`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Start Docker before running the app. Postgres, the Workers runtime, compiler storage, and email delivery run locally. API integrations use your configured credentials.
+Install [Bun](https://bun.sh) `1.4.5`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Start Docker before running the app. Postgres, the Workers runtime, compiler storage, and email delivery run locally. API integrations use your configured credentials.
 
-Install the pinned Bun canary with `npm install -g bun@1.4.5-canary.20261129.1`. This build includes `bun lint`.
+To install the pinned Bun version with npm, run `npm install -g bun@1.4.5`.
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
 cd texfolia
 bun install
-bun run setup
+test -e apps/web/.env || cp apps/web/.env.example apps/web/.env
+test -e packages/db/.env || cp packages/db/.env.example packages/db/.env
 ```
 
-`bun run setup` copies the root `.env.example` to `.env.local` and each app's
-`.env.example` to `.env` (in `apps/web` and `packages/db`) without overwriting
-existing files. It fills in a random `BETTER_AUTH_SECRET`, starts Postgres and
-MinIO, creates the buckets, and applies the schema.
+Generate a secret with `openssl rand -base64 32` and set
+`BETTER_AUTH_SECRET` in `apps/web/.env` to the result.
 
-`.env.local` holds the local credentials for Postgres, MinIO and the compiler.
-Docker Compose, the compiler and the app all read it, so change them there. Its
-storage settings use the compiler's names (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`,
-`S3_SECRET_ACCESS_KEY`, `S3_REGION`, `SOURCES_BUCKET`, `ARTIFACTS_BUCKET`). When
-`S3_ENDPOINT` is set, the app uses MinIO in place of its R2 bindings, so it sees
-the same objects as the compiler. MinIO's console is at
-[localhost:9001](http://localhost:9001). Run it again at any time.
+Start the local services, then apply the schema.
+
+```sh
+bun run infra:start
+bun run db:push
+```
+
+Compose creates the sources and compilation buckets when it starts. To inspect
+the buckets, open the [MinIO console](http://localhost:9001) and sign in with the
+S3 credentials from `compose.yaml`.
+
+The env examples match the local Compose services. If you customize the
+compiler token or bucket names, set them in `apps/compiler/.env` and
+`apps/web/.env`.
 
 In `apps/web/.env`, configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`, your Turnstile site key and secret, and credentials for the OAuth providers you use. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock.
 
 Run `bun run --cwd apps/web billing:setup` to create or reuse the $15 Pro and $20/user Team monthly prices, then copy its price IDs into `apps/web/.env`. See [subscription billing setup and verification](/billing/) for shared billing, portal configuration, and sandbox checks.
 
-Set `DATABASE_URL` in `packages/db/.env` to your local database. Keep `DATABASE_URL` and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `apps/web/.env` pointed at the same database. The example values match the Compose Postgres credentials and use `db` on `localhost:5432`.
+Keep the database settings in `packages/db/.env` and `apps/web/.env`
+pointed at the local Postgres database. The examples use the `postgres`
+database on `localhost:5432`. The compiler connects to it through
+the Compose network.
 
 Local database, storage, compiler, and engine URLs must use `localhost`, `127.0.0.1`, or
 `[::1]`. Startup rejects cloud URLs and `CLOUDFLARE_ENV` overrides. Vite disables
@@ -52,18 +61,18 @@ PostgreSQL 19 needs its own data directory. Dump the database while the
 PostgreSQL 18 container is still running.
 
 ```sh
-docker compose --env-file .env.local exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > texfolia-pg18.dump
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > texfolia-pg18.dump
 ```
 
 After the dump succeeds, stop the local services. Move the stopped 18 cluster
 aside inside the volume so the 19 image can initialize its own directory.
 
 ```sh
-bun run db:stop
-docker compose --env-file .env.local run --rm --no-deps --entrypoint sh db \
+bun run infra:stop
+docker compose run --rm --no-deps --entrypoint sh db \
   -ec 'cd /var/lib/postgresql/18 && test ! -e docker.pg18 && mv docker docker.pg18'
-bun run db:start
-docker compose --env-file .env.local exec -T db sh -c 'pg_restore --exit-on-error --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < texfolia-pg18.dump
+bun run infra:start
+docker compose exec -T db pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U postgres -d postgres < texfolia-pg18.dump
 bun run db:push
 ```
 
@@ -85,41 +94,29 @@ The listener forwards events to `localhost:3000/api/auth/stripe/webhook`. Copy i
 Start every app:
 
 ```sh
-bun run dev
+bun dev
 ```
 
-This starts Postgres, waits for its health check, then runs each workspace's
-`dev` script through Turbo:
+This waits for Postgres, MinIO, and the compiler, then starts the web app and
+docs through Turbo.
 
-| App            | Command                | URL                                     |
-| -------------- | ---------------------- | --------------------------------------- |
-| Product app    | `bun run dev:app`      | [localhost:3000](http://localhost:3000) |
-| Marketing site | `bun run dev:web`      | [localhost:4321](http://localhost:4321) |
-| Documentation  | `bun run dev:docs`     | [localhost:4322](http://localhost:4322) |
-| Compiler       | `bun run dev:compiler` | `http://localhost:8080`                 |
+| App           | Command            | URL                                     |
+| ------------- | ------------------ | --------------------------------------- |
+| Product app   | `bun run dev:web`  | [localhost:3000](http://localhost:3000) |
+| Documentation | `bun run dev:docs` | [localhost:4322](http://localhost:4322) |
+| Compiler      | `bun dev:compiler` | `http://localhost:8080`                 |
 
-To run one app on its own, use its command from the table. `dev:app` also
-starts Postgres. The product app needs the compiler to build PDFs, so run
-`dev:compiler` in a second terminal, or use `bun run dev`. You can also pass
-any [Turbo filter](https://turborepo.com/docs/reference/run#--filter-string):
-`bun run dev --filter=app --filter=compiler`.
+The first run pulls `texlive/texlive:latest-medium` and builds the Go compiler
+in Docker. To rebuild the image after changing compiler code, run
+`docker compose up --build --wait compiler`.
 
-The compiler builds its image, then runs it in Docker Compose as the
-`texfolia-compiler` container, next to Postgres and MinIO. The first build installs TeX Live, about ten minutes; later builds
-reuse Docker's cache. Every package the image installs is there offline. The
-app reaches it with the token `local-compiler-token`, which it assumes for a
-loopback `COMPILER_URL`.
-
-Press Ctrl+C to stop the apps, which also stops the compiler. Postgres and
-MinIO keep running:
+Press Ctrl+C to stop the apps. Stop the Compose services separately.
 
 ```sh
-bun run db:stop
+bun run infra:stop
 ```
 
-Database data persists in the Compose volume. Build history and artifacts
-persist with the product app's other local Worker storage, and the engine pool
-persists in `apps/compiler/.cache/pool.sqlite`.
+Postgres and MinIO data persist in their Compose volumes.
 
 ## Change the schema
 

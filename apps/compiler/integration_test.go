@@ -29,8 +29,8 @@ import (
 	"github.com/minio/minio-go/v7"
 )
 
-// These run against the real image with the app's Postgres and buckets, as
-// `bun run db:start` and `bun run dev:compiler` start them.
+// These run against the compiler image with Postgres and MinIO from
+// `bun run infra:start`.
 
 // The image's COMPILE_DIR.
 const imageCompileDir = "/var/lib/texfolia-compiler"
@@ -44,19 +44,19 @@ type liveEnv struct {
 func setting(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
 
 var connect = sync.OnceValues(func() (*liveEnv, error) {
-	pool, err := pgxpool.New(context.Background(), setting("DATABASE_URL", "postgres://user:password@127.0.0.1:5432/db"))
+	pool, err := pgxpool.New(context.Background(), setting("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/postgres"))
 	if err != nil {
 		return nil, err
 	}
-	buckets, err := newBuckets(setting("S3_ENDPOINT", "http://127.0.0.1:9000"), setting("S3_ACCESS_KEY_ID", "texfolia"),
-		setting("S3_SECRET_ACCESS_KEY", "texfolia-local-secret"), setting("S3_REGION", "us-east-1"),
+	buckets, err := newBuckets(setting("S3_ENDPOINT_URL_S3", "http://127.0.0.1:9000"), setting("S3_ACCESS_KEY_ID", "local_access_key_id"),
+		setting("S3_SECRET_ACCESS_KEY", "local_secret_access_key"), setting("S3_REGION", "local_region"),
 		setting("SOURCES_BUCKET", "texfolia-sources"), setting("ARTIFACTS_BUCKET", "texfolia-compilations"))
 	if err != nil {
 		return nil, err
 	}
 	return &liveEnv{
 		url:   setting("COMPILER_URL", "http://127.0.0.1:8080"),
-		token: setting("COMPILER_TOKEN", "local-compiler-token"),
+		token: setting("COMPILER_TOKEN", "local_compiler_token"),
 		pool:  pool, sources: buckets[0].(bucket), artifacts: buckets[1].(bucket),
 	}, nil
 })

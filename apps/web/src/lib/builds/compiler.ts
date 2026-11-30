@@ -45,8 +45,8 @@ export type FetchCompiler = (
   init: RequestInit,
 ) => Promise<Response>;
 
-// The token `turbo run dev --filter=compiler` starts the local compiler with.
-const localCompilerToken = "local-compiler-token";
+// The default token from apps/compiler/.env.example.
+const localCompilerToken = "local_compiler_token";
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Where the compiler service listens, from COMPILER_URL and COMPILER_TOKEN. */

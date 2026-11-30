@@ -31,7 +31,7 @@ export function assertLocalEnvironment(
     "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
     "COMPILER_URL",
     "ENGINE_URL",
-    "S3_ENDPOINT",
+    "S3_ENDPOINT_URL_S3",
   ]) {
     if (env[name] !== undefined) assertLocalUrl(env[name], name);
   }

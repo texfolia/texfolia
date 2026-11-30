@@ -14,7 +14,6 @@ runs:
       id: bun
       shell: bash
       run: echo "version=$(node -p 'require("./package.json").packageManager.slice(4)')" >> "$GITHUB_OUTPUT"
-    # The native linter is currently available in the pinned npm canary.
     - uses: actions/cache@v5
       id: bun-cache
       with:

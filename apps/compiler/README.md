@@ -11,70 +11,69 @@ reaches it at `COMPILER_URL` with a bearer `COMPILER_TOKEN`.
 
 ## Develop
 
-From the repository root:
+From the repository root, run:
 
 ```sh
-bun run dev:compiler   # build the image, then run it at http://localhost:8080
+bun dev:compiler
 ```
 
-`bun run dev` starts it together with the other apps. The first image build
-installs TeX Live and takes about ten minutes; later builds reuse Docker's
-cache.
+Compose starts the compiler at `http://localhost:8080` alongside Postgres and
+MinIO. The local image builds the Go binary and uses the TeX tools already
+installed in `texlive/texlive:latest-medium`. Its package coverage follows
+that image. Compose uses `apps/compiler/.env.example` for defaults and reads
+`apps/compiler/.env` for overrides such as the compiler token.
 
-Locally the compiler runs in Docker Compose next to Postgres and MinIO, which
-stand in for Neon and R2. Every setting comes from the repository's
-`.env.local`, which `bun run setup` copies from `.env.example`. The compiler
-reaches them as `db` and `storage` on the Compose network. Local runs use the
-token `local-compiler-token`, which the web app assumes for a loopback
-`COMPILER_URL`.
+`bun dev` starts the compiler with the other apps. To rebuild after editing
+compiler code, run `docker compose up --build --wait compiler`.
 
 ## Commands
 
 Turbo runs this module through `go.work`. Run them from the repository root.
 
-| Command                                         | What it does                                  |
-| ----------------------------------------------- | --------------------------------------------- |
-| `bunx turbo run dev --filter=compiler`          | Build the image and run it in Compose on 8080 |
-| `bunx turbo run image --filter=compiler`        | Build the `texfolia-compiler:local` image     |
-| `bunx turbo run test --filter=compiler`         | `go test -race`, with a stand-in for latexmk  |
-| `bunx turbo run lint --filter=compiler`         | `go vet`                                      |
-| `bunx turbo run build --filter=compiler`        | Build the binary                              |
-| `bunx turbo run format:check --filter=compiler` | Fail on any `gofmt` difference                |
+| Command                                                                 | What it does                                    |
+| ----------------------------------------------------------------------- | ----------------------------------------------- |
+| `bun run dev:compiler`                                                  | Start local infrastructure and run the compiler |
+| `docker build -f apps/compiler/Dockerfile -t texfolia-compiler:local .` | Build the production compiler image             |
+| `bunx turbo run test --filter=compiler`                                 | `go test -race`, with a stand-in for latexmk    |
+| `bunx turbo run lint --filter=compiler`                                 | `go vet`                                        |
+| `bunx turbo run build --filter=compiler`                                | Build the binary                                |
+| `bunx turbo run format:check --filter=compiler`                         | Fail on any `gofmt` difference                  |
 
 `-race` needs a C compiler. Without one, run
 `CGO_ENABLED=0 go test ./...` in this directory.
 
-With the image running, the integration tests compile real documents with every
-engine and try to escape the sandbox:
+With the production image running, the integration tests compile real documents
+with every engine and exercise process and file isolation:
 
 ```sh
 go test -tags integration -run Integration -count=1 .
 ```
 
-They save each project to Postgres and MinIO as the app does, so they need
-both, as `bun run db:start` and `bun run dev:compiler` provide. They read
-`COMPILER_URL`, `COMPILER_TOKEN`, `DATABASE_URL`, `S3_ENDPOINT`,
+They save each project to Postgres and MinIO. Start those services with
+`docker compose up --wait db storage` and create the buckets with
+`docker compose run --rm storage-setup`. The tests read
+`COMPILER_URL`, `COMPILER_TOKEN`, `DATABASE_URL`, `S3_ENDPOINT_URL_S3`,
 `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `SOURCES_BUCKET` and
 `ARTIFACTS_BUCKET`, and default to the local ones in `.env.example`.
 
 ## Configuration
 
-| Variable                                   | Default                      | Meaning                                                     |
-| ------------------------------------------ | ---------------------------- | ----------------------------------------------------------- |
-| `COMPILER_TOKEN`                           | required                     | Bearer token every compile and cancel must carry            |
-| `HOST`, `PORT`                             | `127.0.0.1`, `8080`          | Where to listen; the image sets `HOST=0.0.0.0`              |
-| `COMPILE_SLOTS`                            | CPU count                    | Compiles that run at once                                   |
-| `COMPILE_MAX_QUEUED`                       | `100`                        | Compiles that may wait before the service answers saturated |
-| `COMPILE_QUEUE_TIMEOUT_MS`                 | `120000`                     | How long a compile waits for a slot                         |
-| `COMPILE_DIR`                              | `$TMPDIR/texfolia-compiler`  | Where slots keep sources                                    |
-| `COMPILE_SANDBOX`                          | `none`; the image sets `uid` | `uid` runs each slot's TeX as its own account               |
-| `COMPILE_UID_BASE`                         | `20000`                      | Slot _n_ runs as account `COMPILE_UID_BASE + n`             |
-| `DATABASE_URL`                             | required                     | Postgres with the app's schema: Neon, or Compose locally    |
-| `S3_ENDPOINT`                              | required                     | The S3 API of R2, or MinIO locally                          |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | required                     | Credentials for that S3 API                                 |
-| `S3_REGION`                                | `auto`                       | `auto` for R2; MinIO's region locally                       |
-| `SOURCES_BUCKET`                           | `texfolia-sources`           | Where the app saves sources                                 |
-| `ARTIFACTS_BUCKET`                         | `texfolia-compilations`      | Where outputs and build caches go                           |
+| Variable                                   | Default                      | Meaning                                                                |
+| ------------------------------------------ | ---------------------------- | ---------------------------------------------------------------------- |
+| `COMPILER_TOKEN`                           | required                     | Bearer token every compile and cancel must carry                       |
+| `HOST`, `PORT`                             | `127.0.0.1`, `8080`          | Where to listen; the image sets `HOST=0.0.0.0`                         |
+| `COMPILE_SLOTS`                            | CPU count                    | Compiles that run at once                                              |
+| `COMPILE_MAX_QUEUED`                       | `100`                        | Compiles that may wait before the service answers saturated            |
+| `COMPILE_QUEUE_TIMEOUT_MS`                 | `120000`                     | How long a compile waits for a slot                                    |
+| `COMPILE_DIR`                              | `$TMPDIR/texfolia-compiler`  | Where slots keep sources                                               |
+| `COMPILE_SANDBOX`                          | `none`; the image sets `uid` | `uid` runs each slot's TeX as its own account                          |
+| `COMPILE_UID_BASE`                         | `20000`                      | Slot _n_ runs as account `COMPILE_UID_BASE + n`                        |
+| `DATABASE_URL`                             | required                     | Postgres with the app's schema: Neon, or Compose locally               |
+| `S3_ENDPOINT_URL_S3`                       | required                     | The S3 API of R2 or MinIO. Existing deployments can use `S3_ENDPOINT`. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | required                     | Credentials for that S3 API                                            |
+| `S3_REGION`                                | `auto`                       | `auto` for R2; MinIO's region locally                                  |
+| `SOURCES_BUCKET`                           | `texfolia-sources`           | Where the app saves sources                                            |
+| `ARTIFACTS_BUCKET`                         | `texfolia-compilations`      | Where outputs and build caches go                                      |
 
 ## How a compile runs
 

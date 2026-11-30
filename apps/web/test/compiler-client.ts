@@ -15,27 +15,26 @@ import * as v from "valibot";
 import { hashSource } from "#/lib/storage";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
 
-// Saves projects where the Go compiler reads them, Postgres and MinIO as
-// .env.local configures them, and compiles them on it directly.
+// Saves projects to Postgres and MinIO and compiles them through the Go service.
 export type Files = Record<string, string | Uint8Array<ArrayBuffer>>;
 
 const env = process.env;
 const databaseUrl =
-  env.DATABASE_URL ?? "postgres://user:password@127.0.0.1:5432/db";
+  env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
 export const compilerUrl = env.COMPILER_URL ?? "http://127.0.0.1:8080";
-export const compilerToken = env.COMPILER_TOKEN ?? "local-compiler-token";
+export const compilerToken = env.COMPILER_TOKEN ?? "local_compiler_token";
 /** The settings the app's withBuckets reads, to share the compiler's buckets. */
 export const storageSettings = {
-  S3_ENDPOINT: env.S3_ENDPOINT ?? "http://localhost:9000",
-  S3_ACCESS_KEY_ID: env.S3_ACCESS_KEY_ID ?? "texfolia",
-  S3_SECRET_ACCESS_KEY: env.S3_SECRET_ACCESS_KEY ?? "texfolia-local-secret",
-  S3_REGION: env.S3_REGION ?? "us-east-1",
+  S3_ENDPOINT_URL_S3: env.S3_ENDPOINT_URL_S3 ?? "http://localhost:9000",
+  S3_ACCESS_KEY_ID: env.S3_ACCESS_KEY_ID ?? "local_access_key_id",
+  S3_SECRET_ACCESS_KEY: env.S3_SECRET_ACCESS_KEY ?? "local_secret_access_key",
+  S3_REGION: env.S3_REGION ?? "local_region",
   SOURCES_BUCKET: env.SOURCES_BUCKET ?? "texfolia-sources",
   ARTIFACTS_BUCKET: env.ARTIFACTS_BUCKET ?? "texfolia-compilations",
 };
 const bucket = (name: string) =>
   s3Bucket({
-    endpoint: storageSettings.S3_ENDPOINT,
+    endpoint: storageSettings.S3_ENDPOINT_URL_S3,
     accessKeyId: storageSettings.S3_ACCESS_KEY_ID,
     secretAccessKey: storageSettings.S3_SECRET_ACCESS_KEY,
     region: storageSettings.S3_REGION,

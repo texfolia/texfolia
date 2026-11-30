@@ -1,5 +1,5 @@
 {
-  "$schema": "https://turborepo.com/schema.json",
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
   "cacheMaxSize": "200MB",
   "futureFlags": {
     "experimentalGoWorkspaces": true,
@@ -13,29 +13,7 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**"]
     },
-    "dev": {
-      "dependsOn": ["^build"],
-      "cache": false,
-      "persistent": true,
-      "passThroughEnv": ["*"]
-    },
-    "test": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"]
-    },
-    "typecheck": {
-      "dependsOn": ["^build"]
-    },
-    "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"]
-    },
-    "format": {
-      "cache": false
-    },
-    "format:check": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"]
-    },
-    "cf:typegen": {
+    "cloudflare:types": {
       "cache": false,
       "passThroughEnv": ["*"]
     },
@@ -43,6 +21,30 @@
       "dependsOn": ["build"],
       "cache": false,
       "passThroughEnv": ["*"]
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
+    "go-workspace#dev": {
+      "dependsOn": []
+    },
+    "format": {
+      "cache": false
+    },
+    "format:check": {},
+    "lint": {},
+    "lint:fix": {
+      "cache": false
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"]
     }
   }
 }

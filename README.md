@@ -21,18 +21,18 @@ A browser-based LaTeX workspace. Edit project files, check LaTeX errors, and com
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) `1.4.5-canary.20261129.1`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli).
+Requires [Bun](https://bun.sh) `1.4.5`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli).
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
 cd texfolia
 bun install
-bun run setup   # create .env files, start Postgres, apply the schema
-bun run dev     # start every app
 ```
 
-Fill in the Stripe and Turnstile values in `apps/web/.env` before you sign in.
-Then create a project and press Cmd/Ctrl+S to save and compile.
+Follow the [first-run setup](apps/docs/content/docs/local-development.md) to
+configure the app and initialize local storage. Start the apps with
+`bun dev`. Create a project and press Cmd/Ctrl+S to save
+and compile.
 
 | App                                  | Run on its own         | URL                                     |
 | ------------------------------------ | ---------------------- | --------------------------------------- |
@@ -41,7 +41,7 @@ Then create a project and press Cmd/Ctrl+S to save and compile.
 | [Compiler](apps/compiler/README.md)  | `bun run dev:compiler` | `http://localhost:8080`                 |
 
 Other root commands: `build`, `test`, `typecheck`, `lint`, `format`,
-`db:start`, `db:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks. Bun lints and formats the repository. Secrets, Stripe webhooks and the rest are covered in the
+`infra:start`, `infra:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks. Oxlint checks JavaScript and TypeScript. Bun formats the repository. Secrets, Stripe webhooks and the rest are covered in the
 [local development guide](apps/docs/content/docs/local-development.md).
 
 ## System design

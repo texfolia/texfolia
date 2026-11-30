@@ -8,11 +8,12 @@ Compiler**, and the choice is shared by everyone in the project.
 
 ## What runs
 
-The [compiler](../../../compiler/README.md) runs latexmk with TeX Live 2025:
+The production [compiler](../../../compiler/README.md) runs latexmk with TeX Live 2025:
 `-pdf`, `-pdfxe` or `-pdflua`. latexmk runs BibTeX, biber and makeindex as the
 document needs them. The image installs scheme-medium plus the latexextra and
 bibtexextra collections, so biblatex, biber, cleveref and titlesec are there.
 A package outside that set fails the build with TeX's usual "File not found".
+Local development uses the packages in `texlive/texlive:latest-medium`.
 
 Documents cannot run commands. Shell escape is off, `latexmkrc` files in the
 project are ignored (`-norc`), and TeX writes only inside the project. Each

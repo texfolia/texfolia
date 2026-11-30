@@ -1,13 +1,9 @@
 {
-  "$schema": "https://turborepo.com/schema.json",
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
-    "test": {
-      "command": ["go", "test", "-race", "./..."],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/contracts/fixtures/path-policy.json"
-      ]
+    "dev": {
+      "extends": false
     },
     "format:check": {
       "command": [
@@ -16,36 +12,12 @@
         "files=$(gofmt -l .); test -z \"$files\" || { printf '%s\\n' \"$files\"; exit 1; }"
       ]
     },
-    "image": {
-      "command": [
-        "docker",
-        "build",
-        "--platform",
-        "linux/amd64",
-        "--tag",
-        "texfolia-compiler:local",
-        "--file",
-        "Dockerfile",
-        "../.."
-      ],
-      "cache": false,
-      "passThroughEnv": ["*"]
-    },
-    "dev": {
-      "dependsOn": ["image"],
-      "command": [
-        "docker",
-        "compose",
-        "--project-directory",
-        "../..",
-        "--env-file",
-        "../../.env.local",
-        "up",
-        "compiler"
-      ],
-      "cache": false,
-      "persistent": true,
-      "passThroughEnv": ["$TURBO_EXTENDS$"]
+    "test": {
+      "command": ["go", "test", "-race", "./..."],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/contracts/fixtures/path-policy.json"
+      ]
     }
   }
 }

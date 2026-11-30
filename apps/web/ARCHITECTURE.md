@@ -394,7 +394,7 @@ deploy scripts pass `--env production`, and the web build selects
 `apps/compiler` wherever it runs, then set the web app's `COMPILER_URL` in
 `wrangler.jsonc` to its https address and its token with
 `wrangler secret put COMPILER_TOKEN --env production`. Locally, `COMPILER_URL`
-defaults to `http://localhost:8080` and the token to `local-compiler-token`.
+defaults to `http://localhost:8080` and the token to `local_compiler_token`.
 After changing bindings, run `bun run cf:typegen` to refresh their TypeScript types.
 
 Bindings are configured in `wrangler.jsonc`. See

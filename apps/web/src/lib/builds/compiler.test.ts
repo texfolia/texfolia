@@ -248,7 +248,7 @@ test("the compiler is reached over https with its token, or on loopback", () => 
     }),
   ).toEqual({ url: new URL("https://compiler.example"), token: "t" });
   expect(compilerTarget({ COMPILER_URL: "http://127.0.0.1:8080" }).token).toBe(
-    "local-compiler-token",
+    "local_compiler_token",
   );
   expect(compilerTarget({}, true).url.href).toBe("http://localhost:8080/");
   for (const env of [

@@ -14,14 +14,14 @@ import { projectComment } from "@texfolia/db/schema/comments";
 
 ## Develop
 
-`bun run setup` creates `packages/db/.env`, starts Postgres and applies the
-schema. `DATABASE_URL` must point at a loopback database; there is no fallback
-connection string. Run these from the repository root:
+Copy `packages/db/.env.example` to `packages/db/.env` if it does not exist.
+Set `DATABASE_URL` to a loopback database. From the repository root, run
+`bun run infra:start` and `bun run db:push` to initialize the schema.
 
 | Command               | What it does                                                |
 | --------------------- | ----------------------------------------------------------- |
-| `bun run db:start`    | Start Postgres and wait for its health check                |
-| `bun run db:stop`     | Stop Postgres; data stays in the Compose volume             |
+| `bun run infra:start` | Start Postgres and MinIO and wait for their health checks   |
+| `bun run infra:stop`  | Stop Postgres and MinIO. Data stays in the Compose volumes  |
 | `bun run db:push`     | Apply `src/schema/index.ts` to the local database           |
 | `bun run auth:schema` | Regenerate `src/auth-schema.ts` from the Better Auth config |
 | `bun run db:generate` | Generate a reviewed migration for deployment                |
