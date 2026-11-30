@@ -97,6 +97,8 @@ They save each project to Postgres and MinIO. Start those services with
    project. Reads keep TeX Live's default, because luaotfload opens absolute
    paths. It runs as the slot's account with limits on memory, file size and
    processes, and that account is what keeps other projects out of reach.
+   `max_print_line` is raised so the log does not wrap at 79 columns, which
+   keeps file paths and messages whole for the web app's log parser.
 5. When it ends, every process of that account is killed. The service reads the
    outputs through `os.Root`, so a link TeX made cannot point it elsewhere.
 6. Every output is saved under `projects/<project>/builds/<compile ID>/` in the

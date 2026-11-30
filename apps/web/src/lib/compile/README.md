@@ -10,7 +10,6 @@ the builds; this feature only talks to it.
 | `compile-project.ts`      | `requestCompilation`: the browser's request and poll loop                                                   |
 | `project-build-events.ts` | `ProjectBuildEvents`: the live build stream                                                                 |
 | `compile-telemetry.ts`    | Preview timing the browser reports back                                                                     |
-| `compile-log.ts`          | `parseCompileLog`: TeX log problems                                                                         |
 | `compile-history.ts`      | Compile timelines and session history                                                                       |
 | `shared-pdf.ts`           | Which PDF a viewer shows while builds come and go                                                           |
 | `sources.ts`              | `compileMetadataVersion` and `sourcesCurrent`: the saved sources' version and whether a build still matches |

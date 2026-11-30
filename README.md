@@ -113,8 +113,12 @@ apps/
                        compile, editor, email, git, projects, references, settings,
                        sharing, shortcuts, storage, theme, workspace
 packages/
+  codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   contracts/           Schemas and plan prices shared by the apps
   db/                  Drizzle schema, PostgreSQL client, and migrations
+  editor/              LaTeX editor extensions and project analysis
+  latex-log/           LaTeX, BibTeX and Biber log parser
+  tex-fmt/             WebAssembly build of the tex-fmt formatter
   tsconfig/            TypeScript settings every workspace extends
 ```
 

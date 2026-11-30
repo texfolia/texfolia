@@ -1,5 +1,6 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
 import type { LatexProblem } from "@texfolia/editor";
+import { parseLatexLog, projectFileResolver } from "@texfolia/latex-log";
 import {
   type RefObject,
   useEffect,
@@ -12,7 +13,6 @@ import {
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import {
   isCurrentBuild,
-  parseCompileLog,
   ProjectBuildEvents,
   requestCompilation,
 } from "#/lib/compile";
@@ -247,7 +247,15 @@ export function useCompilation({
       }
       // The panel stays closed unless the user opens it.
       if (revision.current === snapshot)
-        setCompileProblems(parseCompileLog(result.log, filenames, main));
+        setCompileProblems(
+          parseLatexLog(result.log, {
+            resolvePath: projectFileResolver(filenames, { mainFile: main }),
+            mainFile: main,
+          }).flatMap(({ path, line, message, severity }) =>
+            // The Problems view lists problems by file and line.
+            path && line ? [{ path, line, message, severity }] : [],
+          ),
+        );
     } catch (error) {
       if (controller.signal.aborted) return;
       setCompileError(

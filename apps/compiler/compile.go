@@ -273,6 +273,8 @@ func texEnvironment(home, temporary string) []string {
 		// Reads stay at TeX Live's default: luaotfload opens absolute paths, and
 		// the slot's account already keeps other projects out of reach.
 		"openin_any=a",
+		// Unwrapped logs keep paths and messages on one line for the log parser.
+		"max_print_line=10000",
 	}
 	for _, key := range []string{"PATH", "LANG"} {
 		if value, ok := os.LookupEnv(key); ok {
