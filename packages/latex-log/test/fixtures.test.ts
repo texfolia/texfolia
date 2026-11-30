@@ -19,7 +19,10 @@ function logs(fixture: string, extension = ".log") {
 }
 
 function parse(fixture: string, name: string, paths: string[]) {
-  const log = readFileSync(join(fixtures, fixture, "transcripts", name), "utf8");
+  const log = readFileSync(
+    join(fixtures, fixture, "transcripts", name),
+    "utf8",
+  );
   return parseLatexLog(log, {
     resolvePath: projectFileResolver(paths, { mainFile: "main.tex" }),
     mainFile: "main.tex",
