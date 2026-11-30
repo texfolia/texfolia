@@ -135,8 +135,17 @@ export function ProjectWorkspace({
     setOpen: setSettingsOpen,
   } = useSettings();
 
-  const { paths, filenames, mainFile, result, update, revision, completion } =
-    useProjectDocuments(nodes, fileStatus.mainFile);
+  const {
+    paths,
+    filenames,
+    mainFile,
+    result,
+    update,
+    revision,
+    completion,
+    readAnalysis,
+  } = useProjectDocuments(nodes, fileStatus.mainFile);
+  const labels = useCallback(() => readAnalysis().labels, [readAnalysis]);
   const main = mainFile?.path;
   const mainId = mainFile?.id;
 
@@ -306,6 +315,10 @@ export function ProjectWorkspace({
   const editing =
     activeId === scratchpadId ||
     nodes.some((node) => node.id === activeId && node.kind === "text");
+  const insertAvailable = {
+    floats: editing && /\.(?:tex|ltx)$/i.test(activePath ?? ""),
+    symbols: editing && /\.(?:tex|ltx|sty|cls)$/i.test(activePath ?? ""),
+  };
   const compile = (clean = false) => void compilation.compile(clean);
   const saveOnly = () => void sources.saveSources();
   const save = () => (compileSettings.onSave ? compile() : saveOnly());
@@ -316,6 +329,7 @@ export function ProjectWorkspace({
       ready,
       idle: writable && ready && !sources.saving,
       editing,
+      insertAvailable,
       compiling: compilation.compiling,
       main,
       activePath,
@@ -410,6 +424,7 @@ export function ProjectWorkspace({
       paths,
       main: mainFile,
       completion,
+      labels,
       jump: panels.jump,
       comments,
       mentionCandidates,
@@ -422,6 +437,7 @@ export function ProjectWorkspace({
       paths,
       mainFile,
       completion,
+      labels,
       panels.jump,
       comments,
       mentionCandidates,
@@ -476,6 +492,7 @@ export function ProjectWorkspace({
           compiling={compilation.compiling}
           compileAvailable={!!main}
           editorAvailable={editing}
+          insertAvailable={insertAvailable}
           scratchpadDisabled={!ready}
           onScratchpad={panels.openScratchpad}
           compileOnSave={compileSettings.onSave}

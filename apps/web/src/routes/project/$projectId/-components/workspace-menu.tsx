@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useRef } from "react";
 
 import { ShortcutMenuItem, useMenuShortcut } from "#/components/menu-shortcut";
 import { NotificationsMenu } from "#/components/notifications-menu";
@@ -31,6 +32,7 @@ export function WorkspaceMenu({
   compiling,
   compileAvailable,
   editorAvailable,
+  insertAvailable,
   scratchpadDisabled,
   compileOnSave,
   onSave,
@@ -57,6 +59,8 @@ export function WorkspaceMenu({
   compiling: boolean;
   compileAvailable: boolean;
   editorAvailable: boolean;
+  /** What the active editor can insert: figures and tables, or symbols. */
+  insertAvailable: { floats: boolean; symbols: boolean };
   scratchpadDisabled: boolean;
   compileOnSave: boolean;
   onSave: () => void;
@@ -82,6 +86,12 @@ export function WorkspaceMenu({
   const standardKeys = editor.keymap === "default" ? editorKeys : undefined;
   const sidebarKeys = useMenuShortcut({ action: "sidebar" });
   const panelKeys = useMenuShortcut({ action: "panel" });
+  // An inserted form or dialog takes focus; the menu must not take it back.
+  const inserting = useRef(false);
+  const insert = (run: () => void) => () => {
+    inserting.current = true;
+    run();
+  };
   return (
     <header className="flex h-10 shrink-0 items-center gap-3 border-b bg-(--activity-background) px-2 text-(--activity-foreground)">
       <a
@@ -182,8 +192,44 @@ export function WorkspaceMenu({
               <ShortcutMenuItem action="projectSearch" onClick={onSearch}>
                 Search in project
               </ShortcutMenuItem>
-              <MenubarItem disabled={!canWrite} onClick={onAddReference}>
-                Add reference…
+            </MenubarGroup>
+          </MenubarContent>
+        </MenubarMenu>
+        <MenubarMenu
+          onOpenChange={(open) => {
+            if (open) inserting.current = false;
+          }}
+        >
+          <MenubarTrigger>Insert</MenubarTrigger>
+          <MenubarContent
+            className="w-auto min-w-40 whitespace-nowrap"
+            finalFocus={() => !inserting.current}
+          >
+            <MenubarGroup>
+              <MenubarItem
+                disabled={!canWrite || !insertAvailable.floats}
+                onClick={insert(() => onEditor("figure"))}
+              >
+                Figure…
+              </MenubarItem>
+              <MenubarItem
+                disabled={!canWrite || !insertAvailable.floats}
+                onClick={insert(() => onEditor("table"))}
+              >
+                Table…
+              </MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem
+                disabled={!canWrite || !insertAvailable.symbols}
+                onClick={insert(() => onEditor("symbols"))}
+              >
+                Symbol…
+              </MenubarItem>
+              <MenubarItem
+                disabled={!canWrite}
+                onClick={insert(onAddReference)}
+              >
+                Reference…
               </MenubarItem>
             </MenubarGroup>
           </MenubarContent>

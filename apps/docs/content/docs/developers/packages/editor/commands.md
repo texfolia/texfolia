@@ -1,6 +1,6 @@
 ---
 title: Commands and helpers
-description: Formatting commands, symbols, packages, tables, outline, math, and BibTeX.
+description: Formatting commands, symbols, packages, tables, figures, outline, math, and BibTeX.
 ---
 
 Functions that return a `StateCommand` can be bound to keys, run from a toolbar,
@@ -88,6 +88,54 @@ view.dom.addEventListener("paste", (event) => {
 | `float`  | `false`      | Wrap the `tabular` in a `table` float      |
 
 `escapeLatexCell(text)` escapes one cell's special characters.
+
+## Figures and tables
+
+`figureSnippet(options)` and `tableSnippet(options)` build `figure` and `table`
+environments. Each returns a `LatexSnippet`: the `text`, the `cursor` offset
+where typing continues, and the `packages` it needs. `insertLatexSnippet(snippet)`
+inserts one in a single undoable change, on lines of its own and indented to
+match the line.
+
+```ts
+import {
+  insertLatexSnippet,
+  labelFromCaption,
+  tableSnippet,
+  uniqueLabel,
+} from "@texfolia/editor";
+
+const label = uniqueLabel(labelFromCaption("tab", "Results"), knownLabels);
+const snippet = tableSnippet({
+  rows: 3,
+  columns: 4,
+  caption: "Results",
+  label,
+});
+insertLatexSnippet(snippet)(view);
+// Suggest snippet.packages, such as booktabs, rather than adding them.
+```
+
+| Option      | Applies to | Default         | Meaning                                         |
+| ----------- | ---------- | --------------- | ----------------------------------------------- |
+| `caption`   | Both       | none            | Escaped outside `$…$`; omitted when empty       |
+| `label`     | Both       | none            | Omitted when empty                              |
+| `placement` | Both       | `"htbp"`        | `""` for none; `"H"` adds `float`               |
+| `starred`   | Both       | `false`         | `figure*` or `table*`                           |
+| `centering` | Both       | `true`          | Adds `\centering`                               |
+| `indent`    | Both       | `"  "`          | Indentation inside the environment              |
+| `path`      | Figure     | none            | Empty leaves the cursor in `\includegraphics{}` |
+| `width`     | Figure     | `0.8\linewidth` | Empty keeps the natural size                    |
+| `rows`      | Table      | required        | Rows, including the header                      |
+| `columns`   | Table      | required        | Columns                                         |
+| `header`    | Table      | `true`          | Rules off the first row                         |
+| `align`     | Table      | `"l"`           | `"l"`, `"c"`, or `"r"` for every column         |
+| `rules`     | Table      | `"booktabs"`    | `"booktabs"` or `"hline"`                       |
+
+`graphicsPath(imagePath, mainPath)` turns a project path into the path
+`\includegraphics` needs from the main file's folder. `labelFromCaption`,
+`uniqueLabel`, `validLabel`, `validLength`, `validFloatPlacement`,
+`latexCaption`, and `captionProblem` check and build the form's fields.
 
 ## Outline
 

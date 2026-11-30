@@ -82,6 +82,8 @@ export type Workspace = {
   /** The main LaTeX file, if there is one. */
   main: { id: string; path: string } | undefined;
   completion: ReturnType<typeof latexCompletion>;
+  /** Every `\label` in the project, as the latest analysis found them. */
+  labels: () => readonly string[];
   jump:
     | {
         id: string;

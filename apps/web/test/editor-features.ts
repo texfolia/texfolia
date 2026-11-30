@@ -342,6 +342,94 @@ try {
   await shot("menu-shortcuts");
   await page.keyboard.press("Escape");
 
+  console.info("Checking figure and table insertion");
+  await page.evaluate(() => {
+    const text = window.runtimeTest.text();
+    window.runtimeTest.select(text.indexOf("Sentence 3"));
+  });
+  await menu("Insert");
+  await page.getByRole("menuitem", { name: "Table…" }).click();
+  const tablePopover = page.getByRole("dialog", { name: "Insert table" });
+  await tablePopover.waitFor();
+  // The size grid takes focus and the arrow keys resize the table.
+  await eventually(
+    () =>
+      page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+    "3 by 3",
+    "The size grid has focus",
+  );
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await tablePopover.getByLabel("Caption").fill("Results");
+  assert.equal(
+    await tablePopover.getByLabel("Label").inputValue(),
+    "tab:results",
+    "The label follows the caption",
+  );
+  await shot("insert-table");
+  await tablePopover
+    .getByRole("button", { name: "Insert 4 × 4 table" })
+    .click();
+  await page.keyboard.insertText("Name");
+  await eventually(
+    async () => source()?.includes("    Name & & & \\\\\n    \\midrule"),
+    true,
+    "The table is inserted with the cursor in its first cell",
+  );
+  assert.match(
+    source() ?? "",
+    /\\caption\{Results\}\n {2}\\label\{tab:results\}/,
+  );
+  await page
+    .getByRole("status")
+    .filter({ hasText: "Load booktabs in main.tex" })
+    .waitFor();
+  assert.doesNotMatch(
+    source() ?? "",
+    /\\usepackage\{booktabs\}/,
+    "Packages are suggested, not added",
+  );
+
+  await page.evaluate(() => {
+    const text = window.runtimeTest.text();
+    window.runtimeTest.select(text.indexOf("Sentence 5"));
+  });
+  await page.keyboard.press("Control+Shift+P");
+  await command.waitFor();
+  await page.keyboard.type("insert figure");
+  await page.keyboard.press("Enter");
+  const figurePopover = page.getByRole("dialog", { name: "Insert figure" });
+  await figurePopover.waitFor();
+  await figurePopover.getByLabel("Image").selectOption("figure.png");
+  const label = figurePopover.getByLabel("Label");
+  await label.fill("tab:results");
+  await figurePopover
+    .getByRole("alert")
+    .filter({ hasText: "“tab:results” is already used" })
+    .waitFor();
+  assert.equal(
+    await figurePopover
+      .getByRole("button", { name: "Insert figure" })
+      .isDisabled(),
+    true,
+    "A used label blocks insertion",
+  );
+  await figurePopover
+    .getByRole("button", { name: "Use “tab:results-2”" })
+    .click();
+  await shot("insert-figure");
+  await figurePopover.getByRole("button", { name: "Insert figure" }).click();
+  await eventually(
+    async () =>
+      source()?.includes(
+        "\\includegraphics[width=0.8\\linewidth]{figure.png}\n  \\label{tab:results-2}\n\\end{figure}\nSentence 5",
+      ),
+    true,
+    "The figure is inserted",
+  );
+  await page.evaluate((text) => window.runtimeTest.replace(text), main);
+  await eventually(source, main, "The document is restored");
+
   console.info("Checking the main document");
   await page.keyboard.press("Control+Shift+P");
   await page.keyboard.type("show files");

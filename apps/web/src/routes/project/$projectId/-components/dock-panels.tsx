@@ -1,4 +1,4 @@
-import { type LatexProblem } from "@texfolia/editor";
+import { isIncludePath, type LatexProblem } from "@texfolia/editor";
 import { cn } from "cn";
 import {
   DockviewDefaultTab,
@@ -31,6 +31,7 @@ import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-edit
 
 import { DocumentEditor } from "./document-editor";
 import { GeneratedFile } from "./generated-file";
+import type { FloatInsertContext } from "./insert-float";
 import type { MarkdownPreviewParams } from "./markdown-preview";
 import { ScratchpadEditor } from "./scratchpad-editor";
 import type { SymbolPreambleSource } from "./symbol-palette";
@@ -78,6 +79,17 @@ function FileEditor({
     () => actions.openMarkdownPreview(nodeId),
     [actions, nodeId],
   );
+  const { paths, labels } = workspace;
+  const floats = useMemo<FloatInsertContext>(
+    () => ({
+      images: [...paths.values()].filter((projectPath) =>
+        isIncludePath("includegraphics", projectPath),
+      ),
+      labels,
+      mainPath: main?.path,
+    }),
+    [paths, labels, main?.path],
+  );
   const threads = comments.data?.threads;
   const openThreads = useMemo(
     () =>
@@ -122,6 +134,7 @@ function FileEditor({
       jump={workspace.jump?.id === params.node.id ? workspace.jump : undefined}
       formatSettings={workspace.formatSettings}
       preamble={preamble}
+      floats={floats}
       onRevealPdf={
         synctex ? (line) => actions.revealPdf(path, line) : undefined
       }
