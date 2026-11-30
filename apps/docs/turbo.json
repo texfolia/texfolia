@@ -3,19 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": ["out/**", ".next/**", "!.next/cache/**"],
-      "passThroughEnv": ["NEXT_TELEMETRY_DISABLED"]
-    },
-    "test": {
-      "dependsOn": ["build"]
-    },
-    "typecheck": {
-      "outputs": [
-        ".source/**",
-        ".next/types/**",
-        "next-env.d.ts",
-        "tsconfig.tsbuildinfo"
-      ]
+      "outputs": [".next/**", "!.next/cache/**"]
     }
   }
 }

@@ -43,7 +43,7 @@
     "build:grammar": "lezer-generator src/latex.grammar -o src/parser.js && lezer-generator src/bibtex.grammar -o src/bibtex-parser.js",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
-    "lint": "bun lint --no-script",
+    "lint": "oxlint",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

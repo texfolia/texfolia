@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [
+    ".agents/skills/*",
+    "apps/*/src/routeTree.gen.ts",
+    "apps/web/worker-configuration.d.ts",
+    "packages/codemirror-lang-latex/src/parser.js",
+    "packages/codemirror-lang-latex/src/parser.terms.js",
+    "packages/codemirror-lang-latex/src/bibtex-parser.js",
+    "packages/codemirror-lang-latex/src/bibtex-parser.terms.js",
+    "packages/tex-fmt/src/wasm/*"
+  ],
+  "rules": {},
+  "env": {
+    "builtin": true
+  }
+}

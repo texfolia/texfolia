@@ -33,7 +33,7 @@ bun run --cwd apps/docs build        # Export static site to ./out
 bun run --cwd apps/docs preview      # Serve ./out locally via Wrangler on port 4322
 bun run --cwd apps/docs test         # Run production-like smoke check against ./out
 bun run --cwd apps/docs typecheck    # Generate Fumadocs/Next types and run tsc
-bun run --cwd apps/docs lint         # Run Bun lint
+bun run --cwd apps/docs lint         # Run Oxlint
 bun run --cwd apps/docs format:check # Check formatting with Bun fmt
 bun run --cwd apps/docs deploy       # Deploy ./out to Cloudflare Workers (texfolia-docs)
 ```

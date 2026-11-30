@@ -24,8 +24,8 @@ restore.
 
 For scoped pull requests, Turbo type checks and tests use `--affected` with
 `TURBO_SCM_BASE` set to the pull request base SHA. Turbo finds the Go compiler through
-`go.work`. Repository link checks, `bun lint`, and `bun fmt --check` run once
-from the root, including on documentation changes.
+`go.work`. Repository link checks, `bun run lint:js`, and `bun fmt --check` run
+once from the root, including on documentation changes.
 
 Changes to shared packages, the lockfile, root configuration, CI configuration,
 root scripts, environment files, Wrangler configuration, generated binding types,
@@ -97,8 +97,8 @@ earlier layer installs TeX Live again, which takes about ten minutes.
 
 ## Lint
 
-`bunfig.toml` configures formatting and excludes generated files from lint and
-formatting. `bun run lint:js` uses Bun’s default rules.
+`bun run lint:js` uses Oxlint. `.oxlintrc.json` configures linting and excludes
+generated files. `bunfig.toml` configures formatting.
 
 `bun run check:repo` also checks that links between Markdown files reach an
 existing file and heading.

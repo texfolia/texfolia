@@ -10,9 +10,9 @@ way in both. Production resources and secrets belong
 only in the Cloudflare deployment configuration and production secret store.
 Never put production database URLs or secrets in local environment files.
 
-Install [Bun](https://bun.sh) `1.4.5-canary.20261129.1`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Start Docker before running the app. Postgres, the Workers runtime, compiler storage, and email delivery run locally. API integrations use your configured credentials.
+Install [Bun](https://bun.sh) `1.4.5`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli). Start Docker before running the app. Postgres, the Workers runtime, compiler storage, and email delivery run locally. API integrations use your configured credentials.
 
-Install the pinned Bun canary with `npm install -g bun@1.4.5-canary.20261129.1`. This build includes `bun lint`.
+To install the pinned Bun version with npm, run `npm install -g bun@1.4.5`.
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
