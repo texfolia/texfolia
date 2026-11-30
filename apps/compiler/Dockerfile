@@ -1,6 +1,8 @@
 ARG TEXLIVE_BASE=texlive-production
 
 FROM golang:1.26.10-bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends tini \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY apps/compiler/go.mod apps/compiler/go.sum ./
 RUN go mod download
@@ -37,11 +39,19 @@ RUN --mount=type=bind,source=apps/compiler/testdata,target=/tmp/testdata \
     TEXMFVAR=/opt/texlive/texmf-var latexmk -norc "$mode" -silent -interaction=nonstopmode warmup.tex || exit 1; \
     latexmk -norc -C warmup.tex; \
     done && cd / && rm -rf /tmp/warm
+# dvipdfmx runs Ghostscript to turn PostScript graphics, such as PSTricks, into
+# PDF. It gets its own layer so the TeX Live layers above stay cached.
+RUN apt-get update && apt-get install -y --no-install-recommends ghostscript \
+    && rm -rf /var/lib/apt/lists/*
 
 FROM ${TEXLIVE_BASE}
+# Cloud Run starts the image with no init, so tini runs as PID 1 to reap the
+# TeX processes that a timed-out compile leaves behind.
+COPY --from=build /usr/bin/tini-static /usr/bin/tini
 COPY --from=build /compiler /usr/local/bin/compiler
 # The service runs as root only to start each slot's TeX as that slot's account.
 ENV HOST=0.0.0.0 PORT=8080 COMPILE_SANDBOX=uid COMPILE_DIR=/var/lib/texfolia-compiler
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --start-interval=1s CMD ["compiler", "healthcheck"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["compiler"]

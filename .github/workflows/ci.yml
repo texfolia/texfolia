@@ -137,6 +137,11 @@ jobs:
     needs: select
     if: fromJSON(needs.select.outputs.plan).engine
     runs-on: ubuntu-latest
+    # Permissions can't depend on the event, so the publish step's condition
+    # keeps pull requests from pushing. A fork's token stays read-only.
+    permissions:
+      contents: read
+      packages: write
     env:
       COMPILER_URL: http://127.0.0.1:8080
       COMPILER_CONTAINER: texfolia-compiler
@@ -153,6 +158,48 @@ jobs:
             go.work.sum
             apps/compiler/go.sum
       - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        # Without a login, a private base reads as missing and TeX Live builds
+        # from source.
+        continue-on-error: true
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Find the TeX Live base
+        id: base
+        run: |
+          ref=ghcr.io/texfolia/texfolia-texlive:$(apps/compiler/scripts/texlive-base-tag.sh)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          if digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}'); then
+            echo "digest=${digest//\"/}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish the TeX Live base
+        id: publish
+        if: ${{ !steps.base.outputs.digest && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/compiler/Dockerfile
+          target: texlive-production
+          platforms: linux/amd64
+          tags: ${{ steps.base.outputs.ref }}
+          labels: org.opencontainers.image.source=https://github.com/texfolia/texfolia
+          push: true
+          provenance: false
+          cache-from: type=gha,scope=texlive
+          cache-to: type=gha,scope=texlive,mode=max,ignore-error=true
+      - name: Pick the compiler's base
+        id: compiler
+        env:
+          REF: ${{ steps.base.outputs.ref }}
+          DIGEST: ${{ steps.base.outputs.digest || steps.publish.outputs.digest }}
+        run: |
+          if [ -n "$DIGEST" ]; then
+            echo "build-args=TEXLIVE_BASE=$REF@$DIGEST" >> "$GITHUB_OUTPUT"
+          fi
+      # A cache export includes the base image's layers, so the GHA cache is
+      # used only when TeX Live builds from source.
       - name: Build the compiler image
         uses: docker/build-push-action@v7
         with:
@@ -160,10 +207,11 @@ jobs:
           file: apps/compiler/Dockerfile
           platforms: linux/amd64
           tags: texfolia-compiler:local
+          build-args: ${{ steps.compiler.outputs.build-args }}
           load: true
           provenance: false
-          cache-from: type=gha,scope=compiler
-          cache-to: type=gha,scope=compiler,mode=max,ignore-error=true
+          cache-from: ${{ !steps.compiler.outputs.build-args && 'type=gha,scope=compiler' || '' }}
+          cache-to: ${{ !steps.compiler.outputs.build-args && 'type=gha,scope=compiler,mode=max,ignore-error=true' || '' }}
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
       - name: Start Postgres, MinIO and the compiler
@@ -173,7 +221,7 @@ jobs:
           docker compose up --wait db storage
           docker compose run --rm storage-setup
           bun --env-file="$compiler_env" run db:push
-          docker run --detach --init --network host --env-file "$compiler_env" --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          docker run --detach --network host --env-file "$compiler_env" --name "$COMPILER_CONTAINER" texfolia-compiler:local
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Compile real documents and attack the sandbox
         working-directory: apps/compiler
@@ -184,6 +232,13 @@ jobs:
       - name: Exercise uploads, compile retries, and the PDF in a browser
         if: fromJSON(needs.select.outputs.plan)['workspace-upload']
         run: bun run --cwd apps/web test:workspace-upload
+      - name: Fail on unreaped compiler processes
+        run: |
+          zombies=$(docker exec "$COMPILER_CONTAINER" sh -c 'cat /proc/[0-9]*/status 2>/dev/null || true' | awk '/^Name:/{name=$2} /^State:\tZ/{printf "%s ", name}')
+          if [ -n "$zombies" ]; then
+            echo "::error::Zombie processes in the compiler container: $zombies"
+            exit 1
+          fi
       - name: Print compiler logs
         if: failure()
         run: docker logs "$COMPILER_CONTAINER"
