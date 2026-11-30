@@ -23,9 +23,10 @@ services:
     ports:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+    environment: &storage-environment
+      MINIO_ROOT_USER: local_access_key_id
+      MINIO_ROOT_PASSWORD: local_secret_access_key
+      MINIO_SITE_REGION: local_region
     volumes:
       - miniodata:/data
     healthcheck:
@@ -33,6 +34,46 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  storage-setup:
+    image: cgr.dev/chainguard/minio-client:latest-dev
+    env_file:
+      - apps/compiler/.env.example
+      - path: apps/compiler/.env
+        required: false
+    environment: *storage-environment
+    depends_on:
+      storage:
+        condition: service_healthy
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://storage:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null
+        mc mb --ignore-existing --region "$$MINIO_SITE_REGION" \
+          "local/$${SOURCES_BUCKET:-texfolia-sources}" \
+          "local/$${ARTIFACTS_BUCKET:-texfolia-compilations}"
+
+  compiler:
+    build:
+      context: .
+      dockerfile: apps/compiler/Dockerfile
+      args:
+        TEXLIVE_BASE: texlive-development
+    init: true
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - apps/compiler/.env.example
+      - path: apps/compiler/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
+      S3_ENDPOINT_URL_S3: http://storage:9000
+    depends_on:
+      db:
+        condition: service_healthy
+      storage-setup:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

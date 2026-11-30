@@ -6,13 +6,7 @@ accepting pull requests yet. Bug reports and feature ideas are welcome as
 
 ## Run it locally
 
-Follow the [quick start](../README.md#quick-start). In short:
-
-```sh
-bun install
-bun run setup
-bun run dev
-```
+Follow the [quick start](../README.md#quick-start).
 
 Each app and package has a README with its own commands:
 [app](../apps/web/README.md), [web](../apps/web/README.md),
@@ -21,6 +15,8 @@ Each app and package has a README with its own commands:
 [tsconfig](../packages/tsconfig/README.md).
 
 ## Before you push
+
+Install Go, a C compiler, Python 3, and `unzip` to run the full test suite.
 
 ```sh
 bun run lint

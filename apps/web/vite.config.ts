@@ -9,9 +9,9 @@ import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
 import { dockviewThemes } from "./scripts/vite-dockview-themes";
 import { emacsKeymap } from "./scripts/vite-emacs-keymap";
 
-// The repository's .env.local configures MinIO for the app and the compiler.
-const storageSettings = [
-  "S3_ENDPOINT",
+const localSettings = [
+  "COMPILER_TOKEN",
+  "S3_ENDPOINT_URL_S3",
   "S3_ACCESS_KEY_ID",
   "S3_SECRET_ACCESS_KEY",
   "S3_REGION",
@@ -20,21 +20,13 @@ const storageSettings = [
 ];
 
 export default defineConfig(({ command, mode }) => {
-  const shared = loadEnv(mode, new URL("../..", import.meta.url).pathname, "");
-  const storage =
-    command === "serve"
-      ? Object.fromEntries(
-          storageSettings.flatMap((name) =>
-            shared[name] ? [[name, shared[name]]] : [],
-          ),
-        )
-      : {};
-  if (command === "serve")
-    assertLocalEnvironment({
-      ...storage,
-      ...loadEnv(mode, process.cwd(), ""),
-      ...process.env,
-    });
+  const localEnv = command === "serve" ? loadEnv(mode, process.cwd(), "") : {};
+  if (command === "serve") assertLocalEnvironment(localEnv);
+  const localBindings = Object.fromEntries(
+    localSettings.flatMap((name) =>
+      localEnv[name] ? [[name, localEnv[name]]] : [],
+    ),
+  );
   return {
     envPrefix: ["VITE_", "PUBLIC_"],
     resolve: { tsconfigPaths: true },
@@ -43,7 +35,7 @@ export default defineConfig(({ command, mode }) => {
       cloudflare({
         viteEnvironment: { name: "ssr" },
         remoteBindings: false,
-        config: (worker) => ({ vars: { ...worker.vars, ...storage } }),
+        config: (worker) => ({ vars: { ...worker.vars, ...localBindings } }),
       }),
       dockviewThemes(),
       tailwindcss(),

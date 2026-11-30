@@ -129,7 +129,7 @@ type bucket struct {
 func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) ([]objects, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Host == "" {
-		return nil, fmt.Errorf("S3_ENDPOINT must be a URL, not %q", endpoint)
+		return nil, fmt.Errorf("S3_ENDPOINT_URL_S3 must be a URL, not %q", endpoint)
 	}
 	client, err := minio.New(parsed.Host, &minio.Options{
 		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),

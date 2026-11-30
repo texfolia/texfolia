@@ -1,3 +1,5 @@
+ARG TEXLIVE_BASE=texlive-production
+
 FROM golang:1.26.10-bookworm AS build
 WORKDIR /build
 COPY apps/compiler/go.mod apps/compiler/go.sum ./
@@ -5,7 +7,9 @@ RUN go mod download
 COPY apps/compiler/*.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /compiler .
 
-FROM debian:bookworm-slim
+FROM texlive/texlive:latest-medium AS texlive-development
+
+FROM debian:bookworm-slim AS texlive-production
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl fontconfig perl poppler-utils xz-utils \
     && rm -rf /var/lib/apt/lists/*
@@ -33,6 +37,8 @@ RUN --mount=type=bind,source=apps/compiler/testdata,target=/tmp/testdata \
     TEXMFVAR=/opt/texlive/texmf-var latexmk -norc "$mode" -silent -interaction=nonstopmode warmup.tex || exit 1; \
     latexmk -norc -C warmup.tex; \
     done && cd / && rm -rf /tmp/warm
+
+FROM ${TEXLIVE_BASE}
 COPY --from=build /compiler /usr/local/bin/compiler
 # The service runs as root only to start each slot's TeX as that slot's account.
 ENV HOST=0.0.0.0 PORT=8080 COMPILE_SANDBOX=uid COMPILE_DIR=/var/lib/texfolia-compiler

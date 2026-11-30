@@ -25,7 +25,7 @@ const (
 
 // The programs a compile may run. latexmk starts the engines, BibTeX, biber and
 // makeindex itself.
-var requiredPrograms = []string{"latexmk", "pdflatex", "xelatex", "lualatex", "biber", "bibtex", "pdftoppm"}
+var requiredPrograms = []string{"latexmk", "pdflatex", "xelatex", "lualatex", "biber", "bibtex"}
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == limitedSubcommand {

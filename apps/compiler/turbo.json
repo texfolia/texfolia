@@ -1,0 +1,23 @@
+{
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "extends": false
+    },
+    "format:check": {
+      "command": [
+        "sh",
+        "-ec",
+        "files=$(gofmt -l .); test -z \"$files\" || { printf '%s\\n' \"$files\"; exit 1; }"
+      ]
+    },
+    "test": {
+      "command": ["go", "test", "-race", "./..."],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/contracts/fixtures/path-policy.json"
+      ]
+    }
+  }
+}

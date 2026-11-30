@@ -115,7 +115,7 @@
     {
       "binding": "HYPERDRIVE",
       "id": "<local-only; configure production before deploying>",
-      "localConnectionString": "postgres://user:password@localhost:5432/db",
+      "localConnectionString": "postgres://postgres:postgres@localhost:5432/postgres",
       "remote": false,
     },
   ],

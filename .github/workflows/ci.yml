@@ -138,7 +138,6 @@ jobs:
     if: fromJSON(needs.select.outputs.plan).engine
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: postgres://user:password@127.0.0.1:5432/db
       COMPILER_URL: http://127.0.0.1:8080
       COMPILER_CONTAINER: texfolia-compiler
     steps:
@@ -167,14 +166,15 @@ jobs:
           cache-to: type=gha,scope=compiler,mode=max,ignore-error=true
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
-      # The same Postgres, MinIO and compiler as local development.
       - name: Start Postgres, MinIO and the compiler
         run: |
-          cp .env.example .env.local
-          grep -E '^[A-Z_]+=' .env.local >> "$GITHUB_ENV"
-          bun run db:start
-          bun run db:push
-          docker compose --env-file .env.local up --detach --wait compiler
+          compiler_env=apps/compiler/.env.example
+          grep -E '^[A-Z_][A-Z0-9_]*=' "$compiler_env" >> "$GITHUB_ENV"
+          docker compose up --wait db storage
+          docker compose run --rm storage-setup
+          bun --env-file="$compiler_env" run db:push
+          docker run --detach --init --network host --env-file "$compiler_env" --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Compile real documents and attack the sandbox
         working-directory: apps/compiler
         run: go test -tags integration -run Integration -count=1 -v .
@@ -186,7 +186,7 @@ jobs:
         run: bun run --cwd apps/web test:workspace-upload
       - name: Print compiler logs
         if: failure()
-        run: docker compose --env-file .env.local logs compiler
+        run: docker logs "$COMPILER_CONTAINER"
   checks:
     name: Checks
     needs: select

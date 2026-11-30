@@ -1,12 +1,17 @@
 {
   "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "cacheMaxSize": "200MB",
   "futureFlags": {
     "experimentalGoWorkspaces": true,
     "experimentalTaskCommand": true
   },
+  "globalDependencies": ["tsconfig.json"],
+  "globalEnv": ["CI", "NODE_ENV", "TURBO_BUN_REVISION"],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**"]
     },
     "cloudflare:types": {
       "cache": false,
@@ -23,13 +28,21 @@
       "persistent": true,
       "passThroughEnv": ["*"]
     },
+    "go-workspace#dev": {
+      "dependsOn": []
+    },
     "format": {
       "cache": false
     },
     "format:check": {},
     "lint": {},
-    "lint:fix": {},
-    "test": {},
+    "lint:fix": {
+      "cache": false
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+    },
     "typecheck": {
       "dependsOn": ["^build"]
     }

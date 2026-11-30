@@ -2,8 +2,24 @@
   "$schema": "https://v2-11-13.turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
-    "dev": {
-      "with": ["compiler#dev"]
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".dev.vars*",
+        "$TURBO_ROOT$/scripts/local-environment.mts"
+      ],
+      "outputs": [
+        "$TURBO_EXTENDS$",
+        ".wrangler/deploy/**",
+        "public/dictionaries/**"
+      ],
+      "env": ["CLOUDFLARE_*", "WRANGLER_*", "PUBLIC_*", "VITE_*"]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/scripts/local-environment.mts"
+      ]
     }
   }
 }

@@ -33,7 +33,7 @@ import {
 import { bundleWorkerdScript } from "./harness";
 
 // Real build coordinators in workerd and the real Go compiler with TeX Live,
-// running in Docker as `turbo run dev --filter=compiler` starts it. Both read
+// running in Docker. Both read
 // the project saved in Postgres and MinIO, as the app and the compiler do.
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-engine-"));
 const compiles: Array<{ id: string; job: CompilerJob }> = [];
