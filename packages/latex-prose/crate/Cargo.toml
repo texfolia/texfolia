@@ -1,0 +1,29 @@
+[package]
+name = "texfolia-latex-prose"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Extracts the prose of LaTeX documents with source ranges, for word counts, spell checking and grammar checking."
+license = "MIT"
+repository = "https://github.com/texfolia/texfolia"
+publish = false
+
+[lib]
+name = "latex_prose"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# Spelling and grammar checking with Harper, for the larger WASM build.
+harper = ["dep:harper-core", "dep:unicode-normalization"]
+
+[dependencies]
+harper-core = { version = "=3.2.0", optional = true, default-features = false }
+unicode-normalization = { version = "0.1", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

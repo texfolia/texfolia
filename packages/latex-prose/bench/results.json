@@ -1,0 +1,1511 @@
+{
+  "date": "2026-12-01T23:12:08.652Z",
+  "sizes": {
+    "TS (current)": "4.0 KB",
+    "JS optimized": "6.4 KB",
+    "JS incremental": "7.6 KB",
+    "WASM": "51.1 KB"
+  },
+  "runs": [
+    {
+      "engine": "Bun 1.4.4 (JavaScriptCore)",
+      "startup": {
+        "decode": 1.6470680000000044,
+        "compile": 1.5799850000000006,
+        "instantiate": 0.21235300000000024,
+        "total": 3.4394060000000053
+      },
+      "results": [
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.15000218749999972
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1088951249999992
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.09048748828124964
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.036193306640625256
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.03395015820312519
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.33045678124999966
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1638208984374998
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.11090311718750101
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.08043318554687495
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.057986785156249
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.003944810668945364
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.01715520263671877
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.021376562500000418
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.31789725000000146
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.14502973437500088
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.0960581992187457
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.05170932031250075
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.022549838867186978
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.47776528124998663
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.21147258593749996
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.16454429687499328
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.11069687890624635
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.07412296874999669
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.02970974609374899
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.05070593554687619
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.04469361132812466
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 2.026788500000066
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 1.4289497500000152
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.9661901874999899
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.4589424531250188
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.15383222656249984
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 4.223008749999735
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 2.461942562499871
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 1.4998139999997875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 1.039454062499999
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.7202666562500326
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.19340459374998886
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.337495312499982
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.32587867187498887
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 14.505488999999216
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 11.922077499999432
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 6.707619499999964
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 3.2944422499999746
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.9926771250000002
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 25.62054100000023
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 14.189187500000116
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 10.840730500000063
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 7.58198799999991
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 5.324200500000188
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.9247189687499713
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 2.967880375000277
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 3.055609000000004
+        }
+      ]
+    },
+    {
+      "engine": "chromium 158.0.8127.18",
+      "startup": {
+        "decode": 2.2999999970197678,
+        "compile": 0.8000000044703484,
+        "instantiate": 0.10000000149011612,
+        "total": 3.2000000029802322
+      },
+      "results": [
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.2015625000349246
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.11093749999417923
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.08203125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.029980468745634425
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.03671875000873115
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.41718750004656613
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1484375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.1007812500174623
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.064453125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.06289062499126885
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.005688476561772404
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.012353515623544808
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.026660156247089617
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.3671875
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.13828124999417923
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.08554687502328306
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.03525390625145519
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.02880859375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.5656250000465661
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.19765624997671694
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.13828125002328306
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.0964843749825377
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.07929687498835847
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.03427734375145519
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.028515625002910383
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.05410156249126885
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 2.3687499999068677
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 1.3624999998137355
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.8843750001396984
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.3984375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.20624999998835847
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 5.375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 2.1875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 1.5562499999068677
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 1.0437499999534339
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.84375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.2210937500349246
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.22031250002328306
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.44843750004656613
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 14.300000000745058
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 8.824999999254942
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 5.900000000372529
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 2.775000000372529
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 1.4937499999068677
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 33.5
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 13.199999999254942
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 10.599999997764826
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 7.125
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 5.850000001490116
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 1.4750000000931323
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 1.8500000000931323
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 4.2374999998137355
+        }
+      ]
+    },
+    {
+      "engine": "firefox 159.0",
+      "startup": {
+        "decode": 1,
+        "compile": 2,
+        "instantiate": 0,
+        "total": 3
+      },
+      "results": [
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.28125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.14453125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.1015625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.0390625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0322265625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.484375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1953125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.12890625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.1015625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.06640625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.0048828125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.0244140625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.025390625
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.359375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1875
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.1171875
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.05078125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0322265625
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.5625
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.2421875
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.1953125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.11328125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0859375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.037109375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.068359375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.052734375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 3
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 1.9375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 1.1875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.53125
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.265625
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 6.5
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 2.5
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 1.8125
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 1.15625
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.90625
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.2265625
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.4375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.484375
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 17
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 13.5
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 8.25
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 3.375
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 1.6875
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 43
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 17
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 13.5
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 8.25
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 6.75
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 1.125
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 4.125
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 3.75
+        }
+      ]
+    },
+    {
+      "engine": "webkit 27.2",
+      "startup": {
+        "decode": 2,
+        "compile": 2,
+        "instantiate": 0,
+        "total": 4
+      },
+      "results": [
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.1484375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.109375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.07421875
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.03515625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0205078125
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.296875
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1640625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.12109375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.0859375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0625
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.004638671875
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.01708984375
+        },
+        {
+          "document": "cv",
+          "size": 6273,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.0361328125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.3125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.1484375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.08984375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.05078125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0185546875
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 0.484375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 0.2265625
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.1640625
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.12109375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.0859375
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.03125
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.046875
+        },
+        {
+          "document": "linear_map_chinese",
+          "size": 11235,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.06640625
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 2
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 1.5
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 0.96875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 0.46875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.13671875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 4.375
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 2.25
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 1.6875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 1.1875
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.8125
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.203125
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 0.328125
+        },
+        {
+          "document": "masters_dissertation",
+          "size": 95383,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 0.59375
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 15
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 12
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 6.75
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 3.375
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "word count (wordEvents, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 0.9375
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "TS (current)",
+          "ms": 25
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS optimized",
+          "ms": 15
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM full",
+          "ms": 11.5
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "JS incremental",
+          "ms": 8.25
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "spelling words (check mode + decode, per keystroke)",
+          "implementation": "WASM incremental",
+          "ms": 5.75
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "TS (current)",
+          "ms": 0.9375
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "JS optimized",
+          "ms": 2.875
+        },
+        {
+          "document": "phd_dissertation",
+          "size": 730369,
+          "workload": "maskLatexSource",
+          "implementation": "WASM full",
+          "ms": 4.875
+        }
+      ]
+    }
+  ]
+}

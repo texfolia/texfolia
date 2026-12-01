@@ -1,10 +1,13 @@
+import type { WordCounts, WordEvent } from "./count.js";
+import type { MacroSignature } from "./macros.js";
 import {
-  type ArgumentKind,
-  type MacroSignature,
-  macroSignatures,
-} from "./macros.js";
-import { maskLatexSource } from "./mask.js";
-import { scanBalanced, skipSpace } from "./scan.js";
+  decodeCodes,
+  outNumbers,
+  outStrings,
+  put,
+  putCodes,
+  wasm,
+} from "./wasm.js";
 
 /**
  * Where a span of prose is. `text`, `headers` and `captions` are texcount's
@@ -61,65 +64,257 @@ export type ProseOptions = {
   macros?: Readonly<Record<string, MacroSignature>>;
 };
 
-const sectionLevels = [
-  "part",
-  "chapter",
-  "section",
-  "subsection",
-  "subsubsection",
-  "paragraph",
-  "subparagraph",
-];
-
-const mathEnvironments =
-  /^(?:equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|math|split|dmath|dgroup)\*?$/;
-const ignoredEnvironments =
-  /^(?:verbatim|Verbatim|lstlisting|minted|comment|tikzpicture|pgfpicture|picture|filecontents|thebibliography)\*?$/;
-// Like texcount, float and table bodies are not counted, but captions and
-// footnotes inside them are.
-const uncountedBodies =
-  /^(?:figure|table|wrapfigure|wraptable|sidewaysfigure|sidewaystable|tabular|tabularx|tabulary|array|longtable|tabu|supertabular|xtabular)\*?$/;
-// Arguments to skip after \begin{env}: optional and required counts.
-const environmentArguments: Record<string, number> = {
-  minipage: 1,
-  multicols: 1,
+/** Words as typed arrays, which are cheap to get out of WebAssembly. */
+export type ProseWords = {
+  /** `from, to` pairs: each word's range in the source. */
+  ranges: Uint32Array;
+  /** Each word as typeset, as from `decodeLatexWord`. */
+  words: string[];
 };
-// Column specifications and widths that open uncounted bodies.
-const bodyArguments: Record<string, number> = {
-  tabular: 1,
-  "tabular*": 2,
-  tabularx: 2,
-  tabulary: 2,
-  array: 1,
-  longtable: 1,
-  supertabular: 1,
-  xtabular: 1,
-  wrapfigure: 2,
-  wraptable: 2,
+
+const roles: readonly ProseRole[] = ["text", "headers", "captions", "uncounted"];
+const kindCodes: Record<string, number> = {
+  prose: 0,
+  key: 1,
+  name: 2,
+  path: 3,
+  url: 4,
+  value: 5,
+  options: 6,
+  code: 7,
+  meta: 8,
 };
-const captionMacros = /^(?:caption|footnote|footnotetext|marginpar)$/;
-const citeMacro = /^(?:[a-z]*cite[a-z]*|nocite)$/i;
-const accents = /^['"`^~=.]$/;
-const wordCharacter = /[\p{L}\p{N}]/u;
-// Parts of a word to check: split on hyphens, dots and braces, but not within
-// accent commands.
-const wordParts = /(?:\\[^a-zA-Z]\s*(?:\{[^{}]*\})?|[^.{}-])+/gu;
 
-const group = (source: string, start: number, open = "{", close = "}") =>
-  scanBalanced(source, start, open, close, true);
+const noMacros: Readonly<Record<string, MacroSignature>> = {};
+// Signature tables in the module, per mode and macros object.
+const tables = [
+  new WeakMap<object, number>(),
+  new WeakMap<object, number>(),
+] as const;
 
-/** The macro signatures that apply in `mode`, keyed by macro name. */
-function signatures(
-  mode: ProseMode,
-  extra: Readonly<Record<string, MacroSignature>>,
+function signatures(mode: ProseMode, macros: object) {
+  const check = mode === "check" ? 1 : 0;
+  let handle = tables[check].get(macros);
+  if (handle === undefined) {
+    const codes: number[] = [];
+    for (const [name, signature] of Object.entries(macros) as [
+      string,
+      MacroSignature,
+    ][]) {
+      codes.push(name.length);
+      for (let i = 0; i < name.length; i++) codes.push(name.charCodeAt(i));
+      codes.push(signature.only === "check" ? 1 : 0);
+      codes.push(signature.arguments.length);
+      for (const kind of signature.arguments) codes.push(kindCodes[kind] ?? 9);
+    }
+    handle = wasm().signatures_new(check, ...putCodes(codes));
+    // Tables stay for the macros object's lifetime; they are small.
+    tables[check].set(macros, handle);
+  }
+  return handle;
+}
+
+const registry = new FinalizationRegistry<number>((document) =>
+  wasm().document_free(document),
+);
+
+function tooDeep(): never {
+  throw new RangeError("The LaTeX source nests groups too deeply.");
+}
+
+/**
+ * One file's prose, kept up to date as its text changes. `setText` parses
+ * again only the part of the file an edit can affect, so keeping a document
+ * per open file makes repeated word counts and checks of large files cheap.
+ *
+ * It holds memory in the WebAssembly module until `free` is called (or it is
+ * garbage collected).
+ */
+export class ProseDocument {
+  #handle: number;
+  #check: 0 | 1;
+
+  constructor(text: string, { mode = "count", macros }: ProseOptions = {}) {
+    this.#check = mode === "check" ? 1 : 0;
+    const handle = wasm().document_new(
+      signatures(mode, macros ?? noMacros),
+      ...put(text),
+    );
+    if (!handle) tooDeep();
+    this.#handle = handle;
+    registry.register(this, handle, this);
+  }
+
+  #live() {
+    if (!this.#handle) throw new Error("The ProseDocument was freed.");
+    return this.#handle;
+  }
+
+  /** Replaces the text, parsing again only what changed. */
+  setText(text: string) {
+    const handle = this.#live();
+    if (!wasm().document_set_text(handle, ...put(text))) {
+      this.free();
+      tooDeep();
+    }
+  }
+
+  /** How many characters the last `setText` parsed again. */
+  get reparsed(): number {
+    return wasm().document_reparsed(this.#live());
+  }
+
+  /** The words and structure, as `extractProse` returns them. */
+  items(): ProseItem[] {
+    wasm().document_items(this.#live(), this.#check);
+    return readItems();
+  }
+
+  /** The words' ranges and decoded text. */
+  words(): ProseWords {
+    wasm().document_words(this.#live(), this.#check);
+    return readWords();
+  }
+
+  /** The word-count events of `wordEvents`, for a document in `count` mode. */
+  wordEvents(): WordEvent[] {
+    wasm().document_word_events(this.#live());
+    return readWordEvents();
+  }
+
+  /** The module's handle, for tests. @internal */
+  static handle(document: ProseDocument) {
+    return document.#live();
+  }
+
+  free() {
+    if (!this.#handle) return;
+    registry.unregister(this);
+    wasm().document_free(this.#handle);
+    this.#handle = 0;
+  }
+
+  [Symbol.dispose]() {
+    this.free();
+  }
+}
+
+function readItems(): ProseItem[] {
+  const numbers = outNumbers();
+  const strings = outStrings();
+  const string = (start: number, length: number) =>
+    decodeCodes(strings.subarray(start, start + length));
+  const items: ProseItem[] = [];
+  for (let i = 0; i < numbers.length; i += 5) {
+    const tag = numbers[i] as number;
+    const from = numbers[i + 1] as number;
+    switch (tag & 15) {
+      case 0:
+        items.push({
+          type: "prose",
+          from,
+          to: numbers[i + 2] as number,
+          role: roles[(tag >> 4) & 15] as ProseRole,
+          preamble: (tag & 256) !== 0,
+        });
+        break;
+      case 1:
+        items.push({
+          type: "section",
+          from,
+          level: (tag >> 4) & 15,
+          line: numbers[i + 2] as number,
+          title: string(numbers[i + 3] as number, numbers[i + 4] as number),
+        });
+        break;
+      case 2:
+        items.push({ type: "heading", from, title: "Abstract" });
+        break;
+      case 3:
+        items.push({
+          type: "include",
+          from,
+          target: string(numbers[i + 3] as number, numbers[i + 4] as number),
+        });
+        break;
+      default:
+        items.push({ type: "document", from, open: (tag & 256) !== 0 });
+    }
+  }
+  return items;
+}
+
+function readWords(): ProseWords {
+  const numbers = outNumbers();
+  const count = numbers.length / 3;
+  const ranges = new Uint32Array(count * 2);
+  const words = new Array<string>(count);
+  const all = decodeCodes(outStrings());
+  let start = 0;
+  for (let n = 0; n < count; n++) {
+    ranges[2 * n] = numbers[3 * n] as number;
+    ranges[2 * n + 1] = numbers[3 * n + 1] as number;
+    const end = numbers[3 * n + 2] as number;
+    const stop = end & 0x7fffffff;
+    const word = all.slice(start, stop);
+    words[n] = end & 0x80000000 ? word.normalize("NFC") : word;
+    start = stop;
+  }
+  return { ranges, words };
+}
+
+function readWordEvents(): WordEvent[] {
+  const numbers = outNumbers();
+  const strings = outStrings();
+  const string = (start: number, length: number) =>
+    decodeCodes(strings.subarray(start, start + length));
+  const events: WordEvent[] = [];
+  for (let i = 0; i < numbers.length; i += 5) {
+    const tag = numbers[i] as number;
+    switch (tag & 15) {
+      case 0: {
+        const counts: { type: "count" } & WordCounts = {
+          type: "count",
+          text: numbers[i + 1] as number,
+          headers: numbers[i + 2] as number,
+          captions: numbers[i + 3] as number,
+        };
+        events.push(tag & 256 ? { ...counts, preamble: true } : counts);
+        break;
+      }
+      case 1:
+        events.push({
+          type: "section",
+          level: (tag >> 4) & 15,
+          line: numbers[i + 1] as number,
+          title: string(numbers[i + 2] as number, numbers[i + 3] as number),
+        });
+        break;
+      case 2:
+        events.push({
+          type: "include",
+          target: string(numbers[i + 1] as number, numbers[i + 2] as number),
+        });
+        break;
+      default:
+        events.push({ type: "document", open: (tag & 256) !== 0 });
+    }
+  }
+  return events;
+}
+
+/** Runs `read` on a short-lived document. */
+function once<T>(
+  text: string,
+  options: ProseOptions,
+  read: (document: ProseDocument) => T,
 ) {
-  const result = new Map<string, readonly ArgumentKind[]>();
-  for (const table of [macroSignatures, extra])
-    for (const [name, signature] of Object.entries(table))
-      if (mode === "check" || signature.only !== "check")
-        result.set(name, signature.arguments);
-      else result.delete(name);
-  return result;
+  const document = new ProseDocument(text, options);
+  try {
+    return read(document);
+  } finally {
+    document.free();
+  }
 }
 
 /**
@@ -131,305 +326,26 @@ function signatures(
  */
 export function extractProse(
   text: string,
-  { mode = "count", macros = {} }: ProseOptions = {},
+  options: ProseOptions = {},
 ): ProseItem[] {
-  const source = maskLatexSource(text);
-  const known = signatures(mode, macros);
-  const items: ProseItem[] = [];
-  const lineStarts = [0];
-  for (let i = source.indexOf("\n"); i !== -1; i = source.indexOf("\n", i + 1))
-    lineStarts.push(i + 1);
-  const lineAt = (offset: number) => {
-    let line = 0;
-    while ((lineStarts[line + 1] ?? Infinity) <= offset) line++;
-    return line + 1;
-  };
+  return once(text, options, (document) => document.items());
+}
 
-  // In check mode, words outside the document body are dropped.
-  let bodyStart = 0;
-  let bodyEnd = text.length;
-  if (mode === "check") {
-    const begin = /\\begin\s*\{document\}/.exec(source);
-    if (begin) {
-      bodyStart = begin.index + begin[0].length;
-      const end = source.indexOf("\\end{document}", bodyStart);
-      if (end !== -1) bodyEnd = end;
-    }
-  }
+/**
+ * The words `extractProse` reports, as typed ranges and decoded words. This
+ * is much cheaper than `extractProse` for spell checking a large file.
+ */
+export function extractWords(
+  text: string,
+  options: ProseOptions = {},
+): ProseWords {
+  return once(text, options, (document) => document.words());
+}
 
-  let inWord = false;
-  let wordRole: ProseRole = "text";
-  let wordStart = 0;
-  let wordEnd = 0;
-  let preamble = false;
-
-  function endWord() {
-    if (!inWord) return;
-    inWord = false;
-    const span = {
-      type: "prose" as const,
-      from: wordStart,
-      to: wordEnd,
-      role: wordRole,
-      preamble,
-    };
-    if (mode === "count") {
-      items.push(span);
-      return;
-    }
-    if (!preamble && (span.from < bodyStart || span.to > bodyEnd)) return;
-    for (const part of text.slice(span.from, span.to).matchAll(wordParts)) {
-      const from = span.from + part.index;
-      items.push({ ...span, from, to: from + part[0].length });
-    }
-  }
-  /** Adds `from`..`to` to the current word. */
-  function letter(role: ProseRole, from: number, to: number) {
-    if (!inWord) {
-      wordRole = role;
-      wordStart = from;
-    }
-    wordEnd = to;
-    inWord = true;
-  }
-
-  function skipOptional(index: number) {
-    let next = skipSpace(source, index);
-    while (source[next] === "[") {
-      next = skipSpace(source, group(source, next, "[", "]")?.end ?? next + 1);
-    }
-    return next;
-  }
-  function skipArguments(index: number, count: number) {
-    let next = skipOptional(index);
-    for (let n = 0; n < count; n++) {
-      const value = group(source, next);
-      if (!value) break;
-      next = skipOptional(value.end);
-    }
-    return next;
-  }
-  /**
-   * Skips a listed macro's arguments up to its trailing prose ones, which the
-   * caller then reads like any other text.
-   */
-  function skipSignature(
-    index: number,
-    kinds: readonly ArgumentKind[],
-    role: ProseRole,
-    end: number,
-  ) {
-    let last = kinds.length;
-    while (last > 0 && kinds[last - 1] === "prose") last--;
-    let next = skipOptional(index);
-    for (let n = 0; n < last; n++) {
-      if (kinds[n] === "prose") {
-        if (source[next] !== "{") break;
-        next = skipOptional(run(next + 1, role, true, end));
-        continue;
-      }
-      const value = group(source, next);
-      if (!value) break;
-      next = skipOptional(value.end);
-    }
-    return next;
-  }
-  function skipTo(index: number, end: string) {
-    const found = source.indexOf(end, index);
-    return found === -1 ? source.length : found + end.length;
-  }
-
-  /** Parses from `start` as `role`; returns after the matching `}` if nested. */
-  function run(
-    start: number,
-    role: ProseRole,
-    nested: boolean,
-    end = source.length,
-  ) {
-    let index = start;
-    while (index < end) {
-      const char = source[index] ?? "";
-      if (wordCharacter.test(char)) {
-        letter(role, index, index + 1);
-        index++;
-        continue;
-      }
-      if (
-        inWord &&
-        /['’.-]/.test(char) &&
-        wordCharacter.test(source[index + 1] ?? "")
-      ) {
-        index++;
-        continue;
-      }
-      if (char === "{") {
-        index = run(index + 1, role, true, end);
-        continue;
-      }
-      if (char === "}") {
-        if (nested) return index + 1;
-        endWord();
-        index++;
-        continue;
-      }
-      if (char === "$") {
-        endWord();
-        index =
-          source[index + 1] === "$"
-            ? skipTo(index + 2, "$$")
-            : skipInlineMath(index + 1);
-        continue;
-      }
-      if (char !== "\\") {
-        endWord();
-        index++;
-        continue;
-      }
-      const next = source[index + 1] ?? "";
-      if (accents.test(next)) {
-        // \'e and \"{o} are part of the surrounding word.
-        const after = source[index + 2] ?? "";
-        if (after === "{" || wordCharacter.test(after)) {
-          const start = index;
-          index =
-            after === "{" ? (group(source, index + 2)?.end ?? end) : index + 3;
-          letter(role, start, index);
-          continue;
-        }
-      }
-      endWord();
-      if (next === "(") {
-        index = skipTo(index + 2, "\\)");
-        continue;
-      }
-      if (next === "[") {
-        index = skipTo(index + 2, "\\]");
-        continue;
-      }
-      const name = /^[a-zA-Z@]+/.exec(source.slice(index + 1, index + 40))?.[0];
-      if (!name) {
-        // Skip \\[2pt] spacing along with the line break.
-        index = next === "\\" ? skipOptional(index + 2) : index + 2;
-        continue;
-      }
-      const at = index;
-      index += name.length + 1;
-      if (source[index] === "*") index++;
-      index = command(name, at, index, role, end);
-    }
-    endWord();
-    return index;
-  }
-
-  /** Parses one argument as a different role, keeping words from spanning it. */
-  function nestedRun(start: number, role: ProseRole, end: number) {
-    const after = run(start, role, true, end);
-    endWord();
-    return after;
-  }
-
-  function skipInlineMath(index: number) {
-    for (; index < source.length; index++) {
-      if (source[index] === "\\") index++;
-      else if (source[index] === "$") return index + 1;
-    }
-    return source.length;
-  }
-
-  /** Handles the command at `at`, whose arguments start at `index`. */
-  function command(
-    name: string,
-    at: number,
-    index: number,
-    role: ProseRole,
-    end: number,
-  ) {
-    if (name === "begin" || name === "end") {
-      const value = group(source, skipSpace(source, index));
-      if (!value) return index;
-      const environment = value.text.trim();
-      if (environment === "document") {
-        items.push({ type: "document", from: at, open: name === "begin" });
-        return value.end;
-      }
-      if (name === "end") return value.end;
-      if (
-        mathEnvironments.test(environment) ||
-        ignoredEnvironments.test(environment)
-      )
-        return skipTo(value.end, `\\end{${environment}}`);
-      if (uncountedBodies.test(environment)) {
-        const close = source.indexOf(`\\end{${environment}}`, value.end);
-        const bodyEnd = close === -1 ? end : Math.min(close, end);
-        run(
-          skipArguments(value.end, bodyArguments[environment] ?? 0),
-          "uncounted",
-          false,
-          bodyEnd,
-        );
-        return bodyEnd;
-      }
-      // texcount counts the abstract's implicit heading as one header word.
-      if (environment === "abstract")
-        items.push({ type: "heading", from: at, title: "Abstract" });
-      return skipArguments(value.end, environmentArguments[environment] ?? 0);
-    }
-    const level = sectionLevels.indexOf(name);
-    if (level !== -1) {
-      const short = group(source, skipSpace(source, index), "[", "]");
-      const start = skipSpace(source, short?.end ?? index);
-      const title = group(source, start);
-      if (!title) return index;
-      items.push({
-        type: "section",
-        from: at,
-        level,
-        line: lineAt(index),
-        title:
-          (short?.text ?? title.text)
-            .replace(/\\[a-zA-Z]+\*?\s*/g, "")
-            .replace(/[{}$]/g, "")
-            .replace(/\s+/g, " ")
-            .trim() || name,
-      });
-      return nestedRun(start + 1, role === "uncounted" ? role : "headers", end);
-    }
-    if (name === "input" || name === "include" || name === "subfile") {
-      const start = skipSpace(source, index);
-      const value = group(source, start);
-      const target =
-        value?.text ??
-        (name === "input"
-          ? /^[^\s%{}\\]+/.exec(source.slice(start))?.[0]
-          : undefined);
-      if (target?.trim())
-        items.push({ type: "include", from: at, target: target.trim() });
-      return value?.end ?? start + (target?.length ?? 0);
-    }
-    if (captionMacros.test(name)) {
-      const start = skipOptional(index);
-      if (source[start] !== "{") return start;
-      return nestedRun(start + 1, "captions", end);
-    }
-    if (name === "title") {
-      const start = skipOptional(index);
-      if (source[start] !== "{") return start;
-      preamble = true;
-      const after = nestedRun(start + 1, "headers", end);
-      preamble = false;
-      return after;
-    }
-    if (citeMacro.test(name)) return skipArguments(index, 1);
-    if (name === "def") {
-      const body = source.indexOf("{", index);
-      return body === -1 ? end : (group(source, body)?.end ?? end);
-    }
-    const kinds = known.get(name);
-    if (kinds) return skipSignature(index, kinds, role, end);
-    // Unknown macros: drop the name and read their arguments as prose.
-    return index;
-  }
-
-  run(0, "text", false);
-  return items;
+/**
+ * Converts a file into word-count events that `countWords` stitches across
+ * includes. Consecutive words are folded into one `count` event.
+ */
+export function wordEvents(text: string): WordEvent[] {
+  return once(text, {}, (document) => document.wordEvents());
 }

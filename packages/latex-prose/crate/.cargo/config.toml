@@ -1,0 +1,3 @@
+[target.wasm32-unknown-unknown]
+# A larger stack for deeply nested groups (see extract::MAX_DEPTH).
+rustflags = ["-C", "link-arg=-zstack-size=4194304"]

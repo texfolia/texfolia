@@ -1,0 +1,1 @@
+/w/target/wasm32-unknown-unknown/release/latex_prose.wasm: /w/src/accents.rs /w/src/extract.rs /w/src/ffi.rs /w/src/lib.rs /w/src/macros.rs /w/src/mask.rs /w/src/output.rs /w/src/scan.rs /w/src/tables.rs /w/src/unicode.rs

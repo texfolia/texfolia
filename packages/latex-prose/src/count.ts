@@ -1,4 +1,3 @@
-import { extractProse } from "./extract.js";
 import { resolveTexInclude } from "./scan.js";
 
 /**
@@ -39,39 +38,6 @@ export type WordEvent =
   | { type: "section"; level: number; title: string; line: number }
   | { type: "include"; target: string }
   | { type: "document"; open: boolean };
-
-/**
- * Converts a file into word-count events that `countWords` stitches across
- * includes. Consecutive words are folded into one `count` event.
- */
-export function wordEvents(text: string): WordEvent[] {
-  const events: WordEvent[] = [];
-  function add(key: keyof WordCounts, preamble: boolean) {
-    const last = events.at(-1);
-    if (last?.type === "count" && !last.preamble === !preamble) last[key]++;
-    else
-      events.push({
-        type: "count",
-        text: 0,
-        headers: 0,
-        captions: 0,
-        [key]: 1,
-        ...(preamble && { preamble }),
-      });
-  }
-  for (const item of extractProse(text, { mode: "count" })) {
-    if (item.type === "prose") {
-      if (item.role !== "uncounted") add(item.role, item.preamble);
-    } else if (item.type === "heading") add("headers", false);
-    else if (item.type === "section") {
-      const { level, line, title } = item;
-      events.push({ type: "section", level, line, title });
-    } else if (item.type === "include")
-      events.push({ type: "include", target: item.target });
-    else events.push({ type: "document", open: item.open });
-  }
-  return events;
-}
 
 const zero = (): WordCounts => ({ text: 0, headers: 0, captions: 0 });
 
