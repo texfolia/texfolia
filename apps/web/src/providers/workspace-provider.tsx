@@ -1,5 +1,8 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
 import { createContext, type ReactNode, useContext } from "react";
+import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
+import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { Comments } from "#/hooks/use-comments";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
@@ -112,34 +115,34 @@ export type WorkspaceDiagnostics = {
   allProblems: LatexProblem[];
 };
 
-const ActionsContext = createContext<WorkspaceActions | null>(null);
-const WorkspaceContext = createContext<Workspace | null>(null);
-const BuildContext = createContext<WorkspaceBuild | null>(null);
-const DiagnosticsContext = createContext<WorkspaceDiagnostics | null>(null);
+/** Everything the workspace shows that changes while it is open. */
+export type WorkspaceState = Workspace & WorkspaceBuild & WorkspaceDiagnostics;
+export type WorkspaceStore = StoreApi<WorkspaceState>;
 
-/** Memoize each value: consumers of one are not rendered for the others. */
+export function createWorkspaceStore(initial: WorkspaceState) {
+  return createStore<WorkspaceState>()(() => initial);
+}
+
+const ActionsContext = createContext<WorkspaceActions | null>(null);
+const StoreContext = createContext<WorkspaceStore | null>(null);
+
+/**
+ * Injects the workspace's actions and its store, neither of which changes
+ * while the workspace is open. Components read the state with selectors, so
+ * they render only when the slice they use changes.
+ */
 export function WorkspaceProvider({
   actions,
-  workspace,
-  build,
-  diagnostics,
+  store,
   children,
 }: {
   actions: WorkspaceActions;
-  workspace: Workspace;
-  build: WorkspaceBuild;
-  diagnostics: WorkspaceDiagnostics;
+  store: WorkspaceStore;
   children: ReactNode;
 }) {
   return (
     <ActionsContext value={actions}>
-      <WorkspaceContext value={workspace}>
-        <BuildContext value={build}>
-          <DiagnosticsContext value={diagnostics}>
-            {children}
-          </DiagnosticsContext>
-        </BuildContext>
-      </WorkspaceContext>
+      <StoreContext value={store}>{children}</StoreContext>
     </ActionsContext>
   );
 }
@@ -152,12 +155,14 @@ function required<T>(value: T | null) {
 export function useWorkspaceActions() {
   return required(useContext(ActionsContext));
 }
-export function useWorkspace() {
-  return required(useContext(WorkspaceContext));
+/** The workspace store itself, for reading the latest state in events. */
+export function useWorkspaceStore() {
+  return required(useContext(StoreContext));
 }
-export function useWorkspaceBuild() {
-  return required(useContext(BuildContext));
-}
-export function useWorkspaceDiagnostics() {
-  return required(useContext(DiagnosticsContext));
+/**
+ * A slice of the workspace's state. Return a field, or an object or array of
+ * fields: those are compared shallowly, so they render only when one changes.
+ */
+export function useWorkspace<T>(selector: (state: WorkspaceState) => T): T {
+  return useStore(useWorkspaceStore(), useShallow(selector));
 }

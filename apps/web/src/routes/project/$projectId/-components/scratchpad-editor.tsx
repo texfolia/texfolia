@@ -142,7 +142,9 @@ function mentionExtension({
 export function ScratchpadEditor({ api }: IDockviewPanelProps) {
   const { projectId, openMarkdownPreview, holdDocument } =
     useWorkspaceActions();
-  const { scratchpad, mentionCandidates } = useWorkspace();
+  const { scratchpad, mentionCandidates } = useWorkspace(
+    ({ scratchpad, mentionCandidates }) => ({ scratchpad, mentionCandidates }),
+  );
   const status = useSyncExternalStore(
     scratchpad?.subscribe ?? emptySubscribe,
     scratchpad?.getStatus ?? noStatus,

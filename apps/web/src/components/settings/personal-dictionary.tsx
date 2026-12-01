@@ -10,22 +10,24 @@ import {
   ItemDescription,
   ItemTitle,
 } from "#/components/ui/item";
+import { draftOf } from "#/lib/settings/settings-store";
 import {
   addPersonalWord,
   maxPersonalWords,
   personalWord,
 } from "#/lib/settings/settings.schema";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import { useSettings } from "#/providers/settings-provider";
 
 export function PersonalDictionary() {
-  const { draft, setDraft } = useSettingsEditing();
+  const { words, setDraft } = useSettings((state) => ({
+    words: draftOf(state).spelling.words,
+    setDraft: state.setDraft,
+  }));
   const id = useId();
   const [word, setWord] = useState("");
-  const words = draft.spelling.words;
   const next = personalWord(word);
   const full = words.length >= maxPersonalWords;
-  const setWords = (words: string[]) =>
-    setDraft({ ...draft, spelling: { words } });
+  const setWords = (words: string[]) => setDraft("spelling", { words });
   return (
     <Item variant="outline">
       <ItemContent className="gap-5">

@@ -6,7 +6,8 @@ import {
   AlertDialogTitle,
 } from "#/components/ui/alert-dialog";
 import { Button } from "#/components/ui/button";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import { settingsError } from "#/lib/settings/settings-store";
+import { useSettings, useSettingsDirty } from "#/providers/settings-provider";
 
 export function SettingsFooter({
   onSave,
@@ -15,18 +16,22 @@ export function SettingsFooter({
   onSave?: () => void;
   onCancel?: () => void;
 }) {
-  const settings = useSettingsEditing();
+  const settings = useSettings((state) => ({
+    saving: state.saving,
+    error: settingsError(state),
+    discard: state.discard,
+    apply: state.apply,
+  }));
+  const dirty = useSettingsDirty();
   return (
     <footer className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t pt-4">
       <div className="mr-auto min-w-0 basis-full text-sm sm:basis-auto">
         <p role="status" className="text-muted-foreground">
-          {!settings.ready
-            ? "Loading preferences…"
-            : settings.saving
-              ? "Saving settings…"
-              : settings.dirty
-                ? "Unsaved changes"
-                : "All changes saved"}
+          {settings.saving
+            ? "Saving settings…"
+            : dirty
+              ? "Unsaved changes"
+              : "All changes saved"}
         </p>
         {settings.error && (
           <p role="alert" className="text-destructive mt-1">
@@ -46,13 +51,13 @@ export function SettingsFooter({
       </Button>
       <Button
         variant="outline"
-        disabled={!settings.ready || settings.saving || !settings.dirty}
+        disabled={settings.saving || !dirty}
         onClick={() => void settings.apply()}
       >
         Apply
       </Button>
       <Button
-        disabled={!settings.ready || settings.saving}
+        disabled={settings.saving}
         onClick={() =>
           void settings.apply(true).then((saved) => {
             if (saved) onSave?.();
@@ -76,7 +81,14 @@ export function SettingsCloseGuard({
   onDiscard?: () => void;
   onApply?: () => void;
 }) {
-  const settings = useSettingsEditing();
+  const settings = useSettings((state) => ({
+    closeGuard: state.closeGuard,
+    setCloseGuard: state.setCloseGuard,
+    saving: state.saving,
+    error: settingsError(state),
+    discard: state.discard,
+    apply: state.apply,
+  }));
   return (
     <AlertDialog
       open={open ?? settings.closeGuard}

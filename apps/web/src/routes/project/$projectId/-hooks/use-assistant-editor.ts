@@ -38,7 +38,10 @@ function editResult(
 export function useAssistantEditor(
   prompt: Store<string | null>,
 ): AssistantEditor {
-  const { canWrite, paths } = useWorkspace();
+  const { canWrite, paths } = useWorkspace(({ canWrite, paths }) => ({
+    canWrite,
+    paths,
+  }));
   const { editDocument, reveal } = useWorkspaceActions();
   const files = useProjectFiles();
   return useMemo(() => {

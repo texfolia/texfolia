@@ -21,8 +21,8 @@ import {
   type TimelineEvent,
 } from "#/lib/compile";
 import {
+  useWorkspace,
   useWorkspaceActions,
-  useWorkspaceBuild,
 } from "#/providers/workspace-provider";
 
 const logSchema = v.object({ log: v.string() });
@@ -64,7 +64,7 @@ type LogScope = "session" | "recent";
 // visible.
 export function WorkspaceLogs({ openedAt }: { openedAt: number }) {
   const { projectId } = useWorkspaceActions();
-  const { build } = useWorkspaceBuild();
+  const build = useWorkspace((state) => state.build);
   const [scope, setScope] = useState<LogScope>("session");
   const [jobs, setJobs] = useState<CompileHistoryEntry[] | null>(null);
   const [truncated, setTruncated] = useState(false);

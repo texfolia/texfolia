@@ -130,7 +130,7 @@ function Palette({
   commands: () => WorkspaceCommand[];
   onRun: (run: () => void) => void;
 }) {
-  const { shortcuts } = useSettings();
+  const shortcuts = useSettings(({ preferences }) => preferences.shortcuts);
   const [query, setQuery] = useState(mode === "commands" ? commandPrefix : "");
   const [mac] = useState(isMac);
 

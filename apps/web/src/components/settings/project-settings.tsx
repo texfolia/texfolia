@@ -30,7 +30,7 @@ import {
   projectPaths,
 } from "#/lib/projects";
 import { useProjectFiles } from "#/providers/project-files-provider";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import { useSettings } from "#/providers/settings-provider";
 
 export function ProjectSettings() {
   return (
@@ -44,7 +44,13 @@ export function ProjectSettings() {
 }
 
 function MainFileFields() {
-  const { project, draftMainFile, setDraftMainFile } = useSettingsEditing();
+  const { project, draftMainFile, setDraftMainFile } = useSettings(
+    ({ project, draftMainFile, setDraftMainFile }) => ({
+      project,
+      draftMainFile,
+      setDraftMainFile,
+    }),
+  );
   const files = useProjectFiles();
   const saved = useSyncExternalStore(
     files.subscribe,
@@ -111,7 +117,25 @@ const engineLabels: Record<CompileEngine, { name: string; detail: string }> = {
 };
 
 function EngineFields() {
-  const settings = useSettingsEditing();
+  const settings = useSettings(
+    ({
+      project,
+      draftEngine,
+      setDraftEngine,
+      draftFormatting,
+      setDraftFormatting,
+      draftSpelling,
+      setDraftSpelling,
+    }) => ({
+      project,
+      draftEngine,
+      setDraftEngine,
+      draftFormatting,
+      setDraftFormatting,
+      draftSpelling,
+      setDraftSpelling,
+    }),
+  );
   const id = useId();
   if (!settings.draftEngine) return null;
   return (
@@ -157,7 +181,25 @@ function EngineFields() {
 }
 
 function FormattingFields() {
-  const settings = useSettingsEditing();
+  const settings = useSettings(
+    ({
+      project,
+      draftEngine,
+      setDraftEngine,
+      draftFormatting,
+      setDraftFormatting,
+      draftSpelling,
+      setDraftSpelling,
+    }) => ({
+      project,
+      draftEngine,
+      setDraftEngine,
+      draftFormatting,
+      setDraftFormatting,
+      draftSpelling,
+      setDraftSpelling,
+    }),
+  );
   return (
     <Item variant="outline" className="items-start">
       <ItemContent>
@@ -185,7 +227,25 @@ function FormattingFields() {
 }
 
 function SpellingFields() {
-  const settings = useSettingsEditing();
+  const settings = useSettings(
+    ({
+      project,
+      draftEngine,
+      setDraftEngine,
+      draftFormatting,
+      setDraftFormatting,
+      draftSpelling,
+      setDraftSpelling,
+    }) => ({
+      project,
+      draftEngine,
+      setDraftEngine,
+      draftFormatting,
+      setDraftFormatting,
+      draftSpelling,
+      setDraftSpelling,
+    }),
+  );
   const id = useId();
   if (!settings.draftSpelling) return null;
   return (

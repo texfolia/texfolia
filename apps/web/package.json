@@ -127,7 +127,8 @@
     "y-indexeddb": "^9.0.12",
     "y-protocols": "^1.0.7",
     "yaml": "^2.8.3",
-    "yjs": "^13.6.33"
+    "yjs": "^13.6.33",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.67.0",

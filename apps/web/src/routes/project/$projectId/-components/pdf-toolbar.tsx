@@ -54,8 +54,11 @@ export function PdfToolbar({
   searching: boolean;
   onSearch: () => void;
 }) {
-  const { appearance, setPdfMode } = useTheme();
-  const matchTheme = appearance.pdfMode === "match";
+  const { pdfMode, setPdfMode } = useTheme(({ appearance, setPdfMode }) => ({
+    pdfMode: appearance.pdfMode,
+    setPdfMode,
+  }));
+  const matchTheme = pdfMode === "match";
   return (
     <PanelHeader title={title}>
       <PanelActions label="PDF actions">

@@ -49,7 +49,13 @@ function failureMessage(failure: unknown) {
 
 export function ProjectComments() {
   const { holdDocument } = useWorkspaceActions();
-  const { comments, collaboration, paths } = useWorkspace();
+  const { comments, collaboration, paths } = useWorkspace(
+    ({ comments, collaboration, paths }) => ({
+      comments,
+      collaboration,
+      paths,
+    }),
+  );
   const [filter, setFilter] = useState<Filter>("open");
   const threads = comments.data?.threads;
   // Positions resolve against the live documents of commented files.
@@ -167,7 +173,13 @@ export function ProjectComments() {
 
 function DraftComposer() {
   const { projectId } = useWorkspaceActions();
-  const { comments, paths, mentionCandidates } = useWorkspace();
+  const { comments, paths, mentionCandidates } = useWorkspace(
+    ({ comments, paths, mentionCandidates }) => ({
+      comments,
+      paths,
+      mentionCandidates,
+    }),
+  );
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -254,7 +266,9 @@ function Quote({ text }: { text: string }) {
 
 function ThreadCard({ thread }: { thread: Located }) {
   const { projectId, revealRange } = useWorkspaceActions();
-  const { comments, mentionCandidates } = useWorkspace();
+  const { comments, mentionCandidates } = useWorkspace(
+    ({ comments, mentionCandidates }) => ({ comments, mentionCandidates }),
+  );
   const [reply, setReply] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [busy, setBusy] = useState(false);

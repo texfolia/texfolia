@@ -19,7 +19,7 @@ const hostedNotice =
   "Texfolia no longer hosts Git repositories. This project still has history stored here. Link an empty repository to push it, or remove it.";
 
 export function GitPanel({ visible }: { visible: boolean }) {
-  const { canWrite } = useWorkspace();
+  const canWrite = useWorkspace((state) => state.canWrite);
   const git = useGit(visible);
   const { status, error, notice, busy } = git;
   return (
@@ -66,7 +66,7 @@ export function GitPanel({ visible }: { visible: boolean }) {
 }
 
 function GitUnlinked({ git, status }: { git: Git; status: GitStatus }) {
-  const { canWrite } = useWorkspace();
+  const canWrite = useWorkspace((state) => state.canWrite);
   // A repository from the removed in-app initialize: history, but no remote.
   const hosted = !!status.branch;
   if (!canWrite)
@@ -109,7 +109,7 @@ function GitRemote({
   status: GitStatus;
   remote: NonNullable<GitStatus["remote"]>;
 }) {
-  const { canWrite } = useWorkspace();
+  const canWrite = useWorkspace((state) => state.canWrite);
   const { act } = git;
   const busy = !!git.busy;
   const branchId = useId();

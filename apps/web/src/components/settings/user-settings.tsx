@@ -10,7 +10,7 @@ import { Button } from "#/components/ui/button";
 import { Item, ItemContent } from "#/components/ui/item";
 import {
   type UserSettingsSection,
-  useSettingsEditing,
+  useSettings,
 } from "#/providers/settings-provider";
 
 import { EditorSettings } from "./editor-settings";
@@ -25,7 +25,10 @@ export const userSettingsSections = [
 ] satisfies { title: UserSettingsSection; icon: typeof IconCode }[];
 
 export function UserSettings() {
-  const { section, setSection } = useSettingsEditing();
+  const { section, setSection } = useSettings(({ section, setSection }) => ({
+    section,
+    setSection,
+  }));
   const active = section === "Project" ? "Appearance" : section;
   return (
     <div className="flex h-[min(34rem,calc(100dvh-19rem))] min-h-32 flex-col gap-5 lg:flex-row">
@@ -61,7 +64,7 @@ export function UserSettingsPanel({
 }: {
   section: UserSettingsSection;
 }) {
-  const { userReady } = useSettingsEditing();
+  const userReady = useSettings((state) => state.loadError === null);
   if (section === "Appearance")
     return (
       <Item variant="outline">

@@ -46,7 +46,10 @@ export function ProjectSearch({
   request: SearchRequest;
 }) {
   const { drafts, reveal, editDocument } = useWorkspaceActions();
-  const { paths, canWrite } = useWorkspace();
+  const { paths, canWrite } = useWorkspace(({ paths, canWrite }) => ({
+    paths,
+    canWrite,
+  }));
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [matchCase, setMatchCase] = useState(false);

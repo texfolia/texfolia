@@ -55,7 +55,10 @@ function PdfPanel({
   filename,
   sync,
 }: PdfViewerProps & { filename: string }) {
-  const { appearance, theme } = useTheme();
+  const { pdfMode, mode } = useTheme(({ appearance, theme }) => ({
+    pdfMode: appearance.pdfMode,
+    mode: theme.mode,
+  }));
   const viewport = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState<VisiblePages>({
     first: 0,
@@ -163,11 +166,9 @@ function PdfPanel({
         tabIndex={0}
         role="group"
         aria-label="PDF pages"
-        data-pdf-mode={appearance.pdfMode}
+        data-pdf-mode={pdfMode}
         data-pdf-dark={
-          appearance.pdfMode === "match" && theme.mode === "dark"
-            ? "true"
-            : undefined
+          pdfMode === "match" && mode === "dark" ? "true" : undefined
         }
         onScroll={view.scrolled}
         className="focus-visible:ring-ring/50 grid min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-inset data-[pdf-mode=match]:bg-(--pdf-surround) data-[pdf-mode=original]:bg-(--pdf-original-surround) data-[pdf-mode=original]:text-(--pdf-original-foreground) data-[pdf-mode=original]:[--foreground:var(--pdf-original-foreground)] data-[pdf-mode=original]:[--muted-foreground:var(--pdf-original-foreground)] data-[pdf-dark=true]:[&_.react-pdf__Page]:[filter:invert(0.9)_hue-rotate(180deg)] [&_mark]:bg-(--pdf-mark) [&_mark]:text-transparent [&_mark[data-current]]:bg-(--pdf-mark-current)"

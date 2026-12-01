@@ -30,7 +30,9 @@ export function MarkdownPreview({
   const { holdDocument } = useWorkspaceActions();
   const nodeId = api.id.slice("markdown:".length);
   useEffect(() => holdDocument(nodeId), [holdDocument, nodeId]);
-  const { paths, mentionCandidates } = useWorkspace();
+  const { paths, mentionCandidates } = useWorkspace(
+    ({ paths, mentionCandidates }) => ({ paths, mentionCandidates }),
+  );
   const name = paths.get(nodeId)?.split("/").at(-1);
   const renderedSource = useMemo(() => {
     if (nodeId !== scratchpadId) return params.source;

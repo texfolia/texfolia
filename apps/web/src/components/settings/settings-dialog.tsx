@@ -9,7 +9,7 @@ import {
 } from "#/components/ui/dialog";
 import {
   type SettingsSection,
-  useSettingsEditing,
+  useSettings,
 } from "#/providers/settings-provider";
 
 import { ProjectSettings } from "./project-settings";
@@ -23,7 +23,15 @@ const sections = [
 ] satisfies { title: SettingsSection; icon: typeof IconFolder }[];
 
 export function SettingsDialog() {
-  const settings = useSettingsEditing();
+  const settings = useSettings(
+    ({ open, setOpen, saving, section, setSection }) => ({
+      open,
+      setOpen,
+      saving,
+      section,
+      setSection,
+    }),
+  );
   const { section, setSection } = settings;
   return (
     <>
@@ -60,10 +68,7 @@ export function SettingsDialog() {
               aria-label={section}
               className="min-h-0 min-w-0 overflow-y-auto overscroll-contain p-4 md:p-5"
             >
-              <fieldset
-                disabled={!settings.ready || settings.saving}
-                className="min-w-0"
-              >
+              <fieldset disabled={settings.saving} className="min-w-0">
                 {section === "Project" ? (
                   <ProjectSettings />
                 ) : (

@@ -31,7 +31,9 @@ export function WorkspacePresence({
   onOpenScratchpad: () => void;
   onOpenCollaboration: () => void;
 }) {
-  const { collaboration, scratchpad } = useWorkspace();
+  const { collaboration, scratchpad } = useWorkspace(
+    ({ collaboration, scratchpad }) => ({ collaboration, scratchpad }),
+  );
   const [people, setPeople] = useState<OnlinePerson[]>([]);
   const [followingKey, setFollowingKey] = useState<string | null>(null);
   const lastFollowedNodeId = useRef<string | undefined>(undefined);

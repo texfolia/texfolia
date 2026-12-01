@@ -10,7 +10,7 @@ import {
 
 export function ProjectOutline({ open }: { open: boolean }) {
   const { drafts, reveal } = useWorkspaceActions();
-  const { paths, main } = useWorkspace();
+  const { paths, main } = useWorkspace(({ paths, main }) => ({ paths, main }));
   const sources = useDraftSources(drafts, paths, open);
   const mainPath = main?.path;
   const entries = useMemo(
