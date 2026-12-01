@@ -27,7 +27,7 @@ export function ShortcutSettings() {
   const [recording, setRecording] = useState<ShortcutAction | null>(null);
   const conflicts = shortcutConflicts(draft.shortcuts);
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-medium">Keyboard shortcuts</h3>

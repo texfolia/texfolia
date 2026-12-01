@@ -290,7 +290,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
         <form
           ref={form}
           aria-label="Share project"
-          className="space-y-2 border-t p-2"
+          className="flex flex-col gap-2 border-t p-2"
           onSubmit={(event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
@@ -314,7 +314,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             );
           }}
         >
-          <label className="block space-y-1">
+          <label className="block flex flex-col gap-1">
             <span>
               {organization
                 ? `Share with a member of ${organization.name}`
@@ -357,7 +357,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
         <form
           ref={teamForm}
           aria-label="Share with a team"
-          className="space-y-2 border-t p-2"
+          className="flex flex-col gap-2 border-t p-2"
           onSubmit={(event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);

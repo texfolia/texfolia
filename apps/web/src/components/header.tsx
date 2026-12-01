@@ -43,7 +43,7 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-4 px-5 py-4 sm:h-20 sm:flex-nowrap sm:gap-10 sm:px-8 sm:py-0">
         <Link
           to="/"
-          className="mr-auto font-serif text-3xl tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4"
+          className="font-heading mr-auto text-2xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4"
         >
           Texfolia
           <span aria-hidden="true" className="text-muted-foreground">

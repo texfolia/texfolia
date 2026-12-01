@@ -87,7 +87,7 @@ function EditProject({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-4"
+          className="flex flex-col gap-4"
           onSubmit={async (event) => {
             event.preventDefault();
             if (pending) return;
@@ -124,7 +124,7 @@ function EditProject({
             }
           }}
         >
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2">
             <Label htmlFor={id}>
               {mode === "tags" ? "Your tags" : "Project name"}
             </Label>

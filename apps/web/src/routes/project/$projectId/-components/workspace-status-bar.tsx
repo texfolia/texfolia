@@ -6,7 +6,6 @@ import {
   IconHistory,
   IconLayoutSidebarLeftExpand,
   IconListTree,
-  IconLoader2,
   IconMessage,
   IconNotes,
   IconPlayerPlay,
@@ -17,7 +16,9 @@ import {
 import type { WordCount } from "@texfolia/latex-prose";
 import { useSyncExternalStore } from "react";
 
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { Spinner } from "#/components/ui/spinner";
 import type { Store } from "#/lib/external-store";
 import type {
   PanelView,
@@ -157,7 +158,7 @@ export function WorkspaceStatusBar({
         title={compileStatus}
       >
         {compileStatus === "Compiling…" ? (
-          <IconLoader2 className="motion-safe:animate-spin" />
+          <Spinner aria-hidden />
         ) : compileStatus === "Up to date" ? (
           <IconCircleCheck />
         ) : compileStatus === "Compile failed" ? (
@@ -243,9 +244,9 @@ export function WorkspaceStatusBar({
             >
               <Icon />
               {commentBadge > 0 && (
-                <span className="bg-primary text-primary-foreground rounded-full px-1.5 text-[10px] leading-4 font-medium tabular-nums">
+                <Badge className="h-4 px-1.5 tabular-nums">
                   {commentBadge > 99 ? "99+" : commentBadge}
-                </span>
+                </Badge>
               )}
             </Button>
           );

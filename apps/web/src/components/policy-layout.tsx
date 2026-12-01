@@ -22,12 +22,12 @@ export function PolicyLayout({
         id="main-content"
         className="mx-auto w-full max-w-3xl px-6 py-16 sm:py-24"
       >
-        <h1 className="font-serif text-5xl tracking-tight text-balance sm:text-6xl">
+        <h1 className="font-heading text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
           {title}
         </h1>
         <aside
           aria-labelledby="policy-template-notice"
-          className="bg-muted mt-8 space-y-3 border p-5 sm:p-6"
+          className="bg-muted mt-8 flex flex-col gap-3 border p-5 sm:p-6"
         >
           <h2 id="policy-template-notice" className="text-lg font-semibold">
             Placeholder for review
@@ -54,7 +54,7 @@ export function PolicyLayout({
             ))}
           </ul>
         </nav>
-        <div className="mt-10 space-y-10">
+        <div className="mt-10 flex flex-col gap-10">
           {sections.map((section) => (
             <PolicyBlock key={section.id} {...section} />
           ))}
@@ -82,7 +82,7 @@ function PolicyBlock({ id, title, body }: PolicySection) {
       <h2 id={`${id}-heading`} className="text-xl font-semibold text-balance">
         {title}
       </h2>
-      <div className="mt-4 max-w-prose space-y-4 leading-7 [&_a]:underline [&_a]:underline-offset-4">
+      <div className="mt-4 flex max-w-prose flex-col gap-4 leading-7 [&_a]:underline [&_a]:underline-offset-4">
         {body}
       </div>
     </section>

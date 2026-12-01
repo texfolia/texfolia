@@ -86,7 +86,7 @@ export function GitRemoteForm({
   }
   return (
     <form
-      className="space-y-3"
+      className="flex flex-col gap-3"
       onSubmit={async (event) => {
         event.preventDefault();
         setError("");
@@ -114,7 +114,7 @@ export function GitRemoteForm({
       }}
     >
       {mode === "import" && (
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor={`git-name-${mode}`}>Project name</Label>
           <Input
             id={`git-name-${mode}`}
@@ -125,7 +125,7 @@ export function GitRemoteForm({
           />
         </div>
       )}
-      <div className="space-y-1">
+      <div className="flex flex-col gap-1">
         <Label htmlFor={`git-url-${mode}`}>Repository URL</Label>
         <Input
           id={`git-url-${mode}`}
@@ -142,7 +142,12 @@ export function GitRemoteForm({
           ? "Link an empty repository to push these project files to it. Import an existing repository from Projects."
           : "Import a public or private repository, including its git history."}
       </p>
-      <Button size="sm" type="submit" disabled={disabled || busy}>
+      <Button
+        className="self-start"
+        size="sm"
+        type="submit"
+        disabled={disabled || busy}
+      >
         {busy
           ? "Connecting…"
           : provider && !accounts[provider]

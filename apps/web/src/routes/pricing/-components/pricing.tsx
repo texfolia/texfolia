@@ -127,7 +127,7 @@ export function Pricing() {
         id="main-content"
         className="mx-auto w-full max-w-7xl px-6 py-16 sm:px-8 sm:py-24"
       >
-        <h1 className="font-serif text-6xl tracking-tight sm:text-7xl">
+        <h1 className="font-heading text-5xl font-semibold tracking-tight sm:text-6xl">
           Space to do your best work.
         </h1>
         <p className="text-muted-foreground mt-6 max-w-xl text-lg leading-relaxed">
@@ -166,7 +166,7 @@ export function Pricing() {
                   </Link>
                 </CardContent>
                 <CardContent className="mt-auto">
-                  <ul className="space-y-4">
+                  <ul className="flex flex-col gap-4">
                     {plan.features.map((feature) => (
                       <li key={feature} className="flex items-start gap-3">
                         <span

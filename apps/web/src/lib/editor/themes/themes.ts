@@ -44,6 +44,23 @@ export const appearanceStorageKey = (userId: string) =>
 export const legacyAppearanceStorageKey = (userId: string) =>
   `texfolia.appearance.v1:${userId}`;
 
+/** WCAG contrast ratio of two hex colors (#rgb, #rrggbb, alpha ignored). */
+export function contrast(a: string, b: string) {
+  const luminance = (color: string) => {
+    const hex = color.slice(1);
+    const digits = hex.length < 6 ? hex.replace(/./g, "$&$&") : hex;
+    const [red, green, blue] = [0, 2, 4].map((at) => {
+      const value = parseInt(digits.slice(at, at + 2), 16) / 255;
+      return value <= 0.03928
+        ? value / 12.92
+        : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  };
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
 export function resolveTheme(definition: ThemeDefinition) {
   const { id, settings, mode, name } = definition;
   const bg = settings.background;
@@ -56,6 +73,10 @@ export function resolveTheme(definition: ThemeDefinition) {
   const accent = mix(12);
   const primary = fg;
   const ring = settings.caret ?? fg;
+  // The brand accent is text-sized, so it must read on bg (WCAG AA). Some
+  // carets (Solarized) are too faint for that, and those themes use fg.
+  const brand =
+    settings.caret && contrast(settings.caret, bg) >= 4.5 ? settings.caret : fg;
   const variables = {
     "--background": bg,
     "--foreground": fg,
@@ -65,6 +86,8 @@ export function resolveTheme(definition: ThemeDefinition) {
     "--popover-foreground": fg,
     "--primary": primary,
     "--primary-foreground": bg,
+    "--brand": brand,
+    "--brand-foreground": bg,
     "--secondary": surface,
     "--secondary-foreground": fg,
     "--muted": surface,
@@ -106,6 +129,7 @@ export function resolveTheme(definition: ThemeDefinition) {
     "--overlay": "rgba(0, 0, 0, 0.1)",
     "--pdf-surround": mix(9),
     "--pdf-original-surround": "#e4e4e7",
+    "--pdf-original-background": "#ffffff",
     "--pdf-original-foreground": "#242424",
     // Search results, over pages that are white whatever the theme.
     "--pdf-mark": "#ffdf2080",

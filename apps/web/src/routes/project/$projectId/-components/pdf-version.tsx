@@ -80,9 +80,17 @@ export function PdfVersion({
         onItemClick={onLink}
         loading={
           onEnterPassword ? (
-            <div role="alert" className="space-y-3 p-8 text-center text-sm">
+            <div
+              role="alert"
+              className="flex flex-col gap-3 p-8 text-center text-sm"
+            >
               <p>A password is required to show this PDF.</p>
-              <Button variant="ghost" size="sm" onClick={onEnterPassword}>
+              <Button
+                className="self-start"
+                variant="ghost"
+                size="sm"
+                onClick={onEnterPassword}
+              >
                 Enter password
               </Button>
             </div>
@@ -93,9 +101,17 @@ export function PdfVersion({
           )
         }
         error={
-          <div role="alert" className="space-y-3 p-8 text-center text-sm">
+          <div
+            role="alert"
+            className="flex flex-col gap-3 p-8 text-center text-sm"
+          >
             <p>{version.error ?? "Could not load PDF."}</p>
-            <Button variant="ghost" size="sm" onClick={onRetry}>
+            <Button
+              className="self-start"
+              variant="ghost"
+              size="sm"
+              onClick={onRetry}
+            >
               Try again
             </Button>
           </div>

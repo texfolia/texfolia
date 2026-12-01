@@ -133,7 +133,14 @@ try {
   const loginPage = await (await fetch(new URL("/login", origin))).text();
   assert.match(
     loginPage,
-    /<link rel="preload" href="\/assets\/geist-latin-wght-normal-[^"]+\.woff2" as="font"/,
+    /<link rel="preload" href="\/assets\/noto-sans-latin-wght-normal-[^"]+\.woff2" as="font"/,
+  );
+  // Noto Serif is the landing page's display face only.
+  assert.doesNotMatch(loginPage, /noto-serif/);
+  const homePage = await (await fetch(new URL("/", origin))).text();
+  assert.match(
+    homePage,
+    /<link rel="preload" href="\/assets\/noto-serif-latin-wght-normal-[^"]+\.woff2" as="font"/,
   );
   const nonces = new Set<string>();
   for (const path of [
@@ -225,20 +232,58 @@ window[new URL(document.currentScript.src).searchParams.get("onload")]?.();`,
   );
   await page.goto(origin);
   const fonts = await page.evaluate(async () => {
-    const loaded = await document.fonts.load('16px "Geist Variable"');
+    const loaded = await document.fonts.load('16px "Noto Sans Variable"');
+    const serif = await document.fonts.load('16px "Noto Serif Variable"');
     const code = document.createElement("code");
     code.className = "font-mono";
     code.textContent = "LaTeX";
     document.body.appendChild(code);
     return {
       loaded: loaded.length,
+      serif: serif.length,
+      fallbacks: [...document.fonts]
+        .map((face) => face.family.replaceAll('"', ""))
+        .filter((family) => family.endsWith(" fallback")),
       sans: getComputedStyle(document.body).fontFamily,
       mono: getComputedStyle(code).fontFamily,
     };
   });
-  assert(fonts.loaded > 0, "Geist font did not load");
-  assert.match(fonts.sans, /Geist Variable/);
+  assert(fonts.loaded > 0, "Noto Sans did not load");
+  assert(fonts.serif > 0, "Noto Serif did not load on the landing page");
+  assert.match(fonts.sans, /Noto Sans Variable/);
+  // fontaine's metric-matched faces keep the swap from shifting the layout.
+  for (const family of [
+    "Noto Sans Variable fallback",
+    "Noto Serif Variable fallback",
+  ])
+    assert(fonts.fallbacks.includes(family), `Missing ${family}`);
   assert.match(fonts.mono, /monospace/);
+
+  // A slow font swap must not move the landing page.
+  const slowFonts = await browser.newPage();
+  await slowFonts.route("**/*.woff2", async (route) => {
+    await Bun.sleep(1500);
+    await route.continue();
+  });
+  await slowFonts.addInitScript(() => {
+    const shifts: number[] = [];
+    (window as unknown as { shifts: number[] }).shifts = shifts;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        shifts.push((entry as unknown as { value: number }).value);
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await slowFonts.goto(origin);
+  await slowFonts.evaluate(() => document.fonts.ready);
+  await slowFonts.waitForTimeout(300);
+  const shift = await slowFonts.evaluate(() =>
+    (window as unknown as { shifts: number[] }).shifts.reduce(
+      (total, value) => total + value,
+      0,
+    ),
+  );
+  assert(shift < 0.01, `Swapping fonts shifted the landing page by ${shift}`);
+  await slowFonts.close();
 
   const source = "\\begin{itemize}\n\\item Hello\n\\end{itemize}\n";
   const response = await page.evaluate(

@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
+import { InputGroup } from "#/components/ui/input-group";
 import { fuzzyFilter } from "#/lib/fuzzy";
 import {
   formatMentionToken,
@@ -357,7 +358,12 @@ export function MentionComposer({
           ))}
         </ul>
       )}
-      <div className="relative">
+      {/* A contenteditable control, so InputGroup supplies the field's border,
+          surface and focus ring instead of a textarea. */}
+      <InputGroup
+        className={cn("h-auto", disabled && "opacity-50")}
+        data-disabled={disabled || undefined}
+      >
         {!value && placeholder && (
           <span
             aria-hidden="true"
@@ -379,9 +385,10 @@ export function MentionComposer({
           contentEditable={!disabled}
           suppressContentEditableWarning
           spellCheck
+          data-slot="input-group-control"
           className={cn(
-            "border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 min-h-16 w-full rounded-lg border bg-transparent px-2.5 py-2 text-xs wrap-anywhere whitespace-pre-wrap transition-colors outline-none focus-visible:ring-3",
-            disabled && "pointer-events-none opacity-50",
+            "min-h-16 w-full flex-1 px-2.5 py-2 text-xs wrap-anywhere whitespace-pre-wrap outline-none",
+            disabled && "pointer-events-none",
             className,
           )}
           onInput={() => {
@@ -395,7 +402,7 @@ export function MentionComposer({
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
         />
-      </div>
+      </InputGroup>
     </div>
   );
 }

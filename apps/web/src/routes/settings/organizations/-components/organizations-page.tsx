@@ -8,7 +8,7 @@ const route = getRouteApi("/settings/organizations");
 export function OrganizationError() {
   const router = useRouter();
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <h2 className="text-xl font-semibold">Organization unavailable</h2>
       <p className="text-muted-foreground text-sm">
         Check your connection and make sure you're a member of the organization.
@@ -29,7 +29,7 @@ export function OrganizationError() {
 export function OrganizationsPage() {
   const { organizations, selected, userId } = route.useLoaderData();
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <div>
         <h2 className="text-xl font-semibold">Organizations</h2>
         <p className="text-muted-foreground mt-2 text-sm">

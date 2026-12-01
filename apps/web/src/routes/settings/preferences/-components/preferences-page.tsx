@@ -39,7 +39,7 @@ export function PreferencesPage() {
     void navigate({ to: "/projects" });
   };
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-semibold">Preferences</h2>
         <p className="text-muted-foreground mt-2 text-sm">

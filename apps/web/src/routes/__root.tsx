@@ -1,4 +1,4 @@
-import geistLatin from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import notoSansLatin from "@fontsource-variable/noto-sans/files/noto-sans-latin-wght-normal.woff2?url";
 import { createRootRoute } from "@tanstack/react-router";
 
 import { getSession } from "#/lib/auth.functions";
@@ -32,7 +32,7 @@ export const Route = createRootRoute({
     links: [
       {
         rel: "preload",
-        href: geistLatin,
+        href: notoSansLatin,
         as: "font",
         type: "font/woff2",
         crossOrigin: "anonymous",

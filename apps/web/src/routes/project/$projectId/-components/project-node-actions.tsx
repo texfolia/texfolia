@@ -222,7 +222,7 @@ export function ProjectNodeActions({
             </div>
           ) : (
             <form
-              className="space-y-4"
+              className="flex flex-col gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 const data = new FormData(event.currentTarget);
@@ -235,7 +235,7 @@ export function ProjectNodeActions({
                 );
               }}
             >
-              <label className="block space-y-2 text-sm">
+              <label className="block flex flex-col gap-2 text-sm">
                 <span>Name</span>
                 <Input
                   name="name"
@@ -244,7 +244,7 @@ export function ProjectNodeActions({
                   disabled={busy}
                 />
               </label>
-              <label className="block space-y-2 text-sm">
+              <label className="block flex flex-col gap-2 text-sm">
                 <span>Folder</span>
                 <NativeSelect
                   aria-label="Folder"

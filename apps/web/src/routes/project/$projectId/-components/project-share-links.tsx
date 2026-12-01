@@ -79,7 +79,7 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
     <div
       aria-label="Share links"
       role="group"
-      className="space-y-2 border-t p-2"
+      className="flex flex-col gap-2 border-t p-2"
     >
       <h3 className="flex items-center gap-1.5 font-medium">
         <IconLink className="size-3.5" aria-hidden />
@@ -93,7 +93,7 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
       {links && links.length > 0 && (
         <ul className="divide-y rounded-sm border">
           {links.map((link) => (
-            <li key={link.id} className="space-y-1 px-2 py-1.5">
+            <li key={link.id} className="flex flex-col gap-1 px-2 py-1.5">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1">
                   <span className="block">{projectRoleLabels[link.role]}</span>
@@ -144,7 +144,7 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
       )}
       <form
         aria-label="Create share link"
-        className="space-y-2"
+        className="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           const trimmedEmail = recipientEmail.trim();
@@ -174,7 +174,7 @@ export function ProjectShareLinks({ projectId }: { projectId: string }) {
           });
         }}
       >
-        <label className="block space-y-1">
+        <label className="block flex flex-col gap-1">
           <span>Email link to (optional)</span>
           <Input
             name="recipientEmail"

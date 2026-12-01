@@ -32,7 +32,7 @@ export function OrganizationSettings({
   const org = useOrganization(organization, userId);
   const { isOwner, pending, confirm } = org;
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       {org.error && !org.confirmation && (
         <p role="alert" className="text-destructive text-sm">
           {org.error}
@@ -101,7 +101,7 @@ function OrganizationName({ org }: { org: OrganizationState }) {
       <ItemContent className="gap-4">
         <ItemTitle>Name</ItemTitle>
         <form
-          className="space-y-4"
+          className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
@@ -130,6 +130,7 @@ function OrganizationName({ org }: { org: OrganizationState }) {
             />
           </Field>
           <Button
+            className="self-start"
             type="submit"
             variant="outline"
             disabled={

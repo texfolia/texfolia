@@ -64,7 +64,7 @@ export function AssistantUsage({
         {dollars.format(config.spentDollars)} used ·{" "}
         {dollars.format(config.monthlyCapDollars)} monthly cap
       </summary>
-      <div className="space-y-3 py-3">
+      <div className="flex flex-col gap-3 py-3">
         <p>
           AI is billed monthly at model cost plus 20%, excluding applicable tax.
           Failed and stopped requests may still incur usage.
@@ -109,6 +109,7 @@ export function AssistantUsage({
           to pre-tax usage; a $0 cap pauses AI.
         </p>
         <Button
+          className="self-start"
           size="sm"
           variant="ghost"
           disabled={saving}

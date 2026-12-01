@@ -79,8 +79,9 @@ export function NewProjectDialog({
           </DialogDescription>
         </DialogHeader>
         {source ? (
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             <Button
+              className="self-start"
               size="sm"
               variant="ghost"
               disabled={pending}

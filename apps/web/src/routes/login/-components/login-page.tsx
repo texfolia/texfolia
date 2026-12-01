@@ -52,7 +52,7 @@ function SignInForm({
         id="auth-form"
         tabIndex={-1}
         aria-label={checkingCode ? "Enter your sign-in code" : "Sign in"}
-        className="space-y-5"
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (checkingCode) void login.verifyCode();

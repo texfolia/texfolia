@@ -138,14 +138,21 @@ export function AssistantSidebar({
               </p>
             )}
             {availability.kind === "unavailable" && (
-              <div className="space-y-4 p-4 text-sm">
+              <div className="flex flex-col gap-4 p-4 text-sm">
                 <p role="status">{availability.message}</p>
                 {availability.upgrade ? (
-                  <a href={plansUrl} className={buttonVariants()}>
+                  <a
+                    href={plansUrl}
+                    className={buttonVariants({ className: "self-start" })}
+                  >
                     View Pro plans
                   </a>
                 ) : (
-                  <Button variant="ghost" onClick={() => void load()}>
+                  <Button
+                    variant="ghost"
+                    className="self-start"
+                    onClick={() => void load()}
+                  >
                     Try again
                   </Button>
                 )}

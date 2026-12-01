@@ -12,6 +12,7 @@ import {
   AvatarGroupCount,
   AvatarImage,
 } from "#/components/ui/avatar";
+import { Badge } from "#/components/ui/badge";
 import {
   Tooltip,
   TooltipContent,
@@ -108,13 +109,14 @@ export const columns = columnHelper.columns([
       <div className="flex max-w-64 min-w-32 flex-wrap gap-1">
         {getValue().length ? (
           getValue().map((tag) => (
-            <span
+            <Badge
               key={tag}
-              className="bg-muted text-muted-foreground max-w-40 truncate rounded-md px-2 py-1 text-xs"
+              variant="secondary"
+              className="max-w-40"
               title={tag}
             >
-              {tag}
-            </span>
+              <span className="truncate">{tag}</span>
+            </Badge>
           ))
         ) : (
           <span className="text-muted-foreground text-xs">No tags</span>

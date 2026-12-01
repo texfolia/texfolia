@@ -12,7 +12,7 @@ export function UsageError({ error }: { error: unknown }) {
       ? error.message
       : "We couldn't load usage data for this account.";
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <h2 className="text-xl font-semibold">Usage unavailable</h2>
       <p className="text-muted-foreground text-sm">{message}</p>
       <div className="flex flex-wrap gap-3">

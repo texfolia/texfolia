@@ -262,7 +262,10 @@ function Rollback({ outcomes }: { outcomes: RevertOutcome[] | undefined }) {
     ["skipped", "partial"].includes(outcome),
   );
   return (
-    <div role="status" className="text-muted-foreground space-y-1 text-xs">
+    <div
+      role="status"
+      className="text-muted-foreground flex flex-col gap-1 text-xs"
+    >
       <p>
         {undone
           ? `Undid ${undone} ${undone === 1 ? "change" : "changes"}.`

@@ -201,7 +201,7 @@ function DraftComposer() {
   return (
     <form
       aria-label="New comment"
-      className="bg-muted/40 space-y-2 border-b p-2"
+      className="bg-muted/40 flex flex-col gap-2 border-b p-2"
       onSubmit={(event) => void submit(event)}
     >
       <p className="text-muted-foreground truncate">
@@ -307,14 +307,14 @@ function ThreadCard({ thread }: { thread: Located }) {
       aria-label={`Comment on ${thread.path}`}
       aria-current={active || undefined}
       className={cn(
-        "space-y-2 p-2 outline-none",
+        "flex flex-col gap-2 p-2 outline-none",
         active && "bg-muted/60 ring-ring/50 ring-2 ring-inset",
       )}
     >
       <div className="flex items-start gap-1">
         <button
           type="button"
-          className="hover:bg-muted focus-visible:ring-ring min-w-0 flex-1 space-y-1 rounded-md p-1 text-left outline-none focus-visible:ring-2"
+          className="hover:bg-muted focus-visible:ring-ring flex min-w-0 flex-1 flex-col gap-1 rounded-md p-1 text-left outline-none focus-visible:ring-2"
           onClick={show}
         >
           <span className="text-muted-foreground block truncate">
@@ -387,7 +387,7 @@ function ThreadCard({ thread }: { thread: Located }) {
           {dateFormat.format(thread.resolvedAt)}
         </p>
       )}
-      <ol className="space-y-2">
+      <ol className="flex flex-col gap-2">
         {thread.comments.map((comment) => (
           <li key={comment.id}>
             <CommentItem
@@ -427,7 +427,7 @@ function ThreadCard({ thread }: { thread: Located }) {
       {data.canComment && (
         <form
           aria-label="Reply"
-          className="space-y-1"
+          className="flex flex-col gap-1"
           onSubmit={(event) => void submitReply(event)}
         >
           <MentionComposer
@@ -504,7 +504,7 @@ function CommentItem({
     if (editing === comment.body || (await onUpdate(editing))) setEditing(null);
   }
   return (
-    <div className="space-y-0.5">
+    <div className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1">
         <span className="min-w-0 truncate font-medium">
           {comment.authorName}
@@ -547,7 +547,7 @@ function CommentItem({
       ) : (
         <form
           aria-label="Edit comment"
-          className="space-y-1"
+          className="flex flex-col gap-1"
           onSubmit={(event) => void save(event)}
         >
           <MentionComposer

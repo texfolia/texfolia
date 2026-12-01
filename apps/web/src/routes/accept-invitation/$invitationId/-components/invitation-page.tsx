@@ -61,10 +61,13 @@ export function InvitationPage() {
   return (
     <InvitationTheme>
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-6 py-12">
-        <Link to="/" className="mb-8 font-serif text-3xl tracking-tight">
+        <Link
+          to="/"
+          className="font-heading mb-8 text-2xl font-semibold tracking-tight"
+        >
           Texfolia.
         </Link>
-        <div className="space-y-3">
+        <div className="flex flex-col gap-3">
           <h1 className="font-heading text-2xl font-semibold">
             Join {invitation.organizationName}
           </h1>

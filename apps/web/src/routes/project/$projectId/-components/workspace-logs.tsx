@@ -242,7 +242,7 @@ function CompileDetails({
   }, [events]);
   const created = new Date(entry.createdAt);
   return (
-    <div className="space-y-3 p-3">
+    <div className="flex flex-col gap-3 p-3">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="font-medium">
           {statusLabel(entry)} compile · {dayFormat.format(created)}{" "}

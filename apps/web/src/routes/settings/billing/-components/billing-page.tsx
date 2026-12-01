@@ -25,20 +25,21 @@ export function BillingError() {
     <div className="flex flex-col">
       <main
         id="main-content"
-        className="mx-auto w-full max-w-3xl space-y-5 px-6 py-16"
+        className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-16"
       >
-        <h1 className="font-serif text-4xl">Billing unavailable</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Billing unavailable
+        </h1>
         <p className="text-muted-foreground leading-7">
           We couldn't load this billing account. Check your connection and make
           sure you're a member of the organization.
         </p>
-        <Button onClick={() => void router.invalidate()}>Try again</Button>
-        <Link
-          to="/settings/billing"
-          className="ml-5 underline underline-offset-4"
-        >
-          Open personal billing
-        </Link>
+        <div className="flex items-center gap-5">
+          <Button onClick={() => void router.invalidate()}>Try again</Button>
+          <Link to="/settings/billing" className="underline underline-offset-4">
+            Open personal billing
+          </Link>
+        </div>
       </main>
     </div>
   );
@@ -105,7 +106,7 @@ function BillingPage() {
 
   return (
     <div className="flex flex-col">
-      <main id="main-content" className="w-full space-y-8">
+      <main id="main-content" className="flex w-full flex-col gap-8">
         <div>
           <h1 className="text-xl font-semibold">Billing</h1>
           <p className="text-muted-foreground mt-4 leading-7">
@@ -152,7 +153,7 @@ function BillingPage() {
         </p>
         {team && !selected ? (
           <form
-            className="space-y-4 border-t pt-8"
+            className="flex flex-col gap-4 border-t pt-8"
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
@@ -188,13 +189,17 @@ function BillingPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <Button type="submit" disabled={pending || !name.trim()}>
+            <Button
+              className="self-start"
+              type="submit"
+              disabled={pending || !name.trim()}
+            >
               {pending ? "Creating organization…" : "Create organization"}
             </Button>
           </form>
         ) : (
           <section
-            className="space-y-4 border-t pt-8"
+            className="flex flex-col gap-4 border-t pt-8"
             aria-labelledby="plan-heading"
           >
             <h2 id="plan-heading" className="text-xl font-semibold">
@@ -226,6 +231,7 @@ function BillingPage() {
                   .
                 </p>
                 <Button
+                  className="self-start"
                   disabled={pending}
                   onClick={() =>
                     void run(async () => {
@@ -248,7 +254,11 @@ function BillingPage() {
                 </Button>
               </>
             ) : (
-              <Button disabled={pending} onClick={() => void run(checkout)}>
+              <Button
+                className="self-start"
+                disabled={pending}
+                onClick={() => void run(checkout)}
+              >
                 {pending
                   ? "Opening checkout…"
                   : `Continue to ${selected ? "Team" : "Pro"} checkout`}
@@ -274,7 +284,7 @@ function BillingPage() {
         )}
         {selected && ai && (
           <section
-            className="space-y-4 border-t pt-8"
+            className="flex flex-col gap-4 border-t pt-8"
             aria-labelledby="ai-heading"
           >
             <h2 id="ai-heading" className="text-xl font-semibold">
@@ -286,7 +296,7 @@ function BillingPage() {
               shared cap applies on top of each member's own cap.
             </p>
             <form
-              className="space-y-3"
+              className="flex flex-col gap-3"
               onSubmit={(event) => {
                 event.preventDefault();
                 void run(async () => {
@@ -318,6 +328,7 @@ function BillingPage() {
                 invoice.
               </p>
               <Button
+                className="self-start"
                 type="submit"
                 variant="outline"
                 disabled={pending || Number(cap) === ai.monthlyCapDollars}
@@ -340,7 +351,7 @@ function BillingPage() {
         )}
         <Link
           to="/projects"
-          className="inline-block underline underline-offset-4"
+          className="inline-block self-start underline underline-offset-4"
         >
           Back to projects
         </Link>

@@ -30,7 +30,7 @@ export function AppearanceSettings() {
     })),
   ];
   return (
-    <div className="@container/appearance space-y-6">
+    <div className="@container/appearance flex flex-col gap-6">
       <div>
         <h3 className="font-medium">Workspace theme</h3>
         <p id={`${id}-hint`} className="text-muted-foreground mt-1 text-sm">

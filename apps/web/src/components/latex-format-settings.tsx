@@ -16,7 +16,7 @@ export function LatexFormatSettingsFields({
 }) {
   const id = useId();
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <Field>
         <FieldLabel htmlFor={`${id}-indent`}>Indent width</FieldLabel>
         <Input

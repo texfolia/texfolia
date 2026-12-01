@@ -166,7 +166,7 @@ function AddReferenceForm({
   const entry = lookup ? setEntryKey(lookup.bibtex, key) : "";
   return (
     <form
-      className="space-y-4"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;

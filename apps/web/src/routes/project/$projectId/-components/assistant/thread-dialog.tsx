@@ -80,7 +80,7 @@ function RenameThread({ thread, saving, onSubmit, onClose }: FormProps) {
         </DialogDescription>
       </DialogHeader>
       <form
-        className="space-y-3"
+        className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit(thread, title);
