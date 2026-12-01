@@ -3,17 +3,15 @@ import type { ReactNode } from "react";
 
 import { Header } from "./header";
 
-/** The centered page around the sign-in and sign-up forms. */
+/** The centered page around the sign-in form. */
 export function AuthShell({
   title,
   description,
   children,
-  footer,
 }: {
   title: string;
   description?: ReactNode;
   children?: ReactNode;
-  footer?: ReactNode;
 }) {
   return (
     <div className="bg-background text-foreground flex min-h-svh flex-col [--site-header-height:5.5rem] sm:[--site-header-height:4.5rem]">
@@ -34,19 +32,15 @@ export function AuthShell({
             )}
           </div>
           {children}
-          {footer && (
-            <p className="text-muted-foreground [&_a]:text-foreground text-center text-sm [&_a]:underline [&_a]:underline-offset-4">
-              {footer}
-            </p>
-          )}
         </div>
         <nav
           aria-label="Legal information"
           className="text-muted-foreground [&_a]:hover:text-foreground mt-8 max-w-xs text-center text-xs leading-relaxed [&_a]:underline [&_a]:underline-offset-4 [&_a]:focus-visible:outline-2 [&_a]:focus-visible:outline-offset-4"
         >
           <p>
-            Read our <Link to="/privacy">Privacy Policy</Link> and{" "}
-            <Link to="/terms">Terms of Service</Link>.
+            By continuing, you agree to our{" "}
+            <Link to="/terms">Terms of Service</Link> and{" "}
+            <Link to="/privacy">Privacy Policy</Link>.
           </p>
         </nav>
       </main>

@@ -1,21 +1,16 @@
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 
 import { AuthMessages, AuthShell } from "#/components/auth-shell";
 import { EmailOtpCodeStep } from "#/components/email-otp-step";
 import { useLogin } from "#/routes/login/-hooks/use-login";
 
 import { EmailStep } from "./email-step";
-import { SignUpForm } from "./sign-up-form";
 
 const route = getRouteApi("/login");
 
 export function LoginPage() {
-  const { redirectTo = "/projects", error, mode } = route.useSearch();
-  return mode === "sign-up" ? (
-    <SignUpForm redirectTo={redirectTo} />
-  ) : (
-    <SignInForm redirectTo={redirectTo} failed={!!error} />
-  );
+  const { redirectTo = "/projects", error } = route.useSearch();
+  return <SignInForm redirectTo={redirectTo} failed={!!error} />;
 }
 
 function SignInForm({
@@ -36,16 +31,6 @@ function SignInForm({
         checkingCode
           ? `We sent a 6-digit code to ${flow.email}. It expires in 5 minutes.`
           : undefined
-      }
-      footer={
-        !checkingCode && (
-          <>
-            New to Texfolia?{" "}
-            <Link to="/login" search={{ redirectTo, mode: "sign-up" }}>
-              Create an account
-            </Link>
-          </>
-        )
       }
     >
       <form

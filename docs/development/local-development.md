@@ -38,7 +38,7 @@ The env examples match the local Compose services. If you customize the
 compiler token or bucket names, set them in `apps/compiler/.env` and
 `apps/web/.env`.
 
-In `apps/web/.env`, configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`, your Turnstile site key and secret, and credentials for the OAuth providers you use. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock.
+In `apps/web/.env`, configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`, and credentials for the OAuth providers you use. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock. The example ships Cloudflare's Turnstile test keys, which always pass; the server accepts them only when `BETTER_AUTH_URL` is on localhost.
 
 Run `bun run --cwd apps/web billing:setup` to create or reuse the $15 Pro and $20/user Team monthly prices, then copy its price IDs into `apps/web/.env`. See [subscription billing setup and verification](../features/billing.md) for shared billing, portal configuration, and sandbox checks.
 
