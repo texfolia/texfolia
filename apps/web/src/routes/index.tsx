@@ -9,7 +9,6 @@ import {
   landscapeSocial,
 } from "#/routes/-components/home/hero-art";
 
-import heroCss from "./-components/home/hero.css?raw";
 import notoSerifCss from "@fontsource-variable/noto-serif/wght.css?url";
 
 const title = "Collaborative LaTeX for teams | Texfolia";
@@ -58,7 +57,6 @@ export const Route = createFileRoute("/")({
       },
       { rel: "stylesheet", href: notoSerifCss },
     ],
-    styles: [{ children: heroCss }],
   }),
   component: Home,
 });

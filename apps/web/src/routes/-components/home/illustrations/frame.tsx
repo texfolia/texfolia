@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 
-import "./styles.css";
-
 export function DiagramFrame({
   label,
   icon,

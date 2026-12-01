@@ -63,7 +63,6 @@
 }
 
 :root {
-  color-scheme: light;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -128,7 +127,6 @@
 }
 
 .dark {
-  color-scheme: dark;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -543,5 +541,233 @@
   & .rt-reference[data-kind="skill"] {
     background: color-mix(in srgb, var(--primary) 12%, transparent);
     color: var(--primary);
+  }
+}
+
+@utility home-hero {
+  --hero-bottom-fade: 13%;
+
+  min-height: clamp(41rem, 94svh, 50rem);
+  padding-top: calc(var(--site-header-height) + clamp(2rem, 7vh, 5rem));
+  padding-bottom: 12rem;
+
+  @media (width < 40rem) {
+    --hero-bottom-fade: 9%;
+    min-height: clamp(38rem, 83svh, 44rem);
+  }
+}
+
+@utility home-landscape {
+  height: min(100%, 137vw);
+
+  @media (width < 40rem) {
+    height: min(100%, 166vw);
+  }
+  @media (width >= 57rem) {
+    height: min(100%, 61vw);
+  }
+}
+
+@utility home-landscape-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+
+  &:where(.dark *) {
+    filter: brightness(0.88);
+  }
+}
+
+@utility home-hero-scrim {
+  background:
+    linear-gradient(to bottom, var(--background) 0 23%, transparent 68%),
+    linear-gradient(
+      to top,
+      var(--background),
+      transparent var(--hero-bottom-fade)
+    );
+}
+
+@theme {
+  --animate-home-early: home-show-early 8s infinite both;
+  --animate-home-middle: home-show-middle 8s infinite both;
+  --animate-home-late: home-show-late 8s infinite both;
+  --animate-home-before: home-show-before 8s infinite both;
+  --animate-home-during: home-show-during 8s infinite both;
+  --animate-home-after: home-show-after 8s infinite both;
+  --animate-home-old: home-show-old 8s infinite both;
+  --animate-home-new: home-show-new 8s infinite both;
+
+  @keyframes home-show-early {
+    0%,
+    10% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    17%,
+    95% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-middle {
+    0%,
+    24% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    31%,
+    95% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-late {
+    0%,
+    45% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    53%,
+    95% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-before {
+    0%,
+    26%,
+    100% {
+      opacity: 1;
+    }
+    34%,
+    96% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-during {
+    0%,
+    27% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    35%,
+    62% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    70%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-after {
+    0%,
+    64% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    72%,
+    95% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-old {
+    0%,
+    36%,
+    100% {
+      opacity: 1;
+    }
+    44%,
+    95% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-show-new {
+    0%,
+    36%,
+    100% {
+      opacity: 0;
+    }
+    44%,
+    95% {
+      opacity: 1;
+    }
+  }
+}
+
+@utility home-figure {
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-step="early"] {
+      @apply animate-home-early;
+    }
+
+    & [data-step="middle"] {
+      @apply animate-home-middle;
+    }
+
+    & [data-step="late"] {
+      @apply animate-home-late;
+    }
+
+    & [data-step="before"] {
+      @apply animate-home-before;
+    }
+
+    & [data-step="during"] {
+      @apply animate-home-during;
+    }
+
+    & [data-step="after"] {
+      @apply animate-home-after;
+    }
+
+    & [data-step="old"] {
+      @apply animate-home-old;
+    }
+
+    & [data-step="new"] {
+      @apply animate-home-new;
+    }
+
+    & [data-step="during"] + [data-step="during"] {
+      animation-delay: 180ms;
+    }
+
+    & [data-step] {
+      animation-play-state: paused;
+    }
+
+    &[data-playing="true"] [data-step] {
+      animation-play-state: running;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & :is([data-step="old"], [data-step="before"], [data-step="during"]) {
+      opacity: 0;
+    }
   }
 }
