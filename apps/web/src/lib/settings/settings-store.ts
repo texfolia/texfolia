@@ -47,18 +47,10 @@ export type SettingsState = {
   /** The settings dialog's unsaved preferences, while it is open. */
   draft: Settings | null;
   project: SettingsProject | undefined;
-  /** Project settings in effect. */
+  /** Project settings in effect. Each control saves optimistically. */
   formatting: FormatSettings | undefined;
   spellingLanguage: SpellingLanguage | undefined;
   engine: CompileEngine | undefined;
-  draftFormatting: FormatSettings | undefined;
-  draftSpelling: SpellingLanguage | undefined;
-  draftEngine: CompileEngine | undefined;
-  /**
-   * Undefined until it is changed. The file tree also sets the main document,
-   * so the file store holds the saved one.
-   */
-  draftMainFile: string | null | undefined;
   error: string | null;
   open: boolean;
   closeGuard: boolean;
@@ -68,14 +60,18 @@ export type SettingsState = {
   setOpen: (open: boolean) => void;
   begin: () => void;
   discard: () => void;
-  /** Saves every changed setting. Resolves false when any failed. */
+  /** Saves every changed user preference. Resolves false when any failed. */
   apply: (close?: boolean) => Promise<boolean>;
   /** Replaces one part of the draft preferences. */
   setDraft: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
-  setDraftFormatting: (formatting: FormatSettings) => void;
-  setDraftSpelling: (language: SpellingLanguage) => void;
-  setDraftEngine: (engine: CompileEngine) => void;
-  setDraftMainFile: (mainFile: string | null | undefined) => void;
+  /** Optimistically updates project formatting and rolls back on failure. */
+  setFormatting: (formatting: FormatSettings) => Promise<void>;
+  /** Optimistically updates project spelling language and rolls back on failure. */
+  setSpellingLanguage: (language: SpellingLanguage) => Promise<void>;
+  /** Optimistically updates project compile engine and rolls back on failure. */
+  setEngine: (engine: CompileEngine) => Promise<void>;
+  /** Optimistically updates project main file and rolls back on failure. */
+  setMainFile: (mainFile: string | null) => Promise<void>;
   setCloseGuard: (closeGuard: boolean) => void;
   setSection: (section: SettingsSection) => void;
   /** Adds a word to the personal dictionary right away. */
@@ -97,30 +93,25 @@ export const draftOf = (state: SettingsState) =>
 /** The message Settings shows, if any. */
 export const settingsError = (state: SettingsState) => state.error;
 
-/** Whether Settings has unsaved user or project changes. */
+/** Whether Settings has unsaved user preference changes. */
 export function settingsDirty(state: SettingsState) {
   return (
-    (state.draft !== null &&
-      // Appearance has its own draft in the appearance store.
-      !same(
-        { ...state.draft, appearance: state.preferences.appearance },
-        state.preferences,
-      )) ||
-    !same(state.draftFormatting, state.formatting) ||
-    state.draftSpelling !== state.spellingLanguage ||
-    state.draftEngine !== state.engine ||
-    state.draftMainFile !== undefined
+    state.draft !== null &&
+    // Appearance has its own draft in the appearance store.
+    !same(
+      { ...state.draft, appearance: state.preferences.appearance },
+      state.preferences,
+    )
   );
 }
 
 const failure = (cause: unknown) =>
-  cause instanceof Error
-    ? cause.message
-    : "could not be saved. Try Apply again.";
+  cause instanceof Error ? cause.message : "could not be saved. Try again.";
 
 /**
  * Settings and their dialog's draft. Appearance has its own store, whose draft
- * the dialog begins, applies and discards along with this one.
+ * the dialog begins, applies and discards along with this one. Project settings
+ * write optimistically right away and roll back on failure.
  */
 export function createSettingsStore({
   preferences: saved,
@@ -135,45 +126,20 @@ export function createSettingsStore({
 }) {
   return createStore<SettingsState>()((set, get) => {
     let inFlight = false;
+    let formattingSeq = 0;
+    let spellingSeq = 0;
+    let engineSeq = 0;
     const dirty = () => settingsDirty(get()) || appearance.getState().dirty;
 
     function discard() {
       if (inFlight) return;
-      const state = get();
       appearance.getState().discardDraft();
       set({
         draft: null,
-        draftFormatting: state.formatting,
-        draftSpelling: state.spellingLanguage,
-        draftEngine: state.engine,
-        draftMainFile: undefined,
         closeGuard: false,
         open: false,
       });
     }
-
-    async function saveProjectSetting<T>(
-      label: string,
-      run: (project: SettingsProject) => Promise<T>,
-      failures: string[],
-    ): Promise<T | undefined> {
-      const { project } = get();
-      if (!project) return undefined;
-      if (!project.canWrite) {
-        failures.push(
-          `${label}: you have view access. Ask a project editor to save these changes.`,
-        );
-        return undefined;
-      }
-      try {
-        return await run(project);
-      } catch (cause) {
-        failures.push(`${label}: ${failure(cause)}`);
-        return undefined;
-      }
-    }
-
-    const writable = () => !!get().project?.canWrite;
 
     return {
       preferences: saved.get(),
@@ -183,10 +149,6 @@ export function createSettingsStore({
       formatting: initialProject?.formatting,
       spellingLanguage: initialProject?.spelling,
       engine: initialProject?.engine,
-      draftFormatting: initialProject?.formatting,
-      draftSpelling: initialProject?.spelling,
-      draftEngine: initialProject?.engine,
-      draftMainFile: undefined,
       error: null,
       open: false,
       closeGuard: false,
@@ -199,10 +161,6 @@ export function createSettingsStore({
         appearance.getState().beginDraft();
         set({
           draft: state.preferences,
-          draftFormatting: state.formatting,
-          draftSpelling: state.spellingLanguage,
-          draftEngine: state.engine,
-          draftMainFile: undefined,
           error: null,
           open: true,
         });
@@ -227,48 +185,7 @@ export function createSettingsStore({
         set({ saving: true, error: null });
         const failures: string[] = [];
         try {
-          const {
-            draft,
-            draftFormatting,
-            draftSpelling,
-            draftEngine,
-            draftMainFile,
-          } = state;
-          if (draftFormatting && !same(draftFormatting, state.formatting)) {
-            const formatting = await saveProjectSetting(
-              "Project formatting",
-              (project) => projectApi.formatting(project.id, draftFormatting),
-              failures,
-            );
-            if (formatting) set({ formatting });
-          }
-          if (draftSpelling && draftSpelling !== state.spellingLanguage) {
-            const spellingLanguage = await saveProjectSetting(
-              "Project spelling",
-              (project) => projectApi.spelling(project.id, draftSpelling),
-              failures,
-            );
-            if (spellingLanguage) set({ spellingLanguage });
-          }
-          if (draftEngine && draftEngine !== state.engine) {
-            const engine = await saveProjectSetting(
-              "Compiler",
-              (project) => projectApi.engine(project.id, draftEngine),
-              failures,
-            );
-            if (engine) set({ engine });
-          }
-          if (draftMainFile !== undefined) {
-            const done = await saveProjectSetting(
-              "Main document",
-              async (project) => {
-                await project.setMainFile(draftMainFile);
-                return true;
-              },
-              failures,
-            );
-            if (done) set({ draftMainFile: undefined });
-          }
+          const { draft } = state;
           if (draft && !same(draft, state.preferences)) {
             try {
               // Appearance has its own draft, committed below.
@@ -304,17 +221,103 @@ export function createSettingsStore({
       setDraft(key, value) {
         set({ draft: { ...draftOf(get()), [key]: value } });
       },
-      setDraftFormatting(draftFormatting) {
-        if (writable()) set({ draftFormatting });
+      async setFormatting(formatting) {
+        const state = get();
+        const project = state.project;
+        if (!project) return;
+        if (!project.canWrite) {
+          set({
+            error:
+              "Project formatting: you have view access. Ask a project editor to save these changes.",
+          });
+          return;
+        }
+        const previous = state.formatting;
+        const seq = ++formattingSeq;
+        set({ formatting, error: null });
+        try {
+          const confirmed = await projectApi.formatting(project.id, formatting);
+          if (seq === formattingSeq) set({ formatting: confirmed });
+        } catch (cause) {
+          if (seq === formattingSeq) {
+            set({
+              formatting: previous,
+              error: `Project formatting: ${failure(cause)}`,
+            });
+          }
+        }
       },
-      setDraftSpelling(draftSpelling) {
-        if (writable()) set({ draftSpelling });
+      async setSpellingLanguage(spellingLanguage) {
+        const state = get();
+        const project = state.project;
+        if (!project) return;
+        if (!project.canWrite) {
+          set({
+            error:
+              "Project spelling: you have view access. Ask a project editor to save these changes.",
+          });
+          return;
+        }
+        const previous = state.spellingLanguage;
+        const seq = ++spellingSeq;
+        set({ spellingLanguage, error: null });
+        try {
+          const confirmed = await projectApi.spelling(
+            project.id,
+            spellingLanguage,
+          );
+          if (seq === spellingSeq) set({ spellingLanguage: confirmed });
+        } catch (cause) {
+          if (seq === spellingSeq) {
+            set({
+              spellingLanguage: previous,
+              error: `Project spelling: ${failure(cause)}`,
+            });
+          }
+        }
       },
-      setDraftEngine(draftEngine) {
-        if (writable()) set({ draftEngine });
+      async setEngine(engine) {
+        const state = get();
+        const project = state.project;
+        if (!project) return;
+        if (!project.canWrite) {
+          set({
+            error:
+              "Compiler: you have view access. Ask a project editor to save these changes.",
+          });
+          return;
+        }
+        const previous = state.engine;
+        const seq = ++engineSeq;
+        set({ engine, error: null });
+        try {
+          const confirmed = await projectApi.engine(project.id, engine);
+          if (seq === engineSeq) set({ engine: confirmed });
+        } catch (cause) {
+          if (seq === engineSeq) {
+            set({
+              engine: previous,
+              error: `Compiler: ${failure(cause)}`,
+            });
+          }
+        }
       },
-      setDraftMainFile(draftMainFile) {
-        if (writable()) set({ draftMainFile });
+      async setMainFile(mainFile) {
+        const project = get().project;
+        if (!project) return;
+        if (!project.canWrite) {
+          set({
+            error:
+              "Main document: you have view access. Ask a project editor to save these changes.",
+          });
+          return;
+        }
+        set({ error: null });
+        try {
+          await project.setMainFile(mainFile);
+        } catch (cause) {
+          set({ error: `Main document: ${failure(cause)}` });
+        }
       },
       setCloseGuard: (closeGuard) => set({ closeGuard }),
       setSection: (section) => set({ section }),
@@ -352,21 +355,10 @@ export function createSettingsStore({
               ? preferences
               : { ...state.draft, appearance: preferences.appearance };
         }
-        if (project && !same(project.formatting, state.formatting)) {
+        if (project && project.id !== state.project?.id) {
           next.formatting = project.formatting;
-          if (
-            !state.draftFormatting ||
-            same(state.draftFormatting, state.formatting)
-          )
-            next.draftFormatting = project.formatting;
-        }
-        if (project && project.spelling !== state.spellingLanguage) {
           next.spellingLanguage = project.spelling;
-          if (
-            !state.draftSpelling ||
-            state.draftSpelling === state.spellingLanguage
-          )
-            next.draftSpelling = project.spelling;
+          next.engine = project.engine;
         }
         set(next);
       },

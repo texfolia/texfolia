@@ -1,5 +1,6 @@
 import { IconRefresh } from "@tabler/icons-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useLiveQuery } from "@tanstack/react-db";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
 import { Button } from "#/components/ui/button";
@@ -22,15 +23,26 @@ import {
   setOrganizationRole,
 } from "#/lib/sharing/project-sharing.functions";
 import { grantProjectAccessSchema } from "#/lib/sharing/project-sharing.schema";
+import {
+  createProjectAccessStore,
+  type ProjectAccessApi,
+  type ProjectAccessPerson,
+} from "#/lib/sharing/sharing-collections";
 import { useWorkspaceActions } from "#/providers/workspace-provider";
 
 import { ProjectShareLinks } from "./project-share-links";
 
-type Access = Awaited<ReturnType<typeof getProjectAccess>>;
-type Person = Access["people"][number];
-
 // Most access first, as in Google Docs.
 const roleOptions = [...projectRoles].reverse();
+
+const accessApi: ProjectAccessApi = {
+  getProjectAccess: (projectId) => getProjectAccess({ data: { projectId } }),
+  grantProjectAccess: (data) => grantProjectAccess({ data }),
+  revokeProjectAccess: (data) => revokeProjectAccess({ data }),
+  setOrganizationRole: (data) => setOrganizationRole({ data }),
+  grantTeamAccess: (data) => grantTeamAccess({ data }),
+  revokeTeamAccess: (data) => revokeTeamAccess({ data }),
+};
 
 export function ProjectCollaboration() {
   const { projectId } = useWorkspaceActions();
@@ -74,58 +86,76 @@ function RoleSelect({
 }
 
 export function ProjectAccessPanel({ projectId }: { projectId: string }) {
-  const [access, setAccess] = useState<Access>();
+  const store = useMemo(
+    () => createProjectAccessStore(projectId, accessApi),
+    [projectId],
+  );
+  const { data: metaRows } = useLiveQuery(store.meta);
+  const { data: people } = useLiveQuery(store.people);
+  const { data: teams } = useLiveQuery(store.teams);
+  const meta = metaRows[0];
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const teamForm = useRef<HTMLFormElement>(null);
+
+  useEffect(() => () => void store.cleanup(), [store]);
+
   const refresh = useCallback(async () => {
+    setRefreshing(true);
     setError("");
     try {
-      setAccess(await getProjectAccess({ data: { projectId } }));
+      await store.refresh();
     } catch {
       setError("Could not load project access. Refresh to try again.");
+    } finally {
+      setRefreshing(false);
     }
-  }, [projectId]);
+  }, [store]);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  async function run(action: () => Promise<string | void>, notice?: string) {
-    setBusy(true);
+
+  async function run(
+    action: () => Promise<string | void>,
+    nextNotice?: string,
+  ) {
     setError("");
     setNotice("");
     try {
-      const nextNotice = await action();
-      await refresh();
-      setNotice(nextNotice ?? notice ?? "");
+      const resolved = await action();
+      setNotice(resolved ?? nextNotice ?? "");
     } catch (failure) {
       setError(
         failure instanceof Error
           ? failure.message
           : "Access could not be updated. Try again.",
       );
-    } finally {
-      setBusy(false);
     }
   }
-  function setRole(person: Person, role: ProjectRole) {
-    const { email } = person;
-    if (!email) return;
-    void run(async () => {
-      await grantProjectAccess({ data: { projectId, email, role } });
-    }, `Access updated for ${person.name}.`);
-  }
-  function remove(person: Person) {
+
+  function setRole(person: ProjectAccessPerson, role: ProjectRole) {
+    if (!person.email) return;
     void run(
-      () => revokeProjectAccess({ data: { projectId, userId: person.id } }),
+      () => store.setPersonRole(person.id, role),
+      `Access updated for ${person.name}.`,
+    );
+  }
+
+  function remove(person: ProjectAccessPerson) {
+    void run(
+      () => store.removePerson(person.id),
       `Access removed for ${person.name}.`,
     );
   }
-  const canManage = !!access?.canManage;
-  const organization = access?.organization;
-  const grantedTeams = organization?.teams.filter((team) => team.role) ?? [];
-  const otherTeams = organization?.teams.filter((team) => !team.role) ?? [];
+
+  const canManage = !!meta?.canManage;
+  const organizationName = meta?.organizationName ?? null;
+  const organizationRole = meta?.organizationRole ?? null;
+  const grantedTeams = teams.filter((team) => team.role);
+  const otherTeams = teams.filter((team) => !team.role);
   return (
     <section aria-label="Project access" className="text-xs">
       <div className="flex h-8 items-center justify-between border-b px-2">
@@ -134,37 +164,37 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
           variant="ghost"
           size="icon-xs"
           aria-label="Refresh project access"
-          disabled={busy}
+          disabled={refreshing}
           onClick={() => void refresh()}
         >
           <IconRefresh />
         </Button>
       </div>
-      {!access && !error && (
+      {!meta && !error && (
         <p role="status" className="text-muted-foreground p-2">
           Loading collaborators…
         </p>
       )}
       <ul className="divide-y" aria-label="People and teams with access">
-        {access?.owner && (
+        {meta?.owner && (
           <li className="flex items-center gap-2 px-2 py-1.5">
             <span className="min-w-0 flex-1">
               <span
                 className="block truncate"
-                title={access.owner.email ?? undefined}
+                title={meta.owner.email ?? undefined}
               >
-                {access.owner.name}
+                {meta.owner.name}
               </span>
               <span className="text-muted-foreground">Owner</span>
             </span>
           </li>
         )}
-        {organization && (
+        {organizationName && (
           <>
             <li className="flex items-center gap-2 px-2 py-1.5">
               <span className="min-w-0 flex-1">
                 <span className="block truncate">
-                  Owners and admins of {organization.name}
+                  Owners and admins of {organizationName}
                 </span>
                 <span className="text-muted-foreground">
                   Can edit and manage access
@@ -174,25 +204,25 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             <li className="flex items-center gap-2 px-2 py-1.5">
               <span className="min-w-0 flex-1">
                 <span className="block truncate">
-                  Everyone in {organization.name}
+                  Everyone in {organizationName}
                 </span>
                 {!canManage && (
                   <span className="text-muted-foreground">
-                    {organization.role
-                      ? projectRoleLabels[organization.role]
+                    {organizationRole
+                      ? projectRoleLabels[organizationRole]
                       : "No access unless added"}
                   </span>
                 )}
               </span>
               {canManage && (
                 <RoleSelect
-                  label={`Access for everyone in ${organization.name}`}
-                  value={organization.role}
+                  label={`Access for everyone in ${organizationName}`}
+                  value={organizationRole}
                   none="No access"
-                  disabled={busy}
+                  disabled={!canManage}
                   onChange={(role) =>
                     void run(
-                      () => setOrganizationRole({ data: { projectId, role } }),
+                      () => store.setOrganizationRole(role),
                       "Organization access updated.",
                     )
                   }
@@ -214,14 +244,11 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                     <RoleSelect
                       label={`Access for team ${team.name}`}
                       value={team.role}
-                      disabled={busy}
+                      disabled={!canManage}
                       onChange={(role) =>
                         role &&
                         void run(
-                          () =>
-                            grantTeamAccess({
-                              data: { projectId, teamId: team.id, role },
-                            }),
+                          () => store.setTeamRole(team.id, role),
                           `Access updated for ${team.name}.`,
                         )
                       }
@@ -229,14 +256,10 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                     <Button
                       variant="ghost"
                       size="xs"
-                      disabled={busy}
                       aria-label={`Remove team ${team.name}`}
                       onClick={() =>
                         void run(
-                          () =>
-                            revokeTeamAccess({
-                              data: { projectId, teamId: team.id },
-                            }),
+                          () => store.setTeamRole(team.id, null),
                           `Access removed for ${team.name}.`,
                         )
                       }
@@ -249,7 +272,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             ))}
           </>
         )}
-        {access?.people.map((person) => (
+        {people.map((person) => (
           <li key={person.id} className="flex items-center gap-2 px-2 py-1.5">
             <span className="min-w-0 flex-1">
               <span
@@ -269,13 +292,12 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                 <RoleSelect
                   label={`Access for ${person.name}`}
                   value={person.role}
-                  disabled={busy}
+                  disabled={!canManage}
                   onChange={(role) => role && setRole(person, role)}
                 />
                 <Button
                   variant="ghost"
                   size="xs"
-                  disabled={busy}
                   aria-label={`Remove ${person.name}`}
                   onClick={() => remove(person)}
                 >
@@ -303,12 +325,10 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
               setError("Enter a valid email and choose an access level.");
               return;
             }
+            form.current?.reset();
             void run(
-              async () => {
-                await grantProjectAccess({ data: parsed.output });
-                form.current?.reset();
-              },
-              organization
+              () => store.grantPerson(parsed.output.email, parsed.output.role),
+              organizationName
                 ? "If that email belongs to a member, they now have access."
                 : "If that email has a Texfolia account, it now has access.",
             );
@@ -316,8 +336,8 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
         >
           <label className="block flex flex-col gap-1">
             <span>
-              {organization
-                ? `Share with a member of ${organization.name}`
+              {organizationName
+                ? `Share with a member of ${organizationName}`
                 : "Share with an existing account"}
             </span>
             <Input
@@ -326,7 +346,6 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
               required
               placeholder="colleague@example.com"
               autoComplete="email"
-              disabled={busy}
             />
           </label>
           <div className="flex gap-1">
@@ -334,7 +353,6 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
               name="role"
               aria-label="Project access level"
               defaultValue="viewer"
-              disabled={busy}
               className="min-w-0 flex-1"
             >
               {roleOptions.map((role) => (
@@ -343,8 +361,8 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <Button type="submit" size="sm" disabled={busy}>
-              {busy ? "Updating…" : "Share"}
+            <Button type="submit" size="sm">
+              Share
             </Button>
           </div>
           <p className="text-muted-foreground">
@@ -365,10 +383,11 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             const role = fields.get("role") as ProjectRole;
             const team = otherTeams.find((item) => item.id === teamId);
             if (!team) return;
-            void run(async () => {
-              await grantTeamAccess({ data: { projectId, teamId, role } });
-              teamForm.current?.reset();
-            }, `${team.name} now has access.`);
+            teamForm.current?.reset();
+            void run(
+              () => store.setTeamRole(teamId, role),
+              `${team.name} now has access.`,
+            );
           }}
         >
           <span className="block">Share with a team</span>
@@ -376,7 +395,6 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
             <NativeSelect
               name="team"
               aria-label="Team"
-              disabled={busy}
               className="min-w-0 flex-1"
             >
               {otherTeams.map((team) => (
@@ -389,7 +407,6 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
               name="role"
               aria-label="Team access level"
               defaultValue="viewer"
-              disabled={busy}
             >
               {roleOptions.map((role) => (
                 <NativeSelectOption key={role} value={role}>
@@ -397,21 +414,18 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" size="sm">
               Add
             </Button>
           </div>
         </form>
       )}
       {canManage && <ProjectShareLinks projectId={projectId} />}
-      {access &&
-        !organization &&
-        access.people.length === 0 &&
-        access.owner && (
-          <p className="text-muted-foreground px-2 py-1.5">
-            Only the owner has access.
-          </p>
-        )}
+      {meta && !organizationName && people.length === 0 && meta.owner && (
+        <p className="text-muted-foreground px-2 py-1.5">
+          Only the owner has access.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-destructive p-2 wrap-anywhere">
           {error}

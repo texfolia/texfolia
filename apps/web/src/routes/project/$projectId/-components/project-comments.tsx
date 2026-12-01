@@ -12,16 +12,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import { toast } from "#/components/ui/toast";
 import type { CommentThread } from "#/hooks/use-comments";
 import { resolveCommentAnchor } from "#/lib/comments/anchor";
-import {
-  createCommentThread,
-  deleteComment,
-  deleteCommentThread,
-  replyToCommentThread,
-  resolveCommentThread,
-  updateComment,
-} from "#/lib/comments/project-comments.functions";
 import { maxCommentLength } from "#/lib/comments/project-comments.schema";
 import type { MentionCandidate, ResolvedMention } from "#/lib/mentions/tokens";
 import {
@@ -172,7 +165,6 @@ export function ProjectComments() {
 }
 
 function DraftComposer() {
-  const { projectId } = useWorkspaceActions();
   const { comments, paths, mentionCandidates } = useWorkspace(
     ({ comments, paths, mentionCandidates }) => ({
       comments,
@@ -181,40 +173,30 @@ function DraftComposer() {
     }),
   );
   const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const draft = comments.draft;
   // A new selection starts a new draft.
   useEffect(() => {
     setBody("");
-    setError("");
   }, [draft]);
   if (!draft) return null;
-  const { cancelDraft, run, selectThread } = comments;
-  async function submit(event?: FormEvent) {
+  const { cancelDraft, createThread } = comments;
+  function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (!draft || busy || !body.trim()) return;
-    setBusy(true);
-    setError("");
-    try {
-      const { threadId } = await run(() =>
-        createCommentThread({
-          data: { projectId, ...draft, body },
-        }),
-      );
-      cancelDraft();
-      selectThread(threadId);
-    } catch (failure) {
-      setError(failureMessage(failure));
-    } finally {
-      setBusy(false);
-    }
+    if (!draft || !body.trim()) return;
+    const text = body;
+    void createThread(draft, text).catch((failure: unknown) => {
+      toast.add({
+        title: "Could not post comment",
+        description: failureMessage(failure),
+        type: "error",
+      });
+    });
   }
   return (
     <form
       aria-label="New comment"
       className="bg-muted/40 flex flex-col gap-2 border-b p-2"
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event) => submit(event)}
     >
       <p className="text-muted-foreground truncate">
         {paths.get(draft.nodeId)}
@@ -227,29 +209,17 @@ function DraftComposer() {
         maxLength={maxCommentLength}
         value={body}
         candidates={mentionCandidates}
-        disabled={busy}
         className="min-h-16"
         onValueChange={setBody}
-        onSubmit={() => void submit()}
+        onSubmit={() => submit()}
         onCancel={cancelDraft}
       />
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
       <div className="flex justify-end gap-1">
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          disabled={busy}
-          onClick={cancelDraft}
-        >
+        <Button type="button" size="xs" variant="ghost" onClick={cancelDraft}>
           Cancel
         </Button>
-        <Button type="submit" size="xs" disabled={busy || !body.trim()}>
-          {busy ? "Commenting…" : "Comment"}
+        <Button type="submit" size="xs" disabled={!body.trim()}>
+          Comment
         </Button>
       </div>
     </form>
@@ -265,17 +235,17 @@ function Quote({ text }: { text: string }) {
 }
 
 function ThreadCard({ thread }: { thread: Located }) {
-  const { projectId, revealRange } = useWorkspaceActions();
+  const { revealRange } = useWorkspaceActions();
   const { comments, mentionCandidates } = useWorkspace(
     ({ comments, mentionCandidates }) => ({ comments, mentionCandidates }),
   );
   const [reply, setReply] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   if (!comments.data) return null;
-  const { data, run, selectThread, activeId } = comments;
+  const { data, selectThread, activeId } = comments;
   const active = activeId === thread.id;
+  const pendingThread = thread.id.startsWith("optimistic:");
   // Google Docs rules: commenters resolve any thread and manage their own
   // comments; editors also delete anyone's; viewers only read.
   const canDelete =
@@ -284,30 +254,18 @@ function ThreadCard({ thread }: { thread: Located }) {
   const detached =
     thread.range !== null && thread.range.from === thread.range.to;
 
-  async function act(action: () => Promise<unknown>) {
-    setBusy(true);
+  function act(action: () => Promise<unknown>) {
     setError("");
-    try {
-      await run(action, thread.id);
-      return true;
-    } catch (failure) {
+    void action().catch((failure: unknown) => {
       setError(failureMessage(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    });
   }
-  async function submitReply(event?: FormEvent) {
+  function submitReply(event?: FormEvent) {
     event?.preventDefault();
-    if (busy || !reply.trim()) return;
-    if (
-      await act(() =>
-        replyToCommentThread({
-          data: { projectId, threadId: thread.id, body: reply },
-        }),
-      )
-    )
-      setReply("");
+    if (pendingThread || !reply.trim()) return;
+    const text = reply;
+    setReply("");
+    act(() => comments.reply(thread.id, text));
   }
   function show() {
     selectThread(thread.id);
@@ -343,19 +301,11 @@ function ThreadCard({ thread }: { thread: Located }) {
           <Button
             size="icon-xs"
             variant="ghost"
-            disabled={busy}
+            disabled={pendingThread}
             aria-label={thread.resolvedAt ? "Reopen thread" : "Resolve thread"}
             title={thread.resolvedAt ? "Reopen" : "Resolve"}
             onClick={() =>
-              void act(() =>
-                resolveCommentThread({
-                  data: {
-                    projectId,
-                    threadId: thread.id,
-                    resolved: !thread.resolvedAt,
-                  },
-                }),
-              )
+              act(() => comments.resolve(thread.id, !thread.resolvedAt))
             }
           >
             {thread.resolvedAt ? <IconRestore /> : <IconCheck />}
@@ -367,7 +317,7 @@ function ThreadCard({ thread }: { thread: Located }) {
               render={<Button variant="ghost" size="icon-xs" />}
               aria-label="Thread actions"
               title="Thread actions"
-              disabled={busy}
+              disabled={pendingThread}
             >
               <IconDots />
             </DropdownMenuTrigger>
@@ -381,11 +331,7 @@ function ThreadCard({ thread }: { thread: Located }) {
                       "This deletes the thread and all of its replies for everyone.",
                     action: "Delete thread",
                     onConfirm: () =>
-                      void act(() =>
-                        deleteCommentThread({
-                          data: { projectId, threadId: thread.id },
-                        }),
-                      ),
+                      act(() => comments.deleteThread(thread.id)),
                   })
                 }
               >
@@ -402,47 +348,43 @@ function ThreadCard({ thread }: { thread: Located }) {
         </p>
       )}
       <ol className="flex flex-col gap-2">
-        {thread.comments.map((comment) => (
-          <li key={comment.id}>
-            <CommentItem
-              comment={comment}
-              mentions={data.mentions}
-              candidates={mentionCandidates}
-              canEdit={data.canComment && comment.authorId === data.userId}
-              canDelete={
-                data.canModerate ||
-                (data.canComment && comment.authorId === data.userId)
-              }
-              onUpdate={(body) =>
-                act(() =>
-                  updateComment({
-                    data: { projectId, commentId: comment.id, body },
-                  }),
-                )
-              }
-              onDelete={() =>
-                setConfirmation({
-                  title: "Delete comment?",
-                  description: "This deletes the comment for everyone.",
-                  action: "Delete comment",
-                  onConfirm: () =>
-                    void act(() =>
-                      deleteComment({
-                        data: { projectId, commentId: comment.id },
-                      }),
-                    ),
-                })
-              }
-              busy={busy}
-            />
-          </li>
-        ))}
+        {thread.comments.map((comment) => {
+          const pendingComment =
+            pendingThread || comment.id.startsWith("optimistic-comment:");
+          return (
+            <li key={comment.id}>
+              <CommentItem
+                comment={comment}
+                mentions={data.mentions}
+                candidates={mentionCandidates}
+                canEdit={data.canComment && comment.authorId === data.userId}
+                canDelete={
+                  data.canModerate ||
+                  (data.canComment && comment.authorId === data.userId)
+                }
+                onUpdate={(body) =>
+                  act(() => comments.editComment(thread.id, comment.id, body))
+                }
+                onDelete={() =>
+                  setConfirmation({
+                    title: "Delete comment?",
+                    description: "This deletes the comment for everyone.",
+                    action: "Delete comment",
+                    onConfirm: () =>
+                      act(() => comments.deleteComment(thread.id, comment.id)),
+                  })
+                }
+                busy={pendingComment}
+              />
+            </li>
+          );
+        })}
       </ol>
       {data.canComment && (
         <form
           aria-label="Reply"
           className="flex flex-col gap-1"
-          onSubmit={(event) => void submitReply(event)}
+          onSubmit={(event) => submitReply(event)}
         >
           <MentionComposer
             ariaLabel="Reply"
@@ -454,11 +396,11 @@ function ThreadCard({ thread }: { thread: Located }) {
             maxLength={maxCommentLength}
             value={reply}
             candidates={mentionCandidates}
-            disabled={busy}
+            disabled={pendingThread}
             className="min-h-8 py-1"
             onFocus={() => selectThread(thread.id)}
             onValueChange={setReply}
-            onSubmit={() => void submitReply()}
+            onSubmit={() => submitReply()}
             onCancel={() => setReply("")}
           />
           {reply.trim() && (
@@ -467,12 +409,12 @@ function ThreadCard({ thread }: { thread: Located }) {
                 type="button"
                 size="xs"
                 variant="ghost"
-                disabled={busy}
+                disabled={pendingThread}
                 onClick={() => setReply("")}
               >
                 Cancel
               </Button>
-              <Button type="submit" size="xs" disabled={busy}>
+              <Button type="submit" size="xs" disabled={pendingThread}>
                 Reply
               </Button>
             </div>
@@ -508,14 +450,15 @@ function CommentItem({
   canEdit: boolean;
   canDelete: boolean;
   busy: boolean;
-  onUpdate: (body: string) => Promise<boolean>;
+  onUpdate: (body: string) => void;
   onDelete: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
-  async function save(event?: FormEvent) {
+  function save(event?: FormEvent) {
     event?.preventDefault();
     if (editing === null || !editing.trim()) return;
-    if (editing === comment.body || (await onUpdate(editing))) setEditing(null);
+    if (editing !== comment.body) onUpdate(editing);
+    setEditing(null);
   }
   return (
     <div className="flex flex-col gap-0.5">

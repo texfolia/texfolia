@@ -65,6 +65,8 @@
         "@tanstack/ai-react": "^1.0.2",
         "@tanstack/hotkeys": "0.40.2",
         "@tanstack/markdown": "^1.2.0",
+        "@tanstack/query-core": "5.107.2",
+        "@tanstack/query-db-collection": "1.5.2",
         "@tanstack/react-db": "^1.0.0-rc.1.4",
         "@tanstack/react-hotkeys": "0.29.6",
         "@tanstack/react-router": "1.170.46",
@@ -986,6 +988,10 @@
     "@tanstack/openai-base": ["@tanstack/openai-base@1.0.4", "", { "dependencies": { "@tanstack/ai-utils": "^1.1.0", "openai": "^7.30.0" }, "peerDependencies": { "@tanstack/ai": "^1.4.0" } }, "sha512-PjWt6NJzFhnNfxPKJgigyuM1ADWMEMp+11MyA6UTVpc9EtoyGDeM156KMZ68gX2y3Vhmxkb4Gmw/+B6TQpblRQ=="],
 
     "@tanstack/pacer-lite": ["@tanstack/pacer-lite@0.2.2", "", {}, "sha512-eQ1MyLKCHyXiH7NbdmB80W77OhiMgGBUb+qDx/8WMGbwg5Lf/NlfD0TfNYAqY77i8V3AxoDoYdICrQE5ADw4Yw=="],
+
+    "@tanstack/query-core": ["@tanstack/query-core@5.107.2", "", {}, "sha512-npIQ9T9CpaEHgwCeqmazMtiBePlaSxfzt5qee2C8KLJnA9Kmiri0Rxls9bCdd0GXu9xCvdWA16t4GWP/bcOXbw=="],
+
+    "@tanstack/query-db-collection": ["@tanstack/query-db-collection@1.5.2", "", { "dependencies": { "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@tanstack/db": "^1.0.0-rc.0", "@tanstack/query-core": "^5.90.15", "typescript": ">=4.7" } }, "sha512-N1We6WDnLy5nGctQjtCihc6xBy3nbLMeLLDebouNY3dB01AcsRWh1Cop0/xeJ/47pm9J9+BFz3q9k1NzfAu7VQ=="],
 
     "@tanstack/react-db": ["@tanstack/react-db@1.0.0-rc.1.4", "", { "dependencies": { "@tanstack/db": "1.0.0-rc.1.4" }, "peerDependencies": { "react": ">=18.0.0" } }, "sha512-lA5KrIHCwfuLLvcYMoUIc6biihiFBE4K6piAKsW4DdRC2I2qssxyzyeHyYcBdGFhia+fPAel7Iu8pjvgjlgqYA=="],
 

@@ -44,7 +44,7 @@ export function AssistantHistory({
   children: ReactNode;
 }) {
   const chats = useAssistantThreads(projectId, prompt);
-  const { selected, error, mutating, refresh } = chats;
+  const { selected, error, creating, refresh } = chats;
   const [busy, setBusy] = useState(false);
   const [request, setRequest] = useState<ThreadRequest>();
   const openThread = useMemo(
@@ -85,7 +85,7 @@ export function AssistantHistory({
               key={thread.id}
               thread={thread}
               current={selected?.thread.id === thread.id}
-              disabled={busy || mutating}
+              disabled={busy || thread.id.startsWith("optimistic:")}
               onOpen={() => {
                 onShowAgents();
                 void chats.open(thread.id);
@@ -124,7 +124,7 @@ export function AssistantHistory({
             variant="ghost"
             size="icon-xs"
             aria-label="New chat"
-            disabled={busy || mutating}
+            disabled={busy || creating}
             onClick={() => void chats.create()}
           >
             <IconPlus />
@@ -162,7 +162,7 @@ export function AssistantHistory({
             <Button
               className="self-start"
               size="sm"
-              disabled={mutating}
+              disabled={creating}
               onClick={() => void chats.create()}
             >
               Start a chat
@@ -172,12 +172,11 @@ export function AssistantHistory({
       </aside>
       <ThreadDialog
         request={request}
-        saving={mutating}
-        onSubmit={(thread, title) =>
-          void chats.change(thread, title).then((changed) => {
-            if (changed) setRequest(undefined);
-          })
-        }
+        saving={false}
+        onSubmit={(thread, title) => {
+          setRequest(undefined);
+          void chats.change(thread, title);
+        }}
         onClose={() => setRequest(undefined)}
       />
     </div>

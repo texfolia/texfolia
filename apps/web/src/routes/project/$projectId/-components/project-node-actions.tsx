@@ -20,7 +20,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "#/components/ui/native-select";
-import { projectNodePaths } from "#/lib/projects";
+import { toast } from "#/components/ui/toast";
+import { projectNodePaths, renamedProjectNodes } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { useProjectFiles } from "#/providers/project-files-provider";
 
@@ -48,7 +49,6 @@ export function ProjectNodeActions({
 }) {
   const files = useProjectFiles();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [mainError, setMainError] = useState("");
@@ -59,22 +59,6 @@ export function ProjectNodeActions({
     for (const item of nodes)
       if (item.parentId && descendants.has(item.parentId))
         descendants.add(item.id);
-  }
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-      setOpen(false);
-    } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : "The file could not be updated. Try again.",
-      );
-    } finally {
-      setBusy(false);
-    }
   }
   return (
     <ContextMenu>
@@ -175,11 +159,9 @@ export function ProjectNodeActions({
       <Dialog
         open={open}
         onOpenChange={(next) => {
-          if (!busy) {
-            setOpen(next);
-            setError("");
-            setDeleting(false);
-          }
+          setOpen(next);
+          setError("");
+          setDeleting(false);
         }}
       >
         <DialogContent className="p-4">
@@ -200,24 +182,32 @@ export function ProjectNodeActions({
           )}
           {deleting ? (
             <div className="flex justify-end gap-2">
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setDeleting(false)}
-              >
+              <Button variant="ghost" onClick={() => setDeleting(false)}>
                 Back
               </Button>
               <Button
                 variant="destructive"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await files.nodes.delete(node.id).when("settled");
-                    await files.refresh();
-                  })
-                }
+                onClick={() => {
+                  setOpen(false);
+                  void files.nodes
+                    .delete(node.id)
+                    .when("settled")
+                    .then(() => {
+                      if (node.kind === "folder") void files.refresh();
+                    })
+                    .catch((failure: unknown) => {
+                      toast.add({
+                        title: `Could not delete “${node.name}”`,
+                        description:
+                          failure instanceof Error
+                            ? failure.message
+                            : "The item was restored. Try again.",
+                        type: "error",
+                      });
+                    });
+                }}
               >
-                {busy ? "Deleting…" : "Delete permanently"}
+                Delete permanently
               </Button>
             </div>
           ) : (
@@ -225,24 +215,43 @@ export function ProjectNodeActions({
               className="flex flex-col gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
+                setError("");
                 const data = new FormData(event.currentTarget);
-                void run(() =>
-                  files.rename(
+                const nextName = String(data.get("name"));
+                const nextParentId = String(data.get("parentId"));
+                try {
+                  renamedProjectNodes(
+                    nodes.filter((item) => item.projectId !== "out"),
                     node.id,
-                    String(data.get("name")),
-                    String(data.get("parentId")),
-                  ),
-                );
+                    nextName,
+                    nextParentId,
+                  );
+                } catch (failure) {
+                  setError(
+                    failure instanceof Error
+                      ? failure.message
+                      : "The file could not be updated. Try again.",
+                  );
+                  return;
+                }
+                setOpen(false);
+                void files
+                  .rename(node.id, nextName, nextParentId)
+                  .catch((failure: unknown) => {
+                    toast.add({
+                      title: `Could not update “${node.name}”`,
+                      description:
+                        failure instanceof Error
+                          ? failure.message
+                          : "The change was reverted. Try again.",
+                      type: "error",
+                    });
+                  });
               }}
             >
               <label className="block flex flex-col gap-2 text-sm">
                 <span>Name</span>
-                <Input
-                  name="name"
-                  required
-                  defaultValue={node.name}
-                  disabled={busy}
-                />
+                <Input name="name" required defaultValue={node.name} />
               </label>
               <label className="block flex flex-col gap-2 text-sm">
                 <span>Folder</span>
@@ -250,7 +259,6 @@ export function ProjectNodeActions({
                   aria-label="Folder"
                   name="parentId"
                   defaultValue={node.parentId ?? ""}
-                  disabled={busy}
                   className="w-full"
                 >
                   {nodes
@@ -269,14 +277,11 @@ export function ProjectNodeActions({
                 <Button
                   type="button"
                   variant="destructive"
-                  disabled={busy}
                   onClick={() => setDeleting(true)}
                 >
                   Delete…
                 </Button>
-                <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save changes"}
-                </Button>
+                <Button type="submit">Save changes</Button>
               </div>
             </form>
           )}
