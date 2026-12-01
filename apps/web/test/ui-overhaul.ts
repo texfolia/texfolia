@@ -1305,15 +1305,19 @@ try {
   await owner
     .getByRole("button", { name: "appendix.tex", exact: true })
     .waitFor();
-  assert(
-    await db.query.projectNode.findFirst({
-      where: {
-        projectId: project.id,
-        name: "appendix.tex",
-        parentId: folderId,
-        deletedAt: { isNull: true },
-      },
-    }),
+  await eventually(
+    async () =>
+      Boolean(
+        await db.query.projectNode.findFirst({
+          where: {
+            projectId: project.id,
+            name: "appendix.tex",
+            parentId: folderId,
+            deletedAt: { isNull: true },
+          },
+        }),
+      ),
+    "Optimistic rename persists to the database",
   );
   const editor = owner.locator('.cm-content[contenteditable="true"]');
   await editor.focus();
