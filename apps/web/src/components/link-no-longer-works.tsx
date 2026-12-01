@@ -6,7 +6,8 @@ export function LinkNoLongerWorks() {
   return (
     <main
       id="main-content"
-      className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 px-6"
+      tabIndex={-1}
+      className="mx-auto flex min-h-[calc(100svh-var(--site-header-height,0px))] max-w-xl flex-col justify-center gap-4 px-6"
     >
       <h1 className="text-2xl">This link no longer works</h1>
       <p className="text-muted-foreground">

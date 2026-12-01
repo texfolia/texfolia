@@ -138,6 +138,16 @@ try {
   // Noto Serif is the landing page's display face only.
   assert.doesNotMatch(loginPage, /noto-serif/);
   const homePage = await (await fetch(new URL("/", origin))).text();
+  const phoneHero = homePage.match(
+    /data:image\/avif;base64,[A-Za-z0-9+/=]+/,
+  )?.[0];
+  assert(phoneHero, "The phone hero should arrive in the landing HTML");
+  assert(!loginPage.includes(phoneHero), "Login sends the landing hero");
+  for (const [name, source] of rootScripts)
+    assert(
+      !source.includes(phoneHero),
+      `Every page loads the phone hero in ${name}`,
+    );
   assert.match(
     homePage,
     /<link rel="preload" href="\/assets\/noto-serif-latin-wght-normal-[^"]+\.woff2" as="font"/,

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { paidPlans } from "@texfolia/contracts/plans";
+import { freePlan, paidPlans } from "@texfolia/contracts/plans";
 
 import { Page } from "#/components/page";
 import {
@@ -24,9 +24,9 @@ const storagePolicy = "10 MiB per source file; 50 MiB per project";
 
 const plans = [
   {
-    name: "Free",
+    name: freePlan.name,
     description: "For learning LaTeX and writing together.",
-    price: 0,
+    price: freePlan.monthlyUsd,
     priceUnit: "",
     primary: false,
     buttonText: "Get started for free",
@@ -125,7 +125,8 @@ export function Pricing() {
     <Page>
       <main
         id="main-content"
-        className="mx-auto w-full max-w-7xl px-6 py-16 sm:px-8 sm:py-24"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-7xl scroll-mt-(--site-header-height) px-6 py-16 sm:px-8 sm:py-24"
       >
         <h1 className="font-heading text-5xl font-semibold tracking-tight sm:text-6xl">
           Space to do your best work.

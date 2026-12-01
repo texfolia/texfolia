@@ -20,7 +20,8 @@ export function PolicyLayout({
     <Page>
       <main
         id="main-content"
-        className="mx-auto w-full max-w-3xl px-6 py-16 sm:py-24"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-3xl scroll-mt-(--site-header-height) px-6 py-16 sm:py-24"
       >
         <h1 className="font-heading text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
           {title}
@@ -77,7 +78,7 @@ function PolicyBlock({ id, title, body }: PolicySection) {
     <section
       id={id}
       aria-labelledby={`${id}-heading`}
-      className="scroll-mt-8 border-t pt-8"
+      className="scroll-mt-[calc(var(--site-header-height)+1rem)] border-t pt-8"
     >
       <h2 id={`${id}-heading`} className="text-xl font-semibold text-balance">
         {title}

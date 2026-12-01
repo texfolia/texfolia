@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { LinkNoLongerWorks } from "#/components/link-no-longer-works";
+import { Page } from "#/components/page";
 import { shareTokenPattern } from "#/lib/sharing/share-token";
 
 // The link people receive. It only redeems the token and redirects to the
@@ -60,5 +61,9 @@ export const Route = createFileRoute("/share/$token")({
       { name: "referrer", content: "no-referrer" },
     ],
   }),
-  component: LinkNoLongerWorks,
+  component: () => (
+    <Page>
+      <LinkNoLongerWorks />
+    </Page>
+  ),
 });

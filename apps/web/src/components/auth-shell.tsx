@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { Header } from "./header";
+
 /** The centered page around the sign-in and sign-up forms. */
 export function AuthShell({
   title,
@@ -14,23 +16,12 @@ export function AuthShell({
   footer?: ReactNode;
 }) {
   return (
-    <div className="bg-background text-foreground min-h-svh">
-      <a
-        href="#auth-form"
-        className="bg-background sr-only z-50 p-3 focus:not-sr-only focus:absolute focus:top-0 focus:left-0"
-      >
-        Skip to form
-      </a>
+    <div className="bg-background text-foreground flex min-h-svh flex-col [--site-header-height:5.5rem] sm:[--site-header-height:4.5rem]">
+      <Header authPage />
       <main
         id="main-content"
-        className="flex min-h-svh flex-col items-center justify-center px-4 py-12 sm:px-6"
+        className="flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6 [&_#auth-form]:scroll-mt-[calc(var(--site-header-height)+1rem)]"
       >
-        <Link
-          to="/"
-          className="font-heading mb-8 text-xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4"
-        >
-          Texfolia<span className="text-muted-foreground">.</span>
-        </Link>
         <div className="flex w-full max-w-sm flex-col gap-6">
           <div className="flex flex-col gap-2 text-center">
             <h1 className="font-heading text-xl font-medium tracking-tight">
