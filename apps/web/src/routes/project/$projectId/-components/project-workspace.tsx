@@ -28,6 +28,7 @@ import { FileDrafts } from "#/lib/workspace/file-drafts";
 import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
+import { ShortcutScope } from "#/providers/shortcuts-provider";
 import {
   createWorkspaceStore,
   type WorkspaceActions,
@@ -466,151 +467,155 @@ export function ProjectWorkspace({
   }
 
   return (
-    <WorkspaceProvider actions={workspaceActions} store={store}>
-      <SidebarProvider
-        ref={container}
-        className={cn(
-          "h-svh min-h-0 flex-col overflow-hidden [--workspace-footer-height:2rem] [--workspace-header-height:2.5rem] **:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none [&_[data-slot=sidebar-footer]]:p-0 [&_[data-slot=sidebar-group]]:p-0 [&_[data-slot=sidebar-menu]]:gap-0",
-        )}
-      >
-        <WorkspaceDialogs
-          settingsOpen={settingsOpen}
-          references={references}
-          knownKeys={result.analysis.citations}
-          palette={palette}
-          commands={commands}
-        />
-        <WorkspaceMenu
-          name={name}
-          canWrite={writable && ready}
-          saving={sources.saving}
-          compiling={compilation.compiling}
-          compileAvailable={!!main}
-          editorAvailable={editing}
-          insertAvailable={insertAvailable}
-          scratchpadDisabled={!ready}
-          onScratchpad={panels.openScratchpad}
-          compileOnSave={compileSettings.onSave}
-          onSave={save}
-          onSaveOnly={saveOnly}
-          onCompile={() => compile()}
-          onClean={() => compile(true)}
-          onCreate={(kind) => createRef.current?.start(kind)}
-          onUpload={() => uploadRef.current?.open()}
-          onExport={() => exportRef.current?.open()}
-          onSettings={openSettings}
-          onEditor={panels.runCommand}
-          onSearch={openSearch}
-          onQuickOpen={() => palette.open("files")}
-          onCommandPalette={() => palette.open("commands")}
-          onAddReference={() => addReference()}
-          chrome={chrome}
-          onChrome={updateChrome}
-          onPanel={(view) => updateChrome({ panelOpen: true, panelView: view })}
-        />
-        <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <WorkspaceAgentsSidebar
-            projectId={projectId}
-            prompt={requests.assistantPrompt}
+    <ShortcutScope scope="workspace">
+      <WorkspaceProvider actions={workspaceActions} store={store}>
+        <SidebarProvider
+          ref={container}
+          className={cn(
+            "h-svh min-h-0 flex-col overflow-hidden [--workspace-footer-height:2rem] [--workspace-header-height:2.5rem] **:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none [&_[data-slot=sidebar-footer]]:p-0 [&_[data-slot=sidebar-group]]:p-0 [&_[data-slot=sidebar-menu]]:gap-0",
+          )}
+        >
+          <WorkspaceDialogs
+            settingsOpen={settingsOpen}
+            references={references}
+            knownKeys={result.analysis.citations}
+            palette={palette}
+            commands={commands}
+          />
+          <WorkspaceMenu
+            name={name}
+            canWrite={writable && ready}
+            saving={sources.saving}
+            compiling={compilation.compiling}
+            compileAvailable={!!main}
+            editorAvailable={editing}
+            insertAvailable={insertAvailable}
+            scratchpadDisabled={!ready}
+            onScratchpad={panels.openScratchpad}
+            compileOnSave={compileSettings.onSave}
+            onSave={save}
+            onSaveOnly={saveOnly}
+            onCompile={() => compile()}
+            onClean={() => compile(true)}
+            onCreate={(kind) => createRef.current?.start(kind)}
+            onUpload={() => uploadRef.current?.open()}
+            onExport={() => exportRef.current?.open()}
+            onSettings={openSettings}
+            onEditor={panels.runCommand}
+            onSearch={openSearch}
+            onQuickOpen={() => palette.open("files")}
+            onCommandPalette={() => palette.open("commands")}
+            onAddReference={() => addReference()}
             chrome={chrome}
             onChrome={updateChrome}
+            onPanel={(view) =>
+              updateChrome({ panelOpen: true, panelView: view })
+            }
           />
-          <main
-            id="main-content"
-            tabIndex={-1}
-            aria-label="Editor"
-            className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden focus:outline-none"
-          >
-            {!ready && (
-              <p role="status" className="border-b px-3 py-2 text-sm">
-                Loading server sources…
-              </p>
-            )}
-            <WorkspaceAlert>
-              {sources.sourceError || fileStatus.error}
-            </WorkspaceAlert>
-            <WorkspaceAlert>{mainDocument.error}</WorkspaceAlert>
-            <WorkspaceAlert>{compilation.compileError}</WorkspaceAlert>
-            <div className="min-h-0 flex-1">
-              <ClientOnly>
-                <DockviewReact
-                  className="isolate size-full"
-                  theme={dockTheme}
-                  components={dockComponents}
-                  tabComponents={dockTabComponents}
-                  defaultTabComponent={FileTab}
-                  onReady={onReady}
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
+            <WorkspaceAgentsSidebar
+              projectId={projectId}
+              prompt={requests.assistantPrompt}
+              chrome={chrome}
+              onChrome={updateChrome}
+            />
+            <main
+              id="main-content"
+              tabIndex={-1}
+              aria-label="Editor"
+              className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden focus:outline-none"
+            >
+              {!ready && (
+                <p role="status" className="border-b px-3 py-2 text-sm">
+                  Loading server sources…
+                </p>
+              )}
+              <WorkspaceAlert>
+                {sources.sourceError || fileStatus.error}
+              </WorkspaceAlert>
+              <WorkspaceAlert>{mainDocument.error}</WorkspaceAlert>
+              <WorkspaceAlert>{compilation.compileError}</WorkspaceAlert>
+              <div className="min-h-0 flex-1">
+                <ClientOnly>
+                  <DockviewReact
+                    className="isolate size-full"
+                    theme={dockTheme}
+                    components={dockComponents}
+                    tabComponents={dockTabComponents}
+                    defaultTabComponent={FileTab}
+                    onReady={onReady}
+                  />
+                </ClientOnly>
+              </div>
+              {chrome.panelOpen && (
+                <WorkspacePanel
+                  view={chrome.panelView}
+                  height={chrome.panelHeight}
+                  problemCount={allProblems.length}
+                  openedAt={openedAt}
+                  onView={(panelView) => updateChrome({ panelView })}
+                  onResize={(panelHeight) => updateChrome({ panelHeight })}
+                  onClose={() => updateChrome({ panelOpen: false })}
                 />
-              </ClientOnly>
-            </div>
-            {chrome.panelOpen && (
-              <WorkspacePanel
-                view={chrome.panelView}
-                height={chrome.panelHeight}
-                problemCount={allProblems.length}
-                openedAt={openedAt}
-                onView={(panelView) => updateChrome({ panelView })}
-                onResize={(panelHeight) => updateChrome({ panelHeight })}
-                onClose={() => updateChrome({ panelOpen: false })}
+              )}
+            </main>
+            {chrome.rightOpen && (
+              <SidebarResize
+                side="right"
+                width={chrome.rightWidth}
+                onResize={(rightWidth) => updateChrome({ rightWidth })}
               />
             )}
-          </main>
-          {chrome.rightOpen && (
-            <SidebarResize
-              side="right"
-              width={chrome.rightWidth}
-              onResize={(rightWidth) => updateChrome({ rightWidth })}
-            />
-          )}
-          <div
-            hidden={!chrome.rightOpen}
-            style={{ width: chrome.rightWidth }}
-            className="z-30 h-full min-w-0 shrink-0 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:max-w-[85%] [&[hidden]]:hidden"
-          >
-            <ProjectSidebar
-              name={name}
-              nodes={nodes}
-              activeId={activeId}
-              ready={ready}
-              open={chrome.rightOpen}
-              onOpen={panels.openFile}
-              onOpenGenerated={panels.openGenerated}
-              sources={sources.sourceFiles}
-              view={chrome.rightView}
-              onClose={() => updateChrome({ rightOpen: false })}
-              createRef={createRef}
-              uploadRef={uploadRef}
-              exportRef={exportRef}
-              searchRequest={requests.searchRequest}
-            />
+            <div
+              hidden={!chrome.rightOpen}
+              style={{ width: chrome.rightWidth }}
+              className="z-30 h-full min-w-0 shrink-0 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:max-w-[85%] [&[hidden]]:hidden"
+            >
+              <ProjectSidebar
+                name={name}
+                nodes={nodes}
+                activeId={activeId}
+                ready={ready}
+                open={chrome.rightOpen}
+                onOpen={panels.openFile}
+                onOpenGenerated={panels.openGenerated}
+                sources={sources.sourceFiles}
+                view={chrome.rightView}
+                onClose={() => updateChrome({ rightOpen: false })}
+                createRef={createRef}
+                uploadRef={uploadRef}
+                exportRef={exportRef}
+                searchRequest={requests.searchRequest}
+              />
+            </div>
           </div>
-        </div>
-        <WorkspaceStatusBar
-          chrome={chrome}
-          onChrome={updateChrome}
-          onTogglePanel={togglePanel}
-          problemCount={allProblems.length}
-          unresolvedCommentCount={
-            comments.data?.threads.filter((thread) => !thread.resolvedAt)
-              .length ?? 0
-          }
-          compileStatus={compilation.status}
-          compileDisabled={!main || !writable || !ready || sources.saving}
-          onCompile={() => compile()}
-          words={main ? result.words : undefined}
-          onRevealWords={(path, line) => panels.reveal(path, line)}
-          git={git.state}
-          scratchpadDisabled={!ready}
-          onScratchpad={panels.openScratchpad}
-          paths={paths}
-          onOpenFile={(nodeId) => {
-            const node = nodes.find((item) => item.id === nodeId);
-            if (node) panels.openFile(node, false);
-          }}
-          location={tabLocation(activeId, paths)}
-          cursor={panels.cursor}
-        />
-      </SidebarProvider>
-    </WorkspaceProvider>
+          <WorkspaceStatusBar
+            chrome={chrome}
+            onChrome={updateChrome}
+            onTogglePanel={togglePanel}
+            problemCount={allProblems.length}
+            unresolvedCommentCount={
+              comments.data?.threads.filter((thread) => !thread.resolvedAt)
+                .length ?? 0
+            }
+            compileStatus={compilation.status}
+            compileDisabled={!main || !writable || !ready || sources.saving}
+            onCompile={() => compile()}
+            words={main ? result.words : undefined}
+            onRevealWords={(path, line) => panels.reveal(path, line)}
+            git={git.state}
+            scratchpadDisabled={!ready}
+            onScratchpad={panels.openScratchpad}
+            paths={paths}
+            onOpenFile={(nodeId) => {
+              const node = nodes.find((item) => item.id === nodeId);
+              if (node) panels.openFile(node, false);
+            }}
+            location={tabLocation(activeId, paths)}
+            cursor={panels.cursor}
+          />
+        </SidebarProvider>
+      </WorkspaceProvider>
+    </ShortcutScope>
   );
 }

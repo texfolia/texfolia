@@ -49,7 +49,9 @@ import {
 } from "#/lib/mentions/tokens";
 import { SourceDecorations } from "#/lib/rich-text/decorations";
 import { markdownFormat } from "#/lib/rich-text/formats";
+import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
 import { downloadFile } from "#/lib/storage/browser";
+import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
@@ -332,25 +334,25 @@ function ScratchpadNotes({
     if (editor && focus) editor.commands.focus();
   }, [editor, focus]);
 
+  const section = useRef<HTMLElement>(null);
+  useAppShortcut("markdown", onOpenPreview, { target: section });
+  const previewKeys = useShortcuts().markdown;
+  const [mac] = useState(isMac);
+
   return (
     <section
+      ref={section}
       aria-label="Scratchpad editor"
       className="bg-background flex h-full min-h-0 min-w-0 flex-col"
-      onKeyDown={(event) => {
-        if (
-          (event.metaKey || event.ctrlKey) &&
-          event.shiftKey &&
-          event.key.toLowerCase() === "v"
-        ) {
-          event.preventDefault();
-          onOpenPreview();
-        }
-      }}
     >
       <PanelHeader title={scratchpadTitle}>
         <PanelActions label="Editor actions">
           <PanelAction
-            label="Open Markdown preview (⌘/Ctrl+Shift+V)"
+            label={
+              previewKeys
+                ? `Open Markdown preview (${bindingLabel(previewKeys, mac)})`
+                : "Open Markdown preview"
+            }
             onClick={onOpenPreview}
           >
             <IconEye />

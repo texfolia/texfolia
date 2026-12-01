@@ -26,6 +26,7 @@ Code where that doesn't take over an important browser or editor key.
 | Search projects (Projects)   | Mod+P                       |
 | New project (Projects)       | N P                         |
 | Search in project            | Mod+Shift+F                 |
+| Search in PDF (PDF preview)  | Mod+F                       |
 
 Bold, italic, and underline use **Mod+B**, **Mod+I**, and **Mod+U**, and
 headings use **Mod+Alt+0** to **Mod+Alt+6**. **Mod+/** toggles comments.
@@ -44,6 +45,7 @@ row separated by pauses, like **Mod+K S**. Press **Enter** to finish or
   default.
 - Two shortcuts conflict when they're the same, or when one starts the other.
   Fix conflicts before you save.
+- Only the shortcuts you change are saved, so the others pick up new defaults.
 
 Sequences must be finished within a second. While you type in the editor or a
 text field, only shortcuts that start with Mod, Ctrl, or Alt work, so **N P**

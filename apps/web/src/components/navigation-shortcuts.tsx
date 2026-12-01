@@ -11,7 +11,7 @@ export function NavigationShortcuts({ userId }: { userId: string }) {
   const [store] = useState(() => createBrowserSettingsStore(window, userId));
   const settings = useSyncExternalStore(store.subscribe, store.get, store.get);
   return (
-    <ShortcutsProvider map={settings.shortcuts}>
+    <ShortcutsProvider overrides={settings.shortcuts}>
       <NavigationActions />
     </ShortcutsProvider>
   );

@@ -11,10 +11,7 @@ import {
 } from "#/lib/editor/keymaps/extension";
 import type { EditorKeymap } from "#/lib/editor/keymaps/keymaps";
 
-import {
-  defaultShortcuts,
-  type ShortcutAction,
-} from "../../src/lib/shortcuts/shortcuts";
+import { type ShortcutAction } from "../../src/lib/shortcuts/shortcuts";
 import {
   ShortcutsProvider,
   useAppShortcut,
@@ -64,7 +61,7 @@ function App() {
     [loaded],
   );
   return (
-    <ShortcutsProvider map={defaultShortcuts} editorKeymap={mode}>
+    <ShortcutsProvider overrides={{}} editorKeymap={mode}>
       {(
         [
           "save",

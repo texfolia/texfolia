@@ -25,7 +25,7 @@ without saving. Keep editing returns to the draft. Browser reloads and tab
 closure use the browser's unsaved-changes prompt on Preferences.
 
 Appearance uses `texfolia.appearance.v2:<userId>`. Editor preferences (including the keymap), compile preferences,
-the personal dictionary, and the shortcut map use `texfolia.settings.v2:<userId>`. These are browser-local values,
+the personal dictionary, and the shortcut overrides use `texfolia.settings.v2:<userId>`. These are browser-local values,
 with no account sync. The old browser editor preference migrates on first use.
 The editor toolbar's Wrap lines control and the PDF viewer's match-theme control
 continue to save immediately.
@@ -79,10 +79,15 @@ on Apply or Save. The editor's **Add to dictionary** saves immediately. See
 
 ## Keyboard shortcuts
 
-`apps/web/src/lib/shortcuts/shortcuts.ts` owns the action catalog, default bindings,
-validation, and conflict checks. Defaults copy VS Code unless that would take
-over an important browser or editor function. The recorder accepts one chord or
-up to four chords separated by spaces. Enter finishes recording. Escape cancels
+`apps/web/src/lib/shortcuts/shortcuts.ts` declares every action with TanStack
+Hotkeys (`@tanstack/react-hotkeys`, pinned while it is in beta) in
+`defineAppHotkeys`, the single shortcut registry. It also owns validation of the
+user's overrides and conflict checks, which use TanStack's `findConflicts`.
+Components register an action with `useAppShortcut`, never with their own
+`keydown` listener; `useShortcuts` returns the current bindings for menus,
+Quick Open and the command palette. Defaults copy VS Code unless that would take
+over an important browser or editor function. The recorder (`useHotkeyRecorder`) accepts one chord or
+up to four chords. Enter finishes recording. Escape cancels
 it. Clear leaves an action unassigned. Reset restores one action, and Reset all
 restores every default.
 
@@ -103,6 +108,7 @@ restores every default.
 | Command palette              | Mod+Shift+P                 | Show All Commands                    |
 | Search projects              | Mod+P                       | Go to File                           |
 | Search in project            | Mod+Shift+F                 | Search: Find in Files                |
+| Search in PDF                | Mod+F                       | Find (in the PDF preview)            |
 
 Bold, Italic, Underline (Mod+B/I/U) and headings (Mod+Alt+0–6) keep the
 standard rich-text bindings. New project keeps the N P sequence because the
@@ -110,16 +116,18 @@ browser reserves Mod+N.
 
 An action can apply to one page: Search projects and New project to the dashboard,
 and Go to file and Command palette to the workspace. Actions of different pages can
-share a binding. Stored shortcuts gain new actions with their default binding, or
-none when that would take over a binding already in use.
+share a binding; `ShortcutScope` activates a page's actions. Only bindings that
+differ from the defaults are stored, as TanStack `customHotkeys`: a chord string,
+an array for a sequence, or `null` for an unassigned action. Other actions
+follow new defaults.
 
 Bindings conflict when they match or when one is the prefix of another
-sequence. Explicit Ctrl and Meta modifiers are checked against Mod on their
-respective platforms. Unassigned actions never conflict. Conflicts prevent Apply
+sequence. Mod is resolved for the current platform, so an explicit Control binding
+conflicts with a Mod binding on Windows and Linux but not on macOS. Unassigned actions never conflict. Conflicts prevent Apply
 and Save.
 
-The shortcut dispatcher uses the committed map. Sequences expire after one
-second. In inputs, editable content, and CodeMirror, only bindings whose first
+Hotkeys listen in the capture phase, before the editor's own key handlers, and
+use the committed overrides. Sequences expire after one second. In inputs, editable content, and CodeMirror, only bindings whose first
 chord uses Mod, Ctrl, Meta, or Alt run, so Mod+S and Mod+K S work while typing
 but N P does not. The editor keeps Mod+/ for toggling comments. Browser and editor
 defaults for clipboard actions, selection, undo, redo, search, and Tab indentation
