@@ -18,5 +18,10 @@ export function linkButton({
   size?: keyof typeof sizes;
   className?: string;
 } = {}) {
-  return cn(buttonVariants({ variant }), sizes[size], className);
+  return cn(
+    buttonVariants({ variant }),
+    sizes[size],
+    "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2",
+    className,
+  );
 }

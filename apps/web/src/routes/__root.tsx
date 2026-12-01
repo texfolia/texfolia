@@ -2,21 +2,29 @@ import notoSansLatin from "@fontsource-variable/noto-sans/files/noto-sans-latin-
 import { createRootRoute } from "@tanstack/react-router";
 
 import { getSession } from "#/lib/auth.functions";
-import { isAppPath, themeBootstrap } from "#/lib/theme/theme-bootstrap";
+import {
+  isAppPath,
+  siteThemeBootstrap,
+  themeBootstrap,
+} from "#/lib/theme/theme-bootstrap";
 import { RootDocument, RouteNotice } from "#/routes/-components/root-document";
 
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
-  beforeLoad: async ({ location }) => ({
-    appUser: isAppPath(location.pathname)
-      ? ((await getSession())?.user ?? null)
-      : null,
-  }),
+  beforeLoad: async ({ location }) => {
+    const site = !isAppPath(location.pathname);
+    return {
+      site,
+      appUser: site ? null : ((await getSession())?.user ?? null),
+    };
+  },
   head: ({ match }) => ({
-    scripts: match.context.appUser
-      ? [{ children: themeBootstrap(match.context.appUser.id) }]
-      : [],
+    scripts: match.context.site
+      ? [{ children: siteThemeBootstrap }]
+      : match.context.appUser
+        ? [{ children: themeBootstrap(match.context.appUser.id) }]
+        : [],
     meta: [
       {
         charSet: "utf-8",

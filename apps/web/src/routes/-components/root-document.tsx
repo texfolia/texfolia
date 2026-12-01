@@ -21,7 +21,7 @@ export function RootDocument() {
     <html
       lang="en"
       suppressHydrationWarning
-      className="caret-foreground [:where(&)_*]:border-border [:where(&)_*]:outline-ring/50 [scrollbar-color:var(--border)_var(--background)] font-sans selection:bg-(--selection) selection:text-(--selection-foreground) [&_[data-slot=input]]:text-(--input-foreground) [&_[data-slot=input]]:placeholder:text-(--input-placeholder) [&_[data-slot=textarea]]:text-(--input-foreground) [&_[data-slot=textarea]]:placeholder:text-(--input-placeholder) [&_select]:text-(--input-foreground)"
+      className="caret-foreground [:where(&)_*]:border-border [:where(&)_*]:outline-ring/50 [scrollbar-color:var(--border)_var(--background)] font-sans scheme-light selection:bg-(--selection) selection:text-(--selection-foreground) [&_[data-slot=input]]:text-(--input-foreground) [&_[data-slot=input]]:placeholder:text-(--input-placeholder) [&_[data-slot=textarea]]:text-(--input-foreground) [&_[data-slot=textarea]]:placeholder:text-(--input-placeholder) [&_select]:text-(--input-foreground) [&.dark]:scheme-dark"
     >
       <head>
         <HeadContent />
@@ -52,12 +52,19 @@ export function RootDocument() {
 }
 
 function BrandThemeReset() {
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
+  const site = useRouterState({
+    select: (state) => !isAppPath(state.location.pathname),
   });
   useLayoutEffect(() => {
-    if (!isAppPath(pathname)) clearAppTheme(document.documentElement);
-  }, [pathname]);
+    if (!site) return;
+    const root = document.documentElement;
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    const update = () => root.classList.toggle("dark", scheme.matches);
+    clearAppTheme(root);
+    update();
+    scheme.addEventListener("change", update);
+    return () => scheme.removeEventListener("change", update);
+  }, [site]);
   return null;
 }
 
@@ -75,6 +82,7 @@ export function RouteNotice({
       <Header />
       <main
         id="main-content"
+        tabIndex={-1}
         className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-6 py-20"
       >
         <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">

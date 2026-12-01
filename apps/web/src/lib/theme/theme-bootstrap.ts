@@ -65,3 +65,6 @@ export function clearAppTheme(root: HTMLElement) {
   root.style.removeProperty("color-scheme");
   delete root.dataset.appTheme;
 }
+
+export const siteThemeBootstrap =
+  "document.documentElement.classList.toggle('dark',matchMedia('(prefers-color-scheme: dark)').matches)";

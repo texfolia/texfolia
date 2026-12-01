@@ -225,6 +225,7 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
 - **Brand** (indigo) is subtle and rare. It's a new token, not shadcn's `accent`, which stays the neutral hover wash.
   - **Budget:** at most one brand use per view. Typical uses are one eyebrow label above a landing-page section, one emphasized word in the hero, a small focus or "new" dot, or the single color of an illustration or diagram.
   - **Subtle:** use it as text or a thin stroke, never as a fill. For a tint, keep it at 10% or less (`bg-brand/10`).
+  - **The landing hero** on `/` can use muted natural colors in its full-bleed illustration. Any indigo in the landscape is the hero's one brand use. The sky blends into the page in both themes. Text, controls and the contrast scrim use neutral colors.
   - **Not for routine UI:** links are `foreground` with an underline, not indigo. Nav, active tabs, buttons, cards, badges and backgrounds stay neutral.
 - **Default palette:** `src/styles.css` (neutral, indigo brand) covers the site routes, plus app routes before a theme is applied. Light mode uses the shadcn indigo theme's primary (8.1:1 on the background). Dark mode uses indigo-400 (6.3:1), because that theme's dark primary is only 2:1 as text. On themed routes, `brand` comes from the theme's caret color when it reaches 4.5:1 on the background, otherwise fg (Solarized's carets are too faint). Don't hard-code indigo anywhere a theme should be able to override it.
 - **Accent** shows hover, selection and pressed state in the workspace. Sidebar rows use the `sidebar-accent` roles.
@@ -287,6 +288,8 @@ Below the medium breakpoint (48rem), opening a sidebar closes the others. Sideba
 ### Site
 
 Pages use a centered column up to `max-w-7xl` with generous vertical rhythm. Only the landing page uses serif headings; pricing and policy pages use Noto Sans headings. Policy pages use `src/components/policy-layout.tsx`.
+
+The site header is sticky. On `/`, it sits over the illustrated hero and fades in its background and bottom border as the page scrolls. On other pages it starts solid. Below the hero, small neutral illustrations isolate individual product features.
 
 ## Elevation & Depth
 

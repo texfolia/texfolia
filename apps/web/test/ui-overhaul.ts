@@ -359,8 +359,11 @@ try {
   }
   await publicPage.goto(origin);
   await publicPage
-    .getByRole("heading", { level: 1 })
-    .filter({ hasText: /Good ideas/ })
+    .getByRole("heading", {
+      level: 1,
+      name: "Write LaTeX together.",
+      exact: true,
+    })
     .waitFor();
   await publicPage.goto(`${origin}/login`);
   const legalNavigation = publicPage.getByRole("navigation", {
