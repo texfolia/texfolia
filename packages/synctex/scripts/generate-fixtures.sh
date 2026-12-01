@@ -11,8 +11,8 @@
 #                         at the middle of every box from view:
 #                         page, x, y, file, line
 #
-# Documents compile in /tmp/texfolia-fixture/source, like the compiler's
-# working folder, so recorded paths look like the ones Texfolia sees.
+# Documents compile in /tmp/synctex-fixture/source, so recorded paths start
+# there, as they would in any build folder.
 #
 #   bash scripts/generate-fixtures.sh [image]
 set -euo pipefail
@@ -25,7 +25,7 @@ docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp/home \
   -v "$PWD/test/fixtures:/fixtures" --entrypoint bash "$image" -c '
 set -eu
 mkdir -p "$HOME"
-work=/tmp/texfolia-fixture/source
+work=/tmp/synctex-fixture/source
 for doc in /fixtures/*/; do
   doc=${doc%/}
   rm -rf "$doc/generated" && mkdir "$doc/generated"

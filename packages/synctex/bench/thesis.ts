@@ -1,9 +1,13 @@
-// Writes a thesis-sized LaTeX document to bench/.cache/thesis: 12 chapters of
-// paragraphs, sections, equations, lists, tables, footnotes and figures, about
-// 300 pages. The text is generated, so it is the same on every run.
+// Writes a thesis-like LaTeX document: chapters of paragraphs, sections,
+// equations, lists, tables, footnotes and figures, about 25 pages each. The
+// text is generated, so it is the same on every run.
+//
+//   bun bench/thesis.ts <out dir> <chapters>
 import { mkdir, rm } from "node:fs/promises";
 
-const out = new URL(".cache/thesis/", import.meta.url).pathname;
+const [dir, chapterCount = "12"] = process.argv.slice(2);
+if (!dir) throw new Error("Usage: bun bench/thesis.ts <out dir> <chapters>");
+const out = `${dir}/`;
 await rm(out, { recursive: true, force: true });
 await mkdir(`${out}chapters`, { recursive: true });
 
@@ -26,7 +30,7 @@ const paragraph = () =>
   ).join("\n");
 
 const chapters: string[] = [];
-for (let c = 1; c <= 12; c++) {
+for (let c = 1; c <= Number(chapterCount); c++) {
   const lines = [`\\chapter{Chapter ${c}}`];
   for (let s = 1; s <= 6; s++) {
     lines.push(`\\section{Section ${c}.${s}}`, "");
@@ -70,7 +74,7 @@ for (let c = 1; c <= 12; c++) {
       lines.push("");
     }
   }
-  const name = `chapters/chapter${String(c).padStart(2, "0")}`;
+  const name = `chapters/chapter${String(c).padStart(3, "0")}`;
   await Bun.write(`${out}${name}.tex`, `${lines.join("\n")}\n`);
   chapters.push(`\\include{${name}}`);
 }

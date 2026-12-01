@@ -5,8 +5,8 @@ import { readSyncTex } from "../src/index.ts";
 export const engines = ["pdflatex", "xelatex", "lualatex"] as const;
 export const fixtures = ["project", "magnified", "forms"] as const;
 
-// The fixtures compile in /tmp/texfolia-fixture/source.
-const prefix = "/tmp/texfolia-fixture/source/./";
+// The fixtures compile in /tmp/synctex-fixture/source.
+const prefix = "/tmp/synctex-fixture/source/./";
 export const resolveInput = (path: string) =>
   path.startsWith(prefix) && path.endsWith(".tex")
     ? path.slice(prefix.length)

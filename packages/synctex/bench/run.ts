@@ -1,82 +1,84 @@
-// Times reading and searching the thesis from bench/build.sh, and reports the
-// memory the parsed file keeps.
+// Benchmarks reading and searching the documents from bench/build.sh, for
+// this checkout and, optionally, another Git revision, under Bun and Node.
+// Each measurement runs bench/measure.ts in a fresh process, and the results
+// print as a Markdown table.
 //
-//   bun bench/run.ts [path/to/file.synctex.gz]
-import { readSyncTex, type SyncTex } from "../src/index.ts";
+//   bun bench/run.ts [--baseline <git ref>] [--runtime bun|node]... [filter]
+//
+// `filter` keeps the documents whose path contains it, such as `huge` or
+// `large/xelatex`. Node is found on PATH, or set NODE to its path.
+import { parseArgs } from "node:util";
 
-const path =
-  process.argv[2] ??
-  new URL(".cache/thesis/main.synctex.gz", import.meta.url).pathname;
-const file = Bun.file(path);
-if (!(await file.exists())) {
-  console.error(`Missing ${path}. Run \`bash bench/build.sh\` first.`);
-  process.exit(1);
-}
-const bytes = new Uint8Array(await file.arrayBuffer());
-const prefix = "/tmp/texfolia-bench/source/./";
-const resolveInput = (input: string) =>
-  input.startsWith(prefix) ? input.slice(prefix.length) : undefined;
-const read = () => readSyncTex(new Blob([bytes]), { resolveInput });
+import { build, cache, documents } from "./lib.ts";
 
-const median = (values: number[]) =>
-  values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
-async function time<T>(runs: number, run: () => T | Promise<T>) {
-  const times: number[] = [];
-  let result!: T;
-  for (let i = 0; i < runs; i++) {
-    const start = performance.now();
-    result = await run();
-    times.push(performance.now() - start);
-  }
-  return { result, ms: median(times) };
-}
-
-await time(3, read); // Warm up.
-const { result: synctex, ms: readMs } = await time(10, read);
-
-Bun.gc(true);
-const before =
-  process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
-const kept: SyncTex[] = [];
-for (let i = 0; i < 5; i++) kept.push(await read());
-Bun.gc(true);
-const after =
-  process.memoryUsage().heapUsed + process.memoryUsage().arrayBuffers;
-
-const files = synctex.files;
-const lines = files.flatMap((path) =>
-  Array.from({ length: 200 }, (_, line) => [path, line + 1] as const),
-);
-const fresh = await read();
-const first = await time(1, () => fresh.forward(files[0]!, 1));
-const forward = await time(5, () => {
-  for (const [path, line] of lines) synctex.forward(path, line);
+const { values, positionals } = parseArgs({
+  args: process.argv.slice(2),
+  allowPositionals: true,
+  options: {
+    baseline: { type: "string" },
+    runtime: { type: "string", multiple: true },
+  },
 });
-let seed = 1;
-const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const points = Array.from({ length: 2000 }, () => ({
-  page: synctex.pages[Math.floor(random() * synctex.pages.length)]!,
-  x: 72 + random() * 468,
-  y: 72 + random() * 648,
-}));
-const inverse = await time(5, () => {
-  for (const { page, x, y } of points) synctex.inverse(page, x, y);
-});
+const here = new URL(".", import.meta.url).pathname;
+const files = documents(positionals[0]);
+const builds = [
+  ...(values.baseline
+    ? [{ name: values.baseline, library: await build(values.baseline) }]
+    : []),
+  { name: "this checkout", library: await build() },
+];
+const node = process.env.NODE ?? Bun.which("node");
+const runtimes = values.runtime ?? (node ? ["bun", "node"] : ["bun"]);
 
-const mib = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MiB`;
+type Result = {
+  bytes: number;
+  pages: number;
+  nodes: number;
+  readMs: number;
+  peak: number;
+  kept: number;
+  firstForwardMs: number;
+  forwardUs: number;
+  firstInverseUs: number;
+  inverseUs: number;
+  samePageUs: number;
+};
+
+const mib = (n: number) => (n / 1024 / 1024).toFixed(1);
 console.log(
-  `file        ${mib(bytes.byteLength)} gzip, ${synctex.pages.length} pages, ${synctex.size.toLocaleString()} nodes`,
+  "| Document | Runtime | Build | Pages | Nodes | Read (ms) | Peak (MiB) | Kept (MiB) | First forward (ms) | Forward (µs) | First inverse (µs) | Inverse (µs) | Inverse, same page (µs) |",
 );
-console.log(`read        ${readMs.toFixed(1)} ms (median of 10)`);
-console.log(
-  `memory      ${mib((after - before) / kept.length)} per parsed file`,
-);
-console.log(
-  `forward     ${first.ms.toFixed(1)} ms first search (builds the line index)`,
-);
-console.log(
-  `            ${((forward.ms / lines.length) * 1000).toFixed(1)} µs per search after`,
-);
-console.log(
-  `inverse     ${((inverse.ms / points.length) * 1000).toFixed(1)} µs per search`,
-);
+console.log(`|${" --- |".repeat(13)}`);
+for (const file of files)
+  for (const runtime of runtimes)
+    for (const { name, library } of builds) {
+      const command =
+        runtime === "node"
+          ? [node!, "--expose-gc", `${here}measure.ts`]
+          : ["bun", `${here}measure.ts`];
+      const run = Bun.spawnSync([...command, library, `${cache}/${file}`], {
+        stderr: "pipe",
+      });
+      if (run.exitCode) {
+        const error = run.stderr.toString().trim().split("\n").at(-1);
+        console.log(`| ${file} | ${runtime} | ${name} | failed: ${error} |`);
+        continue;
+      }
+      const r = JSON.parse(run.stdout.toString()) as Result;
+      const cells = [
+        `${file.replace(".synctex.gz", "")} (${mib(r.bytes)} MiB gz)`,
+        runtime,
+        name,
+        r.pages.toLocaleString("en"),
+        r.nodes.toLocaleString("en"),
+        r.readMs.toFixed(0),
+        mib(r.peak),
+        mib(r.kept),
+        r.firstForwardMs.toFixed(1),
+        r.forwardUs.toFixed(1),
+        r.firstInverseUs.toFixed(1),
+        r.inverseUs.toFixed(1),
+        r.samePageUs.toFixed(1),
+      ];
+      console.log(`| ${cells.join(" | ")} |`);
+    }

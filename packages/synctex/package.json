@@ -2,7 +2,7 @@
   "name": "@texfolia/synctex",
   "version": "0.0.0",
   "private": true,
-  "description": "Reads SyncTeX files and searches them from source to PDF and back, in browsers, Node, Bun and Workers.",
+  "description": "Reads SyncTeX files and searches them from source to PDF and back, in browsers, Node, Bun, Deno and Workers.",
   "keywords": [
     "forward-search",
     "inverse-search",
@@ -43,7 +43,9 @@
   "scripts": {
     "bench": "bun bench/run.ts",
     "bench:build": "bash bench/build.sh",
+    "bench:compare": "bun bench/compare.ts",
     "build": "tsc -p tsconfig.build.json",
+    "check:runtimes": "bun scripts/check-runtimes.ts",
     "fixtures": "bash scripts/generate-fixtures.sh",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
