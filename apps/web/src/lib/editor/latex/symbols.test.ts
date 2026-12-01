@@ -15,7 +15,7 @@ import {
   latexSymbols,
   packageInsertion,
   searchLatexSymbols,
-} from "./symbols.js";
+} from "./symbols";
 
 function editor(
   doc: string,

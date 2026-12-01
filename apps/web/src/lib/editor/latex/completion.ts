@@ -3,7 +3,7 @@ import {
   type CompletionSource,
 } from "@codemirror/autocomplete";
 
-import { isIncludePath, type LatexAnalysis } from "./analysis.js";
+import { isIncludePath, type LatexAnalysis } from "./analysis";
 
 function prefixed(
   values: readonly string[],

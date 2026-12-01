@@ -1,9 +1,9 @@
-import type { LatexMacroMap } from "@texfolia/editor";
 import type { NodeViewRendererProps } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 
+import type { LatexMacroMap } from "#/lib/editor/latex/math";
 import {
   getLoadedMathRenderer,
   renderLatexMath,

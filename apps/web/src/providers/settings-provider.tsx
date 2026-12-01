@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { CompileEngine } from "@texfolia/contracts";
-import { type FormatSettings } from "@texfolia/editor";
 import {
   createContext,
   type ReactNode,
@@ -14,6 +13,7 @@ import {
 } from "react";
 
 import { useStableActions } from "#/hooks/use-stable-callback";
+import { type FormatSettings } from "#/lib/editor/latex/format";
 import type { SpellingLanguage } from "#/lib/editor/spelling/languages";
 import {
   updateProjectEngine,

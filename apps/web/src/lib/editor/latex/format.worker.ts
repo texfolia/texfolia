@@ -1,9 +1,10 @@
+import { formatLatex } from "@texfolia/tex-fmt";
+
 import {
   formatChanges,
   type FormatRequest,
   type FormatResponse,
-} from "@texfolia/editor";
-import { formatLatex } from "@texfolia/tex-fmt";
+} from "./format";
 
 async function respond({
   id,

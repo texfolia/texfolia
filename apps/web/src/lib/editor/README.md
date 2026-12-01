@@ -4,18 +4,22 @@ Framework-free editor tooling for the product app's CodeMirror workspace. The
 workspace UI (Dockview panels, file tree, preview, status bar) and the React
 hooks that drive it stay in `src/routes` and `src/hooks`.
 
-| Entry point                       | Contents                                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `@texfolia/codemirror-lang-latex` | Lezer LaTeX and BibTeX grammars, `.bst` support, tree-driven linter, and built-in completions    |
-| `@texfolia/tex-fmt`               | WebAssembly build and TypeScript wrapper for upstream MIT `tex-fmt`                              |
-| `@texfolia/editor`                | Framework-agnostic LaTeX editor extensions, analysis, outline, BibTeX, and symbols               |
-| `@texfolia/latex-prose`           | Prose extraction with source ranges, texcount-style word counts, and spellcheck word spans       |
-| `@texfolia/synctex`               | SyncTeX reader: source line to PDF boxes and back, checked against the `synctex` tool            |
-| `#/lib/editor/latex/*`            | App-side browser workers (`analysis.worker`, `format.worker`, `formatter`) and SyncTeX           |
-| `#/lib/editor/keymaps/*`          | Vim and Emacs: names, the chords each binds, lazy loading, and the undo hook for Yjs history     |
-| `#/lib/editor/math/*`             | Lazy KaTeX equation renderer and CodeMirror hover/cursor preview tooltip extension               |
-| `#/lib/editor/spelling/*`         | The spell checker, its worker, prose extraction, dictionaries, and the CodeMirror lint extension |
-| `#/lib/editor/themes/*`           | The curated theme catalog, appearance schema, and CodeMirror theme extensions                    |
+| Entry point                       | Contents                                                                                                  |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `@texfolia/codemirror-lang-latex` | Lezer LaTeX and BibTeX grammars, `.bst` support, tree-driven linter, and built-in completions             |
+| `@texfolia/tex-fmt`               | WebAssembly build and TypeScript wrapper for upstream MIT `tex-fmt`                                       |
+| `@texfolia/latex-prose`           | Prose extraction with source ranges, texcount-style word counts, and spellcheck word spans                |
+| `@texfolia/synctex`               | SyncTeX reader: source line to PDF boxes and back, checked against the `synctex` tool                     |
+| `#/lib/editor/latex/*`            | Project analysis, completions, outline, BibTeX, floats, symbols, tables, formatting, SyncTeX, and workers |
+| `#/lib/editor/keymaps/*`          | Vim and Emacs: names, the chords each binds, lazy loading, and the undo hook for Yjs history              |
+| `#/lib/editor/math/*`             | Lazy KaTeX equation renderer and CodeMirror hover/cursor preview tooltip extension                        |
+| `#/lib/editor/spelling/*`         | The spell checker, its worker, prose extraction, dictionaries, and the CodeMirror lint extension          |
+| `#/lib/editor/themes/*`           | The curated theme catalog, appearance schema, and CodeMirror theme extensions                             |
+
+`@texfolia/codemirror-lang-latex` handles one file's syntax: parsing,
+highlighting, folding, basic completions, and syntax lint. Anything that needs
+the rest of the project (other files, labels, citations, the outline, packages)
+lives in `latex/`.
 
 Workers are created with `new URL("./x.worker.ts", import.meta.url)` inside the
 feature, so the app's Vite build emits each one as its own asset. Every editor tab

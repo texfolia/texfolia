@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { EditorState } from "@codemirror/state";
 
-import { analyzeProject, scanFile } from "./analysis.js";
-import { projectDiagnostics } from "./language.js";
+import { analyzeProject, scanFile } from "./analysis";
+import { projectDiagnostics } from "./language";
 
 function analyze(files: Record<string, string>) {
   const scanned = new Map(

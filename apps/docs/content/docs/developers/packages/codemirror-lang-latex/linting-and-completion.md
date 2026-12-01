@@ -60,5 +60,6 @@ const extensions = [
 ];
 ```
 
-For completions that know a project's labels, citations, files, and packages,
-see [`@texfolia/editor`](/developers/packages/editor/project-analysis/).
+The package only sees one file. For completions that know a project's labels,
+citations, files, and packages, add your own completion source next to
+`latexCompletionSource`, as `myCitationSource` does above.

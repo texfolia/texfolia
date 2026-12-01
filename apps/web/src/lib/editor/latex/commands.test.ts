@@ -8,7 +8,7 @@ import {
   type StateCommand,
 } from "@codemirror/state";
 
-import { applyLatexHeading, toggleLatexCommand } from "./commands.js";
+import { applyLatexHeading, toggleLatexCommand } from "./commands";
 
 function editor(
   doc: string,

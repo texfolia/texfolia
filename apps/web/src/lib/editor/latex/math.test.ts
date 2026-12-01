@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { EditorState } from "@codemirror/state";
 import { latex } from "@texfolia/codemirror-lang-latex";
 
-import { extractLatexMacros, findMathRanges, mathRangeAt } from "./math.js";
+import { extractLatexMacros, findMathRanges, mathRangeAt } from "./math";
 
 function createState(doc: string) {
   return EditorState.create({
