@@ -371,12 +371,12 @@ try {
   });
   await legalNavigation.waitFor();
   assert.deepEqual(await legalNavigation.getByRole("link").allTextContents(), [
-    "Privacy Policy",
     "Terms of Service",
+    "Privacy Policy",
   ]);
   for (const [label, path] of [
-    ["Privacy Policy", "/privacy"],
     ["Terms of Service", "/terms"],
+    ["Privacy Policy", "/privacy"],
   ] as const) {
     const href = await legalNavigation
       .getByRole("link", { name: label, exact: true })

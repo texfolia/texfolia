@@ -76,6 +76,11 @@ malformed lists fail during auth configuration. Local development allows
 `localhost`. The production value is configured under `env.production` in
 `apps/web/wrangler.jsonc`.
 
+Cloudflare's [test secrets](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
+report hostname `example.com` and no action, so with one of them the server
+skips both checks. Auth configuration fails if a test secret is set while
+`BETTER_AUTH_URL` is not localhost.
+
 Every token must report an allowed hostname and action `auth-email`. The auth
 pages, account settings, and the server share the action constant in `roles.ts`.
 Missing tokens, failed verification, missing/mismatched hostname or action,

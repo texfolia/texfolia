@@ -471,6 +471,10 @@ export function createAfterAuth({
   });
 }
 
+// https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+const turnstileTestSecret = /^[123]x0{31}AA$/;
+const localHostnames = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 // Reads its secrets from process.env. BETTER_AUTH_URL is the app origin
 // (https://app.texfolia.com in production), where OAuth callbacks land.
 export function createAuth(db: Db, live?: LiveProjects) {
@@ -492,6 +496,12 @@ export function createAuth(db: Db, live?: LiveProjects) {
       .map((hostname) => hostname.trim().toLowerCase())
       .filter(Boolean),
   );
+  // Cloudflare's test secrets answer with hostname example.com and no action,
+  // so local development skips both checks. Real hosts must use real keys.
+  const turnstileSecret = process.env.TURNSTILE_SECRET!;
+  const turnstileTestKeys = turnstileTestSecret.test(turnstileSecret);
+  if (turnstileTestKeys && !localHostnames.has(new URL(baseURL).hostname))
+    throw new Error("Turnstile test keys only work on localhost.");
   // Most requests never reach Stripe.
   const stripeKey = process.env.STRIPE_SECRET_KEY!;
   const stripeClient = lazy(() => getStripeClient(stripeKey));
@@ -603,9 +613,11 @@ export function createAuth(db: Db, live?: LiveProjects) {
       }),
       captcha({
         provider: "cloudflare-turnstile",
-        secretKey: process.env.TURNSTILE_SECRET!,
-        allowedHostnames,
-        expectedAction: AUTH_EMAIL_CAPTCHA_ACTION,
+        secretKey: turnstileSecret,
+        ...(!turnstileTestKeys && {
+          allowedHostnames,
+          expectedAction: AUTH_EMAIL_CAPTCHA_ACTION,
+        }),
         endpoints: [
           "/email-otp/send-verification-otp",
           "/send-verification-email",

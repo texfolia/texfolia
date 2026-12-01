@@ -25,6 +25,7 @@ void mock.module("cloudflare:workers", () => ({
 
 function productionOptions(
   hostnames: string | null = "localhost, www.texfolia.com",
+  overrides: Record<string, string> = {},
 ) {
   const env = {
     BETTER_AUTH_URL: "http://localhost:3000",
@@ -39,6 +40,7 @@ function productionOptions(
     GITLAB_CLIENT_SECRET: "test-gitlab-secret",
     MICROSOFT_CLIENT_ID: "test-microsoft",
     MICROSOFT_CLIENT_SECRET: "test-microsoft-secret",
+    ...overrides,
   };
   const previous = Object.fromEntries(
     Object.keys(env).map((key) => [key, process.env[key]]),
@@ -58,8 +60,11 @@ function productionOptions(
   }
 }
 
-function createTestAuth(hostnames?: string | null) {
-  const options = productionOptions(hostnames);
+function createTestAuth(
+  hostnames?: string | null,
+  overrides?: Record<string, string>,
+) {
+  const options = productionOptions(hostnames, overrides);
   const emails: EmailMessage[] = [];
   const database = {
     user: [],
@@ -596,4 +601,33 @@ test("hostname configuration accepts whitespace and normalizes case", async () =
     ).status,
   ).toBe(200);
   expect(emails).toHaveLength(1);
+});
+
+const turnstileTestSecret = "1x0000000000000000000000000000000AA";
+
+test("Turnstile test keys pass on localhost without hostname or action", async () => {
+  const { post, emails } = createTestAuth(undefined, {
+    TURNSTILE_SECRET: turnstileTestSecret,
+  });
+  // What Cloudflare's siteverify answers for a test secret.
+  mockSiteverify({ success: true, hostname: "example.com" });
+  expect(
+    (
+      await post(
+        "/email-otp/send-verification-otp",
+        signInCodeRequest,
+        "XXXX.DUMMY.TOKEN.XXXX",
+      )
+    ).status,
+  ).toBe(200);
+  expect(emails).toHaveLength(1);
+});
+
+test("Turnstile test keys are rejected off localhost", () => {
+  expect(() =>
+    productionOptions("app.texfolia.com", {
+      BETTER_AUTH_URL: "https://app.texfolia.com",
+      TURNSTILE_SECRET: turnstileTestSecret,
+    }),
+  ).toThrow("Turnstile test keys only work on localhost.");
 });

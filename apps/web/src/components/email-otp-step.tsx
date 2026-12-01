@@ -56,14 +56,12 @@ function retryDeadline(response: Response) {
     : Date.now() + 60_000;
 }
 
-/** Email then one-time code. Sign-up passes `name` so a new account keeps it. */
+/** Email then one-time code. */
 export function useEmailOtp<Extra extends string = never>({
   redirectTo,
-  name,
   initialError = null,
 }: {
   redirectTo: string;
-  name?: string;
   initialError?: string | null;
 }) {
   const captcha = useCaptcha();
@@ -144,12 +142,10 @@ export function useEmailOtp<Extra extends string = never>({
   async function verifyCode() {
     if (flow.step !== "code" || code.length !== 6) return;
     const email = flow.email;
-    const accountName = name?.trim();
     await runRequest("verify", async () => {
       const result = await authClient.signIn.emailOtp({
         email,
         otp: code,
-        ...(accountName ? { name: accountName } : {}),
         fetchOptions: { onResponse, timeout: 15_000 },
       });
       if (result.error || !result.data) {

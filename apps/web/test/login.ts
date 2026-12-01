@@ -250,33 +250,22 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  console.info("Checking account creation on the login route");
+  console.info("Checking the sign-in page has no separate sign-up");
   const invitation = "/accept-invitation/invitation-test?from=email";
   await login(invitation);
   assert.equal(
     await page
       .getByRole("navigation", { name: "Legal information" })
       .innerText(),
-    "Read our Privacy Policy and Terms of Service.",
+    "By continuing, you agree to our Terms of Service and Privacy Policy.",
   );
-  const href = await page
-    .getByRole("link", { name: "Create an account" })
-    .getAttribute("href");
-  const signUpUrl = new URL(href ?? "", origin);
-  assert.equal(signUpUrl.pathname, "/login");
-  assert.equal(signUpUrl.searchParams.get("mode"), "sign-up");
-  assert.equal(signUpUrl.searchParams.get("redirectTo"), invitation);
-  await page.getByRole("link", { name: "Create an account" }).click();
-  await page
-    .getByRole("heading", { name: "Create your Texfolia account" })
-    .waitFor();
-  await page.getByLabel("Name", { exact: true }).fill("New Author");
-  const signIn = page.getByRole("link", { name: "Sign in", exact: true });
-  const signInHref = new URL((await signIn.getAttribute("href")) ?? "", origin);
-  assert.equal(signInHref.pathname, "/login");
-  assert.equal(signInHref.searchParams.get("mode"), null);
-  assert.equal(signInHref.searchParams.get("redirectTo"), invitation);
-  await signIn.click();
+  assert.equal(
+    await page.getByRole("link", { name: "Create an account" }).count(),
+    0,
+  );
+  await page.goto(
+    `${origin}/login?mode=sign-up&redirectTo=${encodeURIComponent(invitation)}`,
+  );
   await page.getByRole("heading", { name: "Sign in to Texfolia" }).waitFor();
   for (const retired of ["/sign-in", "/sign-up", "/billing"]) {
     const response = await page.request.get(`${origin}${retired}`, {
