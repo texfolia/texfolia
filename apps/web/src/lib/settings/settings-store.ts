@@ -6,11 +6,11 @@ import type { SpellingLanguage } from "#/lib/editor/spelling/languages";
 import { shortcutConflicts } from "#/lib/shortcuts/shortcuts";
 import type { AppearanceStore } from "#/lib/theme/appearance-store";
 
-import type { createBrowserSettingsStore } from "./settings.functions";
+import type { AccountSettingsStore } from "./settings.functions";
 import type { Settings } from "./settings.schema";
 
 export type UserSettingsSection =
-  "Appearance" | "Editor" | "Spelling" | "Keyboard shortcuts";
+  "Appearance" | "Editor" | "Spelling" | "Keyboard shortcuts" | "JSON";
 export type SettingsSection = UserSettingsSection | "Project";
 
 /** The open project's settings, which its editors share. */
@@ -37,15 +37,13 @@ export type ProjectSettingsApi = {
   engine: (projectId: string, engine: CompileEngine) => Promise<CompileEngine>;
 };
 
-type PreferencesStore = ReturnType<typeof createBrowserSettingsStore>;
+type PreferencesStore = AccountSettingsStore;
 
 export type SettingsState = {
   /** The user's preferences in effect. They change only when applied. */
   preferences: Settings;
-  /** Why the saved preferences could not be loaded, if they could not. */
-  loadError: string | null;
-  /** Why preferences last only until the page is left, if they do. */
-  warning: string | null;
+  /** Entries of settings.json and keybindings.json that were ignored. */
+  problems: ReturnType<PreferencesStore["getProblems"]>;
   /** The settings dialog's unsaved preferences, while it is open. */
   draft: Settings | null;
   project: SettingsProject | undefined;
@@ -97,13 +95,17 @@ export const draftOf = (state: SettingsState) =>
   state.draft ?? state.preferences;
 
 /** The message Settings shows, if any. */
-export const settingsError = (state: SettingsState) =>
-  state.error ?? state.loadError ?? state.warning;
+export const settingsError = (state: SettingsState) => state.error;
 
 /** Whether Settings has unsaved user or project changes. */
 export function settingsDirty(state: SettingsState) {
   return (
-    (state.draft !== null && !same(state.draft, state.preferences)) ||
+    (state.draft !== null &&
+      // Appearance has its own draft in the appearance store.
+      !same(
+        { ...state.draft, appearance: state.preferences.appearance },
+        state.preferences,
+      )) ||
     !same(state.draftFormatting, state.formatting) ||
     state.draftSpelling !== state.spellingLanguage ||
     state.draftEngine !== state.engine ||
@@ -150,12 +152,6 @@ export function createSettingsStore({
       });
     }
 
-    function userReadyError() {
-      return saved.getLoadError()
-        ? "Browser preferences could not be loaded. Reload to try again."
-        : null;
-    }
-
     async function saveProjectSetting<T>(
       label: string,
       run: (project: SettingsProject) => Promise<T>,
@@ -181,8 +177,7 @@ export function createSettingsStore({
 
     return {
       preferences: saved.get(),
-      loadError: saved.getLoadError(),
-      warning: saved.warning,
+      problems: saved.getProblems(),
       draft: null,
       project: initialProject,
       formatting: initialProject?.formatting,
@@ -276,9 +271,11 @@ export function createSettingsStore({
           }
           if (draft && !same(draft, state.preferences)) {
             try {
-              const notReady = userReadyError();
-              if (notReady) throw new Error(notReady);
-              saved.save(draft);
+              // Appearance has its own draft, committed below.
+              await saved.save({
+                ...draft,
+                appearance: saved.get().appearance,
+              });
               set({ preferences: saved.get() });
             } catch (cause) {
               failures.push(`User preferences: ${failure(cause)}`);
@@ -322,43 +319,38 @@ export function createSettingsStore({
       setCloseGuard: (closeGuard) => set({ closeGuard }),
       setSection: (section) => set({ section }),
       addWord(word) {
-        const notReady = userReadyError();
-        if (notReady) return set({ error: notReady });
         set({ error: null });
-        try {
-          saved.addWord(word);
-        } catch {
+        saved.addWord(word).catch((cause: unknown) =>
           set({
-            error:
-              "The word could not be added to your dictionary. Check browser storage and try again.",
-          });
-        }
+            error: `The word could not be added to your dictionary: ${failure(cause)}`,
+          }),
+        );
       },
       updateEditor(editor) {
-        const notReady = userReadyError();
-        if (notReady) return set({ error: notReady });
         set({ error: null });
-        try {
-          saved.updateEditor(editor);
-        } catch {
+        saved.updateEditor(editor).catch((cause: unknown) =>
           set({
-            error:
-              "Your preference could not be saved. Check browser storage and try again.",
-          });
-        }
+            error: `Your preference could not be saved: ${failure(cause)}`,
+          }),
+        );
       },
       sync(project) {
         const state = get();
         const preferences = saved.get();
         const next: Partial<SettingsState> = {
           project,
-          loadError: saved.getLoadError(),
+          problems: saved.getProblems(),
         };
         if (preferences !== state.preferences) {
           next.preferences = preferences;
           // A draft nobody changed follows the saved preferences.
-          if (state.draft && same(state.draft, state.preferences))
-            next.draft = preferences;
+          if (state.draft)
+            next.draft = same(
+              { ...state.draft, appearance: state.preferences.appearance },
+              state.preferences,
+            )
+              ? preferences
+              : { ...state.draft, appearance: preferences.appearance };
         }
         if (project && !same(project.formatting, state.formatting)) {
           next.formatting = project.formatting;

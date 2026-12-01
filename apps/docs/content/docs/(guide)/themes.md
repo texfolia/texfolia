@@ -21,5 +21,5 @@ viewer. Downloads and exports are never changed.
 
 ## Where themes are saved
 
-Your theme is saved in this browser, for your account, and applies in every tab.
-It isn't shared with your other devices.
+Your theme is saved to your account and applies on every device and tab. Each
+browser also keeps a copy, so the theme shows before the page finishes loading.

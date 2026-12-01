@@ -35,8 +35,8 @@ export function PersonalDictionary() {
           <ItemTitle>Personal dictionary</ItemTitle>
           <ItemDescription>
             Words here are never flagged in any project or language. They are
-            stored in this browser. Lowercase words also match capitalized
-            forms. Add to dictionary in the editor saves immediately.
+            saved to your account. Lowercase words also match capitalized forms.
+            Add to dictionary in the editor saves immediately.
           </ItemDescription>
         </div>
         <form

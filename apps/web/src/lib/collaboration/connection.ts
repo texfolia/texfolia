@@ -23,7 +23,8 @@ export type CollaborationChannel = {
 
 /**
  * A single multiplexed WebSocket connection per project. Open files and the
- * scratchpad attach to it instead of each opening their own WebSocket.
+ * scratchpad attach to it instead of each opening their own WebSocket. The
+ * account's settings documents use one at their own path.
  */
 export class CollaborationConnection {
   private socket: WebSocket | undefined;
@@ -34,7 +35,10 @@ export class CollaborationConnection {
   private destroyed = false;
   private channels = new Map<string, CollaborationChannelHandlers>();
 
-  constructor(private readonly projectId: string) {
+  constructor(
+    projectId: string,
+    private readonly path = `/api/collaboration/${projectId}`,
+  ) {
     window.addEventListener("online", this.online);
     window.addEventListener("offline", this.offline);
   }
@@ -120,10 +124,7 @@ export class CollaborationConnection {
 
   private connect() {
     if (this.destroyed || this.socket || !this.channels.size) return;
-    const url = new URL(
-      `/api/collaboration/${this.projectId}`,
-      window.location.href,
-    );
+    const url = new URL(this.path, window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
     url.searchParams.set(peopleSearchParam, "1");

@@ -16,6 +16,7 @@ export * from "./audit";
 export * from "./comments";
 export * from "./notifications";
 export * from "./projects";
+export * from "./settings";
 export * from "./sharing";
 
 export const relations = defineRelations(

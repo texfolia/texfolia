@@ -9,8 +9,10 @@ import {
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
+import { useAccountSettings } from "#/hooks/use-account-settings";
 import { appearanceStorageKey } from "#/lib/editor/themes/themes";
 import {
+  type AppearanceAccount,
   type AppearanceState,
   type AppearanceStore,
   createAppearanceStore,
@@ -20,21 +22,44 @@ const ThemeContext = createContext<AppearanceStore | null>(null);
 
 type ThemeProviderProps = {
   userId: string;
+  /** Keeps the appearance in this browser, for guests without an account. */
+  local?: boolean;
   children: ReactNode;
 };
 
 export function ThemeProvider(props: ThemeProviderProps) {
-  return <AccountTheme key={props.userId} {...props} />;
+  return props.local ? (
+    <AppTheme key={props.userId} {...props} />
+  ) : (
+    <AccountTheme key={props.userId} {...props} />
+  );
 }
 
-function AccountTheme({ userId, children }: ThemeProviderProps) {
+// The appearance in settings.json, which this browser caches.
+function AccountTheme(props: ThemeProviderProps) {
+  const { store } = useAccountSettings(props.userId);
+  const [account] = useState<AppearanceAccount>(() => ({
+    get: () => (store.isLoaded() ? store.get().appearance : undefined),
+    save: (appearance) => store.updateAppearance(appearance),
+    subscribe: store.subscribe,
+  }));
+  return <AppTheme {...props} account={account} />;
+}
+
+function AppTheme({
+  userId,
+  account,
+  children,
+}: ThemeProviderProps & { account?: AppearanceAccount }) {
   const [store] = useState(() =>
     createAppearanceStore({
       userId,
       storage: localStorage,
       dark: matchMedia("(prefers-color-scheme: dark)").matches,
+      account,
     }),
   );
+  useEffect(() => store.getState().follow(), [store]);
   const theme = useStore(store, (state) => state.theme);
 
   useLayoutEffect(() => {

@@ -11,7 +11,8 @@
     "./schema/sharing": "./src/schema/sharing.ts",
     "./schema/comments": "./src/schema/comments.ts",
     "./schema/notifications": "./src/schema/notifications.ts",
-    "./schema/ai": "./src/schema/ai.ts"
+    "./schema/ai": "./src/schema/ai.ts",
+    "./schema/settings": "./src/schema/settings.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

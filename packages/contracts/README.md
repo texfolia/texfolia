@@ -14,6 +14,14 @@ The product app and the Go compiler share one server-only entry:
   wire schemas in Valibot, with [`archive.ts`](src/archive.ts), its archive codec.
   The Go compiler in `apps/compiler` implements the same layout.
 
+The product app's user settings documents have their own entry:
+
+- [`settings.ts`](src/settings.ts) (`@texfolia/contracts/settings`): Valibot
+  schemas for settings.json and keybindings.json, which hold only overrides of
+  the defaults. [`schemas/`](schemas) holds their JSON Schemas, generated with
+  `bun run schemas` (`@texfolia/contracts/settings-json-schema`); a test fails
+  when they drift. They can be hosted and referenced with `$schema` later.
+
 One schema-free entry holds public plan pricing:
 
 - [`plans.ts`](src/plans.ts) (`@texfolia/contracts/plans`): public plan names and

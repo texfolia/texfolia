@@ -40,6 +40,7 @@ src/schema/index.ts      Barrel re-exporting all tables and cross-feature relati
 src/schema/projects.ts   Projects, files, compile jobs, tags, and cleanup tables
 src/schema/sharing.ts    Collaborators, teams, share links, share grants, and limits
 src/schema/comments.ts   Anchored review comment threads and comments
+src/schema/settings.ts   Each user's settings.json and keybindings.json
 src/schema/ai.ts         AI settings, chat threads, runs, and billing ledger
 src/auth-schema.ts       Generated Better Auth tables and relations
 src/index.ts             createDb and the pg pool

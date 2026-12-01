@@ -27,10 +27,13 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../../src/lib/sharing/project-sharing.server";
+import { Route as accountSettingsRoute } from "../../src/routes/api/account/settings";
 import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";
 import { Route as collaborationMultiplexRoute } from "../../src/routes/api/collaboration/$projectId/index";
 import { Route as compileRoute } from "../../src/routes/api/compile/$projectId";
 import { collectProjectSources } from "../collection";
+
+export { AccountSettings } from "../../src/lib/settings/account-room";
 
 // Count Postgres use and alarms so tests can assert edits stay off the database.
 export class ProjectCollaboration extends Room {
@@ -257,6 +260,22 @@ export default {
       const next = () => {
         throw new Error("Unexpected route chaining");
       };
+      if (channel === "account") {
+        const handlers = accountSettingsRoute.options.server?.handlers;
+        if (
+          !handlers ||
+          typeof handlers === "function" ||
+          typeof handlers.GET !== "function"
+        )
+          throw new Error("Missing account settings GET route");
+        return await handlers.GET({
+          request,
+          context,
+          params: {},
+          pathname: "/api/account/settings",
+          next,
+        });
+      }
       if (channel === "collaboration") {
         if (!nodeId) {
           const handlers = collaborationMultiplexRoute.options.server?.handlers;

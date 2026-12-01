@@ -9,11 +9,13 @@ import {
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
+import { useAccountSettings } from "#/hooks/use-account-settings";
 import {
   updateProjectEngine,
   updateProjectFormatting,
   updateProjectSpelling,
 } from "#/lib/projects/project.functions";
+import type { AccountSettings } from "#/lib/settings/account-settings.browser";
 import {
   createSettingsStore,
   type ProjectSettingsApi,
@@ -22,7 +24,6 @@ import {
   type SettingsState,
   type SettingsStore,
 } from "#/lib/settings/settings-store";
-import { createBrowserSettingsStore } from "#/lib/settings/settings.functions";
 import {
   ShortcutsProvider,
   useAppShortcut,
@@ -44,6 +45,14 @@ const projectApi: ProjectSettingsApi = {
 };
 
 const SettingsContext = createContext<SettingsStore | null>(null);
+const AccountContext = createContext<AccountSettings | null>(null);
+
+/** settings.json and keybindings.json as Yjs documents, for the JSON view. */
+export function useAccountDocuments() {
+  const account = useContext(AccountContext);
+  if (!account) throw new Error("Missing settings provider");
+  return account.files;
+}
 
 /** Injects the settings store. Components read it with `useSettings`. */
 export function SettingsProvider({
@@ -56,9 +65,8 @@ export function SettingsProvider({
   children: ReactNode;
 }) {
   const appearance = useThemeStore();
-  const [preferences] = useState(() =>
-    createBrowserSettingsStore(window, userId),
-  );
+  const account = useAccountSettings(userId);
+  const preferences = account.store;
   const [store] = useState(() =>
     createSettingsStore({ preferences, appearance, project, projectApi }),
   );
@@ -76,10 +84,12 @@ export function SettingsProvider({
   );
   return (
     <SettingsContext value={store}>
-      <ShortcutsProvider overrides={shortcuts} editorKeymap={keymap}>
-        <SettingsShortcuts />
-        {children}
-      </ShortcutsProvider>
+      <AccountContext value={account}>
+        <ShortcutsProvider overrides={shortcuts} editorKeymap={keymap}>
+          <SettingsShortcuts />
+          {children}
+        </ShortcutsProvider>
+      </AccountContext>
     </SettingsContext>
   );
 }

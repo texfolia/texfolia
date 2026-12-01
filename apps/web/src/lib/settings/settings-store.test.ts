@@ -10,6 +10,7 @@ import {
   type SettingsProject,
 } from "./settings-store";
 import { createSettingsStore as createPreferencesStore } from "./settings.functions";
+import { fakeText } from "./settings.testing";
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -19,21 +20,14 @@ function memoryStorage() {
     removeItem: (key: string) => void values.delete(key),
   };
 }
-const noEvents = {
-  addEventListener() {},
-  removeEventListener() {},
-};
 
 function setup(project?: SettingsProject, api?: Partial<ProjectSettingsApi>) {
   const storage = memoryStorage();
-  const preferences = {
-    ...createPreferencesStore({
-      storage,
-      storageEventApi: noEvents,
-      userId: "u",
-    }),
-    warning: null,
-  };
+  const preferences = createPreferencesStore({
+    userId: "u",
+    texts: { settings: fakeText(), keybindings: fakeText() },
+    cache: storage,
+  });
   const appearance = createAppearanceStore({
     userId: "u",
     storage,
@@ -114,10 +108,13 @@ test("view-only projects keep their drafts unchanged", () => {
   expect(store.getState().draftEngine).toBe("pdflatex");
 });
 
-test("an untouched draft follows preferences saved elsewhere", () => {
+test("an untouched draft follows preferences saved elsewhere", async () => {
   const { store, preferences } = setup();
   store.getState().setOpen(true);
-  preferences.updateEditor({ ...preferences.get().editor, wrapLines: false });
+  await preferences.updateEditor({
+    ...preferences.get().editor,
+    wrapLines: false,
+  });
   store.getState().sync(undefined);
   expect(draftOf(store.getState()).editor.wrapLines).toBe(false);
   expect(settingsDirty(store.getState())).toBe(false);

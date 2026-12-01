@@ -14,12 +14,10 @@ import {
   multiplexCollaborationProtocol,
   protocolSearchParam,
 } from "#/lib/collaboration";
-import {
-  appearanceStorageKey,
-  legacyAppearanceStorageKey,
-} from "#/lib/editor/themes/themes";
+import { appearanceStorageKey } from "#/lib/editor/themes/themes";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
+import { accountSettingsFixture } from "./account-settings-fixture";
 import { createWorkspaceServer } from "./editor-runtime/workspace-server";
 
 const projectId = crypto.randomUUID();
@@ -58,18 +56,24 @@ const doc = new Y.Doc();
 doc.getText("source").insert(0, source);
 let formattingSaves = 0;
 let rejectFormatting = false;
+const account = accountSettingsFixture();
 const backend = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   websocket: {
-    data: { events: false, multiplex: false },
+    data: { events: false, multiplex: false, account: false },
+    close(socket) {
+      account.close(socket);
+    },
     open(socket) {
+      if (socket.data.account) return account.open(socket);
       if (socket.data.events)
         socket.send(
           '{"revision":0,"current":null,"latestBuild":null,"stale":false,"artifacts":null}',
         );
     },
     message(socket, raw) {
+      if (socket.data.account) return account.message(socket, raw);
       if (raw === "ping") {
         socket.send("pong");
         return;
@@ -121,11 +125,21 @@ const backend = Bun.serve({
       project.formatWidth = data.formatting.width;
       return Response.json(data.formatting);
     }
+    if (url.pathname === account.path)
+      return server.upgrade(request, {
+        data: { events: false, multiplex: true, account: true },
+      })
+        ? undefined
+        : new Response(null, { status: 400 });
     if (url.pathname.startsWith("/api/collaboration/")) {
       const multiplex =
         url.searchParams.get(protocolSearchParam) ===
         multiplexCollaborationProtocol;
-      if (server.upgrade(request, { data: { events: false, multiplex } }))
+      if (
+        server.upgrade(request, {
+          data: { events: false, multiplex, account: false },
+        })
+      )
         return;
       return new Response(null, { status: 400 });
     }
@@ -136,7 +150,7 @@ const backend = Bun.serve({
       return Response.json(project);
     if (url.searchParams.has("events"))
       return server.upgrade(request, {
-        data: { events: true, multiplex: false },
+        data: { events: true, multiplex: false, account: false },
       })
         ? undefined
         : new Response(null, { status: 426 });
@@ -222,7 +236,8 @@ try {
     "Dialog has a dimmed overlay",
   );
 
-  const preferencesKey = "texfolia.settings.v2:upload-test";
+  // The cached copy of settings.json and keybindings.json over the defaults.
+  const preferencesKey = "texfolia.settings.v3:upload-test";
   const preferencesStorage = () =>
     page.evaluate((key) => localStorage.getItem(key), preferencesKey);
   const originalPreferences = await preferencesStorage();
@@ -385,7 +400,8 @@ try {
     "Apply clears dirty state",
   );
   const applied = await stored();
-  // A failed save keeps the draft available for retry.
+  // The account is the source of truth: when this browser's copy cannot be
+  // written, the appearance is still saved.
   await page.evaluate((key) => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (storageKey, value) {
@@ -395,17 +411,22 @@ try {
   }, key);
   await button("Nord").click();
   await button("Save").click();
-  await settings
-    .getByRole("alert")
-    .filter({ hasText: "Appearance could not be saved" })
-    .first()
-    .waitFor();
-  assert.equal(await button("Apply").isEnabled(), true);
-  assert.equal(await stored(), applied);
-  await button("Cancel").click();
   await settings.waitFor({ state: "detached" });
+  assert.equal(
+    JSON.parse(account.text("settings"))["appearance.theme"],
+    "nord",
+    "Appearance is saved to the account",
+  );
+  assert.equal(await stored(), applied, "This browser's copy was refused");
   await page.reload();
   await page.locator('.cm-content[contenteditable="true"]').waitFor();
+  await page.waitForFunction(
+    () => document.documentElement.dataset.appTheme === "Nord",
+  );
+  await open();
+  await button("Dracula").click();
+  await button("Save").click();
+  await settings.waitFor({ state: "detached" });
   await open();
 
   await button("Nord").click();
@@ -473,42 +494,49 @@ try {
   await page.screenshot({ path: `${screenshots}/settings-mobile.png` });
   await button("Cancel").click();
   await settings.waitFor({ state: "detached" });
-  // Migrate the real provider, preserving PDF mode and discarding old cached colors.
-  await page.evaluate(
-    ({ key, legacyKey }) => {
-      localStorage.removeItem(key);
-      localStorage.setItem(
-        legacyKey,
-        JSON.stringify({
-          selection: {
-            kind: "imported",
-            theme: { colors: { "editor.background": "#123456" } },
-          },
-          pdfMode: "match",
-        }),
-      );
-    },
-    { key, legacyKey: legacyAppearanceStorageKey("upload-test") },
+  // The account's appearance wins over a stale copy in this browser.
+  const accountTheme = JSON.parse(account.text("settings"))["appearance.theme"];
+  assert.equal(
+    typeof accountTheme,
+    "string",
+    "Appearance is saved to the account",
   );
+  await page.evaluate((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ selection: { kind: "system" }, pdfMode: "original" }),
+    );
+  }, key);
   await page.reload();
   await page.locator('.cm-content[contenteditable="true"]').waitFor();
-  assert.equal(await background(), lightBackground);
-  assert.deepEqual(JSON.parse((await stored())!).selection, { kind: "system" });
-  assert.equal(JSON.parse((await stored())!).pdfMode, "match");
-
-  await page.evaluate(() =>
-    localStorage.setItem("texfolia.settings.v2:upload-test", "{broken"),
+  await page.waitForFunction(
+    (id) =>
+      JSON.parse(localStorage.getItem(id.key) ?? "{}").selection?.id ===
+      id.theme,
+    { key, theme: accountTheme },
   );
-  await page.reload();
+
+  // Another device changes settings.json; this tab follows it.
+  account.set("settings", '{ "editor.fontSize": 22 }\n');
+  await page.waitForFunction(
+    (key) =>
+      JSON.parse(localStorage.getItem(key) ?? "{}").editor?.fontSize === 22,
+    preferencesKey,
+  );
+  // A settings.json with a syntax error is not overwritten from the UI, and
+  // project settings still save.
+  account.set("settings", "{broken");
   await open();
   await button("Editor").click();
-  assert.equal(
-    await settings
-      .getByRole("spinbutton", { name: "Editor font size" })
-      .isDisabled(),
-    true,
-    "Unavailable browser storage disables only its own fields",
-  );
+  await settings
+    .getByRole("spinbutton", { name: "Editor font size" })
+    .fill("15");
+  await button("Apply").click();
+  await settings
+    .getByRole("alert")
+    .filter({ hasText: "settings.json has errors" })
+    .waitFor();
+  assert.equal(account.text("settings"), "{broken");
   await settings.getByRole("button", { name: "Project", exact: true }).click();
   await settings
     .getByRole("spinbutton", { name: "Indent width", exact: true })
@@ -517,13 +545,47 @@ try {
   assert.equal(
     project.formatIndent,
     6,
-    "Browser preference load failure does not block project saves",
+    "A broken settings.json does not block project saves",
   );
+  await button("Cancel").click();
+  await settings.waitFor({ state: "detached" });
+
+  // settings.json in the JSON view: edits apply at once and reach the account.
+  account.set("settings", '{\n  "editor.fontSize": 22\n}\n');
+  await open();
+  await button("JSON").click();
+  const json = settings.locator('[aria-label="settings.json"] .cm-content');
+  await json.filter({ hasText: "22" }).waitFor();
+  await json.click();
+  // After 22, on the second line.
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(',\n  "editor.wrapLines": false');
+  await page
+    .waitForFunction(
+      (key) =>
+        JSON.parse(localStorage.getItem(key) ?? "{}").editor?.wrapLines ===
+        false,
+      preferencesKey,
+    )
+    .catch((error) => {
+      console.error(account.text("settings"));
+      throw error;
+    });
+  assert.deepEqual(JSON.parse(account.text("settings")), {
+    "editor.fontSize": 22,
+    "editor.wrapLines": false,
+  });
+  // An invalid entry is marked and ignored.
+  await settings.getByRole("tab", { name: "keybindings.json" }).click();
+  account.set("keybindings", '{ "save": "Mod+Nope+Nope" }\n');
+  await settings.locator(".cm-lintRange-warning").first().waitFor();
   await button("Cancel").click();
   await settings.waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.info(
-    "Settings/theme UI passed: dialog, editor drafts, shortcut recording/conflicts/remapping, hover/focus, editor and workspace preview, draft restoration, Apply/Save/Cancel, Esc/overlay/X close guards, reload, migration, and narrow layout",
+    "Settings/theme UI passed: dialog, editor drafts, shortcut recording/conflicts/remapping, hover/focus, editor and workspace preview, draft restoration, Apply/Save/Cancel, Esc/overlay/X close guards, reload, account sync, the JSON view, and narrow layout",
   );
 } catch (error) {
   console.error(await debugPage?.locator("body").innerText());

@@ -33,7 +33,7 @@ const noOverrides = {};
 export function GuestWorkspace({ project }: { project: GuestProject }) {
   return (
     // Guests have no account settings; appearance stays in this browser.
-    <ThemeProvider userId="share-guest">
+    <ThemeProvider userId="share-guest" local>
       <ShortcutsProvider overrides={noOverrides}>
         <GuestView project={project} />
       </ShortcutsProvider>

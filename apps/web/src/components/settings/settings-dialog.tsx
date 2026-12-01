@@ -40,7 +40,7 @@ export function SettingsDialog() {
           <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12 text-left">
             <DialogTitle>Settings</DialogTitle>
             <DialogDescription className="sr-only">
-              User preferences apply in this browser. Project settings are
+              User preferences are saved to your account. Project settings are
               shared with collaborators.
             </DialogDescription>
           </DialogHeader>

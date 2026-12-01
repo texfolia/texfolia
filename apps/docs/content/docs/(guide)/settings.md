@@ -18,8 +18,8 @@ or keep editing. Theme changes preview as you browse; see [Themes](/themes/).
 
 ## Preferences
 
-Preferences are saved in this browser, for your account. They aren't shared
-with your other devices.
+Preferences are saved to your account and follow you to every device and tab.
+Changes made on one device show up on the others.
 
 - **Appearance**: the theme, and whether PDFs match it. See [Themes](/themes/).
 - **Editor**: font size, line wrapping, the keymap (Default, Vim, or Emacs), and
@@ -27,6 +27,10 @@ with your other devices.
   saves.
 - **Spelling**: your personal dictionary. See [Spelling](/spelling/).
 - **Keyboard shortcuts**: see [Keyboard shortcuts](/keyboard-shortcuts/).
+- **JSON**: your preferences as two files, `settings.json` and
+  `keybindings.json`, like VS Code's. Each lists only what you changed from the
+  defaults. Edits there apply right away, without **Apply**. Entries Texfolia
+  doesn't recognize are underlined and ignored.
 
 ## Project settings
 

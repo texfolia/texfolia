@@ -18,6 +18,7 @@ export {
   ProjectBuilds,
 } from "./lib/builds/project-builds.server";
 export { ProjectCollaboration } from "./lib/collaboration/room";
+export { AccountSettings } from "./lib/settings/account-room";
 
 // Runs a job on its own Postgres connection so concurrent jobs do not contend
 // on a single-connection pool. Jobs that do not need Postgres never open one.
