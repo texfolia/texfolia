@@ -1,0 +1,27 @@
+[package]
+name = "latex-log-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Rust port of @texfolia/latex-log's parser, for the NAT-514 benchmark."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Unicode tables aren't needed: patterns spell out JavaScript's \s, \d and \w.
+regex = { version = "=1.12.2", default-features = false, features = [
+  "std",
+  "perf",
+] }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.145"
+wasm-bindgen = "=0.2.114"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

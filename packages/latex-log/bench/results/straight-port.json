@@ -1,0 +1,1994 @@
+{
+  "date": "2026-12-01T13:51:50.519Z",
+  "machine": {
+    "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+    "cores": 16,
+    "bun": "1.4.4",
+    "go": "go version go1.26.10 linux/amd64"
+  },
+  "sizes": {
+    "ts": {
+      "minifiedBytes": 11539,
+      "gzipBytes": 5094,
+      "brotliBytes": 4496
+    },
+    "rustWasm": {
+      "bytes": 893713,
+      "gzipBytes": 325283,
+      "brotliBytes": 246050
+    },
+    "rustGlue": {
+      "minifiedBytes": 3986,
+      "gzipBytes": 1710
+    }
+  },
+  "startup": {
+    "ts": {
+      "loadMs": 0.916334,
+      "firstParseMs": 0.9697089999999999
+    },
+    "rust": {
+      "loadMs": 0.9314420000000005,
+      "compileMs": 2.799879,
+      "instantiateMs": 0.2944610000000001,
+      "regexInitMs": 11.494782999999998,
+      "firstParseMs": 1.9926850000000016
+    },
+    "goInitMs": 0.59
+  },
+  "memory": {
+    "bad-boxes/pdflatex.full": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 6912009,
+        "diagnostics": 12835
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 26146812,
+        "wasmMemoryBytes": 21430272,
+        "wasmGrowthBytes": 18612224,
+        "diagnostics": 12835
+      },
+      "go": {
+        "allocatedBytes": 54569032,
+        "jsonBytes": 2214253,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "bad-boxes/pdflatex.compiler": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 236
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "wasmMemoryBytes": 3014656,
+        "wasmGrowthBytes": 196608,
+        "diagnostics": 236
+      },
+      "go": {
+        "allocatedBytes": 835424,
+        "jsonBytes": 39998,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "thesis-biber/pdflatex.full": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 546
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "wasmMemoryBytes": 3473408,
+        "wasmGrowthBytes": 655360,
+        "diagnostics": 546
+      },
+      "go": {
+        "allocatedBytes": 1725600,
+        "jsonBytes": 108223,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "thesis-biber/pdflatex.compiler": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 335
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "wasmMemoryBytes": 3276800,
+        "wasmGrowthBytes": 458752,
+        "diagnostics": 335
+      },
+      "go": {
+        "allocatedBytes": 1263856,
+        "jsonBytes": 66740,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "thesis-bibtex/pdflatex.full": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 1477
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 5476749,
+        "wasmMemoryBytes": 4849664,
+        "wasmGrowthBytes": 2031616,
+        "diagnostics": 1477
+      },
+      "go": {
+        "allocatedBytes": 4623392,
+        "jsonBytes": 321047,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "thesis-bibtex/pdflatex.compiler": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 575
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "wasmMemoryBytes": 3604480,
+        "wasmGrowthBytes": 786432,
+        "diagnostics": 575
+      },
+      "go": {
+        "allocatedBytes": 1501024,
+        "jsonBytes": 123959,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "thesis-errors/pdflatex.full": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 3788
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 9683399,
+        "wasmMemoryBytes": 6684672,
+        "wasmGrowthBytes": 3866624,
+        "diagnostics": 3788
+      },
+      "go": {
+        "allocatedBytes": 11748736,
+        "jsonBytes": 738878,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    },
+    "thesis-errors/pdflatex.compiler": {
+      "ts": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "diagnostics": 485
+      },
+      "rust": {
+        "rssGrowthBytes": 0,
+        "heapAfterBytes": 0,
+        "wasmMemoryBytes": 3473408,
+        "wasmGrowthBytes": 655360,
+        "diagnostics": 485
+      },
+      "go": {
+        "allocatedBytes": 1420344,
+        "jsonBytes": 94412,
+        "rssAfterBytes": 592969728,
+        "rssBeforeBytes": 592969728
+      }
+    }
+  },
+  "allFixtures": {
+    "logBytes": 674958,
+    "ts": {
+      "median": 9.678116000024602,
+      "p95": 12.557112999988021,
+      "min": 9.273992000002181,
+      "runs": 30
+    },
+    "rust": {
+      "median": 17.0020160000131,
+      "p95": 17.72406300000148,
+      "min": 16.72847199998796,
+      "runs": 18
+    }
+  },
+  "timings": {
+    "bad-boxes/pdflatex.full": {
+      "logBytes": 3609577,
+      "logGzipBytes": 458829,
+      "diagnostics": 12835,
+      "diagnosticsJsonBytes": 2214253,
+      "diagnosticsGzipBytes": 80302,
+      "ts": {
+        "median": 46.8338490000001,
+        "p95": 50.17020400000001,
+        "min": 42.44079899999997,
+        "runs": 15
+      },
+      "rust": {
+        "median": 96.56431599999996,
+        "p95": 106.75199999999995,
+        "min": 92.99756200000002,
+        "runs": 15
+      },
+      "go": {
+        "median": 309.956241,
+        "p95": 321.60674,
+        "min": 300.379533,
+        "runs": 15
+      },
+      "goWithJson": {
+        "median": 316.924876,
+        "p95": 328.440002,
+        "min": 307.44102899999996,
+        "runs": 15
+      },
+      "jsonParse": {
+        "median": 2.7950699999983044,
+        "p95": 3.6068629999990662,
+        "min": 2.1888380000000325,
+        "runs": 104
+      }
+    },
+    "bad-boxes/pdflatex.compiler": {
+      "logBytes": 65967,
+      "logGzipBytes": 10250,
+      "diagnostics": 236,
+      "diagnosticsJsonBytes": 39998,
+      "diagnosticsGzipBytes": 1648,
+      "ts": {
+        "median": 0.8042160000004515,
+        "p95": 1.1980540000004112,
+        "min": 0.7069359999986773,
+        "runs": 351
+      },
+      "rust": {
+        "median": 1.7321449999999459,
+        "p95": 2.356025999999474,
+        "min": 1.57258499999989,
+        "runs": 165
+      },
+      "go": {
+        "median": 5.675374,
+        "p95": 7.102605,
+        "min": 4.667296,
+        "runs": 351
+      },
+      "goWithJson": {
+        "median": 5.779854,
+        "p95": 7.1933300000000004,
+        "min": 4.734324,
+        "runs": 351
+      },
+      "jsonParse": {
+        "median": 0.05265999999937776,
+        "p95": 0.07502299999941897,
+        "min": 0.040927000000010594,
+        "runs": 400
+      }
+    },
+    "bad-boxes/pdflatex.ai": {
+      "logBytes": 49728,
+      "logGzipBytes": 7510,
+      "diagnostics": 184,
+      "diagnosticsJsonBytes": 31522,
+      "diagnosticsGzipBytes": 1413,
+      "ts": {
+        "median": 0.8945540000004257,
+        "p95": 1.431559999999081,
+        "min": 0.7518490000002203,
+        "runs": 307
+      },
+      "rust": {
+        "median": 1.7363800000002811,
+        "p95": 2.550892000001113,
+        "min": 1.5883359999988897,
+        "runs": 159
+      },
+      "go": {
+        "median": 6.039747,
+        "p95": 7.48498,
+        "min": 5.129685,
+        "runs": 307
+      },
+      "goWithJson": {
+        "median": 6.1045430000000005,
+        "p95": 7.632221,
+        "min": 5.18533,
+        "runs": 307
+      },
+      "jsonParse": {
+        "median": 0.039020000000164146,
+        "p95": 0.05857099999957427,
+        "min": 0.03156200000012177,
+        "runs": 400
+      }
+    },
+    "bad-boxes/pdflatex.wrapped": {
+      "logBytes": 3612288,
+      "logGzipBytes": 466254,
+      "diagnostics": 12835,
+      "diagnosticsJsonBytes": 2214253,
+      "diagnosticsGzipBytes": 80302,
+      "ts": {
+        "median": 45.87692000000061,
+        "p95": 49.03873599999861,
+        "min": 42.674291000001176,
+        "runs": 15
+      },
+      "rust": {
+        "median": 97.87920099999974,
+        "p95": 119.05311899999833,
+        "min": 94.5941070000008,
+        "runs": 15
+      },
+      "go": {
+        "median": 314.514792,
+        "p95": 329.778445,
+        "min": 304.273051,
+        "runs": 15
+      },
+      "goWithJson": {
+        "median": 321.21934100000004,
+        "p95": 335.352308,
+        "min": 309.861325,
+        "runs": 15
+      },
+      "jsonParse": {
+        "median": 2.4998059999998077,
+        "p95": 3.207656999999017,
+        "min": 2.1486689999983355,
+        "runs": 117
+      }
+    },
+    "bad-boxes/xelatex.full": {
+      "logBytes": 3593833,
+      "logGzipBytes": 458737,
+      "diagnostics": 12954,
+      "diagnosticsJsonBytes": 2234736,
+      "diagnosticsGzipBytes": 80963,
+      "ts": {
+        "median": 45.00064800000109,
+        "p95": 57.57774000000063,
+        "min": 41.98972499999945,
+        "runs": 15
+      },
+      "rust": {
+        "median": 96.06590399999914,
+        "p95": 108.94981700000062,
+        "min": 93.81556600000113,
+        "runs": 15
+      },
+      "go": {
+        "median": 313.559878,
+        "p95": 319.851282,
+        "min": 296.857091,
+        "runs": 15
+      },
+      "goWithJson": {
+        "median": 321.086019,
+        "p95": 327.587669,
+        "min": 304.85035100000005,
+        "runs": 15
+      },
+      "jsonParse": {
+        "median": 2.441112999997131,
+        "p95": 3.114596999999776,
+        "min": 2.194126000002143,
+        "runs": 119
+      }
+    },
+    "bad-boxes/xelatex.compiler": {
+      "logBytes": 66085,
+      "logGzipBytes": 10190,
+      "diagnostics": 243,
+      "diagnosticsJsonBytes": 41119,
+      "diagnosticsGzipBytes": 1653,
+      "ts": {
+        "median": 0.8176969999985886,
+        "p95": 1.1344559999997728,
+        "min": 0.704011999994691,
+        "runs": 352
+      },
+      "rust": {
+        "median": 1.6785579999996116,
+        "p95": 2.30532200000016,
+        "min": 1.5564109999977518,
+        "runs": 167
+      },
+      "go": {
+        "median": 5.675343,
+        "p95": 7.193338,
+        "min": 4.66962,
+        "runs": 352
+      },
+      "goWithJson": {
+        "median": 5.752459,
+        "p95": 7.325671,
+        "min": 4.739796999999999,
+        "runs": 352
+      },
+      "jsonParse": {
+        "median": 0.05384899999626214,
+        "p95": 0.07370300000184216,
+        "min": 0.0409529999960796,
+        "runs": 400
+      }
+    },
+    "bad-boxes/xelatex.ai": {
+      "logBytes": 49443,
+      "logGzipBytes": 7350,
+      "diagnostics": 190,
+      "diagnosticsJsonBytes": 32478,
+      "diagnosticsGzipBytes": 1423,
+      "ts": {
+        "median": 0.7999610000042594,
+        "p95": 1.1751270000022487,
+        "min": 0.7192649999997229,
+        "runs": 351
+      },
+      "rust": {
+        "median": 1.7864190000036615,
+        "p95": 2.4335140000039246,
+        "min": 1.5991480000011506,
+        "runs": 160
+      },
+      "go": {
+        "median": 5.998037,
+        "p95": 7.743285,
+        "min": 5.182156,
+        "runs": 351
+      },
+      "goWithJson": {
+        "median": 6.075108999999999,
+        "p95": 7.805758,
+        "min": 5.237862,
+        "runs": 351
+      },
+      "jsonParse": {
+        "median": 0.04088000000047032,
+        "p95": 0.056352999999944586,
+        "min": 0.030934999995224643,
+        "runs": 400
+      }
+    },
+    "bad-boxes/xelatex.wrapped": {
+      "logBytes": 3596400,
+      "logGzipBytes": 466277,
+      "diagnostics": 12954,
+      "diagnosticsJsonBytes": 2234736,
+      "diagnosticsGzipBytes": 80963,
+      "ts": {
+        "median": 44.96123500000249,
+        "p95": 56.70274300000165,
+        "min": 41.800059000001056,
+        "runs": 15
+      },
+      "rust": {
+        "median": 96.73952800000552,
+        "p95": 107.31273200000578,
+        "min": 92.60360599999694,
+        "runs": 15
+      },
+      "go": {
+        "median": 312.282838,
+        "p95": 323.96716,
+        "min": 304.191642,
+        "runs": 15
+      },
+      "goWithJson": {
+        "median": 318.77307199999996,
+        "p95": 331.197609,
+        "min": 310.699032,
+        "runs": 15
+      },
+      "jsonParse": {
+        "median": 2.4360089999972843,
+        "p95": 2.970962999999756,
+        "min": 2.2260999999998603,
+        "runs": 120
+      }
+    },
+    "bad-boxes/lualatex.full": {
+      "logBytes": 3567940,
+      "logGzipBytes": 456574,
+      "diagnostics": 12951,
+      "diagnosticsJsonBytes": 2234093,
+      "diagnosticsGzipBytes": 80755,
+      "ts": {
+        "median": 43.341480000002775,
+        "p95": 49.16118099999585,
+        "min": 41.53584499999852,
+        "runs": 15
+      },
+      "rust": {
+        "median": 95.7866040000008,
+        "p95": 109.02590200000122,
+        "min": 93.4049440000017,
+        "runs": 15
+      },
+      "go": {
+        "median": 315.754899,
+        "p95": 330.990025,
+        "min": 300.346008,
+        "runs": 15
+      },
+      "goWithJson": {
+        "median": 321.92086,
+        "p95": 337.128492,
+        "min": 306.874658,
+        "runs": 15
+      },
+      "jsonParse": {
+        "median": 2.4752799999987474,
+        "p95": 3.1239319999949657,
+        "min": 2.206608000000415,
+        "runs": 118
+      }
+    },
+    "bad-boxes/lualatex.compiler": {
+      "logBytes": 65908,
+      "logGzipBytes": 10763,
+      "diagnostics": 234,
+      "diagnosticsJsonBytes": 39674,
+      "diagnosticsGzipBytes": 1567,
+      "ts": {
+        "median": 0.7819439999948372,
+        "p95": 1.1459850000028382,
+        "min": 0.689485999995668,
+        "runs": 362
+      },
+      "rust": {
+        "median": 1.7628489999988233,
+        "p95": 2.4687770000018645,
+        "min": 1.5430619999970077,
+        "runs": 162
+      },
+      "go": {
+        "median": 5.722734,
+        "p95": 7.287815,
+        "min": 4.693687,
+        "runs": 362
+      },
+      "goWithJson": {
+        "median": 5.822456,
+        "p95": 7.365013,
+        "min": 4.761864,
+        "runs": 362
+      },
+      "jsonParse": {
+        "median": 0.05444300000090152,
+        "p95": 0.07654200000251876,
+        "min": 0.03968400000303518,
+        "runs": 400
+      }
+    },
+    "bad-boxes/lualatex.ai": {
+      "logBytes": 49435,
+      "logGzipBytes": 7569,
+      "diagnostics": 188,
+      "diagnosticsJsonBytes": 32093,
+      "diagnosticsGzipBytes": 1288,
+      "ts": {
+        "median": 0.8536600000006729,
+        "p95": 1.2925709999981336,
+        "min": 0.7243180000004941,
+        "runs": 329
+      },
+      "rust": {
+        "median": 1.7394290000011097,
+        "p95": 2.4163409999964642,
+        "min": 1.6170560000027763,
+        "runs": 161
+      },
+      "go": {
+        "median": 6.032307,
+        "p95": 7.684027,
+        "min": 5.231363,
+        "runs": 329
+      },
+      "goWithJson": {
+        "median": 6.097966,
+        "p95": 7.757644,
+        "min": 5.288093,
+        "runs": 329
+      },
+      "jsonParse": {
+        "median": 0.03942299999471288,
+        "p95": 0.05926499999623047,
+        "min": 0.031183999999484513,
+        "runs": 400
+      }
+    },
+    "bad-boxes/lualatex.wrapped": {
+      "logBytes": 3568862,
+      "logGzipBytes": 459508,
+      "diagnostics": 12951,
+      "diagnosticsJsonBytes": 2234093,
+      "diagnosticsGzipBytes": 80755,
+      "ts": {
+        "median": 43.68271599999571,
+        "p95": 47.174699000002875,
+        "min": 41.668110999999044,
+        "runs": 15
+      },
+      "rust": {
+        "median": 95.45128599999589,
+        "p95": 107.11133500000142,
+        "min": 91.39567299999908,
+        "runs": 15
+      },
+      "go": {
+        "median": 305.103595,
+        "p95": 333.879753,
+        "min": 296.715475,
+        "runs": 15
+      },
+      "goWithJson": {
+        "median": 312.849615,
+        "p95": 340.239479,
+        "min": 303.746437,
+        "runs": 15
+      },
+      "jsonParse": {
+        "median": 2.5534219999972265,
+        "p95": 3.590579000010621,
+        "min": 2.190201999997953,
+        "runs": 114
+      }
+    },
+    "thesis-biber/pdflatex.full": {
+      "logBytes": 94212,
+      "logGzipBytes": 17133,
+      "diagnostics": 546,
+      "diagnosticsJsonBytes": 108223,
+      "diagnosticsGzipBytes": 7625,
+      "ts": {
+        "median": 2.724526000005426,
+        "p95": 3.5123009999952046,
+        "min": 2.3779579999973066,
+        "runs": 107
+      },
+      "rust": {
+        "median": 4.999567000006209,
+        "p95": 5.957227999999304,
+        "min": 4.499505999992834,
+        "runs": 60
+      },
+      "go": {
+        "median": 13.336034,
+        "p95": 15.455679,
+        "min": 10.692169,
+        "runs": 107
+      },
+      "goWithJson": {
+        "median": 13.526695,
+        "p95": 15.657990999999999,
+        "min": 10.873063,
+        "runs": 107
+      },
+      "jsonParse": {
+        "median": 0.0874749999929918,
+        "p95": 0.12599000000045635,
+        "min": 0.0651510000025155,
+        "runs": 400
+      }
+    },
+    "thesis-biber/pdflatex.compiler": {
+      "logBytes": 70938,
+      "logGzipBytes": 13634,
+      "diagnostics": 335,
+      "diagnosticsJsonBytes": 66740,
+      "diagnosticsGzipBytes": 4817,
+      "ts": {
+        "median": 1.764818000010564,
+        "p95": 2.2213420000043698,
+        "min": 1.5973220000014408,
+        "runs": 166
+      },
+      "rust": {
+        "median": 3.1241900000022724,
+        "p95": 3.8968410000088625,
+        "min": 2.925115999998525,
+        "runs": 92
+      },
+      "go": {
+        "median": 9.252109,
+        "p95": 11.586477,
+        "min": 7.804653,
+        "runs": 166
+      },
+      "goWithJson": {
+        "median": 9.376768,
+        "p95": 11.755802000000001,
+        "min": 7.912148,
+        "runs": 166
+      },
+      "jsonParse": {
+        "median": 0.05499400000553578,
+        "p95": 0.08023000000684988,
+        "min": 0.04268299999239389,
+        "runs": 400
+      }
+    },
+    "thesis-biber/pdflatex.ai": {
+      "logBytes": 49224,
+      "logGzipBytes": 8609,
+      "diagnostics": 335,
+      "diagnosticsJsonBytes": 93457,
+      "diagnosticsGzipBytes": 5218,
+      "ts": {
+        "median": 1.9352320000034524,
+        "p95": 2.452325000005658,
+        "min": 1.4870909999881405,
+        "runs": 151
+      },
+      "rust": {
+        "median": 3.641084000002593,
+        "p95": 4.529734000010649,
+        "min": 3.285573999994085,
+        "runs": 81
+      },
+      "go": {
+        "median": 11.036024,
+        "p95": 13.48329,
+        "min": 9.240451,
+        "runs": 151
+      },
+      "goWithJson": {
+        "median": 11.198095,
+        "p95": 13.778027,
+        "min": 9.374125,
+        "runs": 151
+      },
+      "jsonParse": {
+        "median": 0.0818650000001071,
+        "p95": 0.11147199998958968,
+        "min": 0.06332500001008157,
+        "runs": 400
+      }
+    },
+    "thesis-biber/pdflatex.wrapped": {
+      "logBytes": 88942,
+      "logGzipBytes": 16604,
+      "diagnostics": 546,
+      "diagnosticsJsonBytes": 107914,
+      "diagnosticsGzipBytes": 7590,
+      "ts": {
+        "median": 2.12907599999744,
+        "p95": 2.5490700000082143,
+        "min": 1.9487499999959255,
+        "runs": 138
+      },
+      "rust": {
+        "median": 4.546601000009105,
+        "p95": 5.568048000000999,
+        "min": 4.286831999997958,
+        "runs": 63
+      },
+      "go": {
+        "median": 12.478555,
+        "p95": 14.829395,
+        "min": 10.450703,
+        "runs": 138
+      },
+      "goWithJson": {
+        "median": 12.682291,
+        "p95": 15.037944,
+        "min": 10.658225000000002,
+        "runs": 138
+      },
+      "jsonParse": {
+        "median": 0.08980700001120567,
+        "p95": 0.1198490000097081,
+        "min": 0.0619390000065323,
+        "runs": 400
+      }
+    },
+    "thesis-biber/xelatex.full": {
+      "logBytes": 91540,
+      "logGzipBytes": 16343,
+      "diagnostics": 539,
+      "diagnosticsJsonBytes": 107020,
+      "diagnosticsGzipBytes": 7386,
+      "ts": {
+        "median": 2.113054999994347,
+        "p95": 2.5528680000134045,
+        "min": 1.95857000000251,
+        "runs": 138
+      },
+      "rust": {
+        "median": 4.696104000002379,
+        "p95": 5.555612999989535,
+        "min": 4.3678450000006706,
+        "runs": 63
+      },
+      "go": {
+        "median": 12.810556,
+        "p95": 15.030212,
+        "min": 10.763962,
+        "runs": 138
+      },
+      "goWithJson": {
+        "median": 13.013532,
+        "p95": 15.205622,
+        "min": 10.940007,
+        "runs": 138
+      },
+      "jsonParse": {
+        "median": 0.0875089999899501,
+        "p95": 0.11553199999616481,
+        "min": 0.06632800000079442,
+        "runs": 400
+      }
+    },
+    "thesis-biber/xelatex.compiler": {
+      "logBytes": 71132,
+      "logGzipBytes": 13322,
+      "diagnostics": 353,
+      "diagnosticsJsonBytes": 70434,
+      "diagnosticsGzipBytes": 4939,
+      "ts": {
+        "median": 1.5465640000038547,
+        "p95": 1.9616950000054203,
+        "min": 1.3891310000035446,
+        "runs": 188
+      },
+      "rust": {
+        "median": 3.3347300000023097,
+        "p95": 3.975231000003987,
+        "min": 3.0463609999860637,
+        "runs": 89
+      },
+      "go": {
+        "median": 9.487217,
+        "p95": 11.28306,
+        "min": 7.82384,
+        "runs": 188
+      },
+      "goWithJson": {
+        "median": 9.620797000000001,
+        "p95": 11.412652000000001,
+        "min": 7.944082,
+        "runs": 188
+      },
+      "jsonParse": {
+        "median": 0.057198999988031574,
+        "p95": 0.08150400000158697,
+        "min": 0.039128999997046776,
+        "runs": 400
+      }
+    },
+    "thesis-biber/xelatex.ai": {
+      "logBytes": 49190,
+      "logGzipBytes": 8224,
+      "diagnostics": 353,
+      "diagnosticsJsonBytes": 98868,
+      "diagnosticsGzipBytes": 5367,
+      "ts": {
+        "median": 1.6989570000005187,
+        "p95": 2.164827000000514,
+        "min": 1.5529139999998733,
+        "runs": 171
+      },
+      "rust": {
+        "median": 3.6901099999959115,
+        "p95": 4.439276000004611,
+        "min": 3.397025999991456,
+        "runs": 80
+      },
+      "go": {
+        "median": 11.423105,
+        "p95": 13.645794,
+        "min": 9.410428,
+        "runs": 171
+      },
+      "goWithJson": {
+        "median": 11.601127,
+        "p95": 13.914806,
+        "min": 9.553621,
+        "runs": 171
+      },
+      "jsonParse": {
+        "median": 0.09283300000242889,
+        "p95": 0.11782600000151433,
+        "min": 0.07443700000294484,
+        "runs": 400
+      }
+    },
+    "thesis-biber/xelatex.wrapped": {
+      "logBytes": 86056,
+      "logGzipBytes": 15710,
+      "diagnostics": 539,
+      "diagnosticsJsonBytes": 106730,
+      "diagnosticsGzipBytes": 7380,
+      "ts": {
+        "median": 2.185600999990129,
+        "p95": 2.836282999996911,
+        "min": 1.9542459999938728,
+        "runs": 132
+      },
+      "rust": {
+        "median": 4.534209000004921,
+        "p95": 5.572075999996741,
+        "min": 4.277594999992289,
+        "runs": 63
+      },
+      "go": {
+        "median": 12.160221,
+        "p95": 14.188509,
+        "min": 10.313236,
+        "runs": 132
+      },
+      "goWithJson": {
+        "median": 12.338666,
+        "p95": 14.361944,
+        "min": 10.500904,
+        "runs": 132
+      },
+      "jsonParse": {
+        "median": 0.08767400000942871,
+        "p95": 0.11937900001066737,
+        "min": 0.06712700000207406,
+        "runs": 400
+      }
+    },
+    "thesis-biber/lualatex.full": {
+      "logBytes": 96140,
+      "logGzipBytes": 17731,
+      "diagnostics": 542,
+      "diagnosticsJsonBytes": 107493,
+      "diagnosticsGzipBytes": 7453,
+      "ts": {
+        "median": 2.1423539999959758,
+        "p95": 2.6336020000017015,
+        "min": 1.8989779999974417,
+        "runs": 137
+      },
+      "rust": {
+        "median": 4.898195999994641,
+        "p95": 5.863731999997981,
+        "min": 4.466161999996984,
+        "runs": 61
+      },
+      "go": {
+        "median": 13.156423,
+        "p95": 15.182333,
+        "min": 10.906389,
+        "runs": 137
+      },
+      "goWithJson": {
+        "median": 13.396955,
+        "p95": 15.388337,
+        "min": 11.068139,
+        "runs": 137
+      },
+      "jsonParse": {
+        "median": 0.0861189999995986,
+        "p95": 0.12024699999892619,
+        "min": 0.0662540000048466,
+        "runs": 400
+      }
+    },
+    "thesis-biber/lualatex.compiler": {
+      "logBytes": 70842,
+      "logGzipBytes": 13892,
+      "diagnostics": 312,
+      "diagnosticsJsonBytes": 62134,
+      "diagnosticsGzipBytes": 4410,
+      "ts": {
+        "median": 1.3721840000071097,
+        "p95": 1.8189980000024661,
+        "min": 1.2488569999986794,
+        "runs": 209
+      },
+      "rust": {
+        "median": 3.0489220000017667,
+        "p95": 3.9770620000053896,
+        "min": 2.8059459999931278,
+        "runs": 95
+      },
+      "go": {
+        "median": 8.883602,
+        "p95": 11.15386,
+        "min": 7.453068,
+        "runs": 209
+      },
+      "goWithJson": {
+        "median": 8.997395,
+        "p95": 11.258125,
+        "min": 7.555662,
+        "runs": 209
+      },
+      "jsonParse": {
+        "median": 0.0514580000017304,
+        "p95": 0.08033700000669342,
+        "min": 0.03562100000272039,
+        "runs": 400
+      }
+    },
+    "thesis-biber/lualatex.ai": {
+      "logBytes": 49187,
+      "logGzipBytes": 8854,
+      "diagnostics": 312,
+      "diagnosticsJsonBytes": 86859,
+      "diagnosticsGzipBytes": 4814,
+      "ts": {
+        "median": 1.4652679999999236,
+        "p95": 1.8389870000100927,
+        "min": 1.3692339999979595,
+        "runs": 196
+      },
+      "rust": {
+        "median": 3.3613380000024335,
+        "p95": 4.230658999993466,
+        "min": 3.0858039999875473,
+        "runs": 87
+      },
+      "go": {
+        "median": 10.569286,
+        "p95": 12.852829,
+        "min": 8.760259,
+        "runs": 196
+      },
+      "goWithJson": {
+        "median": 10.726925000000001,
+        "p95": 13.050387,
+        "min": 8.878343,
+        "runs": 196
+      },
+      "jsonParse": {
+        "median": 0.0811249999969732,
+        "p95": 0.10756899999978486,
+        "min": 0.06757900000957306,
+        "runs": 400
+      }
+    },
+    "thesis-biber/lualatex.wrapped": {
+      "logBytes": 90953,
+      "logGzipBytes": 17145,
+      "diagnostics": 542,
+      "diagnosticsJsonBytes": 107203,
+      "diagnosticsGzipBytes": 7448,
+      "ts": {
+        "median": 2.044303000002401,
+        "p95": 2.419970999995712,
+        "min": 1.8786540000000969,
+        "runs": 143
+      },
+      "rust": {
+        "median": 4.69512499999837,
+        "p95": 5.800157999998191,
+        "min": 4.3336509999935515,
+        "runs": 62
+      },
+      "go": {
+        "median": 12.489343,
+        "p95": 14.657346,
+        "min": 10.455528,
+        "runs": 143
+      },
+      "goWithJson": {
+        "median": 12.68201,
+        "p95": 14.906358,
+        "min": 10.630206999999999,
+        "runs": 143
+      },
+      "jsonParse": {
+        "median": 0.08564200000546407,
+        "p95": 0.11440000000584405,
+        "min": 0.06404199999815319,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/pdflatex.full": {
+      "logBytes": 148045,
+      "logGzipBytes": 16659,
+      "diagnostics": 1477,
+      "diagnosticsJsonBytes": 321047,
+      "diagnosticsGzipBytes": 12291,
+      "ts": {
+        "median": 5.285991000011563,
+        "p95": 6.193018000005395,
+        "min": 4.903380000003381,
+        "runs": 57
+      },
+      "rust": {
+        "median": 11.009192999990773,
+        "p95": 12.683736999999383,
+        "min": 9.575683999995817,
+        "runs": 28
+      },
+      "go": {
+        "median": 24.020309,
+        "p95": 27.280111,
+        "min": 21.169212,
+        "runs": 57
+      },
+      "goWithJson": {
+        "median": 24.850308,
+        "p95": 28.064812,
+        "min": 21.883394,
+        "runs": 57
+      },
+      "jsonParse": {
+        "median": 0.2455749999935506,
+        "p95": 0.3081700000038836,
+        "min": 0.20097799999348354,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/pdflatex.compiler": {
+      "logBytes": 68490,
+      "logGzipBytes": 10203,
+      "diagnostics": 575,
+      "diagnosticsJsonBytes": 123959,
+      "diagnosticsGzipBytes": 5190,
+      "ts": {
+        "median": 2.176113000008627,
+        "p95": 2.6301950000051875,
+        "min": 1.9939210000011371,
+        "runs": 135
+      },
+      "rust": {
+        "median": 4.314399000009871,
+        "p95": 5.355110000004061,
+        "min": 3.8982379999943078,
+        "runs": 68
+      },
+      "go": {
+        "median": 9.909979,
+        "p95": 11.681059,
+        "min": 8.118885,
+        "runs": 135
+      },
+      "goWithJson": {
+        "median": 10.166413,
+        "p95": 12.00851,
+        "min": 8.486975000000001,
+        "runs": 135
+      },
+      "jsonParse": {
+        "median": 0.10237599999527447,
+        "p95": 0.13126199999533128,
+        "min": 0.07081200000538956,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/pdflatex.ai": {
+      "logBytes": 49186,
+      "logGzipBytes": 4881,
+      "diagnostics": 531,
+      "diagnosticsJsonBytes": 169045,
+      "diagnosticsGzipBytes": 5543,
+      "ts": {
+        "median": 1.9841989999986254,
+        "p95": 2.3854089999949792,
+        "min": 1.819926000011037,
+        "runs": 148
+      },
+      "rust": {
+        "median": 4.758071000003838,
+        "p95": 5.751372000013362,
+        "min": 4.369273999996949,
+        "runs": 62
+      },
+      "go": {
+        "median": 13.095949,
+        "p95": 15.271962,
+        "min": 11.108745,
+        "runs": 148
+      },
+      "goWithJson": {
+        "median": 13.358902,
+        "p95": 15.647643,
+        "min": 11.349928,
+        "runs": 148
+      },
+      "jsonParse": {
+        "median": 0.11336600000504404,
+        "p95": 0.15061399999831337,
+        "min": 0.08431400000699796,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/pdflatex.wrapped": {
+      "logBytes": 146394,
+      "logGzipBytes": 16365,
+      "diagnostics": 1453,
+      "diagnosticsJsonBytes": 305055,
+      "diagnosticsGzipBytes": 9804,
+      "ts": {
+        "median": 5.7673890000005485,
+        "p95": 6.164447000002838,
+        "min": 5.39934400000493,
+        "runs": 52
+      },
+      "rust": {
+        "median": 10.75323999999091,
+        "p95": 12.45333100001153,
+        "min": 9.28235899998981,
+        "runs": 28
+      },
+      "go": {
+        "median": 24.240527,
+        "p95": 26.578349,
+        "min": 21.37463,
+        "runs": 52
+      },
+      "goWithJson": {
+        "median": 25.005468,
+        "p95": 27.262206,
+        "min": 21.953857,
+        "runs": 52
+      },
+      "jsonParse": {
+        "median": 0.21489000000292435,
+        "p95": 0.28095099999336526,
+        "min": 0.17044300000998192,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/xelatex.full": {
+      "logBytes": 145184,
+      "logGzipBytes": 15809,
+      "diagnostics": 1470,
+      "diagnosticsJsonBytes": 319751,
+      "diagnosticsGzipBytes": 11947,
+      "ts": {
+        "median": 5.244788999989396,
+        "p95": 6.013370000000577,
+        "min": 4.862696999989566,
+        "runs": 57
+      },
+      "rust": {
+        "median": 10.295830999995815,
+        "p95": 11.80224299999827,
+        "min": 9.510285000011208,
+        "runs": 29
+      },
+      "go": {
+        "median": 23.728378,
+        "p95": 26.860573,
+        "min": 20.237295,
+        "runs": 57
+      },
+      "goWithJson": {
+        "median": 24.532301999999998,
+        "p95": 28.140082999999997,
+        "min": 21.83499,
+        "runs": 57
+      },
+      "jsonParse": {
+        "median": 0.2475059999997029,
+        "p95": 0.36815999999816995,
+        "min": 0.1866720000107307,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/xelatex.compiler": {
+      "logBytes": 68566,
+      "logGzipBytes": 9545,
+      "diagnostics": 603,
+      "diagnosticsJsonBytes": 130315,
+      "diagnosticsGzipBytes": 5229,
+      "ts": {
+        "median": 2.323684000002686,
+        "p95": 2.740590000001248,
+        "min": 2.070719999988796,
+        "runs": 128
+      },
+      "rust": {
+        "median": 4.345696000003954,
+        "p95": 5.4616600000008475,
+        "min": 4.045997000008356,
+        "runs": 68
+      },
+      "go": {
+        "median": 9.833301,
+        "p95": 11.922636,
+        "min": 8.273738,
+        "runs": 128
+      },
+      "goWithJson": {
+        "median": 10.085753,
+        "p95": 12.306901,
+        "min": 8.475287,
+        "runs": 128
+      },
+      "jsonParse": {
+        "median": 0.105305999997654,
+        "p95": 0.13810700000612997,
+        "min": 0.07215599999472033,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/xelatex.ai": {
+      "logBytes": 49160,
+      "logGzipBytes": 4437,
+      "diagnostics": 553,
+      "diagnosticsJsonBytes": 176537,
+      "diagnosticsGzipBytes": 5616,
+      "ts": {
+        "median": 2.230632999999216,
+        "p95": 2.8804570000065723,
+        "min": 1.9103919999906793,
+        "runs": 131
+      },
+      "rust": {
+        "median": 4.959371000004467,
+        "p95": 5.738459999993211,
+        "min": 4.579275000010966,
+        "runs": 60
+      },
+      "go": {
+        "median": 13.36504,
+        "p95": 15.54911,
+        "min": 11.175431,
+        "runs": 131
+      },
+      "goWithJson": {
+        "median": 13.654944,
+        "p95": 15.826529,
+        "min": 11.404594,
+        "runs": 131
+      },
+      "jsonParse": {
+        "median": 0.11881600000197068,
+        "p95": 0.1526960000046529,
+        "min": 0.08512400000472553,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/xelatex.wrapped": {
+      "logBytes": 143436,
+      "logGzipBytes": 15419,
+      "diagnostics": 1446,
+      "diagnosticsJsonBytes": 303728,
+      "diagnosticsGzipBytes": 9507,
+      "ts": {
+        "median": 5.820324000000255,
+        "p95": 8.636507000002894,
+        "min": 5.491334999998799,
+        "runs": 47
+      },
+      "rust": {
+        "median": 10.095692999995663,
+        "p95": 11.973578000004636,
+        "min": 9.327967000004719,
+        "runs": 30
+      },
+      "go": {
+        "median": 24.446439,
+        "p95": 29.639923,
+        "min": 22.069437,
+        "runs": 47
+      },
+      "goWithJson": {
+        "median": 25.096866000000002,
+        "p95": 30.456578,
+        "min": 22.841223,
+        "runs": 47
+      },
+      "jsonParse": {
+        "median": 0.20100499999534804,
+        "p95": 0.29436199998599477,
+        "min": 0.17184500000439584,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/lualatex.full": {
+      "logBytes": 149587,
+      "logGzipBytes": 17150,
+      "diagnostics": 1471,
+      "diagnosticsJsonBytes": 319902,
+      "diagnosticsGzipBytes": 12001,
+      "ts": {
+        "median": 4.390329000001657,
+        "p95": 5.2670840000064345,
+        "min": 4.034004000001005,
+        "runs": 67
+      },
+      "rust": {
+        "median": 11.024979000008898,
+        "p95": 13.512617999993381,
+        "min": 9.5690709999908,
+        "runs": 27
+      },
+      "go": {
+        "median": 24.023052,
+        "p95": 25.855541,
+        "min": 21.059587,
+        "runs": 67
+      },
+      "goWithJson": {
+        "median": 24.761524,
+        "p95": 26.680846,
+        "min": 21.726467,
+        "runs": 67
+      },
+      "jsonParse": {
+        "median": 0.22672099999908824,
+        "p95": 0.32254399999510497,
+        "min": 0.1872809999913443,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/lualatex.compiler": {
+      "logBytes": 68455,
+      "logGzipBytes": 10460,
+      "diagnostics": 551,
+      "diagnosticsJsonBytes": 118901,
+      "diagnosticsGzipBytes": 4816,
+      "ts": {
+        "median": 1.7753259999881266,
+        "p95": 2.0969829999958165,
+        "min": 1.60046699999657,
+        "runs": 166
+      },
+      "rust": {
+        "median": 3.956212000004598,
+        "p95": 4.95078199999989,
+        "min": 3.759168000004138,
+        "runs": 73
+      },
+      "go": {
+        "median": 9.955224,
+        "p95": 11.815675,
+        "min": 8.040163,
+        "runs": 166
+      },
+      "goWithJson": {
+        "median": 10.166613,
+        "p95": 12.170375,
+        "min": 8.214449,
+        "runs": 166
+      },
+      "jsonParse": {
+        "median": 0.09303799999179319,
+        "p95": 0.13939599999866914,
+        "min": 0.0678710000065621,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/lualatex.ai": {
+      "logBytes": 49159,
+      "logGzipBytes": 4884,
+      "diagnostics": 528,
+      "diagnosticsJsonBytes": 168011,
+      "diagnosticsGzipBytes": 5266,
+      "ts": {
+        "median": 2.009770999997272,
+        "p95": 2.42016799999692,
+        "min": 1.8695220000081463,
+        "runs": 145
+      },
+      "rust": {
+        "median": 5.002704000013182,
+        "p95": 6.32614599999215,
+        "min": 4.398495000001276,
+        "runs": 59
+      },
+      "go": {
+        "median": 12.933818,
+        "p95": 14.796381,
+        "min": 10.883563,
+        "runs": 145
+      },
+      "goWithJson": {
+        "median": 13.167243000000001,
+        "p95": 15.287555999999999,
+        "min": 11.103515,
+        "runs": 145
+      },
+      "jsonParse": {
+        "median": 0.112410000001546,
+        "p95": 0.14311199999065138,
+        "min": 0.08412800000223797,
+        "runs": 400
+      }
+    },
+    "thesis-bibtex/lualatex.wrapped": {
+      "logBytes": 147968,
+      "logGzipBytes": 16847,
+      "diagnostics": 1447,
+      "diagnosticsJsonBytes": 303879,
+      "diagnosticsGzipBytes": 9556,
+      "ts": {
+        "median": 4.772520999991684,
+        "p95": 5.518479000005755,
+        "min": 4.464661999998498,
+        "runs": 62
+      },
+      "rust": {
+        "median": 10.790968000001158,
+        "p95": 14.299321999991662,
+        "min": 9.36514100000204,
+        "runs": 27
+      },
+      "go": {
+        "median": 23.79685,
+        "p95": 25.695712,
+        "min": 21.898941,
+        "runs": 62
+      },
+      "goWithJson": {
+        "median": 24.468504,
+        "p95": 26.339194,
+        "min": 22.654089,
+        "runs": 62
+      },
+      "jsonParse": {
+        "median": 0.2009449999895878,
+        "p95": 0.2916220000042813,
+        "min": 0.17135799999232404,
+        "runs": 400
+      }
+    },
+    "thesis-errors/pdflatex.full": {
+      "logBytes": 346271,
+      "logGzipBytes": 41305,
+      "diagnostics": 3788,
+      "diagnosticsJsonBytes": 738828,
+      "diagnosticsGzipBytes": 31823,
+      "ts": {
+        "median": 12.790207999991253,
+        "p95": 14.650961999999708,
+        "min": 12.0404819999967,
+        "runs": 24
+      },
+      "rust": {
+        "median": 27.114992999995593,
+        "p95": 32.056150999997044,
+        "min": 25.464930999994976,
+        "runs": 15
+      },
+      "go": {
+        "median": 56.393691,
+        "p95": 59.313188,
+        "min": 51.854968,
+        "runs": 24
+      },
+      "goWithJson": {
+        "median": 58.740320000000004,
+        "p95": 62.550067,
+        "min": 54.132256,
+        "runs": 24
+      },
+      "jsonParse": {
+        "median": 0.5148420000041369,
+        "p95": 0.6759550000133459,
+        "min": 0.4439669999992475,
+        "runs": 400
+      }
+    },
+    "thesis-errors/pdflatex.compiler": {
+      "logBytes": 68116,
+      "logGzipBytes": 12164,
+      "diagnostics": 485,
+      "diagnosticsJsonBytes": 94412,
+      "diagnosticsGzipBytes": 4670,
+      "ts": {
+        "median": 1.810702000017045,
+        "p95": 2.1945960000157356,
+        "min": 1.6506649999937508,
+        "runs": 162
+      },
+      "rust": {
+        "median": 4.087989999999991,
+        "p95": 5.161401999997906,
+        "min": 3.4365450000041164,
+        "runs": 72
+      },
+      "go": {
+        "median": 9.253133,
+        "p95": 10.995901,
+        "min": 7.531829,
+        "runs": 162
+      },
+      "goWithJson": {
+        "median": 9.445482,
+        "p95": 11.193157000000001,
+        "min": 7.734441,
+        "runs": 162
+      },
+      "jsonParse": {
+        "median": 0.07309000001987442,
+        "p95": 0.09609999999520369,
+        "min": 0.05556499998783693,
+        "runs": 400
+      }
+    },
+    "thesis-errors/pdflatex.ai": {
+      "logBytes": 49164,
+      "logGzipBytes": 7182,
+      "diagnostics": 485,
+      "diagnosticsJsonBytes": 143782,
+      "diagnosticsGzipBytes": 5855,
+      "ts": {
+        "median": 2.059860999986995,
+        "p95": 2.4703689999878407,
+        "min": 1.9000949999899603,
+        "runs": 142
+      },
+      "rust": {
+        "median": 4.368008000019472,
+        "p95": 5.20693700000993,
+        "min": 4.002635000011651,
+        "runs": 68
+      },
+      "go": {
+        "median": 11.550742,
+        "p95": 13.216075,
+        "min": 9.578754,
+        "runs": 142
+      },
+      "goWithJson": {
+        "median": 11.790731,
+        "p95": 13.567233000000002,
+        "min": 9.770729,
+        "runs": 142
+      },
+      "jsonParse": {
+        "median": 0.1082800000149291,
+        "p95": 0.14269599999533966,
+        "min": 0.0772690000012517,
+        "runs": 400
+      }
+    },
+    "thesis-errors/pdflatex.wrapped": {
+      "logBytes": 343854,
+      "logGzipBytes": 40952,
+      "diagnostics": 3788,
+      "diagnosticsJsonBytes": 738099,
+      "diagnosticsGzipBytes": 31870,
+      "ts": {
+        "median": 12.69148400000995,
+        "p95": 14.892652999988059,
+        "min": 12.113333999994211,
+        "runs": 24
+      },
+      "rust": {
+        "median": 25.904830000014044,
+        "p95": 27.955528999998933,
+        "min": 24.044939999992494,
+        "runs": 15
+      },
+      "go": {
+        "median": 45.500202,
+        "p95": 46.274157,
+        "min": 44.784467,
+        "runs": 24
+      },
+      "goWithJson": {
+        "median": 47.256588,
+        "p95": 48.009116000000006,
+        "min": 46.431284999999995,
+        "runs": 24
+      },
+      "jsonParse": {
+        "median": 0.4943959999945946,
+        "p95": 0.6070999999938067,
+        "min": 0.4509060000127647,
+        "runs": 400
+      }
+    },
+    "thesis-errors/xelatex.full": {
+      "logBytes": 348300,
+      "logGzipBytes": 41779,
+      "diagnostics": 3808,
+      "diagnosticsJsonBytes": 742678,
+      "diagnosticsGzipBytes": 31961,
+      "ts": {
+        "median": 12.217145999980858,
+        "p95": 12.979894999996759,
+        "min": 12.033460000006016,
+        "runs": 25
+      },
+      "rust": {
+        "median": 24.29384700002265,
+        "p95": 25.41768199999933,
+        "min": 23.957213999994565,
+        "runs": 15
+      },
+      "go": {
+        "median": 46.061064,
+        "p95": 46.46052,
+        "min": 44.890283,
+        "runs": 25
+      },
+      "goWithJson": {
+        "median": 47.821349,
+        "p95": 48.244791000000006,
+        "min": 46.650927,
+        "runs": 25
+      },
+      "jsonParse": {
+        "median": 0.4934859999921173,
+        "p95": 0.5514229999971576,
+        "min": 0.45698299998184666,
+        "runs": 400
+      }
+    },
+    "thesis-errors/xelatex.compiler": {
+      "logBytes": 68190,
+      "logGzipBytes": 11854,
+      "diagnostics": 500,
+      "diagnosticsJsonBytes": 97391,
+      "diagnosticsGzipBytes": 4627,
+      "ts": {
+        "median": 1.7876840000099037,
+        "p95": 1.8533929999975953,
+        "min": 1.708615000010468,
+        "runs": 168
+      },
+      "rust": {
+        "median": 3.7183790000271983,
+        "p95": 3.812982000003103,
+        "min": 3.613851000001887,
+        "runs": 81
+      },
+      "go": {
+        "median": 7.771452,
+        "p95": 8.151773,
+        "min": 7.484582,
+        "runs": 168
+      },
+      "goWithJson": {
+        "median": 7.922378,
+        "p95": 8.302974,
+        "min": 7.643205,
+        "runs": 168
+      },
+      "jsonParse": {
+        "median": 0.07275900000240654,
+        "p95": 0.0987580000073649,
+        "min": 0.05309900001157075,
+        "runs": 400
+      }
+    },
+    "thesis-errors/xelatex.ai": {
+      "logBytes": 49159,
+      "logGzipBytes": 6811,
+      "diagnostics": 500,
+      "diagnosticsJsonBytes": 148483,
+      "diagnosticsGzipBytes": 5859,
+      "ts": {
+        "median": 2.0547280000173487,
+        "p95": 2.1846739999891724,
+        "min": 1.9264700000057928,
+        "runs": 146
+      },
+      "rust": {
+        "median": 4.296380000014324,
+        "p95": 4.40360900000087,
+        "min": 4.190623000002233,
+        "runs": 70
+      },
+      "go": {
+        "median": 9.973709,
+        "p95": 10.435545,
+        "min": 9.633263,
+        "runs": 146
+      },
+      "goWithJson": {
+        "median": 10.190157000000001,
+        "p95": 10.681863,
+        "min": 9.842635,
+        "runs": 146
+      },
+      "jsonParse": {
+        "median": 0.096358999988297,
+        "p95": 0.12030899999081157,
+        "min": 0.07593699998687953,
+        "runs": 400
+      }
+    },
+    "thesis-errors/xelatex.wrapped": {
+      "logBytes": 345814,
+      "logGzipBytes": 41369,
+      "diagnostics": 3808,
+      "diagnosticsJsonBytes": 741986,
+      "diagnosticsGzipBytes": 32059,
+      "ts": {
+        "median": 12.375493999978062,
+        "p95": 12.629780999996001,
+        "min": 12.132247000001371,
+        "runs": 25
+      },
+      "rust": {
+        "median": 24.127851999975974,
+        "p95": 24.291500000021188,
+        "min": 23.57097599998815,
+        "runs": 15
+      },
+      "go": {
+        "median": 45.615796,
+        "p95": 48.186845,
+        "min": 44.583804,
+        "runs": 25
+      },
+      "goWithJson": {
+        "median": 47.577302,
+        "p95": 49.943256,
+        "min": 46.304414,
+        "runs": 25
+      },
+      "jsonParse": {
+        "median": 0.5110090000089258,
+        "p95": 0.6230050000012852,
+        "min": 0.46660799998790026,
+        "runs": 400
+      }
+    },
+    "thesis-errors/lualatex.full": {
+      "logBytes": 352477,
+      "logGzipBytes": 43061,
+      "diagnostics": 3809,
+      "diagnosticsJsonBytes": 742829,
+      "diagnosticsGzipBytes": 32044,
+      "ts": {
+        "median": 12.891261999990093,
+        "p95": 13.36379199998919,
+        "min": 12.348769999982323,
+        "runs": 24
+      },
+      "rust": {
+        "median": 24.223913000023458,
+        "p95": 24.478094999998575,
+        "min": 23.9092890000029,
+        "runs": 15
+      },
+      "go": {
+        "median": 45.956875,
+        "p95": 47.936573,
+        "min": 45.002123,
+        "runs": 24
+      },
+      "goWithJson": {
+        "median": 47.732574,
+        "p95": 49.674644,
+        "min": 46.704074999999996,
+        "runs": 24
+      },
+      "jsonParse": {
+        "median": 0.5008050000178628,
+        "p95": 0.610566999996081,
+        "min": 0.4658779999881517,
+        "runs": 400
+      }
+    },
+    "thesis-errors/lualatex.compiler": {
+      "logBytes": 68080,
+      "logGzipBytes": 12730,
+      "diagnostics": 446,
+      "diagnosticsJsonBytes": 86730,
+      "diagnosticsGzipBytes": 4314,
+      "ts": {
+        "median": 1.6637789999949746,
+        "p95": 1.7545830000017304,
+        "min": 1.5743910000019241,
+        "runs": 180
+      },
+      "rust": {
+        "median": 3.376978999993298,
+        "p95": 3.4530110000050627,
+        "min": 3.3018079999892507,
+        "runs": 89
+      },
+      "go": {
+        "median": 7.482259,
+        "p95": 7.807351,
+        "min": 7.207364,
+        "runs": 180
+      },
+      "goWithJson": {
+        "median": 7.623165,
+        "p95": 7.945863,
+        "min": 7.345437,
+        "runs": 180
+      },
+      "jsonParse": {
+        "median": 0.06046999999671243,
+        "p95": 0.08279899999615736,
+        "min": 0.04674299998441711,
+        "runs": 400
+      }
+    },
+    "thesis-errors/lualatex.ai": {
+      "logBytes": 49159,
+      "logGzipBytes": 7757,
+      "diagnostics": 446,
+      "diagnosticsJsonBytes": 132084,
+      "diagnosticsGzipBytes": 5438,
+      "ts": {
+        "median": 1.9164480000035837,
+        "p95": 2.1099799999792594,
+        "min": 1.8362539999943692,
+        "runs": 154
+      },
+      "rust": {
+        "median": 3.852774999977555,
+        "p95": 3.9567089999909513,
+        "min": 3.7360069999995176,
+        "runs": 78
+      },
+      "go": {
+        "median": 9.18878,
+        "p95": 9.439321,
+        "min": 8.905492,
+        "runs": 154
+      },
+      "goWithJson": {
+        "median": 9.380203999999999,
+        "p95": 9.665244,
+        "min": 9.081214000000001,
+        "runs": 154
+      },
+      "jsonParse": {
+        "median": 0.08019899998907931,
+        "p95": 0.10164799998165108,
+        "min": 0.06705500002135523,
+        "runs": 400
+      }
+    },
+    "thesis-errors/lualatex.wrapped": {
+      "logBytes": 350108,
+      "logGzipBytes": 42675,
+      "diagnostics": 3809,
+      "diagnosticsJsonBytes": 742137,
+      "diagnosticsGzipBytes": 32131,
+      "ts": {
+        "median": 12.450546000007307,
+        "p95": 13.782088999985717,
+        "min": 12.071197999990545,
+        "runs": 24
+      },
+      "rust": {
+        "median": 24.301119000010658,
+        "p95": 24.851760999998078,
+        "min": 24.141191000002436,
+        "runs": 15
+      },
+      "go": {
+        "median": 45.957606,
+        "p95": 46.476522,
+        "min": 45.206076,
+        "runs": 24
+      },
+      "goWithJson": {
+        "median": 47.786776,
+        "p95": 48.202317,
+        "min": 46.695992000000004,
+        "runs": 24
+      },
+      "jsonParse": {
+        "median": 0.4999610000231769,
+        "p95": 0.5651779999898281,
+        "min": 0.46607299998868257,
+        "runs": 400
+      }
+    }
+  }
+}

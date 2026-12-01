@@ -1,0 +1,141 @@
+{
+  "date": "2026-12-01T14:09:05.982Z",
+  "memory": {
+    "bad-boxes/pdflatex.full": {
+      "logBytes": 3609577,
+      "ts": {
+        "peakRssGrowthBytes": 28749824,
+        "diagnostics": 12835
+      },
+      "rust": {
+        "peakRssGrowthBytes": 35000320,
+        "wasmMemoryGrowthBytes": 18612224,
+        "diagnostics": 12835
+      },
+      "go": {
+        "allocatedBytes": 29192016,
+        "jsonBytes": 2214253,
+        "peakRssGrowthBytes": 13869056
+      }
+    },
+    "bad-boxes/pdflatex.compiler": {
+      "logBytes": 65967,
+      "ts": {
+        "peakRssGrowthBytes": 2568192,
+        "diagnostics": 236
+      },
+      "rust": {
+        "peakRssGrowthBytes": 704512,
+        "wasmMemoryGrowthBytes": 0,
+        "diagnostics": 236
+      },
+      "go": {
+        "allocatedBytes": 505144,
+        "jsonBytes": 39998,
+        "peakRssGrowthBytes": 405504
+      }
+    },
+    "thesis-biber/pdflatex.full": {
+      "logBytes": 94212,
+      "ts": {
+        "peakRssGrowthBytes": 3764224,
+        "diagnostics": 546
+      },
+      "rust": {
+        "peakRssGrowthBytes": 3342336,
+        "wasmMemoryGrowthBytes": 655360,
+        "diagnostics": 546
+      },
+      "go": {
+        "allocatedBytes": 1021128,
+        "jsonBytes": 108223,
+        "peakRssGrowthBytes": 798720
+      }
+    },
+    "thesis-biber/pdflatex.compiler": {
+      "logBytes": 70938,
+      "ts": {
+        "peakRssGrowthBytes": 3411968,
+        "diagnostics": 335
+      },
+      "rust": {
+        "peakRssGrowthBytes": 1712128,
+        "wasmMemoryGrowthBytes": 327680,
+        "diagnostics": 335
+      },
+      "go": {
+        "allocatedBytes": 824040,
+        "jsonBytes": 66740,
+        "peakRssGrowthBytes": 647168
+      }
+    },
+    "thesis-bibtex/pdflatex.full": {
+      "logBytes": 148045,
+      "ts": {
+        "peakRssGrowthBytes": 5390336,
+        "diagnostics": 1477
+      },
+      "rust": {
+        "peakRssGrowthBytes": 8310784,
+        "wasmMemoryGrowthBytes": 1900544,
+        "diagnostics": 1477
+      },
+      "go": {
+        "allocatedBytes": 3162328,
+        "jsonBytes": 321047,
+        "peakRssGrowthBytes": 2961408
+      }
+    },
+    "thesis-bibtex/pdflatex.compiler": {
+      "logBytes": 68490,
+      "ts": {
+        "peakRssGrowthBytes": 3276800,
+        "diagnostics": 575
+      },
+      "rust": {
+        "peakRssGrowthBytes": 3215360,
+        "wasmMemoryGrowthBytes": 655360,
+        "diagnostics": 575
+      },
+      "go": {
+        "allocatedBytes": 1007696,
+        "jsonBytes": 123959,
+        "peakRssGrowthBytes": 839680
+      }
+    },
+    "thesis-errors/pdflatex.full": {
+      "logBytes": 346271,
+      "ts": {
+        "peakRssGrowthBytes": 12496896,
+        "diagnostics": 3788
+      },
+      "rust": {
+        "peakRssGrowthBytes": 24154112,
+        "wasmMemoryGrowthBytes": 3932160,
+        "diagnostics": 3788
+      },
+      "go": {
+        "allocatedBytes": 8036936,
+        "jsonBytes": 738878,
+        "peakRssGrowthBytes": 5337088
+      }
+    },
+    "thesis-errors/pdflatex.compiler": {
+      "logBytes": 68116,
+      "ts": {
+        "peakRssGrowthBytes": 3207168,
+        "diagnostics": 485
+      },
+      "rust": {
+        "peakRssGrowthBytes": 2916352,
+        "wasmMemoryGrowthBytes": 589824,
+        "diagnostics": 485
+      },
+      "go": {
+        "allocatedBytes": 940888,
+        "jsonBytes": 94412,
+        "peakRssGrowthBytes": 774144
+      }
+    }
+  }
+}

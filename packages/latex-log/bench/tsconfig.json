@@ -1,0 +1,10 @@
+{
+  "extends": "@texfolia/tsconfig/base.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "lib": ["ESNext", "DOM"],
+    "allowJs": true
+  },
+  "include": [".", "../src"],
+  "exclude": ["documents", ".build", "rust/target"]
+}
