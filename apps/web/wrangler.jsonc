@@ -23,6 +23,7 @@
       { "name": "COLLABORATION", "class_name": "ProjectCollaboration" },
       { "name": "BUILDS", "class_name": "ProjectBuilds" },
       { "name": "COMPILE_USAGE", "class_name": "CompileUsage" },
+      { "name": "ACCOUNT_SETTINGS", "class_name": "AccountSettings" },
     ],
   },
   "migrations": [
@@ -33,6 +34,10 @@
     {
       "tag": "v2-builds",
       "new_sqlite_classes": ["ProjectBuilds", "CompileUsage"],
+    },
+    {
+      "tag": "v3-account-settings",
+      "new_sqlite_classes": ["AccountSettings"],
     },
   ],
   // Builds the direct path could not run, by plan, and delayed cleanup.
@@ -134,6 +139,7 @@
           { "name": "COLLABORATION", "class_name": "ProjectCollaboration" },
           { "name": "BUILDS", "class_name": "ProjectBuilds" },
           { "name": "COMPILE_USAGE", "class_name": "CompileUsage" },
+          { "name": "ACCOUNT_SETTINGS", "class_name": "AccountSettings" },
         ],
       },
       "queues": {

@@ -18,6 +18,14 @@ type Theme = ReturnType<typeof resolveTheme>;
 type Selection = Appearance["selection"];
 type AppearanceStorage = Pick<Storage, "getItem" | "setItem">;
 
+/** The account's copy of the appearance, which this browser caches. */
+export type AppearanceAccount = {
+  /** The account's appearance, or undefined until it has loaded. */
+  get(): Appearance | undefined;
+  save(appearance: Appearance): Promise<void>;
+  subscribe(listener: () => void): () => void;
+};
+
 export type AppearanceState = {
   /** The saved appearance. */
   saved: Appearance;
@@ -46,6 +54,8 @@ export type AppearanceState = {
   setDark: (dark: boolean) => void;
   /** Reloads the saved appearance, after another tab changed it. */
   reload: () => void;
+  /** Follows changes to the account's appearance until the returned call. */
+  follow: () => () => void;
 };
 export type AppearanceStore = ReturnType<typeof createAppearanceStore>;
 
@@ -81,12 +91,19 @@ export function createAppearanceStore({
   userId,
   storage,
   dark,
+  account,
 }: {
   userId: string;
+  /** This browser's copy, which also paints the theme before the app loads. */
   storage: AppearanceStorage;
   dark: boolean;
+  account?: AppearanceAccount;
 }) {
-  const initial = readAppearance(storage, userId);
+  const cached = readAppearance(storage, userId);
+  const fromAccount = account?.get();
+  const initial = fromAccount
+    ? { appearance: fromAccount, error: null }
+    : cached;
 
   function derive(
     state: Pick<
@@ -146,7 +163,15 @@ export function createAppearanceStore({
     }
 
     function persist(next: Appearance) {
-      if (write(next, get().dark)) {
+      if (account)
+        account.save(next).catch((cause: unknown) =>
+          update({
+            error: `Appearance could not be saved to your account: ${
+              cause instanceof Error ? cause.message : "try Apply again."
+            }`,
+          }),
+        );
+      if (write(next, get().dark) || account) {
         update({ error: null });
         return true;
       }
@@ -160,6 +185,20 @@ export function createAppearanceStore({
     // Keeps the cached preview, which paints the theme before the app loads,
     // in step with this release's theme colors.
     if (!initial.error) write(initial.appearance, dark);
+
+    // Another device or tab changed the account's appearance.
+    const adopt = () => {
+      if (!account) return;
+      const next = account.get();
+      if (!next || same(next, get().saved)) return;
+      write(next, get().dark);
+      const { draft, saved } = get();
+      update({
+        saved: next,
+        // A draft nobody changed follows the account.
+        draft: draft && same(draft, saved) ? next : draft,
+      });
+    };
 
     const base = {
       saved: initial.appearance,
@@ -199,6 +238,11 @@ export function createAppearanceStore({
       reload() {
         const next = readAppearance(storage, userId);
         update({ saved: next.appearance, error: next.error });
+      },
+      follow() {
+        if (!account) return () => {};
+        adopt();
+        return account.subscribe(adopt);
       },
     };
   });

@@ -4,11 +4,16 @@ import {
 } from "#/lib/collaboration/browser";
 
 import { authClient } from "./auth-client";
+import { closeAccountSettings } from "./settings/account-settings.browser";
 
 export async function signOut(userId: string) {
   const result = await authClient.signOut();
   if (result.error) throw new Error("Could not sign out. Try again.");
   stopDocumentCaching();
+  // This tab's settings documents close their caches before they are
+  // deleted, or deleting them would start a second navigation to "/".
+  closeAccountSettings(userId);
+  await new Promise((resolve) => setTimeout(resolve));
   try {
     await clearCollaborationCaches(userId);
   } catch {

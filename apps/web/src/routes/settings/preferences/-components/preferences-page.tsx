@@ -50,8 +50,8 @@ export function PreferencesPage() {
       <div>
         <h2 className="text-xl font-semibold">Preferences</h2>
         <p className="text-muted-foreground mt-2 text-sm">
-          Make Texfolia yours. These preferences are saved for your account in
-          this browser.
+          Make Texfolia yours. These preferences are saved to your account and
+          follow you to every device.
         </p>
       </div>
       <fieldset disabled={saving}>

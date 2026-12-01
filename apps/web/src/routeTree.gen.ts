@@ -28,6 +28,7 @@ import { Route as SettingsPreferencesRouteRouteImport } from './routes/settings/
 import { Route as SettingsUsageRouteRouteImport } from './routes/settings/usage/route'
 import { Route as ShareTokenRouteImport } from './routes/share/$token'
 import { Route as ApiAccountExportRouteImport } from './routes/api/account/export'
+import { Route as ApiAccountSettingsRouteImport } from './routes/api/account/settings'
 import { Route as ApiAiProjectIdRouteImport } from './routes/api/ai/$projectId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCompileProjectIdRouteImport } from './routes/api/compile/$projectId'
@@ -137,6 +138,11 @@ const ApiAccountExportRoute = ApiAccountExportRouteImport.update({
   path: '/api/account/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAccountSettingsRoute = ApiAccountSettingsRouteImport.update({
+  id: '/api/account/settings',
+  path: '/api/account/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAiProjectIdRoute = ApiAiProjectIdRouteImport.update({
   id: '/api/ai/$projectId',
   path: '/api/ai/$projectId',
@@ -207,6 +213,7 @@ export interface FileRoutesByFullPath {
   '/share/$token': typeof ShareTokenRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/account/export': typeof ApiAccountExportRoute
+  '/api/account/settings': typeof ApiAccountSettingsRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
   '/share/$token': typeof ShareTokenRoute
   '/settings': typeof SettingsIndexRoute
   '/api/account/export': typeof ApiAccountExportRoute
+  '/api/account/settings': typeof ApiAccountSettingsRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
@@ -267,6 +275,7 @@ export interface FileRoutesById {
   '/share/$token': typeof ShareTokenRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/account/export': typeof ApiAccountExportRoute
+  '/api/account/settings': typeof ApiAccountSettingsRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
@@ -299,6 +308,7 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/settings/'
     | '/api/account/export'
+    | '/api/account/settings'
     | '/api/ai/$projectId'
     | '/api/auth/$'
     | '/api/compile/$projectId'
@@ -328,6 +338,7 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/settings'
     | '/api/account/export'
+    | '/api/account/settings'
     | '/api/ai/$projectId'
     | '/api/auth/$'
     | '/api/compile/$projectId'
@@ -358,6 +369,7 @@ export interface FileRouteTypes {
     | '/share/$token'
     | '/settings/'
     | '/api/account/export'
+    | '/api/account/settings'
     | '/api/ai/$projectId'
     | '/api/auth/$'
     | '/api/compile/$projectId'
@@ -381,6 +393,7 @@ export interface RootRouteChildren {
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRoute
   ShareTokenRoute: typeof ShareTokenRoute
   ApiAccountExportRoute: typeof ApiAccountExportRoute
+  ApiAccountSettingsRoute: typeof ApiAccountSettingsRoute
   ApiAiProjectIdRoute: typeof ApiAiProjectIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCompileProjectIdRoute: typeof ApiCompileProjectIdRoute
@@ -527,6 +540,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAccountExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/account/settings': {
+      id: '/api/account/settings'
+      path: '/api/account/settings'
+      fullPath: '/api/account/settings'
+      preLoaderRoute: typeof ApiAccountSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/ai/$projectId': {
       id: '/api/ai/$projectId'
       path: '/api/ai/$projectId'
@@ -632,6 +652,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRoute,
   ShareTokenRoute: ShareTokenRoute,
   ApiAccountExportRoute: ApiAccountExportRoute,
+  ApiAccountSettingsRoute: ApiAccountSettingsRoute,
   ApiAiProjectIdRoute: ApiAiProjectIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCompileProjectIdRoute: ApiCompileProjectIdRoute,

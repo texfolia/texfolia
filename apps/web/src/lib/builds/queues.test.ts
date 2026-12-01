@@ -198,10 +198,11 @@ test.each([
     }
     expect(
       config.durable_objects.bindings.map((binding) => binding.name),
-    ).toEqual(["COLLABORATION", "BUILDS", "COMPILE_USAGE"]);
+    ).toEqual(["COLLABORATION", "BUILDS", "COMPILE_USAGE", "ACCOUNT_SETTINGS"]);
     expect(config.migrations.map((migration) => migration.tag)).toEqual([
       "v1-collaboration",
       "v2-builds",
+      "v3-account-settings",
     ]);
     expect(config.triggers.crons).toEqual(["17 * * * *"]);
     expect(config.ratelimits).toContainEqual({

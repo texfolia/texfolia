@@ -8,7 +8,7 @@ and accepts a selected plan or organization in the URL.
 ## User preferences
 
 The editor dialog and the Preferences page share the Appearance, Editor,
-Spelling, and Keyboard shortcuts sections. Appearance previews across the app. Font size,
+Spelling, Keyboard shortcuts, and JSON sections. Appearance previews across the app. Font size,
 line wrapping, keymap, compile on save, and shortcut changes take effect after
 saving, without a reload.
 
@@ -24,9 +24,42 @@ Apply in that prompt saves changes and keeps Settings open. Discard leaves
 without saving. Keep editing returns to the draft. Browser reloads and tab
 closure use the browser's unsaved-changes prompt on Preferences.
 
-Appearance uses `texfolia.appearance.v2:<userId>`. Editor preferences (including the keymap), compile preferences,
-the personal dictionary, and the shortcut overrides use `texfolia.settings.v2:<userId>`. These are browser-local values,
-with no account sync. The old browser editor preference migrates on first use.
+### Account storage
+
+Preferences are saved to the account as two documents, like VS Code's:
+`settings.json` (appearance, editor, compile, and the personal dictionary, as
+flat keys such as `editor.fontSize`) and `keybindings.json` (shortcut
+overrides keyed by action). Each holds only what differs from the defaults, and
+may name a `$schema`.
+
+- **Schemas.** `@texfolia/contracts/settings` defines both documents in Valibot.
+  `packages/contracts/schemas/*.schema.json` are generated from them with
+  `bun run --cwd packages/contracts schemas`; a test fails when they drift.
+  They are not hosted yet. The product app also checks each chord with
+  TanStack Hotkeys, which JSON Schema cannot express.
+- **Live documents.** Each document is a Yjs text in the user's
+  `AccountSettings` Durable Object (`apps/web/src/lib/settings/account-room.ts`,
+  binding `ACCOUNT_SETTINGS`, keyed by user ID). It speaks the project rooms'
+  multiplexed protocol at `/api/account/settings` and stores updates with the
+  same chunked SQLite helpers. Every tab and device edits the same documents, so
+  concurrent edits merge. The browser uses `CollaborationConnection` and
+  `CollaborativeFile`, including their IndexedDB cache, through
+  `holdAccountSettings`, which every provider on a page shares.
+- **Postgres copy.** Two seconds after edits, and on save, the room copies each
+  document to `user_settings` (one row per user, `jsonb` columns) if it is
+  valid. An invalid document stays in the room, and Postgres keeps the last
+  valid one. Account export includes it. A new room starts from this copy.
+- **Reading.** Entries that fail validation are ignored and listed in the JSON
+  view; valid entries still apply. The settings UI rewrites a document with the
+  fewest edits, keeping `$schema`, and refuses while it has a syntax error.
+- **Browser cache.** `texfolia.settings.v3:<userId>` caches the merged
+  settings for the first paint, and `texfolia.appearance.v2:<userId>` keeps the
+  appearance and its colors for the bootstrap script, so the theme never
+  flashes. The account wins once its documents load. Share-link guests keep
+  appearance only in the browser.
+
+The JSON section edits both documents in CodeMirror with `y-codemirror.next`.
+Its edits apply at once, without Apply.
 The editor toolbar's Wrap lines control and the PDF viewer's match-theme control
 continue to save immediately.
 
@@ -44,12 +77,12 @@ loader returns the committed formatting, which the editor uses for indentation
 and Format document. Collaborators see changes when they reload the project.
 
 Apply tries each changed storage owner in order: project formatting, project
-spelling, main document, browser editor preferences, personal dictionary and shortcuts, then
+spelling, main document, account preferences (settings.json and keybindings.json), then
 appearance. A failed write does not block
 the others. Successful writes remain committed, errors name the failed owner,
 and the remaining draft can be retried. A failed Save never closes the form.
-Browser preference load failures disable only the editor and shortcut fields.
-Appearance and the project settings remain available.
+A settings.json with a syntax error blocks only account preferences. Project
+settings remain available.
 
 When committed preferences or project formatting change outside Settings,
 untouched draft fields follow the new values. Fields edited in the draft keep
@@ -73,7 +106,7 @@ check as `updateProjectFormatting`, and Apply saves it as its own storage owner
 after project formatting.
 
 The Spelling section edits the personal dictionary, stored as
-`spelling.words` in `texfolia.settings.v2:<userId>`. Changes there take effect
+`spelling.words` in settings.json. Changes there take effect
 on Apply or Save. The editor's **Add to dictionary** saves immediately. See
 [Spelling](editor-workspace.md#spelling).
 
@@ -136,8 +169,7 @@ remain fixed.
 ## Vim and Emacs keymaps
 
 The Editor section's Keymap field chooses Default, Vim, or Emacs. It is stored as
-`editor.keymap` in `texfolia.settings.v2:<userId>` and defaults to Default for
-existing preferences. `@replit/codemirror-vim` and `@replit/codemirror-emacs` load
+`editor.keymap` in settings.json and defaults to Default. `@replit/codemirror-vim` and `@replit/codemirror-emacs` load
 as separate chunks the first time someone chooses them. Open editors switch
 when the preference is saved. If a chunk fails to load, the editor shows an
 error and keeps the default keys.

@@ -1,125 +1,182 @@
 import * as v from "valibot";
 
 import {
+  type AccountDocumentId,
+  accountDocumentIds,
+  documentText,
+} from "./account-documents";
+import {
   addPersonalWord,
   defaultSettings,
+  type DocumentProblem,
+  keybindingsDocument,
   type Settings,
+  settingsDocument,
+  settingsFromDocuments,
   settingsSchema,
 } from "./settings.schema";
 
 export type StorageApi = Pick<Storage, "getItem" | "setItem" | "removeItem">;
-export type StorageEventApi = {
-  addEventListener(
-    type: "storage",
-    listener: (event: StorageEvent) => void,
-  ): void;
-  removeEventListener(
-    type: "storage",
-    listener: (event: StorageEvent) => void,
-  ): void;
+
+/**
+ * The live text of one of the account's documents. The browser backs it with
+ * a Yjs document that the account's Durable Object syncs.
+ */
+export type AccountText = {
+  /** The text, or "" until it has loaded from the server or the cache. */
+  get(): string;
+  subscribe(listener: () => void): () => void;
+  /** Replaces the text with the fewest edits, so concurrent edits merge. */
+  replace(next: string): Promise<void>;
 };
+export type AccountTexts = Record<AccountDocumentId, AccountText>;
 
+/** Where the latest settings are cached, for the first paint. */
 export const userSettingsStorageKey = (userId: string) =>
-  `texfolia.settings.v2:${userId}`;
+  `texfolia.settings.v3:${userId}`;
 
-const loadErrorMessage =
-  "Browser preferences could not be loaded. Editor and shortcut controls are unavailable; reload to try again. Appearance and project settings are still available.";
+type Problems = Record<AccountDocumentId, DocumentProblem[]>;
+const noProblems: Problems = { settings: [], keybindings: [] };
 
-// Shares same-tab updates between independent stores backed by the same storage.
-const storageListeners = new WeakMap<
-  StorageApi,
-  Map<string, Set<() => void>>
->();
-
-function listenersFor(storage: StorageApi, key: string) {
-  let byKey = storageListeners.get(storage);
-  if (!byKey) {
-    byKey = new Map();
-    storageListeners.set(storage, byKey);
-  }
-  let listeners = byKey.get(key);
-  if (!listeners) {
-    listeners = new Set();
-    byKey.set(key, listeners);
-  }
-  return listeners;
-}
-
-function readSettings(
-  storage: StorageApi,
-  key: string,
-): { value: Settings; loadError: string | null } {
+function readCache(cache: StorageApi, key: string) {
   try {
-    const raw = storage.getItem(key);
-    if (raw === null) return { value: defaultSettings, loadError: null };
-    return {
-      value: v.parse(settingsSchema, JSON.parse(raw)),
-      loadError: null,
-    };
+    const raw = cache.getItem(key);
+    if (raw !== null) return v.parse(settingsSchema, JSON.parse(raw));
   } catch {
-    return { value: defaultSettings, loadError: loadErrorMessage };
+    // A cache that cannot be read is replaced once the documents load.
   }
+  return defaultSettings;
 }
 
+function parseObject(text: string) {
+  const value: unknown = JSON.parse(text);
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new Error("Expected a JSON object.");
+  return value as Record<string, unknown>;
+}
+
+/**
+ * The user's settings: settings.json and keybindings.json read over the
+ * defaults. Until the documents load, the copy cached in this browser applies.
+ * Changes are written back as the fewest edits to each document's text.
+ */
 export function createSettingsStore({
-  storage,
-  storageEventApi,
   userId,
+  texts,
+  cache,
 }: {
-  storage: StorageApi;
   userId: string;
-  storageEventApi: StorageEventApi;
+  texts: AccountTexts;
+  cache: StorageApi;
 }) {
   const key = userSettingsStorageKey(userId);
   const listeners = new Set<() => void>();
-  let snapshot = readSettings(storage, key);
+  let snapshot = {
+    value: readCache(cache, key),
+    problems: noProblems,
+    loaded: false,
+  };
 
-  function refresh() {
-    snapshot = readSettings(storage, key);
+  function notify() {
     for (const listener of listeners) listener();
   }
 
-  function onStorageEvent(event: StorageEvent) {
-    if (event.key === key || event.key === null) refresh();
+  function remember(value: Settings) {
+    try {
+      cache.setItem(key, JSON.stringify(value));
+    } catch {
+      // The cache only speeds up the first paint.
+    }
   }
 
-  function notifyPeers() {
-    for (const notify of listenersFor(storage, key)) notify();
+  function refresh() {
+    const settingsText = texts.settings.get();
+    const keybindingsText = texts.keybindings.get();
+    // The room always starts a document with "{}", so "" is still loading.
+    if (!settingsText || !keybindingsText) return;
+    const { settings, problems } = settingsFromDocuments(
+      settingsText,
+      keybindingsText,
+    );
+    const value =
+      JSON.stringify(settings) === JSON.stringify(snapshot.value)
+        ? snapshot.value
+        : settings;
+    const sameProblems =
+      JSON.stringify(problems) === JSON.stringify(snapshot.problems);
+    if (value === snapshot.value && sameProblems && snapshot.loaded) return;
+    snapshot = {
+      value,
+      problems: sameProblems ? snapshot.problems : problems,
+      loaded: true,
+    };
+    remember(value);
+    notify();
   }
 
-  function write(next: Settings) {
-    if (snapshot.loadError) throw new Error(snapshot.loadError);
+  const unsubscribe = accountDocumentIds.map((id) =>
+    texts[id].subscribe(refresh),
+  );
+  refresh();
+
+  async function write(next: Settings) {
     const parsed = v.parse(settingsSchema, next);
-    storage.setItem(key, JSON.stringify(parsed));
-    snapshot = { value: parsed, loadError: null };
-    notifyPeers();
+    const documents = {
+      settings: (previous: Record<string, unknown>) =>
+        settingsDocument(parsed, previous),
+      keybindings: (previous: Record<string, unknown>) =>
+        keybindingsDocument(parsed.shortcuts, previous),
+    } satisfies Record<
+      AccountDocumentId,
+      (previous: Record<string, unknown>) => Record<string, unknown>
+    >;
+    const edits: [AccountDocumentId, string][] = [];
+    for (const id of accountDocumentIds) {
+      const current = texts[id].get();
+      let previous: Record<string, unknown> = {};
+      if (current)
+        try {
+          previous = parseObject(current);
+        } catch {
+          throw new Error(
+            `${id}.json has errors. Fix them in Settings → JSON, then try again.`,
+          );
+        }
+      const text = documentText(documents[id](previous));
+      if (
+        current &&
+        JSON.stringify(previous) === JSON.stringify(parseObject(text))
+      )
+        continue;
+      edits.push([id, text]);
+    }
+    snapshot = { ...snapshot, value: parsed };
+    remember(parsed);
+    notify();
+    await Promise.all(edits.map(([id, text]) => texts[id].replace(text)));
   }
-
-  const peerListeners = listenersFor(storage, key);
 
   return {
     get: () => snapshot.value,
-    getLoadError: () => snapshot.loadError,
+    /** Entries of settings.json and keybindings.json that were ignored. */
+    getProblems: () => snapshot.problems,
+    /** Whether the documents have loaded, from the server or the cache. */
+    isLoaded: () => snapshot.loaded,
     subscribe(listener: () => void) {
-      if (listeners.size === 0) {
-        peerListeners.add(refresh);
-        storageEventApi.addEventListener("storage", onStorageEvent);
-      }
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0) {
-          peerListeners.delete(refresh);
-          storageEventApi.removeEventListener("storage", onStorageEvent);
-        }
       };
     },
     updateEditor(editor: Settings["editor"]) {
-      write({ ...snapshot.value, editor });
+      return write({ ...snapshot.value, editor });
+    },
+    updateAppearance(appearance: Settings["appearance"]) {
+      return write({ ...snapshot.value, appearance });
     },
     /** Adds a word to the personal dictionary immediately. */
     addWord(word: string) {
-      write({
+      return write({
         ...snapshot.value,
         spelling: {
           words: addPersonalWord(snapshot.value.spelling.words, word),
@@ -127,35 +184,12 @@ export function createSettingsStore({
       });
     },
     save(settings: Settings) {
-      write(settings);
+      return write(settings);
+    },
+    destroy() {
+      for (const stop of unsubscribe) stop();
+      listeners.clear();
     },
   };
 }
-
-export function createBrowserSettingsStore(
-  browser: StorageEventApi & { readonly localStorage: StorageApi },
-  userId: string,
-) {
-  let storage: StorageApi;
-  let warning: string | null = null;
-  try {
-    storage = browser.localStorage;
-  } catch {
-    const values = new Map<string, string>();
-    storage = {
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    };
-    warning =
-      "Browser storage is unavailable. Preferences apply until you leave this page.";
-  }
-  return {
-    ...createSettingsStore({ storage, storageEventApi: browser, userId }),
-    warning,
-  };
-}
+export type AccountSettingsStore = ReturnType<typeof createSettingsStore>;

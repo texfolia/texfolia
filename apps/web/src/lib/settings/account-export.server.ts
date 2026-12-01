@@ -14,6 +14,7 @@ import {
   session,
   tag,
   user,
+  userSettings,
 } from "@texfolia/db/schema";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
@@ -39,6 +40,7 @@ export async function exportAccountData(db: Db, userId: string) {
     tags,
     comments,
     aiUsage,
+    [preferences],
   ] = await Promise.all([
     db
       .select({
@@ -150,6 +152,13 @@ export async function exportAccountData(db: Db, userId: string) {
       .where(eq(aiRun.userId, userId))
       .groupBy(aiRun.id)
       .orderBy(desc(aiRun.createdAt)),
+    db
+      .select({
+        settings: userSettings.settings,
+        keybindings: userSettings.keybindings,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId)),
   ]);
 
   return {
@@ -163,6 +172,9 @@ export async function exportAccountData(db: Db, userId: string) {
     tags,
     comments,
     aiUsage,
+    // settings.json and keybindings.json, as last saved.
+    settings: preferences?.settings ?? {},
+    keybindings: preferences?.keybindings ?? {},
   };
 }
 

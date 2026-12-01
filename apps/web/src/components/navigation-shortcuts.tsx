@@ -1,14 +1,14 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
-import { createBrowserSettingsStore } from "#/lib/settings/settings.functions";
+import { useAccountSettings } from "#/hooks/use-account-settings";
 import {
   ShortcutsProvider,
   useAppShortcut,
 } from "#/providers/shortcuts-provider";
 
 export function NavigationShortcuts({ userId }: { userId: string }) {
-  const [store] = useState(() => createBrowserSettingsStore(window, userId));
+  const { store } = useAccountSettings(userId);
   const settings = useSyncExternalStore(store.subscribe, store.get, store.get);
   return (
     <ShortcutsProvider overrides={settings.shortcuts}>

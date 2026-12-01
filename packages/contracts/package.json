@@ -7,15 +7,21 @@
     ".": "./src/index.ts",
     "./compiler": "./src/compiler.ts",
     "./path-policy.json": "./fixtures/path-policy.json",
-    "./plans": "./src/plans.ts"
+    "./plans": "./src/plans.ts",
+    "./settings": "./src/settings.ts",
+    "./settings-json-schema": "./src/settings-json-schema.ts",
+    "./schemas/settings.schema.json": "./schemas/settings.schema.json",
+    "./schemas/keybindings.schema.json": "./schemas/keybindings.schema.json"
   },
   "scripts": {
+    "schemas": "bun run scripts/settings-schemas.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@texfolia/tsconfig": "workspace:*",
     "@types/bun": "^1.4.4",
+    "@valibot/to-json-schema": "^1.8.0",
     "typescript": "^6.0.2",
     "valibot": "^1.5.0"
   },

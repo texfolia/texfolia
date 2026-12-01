@@ -1,234 +1,145 @@
-import { afterEach, expect, test } from "bun:test";
-
-import * as v from "valibot";
+import { expect, test } from "bun:test";
 
 import {
-  createBrowserSettingsStore,
   createSettingsStore,
-  type StorageApi,
-  type StorageEventApi,
   userSettingsStorageKey,
 } from "./settings.functions";
-import { settingsSchema } from "./settings.schema";
+import { defaultSettings, settingsFromDocuments } from "./settings.schema";
+import { fakeText, memoryStorage } from "./settings.testing";
 
-const cleanups: Array<() => void> = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+function setup(settings = "{}\n", keybindings = "{}\n") {
+  const texts = {
+    settings: fakeText(settings),
+    keybindings: fakeText(keybindings),
+  };
+  const cache = memoryStorage();
+  const store = createSettingsStore({ userId: "u", texts, cache });
+  return { texts, cache, store };
+}
+
+test("the documents hold only what differs from the defaults", async () => {
+  const { texts, store } = setup();
+  expect(store.get()).toEqual(defaultSettings);
+  await store.save({
+    ...defaultSettings,
+    editor: { ...defaultSettings.editor, fontSize: 18, keymap: "vim" },
+    shortcuts: { save: "Mod+Shift+S", newProject: ["G", "P"] },
+    appearance: { selection: { kind: "theme", id: "nord" }, pdfMode: "match" },
+  });
+  expect(JSON.parse(texts.settings.get())).toEqual({
+    "appearance.theme": "nord",
+    "appearance.pdfMode": "match",
+    "editor.fontSize": 18,
+    "editor.keymap": "vim",
+  });
+  expect(JSON.parse(texts.keybindings.get())).toEqual({
+    save: "Mod+Shift+S",
+    newProject: ["G", "P"],
+  });
+  expect(texts.settings.get().endsWith("}\n")).toBe(true);
+  // Back to the defaults leaves empty documents.
+  await store.save(defaultSettings);
+  expect(texts.settings.get()).toBe("{}\n");
+  expect(texts.keybindings.get()).toBe("{}\n");
 });
 
-function createStorage() {
-  const values = new Map<string, string>();
-  const eventListeners = new Set<(event: StorageEvent) => void>();
-  let failWrites = false;
-  const storage: StorageApi = {
-    getItem: (key) => values.get(key) ?? null,
-    setItem(key, value) {
-      if (failWrites) throw new Error("quota");
-      values.set(key, value);
-    },
-    removeItem: (key) => {
-      values.delete(key);
-    },
-  };
-  const storageEventApi: StorageEventApi = {
-    addEventListener(_type, listener) {
-      eventListeners.add(listener);
-    },
-    removeEventListener(_type, listener) {
-      eventListeners.delete(listener);
-    },
-  };
-  return {
-    storage,
-    storageEventApi,
-    emitStorage(key: string | null) {
-      for (const listener of eventListeners) listener({ key } as StorageEvent);
-    },
-    failWrites: () => {
-      failWrites = true;
-    },
-  };
-}
+test("edits from another device apply, and $schema is kept", async () => {
+  const { texts, store } = setup(
+    '{\n  "$schema": "./settings.schema.json"\n}\n',
+  );
+  let notified = 0;
+  store.subscribe(() => notified++);
+  texts.settings.set(
+    '{ "$schema": "./settings.schema.json", "editor.wrapLines": false }',
+  );
+  expect(store.get().editor.wrapLines).toBe(false);
+  expect(notified).toBe(1);
+  await store.addWord("Texfolia");
+  expect(JSON.parse(texts.settings.get())).toEqual({
+    $schema: "./settings.schema.json",
+    "editor.wrapLines": false,
+    "spelling.words": ["Texfolia"],
+  });
+});
 
-function storeFor(
-  backend: ReturnType<typeof createStorage>,
-  userId = "test-user",
-) {
-  const store = createSettingsStore({ ...backend, userId });
-  cleanups.push(store.subscribe(() => {}));
-  return store;
-}
+test("invalid entries are reported and ignored; valid ones still apply", () => {
+  const { store } = setup(
+    '{ "editor.fontSize": 99, "editor.wrapLines": false, "nope": 1 }',
+    '{ "save": "Mod+Shift+S", "bold": "Mod+K Mod+B", "unknown": "A" }',
+  );
+  expect(store.get().editor.wrapLines).toBe(false);
+  expect(store.get().editor.fontSize).toBe(defaultSettings.editor.fontSize);
+  expect(store.get().shortcuts).toEqual({ save: "Mod+Shift+S" });
+  const problems = store.getProblems();
+  expect(problems.settings.map(({ key }) => key)).toEqual([
+    "editor.fontSize",
+    "nope",
+  ]);
+  expect(problems.keybindings.map(({ key }) => key)).toEqual([
+    "bold",
+    "unknown",
+  ]);
+});
 
-test("editor preferences persist and survive a fresh store", () => {
-  const backend = createStorage();
-  const store = storeFor(backend);
-  store.updateEditor({
-    fontSize: 20,
+test("a document with a syntax error is not overwritten by the UI", async () => {
+  const { texts, store } = setup("{ broken");
+  expect(store.getProblems().settings).toHaveLength(1);
+  expect(
+    store.updateEditor({ ...store.get().editor, fontSize: 16 }),
+  ).rejects.toThrow("settings.json has errors");
+  expect(texts.settings.get()).toBe("{ broken");
+});
+
+test("the cache serves the first paint until the documents load", async () => {
+  const cache = memoryStorage();
+  const loaded = createSettingsStore({
+    userId: "u",
+    texts: {
+      settings: fakeText('{ "editor.fontSize": 20 }'),
+      keybindings: fakeText(),
+    },
+    cache,
+  });
+  expect(loaded.isLoaded()).toBe(true);
+  expect(cache.values.has(userSettingsStorageKey("u"))).toBe(true);
+  const settings = fakeText("");
+  const loading = createSettingsStore({
+    userId: "u",
+    texts: { settings, keybindings: fakeText("") },
+    cache,
+  });
+  expect(loading.isLoaded()).toBe(false);
+  expect(loading.get().editor.fontSize).toBe(20);
+  // Another account's cache is separate.
+  const other = createSettingsStore({
+    userId: "v",
+    texts: { settings: fakeText(""), keybindings: fakeText("") },
+    cache,
+  });
+  expect(other.get()).toEqual(defaultSettings);
+});
+
+test("settings.json round-trips every setting", () => {
+  const { settings } = settingsFromDocuments(
+    JSON.stringify({
+      "appearance.theme": "system",
+      "appearance.pdfMode": "original",
+      "editor.fontSize": 11,
+      "editor.wrapLines": false,
+      "editor.keymap": "emacs",
+      "editor.equationPreview": false,
+      "compile.onSave": false,
+      "compile.afterIdle": 5,
+      "spelling.words": ["a"],
+    }),
+    "{}",
+  );
+  expect(settings.editor).toEqual({
+    fontSize: 11,
     wrapLines: false,
-    keymap: "vim",
+    keymap: "emacs",
     equationPreview: false,
   });
-  const fresh = storeFor(backend);
-  expect(v.parse(settingsSchema, fresh.get())).toEqual({
-    editor: {
-      fontSize: 20,
-      wrapLines: false,
-      keymap: "vim",
-      equationPreview: false,
-    },
-    compile: { onSave: true, afterIdle: 0 },
-    shortcuts: {},
-    spelling: { words: [] },
-  });
-});
-
-test("active settings consumers see each other's updates in the same tab and across tabs", () => {
-  const backend = createStorage();
-  const first = storeFor(backend);
-  const second = storeFor(backend);
-  first.save({
-    editor: {
-      fontSize: 13,
-      wrapLines: true,
-      keymap: "default",
-      equationPreview: true,
-    },
-    compile: { onSave: true, afterIdle: 0 },
-    shortcuts: { save: "Mod+Shift+S" },
-    spelling: { words: [] },
-  });
-  expect(second.get().shortcuts.save).toBe("Mod+Shift+S");
-  second.updateEditor({
-    fontSize: 22,
-    wrapLines: false,
-    keymap: "default",
-    equationPreview: true,
-  });
-  expect(first.get().editor.fontSize).toBe(22);
-  expect(first.get().shortcuts.save).toBe("Mod+Shift+S");
-
-  backend.storage.setItem(
-    userSettingsStorageKey("test-user"),
-    JSON.stringify({
-      ...first.get(),
-      compile: { onSave: false, afterIdle: 2 },
-    }),
-  );
-  backend.emitStorage(userSettingsStorageKey("test-user"));
-  expect(first.get().compile).toEqual({ onSave: false, afterIdle: 2 });
-});
-
-test("storage failure rejects the change and keeps previous preferences", () => {
-  const backend = createStorage();
-  const store = storeFor(backend);
-  backend.failWrites();
-  expect(() =>
-    store.updateEditor({
-      fontSize: 23,
-      wrapLines: false,
-      keymap: "default",
-      equationPreview: true,
-    }),
-  ).toThrow();
-  expect(store.get().editor.fontSize).toBe(13);
-});
-
-test("denied browser storage still allows session preferences", () => {
-  const store = createBrowserSettingsStore(
-    {
-      get localStorage(): StorageApi {
-        throw new Error("denied");
-      },
-      addEventListener() {},
-      removeEventListener() {},
-    },
-    "test-user",
-  );
-  store.updateEditor({
-    fontSize: 19,
-    wrapLines: false,
-    keymap: "default",
-    equationPreview: true,
-  });
-  expect(store.get().editor.fontSize).toBe(19);
-  expect(store.warning).toContain("until you leave this page");
-});
-
-test("corrupt current preferences are reported without overwriting saved data", () => {
-  const backend = createStorage();
-  const key = userSettingsStorageKey("test-user");
-  backend.storage.setItem(key, "{broken");
-  const store = storeFor(backend);
-  expect(store.getLoadError()).toContain("could not be loaded");
-  expect(() =>
-    store.updateEditor({
-      fontSize: 18,
-      wrapLines: true,
-      keymap: "default",
-      equationPreview: true,
-    }),
-  ).toThrow();
-  expect(backend.storage.getItem(key)).toBe("{broken");
-});
-
-test("user preferences and shortcuts are isolated by account", () => {
-  const backend = createStorage();
-  const first = storeFor(backend, "test-user");
-  const second = storeFor(backend, "another-user");
-  first.save({
-    editor: {
-      fontSize: 24,
-      wrapLines: false,
-      keymap: "default",
-      equationPreview: true,
-    },
-    compile: { onSave: false, afterIdle: 5 },
-    shortcuts: { newProject: ["G", "P"] },
-    spelling: { words: [] },
-  });
-  expect(second.get().editor.fontSize).toBe(13);
-  expect(second.get().compile.onSave).toBe(true);
-  expect(second.get().shortcuts.newProject).toBeUndefined();
-  const reopened = storeFor(backend, "test-user");
-  expect(reopened.get().compile).toEqual({ onSave: false, afterIdle: 5 });
-  expect(reopened.get().shortcuts.newProject).toEqual(["G", "P"]);
-});
-
-test("stored preferences missing newer optional fields receive defaults", () => {
-  const backend = createStorage();
-  const key = userSettingsStorageKey("test-user");
-  backend.storage.setItem(
-    key,
-    JSON.stringify({
-      editor: { fontSize: 15, wrapLines: true },
-      compile: { onSave: false },
-      shortcuts: {},
-    }),
-  );
-  const store = storeFor(backend);
-  expect(store.getLoadError()).toBeNull();
-  expect(store.get()).toEqual({
-    editor: {
-      fontSize: 15,
-      wrapLines: true,
-      keymap: "default",
-      equationPreview: true,
-    },
-    compile: { onSave: false, afterIdle: 0 },
-    shortcuts: {},
-    spelling: { words: [] },
-  });
-});
-
-test("addWord normalizes, deduplicates, and persists personal dictionary entries", () => {
-  const backend = createStorage();
-  const store = storeFor(backend);
-  store.addWord("Tectonic");
-  store.addWord("Tectonic");
-  store.addWord("BibLaTeX");
-  expect(store.get().spelling.words).toEqual(["BibLaTeX", "Tectonic"]);
-  expect(storeFor(backend).get().spelling.words).toEqual([
-    "BibLaTeX",
-    "Tectonic",
-  ]);
+  expect(settings.compile).toEqual({ onSave: false, afterIdle: 5 });
+  expect(settings.spelling.words).toEqual(["a"]);
 });

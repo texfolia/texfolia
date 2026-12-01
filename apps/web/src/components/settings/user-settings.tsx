@@ -1,4 +1,5 @@
 import {
+  IconBraces,
   IconCode,
   IconKeyboard,
   IconPalette,
@@ -15,6 +16,7 @@ import {
 
 import { EditorSettings } from "./editor-settings";
 import { PersonalDictionary } from "./personal-dictionary";
+import { SettingsJson } from "./settings-json";
 import { ShortcutSettings } from "./shortcut-settings";
 
 export const userSettingsSections = [
@@ -22,6 +24,7 @@ export const userSettingsSections = [
   { title: "Editor", icon: IconCode },
   { title: "Spelling", icon: IconTextSpellcheck },
   { title: "Keyboard shortcuts", icon: IconKeyboard },
+  { title: "JSON", icon: IconBraces },
 ] satisfies { title: UserSettingsSection; icon: typeof IconCode }[];
 
 export function UserSettings() {
@@ -64,7 +67,6 @@ export function UserSettingsPanel({
 }: {
   section: UserSettingsSection;
 }) {
-  const userReady = useSettings((state) => state.loadError === null);
   if (section === "Appearance")
     return (
       <Item variant="outline">
@@ -74,10 +76,11 @@ export function UserSettingsPanel({
       </Item>
     );
   return (
-    <fieldset disabled={!userReady}>
+    <>
       {section === "Editor" && <EditorSettings />}
       {section === "Spelling" && <PersonalDictionary />}
       {section === "Keyboard shortcuts" && <ShortcutSettings />}
-    </fieldset>
+      {section === "JSON" && <SettingsJson />}
+    </>
   );
 }

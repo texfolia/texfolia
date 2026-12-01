@@ -81,6 +81,7 @@ export async function builtServerWorkerOptions({
     },
     durableObjects: {
       COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
+      ACCOUNT_SETTINGS: { className: "AccountSettings", useSQLite: true },
     },
     r2Buckets: ["SOURCES"],
     hyperdrives: { HYPERDRIVE: connectionString },

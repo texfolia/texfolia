@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The JSON Schema this document follows."
+    },
+    "appearance.theme": {
+      "enum": [
+        "system",
+        "dracula",
+        "githubDark",
+        "githubLight",
+        "gruvboxDark",
+        "gruvboxLight",
+        "nord",
+        "solarizedDark",
+        "solarizedLight",
+        "tokyoNight",
+        "tokyoNightDay",
+        "vscodeDark",
+        "vscodeLight"
+      ],
+      "type": "string",
+      "description": "The workspace theme. `system` follows the system's light or dark appearance."
+    },
+    "appearance.pdfMode": {
+      "enum": ["original", "match"],
+      "type": "string",
+      "description": "`match` recolors the PDF preview to the theme; `original` keeps its colors."
+    },
+    "editor.fontSize": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 24,
+      "description": "Editor font size in pixels."
+    },
+    "editor.wrapLines": {
+      "type": "boolean",
+      "description": "Wrap long lines in the editor."
+    },
+    "editor.keymap": {
+      "enum": ["default", "vim", "emacs"],
+      "type": "string",
+      "description": "The editor's key bindings: default, Vim, or Emacs."
+    },
+    "editor.equationPreview": {
+      "type": "boolean",
+      "description": "Show a rendered preview of the equation at the cursor."
+    },
+    "compile.onSave": {
+      "type": "boolean",
+      "description": "Compile when a file is saved."
+    },
+    "compile.afterIdle": {
+      "enum": [0, 1, 2, 5],
+      "type": "number",
+      "description": "Seconds of editing inactivity before saving and compiling; 0 is off."
+    },
+    "spelling.words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\\s\\\\{}$%]{1,64}$"
+      },
+      "maxItems": 5000,
+      "description": "The personal dictionary, shared by every project. Lowercase words also accept capitalized forms."
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "title": "Texfolia settings",
+  "description": "User settings that differ from the defaults.",
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

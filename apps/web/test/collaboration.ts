@@ -28,6 +28,7 @@ import {
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/server";
+import { checkAccountSettings } from "./collaboration/account-settings";
 import type { BrowserApi } from "./collaboration/browser";
 import { checkDeletion } from "./collaboration/deletion";
 import { checkRevocation } from "./collaboration/revocation";
@@ -73,6 +74,7 @@ const runtimeOptions = {
     durableObjects: {
       COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
       BUILDS: { className: "BuildsFixture", useSQLite: true },
+      ACCOUNT_SETTINGS: { className: "AccountSettings", useSQLite: true },
     },
     r2Buckets: ["SOURCES"],
     hyperdrives: { HYPERDRIVE: connectionString },
@@ -800,6 +802,14 @@ try {
     linkedId: viewerId,
     cookies,
   });
+  await checkAccountSettings({
+    mf,
+    db,
+    origin,
+    ownerId,
+    editorId,
+    cookies,
+  });
   await checkScratchpad({
     mf,
     db,
@@ -810,7 +820,7 @@ try {
     cookies,
   });
   console.log(
-    "Collaboration passed: convergence, offline merge/reload, viewers, cursors, undo, formatting, hibernation, compaction, R2, fresh browser, permission changes, saves beside edits, lost acknowledgements, document eviction, batched access checks, live edit, build event and PDF revocation, share-link guests, and the scratchpad",
+    "Collaboration passed: convergence, offline merge/reload, viewers, cursors, undo, formatting, hibernation, compaction, R2, fresh browser, permission changes, saves beside edits, lost acknowledgements, document eviction, batched access checks, live edit, build event and PDF revocation, share-link guests, the scratchpad, and account settings",
   );
 } finally {
   await Promise.all(contexts.map((context) => context.close()));

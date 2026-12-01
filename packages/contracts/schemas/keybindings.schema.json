@@ -1,0 +1,714 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The JSON Schema this document follows."
+    },
+    "settings": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "shortcuts": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "save": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "saveWithoutCompiling": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "compile": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "cleanBuild": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "bold": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "italic": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "underline": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading0": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading1": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading2": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading3": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading4": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading5": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "heading6": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "format": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "markdown": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "nextTab": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "previousTab": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "sidebar": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "panel": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "quickOpen": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "commandPalette": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "search": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "projectSearch": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "pdfSearch": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    },
+    "newProject": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\S+$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S+$"
+              },
+              "minItems": 2,
+              "maxItems": 4
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A chord such as `Mod+Shift+S`, a sequence of up to four chords such as `[\"Mod+K\", \"S\"]`, or null to unassign. `Mod` is Command on macOS and Control elsewhere."
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "title": "Texfolia keybindings",
+  "description": "Keyboard shortcuts that differ from the defaults.",
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

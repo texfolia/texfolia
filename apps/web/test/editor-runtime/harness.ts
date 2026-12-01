@@ -15,6 +15,7 @@ import {
 import { createNodeSchema } from "#/lib/projects";
 
 import type { ProjectDetails } from "../../src/lib/projects/project.functions";
+import { accountSettingsFixture } from "../account-settings-fixture";
 import { createWorkspaceServer } from "./workspace-server";
 
 type Node = ProjectDetails["nodes"][number];
@@ -157,21 +158,25 @@ export async function startWorkspace({
   }
   let snapshot = fixtureBuild(1);
   const eventSockets = new Set<{ send(message: string): unknown }>();
+  const account = accountSettingsFixture();
   const backend = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     websocket: {
-      data: { nodeId: "", events: false, multiplex: false },
+      data: { nodeId: "", events: false, multiplex: false, account: false },
       open(socket) {
+        if (socket.data.account) return account.open(socket);
         if (!socket.data.events) return;
         eventSockets.add(socket);
         socket.send(JSON.stringify(snapshot));
       },
       close(socket) {
+        account.close(socket);
         eventSockets.delete(socket);
         for (const sockets of listeners.values()) sockets.delete(socket);
       },
       message(socket, raw) {
+        if (socket.data.account) return account.message(socket, raw);
         if (raw === "ping") return void socket.send("pong");
         if (socket.data.multiplex) {
           const message = decodeMultiplexClientMessage(raw);
@@ -253,6 +258,12 @@ export async function startWorkspace({
       const url = new URL(request.url);
       const handled = await handle?.(request, url);
       if (handled) return handled;
+      if (url.pathname === account.path)
+        return server.upgrade(request, {
+          data: { nodeId: "", events: false, multiplex: true, account: true },
+        })
+          ? undefined
+          : new Response(null, { status: 400 });
       if (url.pathname.startsWith("/api/collaboration/")) {
         const multiplex =
           url.searchParams.get(protocolSearchParam) ===
@@ -262,6 +273,7 @@ export async function startWorkspace({
             nodeId: multiplex ? "" : (url.pathname.split("/").at(-1) ?? ""),
             events: false,
             multiplex,
+            account: false,
           },
         })
           ? undefined
@@ -282,7 +294,7 @@ export async function startWorkspace({
       }
       if (url.searchParams.has("events"))
         return server.upgrade(request, {
-          data: { nodeId: "", events: true, multiplex: false },
+          data: { nodeId: "", events: true, multiplex: false, account: false },
         })
           ? undefined
           : new Response(null, { status: 426 });

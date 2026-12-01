@@ -8,6 +8,7 @@ import * as aiSchema from "./schema/ai";
 import * as auditSchema from "./schema/audit";
 import * as commentsSchema from "./schema/comments";
 import * as projectsSchema from "./schema/projects";
+import * as settingsSchema from "./schema/settings";
 import * as sharingSchema from "./schema/sharing";
 
 function indexes(table: PgTable) {
@@ -37,6 +38,7 @@ test("feature modules can be imported in isolation and compose into the barrel",
   for (const feature of [
     projectsSchema,
     sharingSchema,
+    settingsSchema,
     commentsSchema,
     aiSchema,
     auditSchema,
