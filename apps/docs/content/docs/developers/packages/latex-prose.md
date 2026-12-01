@@ -77,6 +77,29 @@ Both skip commands, math (`$…$`, `\(…\)`, `\[…\]`, and math environments),
 comments, verbatim material (`\verb`, `verbatim`, `lstlisting`, `minted`), TikZ
 pictures, citation keys, labels, and references.
 
+## Files that change
+
+To extract a file again as it is edited, keep a `ProseDocument` for it and
+pass each new text to `setText`. It parses again only the part of the file the
+change can affect, usually a line or two, so updates take well under a
+millisecond for most files and about one millisecond for a 700 KB thesis.
+
+```ts
+import { ProseDocument } from "@texfolia/latex-prose";
+
+const prose = new ProseDocument(text, { mode: "check" });
+const { ranges, words } = prose.words();
+
+// After an edit:
+prose.setText(newText);
+prose.words(); // Only the changed words are decoded again.
+```
+
+`words()` returns the same words as `extractProse`, with `ranges` holding
+each word's `from, to` pair and `words` its decoded text. `items()` returns
+what `extractProse` would. For a single pass over a file, `extractWords(text,
+options)` returns the same as `words()`.
+
 ## Word counts
 
 `wordEvents(text)` folds one file's words into counts small enough to keep per
@@ -97,7 +120,9 @@ const { total, text, headers, captions, sections, files } = countWords(
 );
 ```
 
-Keep each file's `wordEvents` and recompute only the files that change.
+Keep each file's `wordEvents` and recompute only the files that change. Pass
+a `ProseDocument` in `count` mode instead of the text to recompute them
+incrementally: `wordEvents(prose)`.
 
 ## Macro signatures
 
@@ -132,9 +157,27 @@ arguments are read as prose.
 (`Record<string, MacroSignature>`). `ProseItem` is a `ProseSpan` (a word) or a
 `ProseMarker` (structure).
 
+### `extractWords(text: string, options?: ProseOptions): ProseWords`
+
+`ProseWords` is `{ ranges: Uint32Array; words: string[] }`: each word's
+`from, to` pair, and its decoded text.
+
+### `class ProseDocument`
+
+`new ProseDocument(text, options?)` takes the same options as `extractProse`.
+
+- `setText(text: string): void` replaces the text, parsing again only what the
+  change can affect.
+- `items(): ProseItem[]` returns what `extractProse` would.
+- `words(): ProseWords` returns what `extractWords` would.
+- `text`, `mode`, and `reparsed` (how many characters the last `setText`
+  parsed again) are read-only.
+
 ### `decodeLatexWord(source: string): string`
 
-### `wordEvents(text: string): WordEvent[]`
+### `wordEvents(source: string | ProseDocument): WordEvent[]`
+
+A `ProseDocument` must be in `count` mode.
 
 ### `countWords(events: ReadonlyMap<string, readonly WordEvent[]>, root: string | undefined): WordCount`
 

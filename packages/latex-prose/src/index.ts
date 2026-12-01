@@ -11,12 +11,15 @@ export {
 } from "./count.js";
 export {
   extractProse,
+  extractWords,
+  ProseDocument,
   type ProseItem,
   type ProseMarker,
   type ProseMode,
   type ProseOptions,
   type ProseRole,
   type ProseSpan,
+  type ProseWords,
 } from "./extract.js";
 export {
   macroSignatures,

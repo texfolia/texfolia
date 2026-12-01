@@ -38,14 +38,21 @@ for (const item of extractProse(text, { mode: "check" })) {
 // …
 ```
 
+To keep a file's prose up to date as it is edited, keep a `ProseDocument` and
+call `setText`: it parses again only what the change can affect.
+
 See the [documentation](https://docs.texfolia.com/developers/packages/latex-prose/)
-for the `count` and `check` modes, texcount-compatible word counts, macro
-signatures, and the API reference.
+for `ProseDocument`, the `count` and `check` modes, texcount-compatible word
+counts, macro signatures, and the API reference.
 
 ## Development
 
 ```sh
 bun test
+# Compare with the previous implementation (test/reference) on more fuzzed documents
+bun run test/differential.ts 20000
+# Benchmark in Bun, Chromium, Firefox and WebKit (see bench/run.ts)
+bun run bench/run.ts [corpus directory]
 ```
 
 ## License
