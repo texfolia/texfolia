@@ -1,8 +1,8 @@
-import { type OutlineEntry, projectOutline } from "@texfolia/editor";
 import { useMemo } from "react";
 
 import { Button } from "#/components/ui/button";
 import { useDraftSources } from "#/hooks/use-draft-sources";
+import { type OutlineEntry, projectOutline } from "#/lib/editor/latex/outline";
 import {
   useWorkspace,
   useWorkspaceActions,

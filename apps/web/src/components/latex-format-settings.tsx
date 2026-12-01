@@ -1,10 +1,10 @@
-import type { FormatSettings } from "@texfolia/editor";
 import { useId } from "react";
 import * as v from "valibot";
 
 import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
+import type { FormatSettings } from "#/lib/editor/latex/format";
 import { formatSettingsSchema as settingsSchema } from "#/lib/settings/settings.schema";
 
 export function LatexFormatSettingsFields({

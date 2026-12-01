@@ -1,4 +1,3 @@
-import { isIncludePath, type LatexProblem } from "@texfolia/editor";
 import { cn } from "cn";
 import {
   DockviewDefaultTab,
@@ -17,6 +16,7 @@ import {
   ContextMenuTrigger,
 } from "#/components/ui/context-menu";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
+import { isIncludePath, type LatexProblem } from "#/lib/editor/latex/analysis";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { downloadFile, fetchSource, sourceUrl } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";

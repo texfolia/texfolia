@@ -1,4 +1,4 @@
-import type { AnalyzeRequest, AnalyzeResponse } from "./analysis.js";
+import type { AnalyzeRequest, AnalyzeResponse } from "./analysis";
 
 const updateDelayMs = 250;
 

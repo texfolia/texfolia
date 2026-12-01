@@ -1,8 +1,0 @@
-{
-  "extends": "@texfolia/tsconfig/base.json",
-  "compilerOptions": {
-    "resolveJsonModule": true,
-    "types": ["bun"]
-  },
-  "include": ["src"]
-}

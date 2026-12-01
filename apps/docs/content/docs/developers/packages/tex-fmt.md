@@ -30,8 +30,9 @@ const { output, logs } = await formatLatex(
 The first call loads the WebAssembly module, and later calls reuse it. `logs`
 holds tex-fmt's log messages.
 
-To apply the result in a CodeMirror editor without moving the cursor, see
-[`formatChanges`](/developers/packages/editor/commands/#applying-a-formatters-output).
+To apply the result in an editor without moving the cursor, diff `source`
+against `output` and apply only the changed ranges instead of replacing the
+whole document.
 
 ## Loading the WebAssembly
 

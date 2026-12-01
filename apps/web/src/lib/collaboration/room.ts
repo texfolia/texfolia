@@ -4,7 +4,6 @@ import {
   projectCollaboration,
   projectNode,
 } from "@texfolia/db/schema";
-import { formatChanges } from "@texfolia/editor";
 import { DurableObject } from "cloudflare:workers";
 import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
@@ -15,6 +14,7 @@ import {
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
 import { DutyAlarm } from "#/lib/duty-alarm";
+import { formatChanges } from "#/lib/editor/latex/format";
 import type { GitAction } from "#/lib/git";
 import { runGit } from "#/lib/git/actions";
 import { mapLimit } from "#/lib/map-limit";

@@ -13,9 +13,9 @@ import {
   type TransactionSpec,
 } from "@codemirror/state";
 
-import { emptyAnalysis } from "./analysis.js";
-import { latexCompletion } from "./completion.js";
-import { editorLanguage } from "./language.js";
+import { emptyAnalysis } from "./analysis";
+import { latexCompletion } from "./completion";
+import { editorLanguage } from "./language";
 
 async function complete(doc: string, label: string, pos = doc.length) {
   let state = EditorState.create({

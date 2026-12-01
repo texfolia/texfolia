@@ -1,6 +1,6 @@
 import { maskLatexSource, type WordCount } from "@texfolia/latex-prose";
 
-import { bibEntryKeys, similarKeys } from "./bibtex.js";
+import { bibEntryKeys, similarKeys } from "./bibtex";
 
 export type LatexProblem = {
   path: string;

@@ -1,14 +1,12 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
-import type {
-  FormatSettings,
-  latexCompletion,
-  LatexProblem,
-} from "@texfolia/editor";
 import { createContext, type ReactNode, useContext } from "react";
 
 import type { Comments } from "#/hooks/use-comments";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import type { EditorHandle } from "#/lib/editor/handle";
+import type { LatexProblem } from "#/lib/editor/latex/analysis";
+import type { latexCompletion } from "#/lib/editor/latex/completion";
+import type { FormatSettings } from "#/lib/editor/latex/format";
 import type { SyncTex, SyncTexBox } from "#/lib/editor/latex/synctex";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { MentionCandidate } from "#/lib/mentions/tokens";

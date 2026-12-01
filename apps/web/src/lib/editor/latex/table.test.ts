@@ -8,7 +8,7 @@ import {
   type StateCommand,
 } from "@codemirror/state";
 
-import { escapeLatexCell, insertLatexTable, tableToLatex } from "./table.js";
+import { escapeLatexCell, insertLatexTable, tableToLatex } from "./table";
 
 function editor(
   doc: string,

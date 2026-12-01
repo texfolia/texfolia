@@ -1,12 +1,11 @@
+import { createWorkerClient } from "#/lib/worker-client";
+
 import type {
   FormatChange,
   FormatRequest,
   FormatResponse,
   FormatSettings,
-} from "@texfolia/editor";
-
-import { createWorkerClient } from "#/lib/worker-client";
-
+} from "./format";
 import { createFormatWorker } from "./workers";
 
 export type LatexFormatter = (

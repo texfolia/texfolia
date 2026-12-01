@@ -1,11 +1,11 @@
-import {
-  type AnalyzeResponse,
-  emptyAnalysis,
-  LatexAnalyzer,
-} from "@texfolia/editor";
 import { emptyWordCount } from "@texfolia/latex-prose";
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  type AnalyzeResponse,
+  emptyAnalysis,
+} from "#/lib/editor/latex/analysis";
+import { LatexAnalyzer } from "#/lib/editor/latex/analyzer";
 import { createAnalysisWorker } from "#/lib/editor/latex/workers";
 
 export function useLatexAnalysis(paths: string[], main?: string) {

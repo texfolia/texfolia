@@ -20,7 +20,7 @@ import {
   validFloatPlacement,
   validLabel,
   validLength,
-} from "./floats.js";
+} from "./floats";
 
 function editor(doc: string, selection = EditorSelection.single(0)) {
   let state = EditorState.create({ doc, selection, extensions: [history()] });

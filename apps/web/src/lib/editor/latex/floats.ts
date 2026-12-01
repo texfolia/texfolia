@@ -1,6 +1,6 @@
 import { EditorSelection, type StateCommand } from "@codemirror/state";
 
-import type { TableAlign, TableRuleStyle } from "./table.js";
+import type { TableAlign, TableRuleStyle } from "./table";
 
 /**
  * A float placement specifier, such as `"htbp"`, `"H"` or `""` for none. `H`

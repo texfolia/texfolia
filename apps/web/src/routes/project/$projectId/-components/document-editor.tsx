@@ -10,17 +10,6 @@ import {
   IconTablePlus,
   IconTypography,
 } from "@tabler/icons-react";
-import type { LatexProblem, LatexSnippet, TableInput } from "@texfolia/editor";
-import {
-  addLatexPackage,
-  defaultFormatSettings,
-  type FormatSettings,
-  insertLatexSnippet,
-  insertLatexSymbol,
-  insertLatexTable,
-  packageInsertion,
-  tableToLatex,
-} from "@texfolia/editor";
 import CodeMirror, {
   type EditorState,
   EditorView,
@@ -72,6 +61,20 @@ import type {
   TextPosition,
 } from "#/lib/collaboration/browser";
 import { codeMirrorHandle, type EditorHandle } from "#/lib/editor/handle";
+import type { LatexProblem } from "#/lib/editor/latex/analysis";
+import type { LatexSnippet } from "#/lib/editor/latex/floats";
+import { insertLatexSnippet } from "#/lib/editor/latex/floats";
+import {
+  defaultFormatSettings,
+  type FormatSettings,
+} from "#/lib/editor/latex/format";
+import {
+  addLatexPackage,
+  insertLatexSymbol,
+  packageInsertion,
+} from "#/lib/editor/latex/symbols";
+import type { TableInput } from "#/lib/editor/latex/table";
+import { insertLatexTable, tableToLatex } from "#/lib/editor/latex/table";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import {
   type EditorCommand,

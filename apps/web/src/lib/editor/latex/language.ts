@@ -11,7 +11,7 @@ import {
   latexLinter,
 } from "@texfolia/codemirror-lang-latex";
 
-import type { LatexProblem } from "./analysis.js";
+import type { LatexProblem } from "./analysis";
 
 export const projectProblemsChanged = StateEffect.define<void>();
 

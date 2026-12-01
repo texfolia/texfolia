@@ -14,12 +14,6 @@ import {
   IconQuote,
   IconTablePlus,
 } from "@tabler/icons-react";
-import type { LatexSnippet, TableInput } from "@texfolia/editor";
-import {
-  defaultFormatSettings,
-  packageInsertion,
-  tableToLatex,
-} from "@texfolia/editor";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -70,6 +64,11 @@ import {
   clipboardImageFiles,
   droppedImageFiles,
 } from "#/lib/editor/image-drop";
+import type { LatexSnippet } from "#/lib/editor/latex/floats";
+import { defaultFormatSettings } from "#/lib/editor/latex/format";
+import { packageInsertion } from "#/lib/editor/latex/symbols";
+import type { TableInput } from "#/lib/editor/latex/table";
+import { tableToLatex } from "#/lib/editor/latex/table";
 import { cachedLatexMacros } from "#/lib/editor/math/preview";
 import type { EditorCommand } from "#/lib/editor/position";
 import { formatImageSnippet } from "#/lib/projects";
