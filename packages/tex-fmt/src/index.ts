@@ -1,34 +1,86 @@
 import initWasm, { type InitInput, main as wasmMain } from "./wasm/tex_fmt.js";
 
+/** Log levels tex-fmt accepts for `verbosity`. `quiet` and `verbose` are upstream aliases of `error` and `info`. */
+export type TexFmtVerbosity =
+  "error" | "quiet" | "warn" | "info" | "verbose" | "trace";
+
 /**
- * Formatting options for `tex-fmt`.
+ * Every `tex-fmt.toml` option that affects formatting, with upstream's names
+ * in camelCase. Leaving an option out uses upstream's default.
  */
 export type TexFmtOptions = {
-  /** Number of characters per indentation level (default: 2). */
-  tabsize?: number;
-  /** Wrap long lines (default: true). */
+  /** Wrap long lines. Upstream `wrap`, default `true`. */
   wrap?: boolean;
-  /** Maximum line length when wrapping (default: 80). */
+  /** Line length for wrapping. Upstream `wraplen`, default `80`. */
   wraplen?: number;
-  /** Minimum line length before wrapping is attempted (default: 70). */
+  /**
+   * Target minimum length for wrapped lines. Upstream `wrapmin`. Defaults to
+   * `wraplen - 10`, or `wraplen` when it is under 50, and is capped at
+   * `wraplen`.
+   */
   wrapmin?: number;
-  /** Indent with tabs instead of spaces (default: false). */
-  usetabs?: boolean;
-  /** Additional list environment names. */
-  lists?: readonly string[];
-  /** Additional verbatim environment names. */
-  verbatims?: readonly string[];
-  /** Environment names whose bodies should not be indented. */
-  noIndentEnvs?: readonly string[];
-  /** Enable alignment of LaTeX tables (default: false). */
+  /** Indentation characters per level, from 0 to 255. Upstream `tabsize`, default `2`. */
+  tabsize?: number;
+  /**
+   * Character to indent with. Upstream `tabchar`, default `"space"`. With
+   * `"tab"`, each level uses `tabsize` tabs.
+   */
+  tabchar?: "space" | "tab";
+  /** Align the columns of tables. Upstream `format-tables`, default `false`. */
   formatTables?: boolean;
+  /**
+   * List environments formatted like `itemize`, added to upstream's
+   * `itemize`, `enumerate`, `description`, `inlineroman` and `inventory`.
+   * Upstream `lists`.
+   */
+  lists?: readonly string[];
+  /**
+   * Environments left exactly as written, added to upstream's `verbatim`,
+   * `Verbatim`, `lstlisting`, `minted` and `comment`. Upstream `verbatims`.
+   */
+  verbatims?: readonly string[];
+  /**
+   * Environments whose bodies aren't indented, added to upstream's
+   * `document`. Upstream `no-indent-envs`.
+   */
+  noIndentEnvs?: readonly string[];
+  /**
+   * Single characters after which lines may be wrapped. Upstream
+   * `wrap-chars`, default `[" "]`. A non-empty list replaces the default, so
+   * include `" "` to keep wrapping at spaces.
+   */
+  wrapChars?: readonly string[];
+  /** Which messages `logs` includes. Upstream `verbosity`, default `"warn"`. */
+  verbosity?: TexFmtVerbosity;
 };
+
+/**
+ * The `tex-fmt.toml` key for each option.
+ *
+ * Upstream's `check`, `print`, `fail-on-change` and `stdin` keys aren't
+ * options here: they choose what the command-line tool does with files, and
+ * the WebAssembly entry point ignores them.
+ */
+export const texFmtConfigKeys = {
+  wrap: "wrap",
+  wraplen: "wraplen",
+  wrapmin: "wrapmin",
+  tabsize: "tabsize",
+  tabchar: "tabchar",
+  formatTables: "format-tables",
+  lists: "lists",
+  verbatims: "verbatims",
+  noIndentEnvs: "no-indent-envs",
+  wrapChars: "wrap-chars",
+  verbosity: "verbosity",
+} as const satisfies Record<keyof TexFmtOptions, string>;
 
 /**
  * Result returned by `formatLatex`.
  */
 export type TexFmtResult = {
   output: string;
+  /** tex-fmt's log messages at the chosen `verbosity`, one per line. */
   logs: string;
 };
 
@@ -42,45 +94,85 @@ export type TexFmtInitOptions = {
   wasmModule?: InitInput | Promise<InitInput>;
 };
 
-function escapeTomlString(value: string): string {
-  return JSON.stringify(value);
+const verbosities: ReadonlySet<string> = new Set<TexFmtVerbosity>([
+  "error",
+  "quiet",
+  "warn",
+  "info",
+  "verbose",
+  "trace",
+]);
+
+// tex-fmt stores lengths as a wasm32 usize and tabsize as a u8, and panics on
+// values that don't fit, so reject them before they reach the module.
+const maxLength = 2 ** 32 - 1;
+
+function integer(
+  name: keyof TexFmtOptions,
+  value: number,
+  max: number,
+): string {
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new RangeError(
+      `tex-fmt option ${name} must be an integer from 0 to ${max}.`,
+    );
+  }
+  return String(value);
+}
+
+function strings(values: readonly string[]): string {
+  return `[${values.map((value) => JSON.stringify(value)).join(", ")}]`;
 }
 
 /**
  * Serializes `TexFmtOptions` into a `tex-fmt.toml` configuration string.
+ * Throws a `RangeError` for a value tex-fmt can't read.
  */
 export function buildTexFmtConfig(options: TexFmtOptions = {}): string {
   const lines: string[] = [];
-  if (options.tabsize !== undefined) {
-    lines.push(`tabsize = ${Math.max(0, Math.floor(options.tabsize))}`);
-  }
-  if (options.usetabs !== undefined) {
-    lines.push(`tabchar = ${options.usetabs ? '"tab"' : '"space"'}`);
-  }
-  if (options.wrap !== undefined) {
-    lines.push(`wrap = ${options.wrap ? "true" : "false"}`);
-  }
+  const set = (name: keyof TexFmtOptions, value: string) =>
+    lines.push(`${texFmtConfigKeys[name]} = ${value}`);
+
+  if (options.wrap !== undefined) set("wrap", String(options.wrap));
   if (options.wraplen !== undefined) {
-    lines.push(`wraplen = ${Math.max(1, Math.floor(options.wraplen))}`);
+    set("wraplen", integer("wraplen", options.wraplen, maxLength));
   }
   if (options.wrapmin !== undefined) {
-    lines.push(`wrapmin = ${Math.max(1, Math.floor(options.wrapmin))}`);
+    set("wrapmin", integer("wrapmin", options.wrapmin, maxLength));
   }
-  if (options.lists?.length) {
-    lines.push(`lists = [${options.lists.map(escapeTomlString).join(", ")}]`);
+  if (options.tabsize !== undefined) {
+    set("tabsize", integer("tabsize", options.tabsize, 255));
   }
-  if (options.verbatims?.length) {
-    lines.push(
-      `verbatims = [${options.verbatims.map(escapeTomlString).join(", ")}]`,
-    );
-  }
-  if (options.noIndentEnvs?.length) {
-    lines.push(
-      `no-indent-envs = [${options.noIndentEnvs.map(escapeTomlString).join(", ")}]`,
-    );
+  if (options.tabchar !== undefined) {
+    if (options.tabchar !== "space" && options.tabchar !== "tab") {
+      throw new RangeError('tex-fmt option tabchar must be "space" or "tab".');
+    }
+    set("tabchar", JSON.stringify(options.tabchar));
   }
   if (options.formatTables !== undefined) {
-    lines.push(`format-tables = ${options.formatTables ? "true" : "false"}`);
+    set("formatTables", String(options.formatTables));
+  }
+  if (options.lists?.length) set("lists", strings(options.lists));
+  if (options.verbatims?.length) set("verbatims", strings(options.verbatims));
+  if (options.noIndentEnvs?.length) {
+    set("noIndentEnvs", strings(options.noIndentEnvs));
+  }
+  if (options.wrapChars?.length) {
+    // Upstream reads each entry as exactly one Unicode character.
+    if (options.wrapChars.some((value) => [...value].length !== 1)) {
+      throw new RangeError(
+        "tex-fmt option wrapChars must list single characters.",
+      );
+    }
+    set("wrapChars", strings(options.wrapChars));
+  }
+  if (options.verbosity !== undefined) {
+    if (!verbosities.has(options.verbosity)) {
+      throw new RangeError(
+        `tex-fmt option verbosity must be one of ${[...verbosities].join(", ")}.`,
+      );
+    }
+    set("verbosity", JSON.stringify(options.verbosity));
   }
   return lines.join("\n");
 }
@@ -124,8 +216,8 @@ async function runFormat(
   options: TexFmtOptions,
   initOptions?: TexFmtInitOptions,
 ): Promise<TexFmtResult> {
-  await initTexFmt(initOptions);
   const config = buildTexFmtConfig(options);
+  await initTexFmt(initOptions);
   const raw = wasmMain(input, config) as { output?: string; logs?: string };
   if (typeof raw?.output !== "string") {
     throw new Error("tex-fmt returned an unexpected result.");

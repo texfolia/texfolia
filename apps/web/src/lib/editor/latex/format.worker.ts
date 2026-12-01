@@ -16,7 +16,8 @@ async function respond({
       tabsize: settings.indent,
       wrap: settings.wrap,
       wraplen: settings.width,
-      usetabs: false,
+      // The editor indents with spaces, so formatting must match.
+      tabchar: "space",
     });
     return { id, changes: formatChanges(source, result.output) };
   } catch (error) {

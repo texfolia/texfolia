@@ -12,6 +12,14 @@ WORKDIR /build
 RUN curl -fsSL "https://github.com/WGUNDERWOOD/tex-fmt/archive/refs/tags/v${TEX_FMT_VERSION}.tar.gz" \
     | tar -xz --strip-components=1
 
+# Record every key upstream's config parser reads, for the wrapper's drift test.
+RUN mkdir -p /out \
+  && { printf '{\n  "version": "%s",\n  "keys": [\n' "${TEX_FMT_VERSION}"; \
+       tr -s ' \n' ' ' < src/config.rs \
+         | grep -oE '(\.get|parse_array_string)\( ?"[a-z-]+"' \
+         | grep -oE '"[a-z-]+"' | sort -u | sed 's/^/    /;$!s/$/,/'; \
+       printf '  ]\n}\n'; } > /out/config-keys.json
+
 RUN cargo build \
     --target wasm32-unknown-unknown \
     --release \
@@ -29,3 +37,4 @@ COPY --from=builder /out/tex_fmt.js /
 COPY --from=builder /out/tex_fmt.d.ts /
 COPY --from=builder /out/tex_fmt_bg.wasm /
 COPY --from=builder /out/tex_fmt_bg.wasm.d.ts /
+COPY --from=builder /out/config-keys.json /
