@@ -84,28 +84,32 @@ test("closing with appearance changes asks before discarding", () => {
   expect(appearance.getState().dirty).toBe(false);
 });
 
-test("project settings save through the injected API and report failures", async () => {
+test("project settings save optimistically and roll back on failure", async () => {
+  const gate = Promise.withResolvers<"xelatex">();
   const { store } = setup(project, {
-    engine: async () => {
-      throw new Error("offline");
-    },
+    engine: () => gate.promise,
   });
-  store.getState().setOpen(true);
-  store.getState().setDraftFormatting({ indent: 4, wrap: false, width: 100 });
-  store.getState().setDraftEngine("xelatex");
-  expect(await store.getState().apply()).toBe(false);
+  await store.getState().setFormatting({ indent: 4, wrap: false, width: 100 });
   expect(store.getState().formatting).toEqual({
     indent: 4,
     wrap: false,
     width: 100,
   });
+  expect(settingsDirty(store.getState())).toBe(false);
+
+  const pending = store.getState().setEngine("xelatex");
+  expect(store.getState().engine).toBe("xelatex");
+  gate.reject(new Error("offline"));
+  await pending;
+  expect(store.getState().engine).toBe("pdflatex");
   expect(store.getState().error).toBe("Compiler: offline");
 });
 
-test("view-only projects keep their drafts unchanged", () => {
+test("view-only projects keep their project settings unchanged", async () => {
   const { store } = setup({ ...project, canWrite: false });
-  store.getState().setDraftEngine("xelatex");
-  expect(store.getState().draftEngine).toBe("pdflatex");
+  await store.getState().setEngine("xelatex");
+  expect(store.getState().engine).toBe("pdflatex");
+  expect(store.getState().error).toContain("view access");
 });
 
 test("an untouched draft follows preferences saved elsewhere", async () => {

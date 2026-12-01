@@ -44,15 +44,12 @@ export function ProjectSettings() {
 }
 
 function MainFileFields() {
-  const { project, draftMainFile, setDraftMainFile } = useSettings(
-    ({ project, draftMainFile, setDraftMainFile }) => ({
-      project,
-      draftMainFile,
-      setDraftMainFile,
-    }),
-  );
+  const { project, setMainFile } = useSettings(({ project, setMainFile }) => ({
+    project,
+    setMainFile,
+  }));
   const files = useProjectFiles();
-  const saved = useSyncExternalStore(
+  const chosen = useSyncExternalStore(
     files.subscribe,
     () => files.getStatus().mainFile,
   );
@@ -60,7 +57,6 @@ function MainFileFields() {
   const id = useId();
   const paths = projectPaths(nodes);
   const candidates = [...paths.values()].filter(isMainFileCandidate).sort();
-  const chosen = draftMainFile === undefined ? saved : draftMainFile;
   const fallback = projectMainFile(paths, null)?.path;
   return (
     <Item variant="outline" className="mb-4 items-start">
@@ -76,8 +72,7 @@ function MainFileFields() {
               id={`${id}-main`}
               value={chosen ?? ""}
               onChange={(event) => {
-                const next = event.target.value || null;
-                setDraftMainFile(next === saved ? undefined : next);
+                void setMainFile(event.target.value || null);
               }}
             >
               <NativeSelectOption value="">
@@ -117,27 +112,15 @@ const engineLabels: Record<CompileEngine, { name: string; detail: string }> = {
 };
 
 function EngineFields() {
-  const settings = useSettings(
-    ({
+  const { project, engine, setEngine } = useSettings(
+    ({ project, engine, setEngine }) => ({
       project,
-      draftEngine,
-      setDraftEngine,
-      draftFormatting,
-      setDraftFormatting,
-      draftSpelling,
-      setDraftSpelling,
-    }) => ({
-      project,
-      draftEngine,
-      setDraftEngine,
-      draftFormatting,
-      setDraftFormatting,
-      draftSpelling,
-      setDraftSpelling,
+      engine,
+      setEngine,
     }),
   );
   const id = useId();
-  if (!settings.draftEngine) return null;
+  if (!engine) return null;
   return (
     <Item variant="outline" className="mb-4 items-start">
       <ItemContent>
@@ -146,24 +129,24 @@ function EngineFields() {
           The TeX Live engine that builds the PDF. Shared by everyone in this
           project. The first build after a change starts from scratch.
         </ItemDescription>
-        <fieldset disabled={!settings.project?.canWrite} className="mt-5">
+        <fieldset disabled={!project?.canWrite} className="mt-5">
           <Field>
             <FieldLabel htmlFor={`${id}-engine`}>Engine</FieldLabel>
             <NativeSelect
               id={`${id}-engine`}
-              value={settings.draftEngine}
+              value={engine}
               aria-describedby={`${id}-engine-detail`}
               onChange={(event) => {
-                const engine = v.safeParse(
+                const parsed = v.safeParse(
                   compileEngineSchema,
                   event.target.value,
                 );
-                if (engine.success) settings.setDraftEngine(engine.output);
+                if (parsed.success) void setEngine(parsed.output);
               }}
             >
-              {compileEngines.map((engine) => (
-                <NativeSelectOption key={engine} value={engine}>
-                  {engineLabels[engine].name}
+              {compileEngines.map((option) => (
+                <NativeSelectOption key={option} value={option}>
+                  {engineLabels[option].name}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -171,7 +154,7 @@ function EngineFields() {
               id={`${id}-engine-detail`}
               className="text-muted-foreground text-sm"
             >
-              {engineLabels[settings.draftEngine].detail}
+              {engineLabels[engine].detail}
             </p>
           </Field>
         </fieldset>
@@ -181,23 +164,11 @@ function EngineFields() {
 }
 
 function FormattingFields() {
-  const settings = useSettings(
-    ({
+  const { project, formatting, setFormatting } = useSettings(
+    ({ project, formatting, setFormatting }) => ({
       project,
-      draftEngine,
-      setDraftEngine,
-      draftFormatting,
-      setDraftFormatting,
-      draftSpelling,
-      setDraftSpelling,
-    }) => ({
-      project,
-      draftEngine,
-      setDraftEngine,
-      draftFormatting,
-      setDraftFormatting,
-      draftSpelling,
-      setDraftSpelling,
+      formatting,
+      setFormatting,
     }),
   );
   return (
@@ -208,16 +179,16 @@ function FormattingFields() {
           Applied when you run Format document. These settings are shared by
           everyone in this project.
         </ItemDescription>
-        {!settings.project?.canWrite && (
+        {!project?.canWrite && (
           <p className="text-muted-foreground text-sm">
             You have view access. A project editor can change these settings.
           </p>
         )}
-        <fieldset disabled={!settings.project?.canWrite} className="mt-5">
-          {settings.draftFormatting && (
+        <fieldset disabled={!project?.canWrite} className="mt-5">
+          {formatting && (
             <LatexFormatSettingsFields
-              settings={settings.draftFormatting}
-              onChange={settings.setDraftFormatting}
+              settings={formatting}
+              onChange={(next) => void setFormatting(next)}
             />
           )}
         </fieldset>
@@ -227,27 +198,15 @@ function FormattingFields() {
 }
 
 function SpellingFields() {
-  const settings = useSettings(
-    ({
+  const { project, spellingLanguage, setSpellingLanguage } = useSettings(
+    ({ project, spellingLanguage, setSpellingLanguage }) => ({
       project,
-      draftEngine,
-      setDraftEngine,
-      draftFormatting,
-      setDraftFormatting,
-      draftSpelling,
-      setDraftSpelling,
-    }) => ({
-      project,
-      draftEngine,
-      setDraftEngine,
-      draftFormatting,
-      setDraftFormatting,
-      draftSpelling,
-      setDraftSpelling,
+      spellingLanguage,
+      setSpellingLanguage,
     }),
   );
   const id = useId();
-  if (!settings.draftSpelling) return null;
+  if (!spellingLanguage) return null;
   return (
     <Item variant="outline" className="mt-4 items-start">
       <ItemContent>
@@ -257,21 +216,20 @@ function SpellingFields() {
           label, reference and citation keys. Shared by everyone in this
           project.
         </ItemDescription>
-        <fieldset disabled={!settings.project?.canWrite} className="mt-5">
+        <fieldset disabled={!project?.canWrite} className="mt-5">
           <Field>
             <FieldLabel htmlFor={`${id}-language`}>
               Spell-check language
             </FieldLabel>
             <NativeSelect
               id={`${id}-language`}
-              value={settings.draftSpelling}
+              value={spellingLanguage}
               onChange={(event) => {
-                const language = v.safeParse(
+                const parsed = v.safeParse(
                   spellingLanguageSchema,
                   event.target.value,
                 );
-                if (language.success)
-                  settings.setDraftSpelling(language.output);
+                if (parsed.success) void setSpellingLanguage(parsed.output);
               }}
             >
               {spellingLanguages.map((language) => (

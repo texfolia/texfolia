@@ -1,7 +1,9 @@
+import { useLiveQuery } from "@tanstack/react-db";
 import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -13,6 +15,11 @@ import {
   readAssistantResponse,
 } from "#/lib/ai/assistant-client";
 import {
+  type AssistantThreadHistory,
+  type AssistantThreadsApi,
+  createAssistantThreadsStore,
+} from "#/lib/ai/assistant-threads-collection";
+import {
   changeProjectAssistantThread,
   getProjectAssistantThread,
   listProjectAssistantThreads,
@@ -21,9 +28,46 @@ import {
   type AssistantThread,
   threadHistorySchema,
   threadListSchema,
-  threadPageSize,
 } from "#/lib/ai/threads";
 import type { Store } from "#/lib/external-store";
+
+const assistantThreadsApi: AssistantThreadsApi = {
+  list: async (projectId, limit, signal) =>
+    v.parse(
+      threadListSchema,
+      await readAssistantResponse(
+        await listProjectAssistantThreads({
+          data: { projectId, limit },
+          signal,
+        }),
+        "Could not load chats. Try again.",
+      ),
+    ),
+  create: async (projectId) =>
+    v.parse(
+      threadHistorySchema,
+      await readAssistantResponse(
+        await changeProjectAssistantThread({
+          data: { projectId, action: { kind: "create" } },
+        }),
+        "Could not create chat.",
+      ),
+    ),
+  rename: async (projectId, id, title) =>
+    readAssistantResponse(
+      await changeProjectAssistantThread({
+        data: { projectId, action: { kind: "rename", id, title } },
+      }),
+      "Could not update chat.",
+    ),
+  remove: async (projectId, id) =>
+    readAssistantResponse(
+      await changeProjectAssistantThread({
+        data: { projectId, action: { kind: "delete", id } },
+      }),
+      "Could not update chat.",
+    ),
+};
 
 /** The user's chats in a project, and the one that is open. */
 export function useAssistantThreads(
@@ -31,37 +75,30 @@ export function useAssistantThreads(
   /** A request from the editor, which starts a chat when there is none. */
   prompt: Store<string | null>,
 ) {
-  const [threads, setThreads] = useState<AssistantThread[]>([]);
-  const [more, setMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Reloading the list keeps as many chats as were loaded.
-  const listed = useRef(threadPageSize);
-  const [selected, setSelected] =
-    useState<v.InferOutput<typeof threadHistorySchema>>();
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [mutating, setMutating] = useState(false);
-  const loadSequence = useRef(0);
-  const loadList = useCallback(
-    async (signal?: AbortSignal) => {
-      const data = v.parse(
-        threadListSchema,
-        await readAssistantResponse(
-          await listProjectAssistantThreads({
-            data: { projectId, limit: listed.current },
-            signal,
-          }),
-          "Could not load chats. Try again.",
-        ),
-      );
-      if (!signal?.aborted) {
-        setThreads(data.threads);
-        setMore(data.more);
-      }
-      return data.threads;
-    },
+  const store = useMemo(
+    () => createAssistantThreadsStore(projectId, assistantThreadsApi),
     [projectId],
   );
+  const { data: rawThreads } = useLiveQuery(store.threads);
+  const threads = useMemo(
+    () =>
+      [...rawThreads].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [rawThreads],
+  );
+  const more = useSyncExternalStore(
+    store.subscribeMore,
+    store.getMore,
+    store.getMore,
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [selected, setSelected] = useState<AssistantThreadHistory>();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const loadSequence = useRef(0);
+
+  useEffect(() => () => void store.cleanup(), [store]);
+
   const open = useCallback(
     async (id: string, signal?: AbortSignal) => {
       const sequence = ++loadSequence.current;
@@ -88,12 +125,17 @@ export function useAssistantThreads(
     },
     [projectId],
   );
+
   useEffect(() => {
     const abort = new AbortController();
-    void loadList(abort.signal)
+    void store
+      .refresh(abort.signal)
       .then(async (list) => {
         if (abort.signal.aborted) return;
-        if (list[0]) await open(list[0].id, abort.signal);
+        const newest = [...list].sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        )[0];
+        if (newest) await open(newest.id, abort.signal);
         else setLoading(false);
       })
       .catch((failure) => {
@@ -107,40 +149,28 @@ export function useAssistantThreads(
       // oxlint-disable-next-line react-hooks/exhaustive-deps -- A counter, not an element: it must be the latest one.
       loadSequence.current++;
     };
-  }, [loadList, open]);
+  }, [store, open]);
 
   async function create() {
-    setLoading(true);
-    setMutating(true);
+    if (creating) return;
+    setCreating(true);
     setError("");
     try {
-      const data = v.parse(
-        threadHistorySchema,
-        await readAssistantResponse(
-          await changeProjectAssistantThread({
-            data: { projectId, action: { kind: "create" } },
-          }),
-          "Could not create chat.",
-        ),
-      );
+      const data = await store.create();
       setSelected(data);
-      await loadList();
     } catch (failure) {
       setError(failureMessage(failure, "Could not create chat."));
     } finally {
-      setMutating(false);
-      setLoading(false);
+      setCreating(false);
     }
   }
 
   async function loadMore() {
     setLoadingMore(true);
     setError("");
-    listed.current += threadPageSize;
     try {
-      await loadList();
+      await store.loadMore();
     } catch (failure) {
-      listed.current -= threadPageSize;
       setError(failureMessage(failure, "Could not load chats."));
     } finally {
       setLoadingMore(false);
@@ -149,57 +179,76 @@ export function useAssistantThreads(
 
   /** Renames a chat, or deletes it when there is no title. Resolves to whether it did. */
   async function change(thread: AssistantThread, title?: string) {
-    setMutating(true);
     setError("");
-    try {
-      await readAssistantResponse(
-        await changeProjectAssistantThread({
-          data: {
-            projectId,
-            action:
-              title === undefined
-                ? { kind: "delete", id: thread.id }
-                : { kind: "rename", id: thread.id, title },
-          },
-        }),
-        "Could not update chat.",
-      );
-      const list = await loadList();
-      if (selected?.thread.id === thread.id) {
-        if (title === undefined) {
-          setSelected(undefined);
-          if (list[0]) await open(list[0].id);
-        } else
-          setSelected(
-            (current) =>
-              current && { ...current, thread: { ...current.thread, title } },
-          );
+    if (title === undefined) {
+      const wasSelected = selected?.thread.id === thread.id;
+      const previousSelected = selected;
+      if (wasSelected) {
+        setSelected(undefined);
+        const nextThread = threads.find(
+          (item) => item.id !== thread.id && !item.id.startsWith("optimistic:"),
+        );
+        if (nextThread) void open(nextThread.id);
       }
+      try {
+        await store.remove(thread.id);
+        return true;
+      } catch (failure) {
+        if (wasSelected && previousSelected) setSelected(previousSelected);
+        setError(failureMessage(failure, "Could not update chat."));
+        return false;
+      }
+    }
+
+    const previousTitle = thread.title;
+    if (selected?.thread.id === thread.id) {
+      setSelected(
+        (current) =>
+          current && { ...current, thread: { ...current.thread, title } },
+      );
+    }
+    try {
+      await store.rename(thread.id, title);
       return true;
     } catch (failure) {
+      if (selected?.thread.id === thread.id) {
+        setSelected((current) =>
+          current && current.thread.id === thread.id
+            ? {
+                ...current,
+                thread: { ...current.thread, title: previousTitle },
+              }
+            : current,
+        );
+      }
       setError(failureMessage(failure, "Could not update chat."));
       return false;
-    } finally {
-      setMutating(false);
     }
   }
 
   function retry() {
-    void loadList()
-      .then((list) => list[0] && open(list[0].id))
+    void store
+      .refresh()
+      .then((list) => {
+        const newest = [...list].sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        )[0];
+        return newest && open(newest.id);
+      })
       .catch((failure) => setError(String(failure)));
   }
 
   const requested = useSyncExternalStore(prompt.subscribe, prompt.get) !== null;
   const startRequested = useEffectEvent(() => {
-    if (!selected && !mutating && !error) void create();
+    if (!selected && !creating && !error) void create();
   });
   useEffect(() => {
     if (requested && !loading) startRequested();
   }, [requested, loading]);
+
   const refresh = useCallback(() => {
-    void loadList().catch(() => {});
-  }, [loadList]);
+    void store.refresh().catch(() => {});
+  }, [store]);
 
   return {
     threads,
@@ -208,7 +257,7 @@ export function useAssistantThreads(
     selected,
     error,
     loading,
-    mutating,
+    creating,
     open,
     create,
     loadMore,

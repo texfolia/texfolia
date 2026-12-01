@@ -10,10 +10,13 @@ import * as v from "valibot";
 import { ProjectBuildEvents } from "#/lib/compile";
 import {
   createNodeSchema,
+  movedMainFile,
   newProjectNodePath,
   type ProjectMetadata,
   projectMetadataSchema,
+  projectNodePaths,
   projectSourcesFingerprint,
+  renamedProjectNodes,
 } from "#/lib/projects";
 import {
   createProjectNode,
@@ -23,7 +26,7 @@ import {
   renameProjectNode,
   updateProjectMainFile,
 } from "#/lib/projects/project.functions";
-import { createRpcCollection } from "#/lib/rpc-collection";
+import { createQueryCollection } from "#/lib/query-collection";
 import { decodeSource } from "#/lib/storage";
 
 type NewNode = v.InferInput<typeof createNodeSchema>;
@@ -108,54 +111,99 @@ export function createProjectFilesStore({
       mutation++;
     }
   }
-  const nodes = createRpcCollection<ProjectNode>({
-    initial,
-    insert: (row) =>
-      write(async () => {
-        const input = v.parse(createNodeSchema, row);
-        knownNodeIds.add(row.id);
-        const created = await createProjectNode({ data: input });
-        if (created.kind !== "folder")
-          sourceVersions[created.id] = created.sourceVersion;
-        if (input.kind === "text")
-          createdTextSources.set(
-            created.id,
-            input.content === undefined
-              ? ""
-              : new TextDecoder().decode(decodeSource(input.content)),
+  let latestNodes = initial;
+  const { collection: nodes } = createQueryCollection<ProjectNode>({
+    queryKey: ["project-nodes", projectId],
+    initialData: initial,
+    queryFn: () => latestNodes,
+    getKey: (row) => row.id,
+    onInsert: async ({ transaction, collection }) => {
+      for (const item of transaction.mutations) {
+        const row = item.modified;
+        const created = await write(async () => {
+          const input = v.parse(createNodeSchema, row);
+          knownNodeIds.add(row.id);
+          const serverNode = await createProjectNode({ data: input });
+          if (serverNode.kind !== "folder")
+            sourceVersions[serverNode.id] = serverNode.sourceVersion;
+          if (input.kind === "text")
+            createdTextSources.set(
+              serverNode.id,
+              input.content === undefined
+                ? ""
+                : new TextDecoder().decode(decodeSource(input.content)),
+            );
+          const nextNode: ProjectNode = {
+            id: serverNode.id,
+            projectId: serverNode.projectId,
+            parentId: serverNode.parentId,
+            name: serverNode.name,
+            kind: serverNode.kind,
+          };
+          const nextNodes = [
+            ...nodes.toArray.filter((node) => node.id !== nextNode.id),
+            nextNode,
+          ];
+          latestNodes = nextNodes;
+          setStatus({
+            ...status,
+            sourcesVersion: projectSourcesFingerprint({
+              nodes: nextNodes,
+              sourceVersions,
+            }),
+          });
+          return nextNode;
+        });
+        await collection.utils.writeInsert(created);
+      }
+    },
+    onUpdate: async ({ transaction, collection }) => {
+      for (const item of transaction.mutations) {
+        const modified = item.modified;
+        await write(async () => {
+          await renameProjectNode({
+            data: {
+              projectId,
+              nodeId: modified.id,
+              name: modified.name,
+              parentId: modified.parentId ?? "",
+            },
+          });
+          const nextNodes = nodes.toArray.map((node) =>
+            node.id === modified.id ? modified : node,
           );
-        const nextNodes = [
-          ...nodes.toArray.filter((node) => node.id !== created.id),
-          {
-            id: created.id,
-            projectId: created.projectId,
-            parentId: created.parentId,
-            name: created.name,
-            kind: created.kind,
-          },
-        ];
-        setStatus({
-          ...status,
-          sourcesVersion: projectSourcesFingerprint({
-            nodes: nextNodes,
-            sourceVersions,
-          }),
+          latestNodes = nextNodes;
+          setStatus({
+            ...status,
+            sourcesVersion: projectSourcesFingerprint({
+              nodes: nextNodes,
+              sourceVersions,
+            }),
+          });
         });
-        return created;
-      }),
-    remove: (row) =>
-      write(async () => {
-        await deleteProjectNode({ data: { projectId, nodeId: row.id } });
-        delete sourceVersions[row.id];
-        markDeleted([row.id]);
-        setStatus({
-          ...status,
-          sourcesVersion: projectSourcesFingerprint({
-            nodes: nodes.toArray.filter((node) => node.id !== row.id),
-            sourceVersions,
-          }),
+        await collection.utils.writeUpdate(modified);
+      }
+    },
+    onDelete: async ({ transaction, collection }) => {
+      for (const item of transaction.mutations) {
+        const row = item.original;
+        await write(async () => {
+          await deleteProjectNode({ data: { projectId, nodeId: row.id } });
+          delete sourceVersions[row.id];
+          markDeleted([row.id]);
+          const nextNodes = nodes.toArray.filter((node) => node.id !== row.id);
+          latestNodes = nextNodes;
+          setStatus({
+            ...status,
+            sourcesVersion: projectSourcesFingerprint({
+              nodes: nextNodes,
+              sourceVersions,
+            }),
+          });
         });
-      }),
+        await collection.utils.writeDelete(item.key);
+      }
+    },
   });
 
   type SourceVersion = (typeof sourceVersions)[string];
@@ -247,7 +295,8 @@ export function createProjectFilesStore({
           for (const [id, version] of Object.entries(metadata.sourceVersions))
             if (sourceVersions[id] === versionsAtStart[id])
               sourceVersions[id] = version;
-          nodes.utils.replace(metadata.nodes);
+          latestNodes = metadata.nodes;
+          await nodes.utils.refetch();
           setStatus({
             ...status,
             canWrite: metadata.canWrite,
@@ -275,16 +324,41 @@ export function createProjectFilesStore({
     },
     /** Chooses the main document, or the default when null. */
     async setMainFile(mainFile: string | null) {
-      await write(() =>
-        updateProjectMainFile({ data: { projectId, mainFile } }),
-      );
-      setStatus({ ...status, mainFile });
+      const previous = status.mainFile;
+      if (mainFile !== previous) setStatus({ ...status, mainFile });
+      try {
+        await write(() =>
+          updateProjectMainFile({ data: { projectId, mainFile } }),
+        );
+      } catch (failure) {
+        if (status.mainFile === mainFile)
+          setStatus({ ...status, mainFile: previous });
+        throw failure;
+      }
     },
     async rename(nodeId: string, name: string, parentId: string) {
-      await write(() =>
-        renameProjectNode({ data: { projectId, nodeId, name, parentId } }),
+      const before = nodes.toArray;
+      const renamed = renamedProjectNodes(before, nodeId, name, parentId);
+      const previousMainFile = status.mainFile;
+      const nextMainFile = movedMainFile(
+        previousMainFile,
+        projectNodePaths(before),
+        projectNodePaths(renamed),
       );
-      await this.refresh();
+      if (nextMainFile !== previousMainFile)
+        setStatus({ ...status, mainFile: nextMainFile });
+      try {
+        await nodes
+          .update(nodeId, (draft) => {
+            draft.name = name;
+            draft.parentId = parentId;
+          })
+          .when("settled");
+      } catch (failure) {
+        if (status.mainFile === nextMainFile)
+          setStatus({ ...status, mainFile: previousMainFile });
+        throw failure;
+      }
     },
     async create(
       input: Pick<NewNode, "parentId" | "name" | "kind" | "content">,

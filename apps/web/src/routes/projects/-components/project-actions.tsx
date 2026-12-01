@@ -40,8 +40,6 @@ import {
   duplicateProject,
   getProject,
   type Project,
-  renameProject,
-  setProjectTags,
 } from "#/lib/projects/project.functions";
 import { downloadFile, fetchSource } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
@@ -66,16 +64,15 @@ function EditProject({
   const [value, setValue] = useState(
     mode === "tags" ? project.tags.join(", ") : project.name,
   );
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   return (
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next && !pending) onClose();
+        if (!next) onClose();
       }}
     >
-      <DialogContent showCloseButton={!pending}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>
             {mode === "tags" ? "Edit your tags" : "Rename project"}
@@ -88,40 +85,49 @@ function EditProject({
         </DialogHeader>
         <form
           className="flex flex-col gap-4"
-          onSubmit={async (event) => {
+          onSubmit={(event) => {
             event.preventDefault();
-            if (pending) return;
-            setPending(true);
             setError("");
-            try {
-              if (mode === "tags")
-                await setProjectTags({
-                  data: v.parse(projectTagsSchema, {
-                    projectId: project.id,
-                    tags: value
-                      .split(",")
-                      .map((tag) => tag.trim())
-                      .filter(Boolean),
-                  }),
-                });
-              else
-                await renameProject({
-                  data: v.parse(renameProjectSchema, {
-                    projectId: project.id,
-                    name: value,
-                  }),
-                });
-              await store.refresh();
+            if (mode === "tags") {
+              const parsed = v.safeParse(projectTagsSchema, {
+                projectId: project.id,
+                tags: value
+                  .split(",")
+                  .map((tag) => tag.trim())
+                  .filter(Boolean),
+              });
+              if (!parsed.success) {
+                setError(
+                  "Could not save tags. Use up to 12 tags of 32 characters and try again.",
+                );
+                return;
+              }
               onClose();
-            } catch {
-              setError(
-                mode === "tags"
-                  ? "Could not save tags. Use up to 12 tags of 32 characters and try again."
-                  : "Could not rename project. Try a different name.",
-              );
-            } finally {
-              setPending(false);
+              void store.setTags(project.id, parsed.output.tags).catch(() => {
+                toast.add({
+                  title: "Could not save tags",
+                  description: "Your changes were reverted. Please try again.",
+                  type: "error",
+                });
+              });
+              return;
             }
+            const parsed = v.safeParse(renameProjectSchema, {
+              projectId: project.id,
+              name: value,
+            });
+            if (!parsed.success) {
+              setError("Could not rename project. Try a different name.");
+              return;
+            }
+            onClose();
+            void store.rename(project.id, parsed.output.name).catch(() => {
+              toast.add({
+                title: "Could not rename project",
+                description: "The project name was reverted. Please try again.",
+                type: "error",
+              });
+            });
           }}
         >
           <div className="flex flex-col gap-2">
@@ -133,7 +139,6 @@ function EditProject({
               value={value}
               onChange={(event) => setValue(event.target.value)}
               required={mode === "rename"}
-              disabled={pending}
               placeholder={mode === "tags" ? "research, draft" : "Project name"}
             />
           </div>
@@ -143,17 +148,10 @@ function EditProject({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <Button
-              variant="outline"
-              type="button"
-              disabled={pending}
-              onClick={onClose}
-            >
+            <Button variant="outline" type="button" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save changes"}
-            </Button>
+            <Button type="submit">Save changes</Button>
           </div>
         </form>
       </DialogContent>
