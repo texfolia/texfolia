@@ -318,27 +318,25 @@ try {
   await open();
   await button("Appearance").click();
 
+  const waitUntil = async (ready: () => boolean) => {
+    for (let i = 0; i < 40 && !ready(); i++) await Bun.sleep(25);
+  };
   await settings.getByRole("button", { name: "Project", exact: true }).click();
   const indent = settings.getByRole("spinbutton", {
     name: "Indent width",
     exact: true,
   });
   await indent.fill("4");
-  assert.equal(formattingSaves, 0, "Project draft does not write the server");
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Keep editing" })
-    .click();
-  await button("Apply").click();
-  assert.equal(project.formatIndent, 4);
+  await waitUntil(() => project.formatIndent === 4);
+  assert.equal(project.formatIndent, 4, "Project setting saves immediately");
   assert.equal(formattingSaves, 1);
   assert.equal(await button("Apply").isDisabled(), true);
-  await settings
-    .getByRole("spinbutton", { name: "Maximum line width", exact: true })
-    .fill("100");
+  const width = settings.getByRole("spinbutton", {
+    name: "Maximum line width",
+    exact: true,
+  });
   rejectFormatting = true;
-  await button("Save").click();
+  await width.fill("100");
   await settings
     .getByRole("alert")
     .filter({ hasText: "Project settings unavailable" })
@@ -346,13 +344,20 @@ try {
   assert.equal(
     await settings.count(),
     1,
-    "Failed project Save keeps the dialog open",
+    "Failed project save keeps the dialog open",
   );
   assert.equal(project.formatWidth, 80);
+  assert.equal(
+    await width.inputValue(),
+    "80",
+    "Failed project save rolls back the control",
+  );
   rejectFormatting = false;
-  await button("Save").click();
-  await settings.waitFor({ state: "detached" });
+  await width.fill("100");
+  await waitUntil(() => project.formatWidth === 100);
   assert.equal(project.formatWidth, 100);
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "detached" });
   await open();
   await button("Dracula").hover();
   await page.waitForFunction(
@@ -541,7 +546,7 @@ try {
   await settings
     .getByRole("spinbutton", { name: "Indent width", exact: true })
     .fill("6");
-  await button("Apply").click();
+  await waitUntil(() => project.formatIndent === 6);
   assert.equal(
     project.formatIndent,
     6,

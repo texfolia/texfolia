@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import * as v from "valibot";
 
 import { Checkbox } from "#/components/ui/checkbox";
@@ -15,11 +15,25 @@ export function LatexFormatSettingsFields({
   onChange: (settings: FormatSettings) => void;
 }) {
   const id = useId();
+  const indentRef = useRef<HTMLInputElement>(null);
+  const widthRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (
+      indentRef.current &&
+      indentRef.current.valueAsNumber !== settings.indent
+    )
+      indentRef.current.value = String(settings.indent);
+  }, [settings.indent]);
+  useEffect(() => {
+    if (widthRef.current && widthRef.current.valueAsNumber !== settings.width)
+      widthRef.current.value = String(settings.width);
+  }, [settings.width]);
   return (
     <div className="flex flex-col gap-6">
       <Field>
         <FieldLabel htmlFor={`${id}-indent`}>Indent width</FieldLabel>
         <Input
+          ref={indentRef}
           id={`${id}-indent`}
           type="number"
           min={1}
@@ -54,6 +68,7 @@ export function LatexFormatSettingsFields({
       <Field>
         <FieldLabel htmlFor={`${id}-width`}>Maximum line width</FieldLabel>
         <Input
+          ref={widthRef}
           id={`${id}-width`}
           type="number"
           min={40}

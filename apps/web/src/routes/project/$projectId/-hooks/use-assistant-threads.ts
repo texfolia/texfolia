@@ -153,6 +153,7 @@ export function useAssistantThreads(
 
   async function create() {
     if (creating) return;
+    setLoading(true);
     setCreating(true);
     setError("");
     try {
@@ -162,6 +163,7 @@ export function useAssistantThreads(
       setError(failureMessage(failure, "Could not create chat."));
     } finally {
       setCreating(false);
+      setLoading(false);
     }
   }
 
