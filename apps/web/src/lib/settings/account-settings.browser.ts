@@ -32,8 +32,14 @@ function accountText(file: CollaborativeFile, listeners: Set<() => void>) {
     async replace(next) {
       // A browser that never synced must not start its own "{}", which would
       // merge with the room's into two objects.
-      if (!file.text.length) await file.whenConnected();
-      else await file.whenReady();
+      try {
+        if (!file.text.length) await file.whenConnected();
+        else await file.whenReady();
+      } catch {
+        throw new Error(
+          "Your settings could not reach your account. Check your connection and try again.",
+        );
+      }
       const current = file.text.toString();
       if (current === next) return;
       file.doc.transact(() => {
