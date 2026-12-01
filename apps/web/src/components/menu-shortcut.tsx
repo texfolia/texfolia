@@ -21,9 +21,10 @@ export function useMenuShortcut({
   action?: ShortcutAction;
   binding?: string;
 }) {
-  const { shortcuts } = useSettings();
+  const binding = useSettings(({ preferences }) =>
+    action ? preferences.shortcuts[action] : fixed,
+  );
   const [mac] = useState(isMac);
-  const binding = action ? shortcuts[action] : fixed;
   if (!binding) return { hint: null, keys: undefined };
   return {
     hint: (

@@ -7,6 +7,7 @@ import { DockviewReact, type DockviewReadyEvent } from "dockview-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,11 +29,10 @@ import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
 import {
-  type Workspace,
+  createWorkspaceStore,
   type WorkspaceActions,
-  type WorkspaceBuild,
-  type WorkspaceDiagnostics,
   WorkspaceProvider,
+  type WorkspaceState,
 } from "#/providers/workspace-provider";
 import { useCollaborationFiles } from "#/routes/project/$projectId/-hooks/use-collaboration-files";
 import { useCompilation } from "#/routes/project/$projectId/-hooks/use-compilation";
@@ -133,7 +133,12 @@ export function ProjectWorkspace({
     compile: compileSettings,
     open: settingsOpen,
     setOpen: setSettingsOpen,
-  } = useSettings();
+  } = useSettings(({ formatting, preferences, open, setOpen }) => ({
+    formatting,
+    compile: preferences.compile,
+    open,
+    setOpen,
+  }));
 
   const {
     paths,
@@ -416,43 +421,38 @@ export function ProjectWorkspace({
     [projectId, drafts, actions],
   );
   const formatSettings = formatting ?? defaultFormatSettings;
-  const workspace = useMemo<Workspace>(
-    () => ({
-      collaboration: collaboration.snapshot,
-      scratchpad: scratchpad.file,
-      canWrite: writable,
-      paths,
-      main: mainFile,
-      completion,
-      labels,
-      jump: panels.jump,
-      comments,
-      mentionCandidates,
-      formatSettings,
-    }),
-    [
-      collaboration.snapshot,
-      scratchpad.file,
-      writable,
-      paths,
-      mainFile,
-      completion,
-      labels,
-      panels.jump,
-      comments,
-      mentionCandidates,
-      formatSettings,
-    ],
-  );
   const { build, stale, pdf, pdfSaveState } = compilation;
-  const buildState = useMemo<WorkspaceBuild>(
-    () => ({ build, stale, pdf, pdfSaveState, synctex, pdfJump }),
-    [build, stale, pdf, pdfSaveState, synctex, pdfJump],
-  );
-  const diagnostics = useMemo<WorkspaceDiagnostics>(
-    () => ({ problems, allProblems }),
-    [problems, allProblems],
-  );
+  const state: WorkspaceState = {
+    collaboration: collaboration.snapshot,
+    scratchpad: scratchpad.file,
+    canWrite: writable,
+    paths,
+    main: mainFile,
+    completion,
+    labels,
+    jump: panels.jump,
+    comments,
+    mentionCandidates,
+    formatSettings,
+    build,
+    stale,
+    pdf,
+    pdfSaveState,
+    synctex,
+    pdfJump,
+    problems,
+    allProblems,
+  };
+  const [store] = useState(() => createWorkspaceStore(state));
+  // Fields keep their identity until they change, so a merge notifies only the
+  // components whose selected slice changed.
+  useLayoutEffect(() => {
+    const current = store.getState();
+    const changed = (Object.keys(state) as (keyof WorkspaceState)[]).some(
+      (key) => !Object.is(current[key], state[key]),
+    );
+    if (changed) store.setState(state);
+  });
 
   function onReady({ api: dock }: DockviewReadyEvent) {
     panels.connect(dock);
@@ -466,12 +466,7 @@ export function ProjectWorkspace({
   }
 
   return (
-    <WorkspaceProvider
-      actions={workspaceActions}
-      workspace={workspace}
-      build={buildState}
-      diagnostics={diagnostics}
-    >
+    <WorkspaceProvider actions={workspaceActions} store={store}>
       <SidebarProvider
         ref={container}
         className={cn(

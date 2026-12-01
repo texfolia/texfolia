@@ -372,7 +372,15 @@ function Editor({
     spelling,
     addWord,
     spellingLanguage,
-  } = useSettings();
+  } = useSettings(
+    ({ preferences, updateEditor, addWord, spellingLanguage }) => ({
+      editor: preferences.editor,
+      updateEditor,
+      spelling: preferences.spelling,
+      addWord,
+      spellingLanguage,
+    }),
+  );
   const [error, setError] = useState("");
   const [uploadingImages, setUploadingImages] = useState(0);
   const [suggestedPackages, setSuggestedPackages] = useState<string[]>([]);

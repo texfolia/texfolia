@@ -9,7 +9,16 @@ import { useTheme } from "#/providers/theme-provider";
 
 export function AppearanceSettings() {
   const { theme, appearance, choose, preview, setDraftPdfMode, error } =
-    useTheme();
+    useTheme(
+      ({ theme, appearance, choose, preview, setDraftPdfMode, error }) => ({
+        theme,
+        appearance,
+        choose,
+        preview,
+        setDraftPdfMode,
+        error,
+      }),
+    );
   const id = useId();
   const [hovered, setHovered] = useState<Appearance["selection"] | null>(null);
   const [focused, setFocused] = useState<Appearance["selection"] | null>(null);

@@ -17,11 +17,16 @@ import {
   editorKeymapLabels,
   editorKeymaps,
 } from "#/lib/editor/keymaps/keymaps";
+import { draftOf } from "#/lib/settings/settings-store";
 import { autoCompileDelays } from "#/lib/settings/settings.schema";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import { useSettings } from "#/providers/settings-provider";
 
 export function EditorSettings() {
-  const { draft, setDraft } = useSettingsEditing();
+  const { editor, compile, setDraft } = useSettings((state) => ({
+    editor: draftOf(state).editor,
+    compile: draftOf(state).compile,
+    setDraft: state.setDraft,
+  }));
   const id = useId();
   return (
     <Item variant="outline">
@@ -37,9 +42,9 @@ export function EditorSettings() {
         <Field orientation="horizontal">
           <Checkbox
             id={`${id}-wrap`}
-            checked={draft.editor.wrapLines}
+            checked={editor.wrapLines}
             onCheckedChange={(wrapLines) =>
-              setDraft({ ...draft, editor: { ...draft.editor, wrapLines } })
+              setDraft("editor", { ...editor, wrapLines })
             }
           />
           <FieldLabel htmlFor={`${id}-wrap`}>
@@ -52,12 +57,9 @@ export function EditorSettings() {
         <Field orientation="horizontal">
           <Checkbox
             id={`${id}-equation-preview`}
-            checked={draft.editor.equationPreview}
+            checked={editor.equationPreview}
             onCheckedChange={(equationPreview) =>
-              setDraft({
-                ...draft,
-                editor: { ...draft.editor, equationPreview },
-              })
+              setDraft("editor", { ...editor, equationPreview })
             }
           />
           <FieldLabel htmlFor={`${id}-equation-preview`}>
@@ -72,13 +74,12 @@ export function EditorSettings() {
           <FieldLabel htmlFor={`${id}-keymap`}>Keymap</FieldLabel>
           <NativeSelect
             id={`${id}-keymap`}
-            value={draft.editor.keymap}
+            value={editor.keymap}
             onChange={(event) => {
               const keymap = editorKeymaps.find(
                 (keymap) => keymap === event.target.value,
               );
-              if (keymap)
-                setDraft({ ...draft, editor: { ...draft.editor, keymap } });
+              if (keymap) setDraft("editor", { ...editor, keymap });
             }}
           >
             {editorKeymaps.map((keymap) => (
@@ -96,9 +97,9 @@ export function EditorSettings() {
         <Field orientation="horizontal">
           <Checkbox
             id={`${id}-compile`}
-            checked={draft.compile.onSave}
+            checked={compile.onSave}
             onCheckedChange={(onSave) =>
-              setDraft({ ...draft, compile: { ...draft.compile, onSave } })
+              setDraft("compile", { ...compile, onSave })
             }
           />
           <FieldLabel htmlFor={`${id}-compile`}>
@@ -115,16 +116,13 @@ export function EditorSettings() {
           </FieldLabel>
           <NativeSelect
             id={`${id}-auto-compile`}
-            value={String(draft.compile.afterIdle)}
+            value={String(compile.afterIdle)}
             onChange={(event) => {
               const afterIdle = autoCompileDelays.find(
                 (seconds) => String(seconds) === event.target.value,
               );
               if (afterIdle !== undefined)
-                setDraft({
-                  ...draft,
-                  compile: { ...draft.compile, afterIdle },
-                });
+                setDraft("compile", { ...compile, afterIdle });
             }}
           >
             {autoCompileDelays.map((seconds) => (
@@ -147,7 +145,10 @@ export function EditorSettings() {
 const fontSizes = { min: 10, max: 24 };
 
 function FontSizeField() {
-  const { draft, setDraft } = useSettingsEditing();
+  const { editor, setDraft } = useSettings((state) => ({
+    editor: draftOf(state).editor,
+    setDraft: state.setDraft,
+  }));
   const id = useId();
   // What is being typed, which may not be a size yet.
   const [typed, setTyped] = useState<string | null>(null);
@@ -159,7 +160,7 @@ function FontSizeField() {
         type="number"
         min={fontSizes.min}
         max={fontSizes.max}
-        value={typed ?? draft.editor.fontSize}
+        value={typed ?? editor.fontSize}
         onBlur={() => setTyped(null)}
         onChange={(event) => {
           setTyped(event.target.value);
@@ -169,7 +170,7 @@ function FontSizeField() {
             fontSize >= fontSizes.min &&
             fontSize <= fontSizes.max
           )
-            setDraft({ ...draft, editor: { ...draft.editor, fontSize } });
+            setDraft("editor", { ...editor, fontSize });
         }}
       />
     </Field>

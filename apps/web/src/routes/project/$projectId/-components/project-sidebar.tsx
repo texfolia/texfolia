@@ -21,7 +21,6 @@ import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-  useWorkspaceBuild,
 } from "#/providers/workspace-provider";
 
 import { CreateNodeForm, type CreateNodeHandle } from "./create-node-form";
@@ -113,8 +112,11 @@ export function ProjectSidebar({
 }) {
   const files = useProjectFiles();
   const { projectId, drafts } = useWorkspaceActions();
-  const { canWrite, main } = useWorkspace();
-  const { build } = useWorkspaceBuild();
+  const { canWrite, main } = useWorkspace(({ canWrite, main }) => ({
+    canWrite,
+    main,
+  }));
+  const build = useWorkspace((state) => state.build);
   const root = nodes.find((node) => node.kind === "folder" && !node.parentId);
   const tree = useMemo(
     () => [...nodes, ...generatedTreeNodes(build, root?.id)],

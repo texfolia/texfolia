@@ -3,89 +3,39 @@ import {
   type ReactNode,
   useContext,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useState,
 } from "react";
+import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 
-import { useStableActions } from "#/hooks/use-stable-callback";
+import { appearanceStorageKey } from "#/lib/editor/themes/themes";
 import {
-  type Appearance,
-  defaultAppearance,
-  migrateAppearance,
-  selectedTheme,
-} from "#/lib/editor/themes/appearance";
-import {
-  appearanceStorageKey,
-  legacyAppearanceStorageKey,
-  resolveTheme,
-} from "#/lib/editor/themes/themes";
-import { appearanceSnapshot } from "#/lib/theme/theme-bootstrap";
+  type AppearanceState,
+  type AppearanceStore,
+  createAppearanceStore,
+} from "#/lib/theme/appearance-store";
 
-function readAppearance(userId: string): {
-  appearance: Appearance;
-  error: string | null;
-} {
-  try {
-    const saved =
-      localStorage.getItem(appearanceStorageKey(userId)) ??
-      localStorage.getItem(legacyAppearanceStorageKey(userId));
-    return {
-      appearance: saved
-        ? migrateAppearance(JSON.parse(saved))
-        : defaultAppearance,
-      error: null,
-    };
-  } catch {
-    return {
-      appearance: defaultAppearance,
-      error:
-        "Saved appearance could not be loaded. Choose a theme to save it again.",
-    };
-  }
+const ThemeContext = createContext<AppearanceStore | null>(null);
+
+type ThemeProviderProps = {
+  userId: string;
+  children: ReactNode;
+};
+
+export function ThemeProvider(props: ThemeProviderProps) {
+  return <AccountTheme key={props.userId} {...props} />;
 }
 
-function useAppearance(userId: string) {
-  const [initial] = useState(() => readAppearance(userId));
-  const [appearance, setAppearance] = useState(initial.appearance);
-  const [draft, setDraft] = useState<Appearance | null>(null);
-  const [preview, setPreview] = useState<Appearance["selection"] | null>(null);
-  const displayed = draft ?? appearance;
-  const effective = preview ? { ...displayed, selection: preview } : displayed;
-  const [error, setError] = useState(initial.error);
-  const [dark, setDark] = useState(
-    () => matchMedia("(prefers-color-scheme: dark)").matches,
+function AccountTheme({ userId, children }: ThemeProviderProps) {
+  const [store] = useState(() =>
+    createAppearanceStore({
+      userId,
+      storage: localStorage,
+      dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    }),
   );
-  const { selection } = effective;
-  const theme = useMemo(
-    () => resolveTheme(selectedTheme(selection, dark)),
-    [selection, dark],
-  );
-
-  function persist(
-    next: Appearance,
-    resolved = resolveTheme(selectedTheme(next.selection, dark)),
-  ) {
-    try {
-      localStorage.setItem(
-        appearanceStorageKey(userId),
-        JSON.stringify({ ...next, preview: appearanceSnapshot(resolved) }),
-      );
-      setError(null);
-      return true;
-    } catch {
-      setError(
-        "Appearance could not be saved. Free browser storage and try Apply again.",
-      );
-      return false;
-    }
-  }
-
-  const persistInitial = useEffectEvent(() => {
-    if (!initial.error) persist(initial.appearance);
-  });
-  useEffect(() => persistInitial(), []);
+  const theme = useStore(store, (state) => state.theme);
 
   useLayoutEffect(() => {
     // Authenticated pages are client rendered. Apply before their first paint,
@@ -107,94 +57,34 @@ function useAppearance(userId: string) {
 
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
-    const changed = () => setDark(media.matches);
+    const changed = () => store.getState().setDark(media.matches);
     changed();
     media.addEventListener("change", changed);
     return () => media.removeEventListener("change", changed);
-  }, []);
+  }, [store]);
 
   useEffect(() => {
     const changed = (event: StorageEvent) => {
-      if (event.key === appearanceStorageKey(userId) || event.key === null) {
-        const next = readAppearance(userId);
-        setAppearance(next.appearance);
-        setError(next.error);
-      }
+      if (event.key === appearanceStorageKey(userId) || event.key === null)
+        store.getState().reload();
     };
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
-  }, [userId]);
+  }, [store, userId]);
 
-  function commitDraft() {
-    const next = draft ?? appearance;
-    if (!persist(next)) return false;
-    setAppearance(next);
-    setDraft(next);
-    setPreview(null);
-    return true;
-  }
-
-  const actions = useStableActions({
-    beginDraft: () => {
-      setDraft(appearance);
-      setPreview(null);
-    },
-    discardDraft: () => {
-      setDraft(null);
-      setPreview(null);
-    },
-    commitDraft,
-    choose: (selection: Appearance["selection"]) => {
-      setDraft({ ...displayed, selection });
-    },
-    setDraftPdfMode: (pdfMode: Appearance["pdfMode"]) =>
-      setDraft({ ...displayed, pdfMode }),
-    setPdfMode: (pdfMode: Appearance["pdfMode"]) => {
-      const next = { ...appearance, pdfMode };
-      if (persist(next)) {
-        setAppearance(next);
-        setDraft((current) => (current ? { ...current, pdfMode } : null));
-      }
-    },
-  });
-  const dirty = useMemo(
-    () =>
-      draft !== null && JSON.stringify(draft) !== JSON.stringify(appearance),
-    [draft, appearance],
-  );
-  return useMemo(
-    () => ({
-      theme,
-      appearance: displayed,
-      error,
-      dirty,
-      preview: setPreview,
-      ...actions,
-    }),
-    [theme, displayed, error, dirty, actions],
-  );
+  return <ThemeContext value={store}>{children}</ThemeContext>;
 }
 
-const ThemeContext = createContext<ReturnType<typeof useAppearance> | null>(
-  null,
-);
-
-type ThemeProviderProps = {
-  userId: string;
-  children: ReactNode;
-};
-
-export function ThemeProvider(props: ThemeProviderProps) {
-  return <AccountTheme key={props.userId} {...props} />;
+export function useThemeStore() {
+  const store = useContext(ThemeContext);
+  if (!store) throw new Error("Missing app theme provider");
+  return store;
 }
 
-function AccountTheme({ userId, children }: ThemeProviderProps) {
-  const value = useAppearance(userId);
-  return <ThemeContext value={value}>{children}</ThemeContext>;
-}
-
-export function useTheme() {
-  const theme = useContext(ThemeContext);
-  if (!theme) throw new Error("Missing app theme provider");
-  return theme;
+/**
+ * A slice of the appearance state. Objects and arrays are compared shallowly,
+ * so a component renders only when a field it selected changes.
+ */
+export function useTheme<T>(selector: (state: AppearanceState) => T): T {
+  return useStore(useThemeStore(), useShallow(selector));
 }

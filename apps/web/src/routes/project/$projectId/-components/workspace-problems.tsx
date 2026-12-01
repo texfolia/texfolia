@@ -6,13 +6,12 @@ import { problemPrompt } from "#/lib/ai/editor";
 import {
   useWorkspace,
   useWorkspaceActions,
-  useWorkspaceDiagnostics,
 } from "#/providers/workspace-provider";
 
 export function WorkspaceProblems() {
   const { reveal, addReference, askAi, deleteNode } = useWorkspaceActions();
-  const { canWrite } = useWorkspace();
-  const { allProblems } = useWorkspaceDiagnostics();
+  const canWrite = useWorkspace((state) => state.canWrite);
+  const allProblems = useWorkspace((state) => state.allProblems);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
   return (

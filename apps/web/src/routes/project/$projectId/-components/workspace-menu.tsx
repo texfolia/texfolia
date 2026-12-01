@@ -81,9 +81,9 @@ export function WorkspaceMenu({
   onChrome: (patch: Partial<WorkspaceChrome>) => void;
   onPanel: (view: PanelView) => void;
 }) {
-  const { editor } = useSettings();
+  const keymap = useSettings(({ preferences }) => preferences.editor.keymap);
   // Vim and Emacs have their own keys for these.
-  const standardKeys = editor.keymap === "default" ? editorKeys : undefined;
+  const standardKeys = keymap === "default" ? editorKeys : undefined;
   const sidebarKeys = useMenuShortcut({ action: "sidebar" });
   const panelKeys = useMenuShortcut({ action: "panel" });
   // An inserted form or dialog takes focus; the menu must not take it back.

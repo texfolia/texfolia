@@ -50,7 +50,9 @@ function usePageVisible() {
 export function useGit(visible: boolean) {
   const { projectId, drafts, reportGitBranch, reportGitFailure } =
     useWorkspaceActions();
-  const { canWrite, collaboration } = useWorkspace();
+  const { canWrite, collaboration } = useWorkspace(
+    ({ canWrite, collaboration }) => ({ canWrite, collaboration }),
+  );
   const files = useProjectFiles();
   const sourcesVersion = useSyncExternalStore(
     files.subscribe,

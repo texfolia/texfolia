@@ -86,7 +86,7 @@ export function ProjectList({
   const store = useProjects();
   const { data: projects } = useLiveQuery(store.projects);
   const pagination = useProjectsPagination();
-  const { shortcuts } = useSettings();
+  const shortcuts = useSettings(({ preferences }) => preferences.shortcuts);
   const search = useRef<HTMLInputElement>(null);
   useAppShortcut("search", () => {
     search.current?.focus();

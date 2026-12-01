@@ -6,25 +6,32 @@ import {
   SettingsFooter,
 } from "#/components/settings/settings-footer";
 import { UserSettings } from "#/components/settings/user-settings";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import { useSettings, useSettingsDirty } from "#/providers/settings-provider";
 
 const route = getRouteApi("/settings/preferences");
 
 export function PreferencesPage() {
-  const settings = useSettingsEditing();
+  const { saving, begin, discard, setSection } = useSettings(
+    ({ saving, begin, discard, setSection }) => ({
+      saving,
+      begin,
+      discard,
+      setSection,
+    }),
+  );
+  const dirty = useSettingsDirty();
   const { section } = route.useSearch();
   const navigate = useNavigate();
   const leaving = useRef(false);
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
-      !leaving.current && settings.dirty && current.routeId !== next.routeId,
-    enableBeforeUnload: () => settings.dirty && !leaving.current,
+      !leaving.current && dirty && current.routeId !== next.routeId,
+    enableBeforeUnload: () => dirty && !leaving.current,
     withResolver: true,
   });
-  const { ready, begin, discard, setSection } = settings;
   useEffect(() => {
-    if (ready) begin();
-  }, [ready, begin]);
+    begin();
+  }, [begin]);
   useEffect(() => {
     if (section === "shortcuts") setSection("Keyboard shortcuts");
   }, [section, setSection]);
@@ -47,7 +54,7 @@ export function PreferencesPage() {
           this browser.
         </p>
       </div>
-      <fieldset disabled={!settings.ready || settings.saving}>
+      <fieldset disabled={saving}>
         <UserSettings />
       </fieldset>
       <SettingsFooter onSave={exit} onCancel={exit} />

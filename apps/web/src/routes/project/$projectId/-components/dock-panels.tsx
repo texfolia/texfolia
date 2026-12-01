@@ -23,8 +23,6 @@ import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-  useWorkspaceBuild,
-  useWorkspaceDiagnostics,
 } from "#/providers/workspace-provider";
 import type { FilePanelParams } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-editor-comments";
@@ -51,13 +49,48 @@ function FileEditor({
   api: panelApi,
 }: IDockviewPanelProps<FilePanelParams>) {
   const actions = useWorkspaceActions();
-  const workspace = useWorkspace();
-  const { synctex } = useWorkspaceBuild();
-  const { problems } = useWorkspaceDiagnostics();
   const { drafts } = actions;
   const nodeId = params.node.id;
-  const path = workspace.paths.get(nodeId) ?? params.node.name;
-  const { comments, main } = workspace;
+  // Each editor selects only its own file's slices, so edits, problems and
+  // jumps in other files do not render it.
+  const {
+    paths,
+    labels,
+    comments,
+    main,
+    canWrite,
+    completion,
+    formatSettings,
+  } = useWorkspace(
+    ({
+      paths,
+      labels,
+      comments,
+      main,
+      canWrite,
+      completion,
+      formatSettings,
+    }) => ({
+      paths,
+      labels,
+      comments,
+      main,
+      canWrite,
+      completion,
+      formatSettings,
+    }),
+  );
+  const path = paths.get(nodeId) ?? params.node.name;
+  const hasSyncTex = useWorkspace((state) => !!state.synctex);
+  const problems = useWorkspace(
+    (state) => state.problems.get(path) ?? noProblems,
+  );
+  const collaboration = useWorkspace((state) =>
+    state.collaboration.get(nodeId),
+  );
+  const jump = useWorkspace((state) =>
+    state.jump?.id === nodeId ? state.jump : undefined,
+  );
   const mainLoaded = useSyncExternalStore(
     drafts.subscribe,
     () => !!main && drafts.has(main.id),
@@ -79,7 +112,6 @@ function FileEditor({
     () => actions.openMarkdownPreview(nodeId),
     [actions, nodeId],
   );
-  const { paths, labels } = workspace;
   const floats = useMemo<FloatInsertContext>(
     () => ({
       images: [...paths.values()].filter((projectPath) =>
@@ -114,16 +146,15 @@ function FileEditor({
     [comments, openThreads, params.node.id],
   );
   if (params.node.kind === "binary") return <BinaryFile node={params.node} />;
-  const collaboration = workspace.collaboration.get(params.node.id);
   return (
     <DocumentEditor
       id={params.node.id}
       panelApi={panelApi}
       file={collaboration}
-      canWrite={workspace.canWrite}
+      canWrite={canWrite}
       filename={params.node.name}
-      completion={workspace.completion}
-      problems={problems.get(path) ?? noProblems}
+      completion={completion}
+      problems={problems}
       onSyntaxProblems={(problems) => actions.reportSyntax(path, problems)}
       onAddReference={actions.addReference}
       onAskAi={(selection) => actions.askAi(selectionPrompt(path, selection))}
@@ -131,12 +162,12 @@ function FileEditor({
         actions.askAi(problemPrompt({ path, ...problem }))
       }
       onUploadImages={actions.uploadImages}
-      jump={workspace.jump?.id === params.node.id ? workspace.jump : undefined}
-      formatSettings={workspace.formatSettings}
+      jump={jump}
+      formatSettings={formatSettings}
       preamble={preamble}
       floats={floats}
       onRevealPdf={
-        synctex ? (line) => actions.revealPdf(path, line) : undefined
+        hasSyncTex ? (line) => actions.revealPdf(path, line) : undefined
       }
       onOpenPreview={openPreview}
       comments={editorComments}

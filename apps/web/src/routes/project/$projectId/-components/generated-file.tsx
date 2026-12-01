@@ -8,8 +8,8 @@ import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { buildFileUrl } from "#/lib/compile";
 import { downloadFile } from "#/lib/storage/browser";
 import {
+  useWorkspace,
   useWorkspaceActions,
-  useWorkspaceBuild,
 } from "#/providers/workspace-provider";
 
 const PdfViewer = lazy(() => import("./pdf"));
@@ -23,7 +23,13 @@ export function GeneratedFile({
     pdf: compiledPdf,
     synctex,
     pdfJump,
-  } = useWorkspaceBuild();
+  } = useWorkspace(({ build, stale, pdf, synctex, pdfJump }) => ({
+    build,
+    stale,
+    pdf,
+    synctex,
+    pdfJump,
+  }));
   const theme = useEditorTheme();
   const file = build?.artifacts?.files.find(
     (file) => file.path === params.path,

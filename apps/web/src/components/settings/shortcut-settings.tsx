@@ -9,6 +9,7 @@ import {
 } from "#/components/ui/item";
 import { Kbd } from "#/components/ui/kbd";
 import { editorKeymapLabels } from "#/lib/editor/keymaps/keymaps";
+import { draftOf } from "#/lib/settings/settings-store";
 import {
   defaultShortcuts,
   eventChord,
@@ -20,12 +21,15 @@ import {
   shortcutIds,
   yieldsToKeymap,
 } from "#/lib/shortcuts/shortcuts";
-import { useSettingsEditing } from "#/providers/settings-provider";
+import { useSettings } from "#/providers/settings-provider";
 
 export function ShortcutSettings() {
-  const { draft, setDraft } = useSettingsEditing();
+  const { shortcuts, setDraft } = useSettings((state) => ({
+    shortcuts: draftOf(state).shortcuts,
+    setDraft: state.setDraft,
+  }));
   const [recording, setRecording] = useState<ShortcutAction | null>(null);
-  const conflicts = shortcutConflicts(draft.shortcuts);
+  const conflicts = shortcutConflicts(shortcuts);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -39,7 +43,7 @@ export function ShortcutSettings() {
           variant="outline"
           onClick={() => {
             setRecording(null);
-            setDraft({ ...draft, shortcuts: defaultShortcuts });
+            setDraft("shortcuts", defaultShortcuts);
           }}
         >
           Reset all
@@ -98,15 +102,15 @@ function ShortcutRow({
   recording: boolean;
   onRecording: (recording: boolean) => void;
 }) {
-  const { draft, setDraft } = useSettingsEditing();
+  const { shortcuts, keymap, setDraft } = useSettings((state) => ({
+    shortcuts: draftOf(state).shortcuts,
+    keymap: draftOf(state).editor.keymap,
+    setDraft: state.setDraft,
+  }));
   const [chords, setChords] = useState<string[]>([]);
   const mac = isMac();
-  const keymap = draft.editor.keymap;
   const change = (binding: string) =>
-    setDraft({
-      ...draft,
-      shortcuts: { ...draft.shortcuts, [action]: binding },
-    });
+    setDraft("shortcuts", { ...shortcuts, [action]: binding });
   return (
     <Item variant="outline" aria-invalid={conflicting}>
       <ItemContent>
@@ -114,9 +118,9 @@ function ShortcutRow({
         <Kbd className="h-auto w-fit whitespace-normal">
           {recording
             ? chords.join(" → ") || "Press keys…"
-            : draft.shortcuts[action].replaceAll(" ", " → ") || "Unassigned"}
+            : shortcuts[action].replaceAll(" ", " → ") || "Unassigned"}
         </Kbd>
-        {yieldsToKeymap(action, draft.shortcuts[action], keymap, mac) && (
+        {yieldsToKeymap(action, shortcuts[action], keymap, mac) && (
           <ItemDescription>
             Runs outside the editor. In the editor, {editorKeymapLabels[keymap]}{" "}
             uses this key.
@@ -165,7 +169,7 @@ function ShortcutRow({
         <Button
           variant="ghost"
           aria-label={`Clear ${shortcutActions[action].label}`}
-          disabled={!draft.shortcuts[action]}
+          disabled={!shortcuts[action]}
           onClick={() => change("")}
         >
           Clear
