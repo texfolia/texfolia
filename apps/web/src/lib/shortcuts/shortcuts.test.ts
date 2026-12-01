@@ -5,50 +5,79 @@ import * as v from "valibot";
 import {
   bindingKeyShortcuts,
   bindingLabel,
-  createSequenceMatcher,
+  bindingOf,
   defaultShortcuts,
-  eventChord,
+  effectiveShortcuts,
+  hotkeyOf,
   normalizeBinding,
+  overrideShortcut,
   shortcutConflicts,
-  shortcutMapSchema,
+  shortcutIds,
+  shortcutOverridesSchema,
   startsWithModifier,
   yieldsToKeymap,
 } from "./shortcuts";
 
-test("defaults are complete, valid, and resolve the old sidebar/Bold conflict", () => {
-  expect(v.parse(shortcutMapSchema, defaultShortcuts)).toEqual(
-    defaultShortcuts,
-  );
-  expect(shortcutConflicts(defaultShortcuts)).toEqual([]);
-  expect(
-    shortcutConflicts({ ...defaultShortcuts, sidebar: "Mod+B" }),
-  ).toContainEqual({ first: "bold", second: "sidebar" });
+test("defaults are complete and free of conflicts on every platform", () => {
+  expect(Object.keys(defaultShortcuts)).toEqual(shortcutIds);
+  for (const platform of ["mac", "linux", "windows"] as const)
+    expect(shortcutConflicts({}, platform)).toEqual([]);
+  expect(shortcutConflicts({ sidebar: "Mod+B" }, "linux")).toContainEqual({
+    first: "bold",
+    second: "sidebar",
+  });
 });
 test("the same binding can serve different pages", () => {
   expect(defaultShortcuts.quickOpen).toBe(defaultShortcuts.search);
-  expect(
-    shortcutConflicts({ ...defaultShortcuts, compile: "Mod+P" }),
-  ).toContainEqual({ first: "compile", second: "quickOpen" });
-  // Settings opens from every page.
-  expect(
-    shortcutConflicts({ ...defaultShortcuts, search: "Mod+," }),
-  ).toContainEqual({ first: "settings", second: "search" });
-});
-test("stored shortcuts gain new actions without taking over a binding in use", () => {
-  const {
-    quickOpen: _open,
-    commandPalette: _palette,
-    ...stored
-  } = defaultShortcuts;
-  expect(v.parse(shortcutMapSchema, stored)).toEqual(defaultShortcuts);
-  const customized = v.parse(shortcutMapSchema, {
-    ...stored,
-    compile: "Mod+Shift+P",
+  expect(shortcutConflicts({ compile: "Mod+P" }, "linux")).toContainEqual({
+    first: "compile",
+    second: "quickOpen",
   });
-  expect(customized.compile).toBe("Mod+Shift+P");
-  expect(customized.commandPalette).toBe("");
-  expect(customized.quickOpen).toBe("Mod+P");
-  expect(shortcutConflicts(customized)).toEqual([]);
+  // Settings opens from every page.
+  expect(shortcutConflicts({ search: "Mod+," }, "linux")).toContainEqual({
+    first: "settings",
+    second: "search",
+  });
+});
+test("only overrides are saved, so other actions follow new defaults", () => {
+  const overrides = overrideShortcut({}, "compile", "Mod+Shift+P");
+  expect(overrides).toEqual({ compile: "Mod+Shift+P" });
+  expect(effectiveShortcuts(overrides).compile).toBe("Mod+Shift+P");
+  expect(effectiveShortcuts(overrides).save).toBe("Mod+S");
+  // Setting the default again removes the override.
+  expect(overrideShortcut(overrides, "compile", "Mod+Shift+B")).toEqual({});
+  // Null unassigns an action; an action without a default needs no override.
+  expect(overrideShortcut({}, "save", null)).toEqual({ save: null });
+  expect(effectiveShortcuts({ save: null }).save).toBe("");
+  expect(overrideShortcut({}, "cleanBuild", null)).toEqual({});
+});
+test("saved overrides are validated", () => {
+  expect(
+    v.parse(shortcutOverridesSchema, {
+      save: "Mod+Shift+S",
+      newProject: ["G", "P"],
+      compile: null,
+    }),
+  ).toEqual({ save: "Mod+Shift+S", newProject: ["G", "P"], compile: null });
+  expect(v.safeParse(shortcutOverridesSchema, { save: "" }).success).toBe(
+    false,
+  );
+  expect(v.safeParse(shortcutOverridesSchema, { nope: "Mod+S" }).success).toBe(
+    false,
+  );
+  expect(
+    v.safeParse(shortcutOverridesSchema, { save: ["A", "B", "C", "D", "E"] })
+      .success,
+  ).toBe(false);
+});
+test("hotkeys and the app's bindings convert both ways", () => {
+  expect(bindingOf(["Mod+K", "S"])).toBe("Mod+K S");
+  expect(bindingOf("Control+PageDown")).toBe("Ctrl+PageDown");
+  expect(bindingOf("Shift+Mod+s" as never)).toBe("Mod+Shift+S");
+  expect(bindingOf(null)).toBe("");
+  expect(hotkeyOf("Mod+K S")).toEqual(["Mod+K", "S"]);
+  expect(hotkeyOf("Ctrl+PageDown")).toBe("Control+PageDown");
+  expect(hotkeyOf("")).toBeNull();
 });
 test("bindings are shown as each platform writes them", () => {
   expect(bindingLabel("Mod+Shift+P", true)).toBe("⇧⌘P");
@@ -61,12 +90,12 @@ test("bindings are shown as each platform writes them", () => {
   expect(bindingKeyShortcuts("Mod+K S", false)).toBeUndefined();
 });
 test("conflicts include prefix sequences and explicit platform modifiers", () => {
+  expect(shortcutConflicts({ search: "N" }, "linux").length).toBeGreaterThan(0);
   expect(
-    shortcutConflicts({ ...defaultShortcuts, search: "N" }).length,
+    shortcutConflicts({ sidebar: "Control+B" }, "linux").length,
   ).toBeGreaterThan(0);
-  expect(
-    shortcutConflicts({ ...defaultShortcuts, sidebar: "Ctrl+B" }).length,
-  ).toBeGreaterThan(0);
+  // Control is not Command on macOS.
+  expect(shortcutConflicts({ sidebar: "Control+B" }, "mac")).toEqual([]);
 });
 test("recorded chords normalize and malformed input is rejected", () => {
   expect(normalizeBinding("Shift+Mod+s")).toBe("Mod+Shift+S");
@@ -75,43 +104,6 @@ test("recorded chords normalize and malformed input is rejected", () => {
   expect(normalizeBinding("Shift")).toBeNull();
   expect(normalizeBinding("N P A B C")).toBeNull();
 });
-test("sequence completion, expiry, reset, and mismatches", () => {
-  const matcher = createSequenceMatcher();
-  const bindings = [
-    { id: "newProject", binding: "N P" },
-    { id: "save", binding: "Mod+S" },
-  ] as const;
-  expect(matcher.match("N", [...bindings], 0)).toEqual({
-    action: undefined,
-    pending: true,
-  });
-  expect(matcher.match("P", [...bindings], 200)).toEqual({
-    action: "newProject",
-    pending: false,
-  });
-  matcher.match("N", [...bindings], 400);
-  expect(matcher.match("P", [...bindings], 1500).action).toBeUndefined();
-  matcher.match("N", [...bindings], 1600);
-  matcher.reset();
-  expect(matcher.match("P", [...bindings], 1700).action).toBeUndefined();
-  matcher.match("N", [...bindings], 1800);
-  expect(matcher.match("Mod+S", [...bindings], 1900).action).toBe("save");
-});
-test("physical heading digits survive Alt keyboard layout characters", () => {
-  expect(
-    eventChord(
-      {
-        key: "¡",
-        code: "Digit1",
-        metaKey: true,
-        ctrlKey: false,
-        altKey: true,
-        shiftKey: false,
-      },
-      true,
-    ),
-  ).toBe("Mod+Alt+1");
-});
 test("save defaults follow VS Code and Clean build starts unassigned", () => {
   expect(defaultShortcuts.save).toBe("Mod+S");
   expect(defaultShortcuts.saveWithoutCompiling).toBe("Mod+K S");
@@ -119,40 +111,12 @@ test("save defaults follow VS Code and Clean build starts unassigned", () => {
   expect(defaultShortcuts.shortcuts).toBe("Mod+K Mod+S");
   expect(defaultShortcuts.cleanBuild).toBe("");
 });
-test("unassigned bindings parse and never conflict", () => {
-  const map = v.parse(shortcutMapSchema, {
-    ...defaultShortcuts,
-    save: " ",
-    compile: "",
-  });
-  expect(map.save).toBe("");
-  expect(shortcutConflicts(map)).toEqual([]);
-});
 test("modifier-led sequences run while typing; plain first keys do not", () => {
   expect(startsWithModifier("Mod+K S")).toBe(true);
   expect(startsWithModifier("Alt+Shift+F")).toBe(true);
   expect(startsWithModifier("Shift+F")).toBe(false);
   expect(startsWithModifier("N P")).toBe(false);
   expect(startsWithModifier("")).toBe(false);
-});
-test("Mod+K prefixes resolve to save without compiling or keyboard shortcuts", () => {
-  const matcher = createSequenceMatcher();
-  const bindings = [
-    { id: "save", binding: "Mod+S" },
-    { id: "saveWithoutCompiling", binding: "Mod+K S" },
-    { id: "shortcuts", binding: "Mod+K Mod+S" },
-  ] as const;
-  expect(matcher.match("Mod+K", [...bindings], 0).pending).toBe(true);
-  expect(matcher.pending(500)).toBe(true);
-  expect(matcher.match("S", [...bindings], 500).action).toBe(
-    "saveWithoutCompiling",
-  );
-  expect(matcher.pending(600)).toBe(false);
-  matcher.match("Mod+K", [...bindings], 1000);
-  expect(matcher.match("Mod+S", [...bindings], 1200).action).toBe("shortcuts");
-  expect(matcher.match("Mod+S", [...bindings], 1400).action).toBe("save");
-  matcher.match("Mod+K", [...bindings], 2000);
-  expect(matcher.pending(3100)).toBe(false);
 });
 test("Vim and Emacs take their keys in the editor, except protected actions", () => {
   const yields = (

@@ -1,143 +1,155 @@
 import {
+  HotkeysProvider,
+  useAppHotkeys,
+  useHotkey,
+} from "@tanstack/react-hotkeys";
+import {
   createContext,
   type ReactNode,
   type RefObject,
   useContext,
-  useEffect,
+  useMemo,
   useRef,
 } from "react";
 
 import type { EditorKeymap } from "#/lib/editor/keymaps/keymaps";
 import {
-  createSequenceMatcher,
-  eventChord,
+  appHotkeys,
+  bindingOf,
   isMac,
   isTypingTarget,
+  runsWhileTyping,
   type ShortcutAction,
-  shortcutActions,
+  shortcutIds,
   type ShortcutMap,
+  type ShortcutOverrides,
   startsWithModifier,
   yieldsToKeymap,
 } from "#/lib/shortcuts/shortcuts";
 
-type Registration = {
-  action: ShortcutAction;
-  run: () => void;
-  target?: RefObject<HTMLElement | null>;
-  enabled: () => boolean;
-};
-const ShortcutContext = createContext<Set<Registration> | null>(null);
+// The key press being dispatched. A window capture listener sees it before
+// any hotkey, so each hotkey can tell where focus was when it was pressed.
+let pressed: KeyboardEvent | null = null;
+let tracking = false;
+function trackKeyPresses() {
+  if (tracking || typeof window === "undefined") return;
+  tracking = true;
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      pressed = event;
+    },
+    true,
+  );
+}
+
+/**
+ * Whether an action may run for the key press being dispatched. Alert dialogs
+ * and the shortcut recorder take every key; other dialogs only let Settings
+ * through. While text is being typed, only actions that allow it and whose
+ * binding starts with a modifier run. In a Vim or Emacs editor, actions give
+ * the keys those keymaps use back to the editor.
+ */
+function allowed(
+  action: ShortcutAction,
+  binding: string,
+  keymap: EditorKeymap,
+) {
+  const target = pressed?.target;
+  if (!(target instanceof Element)) return true;
+  if (target.closest('[role="alertdialog"], [data-shortcut-recorder]'))
+    return false;
+  if (
+    target.closest('[role="dialog"]') &&
+    action !== "settings" &&
+    action !== "shortcuts"
+  )
+    return false;
+  if (
+    isTypingTarget(target) &&
+    !(runsWhileTyping(action) && startsWithModifier(binding))
+  )
+    return false;
+  return !(
+    target.closest(".cm-editor[data-keymap]") &&
+    yieldsToKeymap(action, binding, keymap, isMac())
+  );
+}
+
+const KeymapContext = createContext<RefObject<EditorKeymap> | null>(null);
+
+/**
+ * The app's shortcut registry: every action from `appHotkeys`, with the user's
+ * overrides applied. Nest `ShortcutScope` for actions that only run on one page.
+ */
 export function ShortcutsProvider({
-  map,
+  overrides,
   editorKeymap = "default",
   children,
 }: {
-  map: ShortcutMap;
+  overrides: ShortcutOverrides;
   // Inside the editor, Vim and Emacs keep the keys they use. See yieldsToKeymap.
   editorKeymap?: EditorKeymap;
   children: ReactNode;
 }) {
-  const registrations = useRef(new Set<Registration>());
-  const latest = useRef(map);
-  latest.current = map;
+  trackKeyPresses();
   const keymap = useRef(editorKeymap);
   keymap.current = editorKeymap;
-  useEffect(() => {
-    const matcher = createSequenceMatcher();
-    const mac = isMac();
-    const handle = (event: KeyboardEvent) => {
-      if (event.isComposing || event.repeat || event.defaultPrevented) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('[role="alertdialog"], [data-shortcut-recorder]')
-      ) {
-        matcher.reset();
-        return;
-      }
-      const inDialog =
-        event.target instanceof Element &&
-        !!event.target.closest('[role="dialog"]');
-      const typing = isTypingTarget(event.target);
-      const inEditor =
-        event.target instanceof Element &&
-        !!event.target.closest(".cm-editor[data-keymap]");
-      const chord = eventChord(event, mac);
-      if (!chord) return;
-      if (
-        typing &&
-        !(event.metaKey || event.ctrlKey || event.altKey) &&
-        !matcher.pending(Date.now())
-      ) {
-        matcher.reset();
-        return;
-      }
-      const entries = [...registrations.current].filter(
-        (entry) =>
-          entry.enabled() &&
-          !!latest.current[entry.action] &&
-          (!inDialog ||
-            entry.action === "settings" ||
-            entry.action === "shortcuts") &&
-          (!entry.target ||
-            (event.target instanceof Node &&
-              entry.target.current?.contains(event.target))) &&
-          (!typing ||
-            (shortcutActions[entry.action].typing &&
-              startsWithModifier(latest.current[entry.action]))) &&
-          !(
-            inEditor &&
-            yieldsToKeymap(
-              entry.action,
-              latest.current[entry.action],
-              keymap.current,
-              mac,
-            )
-          ),
-      );
-      const result = matcher.match(
-        chord,
-        entries.map(({ action }) => ({
-          id: action,
-          binding: latest.current[action].replaceAll(
-            mac ? "Meta" : "Ctrl",
-            "Mod",
-          ),
-        })),
-        Date.now(),
-      );
-      if (result.action || result.pending) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-      if (result.action)
-        entries.find((entry) => entry.action === result.action)?.run();
-    };
-    window.addEventListener("keydown", handle, true);
-    return () => window.removeEventListener("keydown", handle, true);
-  }, []);
   return (
-    <ShortcutContext value={registrations.current}>{children}</ShortcutContext>
+    <HotkeysProvider
+      appHotkeys={appHotkeys}
+      customHotkeys={overrides}
+      defaultOptions={{
+        // Before the editor's own key handlers, like the app's menus.
+        hotkey: {
+          capture: true,
+          ignoreInputs: false,
+          ignoreDefaultPrevented: true,
+          requireReset: true,
+        },
+      }}
+    >
+      <KeymapContext value={keymap}>{children}</KeymapContext>
+    </HotkeysProvider>
   );
 }
+
+/** Activates the actions that belong to a page, such as the workspace's. */
+export function ShortcutScope({
+  scope,
+  children,
+}: {
+  scope: "projects" | "workspace";
+  children: ReactNode;
+}) {
+  return <HotkeysProvider scope={scope}>{children}</HotkeysProvider>;
+}
+
+/** Runs an action when its binding is pressed, in `target` if one is given. */
 export function useAppShortcut(
   action: ShortcutAction,
   run: () => void,
   options: { target?: RefObject<HTMLElement | null>; enabled?: boolean } = {},
 ) {
-  const registrations = useContext(ShortcutContext);
-  const latest = useRef({ run, options });
-  latest.current = { run, options };
-  useEffect(() => {
-    if (!registrations) return;
-    const entry: Registration = {
-      action,
-      run: () => latest.current.run(),
-      target: options.target,
-      enabled: () => latest.current.options.enabled !== false,
-    };
-    registrations.add(entry);
-    return () => {
-      registrations.delete(entry);
-    };
-  }, [registrations, action, options.target]);
+  const keymap = useContext(KeymapContext);
+  const binding = bindingOf(useAppHotkeys()[action].hotkey);
+  const enabled = options.enabled !== false;
+  useHotkey(appHotkeys[action], () => run(), {
+    // An undefined target waits for an element; without one, the document.
+    ...(options.target && { target: options.target }),
+    enabled: () =>
+      enabled && allowed(action, binding, keymap?.current ?? "default"),
+  });
+}
+
+/** Every action's binding as the user set it, such as `Mod+K S`, or "". */
+export function useShortcuts(): ShortcutMap {
+  const hotkeys = useAppHotkeys();
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        shortcutIds.map((id) => [id, bindingOf(hotkeys[id].hotkey)]),
+      ) as ShortcutMap,
+    [hotkeys],
+  );
 }

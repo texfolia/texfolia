@@ -7,7 +7,7 @@ import {
   isMac,
   type ShortcutAction,
 } from "#/lib/shortcuts/shortcuts";
-import { useSettings } from "#/providers/settings-provider";
+import { useShortcuts } from "#/providers/shortcuts-provider";
 
 /**
  * The keys of a menu item: those now set for an action, or a fixed binding of
@@ -21,9 +21,8 @@ export function useMenuShortcut({
   action?: ShortcutAction;
   binding?: string;
 }) {
-  const binding = useSettings(({ preferences }) =>
-    action ? preferences.shortcuts[action] : fixed,
-  );
+  const shortcuts = useShortcuts();
+  const binding = action ? shortcuts[action] : fixed;
   const [mac] = useState(isMac);
   if (!binding) return { hint: null, keys: undefined };
   return {

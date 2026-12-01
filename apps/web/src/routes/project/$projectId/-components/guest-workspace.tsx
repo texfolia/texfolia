@@ -11,6 +11,7 @@ import { projectMainFile, projectPaths } from "#/lib/projects";
 import type { GuestProject } from "#/lib/projects/project.functions";
 import { imageType } from "#/lib/storage";
 import { sourceUrl } from "#/lib/storage/browser";
+import { ShortcutsProvider } from "#/providers/shortcuts-provider";
 import { ThemeProvider } from "#/providers/theme-provider";
 
 const PdfViewer = lazy(() => import("./pdf"));
@@ -26,11 +27,16 @@ export type GuestNode = GuestProject["nodes"][number];
 // The view-only page for anonymous share-link guests: files, read-only sources
 // that follow live edits, and the latest PDF. No comments, scratchpad, or
 // assistant, which need an account. The share cookie authenticates requests.
+// Guests have no account, so shortcuts keep their defaults.
+const noOverrides = {};
+
 export function GuestWorkspace({ project }: { project: GuestProject }) {
   return (
     // Guests have no account settings; appearance stays in this browser.
     <ThemeProvider userId="share-guest">
-      <GuestView project={project} />
+      <ShortcutsProvider overrides={noOverrides}>
+        <GuestView project={project} />
+      </ShortcutsProvider>
     </ThemeProvider>
   );
 }

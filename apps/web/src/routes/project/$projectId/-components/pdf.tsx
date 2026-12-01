@@ -8,6 +8,7 @@ import {
   type SyncTex,
   type SyncTexBox,
 } from "#/lib/editor/latex/synctex";
+import { useAppShortcut } from "#/providers/shortcuts-provider";
 import { useTheme } from "#/providers/theme-provider";
 import { usePdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
 import { usePdfSearch } from "#/routes/project/$projectId/-hooks/use-pdf-search";
@@ -100,26 +101,19 @@ function PdfPanel({
     open: searchOpen,
     onShow: (match) => goToPoint(match.page, match, { align: "nearest" }),
   });
+  const preview = useRef<HTMLElement>(null);
   function openSearch() {
     setSearchOpen(true);
     setSearchFocus((value) => value + 1);
   }
 
+  useAppShortcut("pdfSearch", openSearch, { target: preview });
+
   return (
     <section
+      ref={preview}
       aria-label="PDF preview"
       className="bg-background flex h-full min-h-0 min-w-0 flex-col"
-      onKeyDown={(event) => {
-        if (
-          event.key.toLowerCase() !== "f" ||
-          !(event.metaKey || event.ctrlKey) ||
-          event.altKey ||
-          event.shiftKey
-        )
-          return;
-        event.preventDefault();
-        openSearch();
-      }}
     >
       <PdfToolbar
         title={filename}

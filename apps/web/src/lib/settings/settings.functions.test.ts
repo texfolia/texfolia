@@ -2,8 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 
 import * as v from "valibot";
 
-import { defaultShortcuts } from "#/lib/shortcuts/shortcuts";
-
 import {
   createBrowserSettingsStore,
   createSettingsStore,
@@ -79,7 +77,7 @@ test("editor preferences persist and survive a fresh store", () => {
       equationPreview: false,
     },
     compile: { onSave: true, afterIdle: 0 },
-    shortcuts: defaultShortcuts,
+    shortcuts: {},
     spelling: { words: [] },
   });
 });
@@ -96,7 +94,7 @@ test("active settings consumers see each other's updates in the same tab and acr
       equationPreview: true,
     },
     compile: { onSave: true, afterIdle: 0 },
-    shortcuts: { ...defaultShortcuts, save: "Mod+Shift+S" },
+    shortcuts: { save: "Mod+Shift+S" },
     spelling: { words: [] },
   });
   expect(second.get().shortcuts.save).toBe("Mod+Shift+S");
@@ -185,15 +183,15 @@ test("user preferences and shortcuts are isolated by account", () => {
       equationPreview: true,
     },
     compile: { onSave: false, afterIdle: 5 },
-    shortcuts: { ...defaultShortcuts, newProject: "G P" },
+    shortcuts: { newProject: ["G", "P"] },
     spelling: { words: [] },
   });
   expect(second.get().editor.fontSize).toBe(13);
   expect(second.get().compile.onSave).toBe(true);
-  expect(second.get().shortcuts.newProject).toBe("N P");
+  expect(second.get().shortcuts.newProject).toBeUndefined();
   const reopened = storeFor(backend, "test-user");
   expect(reopened.get().compile).toEqual({ onSave: false, afterIdle: 5 });
-  expect(reopened.get().shortcuts.newProject).toBe("G P");
+  expect(reopened.get().shortcuts.newProject).toEqual(["G", "P"]);
 });
 
 test("stored preferences missing newer optional fields receive defaults", () => {
@@ -204,7 +202,7 @@ test("stored preferences missing newer optional fields receive defaults", () => 
     JSON.stringify({
       editor: { fontSize: 15, wrapLines: true },
       compile: { onSave: false },
-      shortcuts: defaultShortcuts,
+      shortcuts: {},
     }),
   );
   const store = storeFor(backend);
@@ -217,7 +215,7 @@ test("stored preferences missing newer optional fields receive defaults", () => 
       equationPreview: true,
     },
     compile: { onSave: false, afterIdle: 0 },
-    shortcuts: defaultShortcuts,
+    shortcuts: {},
     spelling: { words: [] },
   });
 });

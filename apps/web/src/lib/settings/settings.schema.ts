@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 import { editorKeymaps } from "#/lib/editor/keymaps/keymaps";
-import { defaultShortcuts, shortcutMapSchema } from "#/lib/shortcuts/shortcuts";
+import { shortcutOverridesSchema } from "#/lib/shortcuts/shortcuts";
 export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects";
 
 const editorSettingsSchema = v.object({
@@ -43,7 +43,8 @@ export function addPersonalWord(words: readonly string[], word: string) {
 export const settingsSchema = v.object({
   editor: editorSettingsSchema,
   compile: compileSettingsSchema,
-  shortcuts: shortcutMapSchema,
+  /** Bindings that differ from the defaults. */
+  shortcuts: v.optional(shortcutOverridesSchema, {}),
   spelling: v.optional(spellingSettingsSchema, { words: [] }),
 });
 export type Settings = v.InferOutput<typeof settingsSchema>;
@@ -55,7 +56,7 @@ export const defaultSettings: Settings = {
     equationPreview: true,
   },
   compile: { onSave: true, afterIdle: 0 },
-  shortcuts: defaultShortcuts,
+  shortcuts: {},
   spelling: { words: [] },
 };
 

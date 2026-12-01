@@ -1,4 +1,9 @@
-import { useState } from "react";
+import type { Hotkey } from "@tanstack/hotkeys";
+import {
+  useFormatForDisplay,
+  useHotkeyRecorder,
+} from "@tanstack/react-hotkeys";
+import { useEffect, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -11,14 +16,15 @@ import { Kbd } from "#/components/ui/kbd";
 import { editorKeymapLabels } from "#/lib/editor/keymaps/keymaps";
 import { draftOf } from "#/lib/settings/settings-store";
 import {
-  defaultShortcuts,
-  eventChord,
+  appHotkeys,
+  bindingOf,
+  effectiveShortcuts,
   isMac,
-  normalizeBinding,
+  overrideShortcut,
   type ShortcutAction,
-  shortcutActions,
   shortcutConflicts,
   shortcutIds,
+  shortcutLabel,
   yieldsToKeymap,
 } from "#/lib/shortcuts/shortcuts";
 import { useSettings } from "#/providers/settings-provider";
@@ -43,7 +49,7 @@ export function ShortcutSettings() {
           variant="outline"
           onClick={() => {
             setRecording(null);
-            setDraft("shortcuts", defaultShortcuts);
+            setDraft("shortcuts", {});
           }}
         >
           Reset all
@@ -52,7 +58,8 @@ export function ShortcutSettings() {
       <p className="text-muted-foreground text-sm">
         Choose Record, press a chord or a sequence of up to four keys, then
         Enter. Escape cancels recording. While typing, only bindings that start
-        with Mod, Ctrl, or Alt run, including sequences such as Mod+K S.
+        with Mod, Ctrl, or Alt run, including sequences such as Mod+K S. Only
+        changed bindings are saved, so the rest follow new defaults.
       </p>
       {conflicts.length > 0 && (
         <p role="alert" className="text-destructive text-sm">
@@ -60,7 +67,7 @@ export function ShortcutSettings() {
           {conflicts
             .map(
               ({ first, second }) =>
-                `${shortcutActions[first].label} and ${shortcutActions[second].label}`,
+                `${shortcutLabel(first)} and ${shortcutLabel(second)}`,
             )
             .join("; ")}
           .
@@ -102,25 +109,46 @@ function ShortcutRow({
   recording: boolean;
   onRecording: (recording: boolean) => void;
 }) {
-  const { shortcuts, keymap, setDraft } = useSettings((state) => ({
-    shortcuts: draftOf(state).shortcuts,
+  const { overrides, keymap, setDraft } = useSettings((state) => ({
+    overrides: draftOf(state).shortcuts,
     keymap: draftOf(state).editor.keymap,
     setDraft: state.setDraft,
   }));
-  const [chords, setChords] = useState<string[]>([]);
+  const format = useFormatForDisplay();
+  const binding = effectiveShortcuts(overrides)[action];
+  const hotkey =
+    overrides[action] === undefined ? undefined : overrides[action];
   const mac = isMac();
-  const change = (binding: string) =>
-    setDraft("shortcuts", { ...shortcuts, [action]: binding });
+  const label = shortcutLabel(action);
+  const change = (next: Hotkey | null) =>
+    setDraft("shortcuts", overrideShortcut(overrides, action, next));
+  const recorder = useHotkeyRecorder({
+    maxSteps: 4,
+    onRecord: (recorded) => {
+      change(recorded);
+      onRecording(false);
+    },
+    onCancel: () => onRecording(false),
+  });
+  const { isRecording, startRecording, stopRecording } = recorder;
+  // One row records at a time.
+  useEffect(() => {
+    if (!recording && isRecording) stopRecording();
+  }, [recording, isRecording, stopRecording]);
+  // Keys the app's own notation cannot write, such as a recorded physical key.
+  const shown = binding || (hotkey ? [format(hotkey)].flat(2).join(" ") : "");
   return (
     <Item variant="outline" aria-invalid={conflicting}>
       <ItemContent>
-        <ItemTitle>{shortcutActions[action].label}</ItemTitle>
+        <ItemTitle>{label}</ItemTitle>
         <Kbd className="h-auto w-fit whitespace-normal">
-          {recording
-            ? chords.join(" → ") || "Press keys…"
-            : shortcuts[action].replaceAll(" ", " → ") || "Unassigned"}
+          {isRecording
+            ? recorder.steps
+                .map((step) => bindingOf(step) || step)
+                .join(" → ") || "Press keys…"
+            : shown.replaceAll(" ", " → ") || "Unassigned"}
         </Kbd>
-        {yieldsToKeymap(action, shortcuts[action], keymap, mac) && (
+        {yieldsToKeymap(action, binding, keymap, mac) && (
           <ItemDescription>
             Runs outside the editor. In the editor, {editorKeymapLabels[keymap]}{" "}
             uses this key.
@@ -131,53 +159,30 @@ function ShortcutRow({
         <Button
           variant="outline"
           data-shortcut-recorder
-          aria-label={`${recording ? "Recording…" : "Record"} ${shortcutActions[action].label}`}
-          aria-pressed={recording}
+          aria-label={`${isRecording ? "Recording…" : "Record"} ${label}`}
+          aria-pressed={isRecording}
           onClick={() => {
             onRecording(true);
-            setChords([]);
+            startRecording();
           }}
           onBlur={() => {
-            onRecording(false);
-            setChords([]);
-          }}
-          onKeyDown={(event) => {
-            if (!recording) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (event.key === "Escape") {
-              onRecording(false);
-              return;
-            }
-            if (event.key === "Enter") {
-              if (chords.length) change(chords.join(" "));
-              onRecording(false);
-              return;
-            }
-            if (event.key === "Backspace") {
-              setChords((current) => current.slice(0, -1));
-              return;
-            }
-            if (event.repeat || event.nativeEvent.isComposing) return;
-            const chord = eventChord(event.nativeEvent, mac);
-            if (chord && normalizeBinding(chord) && chords.length < 4)
-              setChords((current) => [...current, chord]);
+            if (isRecording) recorder.cancelRecording();
           }}
         >
-          {recording ? "Recording…" : "Record"}
+          {isRecording ? "Recording…" : "Record"}
         </Button>
         <Button
           variant="ghost"
-          aria-label={`Clear ${shortcutActions[action].label}`}
-          disabled={!shortcuts[action]}
-          onClick={() => change("")}
+          aria-label={`Clear ${label}`}
+          disabled={!binding && !hotkey}
+          onClick={() => change(null)}
         >
           Clear
         </Button>
         <Button
           variant="ghost"
-          aria-label={`Reset ${shortcutActions[action].label}`}
-          onClick={() => change(defaultShortcuts[action])}
+          aria-label={`Reset ${label}`}
+          onClick={() => change(appHotkeys[action].defaultHotkey)}
         >
           Reset
         </Button>

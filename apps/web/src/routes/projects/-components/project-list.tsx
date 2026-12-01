@@ -66,8 +66,7 @@ import {
   useProjects,
   useProjectsPagination,
 } from "#/providers/projects-provider";
-import { useSettings } from "#/providers/settings-provider";
-import { useAppShortcut } from "#/providers/shortcuts-provider";
+import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
 
 import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectAccountMenu } from "./project-account-menu";
@@ -86,7 +85,7 @@ export function ProjectList({
   const store = useProjects();
   const { data: projects } = useLiveQuery(store.projects);
   const pagination = useProjectsPagination();
-  const shortcuts = useSettings(({ preferences }) => preferences.shortcuts);
+  const shortcuts = useShortcuts();
   const search = useRef<HTMLInputElement>(null);
   useAppShortcut("search", () => {
     search.current?.focus();

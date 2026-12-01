@@ -1,3 +1,4 @@
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import {
@@ -12,13 +13,13 @@ import {
 } from "#/components/ui/command";
 import { fuzzyFilter } from "#/lib/fuzzy";
 import {
+  appHotkeys,
   bindingLabel,
-  eventChord,
   isMac,
   type ShortcutAction,
 } from "#/lib/shortcuts/shortcuts";
 import { parseFileQuery } from "#/lib/workspace/file-query";
-import { useSettings } from "#/providers/settings-provider";
+import { useShortcuts } from "#/providers/shortcuts-provider";
 
 export type PaletteMode = "files" | "commands";
 export type PaletteFile = {
@@ -130,7 +131,13 @@ function Palette({
   commands: () => WorkspaceCommand[];
   onRun: (run: () => void) => void;
 }) {
-  const shortcuts = useSettings(({ preferences }) => preferences.shortcuts);
+  const shortcuts = useShortcuts();
+  const palette = useRef<HTMLDivElement>(null);
+  // Dialogs keep the workspace's shortcuts from running, so the browser would
+  // print for Mod+P. Inside the palette they switch between files and commands.
+  const inPalette = { target: palette, ignoreInputs: false } as const;
+  useHotkey(appHotkeys.quickOpen, () => change(""), inPalette);
+  useHotkey(appHotkeys.commandPalette, () => change(commandPrefix), inPalette);
   const [query, setQuery] = useState(mode === "commands" ? commandPrefix : "");
   const [mac] = useState(isMac);
 
@@ -202,21 +209,7 @@ function Palette({
       loop
       value={selected}
       onValueChange={setActive}
-      onKeyDown={(event) => {
-        // Dialogs keep the workspace's shortcuts from running, so the browser
-        // would print for Mod+P.
-        const chord = eventChord(event.nativeEvent, mac);
-        const pressed = (action: ShortcutAction) =>
-          !!chord &&
-          shortcuts[action].replaceAll(mac ? "Meta" : "Ctrl", "Mod") === chord;
-        if (pressed("quickOpen")) {
-          event.preventDefault();
-          change("");
-        } else if (pressed("commandPalette")) {
-          event.preventDefault();
-          change(commandPrefix);
-        }
-      }}
+      ref={palette}
     >
       <CommandInput
         autoFocus

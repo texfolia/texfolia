@@ -1,92 +1,136 @@
+import {
+  AppHotkeysStore,
+  areHotkeysEqual,
+  checkHotkey,
+  type CustomHotkeys,
+  defineAppHotkeys,
+  type Hotkey,
+  type HotkeyPlatform,
+} from "@tanstack/react-hotkeys";
 import * as v from "valibot";
 
 import { type EditorKeymap, keymapChords } from "#/lib/editor/keymaps/keymaps";
 
-type ShortcutDefinition = {
-  label: string;
-  binding: string;
-  /** Whether it also runs while text is being typed. */
-  typing: boolean;
-  /** Where it applies, when not everywhere. */
-  scope?: "projects" | "workspace";
-};
+type ShortcutScope = "projects" | "workspace";
 
 // Defaults follow VS Code unless a binding would take over an important
-// browser or editor function. An empty binding leaves the action unassigned.
-export const shortcutActions = {
-  settings: { label: "Settings", binding: "Mod+,", typing: true },
+// browser or editor function. A null hotkey leaves the action unassigned.
+// Actions with a scope fire only inside it, so they may share a binding with
+// another scope's; the rest are global.
+export const appHotkeys = defineAppHotkeys({
+  settings: { hotkey: "Mod+,", meta: { name: "Settings" } },
   shortcuts: {
-    label: "Keyboard shortcuts",
-    binding: "Mod+K Mod+S",
-    typing: true,
+    hotkey: ["Mod+K", "Mod+S"],
+    meta: { name: "Keyboard shortcuts" },
   },
-  save: { label: "Save", binding: "Mod+S", typing: true },
+  save: { hotkey: "Mod+S", meta: { name: "Save" } },
   saveWithoutCompiling: {
-    label: "Save without compiling",
-    binding: "Mod+K S",
-    typing: true,
+    hotkey: ["Mod+K", "S"],
+    meta: { name: "Save without compiling" },
   },
-  compile: { label: "Save & compile", binding: "Mod+Shift+B", typing: true },
-  cleanBuild: { label: "Clean build", binding: "", typing: true },
-  bold: { label: "Bold", binding: "Mod+B", typing: true },
-  italic: { label: "Italic", binding: "Mod+I", typing: true },
-  underline: { label: "Underline", binding: "Mod+U", typing: true },
-  heading0: { label: "Normal text", binding: "Mod+Alt+0", typing: true },
-  heading1: { label: "Heading 1", binding: "Mod+Alt+1", typing: true },
-  heading2: { label: "Heading 2", binding: "Mod+Alt+2", typing: true },
-  heading3: { label: "Heading 3", binding: "Mod+Alt+3", typing: true },
-  heading4: { label: "Heading 4", binding: "Mod+Alt+4", typing: true },
-  heading5: { label: "Heading 5", binding: "Mod+Alt+5", typing: true },
-  heading6: { label: "Heading 6", binding: "Mod+Alt+6", typing: true },
-  format: { label: "Format document", binding: "Alt+Shift+F", typing: true },
+  compile: { hotkey: "Mod+Shift+B", meta: { name: "Save & compile" } },
+  cleanBuild: { hotkey: null, meta: { name: "Clean build" } },
+  bold: { hotkey: "Mod+B", meta: { name: "Bold" } },
+  italic: { hotkey: "Mod+I", meta: { name: "Italic" } },
+  underline: { hotkey: "Mod+U", meta: { name: "Underline" } },
+  heading0: { hotkey: "Mod+Alt+0", meta: { name: "Normal text" } },
+  heading1: { hotkey: "Mod+Alt+1", meta: { name: "Heading 1" } },
+  heading2: { hotkey: "Mod+Alt+2", meta: { name: "Heading 2" } },
+  heading3: { hotkey: "Mod+Alt+3", meta: { name: "Heading 3" } },
+  heading4: { hotkey: "Mod+Alt+4", meta: { name: "Heading 4" } },
+  heading5: { hotkey: "Mod+Alt+5", meta: { name: "Heading 5" } },
+  heading6: { hotkey: "Mod+Alt+6", meta: { name: "Heading 6" } },
+  format: { hotkey: "Alt+Shift+F", meta: { name: "Format document" } },
   markdown: {
-    label: "Open Markdown or SVG preview",
-    binding: "Mod+Shift+V",
-    typing: true,
+    hotkey: "Mod+Shift+V",
+    meta: { name: "Open Markdown or SVG preview" },
   },
-  nextTab: { label: "Next editor tab", binding: "Ctrl+PageDown", typing: true },
+  nextTab: { hotkey: "Control+PageDown", meta: { name: "Next editor tab" } },
   previousTab: {
-    label: "Previous editor tab",
-    binding: "Ctrl+PageUp",
-    typing: true,
+    hotkey: "Control+PageUp",
+    meta: { name: "Previous editor tab" },
   },
-  sidebar: { label: "Toggle sidebar", binding: "Mod+Alt+B", typing: false },
-  panel: { label: "Toggle panel", binding: "Mod+J", typing: true },
+  sidebar: { hotkey: "Mod+Alt+B", meta: { name: "Toggle sidebar" } },
+  panel: { hotkey: "Mod+J", meta: { name: "Toggle panel" } },
   quickOpen: {
-    label: "Go to file",
-    binding: "Mod+P",
-    typing: true,
-    scope: "workspace",
+    hotkey: "Mod+P",
+    meta: { name: "Go to file" },
+    scope: "workspace" satisfies ShortcutScope,
   },
   commandPalette: {
-    label: "Command palette",
-    binding: "Mod+Shift+P",
-    typing: true,
-    scope: "workspace",
+    hotkey: "Mod+Shift+P",
+    meta: { name: "Command palette" },
+    scope: "workspace" satisfies ShortcutScope,
   },
   search: {
-    label: "Search projects",
-    binding: "Mod+P",
-    typing: true,
-    scope: "projects",
+    hotkey: "Mod+P",
+    meta: { name: "Search projects" },
+    scope: "projects" satisfies ShortcutScope,
   },
   projectSearch: {
-    label: "Search in project",
-    binding: "Mod+Shift+F",
-    typing: true,
+    hotkey: "Mod+Shift+F",
+    meta: { name: "Search in project" },
   },
+  pdfSearch: { hotkey: "Mod+F", meta: { name: "Search in PDF" } },
   newProject: {
-    label: "New project",
-    binding: "N P",
-    typing: false,
-    scope: "projects",
+    hotkey: ["N", "P"],
+    meta: { name: "New project" },
+    scope: "projects" satisfies ShortcutScope,
   },
-} as const satisfies Record<string, ShortcutDefinition>;
-export type ShortcutAction = keyof typeof shortcutActions;
-export const shortcutIds = Object.keys(shortcutActions).filter(
-  (key): key is ShortcutAction => Object.hasOwn(shortcutActions, key),
+});
+
+// Types the app hotkey ids in TanStack Hotkeys. The core package must be a
+// dependency so this augments it; runtime imports go through the React
+// package, which re-exports the core, so only one copy loads.
+declare module "@tanstack/hotkeys" {
+  interface Register {
+    appHotkeys: typeof appHotkeys;
+  }
+}
+
+export type ShortcutAction = keyof typeof appHotkeys;
+export const shortcutIds = Object.keys(appHotkeys).filter(
+  (key): key is ShortcutAction => Object.hasOwn(appHotkeys, key),
 );
-const shortcutActionSchema = v.picklist(shortcutIds);
+/** The action's name, as menus and settings show it. */
+export const shortcutLabel = (action: ShortcutAction) =>
+  appHotkeys[action].meta?.name ?? action;
+
+/** Actions that stay quiet while text is being typed. */
+const ignoredWhileTyping: ReadonlySet<ShortcutAction> = new Set([
+  "sidebar",
+  "newProject",
+]);
+/** Whether an action also runs while text is being typed. */
+export const runsWhileTyping = (action: ShortcutAction) =>
+  !ignoredWhileTyping.has(action);
+
+/**
+ * The user's bindings that differ from the defaults, as keybindings are saved:
+ * a chord such as `Mod+S`, a sequence such as `["Mod+K", "S"]`, or null for
+ * an action they unassigned.
+ */
+export type ShortcutOverrides = CustomHotkeys<typeof appHotkeys>;
+
+const hotkeySchema = v.pipe(
+  v.union([
+    v.pipe(v.string(), v.nonEmpty()),
+    v.pipe(
+      v.array(v.pipe(v.string(), v.nonEmpty())),
+      v.minLength(2),
+      v.maxLength(4),
+    ),
+  ]),
+  v.check(
+    (hotkey) => [hotkey].flat().every(Boolean) && checkHotkey(hotkey as Hotkey),
+    "Record a key chord or a sequence of up to four keys.",
+  ),
+  v.transform((hotkey) => hotkey as Hotkey),
+);
+export const shortcutOverridesSchema = v.pipe(
+  v.record(v.picklist(shortcutIds), v.nullable(hotkeySchema)),
+  v.transform((overrides) => overrides as ShortcutOverrides),
+);
 
 const modifiers = ["Mod", "Ctrl", "Meta", "Alt", "Shift"];
 export function normalizeBinding(value: string): string | null {
@@ -98,7 +142,7 @@ export function normalizeBinding(value: string): string | null {
     const key = parts.pop();
     if (
       !key ||
-      !/^(?:[a-z0-9,./;='[\]\\`-]|PageDown|PageUp|Enter|Space|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-9]|2[0-4]))$/i.test(
+      !/^(?:[a-z0-9,./;='[\]\\`+-]|PageDown|PageUp|Enter|Space|Backspace|Delete|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-9]|2[0-4]))$/i.test(
         key,
       )
     )
@@ -117,99 +161,106 @@ export function normalizeBinding(value: string): string | null {
   }
   return result.join(" ");
 }
-const bindingSchema = v.pipe(
-  v.string(),
-  v.rawTransform(({ dataset: { value }, addIssue, NEVER }) => {
-    if (!value.trim()) return "";
-    const binding = normalizeBinding(value);
-    if (binding) return binding;
-    addIssue({
-      message: "Record a key chord or a sequence of up to four keys.",
-    });
-    return NEVER;
-  }),
-);
+
+/** A binding as the app writes it: chords separated by spaces, or "". */
 export type ShortcutMap = Record<ShortcutAction, string>;
-// The actions are constants, so their keys are complete.
-export const defaultShortcuts = Object.fromEntries(
-  shortcutIds.map((id) => [id, shortcutActions[id].binding]),
-) as ShortcutMap;
-/**
- * Stored shortcuts. Actions added since they were stored get their default
- * binding, or none where that would take over a binding already in use.
- */
-export const shortcutMapSchema = v.pipe(
-  v.record(shortcutActionSchema, bindingSchema),
-  v.transform((stored): ShortcutMap => {
-    const map = { ...defaultShortcuts, ...stored };
-    for (const { first, second } of shortcutConflicts(map))
-      for (const added of [first, second])
-        if (stored[added] === undefined) map[added] = "";
-    return map;
-  }),
-);
 
-const scopeOf = (id: ShortcutAction): ShortcutDefinition["scope"] => {
-  const action: ShortcutDefinition = shortcutActions[id];
-  return action.scope;
+const modifierNames: Record<string, string> = {
+  Control: "Ctrl",
+  Ctrl: "Ctrl",
+  Command: "Meta",
+  Cmd: "Meta",
+  Meta: "Meta",
+  Option: "Alt",
+  Alt: "Alt",
+  CommandOrControl: "Mod",
+  Mod: "Mod",
+  Shift: "Shift",
 };
+/** Writes a hotkey as a binding, such as `Mod+K S`. */
+export function bindingOf(hotkey: Hotkey | null | undefined): string {
+  if (!hotkey) return "";
+  const chords = typeof hotkey === "string" ? [hotkey] : hotkey;
+  return (
+    normalizeBinding(
+      chords
+        .map((chord) => {
+          // "+" is a key as well as the separator, as in "Mod++".
+          const parts = chord.endsWith("++")
+            ? [...chord.slice(0, -2).split("+"), "+"]
+            : chord.split("+");
+          const key = parts.pop() ?? "";
+          return [
+            ...parts.map((part) => modifierNames[part] ?? part),
+            key,
+          ].join("+");
+        })
+        .join(" "),
+    ) ?? ""
+  );
+}
+/** Reads a binding back as a hotkey, or null for "". */
+export function hotkeyOf(binding: string): Hotkey | null {
+  const normalized = normalizeBinding(binding);
+  if (!normalized) return null;
+  const chords = normalized
+    .split(" ")
+    .map((chord) => chord.replace(/(^|\+)Ctrl(?=\+)/, "$1Control"));
+  return (chords.length === 1 ? chords[0] : chords) as Hotkey;
+}
 
-export function shortcutConflicts(map: ShortcutMap) {
+export const defaultShortcuts = Object.fromEntries(
+  shortcutIds.map((id) => [id, bindingOf(appHotkeys[id].defaultHotkey)]),
+) as ShortcutMap;
+
+/** Every action's binding with the user's overrides applied. */
+export function effectiveShortcuts(overrides: ShortcutOverrides): ShortcutMap {
+  const map = { ...defaultShortcuts };
+  for (const id of shortcutIds)
+    if (overrides[id] !== undefined) map[id] = bindingOf(overrides[id]);
+  return map;
+}
+
+/** Gives an action a hotkey, or none. Its default removes the override. */
+export function overrideShortcut(
+  overrides: ShortcutOverrides,
+  action: ShortcutAction,
+  hotkey: Hotkey | null,
+): ShortcutOverrides {
+  const { [action]: _previous, ...rest } = overrides;
+  const fallback = appHotkeys[action].defaultHotkey;
+  const same =
+    hotkey === null || fallback === null
+      ? hotkey === fallback
+      : areHotkeysEqual(hotkey, fallback);
+  return same ? rest : { ...rest, [action]: hotkey };
+}
+
+/**
+ * Pairs of actions whose bindings collide: in the same scope, or with a global
+ * action, one binding equals the other or starts the other's sequence.
+ */
+export function shortcutConflicts(
+  overrides: ShortcutOverrides,
+  platform?: HotkeyPlatform,
+) {
+  const store = new AppHotkeysStore(appHotkeys, {
+    customHotkeys: overrides,
+    platform,
+  });
   const conflicts: { first: ShortcutAction; second: ShortcutAction }[] = [];
   for (const [index, first] of shortcutIds.entries()) {
-    for (const second of shortcutIds.slice(index + 1)) {
-      if (!map[first] || !map[second]) continue;
-      const scopes = [scopeOf(first), scopeOf(second)];
-      if (scopes[0] && scopes[1] && scopes[0] !== scopes[1]) continue;
-      // Mod and explicit Ctrl/Meta can resolve to the same physical key.
-      const variants = (binding: string) => [
-        binding.replaceAll("Mod", "Ctrl"),
-        binding.replaceAll("Mod", "Meta"),
-      ];
-      if (
-        variants(map[first]).some((a) =>
-          variants(map[second]).some(
-            (b) => a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `),
-          ),
-        )
-      )
+    const hotkey = store.get(first)?.hotkey;
+    if (!hotkey) continue;
+    for (const { id } of store.findConflicts(first, hotkey)) {
+      const second = id as ShortcutAction;
+      if (shortcutIds.indexOf(second) > index)
         conflicts.push({ first, second });
     }
   }
   return conflicts;
 }
 
-export function eventChord(
-  event: Pick<
-    KeyboardEvent,
-    "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"
-  >,
-  mac: boolean,
-): string | null {
-  if (
-    ["Control", "Meta", "Alt", "Shift", "Dead", "Unidentified"].includes(
-      event.key,
-    )
-  )
-    return null;
-  let key = event.code.startsWith("Digit")
-    ? event.code.slice(5)
-    : event.code.startsWith("Key")
-      ? event.code.slice(3)
-      : event.key === " "
-        ? "Space"
-        : event.key;
-  if (key.length === 1) key = key.toUpperCase();
-  return [
-    mac ? event.metaKey && "Mod" : event.ctrlKey && "Mod",
-    mac ? event.ctrlKey && "Ctrl" : event.metaKey && "Meta",
-    event.altKey && "Alt",
-    event.shiftKey && "Shift",
-    key,
-  ]
-    .filter(Boolean)
-    .join("+");
-}
 // Bindings that start with Ctrl, Meta, or Alt can run while typing, including
 // sequences such as Mod+K S; unmodified first keys belong to the text.
 export function startsWithModifier(binding: string) {
@@ -222,47 +273,6 @@ export function isTypingTarget(target: EventTarget | null) {
       "input, textarea, select, [contenteditable=true], .cm-editor, [role=textbox]",
     )
   );
-}
-
-export function createSequenceMatcher() {
-  let prefix = "";
-  let lastKeyAt = 0;
-  return {
-    reset() {
-      prefix = "";
-    },
-    pending(now: number) {
-      return !!prefix && now - lastKeyAt <= 1000;
-    },
-    match(
-      chord: string,
-      bindings: { id: ShortcutAction; binding: string }[],
-      now: number,
-    ) {
-      if (now - lastKeyAt > 1000) prefix = "";
-      lastKeyAt = now;
-      const candidate = prefix ? `${prefix} ${chord}` : chord;
-      let matches = bindings.filter(
-        ({ binding }) =>
-          binding === candidate || binding.startsWith(`${candidate} `),
-      );
-      if (!matches.length && prefix)
-        matches = bindings.filter(
-          ({ binding }) => binding === chord || binding.startsWith(`${chord} `),
-        );
-      const complete = matches.find(
-        ({ binding }) => binding === candidate || binding === chord,
-      );
-      prefix = complete
-        ? ""
-        : matches.length
-          ? matches[0]?.binding.startsWith(`${candidate} `)
-            ? candidate
-            : chord
-          : "";
-      return { action: complete?.id, pending: !!prefix };
-    },
-  };
 }
 
 export const isMac = () =>

@@ -76,7 +76,7 @@ export function SettingsProvider({
   );
   return (
     <SettingsContext value={store}>
-      <ShortcutsProvider map={shortcuts} editorKeymap={keymap}>
+      <ShortcutsProvider overrides={shortcuts} editorKeymap={keymap}>
         <SettingsShortcuts />
         {children}
       </ShortcutsProvider>

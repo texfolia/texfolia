@@ -3,7 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { SidebarProvider, useSidebar } from "#/components/ui/sidebar";
 import { ProjectsProvider } from "#/providers/projects-provider";
 import { SettingsProvider } from "#/providers/settings-provider";
-import { useAppShortcut } from "#/providers/shortcuts-provider";
+import { ShortcutScope, useAppShortcut } from "#/providers/shortcuts-provider";
 import { ThemeProvider } from "#/providers/theme-provider";
 import { ProjectList } from "#/routes/projects/-components/project-list";
 
@@ -17,10 +17,12 @@ export function ProjectsPage() {
     <ThemeProvider userId={user.id}>
       <ProjectsProvider store={store}>
         <SettingsProvider userId={user.id}>
-          <SidebarProvider>
-            <SidebarShortcut />
-            <ProjectList user={user} view={view} />
-          </SidebarProvider>
+          <ShortcutScope scope="projects">
+            <SidebarProvider>
+              <SidebarShortcut />
+              <ProjectList user={user} view={view} />
+            </SidebarProvider>
+          </ShortcutScope>
         </SettingsProvider>
       </ProjectsProvider>
     </ThemeProvider>

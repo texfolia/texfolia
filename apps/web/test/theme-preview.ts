@@ -274,9 +274,10 @@ try {
     .filter({ hasText: "Resolve conflicting bindings" })
     .waitFor();
   await button("Apply").click();
+  // Only changed bindings are saved, so the default leaves no entry.
   assert.equal(
     JSON.parse((await preferencesStorage())!).shortcuts.sidebar,
-    "Mod+Alt+B",
+    undefined,
     "Conflicting draft remains uncommitted",
   );
   await settings
