@@ -8,6 +8,10 @@ import {
   ItemDescription,
   ItemTitle,
 } from "#/components/ui/item";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "#/components/ui/native-select";
 import { saveAccountAiSettings } from "#/lib/settings/account-settings.functions";
 
 const route = getRouteApi("/settings/ai");
@@ -20,7 +24,7 @@ export function AiSettingsPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <div>
         <h2 className="text-xl font-semibold">AI</h2>
         <p className="text-muted-foreground mt-2 text-sm">
@@ -37,28 +41,30 @@ export function AiSettingsPage() {
           <label htmlFor="preferred-model" className="text-sm font-medium">
             Default AI model
           </label>
-          <select
+          <NativeSelect
             id="preferred-model"
-            className="border-input bg-background focus-visible:ring-ring h-10 w-full rounded-lg border px-3 outline-none focus-visible:ring-2"
+            className="w-full"
             value={model}
             disabled={pending || !!settings.modelsError}
             onChange={(event) => setModel(event.target.value)}
           >
-            <option value="">Use the assistant default</option>
+            <NativeSelectOption value="">
+              Use the assistant default
+            </NativeSelectOption>
             {settings.defaultModel &&
               !settings.models.some(
                 (entry) => entry.id === settings.defaultModel,
               ) && (
-                <option value={settings.defaultModel}>
+                <NativeSelectOption value={settings.defaultModel}>
                   {settings.defaultModel} (unavailable)
-                </option>
+                </NativeSelectOption>
               )}
             {settings.models.map((entry) => (
-              <option key={entry.id} value={entry.id}>
+              <NativeSelectOption key={entry.id} value={entry.id}>
                 {entry.name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           {settings.modelsError && (
             <p role="alert" className="text-destructive text-sm">
               {settings.modelsError}

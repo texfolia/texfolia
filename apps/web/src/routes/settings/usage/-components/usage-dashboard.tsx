@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "#/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import type { UsageDashboard, UsagePeriod } from "#/lib/billing";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
 import { formatBytes } from "#/lib/format-bytes";
@@ -72,7 +73,7 @@ function AiBreakdownTab({
   rows: AiBreakdownRow[];
 }) {
   return (
-    <TabsContent value={value} className="mt-4 space-y-4">
+    <TabsContent value={value} className="mt-4 flex flex-col gap-4">
       {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">{emptyText}</p>
       ) : (
@@ -186,7 +187,7 @@ export function UsageDashboardView({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold">Usage</h2>
@@ -202,7 +203,7 @@ export function UsageDashboardView({
             <a href={exportHref} download aria-label="Export usage CSV" />
           }
         >
-          <IconDownload className="size-4" />
+          <IconDownload data-icon="inline-start" />
           Export CSV
         </Button>
       </div>
@@ -273,7 +274,7 @@ export function UsageDashboardView({
               {formatUsd(dashboard.ai.spentDollars, 2)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
+          <CardContent className="flex flex-col gap-2 text-xs">
             <div className="text-muted-foreground flex justify-between tabular-nums">
               <span>
                 Reserved: {formatUsd(dashboard.ai.reservedDollars, 2)}
@@ -317,7 +318,7 @@ export function UsageDashboardView({
               {formatCompactNumber(totalTokens)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground space-y-1 text-xs tabular-nums">
+          <CardContent className="text-muted-foreground flex flex-col gap-1 text-xs tabular-nums">
             <p>Input: {formatCompactNumber(dashboard.ai.totalInputTokens)}</p>
             <p>Output: {formatCompactNumber(dashboard.ai.totalOutputTokens)}</p>
           </CardContent>
@@ -330,7 +331,7 @@ export function UsageDashboardView({
               {dashboard.compiles.total.toLocaleString()}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground space-y-1 text-xs tabular-nums">
+          <CardContent className="text-muted-foreground flex flex-col gap-1 text-xs tabular-nums">
             <p>
               {dashboard.compiles.succeeded} succeeded ·{" "}
               {dashboard.compiles.failed} failed
@@ -353,7 +354,7 @@ export function UsageDashboardView({
                 : formatBytes(dashboard.storage.sourceBytes)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground space-y-1 text-xs tabular-nums">
+          <CardContent className="text-muted-foreground flex flex-col gap-1 text-xs tabular-nums">
             {dashboard.seats ? (
               <>
                 <p>
@@ -397,24 +398,21 @@ export function UsageDashboardView({
               .
             </CardDescription>
           </div>
-          <div className="flex gap-1.5">
-            <Button
-              size="sm"
-              variant={aiChartMode === "cumulative" ? "secondary" : "ghost"}
-              onClick={() => setAiChartMode("cumulative")}
-            >
+          <ToggleGroup
+            size="sm"
+            aria-label="AI spend chart"
+            value={[aiChartMode]}
+            onValueChange={([value]) => {
+              if (value) setAiChartMode(value as "cumulative" | "daily");
+            }}
+          >
+            <ToggleGroupItem value="cumulative">
               Cumulative vs cap
-            </Button>
-            <Button
-              size="sm"
-              variant={aiChartMode === "daily" ? "secondary" : "ghost"}
-              onClick={() => setAiChartMode("daily")}
-            >
-              Daily bars
-            </Button>
-          </div>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="daily">Daily bars</ToggleGroupItem>
+          </ToggleGroup>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="flex flex-col gap-5">
           <AiSpendChart
             data={dashboard.ai.daily}
             monthlyCapDollars={dashboard.ai.monthlyCapDollars}
@@ -441,11 +439,11 @@ export function UsageDashboardView({
             )}
 
           <form
-            className="space-y-3 border-t pt-4"
+            className="flex flex-col gap-3 border-t pt-4"
             onSubmit={(event) => void handleSaveCap(event)}
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="flex-1 space-y-1.5">
+              <div className="flex flex-1 flex-col gap-1.5">
                 <label htmlFor="ai-cap" className="text-sm font-medium">
                   {dashboard.organization
                     ? "Organization monthly AI spend cap (USD)"
@@ -573,24 +571,19 @@ export function UsageDashboardView({
               projects.
             </CardDescription>
           </div>
-          <div className="flex gap-1.5">
-            <Button
-              size="sm"
-              variant={compileMetric === "counts" ? "secondary" : "ghost"}
-              onClick={() => setCompileMetric("counts")}
-            >
-              Job counts
-            </Button>
-            <Button
-              size="sm"
-              variant={compileMetric === "minutes" ? "secondary" : "ghost"}
-              onClick={() => setCompileMetric("minutes")}
-            >
-              Compile minutes
-            </Button>
-          </div>
+          <ToggleGroup
+            size="sm"
+            aria-label="Compile metric"
+            value={[compileMetric]}
+            onValueChange={([value]) => {
+              if (value) setCompileMetric(value as "counts" | "minutes");
+            }}
+          >
+            <ToggleGroupItem value="counts">Job counts</ToggleGroupItem>
+            <ToggleGroupItem value="minutes">Compile minutes</ToggleGroupItem>
+          </ToggleGroup>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="flex flex-col gap-4">
           <CompileActivityChart
             data={dashboard.compiles.daily}
             metric={compileMetric}
@@ -641,7 +634,7 @@ export function UsageDashboardView({
               Excludes deleted sources and compile artifacts.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="flex flex-col gap-4">
             <p
               className="text-2xl font-semibold tabular-nums"
               title={`${BigInt(dashboard.storage.sourceBytes).toLocaleString()} bytes`}
@@ -721,14 +714,14 @@ export function UsageDashboardView({
             Manage in Billing
           </Button>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="flex flex-col gap-6">
           {/* Current-period estimated invoice (NAT-489 consumer) */}
           <div className="rounded-lg border p-4">
             <h3 className="text-sm font-medium">
               Current-period estimated invoice
             </h3>
             {dashboard.billing.estimatedInvoice.status === "available" ? (
-              <div className="mt-3 space-y-3">
+              <div className="mt-3 flex flex-col gap-3">
                 <dl className="grid grid-cols-3 gap-4 text-sm">
                   <div>
                     <dt className="text-muted-foreground text-xs">Subtotal</dt>
@@ -808,7 +801,7 @@ export function UsageDashboardView({
           </div>
 
           {/* Historical invoices */}
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             <h3 className="text-sm font-medium">Invoice history</h3>
             {dashboard.billing.invoices.status === "ok" &&
             dashboard.billing.invoices.items.length > 0 ? (

@@ -31,8 +31,8 @@ export function AuthShell({
         >
           Texfolia<span className="text-muted-foreground">.</span>
         </Link>
-        <div className="w-full max-w-sm space-y-6">
-          <div className="space-y-2 text-center">
+        <div className="flex w-full max-w-sm flex-col gap-6">
+          <div className="flex flex-col gap-2 text-center">
             <h1 className="font-heading text-xl font-medium tracking-tight">
               {title}
             </h1>

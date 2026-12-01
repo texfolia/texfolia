@@ -26,7 +26,7 @@ export function WorkspaceProblems() {
         </p>
       )}
       {allProblems.length ? (
-        <ul className="space-y-1">
+        <ul className="flex flex-col gap-1">
           {allProblems.map((problem, index) => (
             <li
               key={`${problem.path}:${problem.line}:${index}`}

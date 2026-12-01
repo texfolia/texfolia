@@ -61,7 +61,7 @@ export function SignUpForm({ redirectTo }: { redirectTo: string }) {
         aria-label={
           checkingCode ? "Enter your sign-in code" : "Create an account"
         }
-        className="space-y-5"
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (checkingCode) void otp.verifyCode();

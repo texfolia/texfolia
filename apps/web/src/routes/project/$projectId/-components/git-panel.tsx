@@ -24,7 +24,7 @@ export function GitPanel({ visible }: { visible: boolean }) {
   const { status, error, notice, busy } = git;
   return (
     <section aria-label="Git" data-testid="git-panel">
-      <div className="space-y-3 p-2 text-xs" aria-busy={!!busy}>
+      <div className="flex flex-col gap-3 p-2 text-xs" aria-busy={!!busy}>
         {error && (
           <p
             role="alert"
@@ -36,7 +36,12 @@ export function GitPanel({ visible }: { visible: boolean }) {
         {notice && <p role="status">{notice}</p>}
         {!status && !error && <p role="status">Loading repository…</p>}
         {!status && error && (
-          <Button size="sm" variant="ghost" onClick={git.retry}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="self-start"
+            onClick={git.retry}
+          >
             Try again
           </Button>
         )}
@@ -72,7 +77,7 @@ function GitUnlinked({ git, status }: { git: Git; status: GitStatus }) {
     );
   return (
     <>
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         <p className="font-medium">Link a repository</p>
         <p className="text-muted-foreground">
           {hosted
@@ -140,7 +145,7 @@ function GitRemote({
           Connect {gitProvider(remote.provider).label} access
         </Button>
       )}
-      <div className="space-y-1">
+      <div className="flex flex-col gap-1">
         <Label htmlFor={branchId} className="text-xs font-normal">
           Current branch
         </Label>
@@ -203,7 +208,7 @@ function GitCommits({ commits }: { commits: GitStatus["commits"] }) {
       <summary className="focus-visible:ring-ring cursor-pointer rounded-sm py-1 font-medium outline-none focus-visible:ring-2">
         Recent commits ({commits.length})
       </summary>
-      <ol className="max-h-52 space-y-2 overflow-auto py-2">
+      <ol className="flex max-h-52 flex-col gap-2 overflow-auto py-2">
         {commits.map((commit) => (
           <li key={commit.oid}>
             <p className="break-words whitespace-pre-wrap">{commit.message}</p>
@@ -237,27 +242,29 @@ function GitUnlink({ git }: { git: Git }) {
       </Button>
     );
   return (
-    <div className="space-y-2">
+    <div className="flex flex-col gap-2">
       <p>
         Unlink this remote? Project files stay here. Local commits and branches
         will be removed; push them first to keep them.
       </p>
-      <Button
-        size="sm"
-        variant="destructive"
-        disabled={busy}
-        onClick={() => void git.act({ kind: "unlink" })}
-      >
-        Unlink remote
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={busy}
-        onClick={() => setConfirming(false)}
-      >
-        Cancel
-      </Button>
+      <div className="flex gap-1">
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={busy}
+          onClick={() => void git.act({ kind: "unlink" })}
+        >
+          Unlink remote
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => setConfirming(false)}
+        >
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }

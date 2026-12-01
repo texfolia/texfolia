@@ -186,10 +186,10 @@ export function ChangeCard({
           )}
         </TraceLine>
       </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="space-y-2 text-xs">
+      <TraceCollapsibleContent className="flex flex-col gap-2 text-xs">
         {change.kind === "edit" &&
           change.edits.map((edit, index) => (
-            <div key={index} className="space-y-1">
+            <div key={index} className="flex flex-col gap-1">
               <Diff
                 diff={diffs[index] ?? []}
                 label={`Edit ${index + 1} of ${change.path}`}

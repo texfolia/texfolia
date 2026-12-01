@@ -104,7 +104,7 @@ export function OrganizationAuditLog({
     <Item variant="outline">
       <ItemContent className="gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
+          <div className="flex flex-col gap-1">
             <ItemTitle>Audit log</ItemTitle>
             <ItemDescription>
               Append-only record of invitations, member and role changes, teams,
@@ -167,7 +167,7 @@ export function OrganizationAuditLog({
                   key={event.id}
                   className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm"
                 >
-                  <div className="min-w-0 space-y-0.5">
+                  <div className="flex min-w-0 flex-col gap-0.5">
                     <p className="font-medium wrap-anywhere">{summary}</p>
                     <p className="text-muted-foreground text-xs wrap-anywhere">
                       {actorLabel(event)}

@@ -23,7 +23,7 @@ export function ProjectOutline({ open }: { open: boolean }) {
   );
   function branch(items: OutlineEntry[]) {
     return (
-      <ul className="space-y-0.5">
+      <ul className="flex flex-col gap-0.5">
         {items.map((entry, index) => (
           <li key={`${entry.path}:${entry.line}:${index}`}>
             <Button

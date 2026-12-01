@@ -106,7 +106,7 @@ function TeamRow({ org, team }: { org: OrganizationState; team: Team }) {
     });
   }
   return (
-    <li className="space-y-2 py-3">
+    <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium wrap-anywhere">{team.name}</p>
         {canManage && (

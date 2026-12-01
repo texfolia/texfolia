@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
+import { FontaineTransform } from "fontaine";
 import { defineConfig, loadEnv } from "vite";
 
 import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
@@ -38,6 +39,18 @@ export default defineConfig(({ command, mode }) => {
         config: (worker) => ({ vars: { ...worker.vars, ...localBindings } }),
       }),
       dockviewThemes(),
+      // Metric-matched fallback faces ("Noto Sans Variable fallback", ...),
+      // named in the --font-* stacks in src/styles.css. It must run before
+      // Tailwind, which inlines the Fontsource @imports it reads. It emits one
+      // face per Unicode subset; the Latin one comes last, so it wins.
+      FontaineTransform.vite({
+        fallbacks: {
+          "Noto Sans Variable": ["Arial"],
+          "Noto Serif Variable": ["Georgia"],
+        },
+        // KaTeX ships its own fonts; leave its faces alone.
+        skipFontFaceGeneration: (name) => !name.startsWith("Noto "),
+      }),
       tailwindcss(),
       tanstackStart(),
       viteReact(),

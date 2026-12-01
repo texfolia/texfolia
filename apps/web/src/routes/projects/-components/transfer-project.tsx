@@ -106,13 +106,13 @@ export function TransferProject({
           </p>
         ) : (
           <form
-            className="space-y-4"
+            className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (recipient && !pending) void transfer(recipient);
             }}
           >
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               <Label htmlFor={id}>New owner</Label>
               <NativeSelect
                 id={id}
@@ -134,7 +134,7 @@ export function TransferProject({
                 ))}
               </NativeSelect>
             </div>
-            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+            <ul className="text-muted-foreground flex list-disc flex-col gap-1 pl-5 text-sm">
               <li>
                 You keep edit access, which the new owner can change or remove.
               </li>

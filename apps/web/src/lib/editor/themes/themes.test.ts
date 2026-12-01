@@ -20,6 +20,7 @@ import { editorTheme, themeExtension } from "./theme-extensions";
 import {
   appearanceStorageKey,
   catalogTheme,
+  contrast,
   legacyAppearanceStorageKey,
   resolveTheme,
   themeCatalog,
@@ -47,6 +48,15 @@ test("catalog has unique themes with matching CodeMirror extensions and modes", 
   const dracula = resolveTheme(catalogTheme("dracula"));
   expect(dracula.variables["--selection"]).toBe(dracula.settings.selection!);
   expect(dracula.variables["--ring"]).toBe(dracula.settings.caret!);
+  expect(dracula.variables["--brand"]).toBe(dracula.settings.caret!);
+  expect(dracula.variables["--brand-foreground"]).toBe(
+    dracula.settings.background,
+  );
+  // GitHub Light has no caret, and Solarized Dark's red caret is too faint.
+  for (const id of ["githubLight", "solarizedDark"] as const)
+    expect(resolveTheme(catalogTheme(id)).variables["--brand"]).toBe(
+      catalogTheme(id).settings.foreground,
+    );
   expect(dracula.variables["--sidebar"]).toContain(dracula.settings.background);
   expect(
     resolveTheme({
@@ -211,22 +221,18 @@ test("theme metadata loads neither CodeMirror nor Zod, which every page would lo
   expect(inputs.filter((input) => input.includes("node_modules"))).toEqual([]);
 });
 
-/** WCAG contrast of two hex colors. */
-function contrast(a: string, b: string) {
-  const luminance = (color: string) => {
-    const hex = color.slice(1);
-    const digits = hex.length < 6 ? hex.replace(/./g, "$&$&") : hex;
-    const [red, green, blue] = [0, 2, 4].map((at) => {
-      const value = parseInt(digits.slice(at, at + 2), 16) / 255;
-      return value <= 0.03928
-        ? value / 12.92
-        : ((value + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
-  };
-  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-  return (high! + 0.05) / (low! + 0.05);
-}
+test("the brand color reads as text on every theme's background", () => {
+  for (const definition of themeCatalog) {
+    const { variables } = resolveTheme(definition);
+    // Solarized Light's own text is 4.1:1, so a theme may fall back to fg.
+    expect({
+      theme: definition.id,
+      readable:
+        variables["--brand"] === definition.settings.foreground ||
+        contrast(variables["--brand"], definition.settings.background) >= 4.5,
+    }).toEqual({ theme: definition.id, readable: true });
+  }
+});
 
 test("status colors stand out from every theme's background", () => {
   for (const definition of themeCatalog) {

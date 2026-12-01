@@ -145,7 +145,7 @@ function InviteForm({ org }: { org: OrganizationState }) {
   const [inviteRole, setInviteRole] = useState<OrganizationRole>("member");
   return (
     <form
-      className="space-y-4 border-t pt-4"
+      className="flex flex-col gap-4 border-t pt-4"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
@@ -205,7 +205,7 @@ function InviteForm({ org }: { org: OrganizationState }) {
 function Invitations({ org }: { org: OrganizationState }) {
   const { organization, pending, run, refresh } = org;
   return (
-    <ul aria-label="Pending invitations" className="space-y-3">
+    <ul aria-label="Pending invitations" className="flex flex-col gap-3">
       {organization.invitations.map((invitation) => (
         <li
           key={invitation.id}

@@ -78,7 +78,7 @@ export function AssistantHistory({
         </header>
         <nav
           aria-label="Chat history"
-          className="min-h-0 flex-1 space-y-0.5 overflow-auto p-1"
+          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto p-1"
         >
           {chats.threads.map((thread) => (
             <ThreadItem
@@ -157,9 +157,10 @@ export function AssistantHistory({
             {children}
           </AssistantThreadContext>
         ) : (
-          <div className="space-y-3 p-4 text-sm">
+          <div className="flex flex-col gap-3 p-4 text-sm">
             <p>Your chats are saved here, privately for this project.</p>
             <Button
+              className="self-start"
               size="sm"
               disabled={mutating}
               onClick={() => void chats.create()}

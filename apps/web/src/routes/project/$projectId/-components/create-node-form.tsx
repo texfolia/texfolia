@@ -86,7 +86,7 @@ export function CreateNodeForm({
           </DialogDescription>
         </DialogHeader>
         <form
-          className="w-full space-y-3 p-2"
+          className="flex w-full flex-col gap-3 p-2"
           onSubmit={async (event) => {
             event.preventDefault();
             if (pending) return;

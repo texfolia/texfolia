@@ -1,21 +1,15 @@
-import { cn } from "cn";
-import {
-  type ReactNode,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "#/components/ui/dialog";
-import { Input } from "#/components/ui/input";
-import { Kbd } from "#/components/ui/kbd";
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "#/components/ui/command";
 import { fuzzyFilter } from "#/lib/fuzzy";
 import {
   bindingLabel,
@@ -95,7 +89,7 @@ export function WorkspacePalette({
   // Runs after the dialog has closed and given its focus back.
   const chosen = useRef<() => void>(null);
   return (
-    <Dialog
+    <CommandDialog
       open={!!request}
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -105,32 +99,23 @@ export function WorkspacePalette({
         chosen.current = null;
         if (!open) run?.();
       }}
+      title="Go to file or run a command"
+      description={`Type to filter. Start with ${commandPrefix} for commands, and end a file with a colon and a line number to go to that line.`}
+      className="top-[12%] sm:max-w-xl"
     >
-      <DialogContent
-        showCloseButton={false}
-        className="top-[12%] block translate-y-0 overflow-hidden p-0 sm:max-w-xl"
-      >
-        <DialogTitle className="sr-only">
-          Go to file or run a command
-        </DialogTitle>
-        <DialogDescription className="sr-only">
-          Type to filter. Start with {commandPrefix} for commands, and end a
-          file with a colon and a line number to go to that line.
-        </DialogDescription>
-        {request && (
-          <Palette
-            key={request.sequence}
-            mode={request.mode}
-            files={files}
-            commands={commands}
-            onRun={(run) => {
-              chosen.current = run;
-              onClose();
-            }}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      {request && (
+        <Palette
+          key={request.sequence}
+          mode={request.mode}
+          files={files}
+          commands={commands}
+          onRun={(run) => {
+            chosen.current = run;
+            onClose();
+          }}
+        />
+      )}
+    </CommandDialog>
   );
 }
 
@@ -145,11 +130,8 @@ function Palette({
   commands: () => WorkspaceCommand[];
   onRun: (run: () => void) => void;
 }) {
-  const id = useId();
   const { shortcuts } = useSettings();
   const [query, setQuery] = useState(mode === "commands" ? commandPrefix : "");
-  const [active, setActive] = useState(0);
-  const list = useRef<HTMLUListElement>(null);
   const [mac] = useState(isMac);
 
   const inCommands = query.startsWith(commandPrefix);
@@ -204,17 +186,22 @@ function Palette({
     );
   }, [inCommands, query, available, shortcuts]);
   const shown = results.slice(0, maxResults);
-  const selected = Math.min(active, shown.length - 1);
-  const option = (index: number) => `${id}-option-${index}`;
-  useEffect(() => {
-    list.current?.children[selected]?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  // The ranking is ours (shouldFilter is off), and so is the selection: an
+  // uncontrolled cmdk picks and scrolls to its own item on mount.
+  const [active, setActive] = useState(shown[0]?.key ?? "");
+  const selected = shown.some(({ key }) => key === active)
+    ? active
+    : (shown[0]?.key ?? "");
   function change(next: string) {
     setQuery(next);
-    setActive(0);
+    setActive("");
   }
   return (
-    <div
+    <Command
+      shouldFilter={false}
+      loop
+      value={selected}
+      onValueChange={setActive}
       onKeyDown={(event) => {
         // Dialogs keep the workspace's shortcuts from running, so the browser
         // would print for Mod+P.
@@ -231,80 +218,47 @@ function Palette({
         }
       }}
     >
-      <Input
+      <CommandInput
         autoFocus
-        role="combobox"
         aria-label={inCommands ? "Command" : "File"}
-        aria-expanded
-        aria-controls={`${id}-list`}
-        aria-autocomplete="list"
-        aria-activedescendant={shown.length ? option(selected) : undefined}
-        autoComplete="off"
         spellCheck={false}
         placeholder="Go to file, or type > for commands"
         value={query}
-        onChange={(event) => change(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          const step =
-            event.key === "ArrowDown"
-              ? 1
-              : event.key === "ArrowUp"
-                ? -1
-                : undefined;
-          if (step && shown.length) {
-            event.preventDefault();
-            setActive((selected + step + shown.length) % shown.length);
-          }
-          if (event.key === "Enter") {
-            event.preventDefault();
-            const result = shown[selected];
-            if (result) onRun(result.run);
-          }
-        }}
-        className="h-11 rounded-none border-0 border-b bg-transparent px-3 focus-visible:ring-0 dark:bg-transparent"
+        onValueChange={change}
       />
-      <ul
-        ref={list}
-        id={`${id}-list`}
-        role="listbox"
+      <CommandList
         aria-label={inCommands ? "Commands" : "Files"}
-        className="max-h-80 overflow-y-auto p-1"
+        className="max-h-80"
       >
-        {shown.map((result, index) => (
-          // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- The input handles the keyboard.
-          <li
-            key={result.key}
-            id={option(index)}
-            role="option"
-            aria-selected={index === selected}
-            className={cn(
-              "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm",
-              index === selected && "bg-accent text-accent-foreground",
-            )}
-            onPointerMove={() => setActive(index)}
-            onClick={() => onRun(result.run)}
-          >
-            {result.content}
-            {result.shortcut && (
-              <Kbd aria-hidden>{bindingLabel(result.shortcut, mac)}</Kbd>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p
-        role="status"
-        className={cn(
-          "text-muted-foreground px-3 pb-3 text-sm",
-          shown.length > 0 && "sr-only",
+        <CommandEmpty>
+          {inCommands ? "No matching commands." : "No matching files."}
+        </CommandEmpty>
+        {shown.length > 0 && (
+          <CommandGroup heading={inCommands ? "Commands" : "Files"}>
+            {shown.map((result) => (
+              <CommandItem
+                key={result.key}
+                value={result.key}
+                onSelect={() => onRun(result.run)}
+              >
+                {result.content}
+                {result.shortcut && (
+                  <CommandShortcut aria-hidden>
+                    {bindingLabel(result.shortcut, mac)}
+                  </CommandShortcut>
+                )}
+              </CommandItem>
+            ))}
+          </CommandGroup>
         )}
-      >
+      </CommandList>
+      <p role="status" className="sr-only">
         {shown.length
           ? `${results.length} ${results.length === 1 ? "result" : "results"}`
           : inCommands
             ? "No matching commands."
             : "No matching files."}
       </p>
-    </div>
+    </Command>
   );
 }

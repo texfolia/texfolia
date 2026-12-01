@@ -55,7 +55,7 @@ export function FilesProjectForm({
   }
   return (
     <form
-      className="space-y-4"
+      className="flex flex-col gap-4"
       onSubmit={async (event) => {
         event.preventDefault();
         if (pending) return;
@@ -167,7 +167,7 @@ export function FilesProjectForm({
           </ul>
         </div>
       )}
-      <div className="space-y-2">
+      <div className="flex flex-col gap-2">
         <Label htmlFor={id}>Project name</Label>
         <Input
           id={id}
@@ -183,7 +183,11 @@ export function FilesProjectForm({
           {error}
         </p>
       )}
-      <Button type="submit" disabled={pending || !files.length}>
+      <Button
+        className="self-start"
+        type="submit"
+        disabled={pending || !files.length}
+      >
         {pending ? "Uploading…" : "Create project"}
       </Button>
     </form>

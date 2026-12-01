@@ -119,7 +119,7 @@ export function ConnectionsPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <div>
         <h2 className="text-xl font-semibold">Connections</h2>
         <p className="text-muted-foreground mt-2 text-sm">

@@ -50,6 +50,7 @@ colors:
   tab-border: "var(--tab-border)"
   pdf-surround: "var(--pdf-surround)"
   pdf-original-surround: "var(--pdf-original-surround)"
+  pdf-original-background: "var(--pdf-original-background)"
   pdf-original-foreground: "var(--pdf-original-foreground)"
   pdf-mark: "var(--pdf-mark)"
   pdf-mark-current: "var(--pdf-mark-current)"
@@ -196,6 +197,7 @@ How `resolveTheme` derives the workspace from each theme's `background` (bg) and
 | `input-placeholder`                                                                                            | fg 65%                                                                                                                                               |
 | `primary` / `primary-foreground`                                                                               | The theme's own primary color if the theme defines one, otherwise fg / bg. No catalog theme defines one today, so primary is the theme's text color. |
 | `ring`, `sidebar-ring`                                                                                         | the theme caret, otherwise fg                                                                                                                        |
+| `brand` / `brand-foreground`                                                                                   | the theme caret if it reaches 4.5:1 on bg, otherwise fg / bg                                                                                         |
 | `selection`                                                                                                    | the theme selection, otherwise accent                                                                                                                |
 | `pdf-surround`                                                                                                 | fg 9%                                                                                                                                                |
 
@@ -212,7 +214,7 @@ The curated themes define only background, foreground, caret, selection, line-hi
 | `highlight`   | `#f59e0b`         | `#f59e0b` | Commented text, shown behind the text.       |
 | `overlay`     | `rgba(0,0,0,0.1)` | same      | Dialog backdrop (a 10% dim).                 |
 
-Compiled PDF pages stay white whatever the theme: `pdf-original-surround`, `pdf-original-foreground`, `pdf-mark` and `pdf-mark-current` are fixed so search marks read on paper.
+Compiled PDF pages stay white whatever the theme: `pdf-original-surround`, `pdf-original-background`, `pdf-original-foreground`, `pdf-mark` and `pdf-mark-current` are fixed so search marks read on paper.
 
 Move a role to theme derivation only when every catalog theme can supply it. Until then, keep it fixed.
 
@@ -224,7 +226,7 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
   - **Budget:** at most one brand use per view. Typical uses are one eyebrow label above a landing-page section, one emphasized word in the hero, a small focus or "new" dot, or the single color of an illustration or diagram.
   - **Subtle:** use it as text or a thin stroke, never as a fill. For a tint, keep it at 10% or less (`bg-brand/10`).
   - **Not for routine UI:** links are `foreground` with an underline, not indigo. Nav, active tabs, buttons, cards, badges and backgrounds stay neutral.
-- **Default palette:** `src/styles.css` (neutral, indigo brand) covers the site routes, plus app routes before a theme is applied. On themed routes, `brand` comes from the theme's caret color, otherwise fg. Don't hard-code indigo anywhere a theme should be able to override it.
+- **Default palette:** `src/styles.css` (neutral, indigo brand) covers the site routes, plus app routes before a theme is applied. Light mode uses the shadcn indigo theme's primary (8.1:1 on the background). Dark mode uses indigo-400 (6.3:1), because that theme's dark primary is only 2:1 as text. On themed routes, `brand` comes from the theme's caret color when it reaches 4.5:1 on the background, otherwise fg (Solarized's carets are too faint). Don't hard-code indigo anywhere a theme should be able to override it.
 - **Accent** shows hover, selection and pressed state in the workspace. Sidebar rows use the `sidebar-accent` roles.
 - **Status** colors appear as text, icons, `Badge` variants or `Alert` variants, never as large fills.
 - Use semantic classes only (`bg-muted`, `text-muted-foreground`). Never use Tailwind palette classes (`text-emerald-600`), raw hex in a `className`, or manual `dark:` color overrides.
@@ -245,7 +247,7 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
   - `src/routes/__root.tsx` preloads only the Latin weight-axis file of Noto Sans (`noto-sans-latin-wght-normal.woff2`).
   - Noto Serif is imported and preloaded from the landing route only, so the editor never downloads it.
   - Import only the weight-axis entry, not the width or standard files.
-  - Generate metric-matched fallbacks (Arial for Noto Sans, Georgia for Noto Serif) with the `fontaine` Vite plugin, so swapping fonts doesn't shift the layout.
+  - Generate metric-matched fallbacks (Arial for Noto Sans, Georgia for Noto Serif) with the `fontaine` Vite plugin, so swapping fonts doesn't shift the layout. Fontaine doesn't rewrite CSS variables, so the `--font-*` stacks in `src/styles.css` name the `"Noto Sans Variable fallback"` faces themselves, and the plugin runs before Tailwind so it can read the Fontsource imports.
 - `--font-sans` and `--font-heading` are both Noto Sans, so `CardTitle`, `DialogTitle` and `SheetTitle` use it.
 - The editor has no display face. Serif type in the app is limited to LaTeX output previews and the symbol palette.
 - Preview tab titles are italic; pinned titles are upright.
@@ -349,7 +351,7 @@ Lay out forms with `FieldGroup` and `Field` (`FieldLabel`, `FieldDescription`, `
 ### Containers and feedback
 
 - Cards use the full composition: `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` and `CardFooter`. Cards never wrap dock panels.
-- Empty states use `Empty`. Dividers use `Separator`. Callouts use `Alert`, loading placeholders use `Skeleton`, and status labels use `Badge`. These three aren't installed yet: add each with `bunx --bun shadcn@latest add <name>` when it's first needed instead of building a styled `div`. The same goes for `Spinner`, `ToggleGroup`, `Select`, `Switch` and `Command`.
+- Empty states use `Empty`. Dividers use `Separator`. Status labels and counts use `Badge`, and busy states use `Spinner`. Callouts use `Alert` and loading placeholders use `Skeleton`. `Alert`, `Skeleton`, `Select` and `Switch` aren't installed because nothing needs them yet: add each with `bunx --bun shadcn@latest add <name>` when it's first needed instead of building a styled `div`. Plain dropdowns use the installed `NativeSelect`.
 - Toasts use `toast` from `src/components/ui/toast.tsx` (Base UI), not `sonner`.
 - `Dialog`, `Sheet` and `AlertDialog` always have a title (`sr-only` when hidden). Confirm destructive or dirty-state exits with `AlertDialog`.
 
@@ -413,15 +415,7 @@ The functional reference is [Editor workspace](../../docs/features/editor-worksp
 
 ## Known Gaps
 
-These are accepted deviations that need cleanup. New code must not add more of them. The cleanup is tracked in Linear as NAT-509.
+These are accepted deviations, kept by choice. New code must not add more of them.
 
-- **Default palette not switched yet.** `src/styles.css` and `components.json` still use zinc with an indigo primary. They should move to the neutral base (neutral primary) with a new indigo `--brand` token registered in `@theme inline`. `resolveTheme` keeps setting `primary` from the theme and gains `--brand` from the caret color, falling back to fg.
-- **Fonts not switched yet.** The UI is still in Geist, and `--font-serif` is still the Iowan Old Style/Palatino stack used on every site page. Switch to Noto Sans everywhere and Noto Serif on the landing page only, loaded as described under Typography. There are no metric-matched fallbacks yet.
-
-- **`space-y-*` / `space-x-*`** appear in 47 files outside `src/components/ui`: 20 under `routes/project`, 12 under `routes/settings`, 4 under `routes/projects`, and the rest in `routes/login`, `routes/pricing`, `routes/accept-invitation` and shared components. To list them: `grep -rlE "space-[xy]-[0-9]" --include=*.tsx src | grep -v components/ui`.
-- **`src/components/mention-composer.tsx`** copies the `Input` field styles by hand, including `dark:bg-input/30`. It should compose `InputGroup` and `InputGroupTextarea`, or share the field's class.
-- **`workspace-palette.tsx`** is a hand-built `Dialog` with an `Input`, stripped with `dark:bg-transparent`, `focus-visible:ring-0` and `rounded-none`. It should become a `CommandDialog`.
-- **Missing primitives.** There is no `Alert`, `Badge`, `Skeleton`, `Spinner`, `ToggleGroup`, `Select`, `Switch` or `Command`, so any existing hand-rolled versions of them count as drift.
-- **`src/routes/-components/home.tsx`** paints its PDF mockup with `bg-white` and `text-[#242424]`. It should use the `pdf-original-*` tokens.
 - **Status colors** (`destructive`, `success`, `warning`, `info`, `highlight`) are fixed per mode because the theme catalog has no consistent source for them. Revisit this if the catalog gains semantic colors.
 - **No design system page.** Contrast across catalog themes, especially `muted-foreground` (fg 72%) on `muted`, has not been checked systematically.

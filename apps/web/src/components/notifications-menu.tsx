@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { useCallback, useEffect, useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
@@ -120,12 +121,12 @@ export function NotificationsMenu({
       >
         <IconBell />
         {unreadCount > 0 && (
-          <span
+          <Badge
             aria-hidden="true"
-            className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-4 font-medium tabular-nums"
+            className="absolute -top-1 -right-1 h-4 min-w-4 px-1 tabular-nums"
           >
             {unreadCount > 99 ? "99+" : unreadCount}
-          </span>
+          </Badge>
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 max-w-[90vw] p-0">
@@ -136,10 +137,9 @@ export function NotificationsMenu({
               type="button"
               size="xs"
               variant="ghost"
-              className="h-6 px-1.5 text-[11px]"
               onClick={() => void markAllRead()}
             >
-              <IconCheck className="size-3" />
+              <IconCheck data-icon="inline-start" />
               Mark all read
             </Button>
           )}
@@ -168,7 +168,7 @@ export function NotificationsMenu({
                     {initialsOf(item.actorName)}
                   </AvatarFallback>
                 </Avatar>
-                <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <p className="leading-snug">
                     <span className="font-medium">{item.actorName}</span>{" "}
                     <span className="text-muted-foreground">

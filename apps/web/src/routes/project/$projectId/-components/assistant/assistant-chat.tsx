@@ -253,7 +253,7 @@ export function AssistantChat({
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
-      <div className="shrink-0 space-y-2 border-t p-3">
+      <div className="flex shrink-0 flex-col gap-2 border-t p-3">
         {actionError && (
           <p role="alert" className="text-destructive text-xs">
             {actionError}
@@ -309,7 +309,7 @@ function Welcome({
   onSuggestion: (suggestion: string) => void;
 }) {
   return (
-    <div className="space-y-3 py-4">
+    <div className="flex flex-col gap-3 py-4">
       <p className="font-medium">Work on your LaTeX project</p>
       <p className="text-muted-foreground leading-relaxed">
         Ask for a revision, fix a LaTeX error, or check a build. The assistant

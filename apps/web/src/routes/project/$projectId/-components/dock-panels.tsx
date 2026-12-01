@@ -172,11 +172,12 @@ function BinaryFile({ node }: { node: ProjectNode }) {
       name={node.name}
       version={version ?? undefined}
       fallback={
-        <div className="space-y-3 p-4 text-sm">
+        <div className="flex flex-col gap-3 p-4 text-sm">
           <p className="text-muted-foreground">
             Preview is not available for this file type.
           </p>
           <Button
+            className="self-start"
             variant="ghost"
             disabled={downloading}
             onClick={() => void download()}

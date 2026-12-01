@@ -10,13 +10,13 @@ export function GitCommitForm({ git }: { git: Git }) {
   const busy = !!git.busy;
   return (
     <form
-      className="space-y-2"
+      className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         void git.act({ kind: "commit", message });
       }}
     >
-      <label className="block space-y-1">
+      <label className="block flex flex-col gap-1">
         <span>Commit message</span>
         <Textarea
           required

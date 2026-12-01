@@ -135,7 +135,7 @@ export function AccountPage() {
   ).length;
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <div>
         <h2 className="text-xl font-semibold">Account</h2>
         <p className="text-muted-foreground mt-2 text-sm">
@@ -180,7 +180,7 @@ export function AccountPage() {
         <ItemContent className="gap-4">
           <ItemTitle>Profile</ItemTitle>
           <form
-            className="space-y-4"
+            className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
@@ -217,7 +217,11 @@ export function AccountPage() {
                 onChange={(event) => setImage(event.target.value)}
               />
             </Field>
-            <Button type="submit" disabled={pending || !name.trim()}>
+            <Button
+              className="self-start"
+              type="submit"
+              disabled={pending || !name.trim()}
+            >
               {pending ? "Saving…" : "Save profile"}
             </Button>
           </form>
@@ -231,7 +235,7 @@ export function AccountPage() {
             before a new address becomes your sign-in email.
           </ItemDescription>
           <form
-            className="space-y-4"
+            className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void run(async () => {
@@ -266,6 +270,7 @@ export function AccountPage() {
               <TurnstileField {...captcha.field} retryDisabled={pending} />
             )}
             <Button
+              className="self-start"
               type="submit"
               variant="outline"
               disabled={pending || !emailChanged || !captcha.token}
@@ -327,7 +332,7 @@ export function AccountPage() {
                     key={item.id}
                     className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 text-sm"
                   >
-                    <div className="min-w-0 space-y-0.5">
+                    <div className="flex min-w-0 flex-col gap-0.5">
                       <p className="font-medium">
                         {summarizeUserAgent(item.userAgent)}
                         {isCurrent && (

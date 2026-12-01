@@ -43,7 +43,7 @@ export function Home() {
             Good ideas
             <br />
             deserve a<br />
-            <span className="italic">great paper.</span>
+            <span className="text-brand italic">great paper.</span>
           </h1>
           <div className="max-w-md lg:pb-2">
             <p className="text-muted-foreground text-lg leading-relaxed sm:text-xl">
@@ -77,7 +77,7 @@ export function Home() {
                 <pre>{sampleSource}</pre>
               </div>
               <div className="bg-muted p-6 sm:p-10">
-                <article className="mx-auto min-h-96 max-w-sm bg-white px-7 py-12 font-serif text-[#242424] shadow-sm sm:px-10">
+                <article className="mx-auto min-h-96 max-w-sm bg-(--pdf-original-background) px-7 py-12 font-serif text-(--pdf-original-foreground) shadow-sm sm:px-10">
                   <h2 className="text-center text-2xl leading-tight">
                     A study of small things
                   </h2>
