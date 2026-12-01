@@ -141,3 +141,16 @@ export function holdAccountSettings(userId: string) {
     },
   };
 }
+
+/**
+ * Closes the user's settings documents in this tab now, as signing out does.
+ * Their caches are then deleted without this tab reacting to it, which would
+ * start a second navigation.
+ */
+export function closeAccountSettings(userId: string) {
+  const entry = accounts.get(userId);
+  if (!entry) return;
+  accounts.delete(userId);
+  clearTimeout(entry.closing);
+  entry.destroy();
+}
