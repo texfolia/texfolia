@@ -72,7 +72,7 @@ describe("reading", () => {
   test("keeps every input under its recorded path without a resolver", () => {
     const synctex = parseSyncTex(text);
     expect(synctex.files).toContain(
-      "/tmp/texfolia-fixture/source/./appendices/one.tex",
+      "/tmp/synctex-fixture/source/./appendices/one.tex",
     );
     expect(synctex.files.some((path) => path.endsWith("article.cls"))).toBe(
       true,
@@ -156,6 +156,26 @@ describe("reading", () => {
 describe("searching", () => {
   const synctex = parseSyncTex(text, { resolveInput });
 
+  // The fixture's two pages, repeated as twenty.
+  const lines = text.split("\n");
+  const body = (page: number) => {
+    const start = lines.indexOf(`{${page}`);
+    return lines.slice(start + 1, lines.indexOf(`}${page}`, start));
+  };
+  const head = lines.slice(0, lines.indexOf("{1"));
+  const inputs = lines.filter((line) => line.startsWith("Input:"));
+  const tail = lines.slice(lines.indexOf("Postamble:"));
+  const twenty = [
+    ...head,
+    ...inputs,
+    ...Array.from({ length: 20 }, (_, i) => [
+      `{${i + 1}`,
+      ...body((i % 2) + 1),
+      `}${i + 1}`,
+    ]).flat(),
+    ...tail,
+  ].join("\n");
+
   test("lists files, pages and size", () => {
     expect([...synctex.files].sort()).toEqual([
       "appendices/one.tex",
@@ -186,6 +206,55 @@ describe("searching", () => {
     expect(synctex.forward("main.tex", 3)[0]?.line).toBe(5);
     expect(synctex.forward("main.tex", 1000)[0]?.line).toBeGreaterThan(30);
     expect(synctex.forward("missing.tex", 1)).toEqual([]);
+  });
+
+  test("answers the same whatever order pages are searched in", () => {
+    const many = parseSyncTex(twenty, { resolveInput });
+    expect(many.pages).toHaveLength(20);
+    const points = many.pages.flatMap((page) =>
+      Array.from({ length: 30 }, (_, i) => ({
+        page,
+        x: 60 + (i % 6) * 80,
+        y: 80 + Math.floor(i / 6) * 120,
+      })),
+    );
+    // Each answer from a file that has searched nothing else...
+    const fresh = points.map(({ page, x, y }) =>
+      parseSyncTex(twenty, { resolveInput }).inverse(page, x, y),
+    );
+    // ...matches the answers of one that searches every page in turn, more
+    // pages than it keeps decoded, back and forth.
+    const order = [...points.keys()];
+    for (const sequence of [order, [...order].reverse()]) {
+      const answers: unknown[] = [];
+      for (const k of sequence) {
+        const { page, x, y } = points[k]!;
+        answers[k] = many.inverse(page, x, y);
+        many.forward("appendices/one.tex", (k % 5) + 1);
+      }
+      expect(answers).toEqual(fresh);
+    }
+    // Forward search finds the appendix on every second page.
+    expect(
+      many.forward("appendices/one.tex", 2).map(({ page }) => page),
+    ).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
+  });
+
+  test("indexes lines however they are numbered", () => {
+    // A glue in chapters/one.tex with a damaged line number, far beyond the
+    // others.
+    const far = 2_000_000_000;
+    const damaged = parseSyncTex(text.replace(/^g11,\d+:/m, `g11,${far}:`), {
+      resolveInput,
+    });
+    expect(damaged.forward("chapters/one.tex", far)[0]?.line).toBe(far);
+    expect(damaged.forward("chapters/one.tex", 1)[0]?.line).toBe(
+      synctex.forward("chapters/one.tex", 1)[0]?.line,
+    );
+    for (const line of [1, 5, 10, 25])
+      expect(damaged.forward("main.tex", line)).toEqual(
+        synctex.forward("main.tex", line),
+      );
   });
 
   test("returns null off the page or beyond maxDistance", () => {

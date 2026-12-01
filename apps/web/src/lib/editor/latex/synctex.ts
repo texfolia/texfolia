@@ -52,9 +52,11 @@ export async function loadSyncTex(
 ) {
   const synctex = await readSyncTex(source, {
     resolveInput: projectInput(projectPaths),
-    // About 2,500 pages: larger maps cost more memory than navigation is worth.
-    maxBytes: 64 * 1024 * 1024,
-    maxNodes: 3_000_000,
+    // About 6,500 pages of dense text, read in the peak memory the old
+    // 2,500-page limit allowed (about 200 MB). Larger maps cost more memory
+    // than navigation is worth.
+    maxBytes: 256 * 1024 * 1024,
+    maxNodes: 8_000_000,
     signal,
   });
   if (!synctex.files.length)

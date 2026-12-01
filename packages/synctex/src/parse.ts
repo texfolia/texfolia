@@ -1,4 +1,4 @@
-import { Kind, Nodes } from "./nodes.js";
+import { Kind, NodesBuilder } from "./nodes.js";
 import { SyncTex } from "./synctex.js";
 
 export type SyncTexOptions = {
@@ -9,9 +9,15 @@ export type SyncTexOptions = {
    * keeps its recorded path.
    */
   resolveInput?: (path: string) => string | undefined;
-  /** Stops reading after this many uncompressed bytes. Default 256 MiB. */
+  /**
+   * Stops reading after this many uncompressed bytes. By default there is no
+   * limit.
+   */
   maxBytes?: number;
-  /** Stops reading after this many nodes. Default 8,000,000. */
+  /**
+   * Stops reading after this many nodes. A node takes about 12 bytes. By
+   * default there is no limit.
+   */
   maxNodes?: number;
 };
 
@@ -47,21 +53,21 @@ const enum Section {
   PostScriptum,
 }
 
-const kinds: Record<number, Kind> = {
-  0x5b /* [ */: Kind.VBox,
-  0x28 /* ( */: Kind.HBox,
-  0x76 /* v */: Kind.VoidVBox,
-  0x68 /* h */: Kind.VoidHBox,
-  0x6b /* k */: Kind.Kern,
-  0x67 /* g */: Kind.Glue,
-  0x24 /* $ */: Kind.Math,
-  0x72 /* r */: Kind.Rule,
-  0x78 /* x */: Kind.Boundary,
-};
+// A record's first byte to the kind of node it adds, or 0.
+const kinds = new Uint8Array(256);
+kinds[0x5b /* [ */] = Kind.VBox;
+kinds[0x28 /* ( */] = Kind.HBox;
+kinds[0x76 /* v */] = Kind.VoidVBox;
+kinds[0x68 /* h */] = Kind.VoidHBox;
+kinds[0x6b /* k */] = Kind.Kern;
+kinds[0x67 /* g */] = Kind.Glue;
+kinds[0x24 /* $ */] = Kind.Math;
+kinds[0x72 /* r */] = Kind.Rule;
+kinds[0x78 /* x */] = Kind.Boundary;
 
 /**
  * Reads SyncTeX v1 records as they arrive, one chunk of uncompressed bytes at
- * a time, into a tree of nodes stored as integer columns. It builds the same
+ * a time, into a tree of nodes stored as compact integer columns. It builds the same
  * tree as the reference parser, including its box boundaries and visible box
  * sizes, so searches can follow the reference's rules:
  * https://github.com/jlaurens/synctex/blob/main/synctex_parser.c
@@ -87,29 +93,33 @@ export class SyncTexParser {
   private readonly names: string[] = [];
   private readonly ids = new Map<string, number>();
 
-  private readonly nodes = new Nodes(4096, 256);
+  private readonly nodes = new NodesBuilder();
   private readonly pages: number[] = [];
   private readonly pageStarts: number[] = [];
   private page = 0;
   private form = 0;
   private lastV = 0;
-  // Open boxes, innermost last.
-  private readonly open: number[] = [];
-  // Per open box, the `x` nodes at its start, waiting for the line of the
-  // next node of another kind: their own line is often wrong.
-  private readonly pending: number[][] = [];
+  // Open boxes, innermost last: the first `depth` entries. Closed entries
+  // are kept for reuse.
+  private readonly stack: OpenBox[] = [];
+  private depth = 0;
+  // The `x` nodes at the start of open boxes, waiting for the line of the
+  // next node of another kind: their own line is often wrong. Each open box's
+  // start in `waiting` is its `waitingFrom`.
+  private readonly waiting: number[] = [];
   // A box ending with a kern then a glue (as a paragraph's last line ends
   // with \parfillskip) gives both the line of the node before them.
   private lastKern = -1;
   private lastGlue = -1;
+  private beforeKern = -1;
 
   // Cursor of the record being scanned.
   private at = 0;
 
   constructor(options: SyncTexOptions = {}) {
     this.resolveInput = options.resolveInput;
-    this.maxBytes = options.maxBytes ?? 256 * 1024 * 1024;
-    this.maxNodes = options.maxNodes ?? 8_000_000;
+    this.maxBytes = options.maxBytes ?? Infinity;
+    this.maxNodes = options.maxNodes ?? Infinity;
   }
 
   push(chunk: Uint8Array) {
@@ -151,17 +161,17 @@ export class SyncTexParser {
       throw new SyncTexError("SyncTeX file is incomplete");
     if (this.unit <= 0 || this.magnification <= 0)
       throw new SyncTexError("Unsupported SyncTeX transformation");
-    this.nodes.trim();
+    const nodes = this.nodes.finish();
     const scale = 65781.76; // Scaled points per PDF point.
     return new SyncTex({
       names: this.names,
       pages: this.pages,
-      pageStarts: [...this.pageStarts, this.nodes.count],
+      pageStarts: [...this.pageStarts, nodes.count],
       unit: (this.unit * this.magnification) / 1000 / scale,
       offsetX: (this.offsetX * this.unit) / scale,
       offsetY: (this.offsetY * this.unit) / scale,
       bound: Math.trunc(1_500_000 / (this.magnification / 1000)),
-      nodes: this.nodes,
+      nodes,
     });
   }
 
@@ -242,11 +252,11 @@ export class SyncTexParser {
     }
     if (!this.page || this.form) return;
     if (first === 0x5d /* ] */ || first === 0x29 /* ) */) {
-      if (this.open.length) this.close();
+      if (this.depth) this.close();
       return;
     }
-    const kind = kinds[first];
-    if (kind !== undefined) this.node(kind, bytes, start + 1, end);
+    const kind = kinds[first]!;
+    if (kind) this.node(kind, bytes, start + 1, end);
   }
 
   private preamble(bytes: Uint8Array, start: number, end: number) {
@@ -336,39 +346,56 @@ export class SyncTexParser {
     ))
       throw new SyncTexError("Invalid SyncTeX coordinates");
     this.lastV = v;
-    const parent = this.open.at(-1) ?? -1;
+    const parent = this.depth ? this.stack[this.depth - 1]! : null;
     // Nodes outside any box are form contents, in the form's coordinates.
-    if (parent < 0 && kind !== Kind.VBox && kind !== Kind.HBox) return;
+    if (!parent && kind !== Kind.VBox && kind !== Kind.HBox) return;
     const file = this.files.get(tag) ?? -1;
     const index = this.add(kind, file, line, h, v, width, height, depth);
-    const n = this.nodes;
+    if (parent) {
+      parent.before = parent.last;
+      parent.last = index;
+      if (kind !== Kind.HBox) {
+        // A horizontal box counts toward its parent's mean line when it
+        // closes; other nodes count with their line, as it is then.
+        if (parent.first < 0) parent.first = index;
+        parent.weight++;
+        parent.sum += line;
+      }
+    }
     switch (kind) {
       case Kind.VBox:
-        this.open.push(index);
-        this.pending.push([]);
+      case Kind.HBox: {
+        const { slot, wideSlot } = this.nodes;
+        const box = this.openBox(index, kind, slot, wideSlot);
+        box.file = file;
+        box.line = line;
+        box.h = h;
+        box.v = v;
+        box.width = width;
+        box.height = height;
+        box.depth = depth;
+        if (kind === Kind.HBox) {
+          // The leading boundary takes the first child's line when the box
+          // closes.
+          box.last = this.add(Kind.BoxBoundary, file, line, h, v, 0, 0, 0);
+        }
         break;
-      case Kind.HBox:
-        this.open.push(index);
-        this.pending.push([]);
-        // The leading boundary takes the first child's line when the box
-        // closes.
-        this.add(Kind.BoxBoundary, file, line, h, v, 0, 0, 0);
-        break;
+      }
       case Kind.Boundary: {
-        this.contain(parent, h, v, 0, 0, 0);
-        const waiting = this.pending.at(-1)!;
+        const box = parent!;
+        this.contain(box, h, v, 0, 0, 0);
         if (
-          waiting.length ||
-          (index === parent + 2 && n.kind[parent] === Kind.HBox)
+          this.waiting.length > box.waitingFrom ||
+          (index === box.node + 2 && box.kind === Kind.HBox)
         )
-          waiting.push(index);
+          this.waiting.push(index);
         break;
       }
       case Kind.Kern:
-        this.settle(index);
+        this.settle(file, line);
         // A kern's position is recorded after the move.
         this.contain(
-          parent,
+          parent!,
           width > 0 ? h - width : h,
           v,
           Math.abs(width),
@@ -376,33 +403,34 @@ export class SyncTexParser {
           0,
         );
         this.lastKern = index;
+        this.beforeKern = parent!.before;
         this.lastGlue = -1;
         return;
       case Kind.Glue:
-        this.settle(index);
-        this.contain(parent, h, v, 0, 0, 0);
+        this.settle(file, line);
+        this.contain(parent!, h, v, 0, 0, 0);
         if (this.lastKern >= 0) this.lastGlue = index;
         else this.lastKern = this.lastGlue = -1;
         return;
       case Kind.Math:
-        this.settle(index);
-        this.contain(parent, h, v, 0, 0, 0);
+        this.settle(file, line);
+        this.contain(parent!, h, v, 0, 0, 0);
         break;
       case Kind.Rule:
       case Kind.VoidVBox:
-        this.settle(index);
+        this.settle(file, line);
         break;
       // Rules and void vertical boxes don't grow the box: rules are
       // sometimes far too big.
       case Kind.VoidHBox:
-        this.settle(index);
+        this.settle(file, line);
         this.contain(
-          parent,
+          parent!,
           width < 0 ? h + width : h,
           v,
           Math.abs(width),
-          n.height(index),
-          n.depth(index),
+          height,
+          depth,
         );
         break;
     }
@@ -423,7 +451,7 @@ export class SyncTexParser {
       throw new SyncTexError("SyncTeX file has too many nodes");
     return this.nodes.add(
       kind,
-      this.open.at(-1) ?? -1,
+      this.depth ? this.stack[this.depth - 1]!.node : -1,
       file,
       line,
       h,
@@ -434,116 +462,144 @@ export class SyncTexParser {
     );
   }
 
+  private openBox(node: number, kind: Kind, slot: number, wideSlot: number) {
+    let box = this.stack[this.depth];
+    if (!box) this.stack.push((box = new OpenBox()));
+    this.depth++;
+    box.node = node;
+    box.kind = kind;
+    box.slot = slot;
+    box.wideSlot = wideSlot;
+    box.first = box.last = box.before = -1;
+    box.weight = box.sum = 0;
+    box.waitingFrom = this.waiting.length;
+    return box;
+  }
+
   private close() {
-    const box = this.open.at(-1)!;
+    const box = this.stack[--this.depth]!;
     const n = this.nodes;
-    if (n.kind[box] === Kind.HBox) {
-      const leading = box + 1;
-      const children = siblings(n, leading, n.count);
-      if (children.length > 1) {
-        n.line[leading] = n.line[children[1]!]!;
-        let weight = 0;
-        let sum = 0;
-        for (const child of children.slice(1)) {
-          const w = n.kind[child] === Kind.HBox ? n.weight(child) : 0;
-          if (w) {
-            weight += w;
-            sum += n.mean(child) * w;
-          } else {
-            weight++;
-            sum += n.kind[child] === Kind.HBox ? n.mean(child) : n.line[child]!;
-          }
-        }
-        n.setMean(
-          box,
-          Math.floor((sum + Math.floor(weight / 2)) / weight),
-          weight,
-        );
+    let mean = 0;
+    let weight = 0;
+    if (box.kind === Kind.HBox) {
+      const leading = box.node + 1;
+      if (box.first >= 0) {
+        n.setLine(leading, n.line(box.first));
+        weight = box.weight;
+        mean = Math.floor((box.sum + Math.floor(weight / 2)) / weight);
       } else {
-        n.setMean(box, n.line[box]!, 1);
+        weight = 1;
+        mean = box.line;
       }
-      const last = children.at(-1)!;
+      // Added while the box is still the innermost, so that it is a child.
+      this.depth++;
       this.add(
         Kind.BoxBoundary,
-        n.file[last]!,
-        n.line[last]!,
-        n.h[box]! + n.width[box]!,
-        n.v[box]!,
+        n.file(box.last),
+        n.line(box.last),
+        box.h + box.width,
+        box.v,
         0,
         0,
         0,
       );
-      n.h[leading] = n.h[box]!;
-      n.v[leading] = n.v[box]!;
-      if (this.lastKern >= 0 && this.lastGlue >= 0) {
-        const before = children[children.indexOf(this.lastKern) - 1];
-        if (before !== undefined) {
-          n.file[this.lastKern] = n.file[this.lastGlue] = n.file[before]!;
-          n.line[this.lastKern] = n.line[this.lastGlue] = n.line[before]!;
-          n.hidden[this.lastKern] = n.hidden[this.lastGlue] = 1;
-        }
+      this.depth--;
+      n.setH(leading, box.h);
+      if (this.lastKern >= 0 && this.lastGlue >= 0 && this.beforeKern >= 0) {
+        n.copyLine(this.lastKern, this.beforeKern);
+        n.copyLine(this.lastGlue, this.beforeKern);
+        n.hide(this.lastKern);
+        n.hide(this.lastGlue);
       }
     }
-    this.open.pop();
-    this.pending.pop();
-    n.setEnd(box, n.count);
-    this.settle(box);
-    // Only a horizontal box grows its parent.
-    const parent = n.kind[box] === Kind.HBox ? (this.open.at(-1) ?? -1) : -1;
-    const width = n.width[box]!;
-    this.contain(
-      parent,
-      width < 0 ? n.h[box]! + width : n.h[box]!,
-      n.v[box]!,
-      Math.abs(width),
-      n.height(box),
-      n.depth(box),
+    this.waiting.length = box.waitingFrom;
+    n.closeBox(
+      box.node,
+      box.slot,
+      box.wideSlot,
+      box.h,
+      box.width,
+      box.height,
+      box.depth,
+      mean,
     );
+    this.settle(box.file, box.line);
+    // Only a horizontal box grows its parent, and counts toward its mean
+    // line, with the weight of what it holds.
+    const parent = this.depth ? this.stack[this.depth - 1]! : null;
+    if (parent && box.kind === Kind.HBox) {
+      if (parent.first < 0) parent.first = box.node;
+      parent.weight += weight;
+      parent.sum += mean * weight;
+      this.contain(
+        parent,
+        box.width < 0 ? box.h + box.width : box.h,
+        box.v,
+        Math.abs(box.width),
+        box.height,
+        box.depth,
+      );
+    }
     this.lastKern = this.lastGlue = -1;
+    if (box.kind === Kind.HBox) this.seal();
   }
 
   // Gives the waiting `x` nodes of the innermost open box the file and line
-  // of a node.
-  private settle(node: number) {
-    const waiting = this.pending.at(-1);
-    if (!waiting?.length) return;
+  // of the node that follows them.
+  private settle(file: number, line: number) {
+    if (!this.depth) return;
+    const box = this.stack[this.depth - 1]!;
+    const waiting = this.waiting;
+    if (waiting.length === box.waitingFrom) return;
     const n = this.nodes;
-    for (const x of waiting) {
-      n.file[x] = n.file[node]!;
-      n.line[x] = n.line[node]!;
+    for (let j = box.waitingFrom; j < waiting.length; j++) {
+      const x = waiting[j]!;
+      box.sum += line - n.line(x);
+      n.setFileLine(x, file, line);
     }
-    waiting.length = 0;
+    waiting.length = box.waitingFrom;
+  }
+
+  // Lets the builder seal the nodes whose line and file can no longer
+  // change: all but those from the outermost open horizontal box's leading
+  // boundary on, and the waiting `x` nodes.
+  private seal() {
+    let end = this.nodes.count;
+    if (this.waiting.length) end = Math.min(end, this.waiting[0]!);
+    for (let d = 0; d < this.depth; d++)
+      if (this.stack[d]!.kind === Kind.HBox) {
+        end = Math.min(end, this.stack[d]!.node + 1);
+        break;
+      }
+    this.nodes.seal(end);
   }
 
   private closeAll() {
-    while (this.open.length) this.close();
+    while (this.depth) this.close();
   }
 
   // Grows a horizontal box's visible size to hold a box, as the reference
   // parser's _synctex_make_hbox_contain_box does (one side at a time).
   private contain(
-    box: number,
+    box: OpenBox,
     left: number,
     v: number,
     width: number,
     height: number,
     depth: number,
   ) {
-    const n = this.nodes;
-    if (box < 0 || n.kind[box] !== Kind.HBox) return;
+    if (box.kind !== Kind.HBox) return;
     const right = left + width;
     const top = v - height;
     const bottom = v + depth;
-    const min = n.h[box]!;
-    const max = min + n.width[box]!;
+    const min = box.h;
+    const max = min + box.width;
     if (left < min) {
-      n.h[box] = left;
-      n.width[box] = max - left;
-    } else if (right > max) n.width[box] = right - min;
-    const baseline = n.v[box]!;
-    if (top < baseline - n.height(box)) n.setHeight(box, baseline - top);
-    else if (bottom > baseline + n.depth(box))
-      n.setDepth(box, bottom - baseline);
+      box.h = left;
+      box.width = max - left;
+    } else if (right > max) box.width = right - min;
+    if (top < box.v - box.height) box.height = box.v - top;
+    else if (bottom > box.v + box.depth) box.depth = bottom - box.v;
   }
 
   // Reads a decimal integer at the cursor; NaN when there is none.
@@ -565,16 +621,35 @@ export class SyncTexParser {
   }
 }
 
+// A box being read. Horizontal boxes keep their visible size here until they
+// close, and what they need for their mean line.
+class OpenBox {
+  node = 0;
+  kind = Kind.VBox;
+  file = 0;
+  /** The box's rows among nodes with a size and with a width. */
+  slot = 0;
+  wideSlot = 0;
+  line = 0;
+  h = 0;
+  v = 0;
+  width = 0;
+  height = 0;
+  depth = 0;
+  /** The first child after the leading boundary, or -1. */
+  first = -1;
+  /** The last child, and the one before it. */
+  last = -1;
+  before = -1;
+  /** The weight and weighted sum of the children's lines. */
+  weight = 0;
+  sum = 0;
+  waitingFrom = 0;
+}
+
 // False for NaN too.
 function fits(value: number) {
   return value >= -INT32_MAX && value <= INT32_MAX;
-}
-
-/** The children of a box, from its first child up to `end`. */
-export function siblings(n: Nodes, first: number, end: number) {
-  const list: number[] = [];
-  for (let i = first; i < end; i = n.end(i)) list.push(i);
-  return list;
 }
 
 function startsWith(

@@ -1,4 +1,4 @@
-import { isBox, Kind, type Nodes } from "./nodes.js";
+import { isBox, Kind, type Nodes, type Page } from "./nodes.js";
 
 /**
  * A box in the PDF, in PDF points (1/72 in) from the top left of the
@@ -43,27 +43,51 @@ type Data = {
   nodes: Nodes;
 };
 
+type LineIndex = {
+  /** Where each file's runs start, then the number of runs. */
+  starts: Uint32Array;
+  /** Each run's first node. */
+  runs: Uint32Array;
+  /** Each run's line. */
+  lines: Int32Array;
+};
+
 const INT_MAX = 2 ** 31 - 1;
 const NONE = { node: -1, distance: INT_MAX };
 type Hit = { h: number; v: number };
 type Near = { node: number; distance: number };
 
+// Decoded pages kept for the next searches.
+const CACHED_PAGES = 8;
+
 /**
  * The nodes of a SyncTeX file. Query it with `forward` (source to PDF) and
  * `inverse` (PDF to source).
+ *
+ * Searches decode the pages they look at into flat columns and keep the last
+ * few, so that searches on the same pages, as when following the cursor,
+ * don't decode them again.
  */
 export class SyncTex {
   readonly #data: Data;
   readonly #n: Nodes;
-  // Built on the first forward search: indices of nodes from known files,
-  // sorted by file, line, then document order, and where each file starts.
-  #order: Uint32Array | null = null;
-  #fileStarts: Uint32Array | null = null;
+  readonly #fileIds = new Map<string, number>();
+  readonly #pageIds = new Map<number, number>();
+  // Built on the first forward search.
+  #index: LineIndex | null = null;
+  // By page index, most recently used last.
+  readonly #pages = new Map<number, Page>();
+  #lastPage: Page | null = null;
+  #lastAt = -1;
 
   /** @internal Use `parseSyncTex` or `readSyncTex`. */
   constructor(data: Data) {
     this.#data = data;
     this.#n = data.nodes;
+    data.names.forEach((name, id) => this.#fileIds.set(name, id));
+    data.pages.forEach((page, at) => {
+      if (!this.#pageIds.has(page)) this.#pageIds.set(page, at);
+    });
   }
 
   /** The names of the known inputs, in the order TeX opened them. */
@@ -92,11 +116,9 @@ export class SyncTex {
    * only when the line has nothing else.
    */
   forward(path: string, line: number): SyncTexBox[] {
-    const file = this.#data.names.indexOf(path);
-    if (file < 0) return [];
-    const order = this.#sorted();
-    const starts = this.#fileStarts!;
-    const lines = this.#n.line;
+    const file = this.#fileIds.get(path);
+    if (file === undefined) return [];
+    const { starts, lines } = this.#lineIndex();
     const first = starts[file]!;
     const end = starts[file + 1]!;
     if (first === end) return [];
@@ -105,39 +127,82 @@ export class SyncTex {
       let high = end;
       while (low < high) {
         const middle = (low + high) >>> 1;
-        if (lines[order[middle]!]! < target) low = middle + 1;
+        if (lines[middle]! < target) low = middle + 1;
         else high = middle;
       }
       return low;
     };
+    const n = this.#n;
     // Same sequence as the reference: line, +1, -1, +2, -2, … 100 tries.
-    line = Math.min(line, lines[order[end - 1]!]!);
+    line = Math.min(line, lines[end - 1]!);
     for (let offset = 0, tries = 0; tries < 100; tries++) {
       const target = line + offset;
       offset = offset > 0 ? -offset : -offset + 1;
       if (target < 1) continue;
       const at = lowerBound(target);
-      if (at === end || lines[order[at]!] !== target) continue;
-      const matches: number[] = [];
-      for (let i = at; i < end && lines[order[i]!] === target; i++)
-        matches.push(order[i]!);
-      const leaves = matches.filter((node) => !isBox(this.#n.kind[node]!));
+      if (at === end || lines[at] !== target) continue;
+      const matches = this.#lineNodes(at, end, target);
+      const leaves = matches.filter((node) => !isBox(n.kind(node)));
       // Each box once, by page, then the box holding most of the line first.
       const counts = new Map<number, number>();
+      const pageOf = new Map<number, number>();
+      let page: Page | null = null;
+      let pageAt = -1;
+      // Nodes in the same box show the same box.
+      let lastParent = -2;
+      let lastBox = -1;
       for (const node of leaves.length ? leaves : matches) {
-        const box = this.#visibleBox(node);
-        if (box >= 0) counts.set(box, (counts.get(box) ?? 0) + 1);
+        if (!page || node < page.start || node >= page.start + page.count) {
+          pageAt = this.#pageIndex(node);
+          page = this.#page(pageAt);
+          lastParent = -2;
+        }
+        const local = node - page.start;
+        let box: number;
+        if (isBox(page.kind[local]!)) box = this.#visibleBox(page, local);
+        else {
+          if (page.parent[local] !== lastParent) {
+            lastParent = page.parent[local]!;
+            lastBox = this.#visibleBox(page, local);
+          }
+          box = lastBox;
+        }
+        if (box < 0) continue;
+        const key = page.start + box;
+        const seen = counts.get(key);
+        if (seen === undefined) {
+          counts.set(key, 1);
+          pageOf.set(key, pageAt);
+        } else counts.set(key, seen + 1);
       }
       return [...counts.keys()]
         .sort(
           (a, b) =>
-            this.#pageIndex(a) - this.#pageIndex(b) ||
+            pageOf.get(a)! - pageOf.get(b)! ||
             counts.get(b)! - counts.get(a)! ||
             a - b,
         )
-        .map((box) => this.#box(box, file, target));
+        .map((box) => {
+          const page = this.#page(pageOf.get(box)!);
+          return this.#box(page, box - page.start, file, target);
+        });
     }
     return [];
+  }
+
+  // The searchable nodes of the runs from `at` in the line index that have
+  // the target line, in document order.
+  #lineNodes(at: number, end: number, target: number) {
+    const { runs, lines } = this.#index!;
+    const n = this.#n;
+    const count = n.count;
+    const matches: number[] = [];
+    for (let r = at; r < end && lines[r] === target; r++) {
+      const start = runs[r]!;
+      for (let i = start; i < count && (i === start || !n.runStart(i)); i++)
+        if (this.#searchable(i)) matches.push(i);
+    }
+    return matches;
   }
 
   /**
@@ -157,57 +222,76 @@ export class SyncTex {
     y: number,
     { maxDistance = Infinity }: InverseSearchOptions = {},
   ): SyncTexBox | null {
-    const at = this.#data.pages.indexOf(page);
-    if (at < 0) return null;
-    const start = this.#data.pageStarts[at]!;
-    const end = this.#data.pageStarts[at + 1]!;
-    if (start === end) return null;
+    const at = this.#pageIds.get(page);
+    if (at === undefined) return null;
+    const p = this.#page(at);
+    if (!p.count) return null;
     const { unit, offsetX, offsetY } = this.#data;
     const hit = {
       h: Math.trunc((x - offsetX) / unit),
       v: Math.trunc((y - offsetY) / unit),
     };
-    const candidates = this.#editQuery(hit, start, end);
-    const n = this.#n;
-    const found = candidates.find((node) => node >= 0 && n.file[node]! >= 0);
+    const candidates = this.#editQuery(p, hit);
+    const found = candidates.find((node) => node >= 0 && p.file[node]! >= 0);
     if (found === undefined) return null;
-    const box = this.#visibleBox(found);
-    const result = this.#box(box, n.file[found]!, n.line[found]!);
+    const box = this.#visibleBox(p, found);
+    const result = this.#box(p, box, p.file[found]!, p.line[found]!);
     const dx = Math.max(result.x - x, 0, x - result.x - result.width);
     const dy = Math.max(result.y - y, 0, y - result.y - result.height);
     return Math.hypot(dx, dy) <= maxDistance ? result : null;
   }
 
-  // synctex_iterator_new_edit: the nodes found, best first.
-  #editQuery(hit: Hit, start: number, end: number): number[] {
-    const n = this.#n;
+  // The page at an index, decoded.
+  #page(at: number): Page {
+    if (at === this.#lastAt) return this.#lastPage!;
+    let page = this.#pages.get(at);
+    if (page) this.#pages.delete(at);
+    else {
+      // Reuse the least recently used page's memory.
+      let spare: Page | undefined;
+      if (this.#pages.size >= CACHED_PAGES) {
+        const [oldest, old] = this.#pages.entries().next().value!;
+        this.#pages.delete(oldest);
+        spare = old;
+      }
+      const { pageStarts } = this.#data;
+      page = this.#n.page(pageStarts[at]!, pageStarts[at + 1]!, spare);
+    }
+    this.#pages.set(at, page);
+    this.#lastAt = at;
+    this.#lastPage = page;
+    return page;
+  }
+
+  // synctex_iterator_new_edit: the nodes found, best first. Like everything
+  // below, it works on one page, numbering its nodes from 0.
+  #editQuery(p: Page, hit: Hit): number[] {
     let node = -1;
     let left: Near = NONE;
     let right: Near = { node: -1, distance: 0 };
-    // Boxes in the order the reference lists them: the last to close first.
-    const hboxes: number[] = [];
-    for (let i = start; i < end; i++)
-      if (n.kind[i] === Kind.HBox) hboxes.push(i);
-    hboxes.sort((a, b) => n.end(a) - n.end(b) || b - a).reverse();
-    const containing = hboxes.findIndex((box) => this.#inBox(hit, box));
-    if (containing >= 0) {
+    const hboxes = hboxOrder(p);
+    let containing = 0;
+    while (containing < hboxes.length && !inBox(p, hit, hboxes[containing]!))
+      containing++;
+    if (containing < hboxes.length) {
       node = hboxes[containing]!;
-      for (const next of hboxes.slice(containing + 1))
-        if (this.#inBox(hit, next)) node = this.#smallest(next, node);
-      node = this.#deepestContainer(hit, node);
-      ({ left, right } = this.#closestChildren(hit, node));
+      for (let k = containing + 1; k < hboxes.length; k++)
+        if (inBox(p, hit, hboxes[k]!)) node = smallest(p, hboxes[k]!, node);
+      node = deepestContainer(p, hit, node);
+      ({ left, right } = closestChildren(p, hit, node));
     } else {
-      left = this.#closestDeepChild(hit, -1, start, end);
+      left = closestDeepChild(p, hit, 0, p.count);
       right = { node: -1, distance: 0 };
     }
     if (right.node >= 0 && left.node >= 0) {
+      const { file, line } = p;
       if (
-        n.file[right.node] !== n.file[left.node] ||
-        n.line[right.node] !== n.line[left.node]
+        file[right.node] !== file[left.node] ||
+        line[right.node] !== line[left.node]
       ) {
         if (
-          n.line[right.node]! < n.line[left.node]! ||
-          (n.line[right.node] === n.line[left.node] &&
+          line[right.node]! < line[left.node]! ||
+          (line[right.node] === line[left.node] &&
             left.distance > right.distance)
         )
           [left, right] = [right, left];
@@ -219,281 +303,29 @@ export class SyncTex {
     return [left.node >= 0 ? left.node : node];
   }
 
-  // _synctex_smallest_container_v2
-  #smallest(a: number, b: number) {
-    const n = this.#n;
-    const height = (i: number) => Math.abs(n.height(i)) + Math.abs(n.depth(i));
-    const areaA = height(a) * Math.abs(n.width[a]!);
-    const areaB = height(b) * Math.abs(n.width[b]!);
-    if (areaA !== areaB) return areaA < areaB ? a : b;
-    if (height(a) !== height(b)) return height(a) < height(b) ? a : b;
-    return a;
-  }
-
-  // _synctex_eq_deepest_container_v2
-  #deepestContainer(hit: Hit, node: number): number {
-    const n = this.#n;
-    if (node < 0 || n.end(node) === node + 1) return -1;
-    for (const child of this.#children(node))
-      if (this.#inBox(hit, child)) {
-        const deep = this.#deepestContainer(hit, child);
-        if (deep >= 0) return deep;
-      }
-    if (n.kind[node] === Kind.VBox) {
-      let best: Near = NONE;
-      for (const child of this.#children(node))
-        if (n.end(child) > child + 1) {
-          const distance = this.#distance(hit, child);
-          if (distance <= best.distance) best = { node: child, distance };
-        }
-      if (best.node >= 0) return best.node;
-    }
-    return this.#inBox(hit, node) ? node : -1;
-  }
-
-  // _synctex_eq_deepest_container_v3
-  #deepestContainer3(hit: Hit, node: number): Near {
-    const n = this.#n;
-    if (n.end(node) === node + 1) return NONE;
-    for (const child of this.#children(node)) {
-      const deep = this.#deepestContainer3(hit, child);
-      if (deep.node >= 0) return deep;
-    }
-    if (n.kind[node] === Kind.VBox) {
-      let best: Near = NONE;
-      for (const child of this.#children(node))
-        if (n.end(child) > child + 1) {
-          const distance = this.#distance(hit, child);
-          if (distance < best.distance) best = { node: child, distance };
-        }
-      if (best.node >= 0) return best;
-    }
-    return this.#inBox(hit, node) ? { node, distance: 0 } : NONE;
-  }
-
-  // _synctex_eq_get_closest_children_in_box_v2. The reference's version for
-  // vertical boxes never finds anything, so neither does this one.
-  #closestChildren(hit: Hit, node: number): { left: Near; right: Near } {
-    const n = this.#n;
-    let left: Near = NONE;
-    let right: Near = NONE;
-    if (node < 0 || n.end(node) === node + 1 || n.kind[node] !== Kind.HBox)
-      return { left, right };
-    const better = (current: Near, child: number) =>
-      current.node >= 0 &&
-      n.file[current.node] === n.file[child] &&
-      n.line[current.node]! > n.line[child]!;
-    for (const child of this.#children(node)) {
-      const distance = this.#hDistance(hit, child);
-      if (distance > 0) {
-        if (
-          right.distance > distance ||
-          (right.distance === distance && better(right, child))
-        )
-          right = { node: child, distance };
-      } else if (distance === 0) {
-        if (n.end(child) > child + 1) return this.#closestChildren(hit, child);
-        left = { node: child, distance: 0 };
-      } else if (
-        left.distance > -distance ||
-        (left.distance === -distance && better(left, child))
-      )
-        left = { node: child, distance: -distance };
-    }
-    const narrow = (near: Near): Near => {
-      if (near.node < 0) return near;
-      const deep = this.#deepestContainer3(hit, near.node);
-      if (deep.node >= 0) near = deep;
-      const closest = this.#closestDeepChild(hit, near.node);
-      return closest.node >= 0
-        ? { node: closest.node, distance: near.distance }
-        : near;
-    };
-    return { left: narrow(left), right: narrow(right) };
-  }
-
-  // __synctex_closest_deep_child_v2, over a box's children or, with no box,
-  // over the top level nodes between start and end.
-  #closestDeepChild(
-    hit: Hit,
-    node: number,
-    start = node + 1,
-    end = this.#n.end(node),
-  ): Near {
-    const n = this.#n;
-    let best: Near = NONE;
-    for (let child = start; child < end; child = n.end(child)) {
-      const near: Near = isBox(n.kind[child]!)
-        ? this.#closestDeepChild(hit, child)
-        : { node: child, distance: this.#distance(hit, child) };
-      if (
-        near.distance < best.distance ||
-        (near.distance === best.distance &&
-          (near.node < 0 || n.kind[near.node] !== Kind.Kern))
-      )
-        best = near;
-    }
-    return best;
-  }
-
-  *#children(node: number) {
-    const n = this.#n;
-    for (let child = node + 1; child < n.end(node); child = n.end(child))
-      yield child;
-  }
-
-  #inBox(hit: Hit, node: number) {
-    return this.#hDistance(hit, node) === 0 && this.#vDistance(hit, node) === 0;
-  }
-
-  // _synctex_point_h_ordered_distance_v2: positive when the node is to the
-  // right of the point.
-  #hDistance(hit: Hit, i: number) {
-    const n = this.#n;
-    switch (n.kind[i]) {
-      case Kind.VBox:
-      case Kind.VoidVBox:
-      case Kind.VoidHBox:
-      case Kind.HBox: {
-        const min = n.h[i]!;
-        const max = min + Math.abs(n.width[i]!);
-        return hit.h < min ? min - hit.h : hit.h > max ? max - hit.h : 0;
-      }
-      case Kind.Kern: {
-        // A kern's position is recorded after the move. Measure from its
-        // closest edge, with a penalty so overlapping nodes win.
-        let min: number;
-        let max = n.width[i]!;
-        if (max < 0) {
-          min = n.h[i]!;
-          max = min - max;
-        } else {
-          min = n.h[i]! - max;
-          max = n.h[i]!;
-        }
-        const middle = Math.trunc((min + max) / 2);
-        if (hit.h < min) return min - hit.h + 1;
-        if (hit.h > max) return max - hit.h - 1;
-        if (hit.h > middle) return max - hit.h + 1;
-        return min - hit.h - 1;
-      }
-      case Kind.Rule:
-      case Kind.Glue:
-      case Kind.Math:
-      case Kind.Boundary:
-      case Kind.BoxBoundary:
-        return n.h[i]! - hit.h;
-    }
-    return INT_MAX;
-  }
-
-  // _synctex_point_v_ordered_distance_v2: positive when the node is above
-  // the point.
-  #vDistance(hit: Hit, i: number) {
-    const n = this.#n;
-    let min: number;
-    let max: number;
-    switch (n.kind[i]) {
-      case Kind.VBox:
-      case Kind.VoidVBox:
-      case Kind.VoidHBox:
-      case Kind.HBox:
-        min = n.v[i]! - Math.abs(n.height(i));
-        max = n.v[i]! + Math.abs(n.depth(i));
-        break;
-      case Kind.Rule:
-      case Kind.Kern:
-      case Kind.Glue:
-      case Kind.Math: {
-        const parent = n.parent[i]!;
-        min = n.v[i]! - Math.abs(n.boxHeight(parent));
-        max = n.v[i]! + Math.abs(n.boxDepth(parent));
-        break;
-      }
-      default:
-        return INT_MAX;
-    }
-    return hit.v < min ? min - hit.v : hit.v > max ? max - hit.v : 0;
-  }
-
-  // _synctex_point_node_distance_v2
-  #distance(hit: Hit, i: number) {
-    const n = this.#n;
-    const h = n.h[i]!;
-    const v = n.v[i]!;
-    switch (n.kind[i]) {
-      case Kind.VBox:
-      case Kind.HBox:
-        return toBox(
-          hit,
-          h,
-          h + Math.abs(n.width[i]!),
-          v - Math.abs(n.height(i)),
-          v + Math.abs(n.depth(i)),
-        );
-      case Kind.VoidVBox:
-      case Kind.VoidHBox: {
-        const top = v - Math.abs(n.height(i));
-        const bottom = v + Math.abs(n.depth(i));
-        const right = h + Math.abs(n.width[i]!);
-        return Math.min(
-          toBox(hit, h, h, top, bottom),
-          toBox(hit, right, right, top, bottom),
-        );
-      }
-      case Kind.Kern: {
-        const top = v - Math.abs(n.boxHeight(n.parent[i]!));
-        const other = h - n.width[i]!;
-        return Math.min(
-          toBox(hit, h, h, top, v),
-          toBox(hit, other, other, top, v),
-        );
-      }
-      case Kind.Glue:
-      case Kind.Math:
-      case Kind.Boundary:
-      case Kind.BoxBoundary: {
-        const parent = n.parent[i]!;
-        const top = v - (parent < 0 ? 0 : Math.abs(n.boxHeight(parent)));
-        return toBox(hit, h, h, top, v);
-      }
-    }
-    return INT_MAX;
-  }
-
   // _synctex_node_box_visible: the box to show for a node. From the box
   // around it, climb enclosing horizontal boxes while their mean line stays
   // within one line, stopping at the first that is large.
-  #visibleBox(node: number) {
-    const n = this.#n;
-    if (!isBox(n.kind[node]!)) node = n.parent[node]!;
+  #visibleBox(p: Page, node: number) {
+    if (!isBox(p.kind[node]!)) node = p.parent[node]!;
     if (node < 0) return node;
     const { bound } = this.#data;
-    const mean = this.#meanLine(node);
+    const mean = meanLine(p, node);
     for (
-      let parent = n.parent[node]!;
+      let parent = p.parent[node]!;
       parent >= 0;
-      parent = n.parent[parent]!
+      parent = p.parent[parent]!
     ) {
-      if (n.kind[parent] !== Kind.HBox) continue;
-      if (Math.abs(mean - n.mean(parent)) > 1) return node;
+      if (p.kind[parent] !== Kind.HBox) continue;
+      if (Math.abs(mean - p.mean[parent]!) > 1) return node;
       if (
-        n.boxWidth(parent) > bound ||
-        n.boxHeight(parent) + n.boxDepth(parent) > bound
+        p.boxWidth[parent]! > bound ||
+        p.boxHeight[parent]! + p.boxDepth[parent]! > bound
       )
         return parent;
       node = parent;
     }
     return node;
-  }
-
-  #meanLine(node: number) {
-    const n = this.#n;
-    if (n.kind[node] === Kind.HBox) return n.mean(node);
-    const parent = n.parent[node]!;
-    return parent >= 0 && n.kind[parent] === Kind.HBox
-      ? n.mean(parent)
-      : n.line[node]!;
   }
 
   #pageIndex(node: number) {
@@ -508,52 +340,93 @@ export class SyncTex {
     return low;
   }
 
-  #box(box: number, file: number, line: number): SyncTexBox {
-    const n = this.#n;
+  #box(p: Page, box: number, file: number, line: number): SyncTexBox {
     const { unit, offsetX, offsetY, names, pages } = this.#data;
-    const low = this.#pageIndex(box);
-    const width = n.width[box]!;
-    const height = Math.abs(n.height(box));
+    const width = p.width[box]!;
+    const height = Math.abs(p.height[box]!);
     return {
       path: names[file]!,
       line,
-      page: pages[low]!,
-      x: (width < 0 ? n.h[box]! + width : n.h[box]!) * unit + offsetX,
-      y: (n.v[box]! - height) * unit + offsetY,
+      page: pages[this.#pageIndex(p.start)]!,
+      x: (width < 0 ? p.h[box]! + width : p.h[box]!) * unit + offsetX,
+      y: (p.v[box]! - height) * unit + offsetY,
       width: Math.abs(width) * unit,
-      height: (height + Math.abs(n.depth(box))) * unit,
+      height: (height + Math.abs(p.depth[box]!)) * unit,
     };
   }
 
-  #sorted() {
-    if (this.#order) return this.#order;
+  // Runs of nodes with the same file and line that line searches can find,
+  // sorted by file, line, then document order: their first nodes and lines,
+  // and where each file starts.
+  #lineIndex(): LineIndex {
+    if (this.#index) return this.#index;
     const n = this.#n;
     const files = this.#data.names.length;
+    const { runFiles, runLines, runWords, count } = n;
+    // The first node of every run from a known file with a searchable node,
+    // by run, or -1.
+    const first = new Int32Array(runFiles.length).fill(-1);
+    let run = 0;
+    for (let word = 0; word < runWords.length; word++)
+      for (let bits = runWords[word]!; bits; bits &= bits - 1, run++) {
+        if (runFiles[run]! < 0) continue;
+        const start = word * 32 + 31 - Math.clz32(bits & -bits);
+        // Usually the first node; otherwise one of the rest of the run.
+        for (let i = start; i < count && (i === start || !n.runStart(i)); i++)
+          if (this.#searchable(i)) {
+            first[run] = start;
+            break;
+          }
+      }
+    // Each file's runs, then sorted by line, keeping document order.
     const starts = new Uint32Array(files + 1);
-    for (let i = 0; i < n.count; i++)
-      if (this.#searchable(i)) starts[n.file[i]! + 1]!++;
+    let low = INT_MAX;
+    let high = -INT_MAX;
+    for (let r = 0; r < first.length; r++)
+      if (first[r]! >= 0) {
+        starts[runFiles[r]! + 1]!++;
+        low = Math.min(low, runLines[r]!);
+        high = Math.max(high, runLines[r]!);
+      }
     for (let f = 0; f < files; f++) starts[f + 1]! += starts[f]!;
-    const next = starts.slice(0, files);
-    const order = new Uint32Array(starts[files]!);
-    for (let i = 0; i < n.count; i++)
-      if (this.#searchable(i)) order[next[n.file[i]!]!++] = i;
-    const lines = n.line;
-    for (let f = 0; f < files; f++)
-      order
-        .subarray(starts[f]!, starts[f + 1]!)
-        .sort((a, b) => lines[a]! - lines[b]! || a - b);
-    this.#fileStarts = starts;
-    this.#order = order;
-    return order;
+    const ids = new Uint32Array(starts[files]!);
+    const lines = new Int32Array(ids.length);
+    // TeX numbers lines densely, so a counting sort over (file, line) does,
+    // unless a file is damaged; then sort.
+    const span = high - low + 1;
+    if (ids.length && span * files <= 4 * ids.length + 65536) {
+      const slots = new Uint32Array(files * span + 1);
+      for (let r = 0; r < first.length; r++)
+        if (first[r]! >= 0)
+          slots[runFiles[r]! * span + runLines[r]! - low + 1]!++;
+      for (let k = 0; k < files * span; k++) slots[k + 1]! += slots[k]!;
+      for (let r = 0; r < first.length; r++)
+        if (first[r]! >= 0)
+          ids[slots[runFiles[r]! * span + runLines[r]! - low]!++] = r;
+    } else {
+      const next = starts.slice(0, files);
+      for (let r = 0; r < first.length; r++)
+        if (first[r]! >= 0) ids[next[runFiles[r]!]!++] = r;
+      for (let f = 0; f < files; f++)
+        ids
+          .subarray(starts[f]!, starts[f + 1]!)
+          .sort((a, b) => runLines[a]! - runLines[b]! || a - b);
+    }
+    const runs = new Uint32Array(ids.length);
+    for (let k = 0; k < ids.length; k++) {
+      runs[k] = first[ids[k]!]!;
+      lines[k] = runLines[ids[k]!]!;
+    }
+    return (this.#index = { starts, runs, lines });
   }
 
-  // The nodes the reference parser lists by line ("friends"): not void boxes
-  // or boxes with contents, and a box's leading boundary only while it has
-  // the box's line.
+  // The nodes that the reference parser lists by line ("friends"): not void
+  // boxes or boxes with contents, and a box's leading boundary only while it
+  // has the box's line. The caller checks the file.
   #searchable(i: number) {
     const n = this.#n;
-    if (n.file[i]! < 0 || n.hidden[i]) return false;
-    switch (n.kind[i]) {
+    if (n.hidden(i)) return false;
+    switch (n.kind(i)) {
       case Kind.HBox:
       case Kind.VoidHBox:
       case Kind.VoidVBox:
@@ -561,10 +434,263 @@ export class SyncTex {
       case Kind.VBox:
         return n.end(i) === i + 1;
       case Kind.BoxBoundary:
-        return n.parent[i] === i - 1 && n.line[i] === n.line[i - 1];
+        // The leading boundary has the box's file, so it has the box's line
+        // while it is in the box's run.
+        return n.parent(i) === i - 1 && !n.runStart(i);
     }
     return true;
   }
+}
+
+// A page's horizontal boxes in the order the reference lists them: the last
+// to close first.
+function hboxOrder(p: Page) {
+  if (p.hboxes) return p.hboxes;
+  const list: number[] = [];
+  for (let i = 0; i < p.count; i++) if (p.kind[i] === Kind.HBox) list.push(i);
+  const end = p.end;
+  return (p.hboxes = Int32Array.from(list).sort(
+    (a, b) => end[b]! - end[a]! || a - b,
+  ));
+}
+
+function meanLine(p: Page, node: number) {
+  if (p.kind[node] === Kind.HBox) return p.mean[node]!;
+  const parent = p.parent[node]!;
+  return parent >= 0 && p.kind[parent] === Kind.HBox
+    ? p.mean[parent]!
+    : p.line[node]!;
+}
+
+// _synctex_smallest_container_v2
+function smallest(p: Page, a: number, b: number) {
+  const height = (i: number) => Math.abs(p.height[i]!) + Math.abs(p.depth[i]!);
+  const areaA = height(a) * Math.abs(p.width[a]!);
+  const areaB = height(b) * Math.abs(p.width[b]!);
+  if (areaA !== areaB) return areaA < areaB ? a : b;
+  if (height(a) !== height(b)) return height(a) < height(b) ? a : b;
+  return a;
+}
+
+// _synctex_eq_deepest_container_v2
+function deepestContainer(p: Page, hit: Hit, node: number): number {
+  const end = p.end;
+  if (node < 0 || end[node] === node + 1) return -1;
+  for (let child = node + 1; child < end[node]!; child = end[child]!)
+    if (inBox(p, hit, child)) {
+      const deep = deepestContainer(p, hit, child);
+      if (deep >= 0) return deep;
+    }
+  if (p.kind[node] === Kind.VBox) {
+    let best: Near = NONE;
+    for (let child = node + 1; child < end[node]!; child = end[child]!)
+      if (end[child]! > child + 1) {
+        const distance = pointDistance(p, hit, child);
+        if (distance <= best.distance) best = { node: child, distance };
+      }
+    if (best.node >= 0) return best.node;
+  }
+  return inBox(p, hit, node) ? node : -1;
+}
+
+// _synctex_eq_deepest_container_v3
+function deepestContainer3(p: Page, hit: Hit, node: number): Near {
+  const end = p.end;
+  if (end[node] === node + 1) return NONE;
+  for (let child = node + 1; child < end[node]!; child = end[child]!) {
+    const deep = deepestContainer3(p, hit, child);
+    if (deep.node >= 0) return deep;
+  }
+  if (p.kind[node] === Kind.VBox) {
+    let best: Near = NONE;
+    for (let child = node + 1; child < end[node]!; child = end[child]!)
+      if (end[child]! > child + 1) {
+        const distance = pointDistance(p, hit, child);
+        if (distance < best.distance) best = { node: child, distance };
+      }
+    if (best.node >= 0) return best;
+  }
+  return inBox(p, hit, node) ? { node, distance: 0 } : NONE;
+}
+
+// _synctex_eq_get_closest_children_in_box_v2. The reference's version for
+// vertical boxes never finds anything, so neither does this one.
+function closestChildren(
+  p: Page,
+  hit: Hit,
+  node: number,
+): { left: Near; right: Near } {
+  const { end, file, line } = p;
+  let left: Near = NONE;
+  let right: Near = NONE;
+  if (node < 0 || end[node] === node + 1 || p.kind[node] !== Kind.HBox)
+    return { left, right };
+  const better = (current: Near, child: number) =>
+    current.node >= 0 &&
+    file[current.node] === file[child] &&
+    line[current.node]! > line[child]!;
+  for (let child = node + 1; child < end[node]!; child = end[child]!) {
+    const distance = hDistance(p, hit, child);
+    if (distance > 0) {
+      if (
+        right.distance > distance ||
+        (right.distance === distance && better(right, child))
+      )
+        right = { node: child, distance };
+    } else if (distance === 0) {
+      if (end[child]! > child + 1) return closestChildren(p, hit, child);
+      left = { node: child, distance: 0 };
+    } else if (
+      left.distance > -distance ||
+      (left.distance === -distance && better(left, child))
+    )
+      left = { node: child, distance: -distance };
+  }
+  const narrow = (near: Near): Near => {
+    if (near.node < 0) return near;
+    const deep = deepestContainer3(p, hit, near.node);
+    if (deep.node >= 0) near = deep;
+    const closest = closestDeepChild(p, hit, near.node + 1, end[near.node]!);
+    return closest.node >= 0
+      ? { node: closest.node, distance: near.distance }
+      : near;
+  };
+  return { left: narrow(left), right: narrow(right) };
+}
+
+// __synctex_closest_deep_child_v2, over the children of a box, or the top
+// level nodes of the page, which run from start to end.
+function closestDeepChild(p: Page, hit: Hit, start: number, end: number): Near {
+  const ends = p.end;
+  let best: Near = NONE;
+  for (let child = start; child < end; child = ends[child]!) {
+    const near: Near = isBox(p.kind[child]!)
+      ? closestDeepChild(p, hit, child + 1, ends[child]!)
+      : { node: child, distance: pointDistance(p, hit, child) };
+    if (
+      near.distance < best.distance ||
+      (near.distance === best.distance &&
+        (near.node < 0 || p.kind[near.node] !== Kind.Kern))
+    )
+      best = near;
+  }
+  return best;
+}
+
+function inBox(p: Page, hit: Hit, node: number) {
+  return hDistance(p, hit, node) === 0 && vDistance(p, hit, node) === 0;
+}
+
+// _synctex_point_h_ordered_distance_v2: positive when the node is to the
+// right of the point.
+function hDistance(p: Page, hit: Hit, i: number) {
+  switch (p.kind[i]) {
+    case Kind.VBox:
+    case Kind.VoidVBox:
+    case Kind.VoidHBox:
+    case Kind.HBox: {
+      const min = p.h[i]!;
+      const max = min + Math.abs(p.width[i]!);
+      return hit.h < min ? min - hit.h : hit.h > max ? max - hit.h : 0;
+    }
+    case Kind.Kern: {
+      // A kern's position is recorded after the move. Measure from its
+      // closest edge, with a penalty so overlapping nodes win.
+      let min: number;
+      let max = p.width[i]!;
+      if (max < 0) {
+        min = p.h[i]!;
+        max = min - max;
+      } else {
+        min = p.h[i]! - max;
+        max = p.h[i]!;
+      }
+      const middle = Math.trunc((min + max) / 2);
+      if (hit.h < min) return min - hit.h + 1;
+      if (hit.h > max) return max - hit.h - 1;
+      if (hit.h > middle) return max - hit.h + 1;
+      return min - hit.h - 1;
+    }
+    case Kind.Rule:
+    case Kind.Glue:
+    case Kind.Math:
+    case Kind.Boundary:
+    case Kind.BoxBoundary:
+      return p.h[i]! - hit.h;
+  }
+  return INT_MAX;
+}
+
+// _synctex_point_v_ordered_distance_v2: positive when the node is above
+// the point.
+function vDistance(p: Page, hit: Hit, i: number) {
+  let min: number;
+  let max: number;
+  switch (p.kind[i]) {
+    case Kind.VBox:
+    case Kind.VoidVBox:
+    case Kind.VoidHBox:
+    case Kind.HBox:
+      min = p.v[i]! - Math.abs(p.height[i]!);
+      max = p.v[i]! + Math.abs(p.depth[i]!);
+      break;
+    case Kind.Rule:
+    case Kind.Kern:
+    case Kind.Glue:
+    case Kind.Math: {
+      const parent = p.parent[i]!;
+      min = p.v[i]! - Math.abs(p.boxHeight[parent]!);
+      max = p.v[i]! + Math.abs(p.boxDepth[parent]!);
+      break;
+    }
+    default:
+      return INT_MAX;
+  }
+  return hit.v < min ? min - hit.v : hit.v > max ? max - hit.v : 0;
+}
+
+// _synctex_point_node_distance_v2
+function pointDistance(p: Page, hit: Hit, i: number) {
+  const h = p.h[i]!;
+  const v = p.v[i]!;
+  switch (p.kind[i]) {
+    case Kind.VBox:
+    case Kind.HBox:
+      return toBox(
+        hit,
+        h,
+        h + Math.abs(p.width[i]!),
+        v - Math.abs(p.height[i]!),
+        v + Math.abs(p.depth[i]!),
+      );
+    case Kind.VoidVBox:
+    case Kind.VoidHBox: {
+      const top = v - Math.abs(p.height[i]!);
+      const bottom = v + Math.abs(p.depth[i]!);
+      const right = h + Math.abs(p.width[i]!);
+      return Math.min(
+        toBox(hit, h, h, top, bottom),
+        toBox(hit, right, right, top, bottom),
+      );
+    }
+    case Kind.Kern: {
+      const top = v - Math.abs(p.boxHeight[p.parent[i]!]!);
+      const other = h - p.width[i]!;
+      return Math.min(
+        toBox(hit, h, h, top, v),
+        toBox(hit, other, other, top, v),
+      );
+    }
+    case Kind.Glue:
+    case Kind.Math:
+    case Kind.Boundary:
+    case Kind.BoxBoundary: {
+      const parent = p.parent[i]!;
+      const top = v - (parent < 0 ? 0 : Math.abs(p.boxHeight[parent]!));
+      return toBox(hit, h, h, top, v);
+    }
+  }
+  return INT_MAX;
 }
 
 // _synctex_distance_to_box_v2: a taxicab distance to the box's edges.
