@@ -1,4 +1,9 @@
-import { countWords, type WordEvent, wordEvents } from "@texfolia/latex-prose";
+import {
+  countWords,
+  ProseDocument,
+  type WordEvent,
+  wordEvents,
+} from "@texfolia/latex-prose";
 
 import {
   analyzeProject,
@@ -9,6 +14,8 @@ import {
 
 const files = new Map<string, ReturnType<typeof scanFile>>();
 const words = new Map<string, WordEvent[]>();
+// Each file's prose, which updates parse again only what changed.
+const prose = new Map<string, ProseDocument>();
 let latest: AnalyzeRequest | undefined;
 let packages: Record<string, string[]> = {};
 
@@ -38,10 +45,16 @@ self.onmessage = ({ data }: MessageEvent<AnalyzeRequest>) => {
     if (!paths.has(path)) {
       files.delete(path);
       words.delete(path);
+      prose.delete(path);
     }
   for (const [path, text] of data.updates) {
     files.set(path, scanFile(path, text));
-    if (/\.(?:tex|ltx)$/i.test(path)) words.set(path, wordEvents(text));
+    if (/\.(?:tex|ltx)$/i.test(path)) {
+      let document = prose.get(path);
+      if (document) document.setText(text);
+      else prose.set(path, (document = new ProseDocument(text)));
+      words.set(path, wordEvents(document));
+    }
   }
   latest = data;
   publish(data);

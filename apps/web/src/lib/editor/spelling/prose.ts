@@ -1,4 +1,4 @@
-import { decodeLatexWord, extractProse } from "@texfolia/latex-prose";
+import { extractWords, ProseDocument } from "@texfolia/latex-prose";
 
 /** A prose word to spell check, with its range in the source. */
 export type ProseWord = { from: number; to: number; word: string };
@@ -14,13 +14,23 @@ function checkable(word: string) {
  * check mode: commands, environment names, math, comments, verbatim material,
  * keys, paths, units and the preamble (except `\title`) are skipped, and
  * hyphenated and dotted runs such as `well-known` are checked part by part.
+ * Pass a `ProseDocument` in check mode, kept up to date with `setText`, to
+ * parse again only what changed.
  */
-export function proseWords(text: string): ProseWord[] {
+export function proseWords(source: string | ProseDocument): ProseWord[] {
+  const { ranges, words: decoded } =
+    typeof source === "string"
+      ? extractWords(source, { mode: "check" })
+      : source.words();
   const words: ProseWord[] = [];
-  for (const item of extractProse(text, { mode: "check" })) {
-    if (item.type !== "prose") continue;
-    const word = decodeLatexWord(text.slice(item.from, item.to));
-    if (checkable(word)) words.push({ from: item.from, to: item.to, word });
+  for (let i = 0; i < decoded.length; i++) {
+    const word = decoded[i] as string;
+    if (checkable(word))
+      words.push({
+        from: ranges[2 * i] as number,
+        to: ranges[2 * i + 1] as number,
+        word,
+      });
   }
   return words;
 }

@@ -1,4 +1,4 @@
-import { extractProse } from "./extract.js";
+import { ProseDocument } from "./extract.js";
 import { resolveTexInclude } from "./scan.js";
 
 /**
@@ -43,23 +43,33 @@ export type WordEvent =
 /**
  * Converts a file into word-count events that `countWords` stitches across
  * includes. Consecutive words are folded into one `count` event.
+ *
+ * Pass a `ProseDocument` (in the default `count` mode) to count a file you
+ * keep up to date with `setText`.
  */
-export function wordEvents(text: string): WordEvent[] {
+export function wordEvents(source: string | ProseDocument): WordEvent[] {
+  const document =
+    typeof source === "string" ? new ProseDocument(source) : source;
+  if (document.mode !== "count")
+    throw new TypeError("wordEvents needs a ProseDocument in count mode.");
   const events: WordEvent[] = [];
+  let last: ({ type: "count"; preamble?: boolean } & WordCounts) | undefined;
   function add(key: keyof WordCounts, preamble: boolean) {
-    const last = events.at(-1);
-    if (last?.type === "count" && !last.preamble === !preamble) last[key]++;
-    else
-      events.push({
+    if (last && !last.preamble === !preamble) last[key]++;
+    else {
+      last = {
         type: "count",
         text: 0,
         headers: 0,
         captions: 0,
-        [key]: 1,
         ...(preamble && { preamble }),
-      });
+      };
+      last[key] = 1;
+      events.push(last);
+    }
   }
-  for (const item of extractProse(text, { mode: "count" })) {
+  for (const item of document.rawItems()) {
+    if (item.type !== "prose" && item.type !== "heading") last = undefined;
     if (item.type === "prose") {
       if (item.role !== "uncounted") add(item.role, item.preamble);
     } else if (item.type === "heading") add("headers", false);

@@ -1,4 +1,5 @@
 import { type Diagnostic, forEachDiagnostic, linter } from "@codemirror/lint";
+import { ProseDocument } from "@texfolia/latex-prose";
 import { EditorView, StateEffect } from "@uiw/react-codemirror";
 
 import type { SpellChecker } from "./checker";
@@ -28,10 +29,19 @@ const maxSuggestions = 5;
 export function spellcheck(options: SpellcheckOptions) {
   const { language, checker } = options;
   const label = spellingDictionaries[language].label;
+  // Each editor's prose, which updates parse again only what changed.
+  const documents = new WeakMap<EditorView, ProseDocument>();
   return [
     linter(
       async (view) => {
-        const words = proseWords(view.state.doc.toString()).filter(
+        const text = view.state.doc.toString();
+        let prose = documents.get(view);
+        if (prose) prose.setText(text);
+        else {
+          prose = new ProseDocument(text, { mode: "check" });
+          documents.set(view, prose);
+        }
+        const words = proseWords(prose).filter(
           ({ word }) => !options.isKnown(word),
         );
         let misspelled: Set<string>;
