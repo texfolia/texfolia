@@ -23,8 +23,30 @@ const { output, logs } = await formatLatex(
 );
 ```
 
-See the [documentation](https://docs.texfolia.com/developers/packages/tex-fmt/)
-for every option and for loading the WebAssembly from your own URL.
+## Options
+
+Every `tex-fmt.toml` option that changes formatting is a typed field of
+`TexFmtOptions`, named after the upstream key in camelCase, with upstream's
+defaults:
+
+| Field          | `tex-fmt.toml` key | Default        |
+| -------------- | ------------------ | -------------- |
+| `wrap`         | `wrap`             | `true`         |
+| `wraplen`      | `wraplen`          | `80`           |
+| `wrapmin`      | `wrapmin`          | `wraplen - 10` |
+| `tabsize`      | `tabsize`          | `2`            |
+| `tabchar`      | `tabchar`          | `"space"`      |
+| `formatTables` | `format-tables`    | `false`        |
+| `lists`        | `lists`            | `[]`           |
+| `verbatims`    | `verbatims`        | `[]`           |
+| `noIndentEnvs` | `no-indent-envs`   | `[]`           |
+| `wrapChars`    | `wrap-chars`       | `[" "]`        |
+| `verbosity`    | `verbosity`        | `"warn"`       |
+
+Upstream's `check`, `print`, `fail-on-change` and `stdin` only apply to the
+command-line tool, and the WebAssembly ignores them. See the
+[documentation](https://docs.texfolia.com/developers/packages/tex-fmt/) for
+what each option does and for loading the WebAssembly from your own URL.
 
 ## Development
 
@@ -36,6 +58,10 @@ bun run build:wasm
 bun run build
 bun test
 ```
+
+The build also writes `src/wasm/config-keys.json`: every key upstream's config
+parser reads. A test fails when those keys and `TexFmtOptions` drift apart, so
+after bumping `TEX_FMT_VERSION`, rebuild and update the options to match.
 
 ## License
 
