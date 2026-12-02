@@ -410,7 +410,7 @@ try {
     buffer: Buffer.from([0, 255, 17, 23]),
   });
   await editor
-    .getByRole("button", { name: "asset.bin", exact: true })
+    .getByRole("treeitem", { name: "asset.bin", exact: true })
     .waitFor();
   const asset = await db.query.projectNode.findFirst({
     where: { projectId, name: "asset.bin" },
