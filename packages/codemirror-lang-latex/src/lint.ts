@@ -49,7 +49,7 @@ export function latexLinter(
 /**
  * A toolchain diagnostic in `state`'s document as a CodeMirror diagnostic.
  * Its range is clamped to the document; a whole-line diagnostic covers its
- * lines' text. Fixes become actions, and unsafe ones are labelled so.
+ * lines' text. Fixes become actions.
  */
 export function toCodeMirrorDiagnostic(
   state: EditorState,
@@ -63,9 +63,8 @@ export function toCodeMirrorDiagnostic(
     message: diagnostic.message,
     source: diagnostic.code,
     ...(diagnostic.fixes?.length && {
-      // An unsafe fix may change what the document means, so it says so.
       actions: diagnostic.fixes.map((fix) => ({
-        name: fix.safe ? fix.title : `${fix.title} (unsafe)`,
+        name: fix.title,
         apply(view) {
           view.dispatch({
             changes: fix.edits.map((edit) => ({

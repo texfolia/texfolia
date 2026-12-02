@@ -1,11 +1,10 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { dirname, relative } from "node:path";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, extname, join, relative, resolve } from "node:path";
 
 import { type Diagnostic, formatDiagnostic } from "@texfolia/latex";
 import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/tex-fmt";
 
-import { ConfigFinder } from "./config.js";
-import { collectFiles, errorMessage, reportInvalidConfigs } from "./files.js";
+import { ConfigFinder, isMissing, type LoadedConfig } from "./config.js";
 import type { CliIO } from "./io.js";
 
 /** The files tex-fmt formats when it searches a directory. */
@@ -52,6 +51,49 @@ export function fmtDiagnostics(logs: string, path?: string): Diagnostic[] {
   });
 }
 
+const skippedDirectories = new Set(["node_modules"]);
+
+/** Every file to format under the paths given, in a stable order. */
+async function collect(
+  io: CliIO,
+  paths: readonly string[],
+  errors: string[],
+): Promise<string[]> {
+  const files = new Set<string>();
+  async function walk(directory: string) {
+    const entries = await readdir(directory, { withFileTypes: true });
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (!skippedDirectories.has(entry.name)) await walk(path);
+      } else if (entry.isFile() && FMT_EXTENSIONS.includes(extname(path))) {
+        files.add(path);
+      }
+    }
+  }
+  for (const path of paths) {
+    const absolute = resolve(io.cwd, path);
+    try {
+      // A file named on the command line is formatted whatever its extension.
+      if ((await stat(absolute)).isDirectory()) await walk(absolute);
+      else files.add(absolute);
+    } catch (error) {
+      errors.push(
+        isMissing(error)
+          ? `${path}: No such file or directory`
+          : `${path}: ${message(error)}`,
+      );
+    }
+  }
+  return [...files];
+}
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** Runs `texfolia fmt` and returns its exit code. */
 export async function fmt(
   io: CliIO,
@@ -68,13 +110,28 @@ export async function fmt(
       io.stderr(`${formatDiagnostic(diagnostic)}\n`);
   };
 
+  // Every config must be valid before anything is formatted: running with
+  // part of a config would format differently than the editor.
+  const invalid = (configs: LoadedConfig[]) => {
+    const seen = new Set<string>();
+    let found = false;
+    for (const loaded of configs) {
+      if (loaded.config || seen.has(loaded.path)) continue;
+      seen.add(loaded.path);
+      found = true;
+      for (const diagnostic of loaded.diagnostics)
+        io.stderr(`${formatDiagnostic(diagnostic)}\n`);
+    }
+    return found;
+  };
+
   if (options.stdin) {
     if (paths.length) {
       io.stderr("texfolia fmt: --stdin doesn't take paths.\n");
       return EXIT.error;
     }
     const loaded = await (explicit ?? finder.find(io.cwd));
-    if (reportInvalidConfigs(io, [loaded])) return EXIT.error;
+    if (invalid([loaded])) return EXIT.error;
     const input = await io.stdin();
     try {
       const result = await formatLatex(
@@ -87,21 +144,16 @@ export async function fmt(
       io.stdout(result.output);
       return EXIT.ok;
     } catch (error) {
-      io.stderr(`<stdin>: ${errorMessage(error)}\n`);
+      io.stderr(`<stdin>: ${message(error)}\n`);
       return EXIT.error;
     }
   }
 
   const errors: string[] = [];
-  const files = await collectFiles(
-    io,
-    paths.length ? paths : ["."],
-    FMT_EXTENSIONS,
-    errors,
-  );
+  const files = await collect(io, paths.length ? paths : ["."], errors);
   for (const error of errors) io.stderr(`${error}\n`);
   const configs = await Promise.all(files.map(configFor));
-  if (reportInvalidConfigs(io, configs)) return EXIT.error;
+  if (invalid(configs)) return EXIT.error;
 
   let changed = 0;
   let failed = errors.length;
@@ -120,7 +172,7 @@ export async function fmt(
       else await writeFile(file, result.output);
     } catch (error) {
       failed++;
-      io.stderr(`${shown}: ${errorMessage(error)}\n`);
+      io.stderr(`${shown}: ${message(error)}\n`);
     }
   }
 

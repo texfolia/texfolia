@@ -1,5 +1,4 @@
 import { type Config, CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
-import { lintConfigDiagnostics } from "@texfolia/lint";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { type LatexProblem, latexProblem } from "#/lib/editor/latex/analysis";
@@ -10,7 +9,6 @@ const noProblems: LatexProblem[] = [];
 /**
  * The project's texfolia.toml, read from its root as it's edited. A file
  * that isn't valid gives no config, and its problems point at the mistake.
- * Unknown lint rule codes are warnings: the rest of the config still applies.
  */
 export function useToolchainConfig(
   paths: ReadonlyMap<string, string>,
@@ -25,11 +23,7 @@ export function useToolchainConfig(
   );
   return useMemo(() => {
     if (text === undefined) return { config: undefined, problems: noProblems };
-    const parsed = parseConfig(text, CONFIG_FILENAME);
-    const { config } = parsed;
-    const diagnostics = config
-      ? lintConfigDiagnostics(text, config, CONFIG_FILENAME)
-      : parsed.diagnostics;
+    const { config, diagnostics } = parseConfig(text, CONFIG_FILENAME);
     return {
       config,
       problems: diagnostics.map((diagnostic) =>

@@ -53,9 +53,6 @@ diagnostics:
 | `unmatched-math`        | Unclosed or mismatched `$`, `$$`, `\(` and `\[`           |
 
 It skips comments, escaped characters, `\verb` and verbatim environments.
-Math can open again inside a group in math, as in `\(\text{3$\times$3}\)`.
-These are the first rules of [`@texfolia/lint`](/developers/packages/lint/),
-which runs them with the rest.
 
 | Option  | Default | Meaning                                                                            |
 | ------- | ------- | ---------------------------------------------------------------------------------- |
@@ -85,16 +82,8 @@ JavaScript strings, CodeMirror and the Language Server Protocol. A diagnostic
 without `column` covers whole lines: the Texfolia compiler, which reads TeX's
 log, only knows lines.
 
-A `DiagnosticFix` has a `title`, `edits`, and `safe`: `true` when the fix only
-corrects the problem and keeps what the author meant. Fixes without it are
-unsafe, and tools apply them only when asked, as `texfolia lint --unsafe-fixes`
-does. Each `TextEdit` has `line`, `column`, `endLine`, `endColumn` and the
-replacement `text`.
-
-`applyFixes(text, diagnostics, { unsafe })` applies the first fix of each
-diagnostic that is safe, or any fix with `unsafe: true`, and skips fixes whose
-edits overlap one already applied. It returns the new text and how many fixes
-it applied.
+A `DiagnosticFix` has a `title` and `edits`. Each `TextEdit` has `line`,
+`column`, `endLine`, `endColumn` and the replacement `text`.
 
 The schemas are exported for validation, such as `diagnosticSchema` for
 [Valibot](https://valibot.dev/), and as JSON Schema in
@@ -171,8 +160,7 @@ the Texfolia editor applies them over the project's formatting settings.
 
 `rules` sets the level of each rule by its code: `"error"`, `"warning"`,
 `"info"`, `"hint"`, or `"off"`. Rules not listed keep their default level.
-Codes are lowercase-kebab-case. The rules and their codes are listed in
-[`@texfolia/lint`](/developers/packages/lint/#rules).
+Codes are lowercase-kebab-case.
 
 ### Read the config
 

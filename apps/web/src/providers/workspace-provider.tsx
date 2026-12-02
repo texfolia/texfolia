@@ -9,7 +9,6 @@ import type { EditorHandle } from "#/lib/editor/handle";
 import type { LatexProblem } from "#/lib/editor/latex/analysis";
 import type { latexCompletion } from "#/lib/editor/latex/completion";
 import type { FormatSettings } from "#/lib/editor/latex/format";
-import type { LintRules } from "#/lib/editor/latex/language";
 import type { SyncTex, SyncTexBox } from "#/lib/editor/latex/synctex";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
@@ -98,8 +97,6 @@ export type Workspace = {
   comments: Comments;
   mentionCandidates: readonly MentionCandidate[];
   formatSettings: FormatSettings;
-  /** Lint rule levels from the project's texfolia.toml `[lint.rules]`. */
-  lintRules: LintRules | undefined;
 };
 
 /** The latest build and the PDF on screen. */

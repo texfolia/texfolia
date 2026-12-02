@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 
 import {
-  applyFixes,
   type Diagnostic,
   diagnosticSchema,
   formatDiagnostic,
@@ -86,44 +85,5 @@ test("toLspDiagnostic uses 0-based positions", () => {
   expect(toLspDiagnostic(wholeLine).range.end).toEqual({
     line: 3,
     character: 0,
-  });
-});
-
-test("applyFixes applies safe fixes, skips overlaps, and applies unsafe ones on request", () => {
-  const text = "a...\nb";
-  const fix = (
-    line: number,
-    column: number,
-    endColumn: number,
-    replacement: string,
-    safe?: boolean,
-  ): Diagnostic => ({
-    source: "lint",
-    code: "test",
-    severity: "warning",
-    message: "Test",
-    line,
-    column,
-    endColumn,
-    fixes: [
-      {
-        title: "Fix",
-        edits: [{ line, column, endLine: line, endColumn, text: replacement }],
-        ...(safe === undefined ? {} : { safe }),
-      },
-    ],
-  });
-  const diagnostics = [
-    fix(1, 2, 5, "\\dots", true),
-    fix(1, 3, 4, "!", true),
-    fix(2, 1, 2, "B"),
-  ];
-  expect(applyFixes(text, diagnostics)).toEqual({
-    output: "a\\dots\nb",
-    applied: 1,
-  });
-  expect(applyFixes(text, diagnostics, { unsafe: true })).toEqual({
-    output: "a\\dots\nB",
-    applied: 2,
   });
 });

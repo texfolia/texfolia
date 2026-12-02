@@ -1,5 +1,4 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { type Action, type Diagnostic, linter } from "@codemirror/lint";
 import {
   type EditorState,
@@ -9,17 +8,12 @@ import {
 import {
   isLatexFilename,
   languageForFilename,
-  toCodeMirrorDiagnostic,
+  latexLinter,
 } from "@texfolia/codemirror-lang-latex";
-import type { LintConfig } from "@texfolia/latex";
-import { lint } from "@texfolia/lint";
 
 import type { LatexProblem } from "./analysis";
 
 export const projectProblemsChanged = StateEffect.define<void>();
-
-/** Lint rule levels, as in texfolia.toml's `[lint.rules]`. */
-export type LintRules = LintConfig["rules"];
 
 export type FixWithAi = (problem: { line: number; message: string }) => void;
 
@@ -27,8 +21,6 @@ export type EditorLanguageOptions = {
   filename: string;
   completion?: CompletionSource;
   getProblems: () => readonly LatexProblem[];
-  /** The project's lint rule levels, read on each lint. */
-  getLintRules?: () => LintRules;
   publishSyntax: (problems: LatexProblem[]) => void;
   /** Offered as a quick fix for undefined citation keys. */
   addReference?: (key: string) => void;
@@ -40,7 +32,6 @@ export function editorLanguage({
   filename,
   completion,
   getProblems,
-  getLintRules,
   publishSyntax,
   addReference,
   fixWithAi,
@@ -50,6 +41,7 @@ export function editorLanguage({
     enableAutocomplete: true,
     enableLinting: false,
   });
+  const checkSyntax = latexLinter();
 
   return [
     ...(support
@@ -62,11 +54,9 @@ export function editorLanguage({
       : []),
     linter(
       (view) => {
-        const lintDiagnostics = isLatex
-          ? editorLintDiagnostics(view.state, getLintRules?.(), fixWithAi)
-          : [];
+        const syntax = isLatex ? checkSyntax(view) : [];
         publishSyntax(
-          lintDiagnostics.map(({ from, to, message, severity }) => ({
+          syntax.map(({ from, to, message, severity }) => ({
             path: filename,
             line: view.state.doc.lineAt(from).number,
             range: { from, to },
@@ -74,8 +64,17 @@ export function editorLanguage({
             severity: severity === "hint" ? "info" : severity,
           })),
         );
+        const editable = !view.state.readOnly;
         return [
-          ...lintDiagnostics,
+          ...syntax.map((diagnostic) => ({
+            ...diagnostic,
+            actions: [
+              ...(diagnostic.actions ?? []),
+              ...(editable && diagnostic.severity !== "hint"
+                ? fixActions(diagnostic, fixWithAi)
+                : []),
+            ],
+          })),
           ...projectDiagnostics(
             view.state,
             getProblems(),
@@ -94,36 +93,6 @@ export function editorLanguage({
       },
     ),
   ];
-}
-
-/**
- * The lint problems of a LaTeX document as editor diagnostics, using the
- * editor's syntax tree when it covers the document. In an editable document
- * a problem's fixes are its actions, or else "Fix with AI" is.
- */
-export function editorLintDiagnostics(
-  state: EditorState,
-  rules: LintRules,
-  fixWithAi?: FixWithAi,
-): Diagnostic[] {
-  const tree = ensureSyntaxTree(state, state.doc.length, 500);
-  const editable = !state.readOnly;
-  return lint(state.doc.toString(), {
-    ...(tree?.topNode.name === "Document" && { tree }),
-    rules,
-  }).map((problem) => {
-    const { actions, ...diagnostic } = toCodeMirrorDiagnostic(state, problem);
-    return {
-      ...diagnostic,
-      actions: !editable
-        ? []
-        : actions?.length
-          ? actions
-          : diagnostic.severity !== "hint"
-            ? fixActions(diagnostic, fixWithAi)
-            : [],
-    };
-  });
 }
 
 function fixActions(

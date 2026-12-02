@@ -10,7 +10,7 @@ import {
 
 /** A `texfolia.toml` that was read, or none found. */
 export type LoadedConfig =
-  | { path: string; config: Config; diagnostics: []; text: string }
+  | { path: string; config: Config; diagnostics: [] }
   | { path: string; config: undefined; diagnostics: Diagnostic[] }
   | { path: undefined; config: Config; diagnostics: [] };
 
@@ -65,7 +65,7 @@ export class ConfigFinder {
     }
     const { config, diagnostics } = parseConfig(text, shown);
     return config
-      ? { path: absolute, config, diagnostics: [], text }
+      ? { path: absolute, config, diagnostics: [] }
       : { path: absolute, config: undefined, diagnostics };
   }
 

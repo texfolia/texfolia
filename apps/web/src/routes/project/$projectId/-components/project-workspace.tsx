@@ -453,7 +453,6 @@ export function ProjectWorkspace({
     comments,
     mentionCandidates,
     formatSettings,
-    lintRules: toolchain.config?.lint?.rules,
     build,
     stale,
     pdf,

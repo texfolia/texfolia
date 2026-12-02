@@ -78,7 +78,6 @@
         "@texfolia/db": "workspace:*",
         "@texfolia/latex": "workspace:*",
         "@texfolia/latex-prose": "workspace:*",
-        "@texfolia/lint": "workspace:*",
         "@texfolia/synctex": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
         "@tiptap/core": "^3.35.1",
@@ -159,7 +158,6 @@
       },
       "dependencies": {
         "@texfolia/latex": "workspace:*",
-        "@texfolia/lint": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
       },
       "devDependencies": {
@@ -261,21 +259,6 @@
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
         "typescript": "^6.0.2",
-      },
-    },
-    "packages/lint": {
-      "name": "@texfolia/lint",
-      "version": "0.0.0",
-      "dependencies": {
-        "@lezer/common": "^1.2.3",
-        "@lezer/lr": "^1.4.2",
-        "@texfolia/latex": "workspace:*",
-      },
-      "devDependencies": {
-        "@texfolia/tsconfig": "workspace:*",
-        "@types/bun": "^1.4.4",
-        "typescript": "^6.0.2",
-        "valibot": "^1.5.0",
       },
     },
     "packages/synctex": {
@@ -1109,8 +1092,6 @@
     "@texfolia/latex": ["@texfolia/latex@workspace:packages/latex"],
 
     "@texfolia/latex-prose": ["@texfolia/latex-prose@workspace:packages/latex-prose"],
-
-    "@texfolia/lint": ["@texfolia/lint@workspace:packages/lint"],
 
     "@texfolia/synctex": ["@texfolia/synctex@workspace:packages/synctex"],
 

@@ -61,7 +61,6 @@ function FileEditor({
     canWrite,
     completion,
     formatSettings,
-    lintRules,
   } = useWorkspace(
     ({
       paths,
@@ -71,7 +70,6 @@ function FileEditor({
       canWrite,
       completion,
       formatSettings,
-      lintRules,
     }) => ({
       paths,
       labels,
@@ -80,7 +78,6 @@ function FileEditor({
       canWrite,
       completion,
       formatSettings,
-      lintRules,
     }),
   );
   const path = paths.get(nodeId) ?? params.node.name;
@@ -167,7 +164,6 @@ function FileEditor({
       onUploadImages={actions.uploadImages}
       jump={jump}
       formatSettings={formatSettings}
-      lintRules={lintRules}
       preamble={preamble}
       floats={floats}
       onRevealPdf={
