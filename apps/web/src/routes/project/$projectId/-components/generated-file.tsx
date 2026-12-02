@@ -4,9 +4,10 @@ import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import { Button } from "#/components/ui/button";
-import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { buildFileUrl } from "#/lib/compile";
+import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { downloadFile } from "#/lib/storage/browser";
+import { useTheme } from "#/providers/theme-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
@@ -30,7 +31,7 @@ export function GeneratedFile({
     synctex,
     pdfJump,
   }));
-  const theme = useEditorTheme();
+  const theme = editorTheme(useTheme((state) => state.theme));
   const file = build?.artifacts?.files.find(
     (file) => file.path === params.path,
   );

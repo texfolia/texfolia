@@ -11,7 +11,6 @@ import type { Document } from "react-pdf";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { useWheelZoom } from "#/hooks/use-wheel-zoom";
-import { debounce } from "#/lib/debounce";
 import { rotatePdfPoint } from "#/lib/editor/latex/synctex";
 import {
   anchorAt,
@@ -24,7 +23,8 @@ import {
   scrollTo,
   visiblePages,
 } from "#/lib/pdf/layout";
-import { stepZoom, wheelZoom } from "#/lib/zoom";
+import { debounce } from "#/lib/workspace/debounce";
+import { stepZoom, wheelZoom } from "#/lib/workspace/zoom";
 
 import type { PdfVersion } from "./use-pdf-versions";
 

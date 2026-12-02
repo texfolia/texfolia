@@ -1,9 +1,9 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { AuthMessages, AuthShell } from "#/components/auth-shell";
-import { EmailOtpCodeStep } from "#/components/email-otp-step";
 import { useLogin } from "#/routes/login/-hooks/use-login";
 
+import { AuthMessages, AuthShell } from "./auth-shell";
+import { EmailOtpCodeStep } from "./email-otp-step";
 import { EmailStep } from "./email-step";
 
 const route = getRouteApi("/login");

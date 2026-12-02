@@ -1,4 +1,4 @@
-import { createWorkerClient } from "#/lib/worker-client";
+import { createWorkerClient } from "#/lib/editor/worker-client";
 
 import type {
   FormatChange,

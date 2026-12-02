@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
 
-import { ShortcutMenuItem, useMenuShortcut } from "#/components/menu-shortcut";
 import { NotificationsMenu } from "#/components/notifications-menu";
 import {
   Menubar,
@@ -21,6 +20,8 @@ import type {
   WorkspaceChrome,
 } from "#/lib/workspace/workspace-layout";
 import { useSettings } from "#/providers/settings-provider";
+
+import { ShortcutMenuItem, useMenuShortcut } from "./menu-shortcut";
 
 /** Keys of the editor itself, which settings do not change. */
 const editorKeys = { undo: "Mod+Z", redo: "Mod+Shift+Z", find: "Mod+F" };

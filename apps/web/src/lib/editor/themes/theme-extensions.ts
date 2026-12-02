@@ -596,7 +596,19 @@ export function themeExtension(id: ThemeId): Extension {
   return extension;
 }
 
+const editorThemes = new WeakMap<ReturnType<typeof resolveTheme>, Extension>();
+
+/** The editor's look for an app theme. The same theme gives the same value. */
 export function editorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
+  let extension = editorThemes.get(theme);
+  if (!extension) {
+    extension = createEditorTheme(theme);
+    editorThemes.set(theme, extension);
+  }
+  return extension;
+}
+
+function createEditorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
   return [
     themeExtension(theme.id),
     EditorView.theme({

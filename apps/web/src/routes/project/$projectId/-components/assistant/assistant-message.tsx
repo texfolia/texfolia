@@ -2,7 +2,6 @@ import { IconArrowBackUp, IconCopy, IconRefresh } from "@tabler/icons-react";
 import type { ToolCallPart, ToolResultPart } from "@tanstack/ai";
 import type { UIMessage } from "@tanstack/ai-react";
 
-import { HighlightedMarkdown } from "#/components/highlighted-markdown";
 import { Button } from "#/components/ui/button";
 import {
   Message,
@@ -16,6 +15,7 @@ import { Tool } from "#/components/ui/tool";
 import { Trace } from "#/components/ui/trace";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, assistantChange } from "#/lib/ai/revert";
+import { HighlightedMarkdown } from "#/routes/project/$projectId/-components/highlighted-markdown";
 
 import { ChangeCard, describeChange, isFileChange } from "./change-card";
 

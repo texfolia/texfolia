@@ -1,18 +1,17 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense } from "react";
 
-import { ImagePreview } from "#/components/image-preview";
-import { useSourceFile } from "#/hooks/use-source-file";
 import { previewType } from "#/lib/storage";
 
-const PdfViewer = lazy(
-  () => import("#/routes/project/$projectId/-components/pdf"),
-);
+import { ImagePreview } from "./image-preview";
+
+const PdfViewer = lazy(() => import("./pdf"));
 
 /** Shows an image or PDF source file, or `fallback` for any other file. */
 export function BinaryPreview({
   url,
   name,
-  version,
+  version = "",
   fallback,
 }: {
   url: string;
@@ -22,12 +21,23 @@ export function BinaryPreview({
   fallback: ReactNode;
 }) {
   const type = previewType(name);
-  const { file, error } = useSourceFile({ url, name, type, version });
+  // The last copy stays until the next version arrives.
+  const { data: file, error } = useQuery({
+    queryKey: ["source-file", url, name, version],
+    enabled: Boolean(type),
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const response = await fetch(url, { signal });
+      if (!response.ok)
+        throw new Error("Could not open this file. Reopen it to try again.");
+      return new File([await response.blob()], name, { type });
+    },
+  });
   if (!type) return fallback;
   if (error)
     return (
       <p role="alert" className="text-destructive p-3 text-sm">
-        {error}
+        {error.message || "Could not open this file."}
       </p>
     );
   if (!file)

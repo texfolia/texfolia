@@ -3,8 +3,6 @@ import { cn } from "cn";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 
 import { type Confirmation, ConfirmDialog } from "#/components/confirm-dialog";
-import { MentionText } from "#/components/mention-chip";
-import { MentionComposer } from "#/components/mention-composer";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
@@ -13,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { toast } from "#/components/ui/toast";
-import type { CommentThread } from "#/hooks/use-comments";
 import { resolveCommentAnchor } from "#/lib/comments/anchor";
 import { maxCommentLength } from "#/lib/comments/project-comments.schema";
 import type { MentionCandidate, ResolvedMention } from "#/lib/mentions/tokens";
@@ -21,6 +18,10 @@ import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
+import type { CommentThread } from "#/routes/project/$projectId/-hooks/use-comments";
+
+import { MentionText } from "./mention-chip";
+import { MentionComposer } from "./mention-composer";
 
 type Filter = "open" | "resolved";
 type Located = CommentThread & {

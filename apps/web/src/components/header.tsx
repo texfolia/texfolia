@@ -1,6 +1,11 @@
 import { ClientOnly, Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { type ComponentType, lazy, Suspense } from "react";
+import {
+  type ComponentType,
+  lazy,
+  Suspense,
+  useSyncExternalStore,
+} from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
 import { Button, buttonVariants } from "#/components/ui/button";
@@ -22,20 +27,31 @@ const NavigationShortcuts = lazy<ComponentType<{ userId: string }>>(() =>
   ),
 );
 
-function SolidHeaderSurface() {
+function subscribeToScroll(onChange: () => void) {
+  window.addEventListener("scroll", onChange, { passive: true });
+  return () => window.removeEventListener("scroll", onChange);
+}
+
+/** Clear over the hero until the page scrolls, solid elsewhere. */
+function HeaderSurface({ overHero }: { overHero: boolean }) {
+  const scrolled = useSyncExternalStore(
+    subscribeToScroll,
+    () => window.scrollY > 24,
+    () => false,
+  );
   return (
     <div
       aria-hidden="true"
-      className="bg-background pointer-events-none absolute inset-0 -z-10 border-b"
+      className={cn(
+        "pointer-events-none absolute inset-0 -z-10 border-b",
+        overHero
+          ? "bg-background/80 backdrop-blur-md transition-opacity duration-200 ease-out motion-reduce:transition-none"
+          : "bg-background",
+        overHero && !scrolled && "opacity-0",
+      )}
     />
   );
 }
-
-const HeroHeaderSurface = lazy(() =>
-  import("./hero-header-surface").catch(() => ({
-    default: SolidHeaderSurface,
-  })),
-);
 
 function SiteNavigation({ signedIn }: { signedIn: boolean }) {
   return (
@@ -62,15 +78,7 @@ export function Header({
   const { data: session } = authClient.useSession();
   return (
     <header className="[&_:is(a,button):focus-visible]:outline-foreground sticky top-0 isolate z-40 h-[var(--site-header-height,5.5rem)] shrink-0 sm:h-[var(--site-header-height,4.5rem)] [&_:is(a,button):focus-visible]:outline-2 [&_:is(a,button):focus-visible]:outline-offset-2">
-      {overHero ? (
-        <ClientOnly>
-          <Suspense>
-            <HeroHeaderSurface />
-          </Suspense>
-        </ClientOnly>
-      ) : (
-        <SolidHeaderSurface />
-      )}
+      <HeaderSurface overHero={overHero} />
       <ClientOnly>
         {session && (
           <Suspense>

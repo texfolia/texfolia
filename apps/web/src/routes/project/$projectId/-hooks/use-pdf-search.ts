@@ -1,7 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { debounce } from "#/lib/debounce";
 import { mapLimit } from "#/lib/map-limit";
 import {
   findInPage,
@@ -9,6 +8,7 @@ import {
   pageText,
   type PdfMatch,
 } from "#/lib/pdf/search";
+import { debounce } from "#/lib/workspace/debounce";
 
 const queryDelayMs = 150;
 const readConcurrency = 4;

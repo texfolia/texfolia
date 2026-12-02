@@ -17,12 +17,8 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { lazyPanel } from "#/components/lazy-panel";
 import { SidebarProvider } from "#/components/ui/sidebar";
-import { useComments } from "#/hooks/use-comments";
-import { useMentionCandidates } from "#/hooks/use-mention-candidates";
 import { useStableActions } from "#/hooks/use-stable-callback";
-import { useSyncTex } from "#/hooks/use-synctex";
 import { scratchpadId } from "#/lib/collaboration";
 import { CollaborationConnection } from "#/lib/collaboration/browser";
 import { projectPaths, uploadProjectAssets } from "#/lib/projects";
@@ -31,7 +27,7 @@ import { FileDrafts } from "#/lib/workspace/file-drafts";
 import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
-import { ShortcutScope } from "#/providers/shortcuts-provider";
+import { ShortcutScope, useAppShortcut } from "#/providers/shortcuts-provider";
 import {
   createWorkspaceStore,
   type WorkspaceActions,
@@ -39,18 +35,21 @@ import {
   type WorkspaceState,
 } from "#/providers/workspace-provider";
 import { useCollaborationFiles } from "#/routes/project/$projectId/-hooks/use-collaboration-files";
+import { useComments } from "#/routes/project/$projectId/-hooks/use-comments";
 import { useCompilation } from "#/routes/project/$projectId/-hooks/use-compilation";
 import {
   scratchpadTitle,
   useDockPanels,
 } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import { useMainDocument } from "#/routes/project/$projectId/-hooks/use-main-document";
+import { useMentionCandidates } from "#/routes/project/$projectId/-hooks/use-mention-candidates";
 import { usePalette } from "#/routes/project/$projectId/-hooks/use-palette";
 import { useProjectDocuments } from "#/routes/project/$projectId/-hooks/use-project-documents";
 import { useReferences } from "#/routes/project/$projectId/-hooks/use-references";
 import { useSavedSources } from "#/routes/project/$projectId/-hooks/use-saved-sources";
 import { useScratchpad } from "#/routes/project/$projectId/-hooks/use-scratchpad";
 import { useSourceSave } from "#/routes/project/$projectId/-hooks/use-source-save";
+import { useSyncTex } from "#/routes/project/$projectId/-hooks/use-synctex";
 import { useWorkspaceChrome } from "#/routes/project/$projectId/-hooks/use-workspace-chrome";
 import { useWorkspaceProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 import { useWorkspaceRequests } from "#/routes/project/$projectId/-hooks/use-workspace-requests";
@@ -58,10 +57,10 @@ import {
   useExitWhenStorageCleared,
   useGitBranch,
 } from "#/routes/project/$projectId/-hooks/use-workspace-session";
-import { useWorkspaceShortcuts } from "#/routes/project/$projectId/-hooks/use-workspace-shortcuts";
 
 import type { CreateNodeHandle } from "./create-node-form";
 import { dockComponents, dockTabComponents, FileTab } from "./dock-panels";
+import { lazyPanel } from "./lazy-panel";
 import type { ProjectExportHandle } from "./project-export";
 import { ProjectSidebar } from "./project-sidebar";
 import { SidebarResize } from "./sidebar-resize";
@@ -357,23 +356,31 @@ export function ProjectWorkspace({
       addReference,
       askAboutSelection: requests.askAboutSelection,
     });
-  useWorkspaceShortcuts(container, {
-    paused: settingsOpen,
-    compiling: compilation.compiling,
-    actions: {
-      save,
-      saveWithoutCompiling: saveOnly,
-      compile: () => compile(),
-      cleanBuild: () => compile(true),
-      nextTab: () => panels.cycleTab(1),
-      previousTab: () => panels.cycleTab(-1),
-      projectSearch: openSearch,
-      quickOpen: () => palette.open("files"),
-      commandPalette: () => palette.open("commands"),
-      sidebar: () => updateChrome({ rightOpen: !chrome.rightOpen }),
-      panel: () => togglePanel(),
-    },
+  // Every shortcut pauses while settings are open.
+  const inWorkspace = { target: container, enabled: !settingsOpen };
+  useAppShortcut("save", save, inWorkspace);
+  useAppShortcut("saveWithoutCompiling", saveOnly, inWorkspace);
+  useAppShortcut("compile", () => compile(), inWorkspace);
+  useAppShortcut("cleanBuild", () => compile(true), {
+    target: container,
+    enabled: !settingsOpen && !compilation.compiling,
   });
+  useAppShortcut("nextTab", () => panels.cycleTab(1), inWorkspace);
+  useAppShortcut("previousTab", () => panels.cycleTab(-1), inWorkspace);
+  useAppShortcut("projectSearch", openSearch, inWorkspace);
+  // Wherever focus is, or the browser would print the page instead.
+  useAppShortcut("quickOpen", () => palette.open("files"), {
+    enabled: !settingsOpen,
+  });
+  useAppShortcut("commandPalette", () => palette.open("commands"), {
+    enabled: !settingsOpen,
+  });
+  useAppShortcut(
+    "sidebar",
+    () => updateChrome({ rightOpen: !chrome.rightOpen }),
+    inWorkspace,
+  );
+  useAppShortcut("panel", () => togglePanel(), inWorkspace);
 
   const actions = useStableActions({
     holdDocument,

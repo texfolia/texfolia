@@ -6,7 +6,6 @@ import {
   IconTextSpellcheck,
 } from "@tabler/icons-react";
 
-import { AppearanceSettings } from "#/components/appearance-settings";
 import { Button } from "#/components/ui/button";
 import { Item, ItemContent } from "#/components/ui/item";
 import {
@@ -14,6 +13,7 @@ import {
   useSettings,
 } from "#/providers/settings-provider";
 
+import { AppearanceSettings } from "./appearance-settings";
 import { EditorSettings } from "./editor-settings";
 import { PersonalDictionary } from "./personal-dictionary";
 import { SettingsJson } from "./settings-json";

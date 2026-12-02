@@ -1,5 +1,6 @@
-import { ResizeHandle } from "#/components/resize-handle";
 import { sidebarWidthBounds } from "#/lib/workspace/workspace-layout";
+
+import { ResizeHandle } from "./resize-handle";
 
 export function SidebarResize({
   side,

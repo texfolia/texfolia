@@ -9,7 +9,7 @@ import {
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { documentCachingStopped } from "#/lib/collaboration/browser";
-import { debounce } from "#/lib/debounce";
+import { debounce } from "#/lib/workspace/debounce";
 import {
   defaultWorkspaceChrome,
   type PanelView,

@@ -12,11 +12,12 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { useEditorTheme } from "#/hooks/use-editor-theme";
 import { CollaborativeFile } from "#/lib/collaboration/browser";
 import { markdownSupport } from "#/lib/editor/markdown";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
+import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { extensionOf } from "#/lib/storage";
+import { useTheme } from "#/providers/theme-provider";
 
 import type { GuestNode } from "./guest-workspace";
 
@@ -27,7 +28,7 @@ export function GuestText({
   projectId: string;
   node: GuestNode;
 }) {
-  const theme = useEditorTheme();
+  const theme = editorTheme(useTheme((state) => state.theme));
   const [value, setValue] = useState("");
   // Follow live edits through the collaboration room, read-only.
   const [file] = useState(

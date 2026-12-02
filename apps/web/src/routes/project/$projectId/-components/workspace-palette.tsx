@@ -11,7 +11,6 @@ import {
   CommandList,
   CommandShortcut,
 } from "#/components/ui/command";
-import { fuzzyFilter } from "#/lib/fuzzy";
 import {
   appHotkeys,
   bindingLabel,
@@ -19,6 +18,7 @@ import {
   type ShortcutAction,
 } from "#/lib/shortcuts/shortcuts";
 import { parseFileQuery } from "#/lib/workspace/file-query";
+import { fuzzyFilter } from "#/lib/workspace/fuzzy";
 import { useShortcuts } from "#/providers/shortcuts-provider";
 
 export type PaletteMode = "files" | "commands";

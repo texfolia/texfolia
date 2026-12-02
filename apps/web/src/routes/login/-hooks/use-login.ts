@@ -2,8 +2,8 @@ import { handleSubmit, useForm } from "@formisch/react";
 import { useEffect, useState } from "react";
 import * as v from "valibot";
 
-import { useEmailOtp } from "#/components/email-otp-step";
 import { authClient } from "#/lib/auth-client";
+import { useEmailOtp } from "#/routes/login/-components/email-otp-step";
 
 export const socialProviders = [
   { id: "github", label: "GitHub" },

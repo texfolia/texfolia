@@ -12,8 +12,7 @@ import {
 import * as v from "valibot";
 
 import { hasRenewingSubscription } from "#/lib/billing/stripe";
-
-import { hasOrgRole } from "./roles";
+import { hasOrgRole } from "#/lib/roles";
 
 type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 

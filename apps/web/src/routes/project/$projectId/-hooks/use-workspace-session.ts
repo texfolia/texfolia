@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { stopDocumentCaching } from "#/lib/collaboration/browser";
 import { getGitBranch } from "#/lib/git/git.functions";
@@ -28,43 +29,42 @@ export type GitBranchState =
   | { kind: "branch"; name: string | null }
   | { kind: "unavailable"; message: string };
 
+const branch = (name: string | null): GitBranchState => ({
+  kind: "branch",
+  name,
+});
+const noBranch = branch(null);
+
 /** The status bar's branch; a failed lookup or Git panel load marks Git unavailable. */
 export function useGitBranch(projectId: string, ready: boolean) {
-  const [state, setState] = useState<GitBranchState>({
-    kind: "branch",
-    name: null,
-  });
-  const reportBranch = useCallback(
-    (name: string | null) => setState({ kind: "branch", name }),
-    [],
-  );
-  const reportFailure = useCallback(
-    (error: unknown) => {
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(() => ["git-branch", projectId], [projectId]);
+  const unavailable = useCallback(
+    (error: unknown): GitBranchState => {
       console.error("Git status unavailable", { projectId, error });
-      setState({
+      return {
         kind: "unavailable",
         message:
           error instanceof Error && error.message
             ? error.message
             : "Could not load git.",
-      });
+      };
     },
     [projectId],
   );
-  useEffect(() => {
-    let active = true;
-    if (ready)
-      void getGitBranch({ data: { projectId } }).then(
-        (name) => {
-          if (active) reportBranch(name);
-        },
-        (error: unknown) => {
-          if (active) reportFailure(error);
-        },
-      );
-    return () => {
-      active = false;
-    };
-  }, [ready, projectId, reportBranch, reportFailure]);
+  const { data: state = noBranch } = useQuery({
+    queryKey,
+    enabled: ready,
+    queryFn: (): Promise<GitBranchState> =>
+      getGitBranch({ data: { projectId } }).then(branch, unavailable),
+  });
+  const reportBranch = useCallback(
+    (name: string | null) => queryClient.setQueryData(queryKey, branch(name)),
+    [queryClient, queryKey],
+  );
+  const reportFailure = useCallback(
+    (error: unknown) => queryClient.setQueryData(queryKey, unavailable(error)),
+    [queryClient, queryKey, unavailable],
+  );
   return { state, reportBranch, reportFailure };
 }

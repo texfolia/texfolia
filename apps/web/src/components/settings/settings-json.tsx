@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { yCollab } from "y-codemirror.next";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
-import { useEditorTheme } from "#/hooks/use-editor-theme";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import {
   type AccountDocumentId,
   accountDocumentIds,
@@ -16,6 +16,7 @@ import {
   useAccountDocuments,
   useSettings,
 } from "#/providers/settings-provider";
+import { useTheme } from "#/providers/theme-provider";
 
 const font = EditorView.theme({
   ".cm-content, .cm-gutters": {
@@ -54,7 +55,7 @@ function DocumentEditor({
   file: CollaborativeFile;
   problems: readonly DocumentProblem[];
 }) {
-  const theme = useEditorTheme();
+  const theme = editorTheme(useTheme((state) => state.theme));
   // The editor's starting text; the binding keeps it in step after that.
   const [initial, setInitial] = useState<string | null>(() =>
     file.getStatus().ready ? file.text.toString() : null,

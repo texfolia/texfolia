@@ -3,9 +3,6 @@ import { type BuildSnapshot } from "@texfolia/contracts";
 import { cn } from "cn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
-import { BinaryPreview } from "#/components/binary-preview";
-import { lazyPanel } from "#/components/lazy-panel";
-import { PanelHeader } from "#/components/panel-header";
 import { buildFileUrl, ProjectBuildEvents } from "#/lib/compile";
 import { projectMainFile, projectPaths } from "#/lib/projects";
 import type { GuestProject } from "#/lib/projects/project.functions";
@@ -13,6 +10,11 @@ import { imageType } from "#/lib/storage";
 import { sourceUrl } from "#/lib/storage/browser";
 import { ShortcutsProvider } from "#/providers/shortcuts-provider";
 import { ThemeProvider } from "#/providers/theme-provider";
+
+import { BinaryPreview } from "./binary-preview";
+import { lazyPanel } from "./lazy-panel";
+import { PanelHeader } from "./panel-header";
+import { WorkspaceQueries } from "./workspace-queries";
 
 const PdfViewer = lazy(() => import("./pdf"));
 
@@ -33,11 +35,13 @@ const noOverrides = {};
 export function GuestWorkspace({ project }: { project: GuestProject }) {
   return (
     // Guests have no account settings; appearance stays in this browser.
-    <ThemeProvider userId="share-guest" local>
-      <ShortcutsProvider overrides={noOverrides}>
-        <GuestView project={project} />
-      </ShortcutsProvider>
-    </ThemeProvider>
+    <WorkspaceQueries>
+      <ThemeProvider userId="share-guest" local>
+        <ShortcutsProvider overrides={noOverrides}>
+          <GuestView project={project} />
+        </ShortcutsProvider>
+      </ThemeProvider>
+    </WorkspaceQueries>
   );
 }
 

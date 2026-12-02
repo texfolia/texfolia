@@ -1,15 +1,20 @@
-import { useMemo } from "react";
+import { emptyWordCount } from "@texfolia/latex-prose";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useLatexAnalysis } from "#/hooks/use-latex-analysis";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { useStableValue } from "#/hooks/use-stable-value";
+import {
+  type AnalyzeResponse,
+  emptyAnalysis,
+} from "#/lib/editor/latex/analysis";
+import { LatexAnalyzer } from "#/lib/editor/latex/analyzer";
 import { latexCompletion } from "#/lib/editor/latex/completion";
+import { createAnalysisWorker } from "#/lib/editor/latex/workers";
 import {
   projectMainFile,
   type ProjectNode,
   projectPaths,
 } from "#/lib/projects";
-
 function samePaths(
   a: ReadonlyMap<string, string>,
   b: ReadonlyMap<string, string>,
@@ -38,10 +43,26 @@ export function useProjectDocuments(
     () => projectMainFile(paths, chosenMain),
     [paths, chosenMain],
   );
-  const { result, update, revision } = useLatexAnalysis(
-    filenames,
-    mainFile?.path,
+  // The analysis worker follows the project and reports each result.
+  const [analyzer] = useState(() => new LatexAnalyzer(createAnalysisWorker));
+  const [result, setResult] = useState<AnalyzeResponse>({
+    revision: 0,
+    analysis: emptyAnalysis,
+    words: emptyWordCount,
+  });
+  useEffect(() => {
+    analyzer.open(setResult);
+    return () => analyzer.close();
+  }, [analyzer]);
+  useEffect(
+    () => analyzer.setProject(filenames, mainFile?.path),
+    [analyzer, filenames, mainFile?.path],
   );
+  const update = useCallback(
+    (path: string, text: string) => analyzer.update(path, text),
+    [analyzer],
+  );
+  const revision = analyzer.revision;
   const readAnalysis = useStableCallback(() => result.analysis);
   const completion = useMemo(
     () => latexCompletion(readAnalysis, filenames),

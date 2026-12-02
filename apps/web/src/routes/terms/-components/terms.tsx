@@ -4,7 +4,7 @@ import {
   PolicyLayout,
   type PolicySection,
   ToBeCompleted,
-} from "#/components/policy-layout";
+} from "#/routes/-components/policy-layout";
 
 const sections: PolicySection[] = [
   {

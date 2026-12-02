@@ -28,11 +28,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import {
-  PanelAction,
-  PanelActions,
-  PanelHeader,
-} from "#/components/panel-header";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
@@ -53,8 +48,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "#/components/ui/popover";
-import { useEditorTheme } from "#/hooks/use-editor-theme";
-import { useLatexFormatter } from "#/hooks/use-latex-formatter";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import type {
   CollaborativeFile,
@@ -84,11 +77,13 @@ import {
   restoreSnapshot,
   selectedLines,
 } from "#/lib/editor/position";
+import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { formatImageSnippet } from "#/lib/projects";
 import { hasVisualMode } from "#/lib/rich-text/formats";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
 import { useSettings } from "#/providers/settings-provider";
+import { useTheme } from "#/providers/theme-provider";
 import {
   useWorkspaceActions,
   type Workspace,
@@ -104,6 +99,7 @@ import {
 import { useEditorExtensions } from "#/routes/project/$projectId/-hooks/use-editor-extensions";
 import { useEditorShortcuts } from "#/routes/project/$projectId/-hooks/use-editor-shortcuts";
 import { useEditorSpellcheck } from "#/routes/project/$projectId/-hooks/use-editor-spellcheck";
+import { useLatexFormatter } from "#/routes/project/$projectId/-hooks/use-latex-formatter";
 
 import {
   type FloatInsertContext,
@@ -111,6 +107,7 @@ import {
   InsertTableForm,
 } from "./insert-float";
 import { PackageSuggestions } from "./package-suggestions";
+import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 import { useEditorMode, VisualEditor } from "./visual-editor";
 
@@ -359,7 +356,7 @@ function Editor({
   initialSnapshot,
   onSnapshot,
 }: EditorProps) {
-  const theme = useEditorTheme();
+  const theme = editorTheme(useTheme((state) => state.theme));
   const editor = useRef<ReactCodeMirrorRef>(null);
   const container = useRef<HTMLDivElement>(null);
   // The text the editor starts with. CodeMirror owns it from then on.

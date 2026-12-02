@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { Header } from "./header";
+import { Header } from "#/components/header";
 
 /** The centered page around the sign-in form. */
 export function AuthShell({

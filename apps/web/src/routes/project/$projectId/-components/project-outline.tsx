@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 
 import { Button } from "#/components/ui/button";
-import { useDraftSources } from "#/hooks/use-draft-sources";
 import { type OutlineEntry, projectOutline } from "#/lib/editor/latex/outline";
 import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
+import { useDraftSources } from "#/routes/project/$projectId/-hooks/use-draft-sources";
 
 export function ProjectOutline({ open }: { open: boolean }) {
   const { drafts, reveal } = useWorkspaceActions();

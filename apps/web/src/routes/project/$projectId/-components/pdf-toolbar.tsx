@@ -12,11 +12,6 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 
-import {
-  PanelAction,
-  PanelActions,
-  PanelHeader,
-} from "#/components/panel-header";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
@@ -27,13 +22,15 @@ import {
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Input } from "#/components/ui/input";
-import { ZoomMenu } from "#/components/zoom-menu";
 import { useTheme } from "#/providers/theme-provider";
 import type { PdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
 import {
   pdfFits,
   type PdfView,
 } from "#/routes/project/$projectId/-hooks/use-pdf-view";
+
+import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
+import { ZoomMenu } from "./zoom-menu";
 
 export function PdfToolbar({
   title,

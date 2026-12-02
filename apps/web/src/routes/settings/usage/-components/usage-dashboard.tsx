@@ -23,7 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
 import type { UsageDashboard, UsagePeriod } from "#/lib/billing";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
-import { formatBytes } from "#/lib/format-bytes";
+import { formatBytes } from "#/lib/billing/format-bytes";
 import { saveAccountAiSettings } from "#/lib/settings/account-settings.functions";
 
 import {

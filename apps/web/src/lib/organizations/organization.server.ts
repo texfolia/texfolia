@@ -2,7 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project } from "@texfolia/db/schema";
 import { count, eq } from "drizzle-orm";
 
-import { isOrgAdmin } from "./roles";
+import { isOrgAdmin } from "#/lib/roles";
 
 /**
  * The organization settings page: the user's organizations, and the selected

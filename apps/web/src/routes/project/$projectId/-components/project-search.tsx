@@ -17,7 +17,6 @@ import {
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
-import { useDraftSources } from "#/hooks/use-draft-sources";
 import { mapLimit } from "#/lib/map-limit";
 import {
   planSingleReplacement,
@@ -30,6 +29,7 @@ import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
+import { useDraftSources } from "#/routes/project/$projectId/-hooks/use-draft-sources";
 
 export type SearchRequest = { sequence: number; query?: string };
 

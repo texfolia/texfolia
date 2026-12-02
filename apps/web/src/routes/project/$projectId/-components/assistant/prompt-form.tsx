@@ -35,7 +35,7 @@ import {
 } from "#/lib/ai/prompt-document";
 import { skillFolderName } from "#/lib/ai/skills";
 import type { Store } from "#/lib/external-store";
-import { fuzzyFilter } from "#/lib/fuzzy";
+import { fuzzyFilter } from "#/lib/workspace/fuzzy";
 
 const maxFiles = 8;
 

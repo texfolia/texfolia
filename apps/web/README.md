@@ -38,12 +38,40 @@ Run with `bun run --cwd apps/web <command>`.
 ## Layout
 
 ```text
-src/routes/   File-based routes and API endpoints
-src/lib/      Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
-src/components/  Shared React components
-test/         Browser and integration suites
-scripts/      Asset copying, route generation and billing setup
+src/routes/         File-based routes and API endpoints
+src/lib/            Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
+src/components/     Product UI shared by more than one route tree
+src/components/ui/  shadcn primitives only
+src/hooks/          Generic hooks shared by more than one route tree
+src/providers/      React context providers and their stores
+test/               Browser and integration suites
+scripts/            Asset copying, route generation and billing setup
 ```
+
+### Where code goes
+
+- **Route-specific UI and hooks** live next to their route, in
+  `routes/<route>/-components/` and `routes/<route>/-hooks/`. The `-` prefix
+  keeps them out of the route tree. Move a file up to `src/components/` or
+  `src/hooks/` only when a second route tree needs it.
+- **`src/components/ui/`** holds shadcn primitives, kept as generated so that
+  `shadcn add` can update them. Product UI goes elsewhere. Helpers that shadcn
+  installs alongside them (`hooks/use-mobile.ts`,
+  `hooks/use-highlighted-code.ts`, `lib/highlighter.tsx`) stay where shadcn
+  puts them.
+- **`src/lib/<feature>/`** holds a feature's domain logic, server functions, and
+  stores, not its React views. A utility with one feature as its only consumer
+  lives in that feature's folder; only code shared across features sits at the
+  `src/lib/` root.
+- **Hooks** earn a file when they are reused or wrap a real subscription,
+  worker, or imperative API. Otherwise write the code in the component. Read
+  server data with TanStack Query (`useQuery`) or a TanStack DB collection
+  rather than fetching in an effect and calling `setState`. Subscribe to
+  external stores with `useSyncExternalStore`. The workspace's
+  `QueryClientProvider` is `WorkspaceQueries`, kept out of the root route.
+- **`packages/*`** is only for code with a stable, mostly framework-agnostic
+  API, and stays `"private": true` until it is published. Product code stays in
+  this app, including the editor.
 
 ## More
 

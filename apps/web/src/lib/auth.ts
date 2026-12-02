@@ -31,20 +31,20 @@ import {
 } from "#/lib/email";
 import { lazy } from "#/lib/lazy";
 import {
-  deletionNotice,
-  invalidateOrganizationAccess,
-  type LiveProjects,
-  teamAccessNotice,
-} from "#/lib/projects/live";
-
-import {
   assertAccountDeletable,
   assertOrganizationPolicy,
   maxTeamsPerOrganization,
   memberOrganizations,
   organizationRoles,
   syncSeats,
-} from "./organization-policy";
+} from "#/lib/organizations/organization-policy";
+import {
+  deletionNotice,
+  invalidateOrganizationAccess,
+  type LiveProjects,
+  teamAccessNotice,
+} from "#/lib/projects/live";
+
 import { AUTH_EMAIL_CAPTCHA_ACTION } from "./roles";
 
 // Loaded on first use because only Workers provide the binding module.
