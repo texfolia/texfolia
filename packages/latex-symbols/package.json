@@ -1,0 +1,30 @@
+{
+  "name": "@texfolia/latex-symbols",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The LaTeX symbol catalog, its search, and CodeMirror commands that insert a symbol and the package it needs.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./symbols.json": "./src/symbols.json"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@texfolia/latex-prose": "workspace:*"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/state": "^6.5.2",
+    "@texfolia/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "typescript": "^6.0.2"
+  },
+  "peerDependencies": {
+    "@codemirror/state": "^6.5.2"
+  }
+}

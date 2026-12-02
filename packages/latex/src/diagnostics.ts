@@ -11,7 +11,8 @@ export type DiagnosticSeverity = v.InferOutput<typeof diagnosticSeveritySchema>;
 
 /**
  * The tool that reported a diagnostic. `compile` is for TeX's own messages,
- * which the Texfolia compiler reads from the build log.
+ * which the Texfolia compiler reads from the build log. `project` is for
+ * checks across a project's files, such as undefined labels and citations.
  */
 export const diagnosticSourceSchema = v.picklist([
   "syntax",
@@ -20,6 +21,7 @@ export const diagnosticSourceSchema = v.picklist([
   "prose",
   "config",
   "compile",
+  "project",
 ]);
 export type DiagnosticSource = v.InferOutput<typeof diagnosticSourceSchema>;
 
@@ -80,8 +82,17 @@ export const diagnosticSchema = v.object({
   endColumn: v.optional(column),
   /** Ways to fix the problem, best first. */
   fixes: v.optional(v.array(diagnosticFixSchema)),
+  /**
+   * Facts about the problem that actions on it need, as JSON values, such as
+   * the undefined key of an `unknown-citation`. Each code defines its own,
+   * like LSP's `Diagnostic.data`.
+   */
+  data: v.optional(v.record(v.string(), v.unknown())),
 });
 export type Diagnostic = v.InferOutput<typeof diagnosticSchema>;
+
+/** A diagnostic in a named file, as a project's tools report them. */
+export type FileDiagnostic = Diagnostic & { path: string };
 
 /** A line and column, both 1-based; the column counts UTF-16 code units. */
 export type Position = { line: number; column: number };

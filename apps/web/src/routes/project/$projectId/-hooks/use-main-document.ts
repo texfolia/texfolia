@@ -1,6 +1,6 @@
+import { packageInsertion } from "@texfolia/latex-symbols";
 import { useState } from "react";
 
-import { packageInsertion } from "#/lib/editor/latex/symbols";
 import { isMainFileCandidate } from "#/lib/projects";
 import type { useProjectFiles } from "#/providers/project-files-provider";
 

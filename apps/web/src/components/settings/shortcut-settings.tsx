@@ -3,6 +3,7 @@ import {
   useFormatForDisplay,
   useHotkeyRecorder,
 } from "@tanstack/react-hotkeys";
+import { editorKeymapLabels } from "@texfolia/codemirror-keymaps";
 import { useEffect, useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -13,7 +14,6 @@ import {
   ItemTitle,
 } from "#/components/ui/item";
 import { Kbd } from "#/components/ui/kbd";
-import { editorKeymapLabels } from "#/lib/editor/keymaps/keymaps";
 import { draftOf } from "#/lib/settings/settings-store";
 import {
   appHotkeys,

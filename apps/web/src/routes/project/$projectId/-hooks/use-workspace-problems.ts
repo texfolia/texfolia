@@ -1,23 +1,17 @@
+import type { FileDiagnostic } from "@texfolia/latex";
 import { useCallback, useMemo, useState } from "react";
 
 import { useStableValue } from "#/hooks/use-stable-value";
-import type { LatexProblem } from "#/lib/editor/latex/analysis";
 
-function sameProblem(a: LatexProblem, b: LatexProblem) {
-  return (
-    a.path === b.path &&
-    a.line === b.line &&
-    a.message === b.message &&
-    a.severity === b.severity &&
-    a.range?.from === b.range?.from &&
-    a.range?.to === b.range?.to &&
-    a.citation?.key === b.citation?.key &&
-    a.citation?.suggestions.join("\n") === b.citation?.suggestions.join("\n") &&
-    a.unusedAsset?.path === b.unusedAsset?.path
-  );
+// Problems are plain JSON, and each tool builds its fields in the same order.
+function sameProblem(a: FileDiagnostic, b: FileDiagnostic) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-function sameProblems(a: readonly LatexProblem[], b: readonly LatexProblem[]) {
+function sameProblems(
+  a: readonly FileDiagnostic[],
+  b: readonly FileDiagnostic[],
+) {
   return (
     a.length === b.length &&
     a.every((problem, index) => sameProblem(problem, b[index]!))
@@ -34,22 +28,25 @@ export function useWorkspaceProblems({
   config,
   filenames,
 }: {
-  analysis: LatexProblem[];
-  compile: LatexProblem[];
+  analysis: FileDiagnostic[];
+  compile: FileDiagnostic[];
   /** Problems in texfolia.toml. */
-  config: LatexProblem[];
+  config: FileDiagnostic[];
   filenames: string[];
 }) {
   // Each analysis is a new list; most edits leave its problems as they were.
   const analysis = useStableValue(latestAnalysis, sameProblems);
-  const [syntax, setSyntax] = useState(new Map<string, LatexProblem[]>());
-  const reportSyntax = useCallback((path: string, problems: LatexProblem[]) => {
-    const next = problems.map((problem) => ({ ...problem, path }));
-    setSyntax((previous) => {
-      if (sameProblems(previous.get(path) ?? [], next)) return previous;
-      return new Map(previous).set(path, next);
-    });
-  }, []);
+  const [syntax, setSyntax] = useState(new Map<string, FileDiagnostic[]>());
+  const reportSyntax = useCallback(
+    (path: string, problems: FileDiagnostic[]) => {
+      const next = problems.map((problem) => ({ ...problem, path }));
+      setSyntax((previous) => {
+        if (sameProblems(previous.get(path) ?? [], next)) return previous;
+        return new Map(previous).set(path, next);
+      });
+    },
+    [],
+  );
   const filenameSet = useMemo(() => new Set(filenames), [filenames]);
   const allProblems = useMemo(
     () => [
@@ -64,7 +61,7 @@ export function useWorkspaceProblems({
   );
   // Editors show their own syntax problems; these are the rest, by file.
   const problems = useMemo(() => {
-    const byPath = new Map<string, LatexProblem[]>();
+    const byPath = new Map<string, FileDiagnostic[]>();
     for (const problem of [...analysis, ...compile, ...config]) {
       const list = byPath.get(problem.path) ?? [];
       list.push(problem);

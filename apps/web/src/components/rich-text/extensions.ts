@@ -1,4 +1,17 @@
 import {
+  headingLevels,
+  latexExtensions,
+  LatexHeading,
+  LatexInline,
+  LatexMathBlock,
+  LatexRawBlock,
+} from "@texfolia/rich-text/latex";
+import {
+  markdownExtensions,
+  MarkdownInline,
+  MarkdownRawBlock,
+} from "@texfolia/rich-text/markdown";
+import {
   Extension,
   type Extensions,
   InputRule,
@@ -12,20 +25,6 @@ import {
   splitListItem,
 } from "@tiptap/pm/schema-list";
 import type * as Y from "yjs";
-
-import {
-  headingLevels,
-  latexExtensions,
-  LatexHeading,
-  LatexInline,
-  LatexMathBlock,
-  LatexRawBlock,
-} from "#/lib/rich-text/latex/schema";
-import {
-  markdownExtensions,
-  MarkdownInline,
-  MarkdownRawBlock,
-} from "#/lib/rich-text/markdown/schema";
 
 import {
   HeadingView,

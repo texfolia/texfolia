@@ -10,6 +10,19 @@ import {
   IconTablePlus,
   IconTypography,
 } from "@tabler/icons-react";
+import type { FileDiagnostic } from "@texfolia/latex";
+import {
+  addLatexPackage,
+  insertLatexSymbol,
+  packageInsertion,
+} from "@texfolia/latex-symbols";
+import {
+  insertLatexSnippet,
+  insertLatexTable,
+  type LatexSnippet,
+  type TableInput,
+  tableToLatex,
+} from "@texfolia/latex-table";
 import CodeMirror, {
   type EditorState,
   EditorView,
@@ -54,21 +67,11 @@ import type {
   TextPosition,
 } from "#/lib/collaboration/browser";
 import { codeMirrorHandle, type EditorHandle } from "#/lib/editor/handle";
-import type { LatexProblem } from "#/lib/editor/latex/analysis";
-import type { LatexSnippet } from "#/lib/editor/latex/floats";
-import { insertLatexSnippet } from "#/lib/editor/latex/floats";
 import {
   defaultFormatSettings,
   type FormatSettings,
 } from "#/lib/editor/latex/format";
 import type { LintRules } from "#/lib/editor/latex/language";
-import {
-  addLatexPackage,
-  insertLatexSymbol,
-  packageInsertion,
-} from "#/lib/editor/latex/symbols";
-import type { TableInput } from "#/lib/editor/latex/table";
-import { insertLatexTable, tableToLatex } from "#/lib/editor/latex/table";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import {
   type EditorCommand,
@@ -129,8 +132,8 @@ type EditorOptions = {
   onRevealPdf?: (line: number) => void;
   completion?: CompletionSource;
   extraExtension?: Extension;
-  problems?: LatexProblem[];
-  onSyntaxProblems?: (problems: LatexProblem[]) => void;
+  problems?: FileDiagnostic[];
+  onSyntaxProblems?: (problems: FileDiagnostic[]) => void;
   /** Opens Add reference, for an undefined citation key when one is given. */
   onAddReference?: (key?: string) => void;
   /** Asks the assistant about the selection, or the cursor's line. */

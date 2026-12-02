@@ -1,15 +1,15 @@
+import type { LatexMacroMap } from "@texfolia/latex-math";
+import { mathParts } from "@texfolia/rich-text/latex";
 import type { NodeViewRendererProps } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 
-import type { LatexMacroMap } from "#/lib/editor/latex/math";
 import {
   getLoadedMathRenderer,
   renderLatexMath,
   renderMathWithKatex,
 } from "#/lib/editor/math/renderer";
-import { mathParts } from "#/lib/rich-text/latex/parse";
 
 /** What node views need from the editor around them. */
 export type SourceEditing = {

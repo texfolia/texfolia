@@ -1,14 +1,14 @@
+import {
+  type AnalyzeResponse,
+  emptyAnalysis,
+  LatexAnalyzer,
+} from "@texfolia/latex-analysis";
+import { latexCompletion } from "@texfolia/latex-analysis/completion";
 import { emptyWordCount } from "@texfolia/latex-prose";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { useStableValue } from "#/hooks/use-stable-value";
-import {
-  type AnalyzeResponse,
-  emptyAnalysis,
-} from "#/lib/editor/latex/analysis";
-import { LatexAnalyzer } from "#/lib/editor/latex/analyzer";
-import { latexCompletion } from "#/lib/editor/latex/completion";
 import { createAnalysisWorker } from "#/lib/editor/latex/workers";
 import {
   projectMainFile,

@@ -1,3 +1,4 @@
+import { SourceMap } from "@texfolia/rich-text/source-map";
 import type { Editor } from "@tiptap/core";
 import {
   Fragment,
@@ -14,8 +15,6 @@ import {
 import { diffChars } from "diff";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
-
-import { SourceMap } from "./source-map";
 
 /** How a visual editor reads and writes its source text. */
 export type SourceFormat = {

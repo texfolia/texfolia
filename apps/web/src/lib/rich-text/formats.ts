@@ -1,7 +1,7 @@
+import { parseLatex, serializeLatex } from "@texfolia/rich-text/latex";
+import { parseMarkdown, serializeMarkdown } from "@texfolia/rich-text/markdown";
+
 import type { SourceFormat } from "./binding";
-import { parseLatex } from "./latex/parse";
-import { serializeLatex } from "./latex/serialize";
-import { parseMarkdown, serializeMarkdown } from "./markdown/convert";
 
 export const latexFormat: SourceFormat = {
   parse: (source, schema) => parseLatex(source, schema),

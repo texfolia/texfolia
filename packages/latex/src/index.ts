@@ -22,6 +22,7 @@ export {
   diagnosticSeveritySchema,
   type DiagnosticSource,
   diagnosticSourceSchema,
+  type FileDiagnostic,
   fixEdits,
   formatDiagnostic,
   LineIndex,

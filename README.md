@@ -46,7 +46,7 @@ Other root commands: `build`, `test`, `typecheck`, `lint`, `format`,
 
 ## System design
 
-- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The LaTeX language tooling, spelling, and editor themes live in `#/lib/editor` (feature code is under `apps/web/src/lib`); the shadcn primitives live in `#/components/ui`; R2 source objects (keys, uploads, limits, garbage collection) live in `#/lib/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`; the AI assistant (chat runs, project tools, saved threads, skills, and the panel UI) lives in `#/lib/ai`.
+- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, and editor themes live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and its framework-free LaTeX libraries (analysis, tables, symbols, math, commands, rich-text conversion, keymaps) are private `packages/*`; the shadcn primitives live in `#/components/ui`; R2 source objects (keys, uploads, limits, garbage collection) live in `#/lib/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`; the AI assistant (chat runs, project tools, saved threads, skills, and the panel UI) lives in `#/lib/ai`.
 - **Collaboration:** edits merge through Yjs in a Durable Object per project, then persist to R2.
 - **Web app:** TanStack Start on Cloudflare Workers (`texfolia.com`). Serves the landing, pricing, and policy pages alongside the authenticated workspace. PostgreSQL holds accounts, the file tree, and build records.
 - **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account. The PDF streams back to the preview.
@@ -114,11 +114,20 @@ apps/
                        sharing, shortcuts, storage, theme, workspace
 docs/                  Contributor docs: development, architecture, features, operations, records
 packages/
+  cli/                 The texfolia command: fmt and lint
+  codemirror-keymaps/  Vim and Emacs keymaps for the editor (private)
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   contracts/           Schemas and plan prices shared by the apps
   db/                  Drizzle schema, PostgreSQL client, and migrations
   latex/               Toolchain core: Lezer parser, texfolia.toml config, diagnostics format
+  latex-analysis/      Project-wide checks, outline, BibTeX keys, completions (private)
+  latex-commands/      Editor commands for LaTeX formatting and headings (private)
+  latex-math/          Math ranges and macros from the syntax tree (private)
   latex-prose/         LaTeX prose extraction with source ranges, word counts
+  latex-symbols/       Symbol catalog and insert commands (private)
+  latex-table/         Table and float snippets and insert commands (private)
+  lint/                LaTeX linter with safe and unsafe fixes
+  rich-text/           LaTeX and Markdown to ProseMirror and back (private)
   synctex/             SyncTeX reader for forward and inverse search
   tex-fmt/             WebAssembly build of the tex-fmt formatter
   tsconfig/            TypeScript settings every workspace extends

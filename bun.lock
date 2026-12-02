@@ -56,8 +56,6 @@
         "@formisch/react": "^1.2.0",
         "@lezer/highlight": "^1.2.5",
         "@marsidev/react-turnstile": "^1.6.3",
-        "@replit/codemirror-emacs": "^6.1.0",
-        "@replit/codemirror-vim": "^6.4.0",
         "@shadcn/react": "^0.3.1",
         "@tabler/icons-react": "^3.50.0",
         "@tanstack/ai": "^1.4.0",
@@ -73,12 +71,19 @@
         "@tanstack/react-router": "1.170.46",
         "@tanstack/react-start": "1.169.4",
         "@tanstack/react-table": "^9.3.1",
+        "@texfolia/codemirror-keymaps": "workspace:*",
         "@texfolia/codemirror-lang-latex": "workspace:*",
         "@texfolia/contracts": "workspace:*",
         "@texfolia/db": "workspace:*",
         "@texfolia/latex": "workspace:*",
+        "@texfolia/latex-analysis": "workspace:*",
+        "@texfolia/latex-commands": "workspace:*",
+        "@texfolia/latex-math": "workspace:*",
         "@texfolia/latex-prose": "workspace:*",
+        "@texfolia/latex-symbols": "workspace:*",
+        "@texfolia/latex-table": "workspace:*",
         "@texfolia/lint": "workspace:*",
+        "@texfolia/rich-text": "workspace:*",
         "@texfolia/synctex": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
         "@tiptap/core": "^3.35.1",
@@ -169,6 +174,27 @@
         "typescript": "^6.0.2",
       },
     },
+    "packages/codemirror-keymaps": {
+      "name": "@texfolia/codemirror-keymaps",
+      "version": "0.0.0",
+      "dependencies": {
+        "@replit/codemirror-emacs": "^6.1.0",
+        "@replit/codemirror-vim": "^6.4.0",
+      },
+      "devDependencies": {
+        "@codemirror/commands": "^6.11.1",
+        "@codemirror/state": "^6.5.2",
+        "@codemirror/view": "^6.36.5",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@codemirror/commands": "^6.11.1",
+        "@codemirror/state": "^6.5.2",
+        "@codemirror/view": "^6.36.5",
+      },
+    },
     "packages/codemirror-lang-latex": {
       "name": "@texfolia/codemirror-lang-latex",
       "version": "0.1.0",
@@ -254,6 +280,62 @@
         "@lezer/lr",
       ],
     },
+    "packages/latex-analysis": {
+      "name": "@texfolia/latex-analysis",
+      "version": "0.0.0",
+      "dependencies": {
+        "@texfolia/latex": "workspace:*",
+        "@texfolia/latex-prose": "workspace:*",
+      },
+      "devDependencies": {
+        "@codemirror/autocomplete": "^6.20.0",
+        "@codemirror/language": "^6.13.1",
+        "@codemirror/state": "^6.5.2",
+        "@texfolia/codemirror-lang-latex": "workspace:*",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@codemirror/autocomplete": "^6.20.0",
+      },
+    },
+    "packages/latex-commands": {
+      "name": "@texfolia/latex-commands",
+      "version": "0.0.0",
+      "dependencies": {
+        "@texfolia/latex-prose": "workspace:*",
+      },
+      "devDependencies": {
+        "@codemirror/commands": "^6.11.1",
+        "@codemirror/state": "^6.5.2",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@codemirror/state": "^6.5.2",
+      },
+    },
+    "packages/latex-math": {
+      "name": "@texfolia/latex-math",
+      "version": "0.0.0",
+      "dependencies": {
+        "@texfolia/codemirror-lang-latex": "workspace:*",
+        "@texfolia/latex-prose": "workspace:*",
+      },
+      "devDependencies": {
+        "@codemirror/language": "^6.13.1",
+        "@codemirror/state": "^6.5.2",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@codemirror/language": "^6.13.1",
+        "@codemirror/state": "^6.5.2",
+      },
+    },
     "packages/latex-prose": {
       "name": "@texfolia/latex-prose",
       "version": "0.0.0",
@@ -261,6 +343,37 @@
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
         "typescript": "^6.0.2",
+      },
+    },
+    "packages/latex-symbols": {
+      "name": "@texfolia/latex-symbols",
+      "version": "0.0.0",
+      "dependencies": {
+        "@texfolia/latex-prose": "workspace:*",
+      },
+      "devDependencies": {
+        "@codemirror/commands": "^6.11.1",
+        "@codemirror/state": "^6.5.2",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@codemirror/state": "^6.5.2",
+      },
+    },
+    "packages/latex-table": {
+      "name": "@texfolia/latex-table",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@codemirror/commands": "^6.11.1",
+        "@codemirror/state": "^6.5.2",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@codemirror/state": "^6.5.2",
       },
     },
     "packages/lint": {
@@ -276,6 +389,23 @@
         "@types/bun": "^1.4.4",
         "typescript": "^6.0.2",
         "valibot": "^1.5.0",
+      },
+    },
+    "packages/rich-text": {
+      "name": "@texfolia/rich-text",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@texfolia/tsconfig": "workspace:*",
+        "@tiptap/core": "^3.35.1",
+        "@tiptap/extension-link": "^3.35.1",
+        "@tiptap/pm": "^3.35.1",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@tiptap/core": "^3.35.1",
+        "@tiptap/extension-link": "^3.35.1",
+        "@tiptap/pm": "^3.35.1",
       },
     },
     "packages/synctex": {
@@ -1100,6 +1230,8 @@
 
     "@texfolia/cli": ["@texfolia/cli@workspace:packages/cli"],
 
+    "@texfolia/codemirror-keymaps": ["@texfolia/codemirror-keymaps@workspace:packages/codemirror-keymaps"],
+
     "@texfolia/codemirror-lang-latex": ["@texfolia/codemirror-lang-latex@workspace:packages/codemirror-lang-latex"],
 
     "@texfolia/contracts": ["@texfolia/contracts@workspace:packages/contracts"],
@@ -1108,9 +1240,21 @@
 
     "@texfolia/latex": ["@texfolia/latex@workspace:packages/latex"],
 
+    "@texfolia/latex-analysis": ["@texfolia/latex-analysis@workspace:packages/latex-analysis"],
+
+    "@texfolia/latex-commands": ["@texfolia/latex-commands@workspace:packages/latex-commands"],
+
+    "@texfolia/latex-math": ["@texfolia/latex-math@workspace:packages/latex-math"],
+
     "@texfolia/latex-prose": ["@texfolia/latex-prose@workspace:packages/latex-prose"],
 
+    "@texfolia/latex-symbols": ["@texfolia/latex-symbols@workspace:packages/latex-symbols"],
+
+    "@texfolia/latex-table": ["@texfolia/latex-table@workspace:packages/latex-table"],
+
     "@texfolia/lint": ["@texfolia/lint@workspace:packages/lint"],
+
+    "@texfolia/rich-text": ["@texfolia/rich-text@workspace:packages/rich-text"],
 
     "@texfolia/synctex": ["@texfolia/synctex@workspace:packages/synctex"],
 
