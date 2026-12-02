@@ -12,4 +12,5 @@ ignorePatterns = [
   "packages/codemirror-lang-latex/src/bibtex-parser.js",
   "packages/codemirror-lang-latex/src/bibtex-parser.terms.js",
   "packages/tex-fmt/src/wasm/*",
+  "apps/compiler/testdata/latexlog/golden/*",
 ]

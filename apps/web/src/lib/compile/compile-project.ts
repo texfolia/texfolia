@@ -1,3 +1,4 @@
+import { type Diagnostic, diagnosticSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
 import { trackCompilePreview } from "./compile-telemetry";
@@ -21,24 +22,33 @@ const status = v.variant("status", [
     revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
     artifactUrl: v.string(),
     log: v.string(),
+    diagnostics: v.optional(v.array(diagnosticSchema)),
   }),
   v.object({
     id: v.pipe(v.string(), v.uuid()),
     status: v.literal("failed"),
     error: v.string(),
     log: v.string(),
+    diagnostics: v.optional(v.array(diagnosticSchema)),
   }),
 ]);
 
+// What the compiler read in the build's whole log comes with the result; the log
+// itself is read on demand.
 type CompileResult =
-  | { pdf: File; log: string; jobId: string; revision: number | undefined }
-  | { error: string; log: string; limited?: boolean };
+  | {
+      pdf: File;
+      diagnostics: Diagnostic[];
+      jobId: string;
+      revision: number | undefined;
+    }
+  | { error: string; diagnostics: Diagnostic[]; limited?: boolean };
 
 async function failureResult(response: Response) {
   const result = v.safeParse(failure, await response.json().catch(() => null));
   return {
     error: result.success ? result.output.error : "Compilation failed",
-    log: result.success ? (result.output.log ?? "") : "",
+    diagnostics: [] as Diagnostic[],
     // Usage limits and fair-use caps reject the submission with 429.
     ...(response.status === 429 ? { limited: true } : {}),
   };
@@ -90,7 +100,7 @@ function waitForCompletion(options: {
         if (!response.ok) {
           if (!terminalNotified && response.status >= 500) return;
           const result = await failureResult(response);
-          finish({ id: jobId, status: "failed", ...result });
+          finish({ id: jobId, status: "failed", log: "", ...result });
           return;
         }
         const result = v.parse(status, await response.json());
@@ -152,6 +162,7 @@ function waitForCompletion(options: {
             status: "succeeded",
             revision: matching.revision,
             log: matching.log,
+            diagnostics: matching.diagnostics,
             artifactUrl: `${statusUrl}&artifact=pdf`,
           });
           return;
@@ -166,6 +177,7 @@ function waitForCompletion(options: {
             status: "failed",
             error: matching.error,
             log: matching.log,
+            diagnostics: matching.diagnostics,
           });
           return;
         }
@@ -303,12 +315,12 @@ export async function requestCompilation(options: {
   signal.throwIfAborted();
   switch (result.status) {
     case "failed":
-      return { error: result.error, log: result.log };
+      return { error: result.error, diagnostics: result.diagnostics ?? [] };
     case "succeeded": {
       if (streamedPdf)
         return {
           pdf: streamedPdf,
-          log: result.log,
+          diagnostics: result.diagnostics ?? [],
           jobId,
           revision: result.revision ?? revision,
         };
@@ -317,10 +329,13 @@ export async function requestCompilation(options: {
       if (!pdf.ok) return failureResult(pdf);
       const file = await readPdf(pdf, downloadAt);
       if (!file)
-        return { error: "The compiler returned an empty PDF", log: result.log };
+        return {
+          error: "The compiler returned an empty PDF",
+          diagnostics: result.diagnostics ?? [],
+        };
       return {
         pdf: file,
-        log: result.log,
+        diagnostics: result.diagnostics ?? [],
         jobId,
         revision: result.revision ?? revision,
       };

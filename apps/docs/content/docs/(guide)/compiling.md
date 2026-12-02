@@ -60,7 +60,8 @@ Select one to jump to its line. **Fix with AI** puts the problem in the
 assistant's message box for you to send.
 
 **Logs** lists the project's 10 most recent builds. Select one to see its raw
-TeX log and a timeline of its steps, in your local time. Anyone who can open the
+TeX log and a timeline of its steps, in your local time. A log longer than
+512 KiB is cut in the middle; Texfolia keeps the whole log with the build. Anyone who can open the
 project can read its logs.
 
 ## Word count

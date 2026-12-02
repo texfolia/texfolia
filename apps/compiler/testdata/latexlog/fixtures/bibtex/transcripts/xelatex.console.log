@@ -1,0 +1,37 @@
+Rc files read:
+  NONE
+Latexmk: Run number 1 of rule 'xelatex'
+This is XeTeX, Version 3.141592653-2.6-0.999997 (TeX Live 2025) (preloaded format=xelatex)
+entering extended mode
+
+SyncTeX written on out/main.synctex.gz.Latexmk: Getting log file 'out/main.log'
+  ===Source file 'out/main.bbl' for 'xelatex'
+Create bibtex out/main
+Latexmk: Run number 1 of rule 'bibtex out/main'
+====== ENV{BIBINPUTS} changed to '/tmp/run:out:/tmp/run/out:'
+I was expecting a `,' or a `}'---line 15 of file refs.bib
+ :   
+ :   author = {B. Author},
+(Error may have been on previous line)
+I'm skipping whatever remains of this entry
+Warning--I didn't find a database entry for "missingkey"
+Warning--empty journal in broken
+(There was 1 error message)
+Latexmk: Summary of warnings from last run of *latex:
+  Latex failed to resolve 3 citation(s)
+Collected error summary (may duplicate other messages):
+  bibtex out/main: Bibtex errors: See file 'out/main.blg'
+
+Latexmk: Missing bbl file 'out/main.bbl' in following:
+ No file main.bbl.
+Latexmk: Using bibtex to make bibliography file(s).
+Latexmk: ====Undefined refs and citations with line #s in .tex file:
+  Citation `knuth1984' on page 1 undefined on input line 3
+  Citation `broken' on page 1 undefined on input line 3
+  Citation `missingkey' on page 1 undefined on input line 3
+Latexmk: Sometimes, the -f option can be used to get latexmk
+  to try to force complete processing.
+  But normally, you will need to correct the file(s) that caused the
+  error, and then rerun latexmk.
+  In some cases, it is best to clean out generated files before rerunning
+  latexmk after you've corrected the files.

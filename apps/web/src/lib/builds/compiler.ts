@@ -264,6 +264,10 @@ export function createCompilerEngine(options: {
             timing,
             undefined,
             result.files,
+            {
+              diagnostics: result.diagnostics,
+              omittedDiagnostics: result.omittedDiagnostics,
+            },
           );
         }
         // The result comes only once every output is saved.
@@ -275,7 +279,14 @@ export function createCompilerEngine(options: {
           throw new Error("Compiler returned an unexpected PDF");
         }
         saved.resolve();
-        return { sizeBytes, log: result.log, timing, files: result.files };
+        return {
+          sizeBytes,
+          log: result.log,
+          diagnostics: result.diagnostics,
+          omittedDiagnostics: result.omittedDiagnostics,
+          timing,
+          files: result.files,
+        };
       } finally {
         await finish();
       }

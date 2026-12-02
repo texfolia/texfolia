@@ -87,7 +87,6 @@
     "@texfolia/codemirror-lang-latex": "workspace:*",
     "@texfolia/contracts": "workspace:*",
     "@texfolia/db": "workspace:*",
-    "@texfolia/latex-log": "workspace:*",
     "@texfolia/latex-prose": "workspace:*",
     "@texfolia/synctex": "workspace:*",
     "@texfolia/tex-fmt": "workspace:*",

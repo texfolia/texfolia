@@ -378,8 +378,18 @@ function TimelineRow({
   );
 }
 
+// The compiler keeps the head and the tail of a log longer than 512 KiB, with
+// this between them, and saves the whole log with the build.
+const cutMarker = "\n…\n";
+
 function RawLog({ jobId, done }: { jobId: string; done: boolean }) {
   const { projectId } = useWorkspaceActions();
+  // The build's outputs are listed for the latest build only.
+  const fullLog = useWorkspace((state) =>
+    state.build?.artifacts?.id === jobId
+      ? state.build.artifacts.files.find(({ path }) => path.endsWith(".log"))
+      : undefined,
+  );
   const [open, setOpen] = useState(false);
   const [log, setLog] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -420,9 +430,26 @@ function RawLog({ jobId, done }: { jobId: string; done: boolean }) {
         ) : log === null ? (
           <p className="text-muted-foreground p-2 text-xs">Loading…</p>
         ) : log ? (
-          <pre className="max-h-96 overflow-auto p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
-            {log}
-          </pre>
+          <>
+            {log.includes(cutMarker) && (
+              <p className="text-muted-foreground border-b p-2 text-xs">
+                This log is long, so its middle is left out.{" "}
+                {fullLog ? (
+                  <a
+                    href={`/api/compile/${encodeURIComponent(projectId)}?file=${encodeURIComponent(fullLog.path)}&version=${encodeURIComponent(fullLog.key)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-foreground underline"
+                  >
+                    Open the whole log
+                  </a>
+                ) : null}
+              </p>
+            )}
+            <pre className="max-h-96 overflow-auto p-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+              {log}
+            </pre>
+          </>
         ) : (
           <p className="text-muted-foreground p-2 text-xs">
             This compile produced no log.

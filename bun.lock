@@ -76,7 +76,6 @@
         "@texfolia/codemirror-lang-latex": "workspace:*",
         "@texfolia/contracts": "workspace:*",
         "@texfolia/db": "workspace:*",
-        "@texfolia/latex-log": "workspace:*",
         "@texfolia/latex-prose": "workspace:*",
         "@texfolia/synctex": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
@@ -204,15 +203,6 @@
         "@types/bun": "^1.4.4",
         "@types/pg": "^8.23.1",
         "drizzle-kit": "^1.0.0-rc.5",
-        "typescript": "^6.0.2",
-      },
-    },
-    "packages/latex-log": {
-      "name": "@texfolia/latex-log",
-      "version": "0.0.0",
-      "devDependencies": {
-        "@texfolia/tsconfig": "workspace:*",
-        "@types/bun": "^1.4.4",
         "typescript": "^6.0.2",
       },
     },
@@ -1051,7 +1041,6 @@
 
     "@texfolia/db": ["@texfolia/db@workspace:packages/db"],
 
-    "@texfolia/latex-log": ["@texfolia/latex-log@workspace:packages/latex-log"],
 
     "@texfolia/latex-prose": ["@texfolia/latex-prose@workspace:packages/latex-prose"],
 

@@ -2,13 +2,15 @@ import * as v from "valibot";
 
 import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
+import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { compileEngineSchema } from "./engines";
 
 export const maxCompileTimeoutMs = 300_000;
 export const compileArchiveType = "application/x-tar";
 // The PDF and archive overhead.
 const maxResponseBytes = 24 * 1024 * 1024;
-// The bounded log and up to 1,024 saved outputs.
+// The log (at most 512 KiB), its diagnostics (at most 1,000) and up to 1,024
+// saved outputs.
 const maxResultBytes = 4 * 1024 * 1024;
 
 export const compileHeaders = {
@@ -62,7 +64,11 @@ export type SavedOutput = v.InferOutput<typeof savedOutputSchema>;
 
 export const compileResultSchema = v.object({
   error: v.optional(v.string()),
+  /** The log, cut in the middle past 512 KiB; the whole log is a saved output. */
   log: v.string(),
+  /** What the compiler read in the whole log, whatever the cut. */
+  diagnostics: v.optional(v.array(diagnosticSchema), []),
+  omittedDiagnostics: v.optional(omittedDiagnosticsSchema, {}),
   pdf: v.optional(v.string()),
   /** Every output, saved to the artifacts bucket before this result was sent. */
   files: v.array(savedOutputSchema),

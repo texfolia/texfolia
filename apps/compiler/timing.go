@@ -16,9 +16,12 @@ type engineTiming struct {
 	ArchiveFetchMs  *float64 `json:"archiveFetchMs,omitempty"`
 	ArchiveUnpackMs *float64 `json:"archiveUnpackMs,omitempty"`
 	ArchiveBytes    int64    `json:"archiveBytes,omitempty"`
+	LogParseMs      *float64 `json:"logParseMs,omitempty"`
 }
 
-func elapsedMs(start time.Time) *float64 {
-	value := float64(time.Since(start)) / float64(time.Millisecond)
+func elapsedMs(start time.Time) *float64 { return ms(time.Since(start)) }
+
+func ms(d time.Duration) *float64 {
+	value := float64(d) / float64(time.Millisecond)
 	return &value
 }

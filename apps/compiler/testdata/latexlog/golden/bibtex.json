@@ -1,0 +1,805 @@
+{
+ "mainFile": "main.tex",
+ "paths": [
+  "main.tex",
+  "refs.bib"
+ ],
+ "cases": [
+  {
+   "name": "lualatex.blg",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.blg"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\""
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.blg +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.blg"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\"",
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.blg",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.blg"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\""
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.blg +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.blg"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\"",
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.blg",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.blg"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\""
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.blg +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.blg"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\"",
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.console+log",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.console.log",
+    "fixtures/bibtex/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\""
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.console+log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/lualatex.console.log",
+    "fixtures/bibtex/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\"",
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.console+log",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.console.log",
+    "fixtures/bibtex/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\""
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.console+log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/pdflatex.console.log",
+    "fixtures/bibtex/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\"",
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.console+log",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.console.log",
+    "fixtures/bibtex/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\""
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.console+log +hints",
+   "files": [
+    "fixtures/bibtex/transcripts/xelatex.console.log",
+    "fixtures/bibtex/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "bibtex",
+     "message": "I was expecting a `,' or a `}'",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "bibtex",
+     "message": "I didn't find a database entry for \"missingkey\"",
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "bibtex",
+     "message": "empty journal in broken"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `missingkey' on page 1 undefined on input line 3.",
+     "path": "main.tex",
+     "line": 3,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  }
+ ]
+}

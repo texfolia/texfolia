@@ -7,6 +7,16 @@ import { requestCompilation } from "./compile-project";
 import { reportCompilePreview, trackCompilePreview } from "./compile-telemetry";
 import { ProjectBuildEvents } from "./project-build-events";
 
+// What the compiler read in a build's log, which results carry in place of it.
+const diagnostic = {
+  severity: "warning",
+  kind: "undefined-reference",
+  source: "tex",
+  message: "LaTeX Warning: Reference `a' on page 1 undefined on input line 3.",
+  path: "main.tex",
+  line: 3,
+} as const;
+
 const originalFetch = globalThis.fetch;
 const streams: ProjectBuildEvents[] = [];
 
@@ -106,6 +116,7 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
             revision: 1,
             status: saveStatus,
             log: "streamed log",
+            diagnostics: [diagnostic],
             error: "PDF could not be saved",
             artifactUrl: "/must-not-download",
           });
@@ -137,11 +148,14 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
     ).toBeNumber();
     expect(reports).toBe(1);
     if (saveStatus === "succeeded") {
-      expect(final).toMatchObject({ pdf: preview, log: "streamed log" });
+      expect(final).toMatchObject({
+        pdf: preview,
+        diagnostics: [diagnostic],
+      });
     } else {
       expect(final).toEqual({
         error: "PDF could not be saved",
-        log: "streamed log",
+        diagnostics: [diagnostic],
       });
       expect(await preview.text()).toBe("%PDF-streamed");
     }
@@ -200,6 +214,7 @@ async function compilation(uncertainSubmission = false) {
         status: jobStatus,
         revision: 1,
         log: "engine log",
+        diagnostics: [diagnostic],
         error: "bad TeX",
         artifactUrl: "/pdf",
       });
@@ -383,17 +398,20 @@ test("interactive compile waits for push without requesting status on a timer", 
   job.source.message(snapshot(job.jobId, "succeeded"));
   expect(await job.result).toMatchObject({
     jobId: job.jobId,
-    log: "engine log",
+    diagnostics: [diagnostic],
   });
   expect(job.reads).toBe(1);
   expect(job.downloads).toBe(1);
 });
 
-test("pushed failure returns the engine error and log without downloading a PDF", async () => {
+test("pushed failure returns the engine error and diagnostics without downloading a PDF", async () => {
   const job = await compilation();
   job.setStatus("failed");
   job.source.message(snapshot(job.jobId, "failed"));
-  expect(await job.result).toEqual({ error: "bad TeX", log: "engine log" });
+  expect(await job.result).toEqual({
+    error: "bad TeX",
+    diagnostics: [diagnostic],
+  });
   expect(job.reads).toBe(1);
   expect(job.downloads).toBe(0);
 });
@@ -454,7 +472,7 @@ test("a newer job supersedes the waiter and late old completions cannot replace 
   job.source.message(snapshot(job.jobId, "succeeded"));
   expect(await job.result).toEqual({
     error: "Compilation superseded by a newer revision",
-    log: "",
+    diagnostics: [],
   });
   expect(job.reads).toBe(0);
   expect(job.downloads).toBe(0);
@@ -497,11 +515,15 @@ test("a completion racing a running recovery response gets a fresh terminal read
         id: job.jobId,
         status: "succeeded",
         log: "done",
+        diagnostics: [diagnostic],
         artifactUrl: "/pdf",
       }),
     ),
   );
-  expect(await job.result).toMatchObject({ jobId: job.jobId, log: "done" });
+  expect(await job.result).toMatchObject({
+    jobId: job.jobId,
+    diagnostics: [diagnostic],
+  });
   expect(job.reads).toBe(2);
 });
 
@@ -605,7 +627,7 @@ for (const status of [429, 503]) {
     });
     expect(result).toEqual({
       error: "Compile limit reached",
-      log: "",
+      diagnostics: [],
       ...(status === 429 ? { limited: true } : {}),
     });
   });
@@ -654,6 +676,7 @@ test("terminal WS snapshots with log/error complete without an extra status GET"
     revision: 1,
     status: "succeeded" as const,
     log: "direct ws log",
+    diagnostics: [diagnostic],
   };
   source.message({
     revision: 1,
@@ -663,7 +686,11 @@ test("terminal WS snapshots with log/error complete without an extra status GET"
     artifacts: null,
   });
   const final = await running;
-  expect(final).toMatchObject({ jobId, revision: 1, log: "direct ws log" });
+  expect(final).toMatchObject({
+    jobId,
+    revision: 1,
+    diagnostics: [diagnostic],
+  });
   expect(statusReads).toBe(0);
   expect(pdfDownloads).toBe(1);
 });

@@ -1,6 +1,8 @@
 **
 !apps/compiler/*.go
+!apps/compiler/internal/**/*.go
 !apps/compiler/go.mod
 !apps/compiler/go.sum
 !apps/compiler/texlive.profile
 !apps/compiler/testdata/*
+apps/compiler/testdata/latexlog

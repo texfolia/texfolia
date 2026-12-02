@@ -167,6 +167,13 @@ instructions say it cannot authorize deletions, Git changes, or anything else th
 user did not request. Share-link guests cannot use the assistant, and the
 collaboration room refuses their principals.
 
+`read_compile_logs` returns a build's status and the diagnostics the compiler read
+in its whole log, never the raw log. Errors come first, then warnings, then info,
+with the file, line, source context and a hint for each, as many as fit in 4,000
+tokens (about 55): the 32 errors of a 527-page thesis take 2,400. It counts
+what it leaves out by kind. A build from before the compiler kept diagnostics
+has none, and the tool says so.
+
 Project viewers can use the assistant for read-only questions. Their runs
 receive only `list_files`, `list_skills`, `search_project`, `read_file`,
 `read_scratchpad`, `git_status`,

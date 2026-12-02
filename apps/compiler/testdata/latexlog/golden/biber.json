@@ -1,0 +1,1145 @@
+{
+ "mainFile": "main.tex",
+ "paths": [
+  "main.tex",
+  "refs.bib"
+ ],
+ "cases": [
+  {
+   "name": "lualatex.blg",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.blg"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "name": "lualatex.blg +hints",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.blg"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.blg",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.blg"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.blg +hints",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.blg"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.blg",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.blg"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "name": "xelatex.blg +hints",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.blg"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.console+log",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.console.log",
+    "fixtures/biber/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.console+log +hints",
+   "files": [
+    "fixtures/biber/transcripts/lualatex.console.log",
+    "fixtures/biber/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.console+log",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.console.log",
+    "fixtures/biber/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.console+log +hints",
+   "files": [
+    "fixtures/biber/transcripts/pdflatex.console.log",
+    "fixtures/biber/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.console+log",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.console.log",
+    "fixtures/biber/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.console+log +hints",
+   "files": [
+    "fixtures/biber/transcripts/xelatex.console.log",
+    "fixtures/biber/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "biber",
+     "message": "BibTeX subsystem: refs.bib, line 15, syntax error: found \"author\", expected \",\"",
+     "path": "refs.bib",
+     "line": 15
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'knuth1984' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation 'missingkey' on page 1 undefined on input line 5.",
+     "path": "main.tex",
+     "line": 5,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Warning: Empty bibliography on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "Package biblatex Warning: Please (re)run Biber on the file: main and rerun LaTeX afterwards.",
+     "path": "main.tex",
+     "package": "biblatex"
+    }
+   ]
+  }
+ ]
+}

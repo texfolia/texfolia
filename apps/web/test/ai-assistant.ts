@@ -232,7 +232,6 @@ const mf = new Miniflare({
                 name: "read_compile_logs",
                 args: {
                   jobId: [...compileJobs.keys()].at(-1) ?? crypto.randomUUID(),
-                  mainFile: "main.tex",
                 },
               },
             ];
@@ -390,6 +389,18 @@ const mf = new Miniflare({
           status: "failed",
           error: "Fixture diagnostic",
           log: "main.tex:3: Undefined control sequence.",
+          // What the compiler read in the build's log.
+          diagnostics: [
+            {
+              severity: "error",
+              kind: "error",
+              source: "tex",
+              message: "Undefined control sequence.",
+              path: "main.tex",
+              line: 3,
+              hint: "A command is misspelled, or the package that defines it isn't loaded.",
+            },
+          ],
         });
       if (path.endsWith("/events"))
         return new Response(

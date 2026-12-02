@@ -6,7 +6,6 @@
     "index",
     "---Packages---",
     "packages/codemirror-lang-latex",
-    "packages/latex-log",
     "packages/latex-prose",
     "packages/synctex",
     "packages/tex-fmt"

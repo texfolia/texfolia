@@ -1,5 +1,7 @@
 import {
+  type Diagnostic,
   type EngineTiming,
+  type OmittedDiagnostics,
   type planSchema,
   unknownEngineTiming,
 } from "@texfolia/contracts";
@@ -8,6 +10,12 @@ import * as v from "valibot";
 
 import type { BuildInput } from "./build-input";
 import type { LivePdf } from "./live-pdf";
+
+// What the compiler read in a build's whole log.
+export type LogDiagnostics = {
+  diagnostics: Diagnostic[];
+  omittedDiagnostics: OmittedDiagnostics;
+};
 
 export class HttpError extends Error {
   constructor(
@@ -18,6 +26,8 @@ export class HttpError extends Error {
     public retryAfter?: number,
     // The failure's log, which the compiler saved.
     public files: SavedOutput[] = [],
+    // Absent for failures the compiler didn't get to read a log for.
+    public parsed?: LogDiagnostics,
   ) {
     super(message);
   }
@@ -63,6 +73,8 @@ export type Engine = (
 ) => Promise<{
   sizeBytes: number;
   log: string;
+  diagnostics: Diagnostic[];
+  omittedDiagnostics: OmittedDiagnostics;
   timing: EngineTiming;
   // Every output, already saved by the compiler.
   files: SavedOutput[];

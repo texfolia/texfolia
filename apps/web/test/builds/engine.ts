@@ -5,6 +5,7 @@ import type { Engine, ObjectStore } from "#/lib/builds/types";
 type Outputs = {
   pdf: Uint8Array;
   log: string;
+  diagnostics?: Awaited<ReturnType<Engine>>["diagnostics"];
   timing: Awaited<ReturnType<Engine>>["timing"];
   files?: Record<string, Uint8Array>;
 };
@@ -45,6 +46,8 @@ export function savedOutputs(
     return {
       sizeBytes: output.pdf.byteLength,
       log: output.log,
+      diagnostics: output.diagnostics ?? [],
+      omittedDiagnostics: {},
       timing: output.timing,
       files,
     };

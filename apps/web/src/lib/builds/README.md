@@ -29,6 +29,19 @@ A build names the project, its engine, its main file, and the version of the
 saved sources it was asked for. The compiler reads the saved sources from
 Postgres and the sources bucket itself, so a build uploads nothing.
 
+## Logs and diagnostics
+
+The compiler reads each build's whole log, failed and timed-out builds too, and
+returns the diagnostics (`@texfolia/contracts`'s `Diagnostic`): up to 1,000,
+errors first, with the files named as the project does, and the rest counted by
+kind. It also returns the log, cut in the middle past 512 KiB; the whole log is a
+saved output. The `project_job` row keeps both. A job from before the compiler
+parsed logs has no diagnostics, which is not an empty list.
+
+The coordinator's state and its snapshots, which every viewer receives, keep a
+64 KiB cut of the log and, for the current and the latest build, the
+diagnostics. Other builds keep neither.
+
 ## Memory
 
 A Durable Object has 128 MB for everything it does. No build artifact is held

@@ -303,6 +303,11 @@ tamper) printf hijacked > main.tex && exit 1; printf '%%PDF-1.5' > "$out/$name.p
 long-name) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log"; echo sync > "$out/$name.synctex.gz" ;;
 missing) exit 0 ;;
 large) truncate -s 20971521 "$out/$name.pdf" ;;
+warns) printf '%%PDF-1.5' > "$out/$name.pdf"; printf '%s\n' '(./main.tex' "LaTeX Warning: Reference 'a' on page 1 undefined on input line 3." ')' > "$out/$name.log"; echo "Biber error: [7] Utils.pm:479> ERROR - BibTeX subsystem: /tmp/x/h_1.utf8, line 4, syntax error" >&2 ;;
+errors) printf '%s\n' '(./main.tex' '! Undefined control sequence.' 'l.5 \foo' '      ' ')' > "$out/$name.log"; echo "from latexmk" >&2; exit 12 ;;
+timeout) printf '%s\n' '(./main.tex' '! Undefined control sequence.' 'l.5 \foo' > "$out/$name.log"; exec sleep 5 ;;
+midlog) printf '%%PDF-1.5' > "$out/$name.pdf"; { echo '(./main.tex'; head -c 400000 /dev/zero | tr '\000' x; echo; echo '! Undefined control sequence.'; echo 'l.7 \foo'; echo '      '; head -c 400000 /dev/zero | tr '\000' z; echo; echo ')'; } > "$out/$name.log" ;;
+many) printf '%%PDF-1.5' > "$out/$name.pdf"; { echo '(./main.tex'; i=0; while [ $i -lt 1500 ]; do echo "LaTeX Warning: Reference 'r$i' on page 1 undefined on input line 3."; i=$((i+1)); done; echo '! Undefined control sequence.'; echo 'l.9 \foo'; echo '      '; echo ')'; } > "$out/$name.log" ;;
 logs) head -c 100000 /dev/zero | tr '\000' x; head -c 100000 /dev/zero | tr '\000' y >&2; printf START > "$out/$name.log"; head -c 100000 /dev/zero | tr '\000' z >> "$out/$name.log"; printf END >> "$out/$name.log"; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
 *) printf '%%PDF-1.5\n' > "$out/$name.pdf"; cat "$9" >> "$out/$name.pdf"; if [ -f sections/hello.tex ]; then cat sections/hello.tex assets/data.bin >> "$out/$name.pdf"; fi; echo transcript > "$out/$name.log"; echo aux > "$out/$name.aux" ;;
 esac

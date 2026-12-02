@@ -11,11 +11,31 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/texfolia/texfolia/apps/compiler/internal/latexlog"
 )
 
 const (
-	maxLogBytes = 64 * 1024
-	maxPDFBytes = 20 * 1024 * 1024
+	// The log a build returns and the app keeps. Beyond it, the head and the tail
+	// stay, and the app links to the whole log, which is saved with the build. The
+	// Raw TeX log panel renders this much in under 100 ms.
+	maxLogBytes = 512 * 1024
+	// The most of TeX's own log and of latexmk's output the parser reads. Real logs
+	// are far smaller (a 527-page thesis with errors is 350 KB); the limits keep a
+	// runaway document from filling the service's memory before its timeout.
+	maxTranscriptBytes = 32 * 1024 * 1024
+	maxConsoleBytes    = 4 * 1024 * 1024
+	maxPDFBytes        = 20 * 1024 * 1024
+	// The most diagnostics a build returns. Errors come first, then warnings,
+	// then info; the rest are counted. A project with more has other things to
+	// look at, and a response, a job and a socket message carry them all.
+	maxDiagnostics = 1000
+	// And the most JSON they take, with the most of one message and its source
+	// context. Real ones are a line or two; a message TeX wrapped at 10,000
+	// columns could be hundreds of KiB.
+	maxDiagnosticBytes = 512 * 1024
+	maxDiagnosticField = 2 * 1024
 )
 
 // The engines a project may choose, by their wire names, and the latexmk mode
@@ -26,23 +46,35 @@ var engines = map[string]string{
 	"lualatex": "-pdflua",
 }
 
-type limitedLog struct{ data []byte }
+type limitedLog struct {
+	data []byte
+	max  int
+}
 
 func (l *limitedLog) Write(p []byte) (int, error) {
 	n := len(p)
-	l.data = append(l.data, p[:min(len(p), maxLogBytes-len(l.data))]...)
+	l.data = append(l.data, p[:min(len(p), l.max-len(l.data))]...)
 	return n, nil
 }
 
 // result is a finished compile. Every read goes through source, which TeX can
 // no longer change and cannot point outside of.
 type result struct {
-	pdf       *os.File
-	pdfName   string
-	engine    string
-	log       string
+	pdf     *os.File
+	pdfName string
+	engine  string
+	buildLog
 	source    *os.Root
 	artifacts []string
+}
+
+// buildLog is what a build's log says: the log itself, cut to the size the
+// app keeps, and the diagnostics parsed from the whole of it.
+type buildLog struct {
+	log         string
+	diagnostics []latexlog.Diagnostic
+	// What the limit left out, counted by kind.
+	omitted map[string]int
 }
 
 func (r *result) close() {
@@ -50,6 +82,7 @@ func (r *result) close() {
 	_ = r.source.Close()
 }
 
+// transcript reads TeX's log, or at most maxTranscriptBytes of it.
 func transcript(root *os.Root, name string) (string, error) {
 	file, err := openRegular(root, name)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -59,23 +92,54 @@ func transcript(root *os.Root, name string) (string, error) {
 		return "", err
 	}
 	defer file.Close()
-	stat, err := file.Stat()
-	if err != nil {
-		return "", err
+	data, err := io.ReadAll(io.LimitReader(file, maxTranscriptBytes))
+	return string(data), err
+}
+
+// cutLog keeps the head and the tail of a log longer than max, whole
+// characters of each, with a marker between them.
+func cutLog(log string, max int) string {
+	if len(log) <= max {
+		return log
 	}
-	if stat.Size() <= maxLogBytes {
-		data, err := io.ReadAll(io.LimitReader(file, maxLogBytes))
-		return string(data), err
+	head, tail := max/2, max/2
+	for head > 0 && !utf8.RuneStart(log[head]) {
+		head--
 	}
-	head, err := io.ReadAll(io.LimitReader(file, maxLogBytes/2))
-	if err != nil {
-		return "", err
+	for tail > 0 && !utf8.RuneStart(log[len(log)-tail]) {
+		tail--
 	}
-	if _, err := file.Seek(-maxLogBytes/2, io.SeekEnd); err != nil {
-		return "", err
+	return log[:head] + "\n…\n" + log[len(log)-tail:]
+}
+
+// parseLog turns what TeX, latexmk, BibTeX and Biber wrote into the build's
+// log and diagnostics. The parser reads all of it, but the log is cut to what
+// the app keeps, so the first diagnostics no longer have to be in its head.
+// Files are named as the project does: the files that TeX opens in the
+// project's folder are the project's, and anything else, such as installed
+// packages, has no path.
+func parseLog(parts []string, p project) (buildLog, time.Duration) {
+	var kept []string
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			kept = append(kept, part)
+		}
 	}
-	tail, err := io.ReadAll(io.LimitReader(file, maxLogBytes/2))
-	return string(head) + "\n…\n" + string(tail), err
+	full := strings.ToValidUTF8(strings.Join(kept, "\n"), "�")
+	started := time.Now()
+	paths := make([]string, 0, len(p.files))
+	for name := range p.files {
+		paths = append(paths, name)
+	}
+	diagnostics := latexlog.Parse(full, latexlog.Options{
+		Resolve:  latexlog.NewResolver(paths, p.mainFile),
+		MainFile: p.mainFile,
+		Hints:    true,
+	})
+	elapsed := time.Since(started)
+	latexlog.Shorten(diagnostics, maxDiagnosticField)
+	diagnostics, omitted := latexlog.Limit(diagnostics, maxDiagnostics, maxDiagnosticBytes)
+	return buildLog{log: cutLog(full, maxLogBytes), diagnostics: diagnostics, omitted: omitted}, elapsed
 }
 
 // openRegular opens a file TeX wrote, refusing anything but a regular file.
@@ -156,7 +220,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		"-synctex=1", "-no-shell-escape", "-outdir="+output, "./"+path.Base(p.mainFile))
 	cmd.Dir = filepath.Join(s.source(), filepath.FromSlash(path.Dir(p.mainFile)))
 	cmd.Env = texEnvironment(s.home(), filepath.Join(s.runDir(), "tmp"))
-	stdout, stderr := &limitedLog{}, &limitedLog{}
+	stdout, stderr := &limitedLog{max: maxConsoleBytes}, &limitedLog{max: maxConsoleBytes}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	timing.InputPrepMs = elapsedMs(prepStart)
 	compileStart := time.Now()
@@ -179,13 +243,8 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	if err != nil {
 		return nil, err
 	}
-	var logs []string
-	for _, log := range []string{string(stdout.data), string(stderr.data), texLog} {
-		if log = strings.TrimSpace(log); log != "" {
-			logs = append(logs, log)
-		}
-	}
-	log := strings.ToValidUTF8(strings.Join(logs, "\n"), "�")
+	built, parsed := parseLog([]string{string(stdout.data), string(stderr.data), texLog}, p)
+	timing.LogParseMs = ms(parsed)
 	failureLog := func() *logArtifact {
 		file, readErr := openRegular(source, logName)
 		if readErr != nil {
@@ -199,12 +258,12 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		return &logArtifact{path: name + ".log", content: raw}
 	}
 	if ctx.Err() != nil {
-		return nil, &httpError{status: 408, message: "Compilation timed out", log: log, logFile: failureLog()}
+		return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog()}
 	}
 	if runErr != nil {
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) && exit.ExitCode() != limiterFailed {
-			return nil, &httpError{status: 422, message: "LaTeX compilation failed", log: log, logFile: failureLog()}
+			return nil, &httpError{status: 422, message: "LaTeX compilation failed", buildLog: built, logFile: failureLog()}
 		}
 		return nil, runErr
 	}
@@ -255,7 +314,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		_ = pdf.Close()
 		return nil, err
 	}
-	return &result{pdf: pdf, pdfName: name + ".pdf", engine: p.engine, log: log, source: source, artifacts: artifacts}, nil
+	return &result{pdf: pdf, pdfName: name + ".pdf", engine: p.engine, buildLog: built, source: source, artifacts: artifacts}, nil
 }
 
 // texEnvironment is all TeX sees of the service's environment. kpathsea reads

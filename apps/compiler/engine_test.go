@@ -195,7 +195,7 @@ func TestFailuresAndLimits(t *testing.T) {
 		t.Fatalf("log compile failed: %d", response.Code)
 	}
 	parsed := readResponse(t, handler, response.Body)
-	if len(parsed.result.Log) > 3*maxLogBytes+32 || !strings.Contains(parsed.result.Log, "START") || !strings.Contains(parsed.result.Log, "END") {
+	if len(parsed.result.Log) > maxLogBytes+len("\n…\n") || !strings.Contains(parsed.result.Log, "START") || !strings.Contains(parsed.result.Log, "END") {
 		t.Fatalf("diagnostic is unbounded or lost endpoints: %d bytes", len(parsed.result.Log))
 	}
 	if raw := parsed.artifact(t, "main.log"); len(raw) != 100008 {

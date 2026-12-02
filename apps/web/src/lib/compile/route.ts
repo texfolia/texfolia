@@ -458,7 +458,9 @@ async function readProjectBuild(
             headers: {
               "Content-Type": file.endsWith(".pdf")
                 ? "application/pdf"
-                : "application/octet-stream",
+                : file.endsWith(".log")
+                  ? "text/plain; charset=utf-8"
+                  : "application/octet-stream",
               "Cache-Control": version ? immutableArtifact : "no-store",
               "X-Content-Type-Options": "nosniff",
             },
@@ -527,6 +529,8 @@ async function readJob(
       status: true,
       createdAt: true,
       log: true,
+      diagnostics: true,
+      omittedDiagnostics: true,
       error: true,
       sizeBytes: true,
     },
@@ -556,12 +560,37 @@ function artifactUrl(projectId: string, id: string) {
   return `/api/compile/${projectId}?job=${id}&artifact=pdf`;
 }
 
+// What the compiler read in the build's whole log. Builds from before it did
+// that have none, which is not the same as no diagnostics.
+function storedDiagnostics(
+  job: Pick<
+    typeof projectJob.$inferSelect,
+    "diagnostics" | "omittedDiagnostics"
+  >,
+) {
+  return job.diagnostics == null
+    ? {}
+    : {
+        diagnostics: job.diagnostics,
+        ...(job.omittedDiagnostics == null
+          ? {}
+          : { omittedDiagnostics: job.omittedDiagnostics }),
+      };
+}
+
 async function readJobStatus(
   db: Db,
   projectId: string,
   job: Pick<
     typeof projectJob.$inferSelect,
-    "id" | "status" | "log" | "error" | "sizeBytes" | "createdAt"
+    | "id"
+    | "status"
+    | "log"
+    | "diagnostics"
+    | "omittedDiagnostics"
+    | "error"
+    | "sizeBytes"
+    | "createdAt"
   >,
 ) {
   const { id } = job;
@@ -570,6 +599,7 @@ async function readJobStatus(
       id,
       status: "succeeded",
       log: job.log ?? "",
+      ...storedDiagnostics(job),
       sizeBytes: Number(job.sizeBytes),
       artifactUrl: artifactUrl(projectId, id),
     });
@@ -580,6 +610,7 @@ async function readJobStatus(
       status: "failed",
       error: job.error ?? "Compilation failed",
       log: job.log ?? "",
+      ...storedDiagnostics(job),
     });
   }
 

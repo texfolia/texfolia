@@ -124,12 +124,43 @@ test("the build returns the outputs the compiler saved under its compile ID", as
   expect(output.timing.firstPdfByteMs).toBeNumber();
 });
 
+const diagnostic = {
+  severity: "error",
+  kind: "error",
+  source: "tex",
+  message: "Undefined control sequence.",
+  path: "main.tex",
+  line: 5,
+  context: "\\foo",
+} as const;
+
+test("the build returns the diagnostics the compiler read in the whole log", async () => {
+  const { run } = harness(() => ({
+    pdf: "%PDF",
+    log: "cut summary",
+    diagnostics: [diagnostic],
+    omittedDiagnostics: { "bad-box": 12 },
+  }));
+  expect(await run()).toMatchObject({
+    log: "cut summary",
+    diagnostics: [diagnostic],
+    omittedDiagnostics: { "bad-box": 12 },
+  });
+  // A compiler without them (or a log without problems) has none.
+  const none = harness(() => ({ pdf: "%PDF", log: "ok" }));
+  expect(await none.run()).toMatchObject({
+    diagnostics: [],
+    omittedDiagnostics: {},
+  });
+});
+
 test("compile failures are terminal and carry the saved log; everything else is retryable", async () => {
   for (const status of [408, 413, 422] as const) {
     const { run } = harness(() => ({
       status,
       error: "Failed",
       log: "summary",
+      diagnostics: [diagnostic],
       files: { "main.log": "full transcript" },
     }));
     const error = await run().catch((cause) => cause);
@@ -139,6 +170,7 @@ test("compile failures are terminal and carry the saved log; everything else is 
       message: status === 408 ? "Failed. Compare plans to upgrade." : "Failed",
       log: "summary",
       timing: { compileMs: 1 },
+      parsed: { diagnostics: [diagnostic], omittedDiagnostics: {} },
     });
     expect(error.files.map(({ path }: { path: string }) => path)).toEqual([
       "main.log",

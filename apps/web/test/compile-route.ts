@@ -72,10 +72,24 @@ const buildInput = v.object({
   version: v.string(),
 });
 let engineCalls = 0;
+// What the compiler read in the build's log.
+const diagnostic = {
+  severity: "warning",
+  kind: "undefined-reference",
+  source: "tex",
+  message: "LaTeX Warning: Reference `a' on page 1 undefined on input line 3.",
+  path: "main.tex",
+  line: 3,
+} as const;
 const compiler = createCompilerFixture(
   () => {
     engineCalls++;
-    return { pdf: "%PDF-compile-route-test", log: "compiled" };
+    return {
+      pdf: "%PDF-compile-route-test",
+      log: "compiled",
+      diagnostics: [diagnostic],
+      omittedDiagnostics: { "bad-box": 3 },
+    };
   },
   async (key, bytes) => {
     await (await mf.getR2Bucket("BUILD_ARTIFACTS")).put(key, bytes);
@@ -308,6 +322,42 @@ try {
     status: "succeeded",
     log: "compiled",
   });
+  // The job record keeps what the compiler read in the whole log, and the status
+  // route returns it.
+  const diagnosed = await mf.dispatchFetch(
+    `${(await mf.ready).origin}/api/compile/${original.projectId}?job=${original.id}`,
+    { headers: { Cookie: cookies.get(original.userId) ?? "" } },
+  );
+  const diagnosedJob = v.parse(
+    v.looseObject({
+      diagnostics: v.unknown(),
+      omittedDiagnostics: v.unknown(),
+    }),
+    await diagnosed.json(),
+  );
+  assert.deepEqual(diagnosedJob.diagnostics, [diagnostic]);
+  assert.deepEqual(diagnosedJob.omittedDiagnostics, { "bad-box": 3 });
+  assert.deepEqual(
+    (await db.query.projectJob.findFirst({ where: { id: original.id } }))
+      ?.diagnostics,
+    [diagnostic],
+  );
+  // A job from before the compiler read logs has none, which isn't an empty list.
+  const olderId = crypto.randomUUID();
+  await db.insert(projectJob).values({
+    id: olderId,
+    projectId: original.projectId,
+    status: "succeeded",
+    sizeBytes: 0n,
+    log: "older",
+  });
+  const legacy = await mf.dispatchFetch(
+    `${(await mf.ready).origin}/api/compile/${original.projectId}?job=${olderId}`,
+    { headers: { Cookie: cookies.get(original.userId) ?? "" } },
+  );
+  const legacyJob = (await legacy.json()) as Record<string, unknown>;
+  assert.equal(legacyJob.status, "succeeded");
+  assert.equal("diagnostics" in legacyJob, false);
   const conflict = { error: "Compilation ID already used" };
   const changedPayload = await submit({
     ...original,

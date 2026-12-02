@@ -78,6 +78,35 @@ const retentionMs = 30 * 24 * 60 * 60_000;
 // Tabs whose last sequence is remembered. Older ones have long stopped sending.
 const maxEditors = 64;
 const maxRecentJobs = 16;
+// The log a build keeps in the coordinator's state and in every snapshot. The
+// job's record has the log up to 512 KiB, and the build's saved log has all of
+// it; these copies are for the snapshot's readers and a job record that failed
+// to save.
+const keptLogLength = 64 * 1024;
+
+function keepLog(log: string) {
+  return log.length <= keptLogLength
+    ? log
+    : `${log.slice(0, keptLogLength / 2)}\n…\n${log.slice(-keptLogLength / 2)}`;
+}
+
+// Builds that aren't the current or latest one keep no diagnostics: the job
+// record has them.
+function withoutDiagnostics<T extends { diagnostics?: unknown }>(build: T): T {
+  const {
+    diagnostics: _,
+    omittedDiagnostics: __,
+    ...rest
+  } = build as T & {
+    omittedDiagnostics?: unknown;
+  };
+  return rest as T;
+}
+
+// Omitted diagnostics are counted only when there are some.
+function omittedOf(counts: Record<string, number> | undefined) {
+  return counts && Object.keys(counts).length ? counts : undefined;
+}
 type RunContext = {
   attempt: number;
   delivery: "direct" | "overflow";
@@ -137,7 +166,7 @@ export class ProjectCoordinatorCore {
   private rememberJob(job: Build) {
     this.state.recentJobs = [
       ...this.state.recentJobs.filter((entry) => entry.id !== job.id),
-      job,
+      withoutDiagnostics(job),
     ].slice(-maxRecentJobs);
   }
 
@@ -711,6 +740,8 @@ export class ProjectCoordinatorCore {
         ...build,
         status: "succeeded",
         log: output.log,
+        diagnostics: output.diagnostics,
+        omittedDiagnostics: omittedOf(output.omittedDiagnostics),
         sizeBytes: output.sizeBytes,
       };
     } catch (error) {
@@ -725,6 +756,12 @@ export class ProjectCoordinatorCore {
             ? error.message
             : "Compilation service failed",
         log: error instanceof HttpError ? error.log : "",
+        diagnostics:
+          error instanceof HttpError ? error.parsed?.diagnostics : undefined,
+        omittedDiagnostics:
+          error instanceof HttpError
+            ? omittedOf(error.parsed?.omittedDiagnostics)
+            : undefined,
       };
       if (!signal.aborted && !(error instanceof HttpError)) {
         console.error("Compile infrastructure failure", {
@@ -788,6 +825,8 @@ export class ProjectCoordinatorCore {
             ...build,
             status: "failed",
             log: output.log,
+            diagnostics: output.diagnostics,
+            omittedDiagnostics: omittedOf(output.omittedDiagnostics),
             error:
               "PDF compiled but could not be saved. Recompile to try again.",
           };
@@ -846,9 +885,11 @@ export class ProjectCoordinatorCore {
             : (compileMs + (output ? 0 : engineTiming.compileMs)) / 1000,
         ...result.timing,
       });
-      this.state.current = result;
+      // The job record has the log; the state keeps a cut of it.
+      const kept = { ...result, log: keepLog(result.log) };
+      this.state.current = kept;
       if (result.status === "succeeded") {
-        this.state.latestBuild = result;
+        this.state.latestBuild = kept;
         this.state.cacheValid = true;
       }
       this.livePdf = null;

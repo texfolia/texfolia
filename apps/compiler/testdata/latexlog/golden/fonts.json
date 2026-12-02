@@ -1,0 +1,1031 @@
+{
+ "mainFile": "main.tex",
+ "paths": [
+  "main.tex"
+ ],
+ "cases": [
+  {
+   "name": "lualatex.log",
+   "files": [
+    "fixtures/fonts/transcripts/lualatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font \\TU/NoSuchFontAnywhere(0)/m/n/10=name:NoSuchFontAnywhere:mode=node;language=dflt;+tlig; at 10pt not loadable: metric data not found or bad.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (U+0041) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (U+0073) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (U+006E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (U+006F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (U+0077) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (U+006D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (U+0061) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (U+003A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (U+2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (U+002E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (U+0031) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/lualatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font \\TU/NoSuchFontAnywhere(0)/m/n/10=name:NoSuchFontAnywhere:mode=node;language=dflt;+tlig; at 10pt not loadable: metric data not found or bad.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (U+0041) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (U+0073) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (U+006E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (U+006F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (U+0077) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (U+006D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (U+0061) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (U+003A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (U+2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (U+002E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (U+0031) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log",
+   "files": [
+    "fixtures/fonts/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font \\TU/NoSuchFontAnywhere(0)/m/n/10=name:NoSuchFontAnywhere:mode=node;language=dflt;+tlig; at 10pt not loadable: metric data not found or bad.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (U+0041) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (U+0073) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (U+006E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (U+006F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (U+0077) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (U+006D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (U+0061) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (U+003A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (U+2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (U+002E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (U+0031) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font \\TU/NoSuchFontAnywhere(0)/m/n/10=name:NoSuchFontAnywhere:mode=node;language=dflt;+tlig; at 10pt not loadable: metric data not found or bad.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (U+0041) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (U+0073) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (U+006E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (U+006F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (U+0077) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (U+006D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (U+0061) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (U+003A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (U+2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (U+002E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (U+0031) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log",
+   "files": [
+    "fixtures/fonts/transcripts/pdflatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX. You must change your typesetting engine to, e.g., \"xelatex\" or \"lualatex\" instead of \"latex\" or \"pdflatex\".",
+     "line": 100,
+     "package": "fontspec",
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "line": 100,
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/pdflatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX. You must change your typesetting engine to, e.g., \"xelatex\" or \"lualatex\" instead of \"latex\" or \"pdflatex\".",
+     "line": 100,
+     "package": "fontspec",
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "line": 100,
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log",
+   "files": [
+    "fixtures/fonts/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX. You must change your typesetting engine to, e.g., \"xelatex\" or \"lualatex\" instead of \"latex\" or \"pdflatex\".",
+     "line": 100,
+     "package": "fontspec",
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "line": 100,
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX. You must change your typesetting engine to, e.g., \"xelatex\" or \"lualatex\" instead of \"latex\" or \"pdflatex\".",
+     "line": 100,
+     "package": "fontspec",
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "line": 100,
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log",
+   "files": [
+    "fixtures/fonts/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX. You must change your typesetting engine to, e.g., \"xelatex\" or \"lualatex\" instead of \"latex\" or \"pdflatex\".",
+     "line": 100,
+     "package": "fontspec",
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "line": 100,
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Fatal Package fontspec Error: The fontspec package requires either XeTeX or LuaTeX. You must change your typesetting engine to, e.g., \"xelatex\" or \"lualatex\" instead of \"latex\" or \"pdflatex\".",
+     "line": 100,
+     "package": "fontspec",
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "line": 100,
+     "context": "\\msg_fatal:nn {fontspec} {cannot-use-pdftex}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log",
+   "files": [
+    "fixtures/fonts/transcripts/xelatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font TU/NoSuchFontAnywhere(0)/m/n/10=NoSuchFontAnywhere at 10.0pt not loadable: Metric (TFM) file or installed font not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (\"41) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (\"73) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (\"6E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (\"6F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (\"77) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (\"6D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (\"61) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (\"3A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (\"2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (\"2E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (\"31) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/xelatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font TU/NoSuchFontAnywhere(0)/m/n/10=NoSuchFontAnywhere at 10.0pt not loadable: Metric (TFM) file or installed font not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (\"41) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (\"73) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (\"6E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (\"6F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (\"77) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (\"6D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (\"61) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (\"3A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (\"2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (\"2E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (\"31) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log",
+   "files": [
+    "fixtures/fonts/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font TU/NoSuchFontAnywhere(0)/m/n/10=NoSuchFontAnywhere at 10.0pt not loadable: Metric (TFM) file or installed font not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (\"41) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (\"73) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (\"6E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (\"6F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (\"77) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (\"6D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (\"61) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (\"3A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (\"2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (\"2E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (\"31) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/fonts/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Package fontspec Error: The font \"NoSuchFontAnywhere\" cannot be found; this may be but usually is not a fontspec bug. Either there is a typo in the font name/file, the font is not installed (correctly), or there is a bug in the underlying font loading engine (XeTeX/luaotfload).",
+     "path": "main.tex",
+     "line": 4,
+     "package": "fontspec",
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "error",
+     "kind": "missing-font",
+     "source": "tex",
+     "message": "Font TU/NoSuchFontAnywhere(0)/m/n/10=NoSuchFontAnywhere at 10.0pt not loadable: Metric (TFM) file or installed font not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "NoSuchFontAnywhere",
+     "context": "\\begin{document}",
+     "hint": "The font isn't installed under that name. Check its spelling, or choose an installed font."
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no A (\"41) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no s (\"73) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no n (\"6E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no o (\"6F) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no w (\"77) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no m (\"6D) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no a (\"61) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no : (\"3A) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no ☃ (\"2603) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no . (\"2E) in font nullfont!",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "missing-character",
+     "source": "tex",
+     "message": "Missing character: There is no 1 (\"31) in font nullfont!",
+     "path": "main.tex"
+    }
+   ]
+  }
+ ]
+}

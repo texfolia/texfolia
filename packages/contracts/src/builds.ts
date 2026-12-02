@@ -1,5 +1,6 @@
 import * as v from "valibot";
 
+import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { artifactPathSchema } from "./paths";
 import { jobTimingSchema } from "./telemetry";
 
@@ -24,6 +25,10 @@ const jobFields = {
   sourceRevision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   createdAt: v.string(),
   log: v.optional(v.string(), ""),
+  // What the compiler read in the whole log. Absent for a build that didn't
+  // get that far, and for builds from before the compiler parsed logs.
+  diagnostics: v.optional(v.array(diagnosticSchema)),
+  omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
   timing: v.optional(jobTimingSchema),
 };
 export const queuedJobSchema = v.object({
@@ -82,6 +87,8 @@ const buildStateSchema = v.object({
   revision: v.pipe(v.number(), v.integer(), v.minValue(0)),
   status: buildStatusSchema,
   log: v.optional(v.string()),
+  diagnostics: v.optional(v.array(diagnosticSchema)),
+  omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
   error: v.optional(v.string()),
 });
 // The project build state the compiler publishes on GET and over its event socket.

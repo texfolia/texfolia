@@ -118,7 +118,6 @@ packages/
   contracts/           Schemas and plan prices shared by the apps
   db/                  Drizzle schema, PostgreSQL client, and migrations
   editor/              LaTeX editor extensions and project analysis
-  latex-log/           LaTeX, BibTeX and Biber log parser
   latex-prose/         LaTeX prose extraction with source ranges, word counts
   synctex/             SyncTeX reader for forward and inverse search
   tex-fmt/             WebAssembly build of the tex-fmt formatter

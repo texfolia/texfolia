@@ -42,7 +42,7 @@ type httpError struct {
 	status  int
 	message string
 	code    string
-	log     string
+	buildLog
 	logFile *logArtifact
 	// The failure's saved log, which the result lists.
 	files []artifactFile

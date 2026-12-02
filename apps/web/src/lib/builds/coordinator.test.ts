@@ -205,3 +205,66 @@ test("out-of-order editor requests cannot replace a newer source revision", asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+const diagnostic = {
+  severity: "error",
+  kind: "error",
+  source: "tex",
+  message: "Undefined control sequence.",
+  path: "main.tex",
+  line: 5,
+  context: "\\foo",
+} as const;
+
+test("a build keeps its diagnostics, and a cut of its log, for the snapshot", async () => {
+  const root = await mkdtemp(join(tmpdir(), "coordinator-"));
+  // Longer than the app keeps in snapshots, as the compiler's logs may be.
+  const log = `${"x".repeat(300 * 1024)}\n…\n${"y".repeat(200 * 1024)}`;
+  const reconciled: { id: string; log?: string; diagnostics?: unknown }[] = [];
+  const engine: TestEngine = async (project) => ({
+    ...output(buildText(project)),
+    log,
+    diagnostics: [diagnostic],
+  });
+  const runtime = createBuildsRuntime({
+    path: join(root, "state.sqlite"),
+    projectEngine: () => engine,
+    reconcileJob: async (job) => {
+      reconciled.push(job);
+    },
+  });
+  const projectId = crypto.randomUUID();
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  try {
+    await submit(runtime, projectId, ids[0]!, "first");
+    const first = await eventually(
+      () => runtime.coordinator(projectId).snapshot(),
+      (value) => value.current?.status === "succeeded",
+    );
+    expect(first.current?.diagnostics).toEqual([diagnostic]);
+    expect(first.latestBuild?.diagnostics).toEqual([diagnostic]);
+    // The job record gets the whole log; the snapshot a cut of it.
+    expect(reconciled).toMatchObject([
+      { id: ids[0], log, diagnostics: [diagnostic] },
+    ]);
+    const kept = first.current?.log ?? "";
+    expect(kept.length).toBeLessThan(65 * 1024);
+    expect(kept.startsWith("xxx")).toBe(true);
+    expect(kept.endsWith("yyy")).toBe(true);
+    expect(kept).toContain("\n…\n");
+
+    await submit(runtime, projectId, ids[1]!, "second");
+    await eventually(
+      () => runtime.coordinator(projectId).snapshot(),
+      (value) =>
+        value.current?.id === ids[1] && value.current?.status === "succeeded",
+    );
+    // An older build's diagnostics are in its job record only.
+    const older = await runtime.coordinator(projectId).get(ids[0]!);
+    expect(older).toMatchObject({ id: ids[0], status: "succeeded" });
+    expect(older?.diagnostics).toBeUndefined();
+  } finally {
+    await runtime.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

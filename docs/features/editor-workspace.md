@@ -109,13 +109,15 @@ status-bar Problems and logs buttons, or Mod+J. A failed compile does not open i
 divider or use its arrow keys to resize it; Home and End choose its smallest and largest size.
 The sidebars' dividers work the same way.
 
-Problems lists browser diagnostics and parsed compile-log diagnostics. Selecting
+Problems lists browser diagnostics and the diagnostics the compiler read in the
+whole log of the last compile. Selecting
 a problem pins its file and jumps to the reported line. **Fix with AI** writes the
 problem into the assistant's message for you to send; it is also a quick fix in the
 editor.
 
 Logs lists the `compileHistoryLimit` (10) most recent compiles of the project and
-shows the selected compile’s timeline and raw TeX log. Times are shown in your
+shows the selected compile’s timeline and raw TeX log. The log is cut in the
+middle past 512 KiB, with a link to the whole log for the latest compile. Times are shown in your
 local time with the time zone labeled. Received, accepted, started, first PDF
 byte, LaTeX finished and published are server instants. Sent, first browser
 byte, notified and rendered are measured in the browser with `performance.now()`

@@ -1,0 +1,400 @@
+{
+ "mainFile": "main.tex",
+ "paths": [
+  "main.tex"
+ ],
+ "cases": [
+  {
+   "name": "lualatex.log",
+   "files": [
+    "fixtures/missing-package/transcripts/lualatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/lualatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log",
+   "files": [
+    "fixtures/missing-package/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log",
+   "files": [
+    "fixtures/missing-package/transcripts/pdflatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/pdflatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log",
+   "files": [
+    "fixtures/missing-package/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log",
+   "files": [
+    "fixtures/missing-package/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log",
+   "files": [
+    "fixtures/missing-package/transcripts/xelatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/xelatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log",
+   "files": [
+    "fixtures/missing-package/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/missing-package/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "error",
+     "kind": "missing-package",
+     "source": "tex",
+     "message": "LaTeX Error: File `thispackagedoesnotexist.sty' not found.",
+     "path": "main.tex",
+     "line": 4,
+     "missing": "thispackagedoesnotexist.sty",
+     "hint": "The package or class isn't installed, or its name is misspelled."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Emergency stop.",
+     "path": "main.tex",
+     "line": 4,
+     "context": "\\begin{document}",
+     "hint": "TeX stopped early. Fix the first error above this one."
+    }
+   ]
+  }
+ ]
+}
