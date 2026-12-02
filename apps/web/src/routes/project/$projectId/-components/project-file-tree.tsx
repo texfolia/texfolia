@@ -21,7 +21,13 @@ import {
   IconStarFilled,
   IconTex,
 } from "@tabler/icons-react";
-import { type DragEvent, useMemo, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -132,6 +138,68 @@ const fileIcons = new Map<string, Icon>(
 
 const nodeDragType = "application/x-texfolia-node";
 
+/** The rows that show, in order. Rows in collapsed folders are not rendered. */
+function visibleRows(tree: HTMLElement) {
+  return [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].filter(
+    (row) => row.getClientRects().length > 0,
+  );
+}
+
+/**
+ * Moves through the tree as the ARIA tree pattern describes: Up and Down,
+ * Home and End, Left to collapse or go to the parent folder, Right to expand
+ * or go to the first child, and a letter to jump to the next matching name.
+ * Enter and clicks keep opening files.
+ */
+function navigateTree(event: KeyboardEvent<HTMLElement>) {
+  const row = (event.target as HTMLElement).closest<HTMLElement>(
+    '[role="treeitem"]',
+  );
+  if (!row || event.altKey || event.ctrlKey || event.metaKey) return;
+  const rows = visibleRows(event.currentTarget);
+  const index = rows.indexOf(row);
+  const level = Number(row.getAttribute("aria-level"));
+  const expanded = row.getAttribute("aria-expanded");
+  let next: HTMLElement | undefined;
+  switch (event.key) {
+    case "ArrowDown":
+      next = rows[index + 1];
+      break;
+    case "ArrowUp":
+      next = rows[index - 1];
+      break;
+    case "Home":
+      next = rows[0];
+      break;
+    case "End":
+      next = rows.at(-1);
+      break;
+    case "ArrowRight":
+      // Files handle Right themselves: it opens them.
+      if (expanded === null) return;
+      if (expanded === "false") row.click();
+      else next = rows[index + 1];
+      break;
+    case "ArrowLeft":
+      if (expanded === "true") row.click();
+      else
+        next = rows
+          .slice(0, index)
+          .reverse()
+          .find((item) => Number(item.getAttribute("aria-level")) < level);
+      break;
+    default: {
+      if (event.key.length !== 1 || event.key === " ") return;
+      const letter = event.key.toLocaleLowerCase();
+      next = [...rows.slice(index + 1), ...rows.slice(0, index)].find((item) =>
+        item.textContent?.trim().toLocaleLowerCase().startsWith(letter),
+      );
+    }
+  }
+  event.preventDefault();
+  next?.focus();
+}
+
 function ProjectFileIcon({ name, kind }: Pick<ProjectNode, "name" | "kind">) {
   const dot = name.lastIndexOf(".");
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
@@ -189,6 +257,8 @@ export function ProjectFileTree({
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // The row that takes Tab: the last one focused, else the open file.
+  const [focusedId, setFocusedId] = useState<string>();
   const paths = useMemo(() => projectPaths(nodes), [nodes]);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const root = children.get(null)?.find((node) => node.kind === "folder");
@@ -298,15 +368,31 @@ export function ProjectFileTree({
     };
   }
 
+  const tabStop =
+    (focusedId && byId.has(focusedId) ? focusedId : undefined) ??
+    (activeId && byId.has(activeId) ? activeId : undefined) ??
+    root?.id;
+  function rowProps(node: ProjectNode, depth: number) {
+    return {
+      role: "treeitem",
+      "aria-level": depth + 1,
+      tabIndex: node.id === tabStop ? 0 : -1,
+      onFocus: () => setFocusedId(node.id),
+    } as const;
+  }
+
   function branch(parentId: string | null, depth = 0) {
     return (
       <SidebarMenu
         className="m-0 gap-0 p-0"
+        role={parentId === null ? "tree" : "group"}
         aria-label={parentId === null ? "Project files" : undefined}
+        onKeyDown={parentId === null ? navigateTree : undefined}
       >
         {children.get(parentId)?.map((node) => (
           <SidebarMenuItem
             key={node.id}
+            role="none"
             className="group/node data-drop-target:bg-sidebar-accent/60 relative"
             data-drop-target={dropTarget === node.id ? "" : undefined}
             onDragOver={(event) => dragOver(event, node)}
@@ -332,6 +418,7 @@ export function ProjectFileTree({
                   <CollapsibleTrigger
                     disabled={isPending(node.id) || moving === node.id}
                     {...dragProps(node)}
+                    {...rowProps(node, depth)}
                     render={
                       <SidebarMenuButton
                         size="sm"
@@ -355,6 +442,8 @@ export function ProjectFileTree({
                   className="h-6 rounded-none p-0"
                   disabled={isPending(node.id) || moving === node.id}
                   {...dragProps(node)}
+                  {...rowProps(node, depth)}
+                  aria-selected={activeId === node.id}
                   style={{ paddingLeft: 14 + depth * 14 }}
                   isActive={activeId === node.id}
                   aria-current={activeId === node.id ? "true" : undefined}

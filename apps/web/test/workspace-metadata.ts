@@ -354,7 +354,7 @@ try {
   await createFile(owner, "chapter.tex");
   release.resolve();
   await editor
-    .getByRole("button", { name: "chapter.tex", exact: true })
+    .getByRole("treeitem", { name: "chapter.tex", exact: true })
     .waitFor();
   assert.equal(await editor.getByRole("tab", { name: /main.tex/ }).count(), 1);
   assert.equal(
@@ -363,7 +363,7 @@ try {
   );
   assert.match(await activeEditor.innerText(), /Unsaved draft/);
   await editor
-    .getByRole("button", { name: "chapter.tex", exact: true })
+    .getByRole("treeitem", { name: "chapter.tex", exact: true })
     .dblclick();
   await editor.getByRole("tab", { name: "chapter.tex", exact: true }).waitFor();
   // Losing an RPC acknowledgement after commit must reconcile the created file,
@@ -387,7 +387,7 @@ try {
     .waitFor();
   await owner.getByRole("button", { name: "Cancel", exact: true }).click();
   await owner
-    .getByRole("button", { name: "lost-response.tex", exact: true })
+    .getByRole("treeitem", { name: "lost-response.tex", exact: true })
     .dblclick();
   await owner
     .getByRole("tab", { name: "lost-response.tex", exact: true })
@@ -401,14 +401,16 @@ try {
     0,
   );
   await createFile(owner, "chapters", "folder");
-  await editor.getByRole("button", { name: "chapters", exact: true }).waitFor();
+  await editor
+    .getByRole("treeitem", { name: "chapters", exact: true })
+    .waitFor();
   await owner.getByLabel("Upload project source").setInputFiles({
     name: "asset.bin",
     mimeType: "application/octet-stream",
     buffer: Buffer.from([0, 255, 17, 23]),
   });
   await editor
-    .getByRole("button", { name: "asset.bin", exact: true })
+    .getByRole("treeitem", { name: "asset.bin", exact: true })
     .waitFor();
   const asset = await db.query.projectNode.findFirst({
     where: { projectId, name: "asset.bin" },
@@ -487,7 +489,7 @@ try {
   const staleMetadata = savedMetadata;
   await createFile(owner, "during.tex");
   await editor
-    .getByRole("button", { name: "during.tex", exact: true })
+    .getByRole("treeitem", { name: "during.tex", exact: true })
     .waitFor();
   const chapter = await db.query.projectNode.findFirst({
     where: { projectId, name: "chapter.tex" },
@@ -499,7 +501,7 @@ try {
     { projectId, nodeId: chapter.id },
   );
   await editor
-    .getByRole("button", { name: "chapter.tex", exact: true })
+    .getByRole("treeitem", { name: "chapter.tex", exact: true })
     .waitFor({ state: "detached" });
   await editor
     .getByText(
@@ -606,7 +608,7 @@ try {
   editor.off("request", countRequest);
   await setVisibility("visible");
   await editor
-    .getByRole("button", { name: "while-hidden.tex", exact: true })
+    .getByRole("treeitem", { name: "while-hidden.tex", exact: true })
     .waitFor();
   console.info("Checking export refreshes a paused metadata session");
   await editor.route(`**/api/projects/${projectId}/metadata`, (route) =>
@@ -647,7 +649,7 @@ try {
   await createFile(owner, "offline.tex");
   await editorContext.setOffline(false);
   await editor
-    .getByRole("button", { name: "offline.tex", exact: true })
+    .getByRole("treeitem", { name: "offline.tex", exact: true })
     .waitFor();
   assert.match(await activeEditor.innerText(), /Offline recovery marker/);
   await editor.reload();
@@ -704,7 +706,7 @@ try {
   await createFile(owner, "secret.tex");
   assert.equal(
     await editor
-      .getByRole("button", { name: "secret.tex", exact: true })
+      .getByRole("treeitem", { name: "secret.tex", exact: true })
       .count(),
     0,
   );

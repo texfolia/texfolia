@@ -269,7 +269,8 @@ try {
   await content.waitFor();
   const tab = (name: string) =>
     page.getByRole("tab", { name: new RegExp(`^${name}`) });
-  const row = (name: string) => page.getByRole("button", { name, exact: true });
+  const row = (name: string) =>
+    page.getByRole("treeitem", { name, exact: true });
   const menu = async (name: string) => {
     await page
       .locator('[data-slot="menubar-trigger"]')
