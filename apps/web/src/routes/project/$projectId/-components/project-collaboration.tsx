@@ -3,6 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
+import { PlanLimitNotice } from "#/components/plan-limit-notice";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import {
@@ -428,7 +429,7 @@ export function ProjectAccessPanel({ projectId }: { projectId: string }) {
       )}
       {error && (
         <p role="alert" className="text-destructive p-2 wrap-anywhere">
-          {error}
+          <PlanLimitNotice message={error} />
         </p>
       )}
       <p role="status" className="text-muted-foreground px-2 empty:hidden">

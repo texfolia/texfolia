@@ -25,8 +25,8 @@ On **Projects**, choose **New project → Git repository** and enter the
 repository's URL. The project starts on the repository's default branch.
 
 - Imports bring the last 50 commits. Earlier history stays on the host.
-- Up to 1,000 files, with the usual limits of 10 MiB per file and 50 MiB per
-  project. Repository data is limited to 20 MiB.
+- Imports accept up to 1,000 files and 20 MiB of repository data. The project
+  also follows the storage limits in [Plans and billing](/billing/).
 - Symbolic links, submodules, and paths that differ only in case can't be
   imported.
 

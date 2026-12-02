@@ -49,6 +49,10 @@ export async function createProjectNode({
     stored: { objectKey: string | null; sizeBytes: bigint },
   ) => {
     await check(tx);
+    await checkProjectQuota(tx, projectId, {
+      previousSize: 0n,
+      sizeBytes: stored.sizeBytes,
+    });
     const [node] = await tx
       .insert(projectNode)
       .values({ ...metadata, ...stored })
@@ -87,14 +91,7 @@ export async function createProjectNode({
       bucket,
       projectId,
       uploads: [upload],
-      run: async (tx) => {
-        const node = await insert(tx, { objectKey, sizeBytes });
-        await checkProjectQuota(tx, projectId, {
-          previousSize: 0n,
-          sizeBytes: 0n,
-        });
-        return node;
-      },
+      run: (tx) => insert(tx, { objectKey, sizeBytes }),
     });
   }
   await Promise.all([

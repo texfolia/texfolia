@@ -51,7 +51,8 @@ test("Free rate limits follow user IDs across projects; paid users bypass them",
       ok: false,
       status: 429,
       retryAfter: 10,
-      error: "You're compiling quickly. Please try again in a few seconds.",
+      error:
+        "You're compiling quickly. Please try again in a few seconds. Compare plans to upgrade.",
     });
     expect((await submit(b, "bob")).ok).toBe(true);
     for (const plan of ["pro", "team"] as const) {

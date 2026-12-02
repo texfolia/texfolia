@@ -20,6 +20,7 @@ import {
 import { checkAuthRateLimit } from "./postgres/auth-rate-limit";
 import { checkComments } from "./postgres/comments";
 import { checkMentions } from "./postgres/mentions";
+import { checkPlanLimits } from "./postgres/plan-limits";
 import { checkProjectReaders } from "./postgres/project-readers";
 import { checkSharingNotifications } from "./postgres/sharing-notifications";
 
@@ -321,6 +322,7 @@ try {
   await checkMentions(db);
   await checkProjectReaders(db);
   await checkSharingNotifications(db);
+  await checkPlanLimits(db);
   await checkAuthRateLimit(connectionString);
 
   console.log(

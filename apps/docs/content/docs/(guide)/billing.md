@@ -5,16 +5,15 @@ description: Free, Pro, and Team plans, AI usage, and spending caps.
 
 Prices are in US dollars, per month, before tax.
 
-| Feature           | Free                                | Pro                                 | Team                                    |
-| ----------------- | ----------------------------------- | ----------------------------------- | --------------------------------------- |
-| Price             | Free                                | $15                                 | $20 per member                          |
-| Projects, editors | No limit                            | No limit                            | No limit                                |
-| Source storage    | 10 MiB per file, 50 MiB per project | 10 MiB per file, 50 MiB per project | 10 MiB per file, 50 MiB per project     |
-| Git               | GitHub and GitLab                   | GitHub and GitLab                   | GitHub and GitLab                       |
-| Compile timeout   | 15 seconds                          | 5 minutes                           | 5 minutes                               |
-| AI assistant      | Not included                        | Model cost + 20%                    | Organization projects; model cost + 20% |
+| Feature      | Free              | Pro               | Team                                    |
+| ------------ | ----------------- | ----------------- | --------------------------------------- |
+| Price        | Free              | $15               | $20 per member                          |
+| Git          | GitHub and GitLab | GitHub and GitLab | GitHub and GitLab                       |
+| AI assistant | Not included      | Model cost + 20%  | Organization projects; model cost + 20% |
 
-Compiling on every plan is subject to fair use.
+See [Pricing](https://app.texfolia.com/pricing) for current upload, storage,
+collaborator, and compile timeout limits. Compiling on every plan is subject to
+fair use.
 
 ## Pro
 

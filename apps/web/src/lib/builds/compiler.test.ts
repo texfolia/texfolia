@@ -98,8 +98,8 @@ test("plans choose the timeout, queue priority, and Free yield; fair use can sho
   ).toEqual([
     [300_000, 1],
     [42_000, 1],
-    [15_000, 0],
-    [15_000, 0],
+    [10_000, 0],
+    [10_000, 0],
   ]);
 });
 
@@ -136,7 +136,7 @@ test("compile failures are terminal and carry the saved log; everything else is 
     expect(error).toBeInstanceOf(HttpError);
     expect(error).toMatchObject({
       status,
-      message: "Failed",
+      message: status === 408 ? "Failed. Compare plans to upgrade." : "Failed",
       log: "summary",
       timing: { compileMs: 1 },
     });

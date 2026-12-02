@@ -10,6 +10,7 @@ import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+import { projectPlan } from "#/lib/billing/entitlements";
 import {
   type EmailDelivery,
   type EmailNotificationStatus,
@@ -27,6 +28,7 @@ import {
 } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
+import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import {
   type createShareLinkSchema,
   type revokeShareLinkSchema,
@@ -286,13 +288,14 @@ export async function redeemShareLink({
   if (!v.safeParse(shareTokenSchema, token).success) return null;
   const tokenHash = await hashShareToken(token);
   const outcome = await db.transaction(async (tx) => {
-    // Locking the link and project rows orders this after a revocation or
-    // deletion in progress.
+    // Serialize new grants with other changes to project access.
     const [link] = await tx
       .select({
         id: projectShareLink.id,
         projectId: projectShareLink.projectId,
         role: projectShareLink.role,
+        ownerId: project.ownerId,
+        organizationId: project.organizationId,
       })
       .from(projectShareLink)
       .innerJoin(
@@ -303,7 +306,7 @@ export async function redeemShareLink({
         ),
       )
       .where(eq(projectShareLink.tokenHash, tokenHash))
-      .for("share");
+      .for(userId === null ? "share" : "update", { of: project });
     if (!link) return null;
     if (userId === null)
       return {
@@ -314,6 +317,19 @@ export async function redeemShareLink({
         },
         invalidate: false,
       };
+    // Read the link again after acquiring the project lock, since a revocation
+    // could have committed while the first query was waiting.
+    const [current] = await tx
+      .select({ id: projectShareLink.id })
+      .from(projectShareLink)
+      .where(eq(projectShareLink.id, link.id));
+    if (!current) return null;
+    await checkCollaboratorLimit(tx, {
+      projectId: link.projectId,
+      plan: await projectPlan(tx, link),
+      ownerId: link.ownerId,
+      userId,
+    });
     const [granted] = await tx
       .insert(projectShareGrant)
       .values({ linkId: link.id, projectId: link.projectId, userId })

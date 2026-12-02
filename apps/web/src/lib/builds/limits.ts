@@ -1,5 +1,8 @@
 import type { planSchema } from "@texfolia/contracts";
+import { compileRollingWindowMs, planLimits } from "@texfolia/contracts/plans";
 import * as v from "valibot";
+
+import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
 
 import type { RejectedBuild } from "./submission";
 import { EngineError, HttpError } from "./types";
@@ -11,14 +14,13 @@ export const compileUserSchema = v.pipe(
   v.minLength(1),
   v.maxLength(256),
 );
-export const rollingWindowMs = 60 * 60_000;
+export const rollingWindowMs = compileRollingWindowMs;
 export const isPaid = (plan: Plan) => plan === "pro" || plan === "team";
 // Paid compiles wait less when containers are scarce: they queue ahead, and
 // Free compiles yield one short arbitration window before they claim.
 export function compilePolicy(plan: Plan) {
-  return isPaid(plan)
-    ? { timeoutMs: 300_000, fairUseMs: 600_000, priority: 1, yieldMs: 0 }
-    : { timeoutMs: 15_000, fairUseMs: 180_000, priority: 0, yieldMs: 25 };
+  const limits = planLimits[plan === "unknown" ? "free" : plan];
+  return { ...limits.compile, timeoutMs: limits.compileTimeoutMs };
 }
 
 const usageSchema = v.object({
@@ -140,7 +142,10 @@ function fairUseError(userId: string, plan: Plan, retryAfter: number) {
   });
   return new HttpError(
     429,
-    "You've been compiling frequently. Please try again in a little while.",
+    compileLimitMessage(
+      "You've been compiling frequently. Please try again in a little while.",
+      plan === "unknown" ? "free" : plan,
+    ),
     "",
     undefined,
     retryAfter,
@@ -192,11 +197,17 @@ export async function checkCompileAdmission(
   const parsed = v.safeParse(compileUserSchema, userId);
   if (!parsed.success)
     return { ok: false, status: 400, error: "Compile user is required" };
-  if (!isPaid(plan) && !(await limiter.limit({ key: parsed.output })).success)
+  if (
+    compilePolicy(plan).submissionRateLimited &&
+    !(await limiter.limit({ key: parsed.output })).success
+  )
     return {
       ok: false,
       status: 429,
-      error: "You're compiling quickly. Please try again in a few seconds.",
+      error: compileLimitMessage(
+        "You're compiling quickly. Please try again in a few seconds.",
+        plan === "unknown" ? "free" : plan,
+      ),
       retryAfter: 10,
     };
   const admission = await usageFor(parsed.output).check(plan);

@@ -1,5 +1,6 @@
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 
+import { PlanLimitNotice } from "#/components/plan-limit-notice";
 import { Button } from "#/components/ui/button";
 import {
   Dialog,
@@ -99,7 +100,9 @@ export function UploadSource({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Upload failed</DialogTitle>
-              <DialogDescription role="alert">{error}</DialogDescription>
+              <DialogDescription role="alert">
+                <PlanLimitNotice message={error} />
+              </DialogDescription>
             </DialogHeader>
             <Button variant="ghost" onClick={() => setError("")}>
               Close

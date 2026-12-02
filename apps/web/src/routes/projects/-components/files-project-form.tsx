@@ -1,8 +1,10 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { sourcePathSchema } from "@texfolia/contracts";
+import { mebibyte } from "@texfolia/contracts/plans";
 import { useId, useRef, useState } from "react";
 import * as v from "valibot";
 
+import { PlanLimitNotice } from "#/components/plan-limit-notice";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
@@ -36,13 +38,21 @@ export function FilesProjectForm({
       return;
     }
     if (next.some((file) => file.size > maxSourceFileBytes)) {
-      setError("Each file must be 10 MiB or smaller.");
+      setError(
+        "Each file must be " +
+          maxSourceFileBytes / mebibyte +
+          " MiB or smaller.",
+      );
       return;
     }
     if (
       next.reduce((total, file) => total + file.size, 0) > maxSourceProjectBytes
     ) {
-      setError("Project files must total 50 MiB or less.");
+      setError(
+        "Project files must total " +
+          maxSourceProjectBytes / mebibyte +
+          " MiB or less.",
+      );
       return;
     }
     setFiles(next);
@@ -102,8 +112,10 @@ export function FilesProjectForm({
       }}
     >
       <p className="text-muted-foreground text-sm">
-        Bring your LaTeX sources, images, and bibliography. Up to 400 files, 10
-        MiB each and 50 MiB total.
+        Bring up to 400 LaTeX source files, images, and bibliographies.{" "}
+        <Link to="/pricing" className="underline">
+          Storage limits depend on your plan.
+        </Link>
       </p>
       <div className="flex gap-2">
         <Button
@@ -180,7 +192,7 @@ export function FilesProjectForm({
       </div>
       {error && (
         <p role="alert" className="text-destructive text-sm">
-          {error}
+          <PlanLimitNotice message={error} />
         </p>
       )}
       <Button

@@ -10,6 +10,7 @@ import {
 import { and, asc, eq, inArray } from "drizzle-orm";
 import * as v from "valibot";
 
+import { projectPlan } from "#/lib/billing/entitlements";
 import {
   availableProjectName,
   invalidateProjectAccess,
@@ -18,6 +19,7 @@ import {
   requireProjectManager,
 } from "#/lib/projects/server";
 
+import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type { transferProjectSchema } from "./project-sharing.schema";
 
 // Makes another person the owner of a personal project, or makes a member the
@@ -94,6 +96,15 @@ export async function transferProject({
     await tx
       .delete(projectTeam)
       .where(eq(projectTeam.projectId, data.projectId));
+    await checkCollaboratorLimit(tx, {
+      projectId: data.projectId,
+      plan: await projectPlan(tx, {
+        ownerId: data.userId,
+        organizationId: null,
+      }),
+      ownerId: data.userId,
+      userId,
+    });
     await tx.insert(projectCollaborator).values({
       projectId: data.projectId,
       userId,

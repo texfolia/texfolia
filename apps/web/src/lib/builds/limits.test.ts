@@ -5,6 +5,7 @@ import { unknownEngineTiming } from "@texfolia/contracts";
 
 import { emptyProject } from "../../../test/builds/stores";
 import {
+  checkCompileAdmission,
   compilePolicy,
   CompileUsageCore,
   rollingWindowMs,
@@ -218,12 +219,45 @@ test("paid plans queue ahead of Free, which yields one claim window", () => {
       fairUseMs: 600_000,
       priority: 1,
       yieldMs: 0,
+      submissionRateLimited: false,
     });
   for (const plan of ["free", "unknown"] as const)
     expect(compilePolicy(plan)).toEqual({
-      timeoutMs: 15_000,
-      fairUseMs: 180_000,
+      timeoutMs: 10_000,
+      fairUseMs: 45_000,
       priority: 0,
       yieldMs: 25,
+      submissionRateLimited: true,
     });
+});
+
+test("Free fair-use admission prompts for an upgrade without exposing the budget", async () => {
+  const f = fixture();
+  try {
+    const core = f.core();
+    for (;;) {
+      const run = core.start("free");
+      if (!run.allowed) break;
+      core.finish(run.id, run.timeoutMs);
+    }
+    expect(
+      await checkCompileAdmission(
+        { userId: "free-user", plan: "free" },
+        { limit: async () => ({ success: true }) },
+        () => ({
+          check: async (plan) => core.check(plan),
+          start: async (plan) => core.start(plan),
+          finish: async (id, ms) => core.finish(id, ms),
+        }),
+      ),
+    ).toEqual({
+      ok: false,
+      status: 429,
+      error:
+        "You've been compiling frequently. Please try again in a little while. Compare plans to upgrade.",
+      retryAfter: 3600,
+    });
+  } finally {
+    f.close();
+  }
 });

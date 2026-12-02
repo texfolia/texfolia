@@ -1,16 +1,13 @@
+import { planLimits, type ProductPlan } from "@texfolia/contracts/plans";
 import type { Db } from "@texfolia/db";
 import { projectNode, sourceGarbage } from "@texfolia/db/schema";
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
+import { projectPlan } from "#/lib/billing/entitlements";
+import { sourceLimitMessage } from "#/lib/billing/plan-limit-messages";
 import { mapLimit } from "#/lib/map-limit";
 
-import {
-  decodeSource,
-  hashSource,
-  maxSourceFileBytes,
-  maxSourceProjectBytes,
-  sourceHashFromKey,
-} from "./index";
+import { decodeSource, hashSource, sourceHashFromKey } from "./index";
 
 export type SourceBucket = Pick<R2Bucket, "get" | "put" | "list" | "delete">;
 
@@ -66,8 +63,6 @@ export async function prepareSourceBytes(
   projectId: string,
   bytes: Uint8Array<ArrayBuffer>,
 ) {
-  if (bytes.byteLength > maxSourceFileBytes)
-    throw new Error("File exceeds 10 MiB");
   return {
     objectKey: `${sourcePrefix(projectId)}${crypto.randomUUID()}-${await hashSource(bytes)}`,
     sizeBytes: BigInt(bytes.byteLength),
@@ -96,23 +91,52 @@ export async function prepareSource(
   return upload;
 }
 
+export function checkSourceFileSize(
+  plan: ProductPlan,
+  bytes: bigint,
+  previous = 0n,
+) {
+  if (bytes > previous && bytes > BigInt(planLimits[plan].sourceFileBytes))
+    throw new Error(sourceLimitMessage(plan, "file"));
+}
+
+export function checkSourceProjectSize(
+  plan: ProductPlan,
+  bytes: bigint,
+  previous = 0n,
+) {
+  if (bytes > previous && bytes > BigInt(planLimits[plan].sourceProjectBytes))
+    throw new Error(sourceLimitMessage(plan, "project"));
+}
+
+async function sourceProjectPlan(db: Pick<Db, "query">, projectId: string) {
+  const found = await db.query.project.findFirst({
+    columns: { ownerId: true, organizationId: true },
+    where: { id: projectId },
+  });
+  if (!found) throw new Error("Project not found");
+  return projectPlan(db, found);
+}
+
 // Callers that write hold the project lock, which serializes quotas.
 export async function checkProjectQuota(
-  tx: Pick<SourceTransaction, "select">,
+  tx: Pick<SourceTransaction, "select" | "query">,
   projectId: string,
   change: { previousSize: bigint; sizeBytes: bigint },
 ) {
+  if (change.sizeBytes <= change.previousSize) return;
+  const plan = await sourceProjectPlan(tx, projectId);
+  checkSourceFileSize(plan, change.sizeBytes, change.previousSize);
   const [usage] = await tx
     .select({ bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)` })
     .from(projectNode)
     .where(
       and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
     );
-  if (
-    BigInt(usage?.bytes ?? 0) - change.previousSize + change.sizeBytes >
-    BigInt(maxSourceProjectBytes)
-  )
-    throw new Error("Project exceeds 50 MiB");
+  checkSourceProjectSize(
+    plan,
+    BigInt(usage?.bytes ?? 0) - change.previousSize + change.sizeBytes,
+  );
 }
 
 /** How many source objects one operation reads or writes at once. */

@@ -123,11 +123,18 @@ const sections: PolicySection[] = [
     body: (
       <>
         <p>
-          Fair use applies to compilation on all plans. Compile timeouts and
-          request rate limits depend on your plan. To keep Texfolia fast and
-          available for everyone, sustained heavy compilation may be temporarily
-          slowed or paused. You can try again after a short wait; access
-          recovers automatically as recent activity decreases.
+          Your project's workspace plan sets its per-file upload limit, total
+          source storage per project, and collaborator limit. Collaborators are
+          signed-in accounts with direct or share-link access, excluding the
+          project owner. See <Link to="/pricing">current plan limits</Link>.
+        </p>
+        <p>
+          Fair use applies to compilation on all plans. Only one compile can run
+          per project at a time. Compile timeouts and request rate limits depend
+          on your plan. To keep Texfolia fast and available for everyone,
+          sustained heavy compilation may be temporarily slowed or paused. You
+          can try again after a short wait; access recovers automatically as
+          recent activity decreases.
         </p>
       </>
     ),

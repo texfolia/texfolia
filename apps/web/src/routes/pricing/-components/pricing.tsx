@@ -1,5 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { freePlan, paidPlans } from "@texfolia/contracts/plans";
+import {
+  freePlan,
+  mebibyte,
+  paidPlans,
+  type ProductPlan,
+  publicPlanLimits,
+} from "@texfolia/contracts/plans";
 
 import { Page } from "#/components/page";
 import {
@@ -20,7 +26,38 @@ import {
 } from "#/components/ui/table";
 import { linkButton } from "#/lib/link-button";
 
-const storagePolicy = "10 MiB per source file; 50 MiB per project";
+function storagePolicy(plan: ProductPlan) {
+  const limits = publicPlanLimits[plan];
+  return [
+    limits.sourceFileBytes / mebibyte,
+    limits.sourceProjectBytes / mebibyte,
+  ];
+}
+
+function collaboratorPolicy(plan: ProductPlan) {
+  const limit = publicPlanLimits[plan].collaborators;
+  return limit === null ? "No count limit" : String(limit);
+}
+
+function compileTimeout(plan: ProductPlan) {
+  const seconds = publicPlanLimits[plan].compileTimeoutMs / 1000;
+  return seconds >= 60 && seconds % 60 === 0
+    ? seconds / 60 + " minutes"
+    : seconds + " seconds";
+}
+
+function limitFeatures(plan: ProductPlan) {
+  const [file, project] = storagePolicy(plan);
+  const limit = publicPlanLimits[plan].collaborators;
+  return [
+    "Unlimited projects",
+    limit === null
+      ? "Unlimited collaborators"
+      : "Up to " + limit + " collaborators per project",
+    file + " MiB per source file, " + project + " MiB per project",
+    "Compile timeout of " + compileTimeout(plan),
+  ];
+}
 
 const plans = [
   {
@@ -32,10 +69,8 @@ const plans = [
     buttonText: "Get started for free",
     link: { to: "/projects" as const },
     features: [
-      "No project or editor count limit",
-      storagePolicy,
+      ...limitFeatures("free"),
       "GitHub and GitLab integration",
-      "15-second compile timeout",
       "No AI assistant",
     ],
   },
@@ -51,10 +86,8 @@ const plans = [
       search: { plan: "pro" as const },
     },
     features: [
-      "No project or editor count limit",
-      storagePolicy,
+      ...limitFeatures("pro"),
       "GitHub and GitLab integration",
-      "5-minute compile timeout",
       "AI assistant, billed separately at model cost + 20%",
       "Monthly metered AI billing with a per-user spend cap",
     ],
@@ -72,10 +105,8 @@ const plans = [
     },
     features: [
       "Pro compiles for every member, in any project",
-      "No project or editor count limit",
-      storagePolicy,
+      ...limitFeatures("team"),
       "GitHub and GitLab integration",
-      "5-minute compile timeout",
       "AI assistant in organization projects, billed separately at model cost + 20%",
       "Monthly metered AI billing with per-user and organization spend caps",
       "Shared billing; seats follow membership",
@@ -85,15 +116,27 @@ const plans = [
 
 const comparison = [
   ["Projects", "No count limit", "No count limit", "No count limit"],
-  ["Editors per project", "No count limit", "No count limit", "No count limit"],
-  ["Source storage", storagePolicy, storagePolicy, storagePolicy],
+  [
+    "Collaborators per project",
+    ...(["free", "pro", "team"] as const).map(collaboratorPolicy),
+  ],
+  [
+    "Source storage",
+    ...(["free", "pro", "team"] as const).map((plan) => {
+      const [file, project] = storagePolicy(plan);
+      return file + " MiB per source file, " + project + " MiB per project";
+    }),
+  ],
   [
     "Git version history",
     "GitHub and GitLab integration",
     "GitHub and GitLab integration",
     "GitHub and GitLab integration",
   ],
-  ["Compile timeout", "15 seconds", "5 minutes", "5 minutes"],
+  [
+    "Compile timeout",
+    ...(["free", "pro", "team"] as const).map(compileTimeout),
+  ],
   [
     "AI assistant",
     "Not included",
