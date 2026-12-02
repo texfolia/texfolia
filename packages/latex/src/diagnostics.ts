@@ -43,6 +43,12 @@ export const diagnosticFixSchema = v.object({
   title: v.string(),
   /** Edits to the diagnostic's file. They don't overlap. */
   edits: v.array(textEditSchema),
+  /**
+   * True when the fix only corrects the problem reported and keeps what the
+   * author meant. `texfolia lint --fix` applies safe fixes; the others need
+   * `--unsafe-fixes`. Absent means unsafe.
+   */
+  safe: v.optional(v.boolean()),
 });
 export type DiagnosticFix = v.InferOutput<typeof diagnosticFixSchema>;
 
@@ -228,4 +234,65 @@ export function formatDiagnostic(diagnostic: Diagnostic): string {
     ...(diagnostic.column === undefined ? [] : [diagnostic.column]),
   ].join(":");
   return `${where}: ${diagnostic.severity}[${diagnostic.code}]: ${diagnostic.message}`;
+}
+
+export type ApplyFixesOptions = {
+  /** Apply unsafe fixes too. Default false: only fixes marked `safe`. */
+  unsafe?: boolean;
+};
+
+/** An edit by string offsets, as editors such as CodeMirror take them. */
+export type OffsetEdit = { from: number; to: number; text: string };
+
+/**
+ * The edits of the first applicable fix of each diagnostic, by offset in
+ * `text`, the text the diagnostics were reported for, sorted by position. A
+ * fix whose edits overlap one already chosen is left out; run the tool again
+ * on the result to get it.
+ */
+export function fixEdits(
+  text: string,
+  diagnostics: readonly Diagnostic[],
+  options: ApplyFixesOptions = {},
+): { edits: OffsetEdit[]; applied: number } {
+  const index = new LineIndex(text);
+  const chosen: OffsetEdit[] = [];
+  // Two insertions at one offset conflict too: their order would be a guess.
+  const overlap = (a: OffsetEdit, b: OffsetEdit) =>
+    a.from === b.from || (a.from < b.to && b.from < a.to);
+  let applied = 0;
+  for (const diagnostic of diagnostics) {
+    const fix = diagnostic.fixes?.find((fix) => fix.safe || options.unsafe);
+    if (!fix) continue;
+    const edits = fix.edits.map((edit) => ({
+      ...offsetsOf(index, edit),
+      text: edit.text,
+    }));
+    if (edits.some((edit) => chosen.some((other) => overlap(edit, other))))
+      continue;
+    chosen.push(...edits);
+    applied++;
+  }
+  return { edits: chosen.sort((a, b) => a.from - b.from), applied };
+}
+
+/**
+ * Applies the first applicable fix of each diagnostic to `text`, as
+ * `fixEdits` chooses them. Returns the new text and how many fixes were
+ * applied.
+ */
+export function applyFixes(
+  text: string,
+  diagnostics: readonly Diagnostic[],
+  options: ApplyFixesOptions = {},
+): { output: string; applied: number } {
+  const { edits, applied } = fixEdits(text, diagnostics, options);
+  const parts: string[] = [];
+  let at = 0;
+  for (const edit of edits) {
+    parts.push(text.slice(at, edit.from), edit.text);
+    at = edit.to;
+  }
+  parts.push(text.slice(at));
+  return { output: parts.join(""), applied };
 }

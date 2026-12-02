@@ -94,3 +94,12 @@ test("checkSyntax takes rule levels from the config", () => {
     ["unmatched-math", "warning"],
   ]);
 });
+
+test("checkSyntax allows math inside text inside math, and brackets in math", () => {
+  const text = String.raw`\(\text{3$\times$3}\) $a \mbox{b $c$}$ \[ \text{if $x$} \]
+\begin{align}
+  h = \left[ \begin{array}{c} a \\ b \end{array} \right] + \sqrt[3]{x} + [0, 1)
+\end{align}`;
+  expect(checkSyntax(text)).toEqual([]);
+  expect(messages("$a \\text{b $c} d$")).toEqual(["Unclosed math delimiter $"]);
+});

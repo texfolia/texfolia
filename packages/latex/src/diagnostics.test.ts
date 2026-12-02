@@ -3,8 +3,10 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 
 import {
+  applyFixes,
   type Diagnostic,
   diagnosticSchema,
+  fixEdits,
   formatDiagnostic,
   LineIndex,
   offsetsOf,
@@ -85,5 +87,69 @@ test("toLspDiagnostic uses 0-based positions", () => {
   expect(toLspDiagnostic(wholeLine).range.end).toEqual({
     line: 3,
     character: 0,
+  });
+});
+
+test("applyFixes applies safe fixes, skips overlaps, and applies unsafe ones on request", () => {
+  const text = "a...\nb";
+  const fix = (
+    line: number,
+    column: number,
+    endColumn: number,
+    replacement: string,
+    safe?: boolean,
+  ): Diagnostic => ({
+    source: "lint",
+    code: "test",
+    severity: "warning",
+    message: "Test",
+    line,
+    column,
+    endColumn,
+    fixes: [
+      {
+        title: "Fix",
+        edits: [{ line, column, endLine: line, endColumn, text: replacement }],
+        ...(safe === undefined ? {} : { safe }),
+      },
+    ],
+  });
+  const diagnostics = [
+    fix(1, 2, 5, "\\dots", true),
+    fix(1, 3, 4, "!", true),
+    fix(2, 1, 2, "B"),
+  ];
+  expect(applyFixes(text, diagnostics)).toEqual({
+    output: "a\\dots\nb",
+    applied: 1,
+  });
+  expect(applyFixes(text, diagnostics, { unsafe: true })).toEqual({
+    output: "a\\dots\nB",
+    applied: 2,
+  });
+});
+
+test("fixEdits returns the chosen edits by offset, in order", () => {
+  const edit = (column: number, text: string): Diagnostic => ({
+    source: "lint",
+    code: "test",
+    severity: "warning",
+    message: "Test",
+    line: 1,
+    column,
+    fixes: [
+      {
+        title: "Fix",
+        edits: [{ line: 1, column, endLine: 1, endColumn: column + 1, text }],
+        safe: true,
+      },
+    ],
+  });
+  expect(fixEdits("abc", [edit(3, "C"), edit(1, "A")])).toEqual({
+    edits: [
+      { from: 0, to: 1, text: "A" },
+      { from: 2, to: 3, text: "C" },
+    ],
+    applied: 2,
   });
 });

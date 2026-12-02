@@ -165,7 +165,7 @@ test("missing paths, unknown commands and bad options fail with status 2", async
   expect(missing.code).toBe(2);
   expect(missing.stderr).toContain("nope.tex: No such file or directory");
   expect(await read(root, "a.tex")).toBe(twoSpaces);
-  expect((await texfolia(root, ["lint"])).code).toBe(2);
+  expect((await texfolia(root, ["nope"])).code).toBe(2);
   expect((await texfolia(root, ["fmt", "--wat"])).code).toBe(2);
   expect((await texfolia(root, [])).code).toBe(2);
   expect((await texfolia(root, ["--help"])).code).toBe(0);

@@ -53,8 +53,9 @@ Collaborators see formatting changes the next time they open the project.
 ### texfolia.toml
 
 Add a file named `texfolia.toml` at the root of a project to configure
-formatting in the file, so it also applies to
-[`texfolia fmt`](/developers/packages/cli/) on your computer or in CI:
+formatting and checking in the file, so it also applies to
+[`texfolia fmt`](/developers/packages/cli/) and `texfolia lint` on your
+computer or in CI:
 
 ```toml
 [fmt]
@@ -68,6 +69,23 @@ indentation, `wrap` the wrapping, and `wraplen` the line width. Keys that
 aren't set keep the project settings. **Format document** indents with spaces
 unless the file sets `tabchar = "tab"`. See
 [`[fmt]`](/developers/packages/latex/#fmt) for every key.
+
+The editor checks LaTeX files as you type, for mistakes such as an unclosed
+environment, typographic slips such as `...` instead of `\dots`, and outdated
+commands such as `$$`. Problems show in the editor and in **Problems**, and
+most have a quick fix. When several do, **Fix all** applies every safe fix in
+the file at once. `[lint.rules]` turns rules off or changes how serious
+they are, for the editor and for
+[`texfolia lint`](/developers/packages/cli/#lint-files):
+
+```toml
+[lint.rules]
+nonbreaking-space = "off"
+display-math-dollars = "error"
+```
+
+See [`@texfolia/lint`](/developers/packages/lint/#rules) for every rule, and
+for `% texfolia-ignore` comments that suppress a problem on one line.
 
 A `texfolia.toml` that isn't valid is ignored, and its mistakes show in
 **Problems**. Edits to the file apply right away.

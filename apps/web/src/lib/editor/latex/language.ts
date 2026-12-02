@@ -1,4 +1,5 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { type Action, type Diagnostic, linter } from "@codemirror/lint";
 import {
   type EditorState,
@@ -8,12 +9,17 @@ import {
 import {
   isLatexFilename,
   languageForFilename,
-  latexLinter,
+  toCodeMirrorDiagnostic,
 } from "@texfolia/codemirror-lang-latex";
+import { fixEdits, type LintConfig } from "@texfolia/latex";
+import { lint } from "@texfolia/lint";
 
 import type { LatexProblem } from "./analysis";
 
 export const projectProblemsChanged = StateEffect.define<void>();
+
+/** Lint rule levels, as in texfolia.toml's `[lint.rules]`. */
+export type LintRules = LintConfig["rules"];
 
 export type FixWithAi = (problem: { line: number; message: string }) => void;
 
@@ -21,6 +27,8 @@ export type EditorLanguageOptions = {
   filename: string;
   completion?: CompletionSource;
   getProblems: () => readonly LatexProblem[];
+  /** The project's lint rule levels, read on each lint. */
+  getLintRules?: () => LintRules;
   publishSyntax: (problems: LatexProblem[]) => void;
   /** Offered as a quick fix for undefined citation keys. */
   addReference?: (key: string) => void;
@@ -32,6 +40,7 @@ export function editorLanguage({
   filename,
   completion,
   getProblems,
+  getLintRules,
   publishSyntax,
   addReference,
   fixWithAi,
@@ -41,7 +50,6 @@ export function editorLanguage({
     enableAutocomplete: true,
     enableLinting: false,
   });
-  const checkSyntax = latexLinter();
 
   return [
     ...(support
@@ -54,9 +62,11 @@ export function editorLanguage({
       : []),
     linter(
       (view) => {
-        const syntax = isLatex ? checkSyntax(view) : [];
+        const lintDiagnostics = isLatex
+          ? editorLintDiagnostics(view.state, getLintRules?.(), fixWithAi)
+          : [];
         publishSyntax(
-          syntax.map(({ from, to, message, severity }) => ({
+          lintDiagnostics.map(({ from, to, message, severity }) => ({
             path: filename,
             line: view.state.doc.lineAt(from).number,
             range: { from, to },
@@ -64,17 +74,8 @@ export function editorLanguage({
             severity: severity === "hint" ? "info" : severity,
           })),
         );
-        const editable = !view.state.readOnly;
         return [
-          ...syntax.map((diagnostic) => ({
-            ...diagnostic,
-            actions: [
-              ...(diagnostic.actions ?? []),
-              ...(editable && diagnostic.severity !== "hint"
-                ? fixActions(diagnostic, fixWithAi)
-                : []),
-            ],
-          })),
+          ...lintDiagnostics,
           ...projectDiagnostics(
             view.state,
             getProblems(),
@@ -93,6 +94,63 @@ export function editorLanguage({
       },
     ),
   ];
+}
+
+/**
+ * The lint problems of a LaTeX document as editor diagnostics, using the
+ * editor's syntax tree when it covers the document. In an editable document
+ * a problem's fixes are its actions, or else "Fix with AI" is. When several
+ * problems have safe fixes, each of them also offers "Fix all", which applies
+ * every safe fix in the document as one change.
+ */
+export function editorLintDiagnostics(
+  state: EditorState,
+  rules: LintRules,
+  fixWithAi?: FixWithAi,
+): Diagnostic[] {
+  const lintState = (current: EditorState) => {
+    const tree = ensureSyntaxTree(current, current.doc.length, 500);
+    return lint(current.doc.toString(), {
+      ...(tree?.topNode.name === "Document" && { tree }),
+      rules,
+    });
+  };
+  const problems = lintState(state);
+  const editable = !state.readOnly;
+  const isSafe = (problem: (typeof problems)[number]) =>
+    !!problem.fixes?.some((fix) => fix.safe);
+  const safeCount = problems.filter(isSafe).length;
+  const fixAll: Action = {
+    name: `Fix all (${safeCount})`,
+    // Lints the document as it is now, in case it changed since.
+    apply(view) {
+      const text = view.state.doc.toString();
+      const { edits } = fixEdits(text, lintState(view.state));
+      if (!edits.length) return;
+      view.dispatch({
+        changes: edits.map(({ from, to, text: insert }) => ({
+          from,
+          to,
+          insert,
+        })),
+        userEvent: "input.fix",
+      });
+    },
+  };
+
+  return problems.map((problem) => {
+    const { actions, ...diagnostic } = toCodeMirrorDiagnostic(state, problem);
+    return {
+      ...diagnostic,
+      actions: !editable
+        ? []
+        : actions?.length
+          ? [...actions, ...(safeCount > 1 && isSafe(problem) ? [fixAll] : [])]
+          : diagnostic.severity !== "hint"
+            ? fixActions(diagnostic, fixWithAi)
+            : [],
+    };
+  });
 }
 
 function fixActions(

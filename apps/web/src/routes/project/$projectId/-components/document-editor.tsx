@@ -61,6 +61,7 @@ import {
   defaultFormatSettings,
   type FormatSettings,
 } from "#/lib/editor/latex/format";
+import type { LintRules } from "#/lib/editor/latex/language";
 import {
   addLatexPackage,
   insertLatexSymbol,
@@ -138,6 +139,8 @@ type EditorOptions = {
   /** Uploads pasted or dropped image files and returns their project paths. */
   onUploadImages?: (files: File[]) => Promise<string[]>;
   formatSettings?: FormatSettings;
+  /** Lint rule levels from the project's texfolia.toml. */
+  lintRules?: LintRules;
   preamble?: SymbolPreambleSource;
   comments?: EditorComments;
   /** Project images and labels for the figure and table forms. */
@@ -350,6 +353,7 @@ function Editor({
   onUploadImages,
   jump,
   formatSettings = defaultFormatSettings,
+  lintRules,
   preamble,
   comments,
   floats,
@@ -632,6 +636,7 @@ function Editor({
     extraExtension,
     completion,
     problems,
+    lintRules,
     onSyntaxProblems,
     onAddReference,
     onFixWithAi,

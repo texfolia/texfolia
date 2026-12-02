@@ -4,21 +4,21 @@ import {inlineVerbatim, beginCommand, verbatimContent, implicitEnd, envContext} 
 const spec_CommandName = {__proto__:null,"\\end":40}
 export const parser = LRParser.deserialize({
   version: 14,
-  states: ")YQYQcOOO!^Q`O'#CgO!cQdO'#CeO!kQ`O'#CrO!pQ`O'#CuO!uQkO'#CtOOQZ'#Cv'#CvO#PQcO'#CzO$OQcO'#C|O$VQcO'#C|O%OQaO'#CyO%VQkO'#CqO%aQcO'#DQO%hQcO'#DQOOQZ'#D]'#D]OOQZ'#DU'#DUQYQcOOO%oQ`O,59ROOQO'#D^'#D^O%}Q`O,59PO%oQ`O,59^O%oQ`O,59aOOQZ,59`,59`O&SQkO,59`O&^Q`O'#CnOOQZ,59f,59fO&cQcO,59fOOQZ,59h,59hO&jQcO,59hOOQZ'#D_'#D_OOQZ'#DW'#DWO&qQcO,59hOOQP'#D`'#D`OOQP'#DX'#DXO&xQaO,59eOOQZ,59e,59eO'PQkO'#CsO'ZQhO,59]O'cQcO,59lOOQZ,59l,59lO'jQcO,59lOOQZ-E7S-E7SOOQO'#DV'#DVO'qQ`O'#CiO(SQ`O1G.mOOQZ1G.k1G.kO(XQ`O1G.xO(^Q`O1G.{OOQZ1G.z1G.zO%oQ`O,59YOOQZ1G/Q1G/QOOQZ1G/S1G/SOOQZ-E7U-E7UOOQP-E7V-E7VOOQZ1G/P1G/POOQZ1G.w1G.wOOQZ1G/W1G/WOOQO-E7T-E7TOOQS7+$X7+$XOOQZ7+$d7+$dOOQZ7+$g7+$gO(cQ`O1G.tOOQZ7+$`7+$`",
-  stateData: "(v~O!OOSVOS~OP^OQSORROSPO[VO^^O_^O`^Oa^OcUOlYOo^OqWOrXOu[Ov]O~O[aO~OTbOd!QP~O[dO~O[eO~OUfOdhO~PYOYiO~PYOPmOQSORROSPO[VO^mO_mO`mOamOcUOlYOomO~OqkO~P#WOskO~P#WOPpO[VO^pO_pO`pOapOcUOopOqWOrXO~OksO~P$^OUgPdgP~P#WOuwO~P#WOwwO~P#WO^zO_zO`zOazO~OdhO~OU!QOdhO~PYO[!RO~OY!SO~PYOq!TO~P#WOs!TO~P#WOk!WO~P$^OUgXdgX~P#WOU!XOdhO~Ou!YO~P#WOw!YO~P#WO^zO_zO`zOazOY]X~OY![O~OY!]O~OY!^O~OY!`O~OVuqvwrsco_`a^~",
-  goto: "&}!TPPPPPPPPP!UP!jP!|PPPP#YPP!U#f#x!U#{$_PP!U$_P$wPPP%TPPP%]%k%t&[PPP&b&j&m&y[^OTV`gjemWXZ[]lotvxqQOTVWXZ[]`gjlotvxQ|aQ!OdQ!PeR!_!RQfTQ}cQ!QgR!XuqZOTVWXZ[]`gjlotvxRuZqTOTVWXZ[]`gjlotvx[^OTV`gjdmWXZ[]lotvxTpYr[^OTV`gjTpYr]^OTV`gjQ`OQgTQjVVy`gjW{ade!RR!Z{QlWQoXQtZQv[Qx]Z!UlotvxQrYR!Vr]_OTV`gjRcQenWXZ[]lotvxTqYr",
-  nodeNames: "⚠ InlineVerbatim BeginCommand BeginMathCommand BeginVerbatimCommand VerbatimContent ImplicitEnd Comment Document VerbatimEnvironment } BeginVerbatimEnv { EnvName Text Number MathOperator Punctuation EndEnv CommandName EndCommand MathEnvironment BeginMathEnv MathBody Environment BeginEnv Command ] [ OptionalArgument BracedGroup EscapedChar InlineMath SingleDollar OpenInlineMath CloseInlineMath DisplayMath DoubleDollar OpenDisplayMath CloseDisplayMath",
+  states: ")YQYQcOOO!^Q`O'#CgO!cQdO'#CeO!kQ`O'#CrO!pQ`O'#CuO!uQkO'#CtOOQZ'#Cv'#CvO#PQcO'#CyO$RQkO'#CqO$]QcO'#C{O$dQcO'#C{O$kQcO'#DPO$rQcO'#DPO%kQaO'#DTOOQZ'#D]'#D]OOQZ'#DU'#DUQYQcOOO%rQ`O,59ROOQO'#D^'#D^O&QQ`O,59PO%rQ`O,59^O%rQ`O,59aOOQZ,59`,59`O&VQkO,59`O&aQ`O'#CnOOQZ,59e,59eO&fQcO,59eOOQZ'#D_'#D_OOQZ'#DW'#DWO&mQkO'#CsO&wQhO,59]O'PQcO,59gOOQZ,59g,59gO'WQcO,59gO'_QcO,59kOOQZ,59k,59kO'fQcO,59kOOQP'#D`'#D`OOQP'#DX'#DXO'mQaO,59oOOQZ,59o,59oOOQZ-E7S-E7SOOQO'#DV'#DVO'tQ`O'#CiO(VQ`O1G.mOOQZ1G.k1G.kO([Q`O1G.xO(aQ`O1G.{OOQZ1G.z1G.zO%rQ`O,59YOOQZ1G/P1G/POOQZ-E7U-E7UOOQZ1G.w1G.wOOQZ1G/R1G/ROOQZ1G/V1G/VOOQP-E7V-E7VOOQZ1G/Z1G/ZOOQO-E7T-E7TOOQS7+$X7+$XOOQZ7+$d7+$dOOQZ7+$g7+$gO(fQ`O1G.tOOQZ7+$`7+$`",
+  stateData: "(y~O!OOSVOS~OP^OQSORROSPO[VO^^O_^O`^Oa^OcUOk]On^OpXOqYOtZOu[O~O[aO~OTbOd!QP~O[dO~O[eO~OUfOdhO~PYOYiO~PYOPkOQSORROSPO[VO^kO_kO`kOakOcUOkkOlkOnkO~OUgPdgP~P#WOppO~P#WOrpO~P#WOtsO~P#WOvsO~P#WOPuO[VO^uO_uO`uOauOcUOnuOtZOu[O~OlxO~P$yO^zO_zO`zOazO~OdhO~OU!QOdhO~PYO[!RO~OY!SO~PYOUgXdgX~P#WOU!UOdhO~Op!VO~P#WOr!VO~P#WOt!WO~P#WOv!WO~P#WOl!YO~P$yO^zO_zO`zOazOY]X~OY![O~OY!]O~OY!^O~OY!`O~OVptqruvcn_`a^~",
+  goto: "&}!TPPPPPPPPP!UP!jP!|PPPP#YPP!U#f#x!U#{$_PP$_P$wPPP%PPPP$w%]%k%t&[PPP&b&j&m&y[^OTV`gjekWXYZ[moqrtqQOTVWXYZ[`gjmoqrtQ|aQ!OdQ!PeR!_!RQfTQ}cQ!QgR!UnqWOTVWXYZ[`gjmoqrtRnWqTOTVWXYZ[`gjmoqrt[^OTV`gjdkWXYZ[moqrtTu]w]^OTV`gj[^OTV`gjTu]wQ`OQgTQjVVy`gjW{ade!RR!Z{QmWQoXQqYQrZQt[Z!TmoqrtQw]R!Xw]_OTV`gjRcQelWXYZ[moqrtTv]w",
+  nodeNames: "⚠ InlineVerbatim BeginCommand BeginMathCommand BeginVerbatimCommand VerbatimContent ImplicitEnd Comment Document VerbatimEnvironment } BeginVerbatimEnv { EnvName Text Number MathOperator Punctuation EndEnv CommandName EndCommand MathEnvironment BeginMathEnv MathBody Environment BeginEnv Command [ ] BracedGroup EscapedChar DisplayMath DoubleDollar OpenDisplayMath CloseDisplayMath InlineMath SingleDollar OpenInlineMath CloseInlineMath OptionalArgument",
   maxTerm: 50,
   context: envContext,
   nodeProps: [
-    ["openedBy", 10,"{",27,"["],
-    ["closedBy", 12,"}",28,"]"]
+    ["openedBy", 10,"{",28,"["],
+    ["closedBy", 12,"}",27,"]"]
   ],
   skippedNodes: [0,7],
   repeatNodeCount: 4,
-  tokenData: "*l~R|OX#{XY$sYZ$sZ]#{]^$s^p#{pq$sqr%Urs%Zst#{tu&Ruv&`vw%Uwx%Zxy%Zyz%Zz{%U{|%U|}%Z}!O%U!O!P%Z!P!Q%U!Q![&w![!]%Z!]!^%Z!^!_%U!_!`%U!`!a%U!a!b%Z!b!}#{!}#O'b#O#P'g#P#Q*]#Q#R%U#R#S%U#S#T%Z#T#o#{#o#p*b#p#q%U#q#r*g#r#s%Z#s;'S#{;'S;=`$m<%lO#{~$QX^~OX#{Z]#{^p#{st#{!b!}#{#T#o#{#s;'S#{;'S;=`$m<%lO#{~$pP;=`<%l#{~$xS!O~XY$sYZ$s]^$spq$s~%ZO`~~%`Za~rs%Zwx%Zxy%Zyz%Z|}%Z!O!P%Z![!]%Z!]!^%Z!a!b%Z#S#T%Z#r#s%Z~&WPq~tu&Z~&`Ou~~&eSV~OY&`Z;'S&`;'S;=`&q<%lO&`~&tP;=`<%l&`~&|Q_~!O!P'S!Q![&w~'VP!Q!['Y~'_P_~!Q!['Y~'gOl~~'j_OY(iZx(ixy(nyz(uz!b(i!b!c(|!c!}(|!}#O)w#O#P(i#P#Q*O#Q#T(i#T#o(|#o;'S(i;'S;=`*V<%lO(i~(nOo~~(uOr~o~~(|Os~o~~)TSc~o~z{)a!b!c)f!c!})f#T#o)f~)fOc~~)kSc~z{)a!b!c)f!c!})f#T#o)f~*OOv~o~~*VOw~o~~*YP;=`<%l(i~*bOk~~*gO[~~*lOY~",
+  tokenData: "*l~R|OX#{XY$sYZ$sZ]#{]^$s^p#{pq$sqr%Urs%Zst#{tu&Ruv&`vw%Uwx%Zxy%Zyz%Zz{%U{|%U|}%Z}!O%U!O!P%Z!P!Q%U!Q![&w![!]%Z!]!^%Z!^!_%U!_!`%U!`!a%U!a!b%Z!b!}#{!}#O'b#O#P'g#P#Q*]#Q#R%U#R#S%U#S#T%Z#T#o#{#o#p*b#p#q%U#q#r*g#r#s%Z#s;'S#{;'S;=`$m<%lO#{~$QX^~OX#{Z]#{^p#{st#{!b!}#{#T#o#{#s;'S#{;'S;=`$m<%lO#{~$pP;=`<%l#{~$xS!O~XY$sYZ$s]^$spq$s~%ZO`~~%`Za~rs%Zwx%Zxy%Zyz%Z|}%Z!O!P%Z![!]%Z!]!^%Z!a!b%Z#S#T%Z#r#s%Z~&WPt~tu&Z~&`Op~~&eSV~OY&`Z;'S&`;'S;=`&q<%lO&`~&tP;=`<%l&`~&|Q_~!O!P'S!Q![&w~'VP!Q!['Y~'_P_~!Q!['Y~'gOk~~'j_OY(iZx(ixy(nyz(uz!b(i!b!c(|!c!}(|!}#O)w#O#P(i#P#Q*O#Q#T(i#T#o(|#o;'S(i;'S;=`*V<%lO(i~(nOn~~(uOu~n~~(|Ov~n~~)TSc~n~z{)a!b!c)f!c!})f#T#o)f~)fOc~~)kSc~z{)a!b!c)f!c!})f#T#o)f~*OOq~n~~*VOr~n~~*YP;=`<%l(i~*bOl~~*gO[~~*lOY~",
   tokenizers: [inlineVerbatim, beginCommand, verbatimContent, implicitEnd, 0],
   topRules: {"Document":[0,8]},
   specialized: [{term: 19, get: (value) => spec_CommandName[value] || -1}],
-  tokenPrec: 346
+  tokenPrec: 349
 })

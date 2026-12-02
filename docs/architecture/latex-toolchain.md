@@ -83,3 +83,46 @@ at its edge, in
 [`apps/web/src/lib/compile/diagnostics.ts`](../../apps/web/src/lib/compile/diagnostics.ts):
 `source: "compile"`, `code` from `kind`, whole-line ranges. The compiler and
 the AI tool are unchanged.
+
+## Lint: @texfolia/lint
+
+The linter is its own package, [`@texfolia/lint`](../../packages/lint/README.md),
+depending on `@texfolia/latex`; `texfolia lint` in `@texfolia/cli` and the
+editor run it, and the language server will (NAT-526, decided by Nate on
+2026-12-02). The user-facing reference, with every rule, is on
+[docs.texfolia.com/developers/packages/lint](../../apps/docs/content/docs/developers/packages/lint.md).
+
+- **Syntax checks are reused, not moved.** `checkSyntax` stays in
+  `@texfolia/latex/syntax` and `lint` runs it as its first three rules, with
+  the same codes. `latexLinter` in `@texfolia/codemirror-lang-latex` stays
+  syntax-only for plain CodeMirror users; the Texfolia editor runs `lint`.
+- **Safe and unsafe fixes, as in Ruff and Biome.** `DiagnosticFix.safe` is
+  true when a fix only corrects the problem reported. `--fix` applies safe
+  fixes, `--unsafe-fixes` all of them, and the editor offers both, labelling
+  unsafe ones. A missing flag means unsafe, so a tool that forgets it doesn't
+  rewrite documents unasked.
+- **One walk, then rules.** [`document.ts`](../../packages/lint/src/document.ts)
+  walks the tree once and builds what rules read: the commands with their
+  arguments and mode (text, math, text in math, or skipped), the math tokens,
+  and a copy of the text with everything but running prose replaced by `\0`.
+  Text rules match regular expressions against that copy, so they never see
+  comments, verbatim, math, labels, URLs or definitions. With the editor's
+  tree, a 100 KB document lints in about 10 ms.
+- **The first rule set** came from ChkTeX's and lacheck's checks and l2tabu,
+  keeping those that are right in modern documents and leaving out the noisy
+  ones (italic corrections, intersentence spacing, parenthesis spacing,
+  `$…$`). It was measured on twelve arXiv papers: no error-level false
+  positives, and every paper that compiled still compiled, with the same page
+  count, after applying all fixes. `script-braces` only checks digits, because
+  `W_qV` and `\nabla_jv` are usually meant as written.
+- **Suppressions** are `% texfolia-ignore` comments naming rule codes (Biome's
+  and Ruff's model, with ChkTeX's trailing-comment placement), and
+  `unused-suppression` reports ones that cover nothing.
+- **Opinionated, with fixes that resolve.** Nate chose to keep the rules on
+  and opinionated, as long as the fixes clear them easily. So most rules have
+  a safe fix, `texfolia lint --fix` and the editor's **Fix all** apply every
+  safe fix at once, and a rule whose common case can be fixed safely gets a
+  safe fix for that case: `{\bf x}` becomes `\textbf{x}` unless another font
+  change is in or around the group. On the arXiv sample, `--fix` alone cleared
+  every `nonbreaking-space` problem and 209 of 220 `deprecated-font-command`
+  problems, and every paper still compiled the same.

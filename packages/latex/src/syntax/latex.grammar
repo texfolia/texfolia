@@ -97,7 +97,10 @@ mathContent {
   Environment |
   InlineVerbatim |
   Command |
-  OptionalArgument |
+  // In math, brackets are delimiters, as in \left[ … \right] or [0, 1): an
+  // optional argument there would swallow what follows up to the next "]".
+  "[" |
+  "]" |
   BracedGroup |
   EscapedChar |
   MathOperator |

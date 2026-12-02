@@ -44,6 +44,7 @@ import {
 import type { LatexProblem } from "#/lib/editor/latex/analysis";
 import {
   editorLanguage,
+  type LintRules,
   projectProblemsChanged,
 } from "#/lib/editor/latex/language";
 import type { TableInput } from "#/lib/editor/latex/table";
@@ -150,6 +151,7 @@ export function useEditorExtensions({
   extraExtension,
   completion,
   problems,
+  lintRules,
   onSyntaxProblems,
   onAddReference,
   onFixWithAi,
@@ -175,6 +177,7 @@ export function useEditorExtensions({
   extraExtension?: Extension;
   completion?: CompletionSource;
   problems?: LatexProblem[];
+  lintRules?: LintRules;
   onSyntaxProblems?: (problems: LatexProblem[]) => void;
   onAddReference?: (key?: string) => void;
   onFixWithAi?: (problem: { line: number; message: string }) => void;
@@ -186,6 +189,8 @@ export function useEditorExtensions({
 }) {
   const problemsRef = useRef(problems);
   problemsRef.current = problems;
+  const lintRulesRef = useRef(lintRules);
+  lintRulesRef.current = lintRules;
   const revealPdf = useRef(onRevealPdf);
   revealPdf.current = onRevealPdf;
   const imageFilesRef = useRef(onImageFiles);
@@ -228,7 +233,7 @@ export function useEditorExtensions({
 
   useEffect(() => {
     view?.dispatch({ effects: projectProblemsChanged.of() });
-  }, [view, problems]);
+  }, [view, problems, lintRules]);
 
   const language = useMemo(
     () =>
@@ -236,6 +241,7 @@ export function useEditorExtensions({
         filename,
         completion,
         getProblems: () => problemsRef.current ?? [],
+        getLintRules: () => lintRulesRef.current,
         publishSyntax: (next) => syntaxCallback.current?.(next),
         addReference: canAddReference
           ? (key) => addReferenceRef.current?.(key)

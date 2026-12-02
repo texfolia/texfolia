@@ -215,11 +215,19 @@ test("toCodeMirrorDiagnostic maps whole-line diagnostics and fixes", () => {
       {
         title: "Replace",
         edits: [{ line: 1, column: 1, endLine: 1, endColumn: 4, text: "1" }],
+        safe: true,
+      },
+      {
+        title: "Rewrite",
+        edits: [{ line: 1, column: 1, endLine: 1, endColumn: 4, text: "2" }],
       },
     ],
   });
   expect(diagnostic).toMatchObject({ from: 4, to: 13, severity: "warning" });
-  expect(diagnostic.actions?.map((action) => action.name)).toEqual(["Replace"]);
+  expect(diagnostic.actions?.map((action) => action.name)).toEqual([
+    "Replace",
+    "Rewrite (unsafe)",
+  ]);
 });
 
 test("completion suggests environments, document commands, and package/biblatex commands", async () => {
