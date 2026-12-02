@@ -48,7 +48,9 @@ user’s default model for new chats and the existing monthly spending cap.
    from Cloudflare's catalog; only text models advertising tools, an output token
    limit, and token prices are offered. Models with a separate request fee are
    excluded. There is no user BYOK or direct provider fallback.
-3. In Stripe, create a meter with event name `texfolia_ai_nanos`, **sum**
+3. `bun run --cwd apps/web billing:setup` creates or validates the meter and
+   price described here and in step 4 ([billing setup](billing.md#set-up-stripe)).
+   To create them by hand instead: in Stripe, create a meter with event name `texfolia_ai_nanos`, **sum**
    aggregation, customer field `stripe_customer_id` mapped **by ID**, and value
    field `value`. Use raw events without an hourly or daily aggregation window.
 4. Create a recurring **monthly USD** metered price linked to that meter, with

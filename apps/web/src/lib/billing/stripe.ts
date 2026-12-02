@@ -104,6 +104,32 @@ export function validateAiPrice(
   }
 }
 
+/** The default event name of the AI usage meter. */
+export const defaultAiMeterEventName = "texfolia_ai_nanos";
+
+/** How the AI usage meter must be set up: a raw sum of nano-dollars by customer ID. */
+export const aiMeterSettings = {
+  default_aggregation: { formula: "sum" },
+  customer_mapping: { event_payload_key: "stripe_customer_id", type: "by_id" },
+  value_settings: { event_payload_key: "value" },
+} as const;
+
+/** Whether a Stripe meter records AI usage the way metering reports it. */
+export function isValidAiMeter(meter: Stripe.Billing.Meter, eventName: string) {
+  return (
+    meter.event_name === eventName &&
+    meter.status === "active" &&
+    meter.default_aggregation.formula ===
+      aiMeterSettings.default_aggregation.formula &&
+    meter.customer_mapping.event_payload_key ===
+      aiMeterSettings.customer_mapping.event_payload_key &&
+    meter.customer_mapping.type === aiMeterSettings.customer_mapping.type &&
+    meter.value_settings.event_payload_key ===
+      aiMeterSettings.value_settings.event_payload_key &&
+    meter.event_time_window == null
+  );
+}
+
 const stripeApiVersion = "2026-10-28.endive" as const;
 const stripeClients = new Map<string, Stripe>();
 

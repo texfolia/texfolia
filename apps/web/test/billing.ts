@@ -14,6 +14,7 @@ import {
   createBillingPlugin,
   enforceBillingScope,
   isStripeAutomaticTaxEnabled,
+  reconcileTeamSeats,
 } from "#/lib/billing/server";
 
 const key = process.env.STRIPE_SECRET_KEY;
@@ -317,6 +318,54 @@ try {
     (await aiEntitlement(db, teammate.id, org.id)).customerId,
     shared.customerId,
   );
+
+  // A missed seat sync: Stripe and the stored row both drift from membership.
+  const seatItem = current.items.data.find((i) => i.price.id === teamPriceId);
+  assert(seatItem);
+  await stripe.subscriptionItems.update(seatItem.id, {
+    quantity: 5,
+    proration_behavior: "none",
+  });
+  await db
+    .update(schema.subscription)
+    .set({ seats: 7 })
+    .where(eq(schema.subscription.referenceId, org.id));
+  const repaired = (await reconcileTeamSeats({ db, stripe, teamPriceId })).find(
+    (r) => r.organizationId === org.id,
+  );
+  assert.equal(repaired?.outcome, "repaired");
+  current = await stripe.subscriptions.retrieve(teamSub.id);
+  assert.equal(
+    current.items.data[0]?.quantity,
+    2,
+    "Reconciliation restores Stripe seats from membership",
+  );
+  assert.equal(
+    (
+      await db.query.subscription.findFirst({
+        where: { referenceId: org.id },
+      })
+    )?.seats,
+    2,
+    "Reconciliation restores the stored seats",
+  );
+
+  // past_due keeps access while Stripe retries; unpaid loses it.
+  const setTeamStatus = (status: string) =>
+    db
+      .update(schema.subscription)
+      .set({ status })
+      .where(eq(schema.subscription.referenceId, org.id));
+  await setTeamStatus("past_due");
+  assert.equal(await compilePlan(db, teammate.id), "team");
+  assert.equal(
+    (await aiEntitlement(db, teammate.id, org.id)).customerId,
+    shared.customerId,
+  );
+  await setTeamStatus("unpaid");
+  assert.equal(await compilePlan(db, teammate.id), "free");
+  await assert.rejects(aiEntitlement(db, teammate.id, org.id));
+  await setTeamStatus("active");
   await assert.rejects(
     aiEntitlement(db, teammate.id, null),
     "The organization never pays for a member's personal projects",
@@ -383,7 +432,7 @@ try {
     );
   }
   console.info(
-    "Billing passed: real sandbox checkout and subscriptions, signed webhook processing, seat additions/removals, payer isolation, compile/AI entitlement and cancellation.",
+    "Billing passed: real sandbox checkout and subscriptions, signed webhook processing, seat additions/removals, seat reconciliation, past_due access, payer isolation, compile/AI entitlement and cancellation.",
   );
 } finally {
   for (const id of checkoutIds) {

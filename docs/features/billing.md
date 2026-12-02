@@ -17,9 +17,15 @@ The billing code lives in [`#/lib/billing`](../../apps/web/src/lib/billing/READM
    lookup key and validates their currency, amount, interval, and billing
    scheme. When `STRIPE_AUTOMATIC_TAX=true`, it also verifies that Pro, Team,
    and (if set) `STRIPE_AI_PRICE_ID` use `tax_behavior: "exclusive"` and the
-   expected SaaS `tax_code`. It prints `STRIPE_PRO_PRICE_ID` and
-   `STRIPE_TEAM_PRICE_ID` for your environment.
-3. Copy those two values into `apps/web/.env`. Team uses the same price for
+   expected SaaS `tax_code`. It also creates or reuses the AI usage meter
+   (`STRIPE_AI_METER_EVENT_NAME`, `texfolia_ai_nanos` by default) and the
+   metered AI price (lookup key `texfolia_ai_usage_monthly`), or validates
+   `STRIPE_AI_PRICE_ID` when it is set, including that the price uses that
+   meter. It prints `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`,
+   `STRIPE_AI_METER_EVENT_NAME` and `STRIPE_AI_PRICE_ID` for your
+   environment. The script is safe to re-run: it reuses existing meters and
+   prices and only validates them.
+3. Copy those values into `apps/web/.env`. Team uses the same price for
    `priceId` and `seatPriceId`, so checkout charges only for members.
 4. Enable Stripe's customer portal for invoices, payment methods, billing
    address updates, tax IDs, and subscription cancellation. Disable customer
@@ -29,8 +35,9 @@ The billing code lives in [`#/lib/billing`](../../apps/web/src/lib/billing/READM
    Include `checkout.session.completed`, `customer.subscription.created`,
    `customer.subscription.updated`, and `customer.subscription.deleted` for the
    deployed webhook endpoint.
-6. Configure [AI metered billing](ai-assistant.md) separately. The AI usage price is
-   attached to an eligible subscription when its first AI run starts.
+6. Configure the rest of [AI metered billing](ai-assistant.md) (the AI Gateway).
+   The AI usage price is attached to an eligible subscription when its first AI
+   run starts.
 
 For production, run the price setup with the production Stripe key and configure
 all price IDs, the key, and the webhook signing secret on the deployed Worker.
@@ -52,7 +59,7 @@ Before setting `STRIPE_AUTOMATIC_TAX=true` in a test or live environment:
 3. Ensure the Customer Portal allows customers to update their billing address
    and tax IDs while keeping plan and quantity changes disabled.
 4. Re-run `STRIPE_AUTOMATIC_TAX=true bun run --cwd apps/web billing:setup`
-   (with `STRIPE_AI_PRICE_ID` set if AI billing is configured) to confirm that
+   (with `STRIPE_AI_PRICE_ID` set) to confirm that
    Pro, Team, and AI prices use `tax_behavior: "exclusive"` and explicit SaaS
    `tax_code` values (`txcd_10103000` for Pro, `txcd_10103001` for Team, and
    either SaaS code for the shared AI metered price). Existing prices with
@@ -82,9 +89,46 @@ Only owners and admins can change billing. Members are managed in
 Every organization member is a seat, including owners and admins. Checkout counts
 members on the server. Pending invitations do not count. Accepting an invitation,
 adding a member, removing a member, or leaving the organization updates the Stripe
-quantity through Better Auth's seat hooks, with prorations. Monitor authentication
-logs for Stripe seat-sync failures; membership changes should be checked against
-Stripe if an API request fails.
+quantity through Better Auth's seat hooks, with prorations.
+
+### Seat reconciliation
+
+If a seat hook fails (it logs `Failed to sync seats to Stripe`) or never runs,
+the hourly cron in `apps/web/src/worker.ts` repairs it with
+`reconcileTeamSeats` (`apps/web/src/lib/billing/seats.ts`). For every Team
+subscription that is `active`, `trialing` or `past_due`, it counts the
+organization's members and compares that with the Team price's quantity in
+Stripe and with `subscription.seats`. When either differs, it logs
+`Team seats drifted from membership; repairing`, sets the Stripe quantity to
+the member count with prorations (the same rule as the seat hooks), and then
+updates `subscription.seats`. A repair that fails, or that Stripe does not
+apply, logs `Team seats could not be reconciled` and fails the scheduled run;
+the next hour tries again. A subscription with no item on the current Team
+price (for example, after rotating `STRIPE_TEAM_PRICE_ID`) is reported the same
+way and never gets a second seat item. Membership changes while a subscription
+is `past_due` are also caught here, because Better Auth's hooks sync only
+`active` and `trialing` subscriptions. The job runs only when `STRIPE_SECRET_KEY` and
+`STRIPE_TEAM_PRICE_ID` are set. Unpaid and ended subscriptions are left alone.
+Keep plan and quantity changes disabled in the customer portal: any quantity a
+customer could set there would be reverted within the hour.
+
+## Failed payments
+
+Entitlements (`compilePlan`, `projectPlan` and `aiEntitlement` in
+`apps/web/src/lib/billing/entitlements.ts`, and `ensureAiSubscription`) accept
+`active`, `trialing` and `past_due` subscriptions, from
+`entitledStatuses` in `subscription-status.ts`. A `past_due` subscription keeps
+Pro compiles and AI while Stripe retries the payment. `unpaid`, `canceled`,
+`incomplete` and `paused` grant nothing. Configure Stripe's retry settings
+(**Billing → Revenue recovery**) to mark the subscription `unpaid` or cancel it
+when retries run out; either ends access through the
+`customer.subscription.updated` or `.deleted` webhook.
+
+While a subscription is `past_due` or `unpaid`, the payer sees a banner on
+`/projects` and `/settings/billing` with **Update payment method**, which
+opens the Stripe customer portal. For an organization, only owners and admins see
+it. The billing page shows statuses in words (for example, "Payment overdue")
+rather than Stripe's raw values.
 
 The organization pays for its members' AI usage in its own projects.
 Without an eligible Team subscription, the member's personal Pro subscription

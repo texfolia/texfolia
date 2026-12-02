@@ -4,7 +4,11 @@ import { withEnv } from "cloudflare:workers";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { expireOrganizationInvitations } from "#/lib/audit/audit.server";
-import { reconcileAiUsage } from "#/lib/billing/server";
+import {
+  getStripeClient,
+  reconcileAiUsage,
+  reconcileTeamSeats,
+} from "#/lib/billing/server";
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
 import { collectGitObjects } from "#/lib/git/server";
 import { withBuckets } from "#/lib/storage/buckets";
@@ -72,6 +76,19 @@ export default {
         ),
       () => withDb(env, (db) => collectGitObjects({ db, bucket })),
     ];
+    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
+    // Repairs Team seat quantities after a seat sync failed or never ran.
+    if (stripeKey && teamPriceId)
+      jobs.push(() =>
+        withDb(env, (db) =>
+          reconcileTeamSeats({
+            db,
+            stripe: getStripeClient(stripeKey),
+            teamPriceId,
+          }),
+        ),
+      );
     if (process.env.CLOUDFLARE_AI_API_TOKEN)
       jobs.push(() =>
         withDb(env, async (db) => {

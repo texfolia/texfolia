@@ -1,11 +1,16 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
+import { PaymentIssueBanner } from "#/components/payment-issue-banner";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth-client";
 import { paidPlans } from "#/lib/billing";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
+import {
+  isPaymentIssue,
+  subscriptionStatusLabel,
+} from "#/lib/billing/subscription-status";
 
 const route = getRouteApi("/settings/billing");
 
@@ -142,6 +147,16 @@ function BillingPage() {
             New team
           </Button>
         </nav>
+        {canManage && subscription && isPaymentIssue(subscription.status) && (
+          <PaymentIssueBanner
+            settingsLink={false}
+            issue={{
+              organizationId: selected?.id ?? null,
+              organizationName: selected?.name ?? null,
+              status: subscription.status,
+            }}
+          />
+        )}
         <p role="alert" className="text-destructive text-sm empty:sr-only">
           {error}
         </p>
@@ -224,7 +239,7 @@ function BillingPage() {
               <>
                 <p className="text-sm">
                   {subscription.plan === "team" ? "Team" : "Pro"} subscription:{" "}
-                  {subscription.status}
+                  {subscriptionStatusLabel(subscription.status)}
                   {subscription.cancelAtPeriodEnd
                     ? "; cancels at the end of the billing period"
                     : ""}

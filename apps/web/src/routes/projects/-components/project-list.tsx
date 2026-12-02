@@ -16,6 +16,10 @@ import { useTable } from "@tanstack/react-table";
 import { useEffect, useRef, useState } from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
+import {
+  type PaymentIssue,
+  PaymentIssueBanner,
+} from "#/components/payment-issue-banner";
 import { Button } from "#/components/ui/button";
 import {
   Empty,
@@ -77,9 +81,12 @@ import { ProjectTrash } from "./project-trash";
 export function ProjectList({
   user,
   view,
+  paymentIssues = [],
 }: {
   user: { id: string; name: string; email: string; image?: string | null };
   view?: "trash";
+  /** Failed payments this user can fix. */
+  paymentIssues?: PaymentIssue[];
 }) {
   const [creating, setCreating] = useState(false);
   const store = useProjects();
@@ -205,6 +212,12 @@ export function ProjectList({
           id="main-content"
           className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-7 px-4 py-7 sm:px-8 sm:py-9"
         >
+          {paymentIssues.map((issue) => (
+            <PaymentIssueBanner
+              key={issue.organizationId ?? "personal"}
+              issue={issue}
+            />
+          ))}
           {view === "trash" ? (
             <ProjectTrash />
           ) : (

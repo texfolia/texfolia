@@ -140,7 +140,8 @@ export const aiRun = pgTable(
     // Payer-keyed spend: an organization's cap sums every run billed to it.
     index("ai_run_customer_created_idx").on(t.stripeCustomerId, t.createdAt),
     uniqueIndex("ai_run_user_client_idx").on(t.userId, t.clientRunId),
-    // Reconciliation looks for abandoned runs every minute.
+    // Reconciliation looks for abandoned runs from the hourly cron, and again
+    // from the BACKGROUND queue when a run is not yet ready to price.
     index("ai_run_status_created_idx").on(t.status, t.createdAt),
   ],
 );
