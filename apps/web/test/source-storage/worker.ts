@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
+import { publicPlanLimits } from "@texfolia/contracts/plans";
 import { createDb, type Db } from "@texfolia/db";
 import {
   projectCollaboration,
@@ -15,8 +16,6 @@ import * as v from "valibot";
 import { projectMetadataVersion } from "#/lib/projects";
 import {
   encodeSource,
-  maxSourceFileBytes,
-  maxSourceProjectBytes,
   sourceContentSchema,
   sourceHashFromKey,
 } from "#/lib/storage";
@@ -41,6 +40,12 @@ import {
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 import { collectProjectSources } from "../collection";
+
+// Test projects belong to a Free personal workspace.
+const {
+  sourceFileBytes: maxSourceFileBytes,
+  sourceProjectBytes: maxSourceProjectBytes,
+} = publicPlanLimits.free;
 
 async function deleteForever(db: Db, userId: string, projectId: string) {
   await trashProject({ db, userId, projectId });
@@ -710,8 +715,11 @@ export default {
         await getProject({ db, bucket, ownerId, projectId: quotaProject.id })
       ).nodes.find((node) => node.parentId === null);
       assert(quotaRoot);
-      const tenMiB = encodeSource(new Uint8Array(maxSourceFileBytes));
-      assert.equal(v.parse(sourceContentSchema, tenMiB).length, tenMiB.length);
+      const maxFile = encodeSource(new Uint8Array(maxSourceFileBytes));
+      assert.equal(
+        v.parse(sourceContentSchema, maxFile).length,
+        maxFile.length,
+      );
       for (let index = 0; index < 4; index++)
         await createProjectNode({
           db,
@@ -723,7 +731,7 @@ export default {
             parentId: quotaRoot.id,
             name: `asset-${index}.bin`,
             kind: "binary",
-            content: tenMiB,
+            content: maxFile,
           },
         });
       const concurrent = await Promise.allSettled(
@@ -738,7 +746,7 @@ export default {
               parentId: quotaRoot.id,
               name,
               kind: "binary",
-              content: tenMiB,
+              content: maxFile,
             },
           }),
         ),
