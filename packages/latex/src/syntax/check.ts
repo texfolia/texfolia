@@ -72,7 +72,17 @@ export function checkSyntax(
 
   const envStack: Open[] = [];
   const braceStack: number[] = [];
-  let openMath = null as Open | null;
+  // Open math, innermost last. Math can open again inside a group in math, as
+  // in `\(\text{3$\times$3}\)`; `depth` is the group it opened in.
+  const mathStack: (Open & { depth: number })[] = [];
+  let depth = 0;
+  const unclosedMath = (open: Open) =>
+    report(
+      "unmatched-math",
+      open.from,
+      open.to,
+      `Unclosed math delimiter ${open.name}`,
+    );
 
   function endEnvironment(name: string, from: number, to: number) {
     if (!checkEnvironments) return;
@@ -182,14 +192,16 @@ export function checkSyntax(
         case "OpenDisplayMath": {
           if (!checkMath) return;
           const delim = ref.name === "OpenInlineMath" ? "\\(" : "\\[";
-          if (openMath)
+          const openMath = mathStack.at(-1);
+          if (openMath?.depth === depth)
             report(
               "unmatched-math",
               ref.from,
               ref.to,
               `Nested math delimiter ${delim} inside unclosed ${openMath.name}`,
             );
-          else openMath = { name: delim, from: ref.from, to: ref.to };
+          else
+            mathStack.push({ name: delim, from: ref.from, to: ref.to, depth });
           return;
         }
 
@@ -198,7 +210,8 @@ export function checkSyntax(
           if (!checkMath) return;
           const closeChar = ref.name === "CloseInlineMath" ? ")" : "]";
           const expected = ref.name === "CloseInlineMath" ? "\\(" : "\\[";
-          if (!openMath) {
+          const openMath = mathStack.at(-1);
+          if (openMath?.depth !== depth) {
             report(
               "unmatched-math",
               ref.from,
@@ -213,7 +226,7 @@ export function checkSyntax(
                 ref.to,
                 `Mismatched math delimiter: expected closing for ${openMath.name}, found \\${closeChar}`,
               );
-            openMath = null;
+            mathStack.pop();
           }
           return;
         }
@@ -222,8 +235,9 @@ export function checkSyntax(
         case "DoubleDollar": {
           if (!checkMath) return;
           const delim = ref.name === "DoubleDollar" ? "$$" : "$";
-          if (!openMath) {
-            openMath = { name: delim, from: ref.from, to: ref.to };
+          const openMath = mathStack.at(-1);
+          if (openMath?.depth !== depth) {
+            mathStack.push({ name: delim, from: ref.from, to: ref.to, depth });
           } else {
             if (openMath.name !== delim)
               report(
@@ -232,11 +246,21 @@ export function checkSyntax(
                 ref.to,
                 `Mismatched math delimiter: expected ${openMath.name}, found ${delim}`,
               );
-            openMath = null;
+            mathStack.pop();
           }
           return;
         }
+
+        case "BracedGroup":
+          depth++;
+          return;
       }
+    },
+    leave(ref) {
+      if (ref.name !== "BracedGroup" || ref.from === ref.to) return;
+      // Math opened in the group and not closed in it is unclosed.
+      while (mathStack.at(-1)?.depth === depth) unclosedMath(mathStack.pop()!);
+      depth--;
     },
   });
 
@@ -249,13 +273,7 @@ export function checkSyntax(
     );
   for (const from of braceStack)
     report("unmatched-brace", from, from + 1, "Unclosed brace “{”");
-  if (openMath)
-    report(
-      "unmatched-math",
-      openMath.from,
-      openMath.to,
-      `Unclosed math delimiter ${openMath.name}`,
-    );
+  for (const open of mathStack) unclosedMath(open);
 
   return diagnostics;
 }

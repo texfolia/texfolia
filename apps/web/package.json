@@ -89,6 +89,7 @@
     "@texfolia/db": "workspace:*",
     "@texfolia/latex": "workspace:*",
     "@texfolia/latex-prose": "workspace:*",
+    "@texfolia/lint": "workspace:*",
     "@texfolia/synctex": "workspace:*",
     "@texfolia/tex-fmt": "workspace:*",
     "@tiptap/core": "^3.35.1",
