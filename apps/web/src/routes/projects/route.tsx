@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import { getPaymentIssues } from "#/lib/billing/billing.functions";
 import { getProjects } from "#/lib/projects/project.functions";
 import { ProjectsPage } from "#/routes/projects/-components/projects-page";
 
@@ -31,13 +32,17 @@ export const Route = createFileRoute("/projects")({
   },
   loader: async ({ context }) => {
     // Loaders are part of every page's first bundle; the store is not.
-    const [initial, { createProjectsStore }] = await Promise.all([
-      getProjects(),
-      import("#/providers/projects-provider"),
-    ]);
+    const [initial, { createProjectsStore }, paymentIssues] = await Promise.all(
+      [
+        getProjects(),
+        import("#/providers/projects-provider"),
+        // A billing outage must not keep people from their projects.
+        getPaymentIssues().catch(() => []),
+      ],
+    );
     const store = createProjectsStore({ initial, ownerId: context.user.id });
     await store.projects.preload();
-    return { store };
+    return { store, paymentIssues };
   },
   component: ProjectsPage,
 });

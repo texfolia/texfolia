@@ -1,9 +1,13 @@
 import type { ProductPlan } from "@texfolia/contracts/plans";
 import type { Db } from "@texfolia/db";
 
+import { entitledStatuses } from "./subscription-status";
 import { BillingError } from "./usage";
 
-/** A subscription still grants its plan until its paid period ends. */
+/**
+ * A subscription still grants its plan until its paid period ends. Statuses
+ * come from `entitledStatuses`: `past_due` keeps access while Stripe retries.
+ */
 function current(subscription: { periodEnd: Date | null }, now = new Date()) {
   return !subscription.periodEnd || subscription.periodEnd > now;
 }
@@ -25,7 +29,7 @@ export async function compilePlan(
           in: [userId, ...memberships.map((member) => member.organizationId)],
         },
         plan: { in: ["pro", "team"] },
-        status: { in: ["active", "trialing"] },
+        status: { in: [...entitledStatuses] },
       },
     })
   ).filter((subscription) => current(subscription));
@@ -52,7 +56,7 @@ export async function projectPlan(
   const plan = organizationId ? "team" : "pro";
   const subscriptions = await db.query.subscription.findMany({
     columns: { periodEnd: true },
-    where: { referenceId, plan, status: { in: ["active", "trialing"] } },
+    where: { referenceId, plan, status: { in: [...entitledStatuses] } },
   });
   return subscriptions.some((subscription) => current(subscription))
     ? plan
@@ -82,7 +86,7 @@ export async function aiEntitlement(
         in: membership ? [userId, membership.organizationId] : [userId],
       },
       plan: { in: ["pro", "team"] },
-      status: { in: ["active", "trialing"] },
+      status: { in: [...entitledStatuses] },
     },
   });
   const eligible = subscriptions.filter(

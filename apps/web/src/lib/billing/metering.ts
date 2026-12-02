@@ -10,7 +10,8 @@ import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import type { AiPayer } from "./entitlements";
-import { getStripeClient } from "./stripe";
+import { getStripeClient, isValidAiMeter } from "./stripe";
+import { entitledStatuses } from "./subscription-status";
 import { BillingError, markedUpNanos, nanoDollars } from "./usage";
 
 /** The Stripe side of AI metering. The app's AI config satisfies it. */
@@ -92,7 +93,7 @@ export async function ensureAiSubscription({
       : subscription.customer.id;
   if (
     customerId !== payer.customerId ||
-    !["active", "trialing"].includes(subscription.status)
+    !(entitledStatuses as readonly string[]).includes(subscription.status)
   )
     throw new BillingError(
       "Your subscription changed. Refresh before using AI.",
@@ -111,15 +112,7 @@ export async function ensureAiSubscription({
       503,
     );
   const meter = await client.billing.meters.retrieve(price.recurring.meter);
-  if (
-    meter.event_name !== config.meterEventName ||
-    meter.default_aggregation.formula !== "sum" ||
-    meter.status !== "active" ||
-    meter.customer_mapping.event_payload_key !== "stripe_customer_id" ||
-    meter.customer_mapping.type !== "by_id" ||
-    meter.value_settings.event_payload_key !== "value" ||
-    meter.event_time_window != null
-  )
+  if (!isValidAiMeter(meter, config.meterEventName))
     throw new BillingError("AI usage meter is not configured correctly.", 503);
   if (!subscription.items.data.some((item) => item.price.id === price.id))
     await client.subscriptionItems.create(

@@ -30,7 +30,9 @@ import {
   getAiSettings,
   getOrganizationAiSettings,
   type MeterReporter,
+  paymentIssues,
   reconcileAiUsage,
+  reconcileTeamSeats,
   reserveAiRequest,
   saveOrganizationAiCap,
 } from "#/lib/billing/server";
@@ -211,6 +213,38 @@ try {
     .update(subscription)
     .set({ periodEnd: null })
     .where(eq(subscription.id, teamSub));
+  // past_due keeps access while Stripe retries; unpaid and ended ones do not.
+  for (const [status, entitled] of [
+    ["past_due", true],
+    ["unpaid", false],
+    ["canceled", false],
+    ["incomplete", false],
+    ["paused", false],
+  ] as const) {
+    await db
+      .update(subscription)
+      .set({ status })
+      .where(eq(subscription.id, teamSub));
+    if (entitled) {
+      assert.equal(
+        (await aiEntitlement(db, teamId, orgId)).customerId,
+        "cus_team",
+        `${status} keeps AI`,
+      );
+      assert.equal(await compilePlan(db, teamId), "team", `${status} compiles`);
+    } else {
+      await assert.rejects(
+        aiEntitlement(db, teamId, orgId),
+        (e) => e instanceof BillingError && e.status === 403,
+        `${status} has no AI`,
+      );
+      assert.equal(await compilePlan(db, teamId), "free", `${status} is free`);
+    }
+  }
+  await db
+    .update(subscription)
+    .set({ status: "active" })
+    .where(eq(subscription.id, teamSub));
   await db.delete(member).where(eq(member.userId, teamId));
   await assert.rejects(aiEntitlement(db, teamId, orgId));
   assert.equal(
@@ -253,6 +287,7 @@ try {
       stripeCalls.push(name);
       return result(...args);
     };
+  let stripeStatus = "active";
   const stripe = {
     prices: {
       retrieve: call("price", () => ({
@@ -272,7 +307,7 @@ try {
       retrieve: call("subscription", () => ({
         id: "sub_pro",
         customer: "cus_pro",
-        status: "active",
+        status: stripeStatus,
         automatic_tax: { enabled: true },
         items: { data: [{ price: { id: itemPrice } }] },
       })),
@@ -367,6 +402,23 @@ try {
     ["price", "subscription", "meter"],
     "a changed subscription is checked again, and not attached twice",
   );
+  stripeStatus = "past_due";
+  await forgetAiSubscription(db, "sub_pro");
+  assert.equal(
+    (await ensure()).length,
+    3,
+    "a past_due subscription still meters AI while Stripe retries",
+  );
+  stripeStatus = "unpaid";
+  await forgetAiSubscription(db, "sub_pro");
+  await assert.rejects(
+    ensure(),
+    (e) => e instanceof BillingError && e.status === 409,
+    "an unpaid subscription is not metered",
+  );
+  stripeStatus = "active";
+  await forgetAiSubscription(db, "sub_pro");
+  await ensure();
   setSystemTime(Date.now() + 25 * 60 * 60_000);
   try {
     assert.equal((await ensure()).length, 3, "attachments last a day");
@@ -689,13 +741,157 @@ try {
     .set({ periodEnd: new Date(Date.now() - 60_000) })
     .where(eq(subscription.id, teamSub));
   assert.equal(await compilePlan(db, teamId), "free");
+
+  // A missed seat sync is repaired from membership (two members now).
+  const seatSub = crypto.randomUUID();
+  subscriptionIds.push(seatSub);
+  await db.insert(subscription).values({
+    id: seatSub,
+    referenceId: orgId,
+    plan: "team",
+    status: "past_due",
+    seats: 5,
+    stripeCustomerId: "cus_seats",
+    stripeSubscriptionId: "sub_seats",
+  });
+  let stripeSeats = 7;
+  let failUpdate = false;
+  const seatUpdates: unknown[] = [];
+  const seatLogs: { level: string; message: string }[] = [];
+  const seatStripe = {
+    subscriptions: {
+      retrieve: async (id: string) =>
+        id === "sub_seats"
+          ? {
+              id,
+              status: "active",
+              items: {
+                data: [
+                  {
+                    id: "si_seats",
+                    price: { id: "price_team" },
+                    quantity: stripeSeats,
+                  },
+                  { id: "si_ai", price: { id: "price_ai" } },
+                ],
+              },
+            }
+          : // Other suites' rows sharing this database are left alone.
+            { id, status: "canceled", items: { data: [] } },
+      update: async (id: string, params: { items: { quantity: number }[] }) => {
+        seatUpdates.push(params);
+        if (failUpdate) throw new Error("Stripe is down");
+        stripeSeats = params.items[0]!.quantity;
+        return {
+          id,
+          items: {
+            data: [
+              {
+                id: "si_seats",
+                price: { id: "price_team" },
+                quantity: stripeSeats,
+              },
+            ],
+          },
+        };
+      },
+    },
+  } as unknown as Parameters<typeof reconcileTeamSeats>[0]["stripe"];
+  const seatLogger = {
+    warn: (message: string) => seatLogs.push({ level: "warn", message }),
+    error: (message: string) => seatLogs.push({ level: "error", message }),
+  };
+  const reconcileSeats = async () =>
+    (
+      await reconcileTeamSeats({
+        db,
+        stripe: seatStripe,
+        teamPriceId: "price_team",
+        logger: seatLogger,
+      })
+    ).find((r) => r.organizationId === orgId);
+  const storedSeats = async () =>
+    (await db.query.subscription.findFirst({ where: { id: seatSub } }))?.seats;
+  assert.deepEqual(await reconcileSeats(), {
+    organizationId: orgId,
+    stripeSubscriptionId: "sub_seats",
+    members: 2,
+    stripeQuantity: 7,
+    storedSeats: 5,
+    outcome: "repaired",
+  });
+  assert.deepEqual(seatUpdates, [
+    {
+      items: [{ id: "si_seats", quantity: 2 }],
+      proration_behavior: "create_prorations",
+    },
+  ]);
+  assert.equal(stripeSeats, 2, "Stripe follows membership");
+  assert.equal(await storedSeats(), 2, "the stored row follows membership");
+  assert.equal(seatLogs[0]?.level, "warn", "drift is logged");
+  assert.equal((await reconcileSeats())?.outcome, "in_sync");
+  assert.equal(seatUpdates.length, 1, "seats in sync need no update");
+  // A stored row that alone drifted is fixed without calling Stripe.
+  await db
+    .update(subscription)
+    .set({ seats: 9 })
+    .where(eq(subscription.id, seatSub));
+  assert.equal((await reconcileSeats())?.outcome, "repaired");
+  assert.equal(seatUpdates.length, 1);
+  assert.equal(await storedSeats(), 2);
+  // A failed repair is logged, reported, and retried on the next run.
+  stripeSeats = 4;
+  failUpdate = true;
+  seatLogs.length = 0;
+  await assert.rejects(
+    reconcileTeamSeats({
+      db,
+      stripe: seatStripe,
+      teamPriceId: "price_team",
+      logger: seatLogger,
+    }),
+    /stayed out of sync/,
+  );
+  assert.deepEqual(
+    seatLogs.map((log) => log.level),
+    ["warn", "error"],
+  );
+  failUpdate = false;
+  assert.equal((await reconcileSeats())?.outcome, "repaired");
+  assert.equal(stripeSeats, 2);
+  // A subscription without the Team price is reported, never given a new item.
+  await assert.rejects(
+    reconcileTeamSeats({
+      db,
+      stripe: seatStripe,
+      teamPriceId: "price_rotated",
+      logger: seatLogger,
+    }),
+    /stayed out of sync/,
+  );
+  assert.equal(seatUpdates.length, 3);
+  // Unpaid subscriptions have no access, so their seats are left alone.
+  await db
+    .update(subscription)
+    .set({ status: "unpaid" })
+    .where(eq(subscription.id, seatSub));
+  stripeSeats = 4;
+  assert.equal(await reconcileSeats(), undefined);
+  assert.equal(stripeSeats, 4);
+
+  // Only people who can fix a failed payment see its banner.
+  assert.deepEqual(await paymentIssues(db, userId), [
+    { organizationId: orgId, organizationName: "AI team", status: "unpaid" },
+  ]);
+  assert.deepEqual(await paymentIssues(db, teamId), []);
+
   assert.equal(
     outbound.mock.calls.length,
     0,
     "all external calls use injected fixtures",
   );
   console.info(
-    "AI billing passed: Pro/Team access, Free denial, successful/failed/aborted runs, log delays, Stripe retries, missing cost review, crash recovery, concurrent leases and spend caps.",
+    "AI billing passed: Pro/Team access, Free denial, successful/failed/aborted runs, log delays, Stripe retries, missing cost review, crash recovery, concurrent leases, spend caps, past_due access, payment banners and Team seat reconciliation.",
   );
 } finally {
   setSystemTime();

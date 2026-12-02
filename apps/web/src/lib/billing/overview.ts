@@ -5,6 +5,7 @@ import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { isOrgAdmin } from "#/lib/roles";
 
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";
+import { isPaymentIssue, paymentIssueStatuses } from "./subscription-status";
 import { BillingError, nanoDollars } from "./usage";
 
 /**
@@ -79,6 +80,43 @@ export async function billingOverview(
       }),
     ),
   };
+}
+
+/**
+ * Subscriptions with a failed payment that this user can fix: their own, and
+ * those of organizations where they are an owner or admin.
+ */
+export async function paymentIssues(db: Db, userId: string) {
+  const memberships = await db.query.member.findMany({
+    columns: { organizationId: true, role: true },
+    where: { userId },
+    with: { organization: { columns: { name: true } } },
+  });
+  const managed = memberships.filter((m) => isOrgAdmin(m.role));
+  const subscriptions = await db.query.subscription.findMany({
+    columns: { referenceId: true, status: true },
+    where: {
+      referenceId: {
+        in: [userId, ...managed.map((m) => m.organizationId)],
+      },
+      stripeSubscriptionId: { isNotNull: true },
+      status: { in: [...paymentIssueStatuses] },
+    },
+    orderBy: { periodEnd: "desc" },
+  });
+  const seen = new Set<string>();
+  return subscriptions.flatMap(({ referenceId, status }) => {
+    if (seen.has(referenceId) || !isPaymentIssue(status)) return [];
+    seen.add(referenceId);
+    const organization = managed.find((m) => m.organizationId === referenceId);
+    return [
+      {
+        organizationId: organization ? referenceId : null,
+        organizationName: organization?.organization?.name ?? null,
+        status,
+      },
+    ];
+  });
 }
 
 async function organizationAi(

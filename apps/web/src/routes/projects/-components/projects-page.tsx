@@ -10,7 +10,7 @@ import { ProjectList } from "#/routes/projects/-components/project-list";
 const route = getRouteApi("/projects");
 
 export function ProjectsPage() {
-  const { store } = route.useLoaderData();
+  const { store, paymentIssues } = route.useLoaderData();
   const { user } = route.useRouteContext();
   const { view } = route.useSearch();
   return (
@@ -20,7 +20,11 @@ export function ProjectsPage() {
           <ShortcutScope scope="projects">
             <SidebarProvider>
               <SidebarShortcut />
-              <ProjectList user={user} view={view} />
+              <ProjectList
+                user={user}
+                view={view}
+                paymentIssues={paymentIssues}
+              />
             </SidebarProvider>
           </ShortcutScope>
         </SettingsProvider>

@@ -22,6 +22,15 @@ export const getBilling = createServerFn({ method: "GET" })
     });
   });
 
+/** Failed payments the signed-in user can fix, for the workspace banner. */
+export const getPaymentIssues = createServerFn({ method: "GET" }).handler(
+  async ({ context }) => {
+    const session = await ensureSession();
+    const { paymentIssues } = await import("./server");
+    return paymentIssues(context.db, session.user.id);
+  },
+);
+
 export const getUsageDashboard = createServerFn({ method: "GET" })
   .validator(
     v.object({

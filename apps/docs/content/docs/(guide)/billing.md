@@ -42,6 +42,18 @@ Each member gets:
 A personal Pro subscription and an organization's Team subscription are billed
 separately.
 
+## Failed payments
+
+If a payment fails, Texfolia shows a banner in your workspace and in
+**Settings → Billing** to whoever pays: you for Pro, and the owners and admins
+for Team. Choose **Update payment method** to open the Stripe customer portal.
+
+- While Stripe retries the payment, the plan keeps working. Pro compile limits
+  and the AI assistant stay on, for you or for every organization member.
+- If the retries run out, the subscription becomes unpaid. Compiles drop to
+  Free limits and the assistant stops until the open invoice is paid.
+- A canceled subscription has no paid access.
+
 ## AI usage
 
 AI usage isn't included in the plan price. Each request costs what the model
