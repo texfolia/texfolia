@@ -1,11 +1,19 @@
 import { sourcePathSchema } from "@texfolia/contracts";
+import { mebibyte, publicPlanLimits } from "@texfolia/contracts/plans";
 import * as v from "valibot";
 
-export const maxSourceFileBytes = 10 * 1024 * 1024;
-export const maxSourceProjectBytes = 50 * 1024 * 1024;
+export const maxSourceFileBytes = Math.max(
+  ...Object.values(publicPlanLimits).map((limits) => limits.sourceFileBytes),
+);
+export const maxSourceProjectBytes = Math.max(
+  ...Object.values(publicPlanLimits).map((limits) => limits.sourceProjectBytes),
+);
 export const sourceContentSchema = v.pipe(
   v.string(),
-  v.maxLength(4 * Math.ceil(maxSourceFileBytes / 3)),
+  v.maxLength(
+    4 * Math.ceil(maxSourceFileBytes / 3),
+    `File exceeds ${maxSourceFileBytes / mebibyte} MiB. Choose a smaller file.`,
+  ),
   v.regex(/^[A-Za-z0-9+/]*={0,2}$/),
   v.check((value) => value.length % 4 === 0, "Invalid base64 content"),
 );

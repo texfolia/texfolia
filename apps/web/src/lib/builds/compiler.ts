@@ -14,6 +14,8 @@ import {
 } from "@texfolia/contracts/compiler";
 import * as v from "valibot";
 
+import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
+
 import { pdfPath } from "./artifacts";
 import { compilePolicy } from "./limits";
 import { LivePdf } from "./live-pdf";
@@ -252,7 +254,12 @@ export function createCompilerEngine(options: {
           saved.reject(new Error("The build has no PDF"));
           throw new HttpError(
             response.status,
-            result.error ?? "LaTeX compilation failed",
+            response.status === 408
+              ? compileLimitMessage(
+                  result.error ?? "Compilation timed out.",
+                  context.plan === "unknown" ? "free" : context.plan,
+                )
+              : (result.error ?? "LaTeX compilation failed"),
             result.log,
             timing,
             undefined,

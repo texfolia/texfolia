@@ -1,6 +1,9 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { ClientOnly } from "@tanstack/react-router";
 
+import { PlanLimitNotice } from "#/components/plan-limit-notice";
+import { planUpgradePrompt } from "#/lib/billing/plan-limit-messages";
+
 import "dockview-react/dist/styles/dockview.css";
 import { cn } from "cn";
 import { DockviewReact, type DockviewReadyEvent } from "dockview-react";
@@ -94,7 +97,7 @@ function WorkspaceAlert({ children }: { children: string | null | undefined }) {
       role="alert"
       className="text-destructive border-b px-3 py-2 text-sm wrap-anywhere"
     >
-      {children}
+      <PlanLimitNotice message={children} />
     </p>
   );
 }
@@ -534,7 +537,13 @@ export function ProjectWorkspace({
                 {sources.sourceError || fileStatus.error}
               </WorkspaceAlert>
               <WorkspaceAlert>{mainDocument.error}</WorkspaceAlert>
-              <WorkspaceAlert>{compilation.compileError}</WorkspaceAlert>
+              <WorkspaceAlert>
+                {compilation.compileError ||
+                  (compilation.build?.current?.status === "failed" &&
+                  compilation.build.current.error?.endsWith(planUpgradePrompt)
+                    ? compilation.build.current.error
+                    : undefined)}
+              </WorkspaceAlert>
               <div className="min-h-0 flex-1">
                 <ClientOnly>
                   <DockviewReact

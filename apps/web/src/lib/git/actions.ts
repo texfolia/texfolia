@@ -1,3 +1,4 @@
+import type { ProductPlan } from "@texfolia/contracts/plans";
 import type { Db } from "@texfolia/db";
 import {
   account,
@@ -9,6 +10,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
+import { projectPlan } from "#/lib/billing/entitlements";
 import { ByteBudget } from "#/lib/map-limit";
 import { projectPaths } from "#/lib/projects";
 import {
@@ -17,12 +19,10 @@ import {
   type ProjectAccessRequest,
   type ProjectTransaction,
 } from "#/lib/projects/server";
+import { sourceHashFromKey } from "#/lib/storage";
 import {
-  maxSourceFileBytes,
-  maxSourceProjectBytes,
-  sourceHashFromKey,
-} from "#/lib/storage";
-import {
+  checkSourceFileSize,
+  checkSourceProjectSize,
   commitSources,
   prepareSourceBytes,
   type SourceBucket,
@@ -172,9 +172,6 @@ function sourceKind(bytes: Uint8Array) {
   }
 }
 
-const sourceLimitMessage =
-  "Repository exceeds project source limits (10 MiB per file, 50 MiB total).";
-
 // Finds or stores the content of every file in the working tree. Files and blobs
 // that the project already has are not read, and objects that live nodes use are
 // not stored again; `live` holds their keys.
@@ -182,12 +179,14 @@ async function storeFiles({
   bucket,
   projectId,
   repo,
+  plan,
   current,
   live,
 }: {
   bucket: SourceBucket;
   projectId: string;
   repo: GitRepository;
+  plan: ProductPlan;
   /** The project's files, whose blobs a clean working tree knows. */
   current: ReadonlyMap<string, ProjectFile>;
   live: ReadonlySet<string | null>;
@@ -203,48 +202,68 @@ async function storeFiles({
   });
   const writes: Promise<void>[] = [];
   let failure: { error: unknown } | undefined;
-  let total = 0;
-  for (const [path, file] of repo.files) {
-    if (failure) break;
-    const { oid, read } = file;
-    const kept = current.get(path);
-    let source =
-      kept === file ? kept.source : oid ? sources.get(oid) : undefined;
-    if (!source) {
-      // Inflating is sequential anyway; only the writes run side by side.
-      const bytes = await read();
-      if (bytes.byteLength > maxSourceFileBytes)
-        throw new Error(sourceLimitMessage);
-      const { objectKey, sizeBytes } = await prepareSourceBytes(
-        projectId,
-        bytes,
-      );
-      source = { objectKey, sizeBytes, kind: sourceKind(bytes) };
-      if (!live.has(objectKey) && !uploads.has(objectKey)) {
-        uploads.set(objectKey, {
-          objectKey,
-          sizeBytes,
-          stored: true,
-          bytes: read,
-        });
-        const release = await budget.acquire(bytes.byteLength);
-        writes.push(
-          storeSource(bucket, { objectKey, bytes })
-            .catch((error: unknown) => {
-              failure ??= { error };
-            })
-            .finally(release),
+  let total = 0n;
+  const previousTotal = [...current.values()].reduce(
+    (sum, file) => sum + file.source.sizeBytes,
+    0n,
+  );
+  try {
+    for (const [path, file] of repo.files) {
+      if (failure) break;
+      const { oid, read } = file;
+      const kept = current.get(path);
+      let source =
+        kept === file ? kept.source : oid ? sources.get(oid) : undefined;
+      if (!source) {
+        // Inflating is sequential anyway; only the writes run side by side.
+        const bytes = await read();
+        checkSourceFileSize(
+          plan,
+          BigInt(bytes.byteLength),
+          kept?.source.sizeBytes,
         );
+        const { objectKey, sizeBytes } = await prepareSourceBytes(
+          projectId,
+          bytes,
+        );
+        source = { objectKey, sizeBytes, kind: sourceKind(bytes) };
+        if (!live.has(objectKey) && !uploads.has(objectKey)) {
+          uploads.set(objectKey, {
+            objectKey,
+            sizeBytes,
+            stored: true,
+            bytes: read,
+          });
+          const release = await budget.acquire(bytes.byteLength);
+          writes.push(
+            storeSource(bucket, { objectKey, bytes })
+              .catch((error: unknown) => {
+                failure ??= { error };
+              })
+              .finally(release),
+          );
+        }
       }
+      if (oid) sources.set(oid, source);
+      checkSourceFileSize(plan, source.sizeBytes, kept?.source.sizeBytes);
+      total += source.sizeBytes;
+      checkSourceProjectSize(plan, total, previousTotal);
+      files.set(path, source);
     }
-    if (oid) sources.set(oid, source);
-    total += Number(source.sizeBytes);
-    if (total > maxSourceProjectBytes) throw new Error(sourceLimitMessage);
-    files.set(path, source);
+    await Promise.all(writes);
+    if (failure) throw failure.error;
+    return { files, uploads: [...uploads.values()] };
+  } catch (error) {
+    await Promise.all(writes);
+    if (uploads.size)
+      await bucket.delete([...uploads.keys()]).catch((deleteError: unknown) => {
+        console.error("Failed to clean up uncommitted Git source uploads", {
+          projectId,
+          error: deleteError,
+        });
+      });
+    throw error;
   }
-  await Promise.all(writes);
-  if (failure) throw failure.error;
-  return { files, uploads: [...uploads.values()] };
 }
 
 async function requireRemoteManager(
@@ -349,7 +368,7 @@ export async function runGit({
         .where(eq(projectGit.projectId, projectId));
       if (!linked && readOnly) return null;
       const nodes = await readNodes(tx, projectId);
-      return { linked, nodes };
+      return { linked, nodes, found };
     });
   type Snapshot = NonNullable<Awaited<ReturnType<typeof readSnapshot>>>;
   const runSnapshot = async ({ linked, nodes }: Snapshot) => {
@@ -395,14 +414,16 @@ export async function runGit({
     const author = { name: user.name || "Texfolia user", email: user.email };
     // Saves the repository and, when pulling or switching branches, its files.
     // Applies only if nothing changed since the snapshot.
-    const save = async (replaced?: GitNode[]) => {
+    const save = async (replacement?: Snapshot) => {
+      const replaced = replacement?.nodes;
       const live = new Set(replaced?.map((node) => node.objectKey));
       const stored =
-        replaced &&
+        replacement &&
         (await storeFiles({
           bucket,
           projectId,
           repo,
+          plan: await projectPlan(db, replacement.found),
           current: worktree,
           live,
         }));
@@ -446,6 +467,22 @@ export async function runGit({
           const latest = await readNodes(tx, projectId);
           if (nodeVersions(latest) !== nodeVersions(replaced))
             throw new Error(changedMessage);
+          const plan = await projectPlan(tx, found);
+          const previousFiles = projectFiles(bucket, latest, blobs);
+          let total = 0n;
+          for (const [path, source] of stored.files) {
+            checkSourceFileSize(
+              plan,
+              source.sizeBytes,
+              previousFiles.get(path)?.source.sizeBytes,
+            );
+            total += source.sizeBytes;
+          }
+          checkSourceProjectSize(
+            plan,
+            total,
+            latest.reduce((sum, node) => sum + node.sizeBytes, 0n),
+          );
           await replaceFiles(tx, projectId, latest, stored.files);
         }
         await tx
@@ -477,7 +514,7 @@ export async function runGit({
           repo.overlay(worktree);
         }
         await change();
-        await save(latest.nodes);
+        await save(latest);
       });
     if (action.kind === "link" && http && remote)
       await repo.requireEmptyRemote(remote.url, http);

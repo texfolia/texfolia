@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+
+import { mebibyte } from "@texfolia/contracts/plans";
+import type { Db } from "@texfolia/db";
+import { projectNode, subscription, user } from "@texfolia/db/schema";
+import { eq, inArray } from "drizzle-orm";
+
+import { createProject, createProjectNode } from "#/lib/projects/server";
+import {
+  createShareLink,
+  redeemShareLink,
+} from "#/lib/sharing/project-share-links.server";
+import { grantProjectAccess } from "#/lib/sharing/project-sharing.server";
+import { encodeSource } from "#/lib/storage";
+import type { SourceBucket } from "#/lib/storage/server";
+
+export async function checkPlanLimits(db: Db) {
+  const ownerId = crypto.randomUUID();
+  const people = Array.from({ length: 3 }, () => crypto.randomUUID());
+  const [first, second, third] = people;
+  assert(first && second && third);
+  const ids = [ownerId, ...people];
+  const subscriptionId = crypto.randomUUID();
+  await db.insert(user).values(
+    ids.map((id) => ({
+      id,
+      name: id,
+      email: id + "@example.com",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })),
+  );
+  try {
+    const { id: projectId } = await createProject({
+      db,
+      ownerId,
+      data: { id: crypto.randomUUID(), name: "Plan limits" },
+    });
+    const root = await db.query.projectNode.findFirst({
+      where: { projectId, kind: "folder" },
+    });
+    assert(root);
+    const objects = new Set<string>();
+    const bucket: SourceBucket = {
+      async get() {
+        throw new Error("Unexpected read");
+      },
+      async list() {
+        throw new Error("Unexpected list");
+      },
+      async put(key) {
+        objects.add(key);
+        return {
+          key,
+          version: "",
+          size: 0,
+          etag: "",
+          httpEtag: "",
+          checksums: { toJSON: () => ({}) },
+          uploaded: new Date(),
+          storageClass: "Standard",
+          writeHttpMetadata() {},
+        };
+      },
+      async delete(keys) {
+        for (const key of typeof keys === "string" ? [keys] : keys)
+          objects.delete(key);
+      },
+    };
+    const upload = (size: number) =>
+      createProjectNode({
+        db,
+        bucket,
+        ownerId,
+        data: {
+          id: crypto.randomUUID(),
+          projectId,
+          parentId: root.id,
+          name: crypto.randomUUID() + ".bin",
+          kind: "binary",
+          content: encodeSource(new Uint8Array(size)),
+        },
+      });
+    await assert.rejects(
+      upload(5 * mebibyte + 1),
+      /File exceeds 5 MiB.*Compare plans to upgrade/,
+    );
+    assert.equal(objects.size, 0);
+    await db.insert(projectNode).values(
+      Array.from({ length: 4 }, (_, i) => ({
+        projectId,
+        parentId: root.id,
+        name: "Existing " + i,
+        kind: "binary" as const,
+        objectKey: "fixture/" + i,
+        sizeBytes: BigInt(5 * mebibyte),
+      })),
+    );
+    const writes = await Promise.allSettled([
+      upload(5 * mebibyte),
+      upload(5 * mebibyte),
+    ]);
+    assert.equal(
+      writes.filter((write) => write.status === "fulfilled").length,
+      1,
+    );
+    const rejected = writes.find((write) => write.status === "rejected");
+    assert.match(
+      String(rejected?.reason),
+      /Project exceeds 25 MiB.*Compare plans to upgrade/,
+    );
+    assert.equal(
+      objects.size,
+      1,
+      "Rejected uploads remove their staged objects",
+    );
+
+    const grant = (id: string) =>
+      grantProjectAccess({
+        db,
+        userId: ownerId,
+        data: { projectId, role: "editor", email: id + "@example.com" },
+      });
+    await grant(first);
+    const { token } = await createShareLink({
+      db,
+      userId: ownerId,
+      data: { projectId, role: "editor" },
+    });
+    const redeem = (userId: string) => redeemShareLink({ db, token, userId });
+    assert.equal((await redeem(first))?.projectId, projectId);
+    assert.equal((await redeem(second))?.projectId, projectId);
+    await assert.rejects(
+      grant(third),
+      /limit of 2 collaborators.*Compare plans to upgrade/,
+    );
+    await assert.rejects(
+      redeem(third),
+      /limit of 2 collaborators.*Compare plans to upgrade/,
+    );
+    assert.equal((await redeem(second))?.projectId, projectId);
+
+    await db.insert(subscription).values({
+      id: subscriptionId,
+      referenceId: ownerId,
+      plan: "pro",
+      status: "active",
+    });
+    await upload(5 * mebibyte + 1);
+    await grant(third);
+  } finally {
+    await db.delete(subscription).where(eq(subscription.id, subscriptionId));
+    await db.delete(user).where(inArray(user.id, ids));
+  }
+}

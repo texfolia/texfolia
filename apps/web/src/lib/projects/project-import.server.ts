@@ -2,13 +2,12 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import * as v from "valibot";
 
+import { projectPlan } from "#/lib/billing/entitlements";
 import { importProjectFilesSchema } from "#/lib/projects";
+import { decodeSource } from "#/lib/storage";
 import {
-  decodeSource,
-  maxSourceFileBytes,
-  maxSourceProjectBytes,
-} from "#/lib/storage";
-import {
+  checkSourceFileSize,
+  checkSourceProjectSize,
   commitSources,
   prepareSource,
   type SourceBucket,
@@ -27,14 +26,14 @@ export async function importProjectFiles({
 }) {
   data = v.parse(importProjectFilesSchema, data);
   const paths = new Map<string, "folder" | "text" | "binary">();
-  let total = 0;
+  const plan = await projectPlan(db, { ownerId, organizationId: null });
+  let total = 0n;
   for (const file of data.files) {
     const bytes = decodeSource(file.content);
-    if (bytes.byteLength > maxSourceFileBytes)
-      throw new Error("File exceeds 10 MiB");
-    total += bytes.byteLength;
-    if (total > maxSourceProjectBytes)
-      throw new Error("Project exceeds 50 MiB");
+    const size = BigInt(bytes.byteLength);
+    checkSourceFileSize(plan, size);
+    total += size;
+    checkSourceProjectSize(plan, total);
     if (file.kind === "text")
       new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     const parts = file.path.split("/");

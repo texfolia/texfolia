@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
+import { PlanLimitNotice } from "#/components/plan-limit-notice";
 import { Button } from "#/components/ui/button";
 import {
   NativeSelect,
@@ -258,7 +259,9 @@ function CompileDetails({
         </span>
       </header>
       {entry.error && entry.status === "failed" && (
-        <p className="text-destructive text-xs wrap-anywhere">{entry.error}</p>
+        <p className="text-destructive text-xs wrap-anywhere">
+          <PlanLimitNotice message={entry.error} />
+        </p>
       )}
       {events.length ? (
         <table className="w-full table-fixed text-xs">

@@ -3,6 +3,7 @@ import {
   nodeNameSchema,
   pathBytes,
 } from "@texfolia/contracts";
+import { mebibyte } from "@texfolia/contracts/plans";
 import * as v from "valibot";
 
 import {
@@ -180,7 +181,7 @@ export async function uploadProjectFiles({
   for (const { path, file } of dropped) {
     if (file.size > maxSourceFileBytes)
       throw new Error(
-        `${path.join("/")} exceeds 10 MiB. Choose a smaller file.`,
+        `${path.join("/")} exceeds ${maxSourceFileBytes / mebibyte} MiB. Choose a smaller file.`,
       );
     let parent = targetParentId;
     for (const [index, name] of path.entries()) {
@@ -269,7 +270,7 @@ export async function uploadProjectAssets({
   for (const file of imageFiles) {
     if (file.size > maxSourceFileBytes)
       throw new Error(
-        `${file.name || "Image"} exceeds 10 MiB. Choose a smaller file.`,
+        `${file.name || "Image"} exceeds ${maxSourceFileBytes / mebibyte} MiB. Choose a smaller file.`,
       );
   }
 

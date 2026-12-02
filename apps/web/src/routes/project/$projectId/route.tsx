@@ -29,7 +29,8 @@ export const Route = createFileRoute("/project/$projectId")({
         search: { redirectTo: location.pathname },
       });
     if (opened.kind === "missing") throw notFound();
-    if (opened.kind === "revoked") return opened;
+    if (opened.kind === "revoked" || opened.kind === "collaborator-limit")
+      return opened;
     if (opened.kind === "guest") {
       await loadGuest();
       return opened;

@@ -232,27 +232,39 @@ export const openProject = createServerFn({ method: "GET" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
     const headers = getRequestHeaders();
-    const [{ readShareCookie, clearShareCookie }, sharing, session] =
-      await Promise.all([
-        import("#/lib/sharing/share-cookie.server"),
-        import("#/lib/sharing/project-share-links.server"),
-        context.auth.api.getSession({ headers }),
-      ]);
+    const [
+      { readShareCookie, clearShareCookie },
+      sharing,
+      session,
+      { CollaboratorLimitError },
+    ] = await Promise.all([
+      import("#/lib/sharing/share-cookie.server"),
+      import("#/lib/sharing/project-share-links.server"),
+      context.auth.api.getSession({ headers }),
+      import("#/lib/sharing/collaborator-limits.server"),
+    ]);
     const token = readShareCookie(headers.get("Cookie"), data.projectId);
     const secure = getRequestUrl().protocol === "https:";
     setResponseHeader("Cache-Control", "private, no-store");
     if (session) {
       if (token !== null) {
-        await sharing.redeemShareLink({
-          db: context.db,
-          token,
-          userId: session.user.id,
-          live: live(),
-        });
+        const limit = await sharing
+          .redeemShareLink({
+            db: context.db,
+            token,
+            userId: session.user.id,
+            live: live(),
+          })
+          .catch((error: unknown) => {
+            if (error instanceof CollaboratorLimitError) return error;
+            throw error;
+          });
         setResponseHeader(
           "Set-Cookie",
           clearShareCookie(data.projectId, secure),
         );
+        if (limit instanceof CollaboratorLimitError)
+          return { kind: "collaborator-limit" as const };
       }
       const server = await import("./server");
       try {

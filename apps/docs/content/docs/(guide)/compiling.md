@@ -50,12 +50,8 @@ For security, documents can't run commands: shell escape is off, and
 
 ## Time limits
 
-| Plan      | Compile timeout |
-| --------- | --------------- |
-| Free      | 15 seconds      |
-| Pro, Team | 5 minutes       |
-
-Compiling on every plan is subject to fair use. See [Plans and billing](/billing/).
+Your plan sets the compile timeout. See [Pricing](https://app.texfolia.com/pricing)
+for current limits. Compiling on every plan is subject to fair use.
 
 ## Problems and logs
 

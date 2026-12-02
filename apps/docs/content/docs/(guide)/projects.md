@@ -18,8 +18,8 @@ in [Keyboard shortcuts](/keyboard-shortcuts/).
 | Git repository  | Imports a GitHub or GitLab repository. See [Git integration](/git-integration/#import-a-repository). |
 | Files or folder | Uploads files from your computer and keeps their folder structure.                                   |
 
-Uploads accept up to 400 files. Every project has the same limits on every plan:
-10 MiB per file and 50 MiB per project. An import that fails creates nothing.
+Uploads accept up to 400 files. See [Plans and billing](/billing/) for file and
+project storage limits. An import that fails creates nothing.
 
 ## Find and sort projects
 

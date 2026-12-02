@@ -1,3 +1,4 @@
+import type { ProductPlan } from "@texfolia/contracts/plans";
 import type { Db } from "@texfolia/db";
 
 import { BillingError } from "./usage";
@@ -8,7 +9,10 @@ function current(subscription: { periodEnd: Date | null }, now = new Date()) {
 }
 
 /** The compile plan: Team through any organization subscription, else Pro or free. */
-export async function compilePlan(db: Db, userId: string) {
+export async function compilePlan(
+  db: Db,
+  userId: string,
+): Promise<ProductPlan> {
   const memberships = await db.query.member.findMany({
     columns: { organizationId: true },
     where: { userId },
@@ -33,6 +37,26 @@ export async function compilePlan(db: Db, userId: string) {
   )
     return "team";
   return subscriptions.length ? "pro" : "free";
+}
+
+/** Project quotas follow the workspace that owns its sources and access grants. */
+export async function projectPlan(
+  db: Pick<Db, "query">,
+  {
+    ownerId,
+    organizationId,
+  }: { ownerId: string | null; organizationId: string | null },
+): Promise<ProductPlan> {
+  const referenceId = organizationId ?? ownerId;
+  if (!referenceId) return "free";
+  const plan = organizationId ? "team" : "pro";
+  const subscriptions = await db.query.subscription.findMany({
+    columns: { periodEnd: true },
+    where: { referenceId, plan, status: { in: ["active", "trialing"] } },
+  });
+  return subscriptions.some((subscription) => current(subscription))
+    ? plan
+    : "free";
 }
 
 /**

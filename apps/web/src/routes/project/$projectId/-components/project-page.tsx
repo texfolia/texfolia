@@ -2,6 +2,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { lazy } from "react";
 
 import { LinkNoLongerWorks } from "#/components/link-no-longer-works";
+import { ProjectSharingLimit } from "#/components/project-sharing-limit";
 
 const route = getRouteApi("/project/$projectId");
 
@@ -23,6 +24,7 @@ const GuestWorkspace = lazy(async () => ({
 export function ProjectPage() {
   const opened = route.useLoaderData();
   const { thread, view } = route.useSearch();
+  if (opened.kind === "collaborator-limit") return <ProjectSharingLimit />;
   if (opened.kind === "revoked") return <LinkNoLongerWorks />;
   if (opened.kind === "guest")
     return <GuestWorkspace project={opened.project} />;

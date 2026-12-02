@@ -44,8 +44,8 @@ you open replaces it. Double-click a file or tab, start editing, or choose
 - Drag a file onto a folder to move it. Drop files or folders from your computer
   onto a folder to upload them. Dropped folders merge into folders with the same
   name.
-- Each file can be up to 10 MiB, and a project up to 50 MiB. A drop that breaks a
-  limit uploads nothing.
+- The workspace plan sets file and project storage limits. See
+  [Plans and billing](/billing/).
 - The `out` folder holds the files your last build generated, such as the PDF.
   You can open and download them, but not edit them.
 - Right-click a tab to close it, other tabs, all tabs, or tabs to the right.

@@ -2,8 +2,11 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
+import { projectPlan } from "#/lib/billing/entitlements";
 import { mapLimit } from "#/lib/map-limit";
 import {
+  checkSourceFileSize,
+  checkSourceProjectSize,
   copySource,
   type SourceBucket,
   sourceConcurrency,
@@ -38,6 +41,13 @@ export async function duplicateProject({
     });
     return { source, nodes };
   });
+  const plan = await projectPlan(db, { ownerId: userId, organizationId: null });
+  let total = 0n;
+  for (const node of nodes) {
+    checkSourceFileSize(plan, node.sizeBytes);
+    total += node.sizeBytes;
+  }
+  checkSourceProjectSize(plan, total);
   const id = crypto.randomUUID();
   const sourceNodes = nodes.filter(
     (node): node is typeof node & { objectKey: string } =>

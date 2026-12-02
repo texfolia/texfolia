@@ -7,6 +7,7 @@ import {
   projectCollaborator,
   projectNode,
   session,
+  subscription,
   user,
 } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
@@ -106,6 +107,7 @@ const browser = await chromium.launch({ headless: true });
 const contexts: BrowserContext[] = [];
 const userIds = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
 const [ownerId, editorId, viewerId] = userIds;
+const subscriptionId = crypto.randomUUID();
 assert(ownerId && editorId && viewerId);
 try {
   for (const id of userIds) {
@@ -510,6 +512,12 @@ try {
 
   console.log("Checking multi-chunk document persistence");
   const largeId = crypto.randomUUID();
+  await db.insert(subscription).values({
+    id: subscriptionId,
+    referenceId: ownerId,
+    plan: "pro",
+    status: "active",
+  });
   const largeText = "L".repeat(9 * 1024 * 1024);
   const largeBytes = new TextEncoder().encode(largeText);
   const largeKey = `projects/${projectId}/sources/${await hashSource(largeBytes)}`;
@@ -825,6 +833,7 @@ try {
 } finally {
   await Promise.all(contexts.map((context) => context.close()));
   await browser.close();
+  await db.delete(subscription).where(eq(subscription.id, subscriptionId));
   for (const id of userIds) await db.delete(user).where(eq(user.id, id));
   await mf.dispatchFetch(`${(await mf.ready).origin}/cleanup/collect`, {
     method: "POST",

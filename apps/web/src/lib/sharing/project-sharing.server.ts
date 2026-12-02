@@ -11,6 +11,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+import { projectPlan } from "#/lib/billing/entitlements";
 import { type EmailDelivery, projectCollaboratorEmail } from "#/lib/email";
 import {
   invalidateProjectAccess,
@@ -22,6 +23,7 @@ import {
 } from "#/lib/projects/server";
 import { isOrgAdmin } from "#/lib/roles";
 
+import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type {
   grantProjectAccessSchema,
   grantTeamAccessSchema,
@@ -215,6 +217,13 @@ export async function grantProjectAccess({
           )
           .limit(1)
       : [];
+    if (!existing)
+      await checkCollaboratorLimit(tx, {
+        projectId: found.id,
+        plan: await projectPlan(tx, found),
+        ownerId: found.ownerId,
+        userId: person?.id ?? "",
+      });
     // Changing a collaborator's role sends no email, so it isn't limited.
     if (!existing) await takeSharingEmail(tx, userId);
     if (!person) return;
