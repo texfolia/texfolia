@@ -7,6 +7,7 @@ WORKDIR /build
 COPY apps/compiler/go.mod apps/compiler/go.sum ./
 RUN go mod download
 COPY apps/compiler/*.go ./
+COPY apps/compiler/internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /compiler .
 
 FROM texlive/texlive:latest-medium AS texlive-development

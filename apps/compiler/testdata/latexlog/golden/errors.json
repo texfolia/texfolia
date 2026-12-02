@@ -1,0 +1,2397 @@
+{
+ "mainFile": "main.tex",
+ "paths": [
+  "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+  "chapters/results.tex",
+  "main.tex"
+ ],
+ "cases": [
+  {
+   "name": "lualatex.log",
+   "files": [
+    "fixtures/errors/transcripts/lualatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72504pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/lualatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72504pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log",
+   "files": [
+    "fixtures/errors/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72504pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "lualatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/lualatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72504pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log",
+   "files": [
+    "fixtures/errors/transcripts/pdflatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.73923pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `OT1/cmr/m/xx' undefined using `OT1/cmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05515pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/pdflatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.73923pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `OT1/cmr/m/xx' undefined using `OT1/cmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05515pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log",
+   "files": [
+    "fixtures/errors/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.73923pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `OT1/cmr/m/xx' undefined using `OT1/cmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05515pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.no-file-line-error.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/pdflatex.no-file-line-error.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.73923pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `OT1/cmr/m/xx' undefined using `OT1/cmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05515pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log",
+   "files": [
+    "fixtures/errors/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.73923pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `OT1/cmr/m/xx' undefined using `OT1/cmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05515pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "pdflatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/pdflatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.73923pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `OT1/cmr/m/xx' undefined using `OT1/cmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05515pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log",
+   "files": [
+    "fixtures/errors/transcripts/xelatex.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72505pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/xelatex.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72505pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log",
+   "files": [
+    "fixtures/errors/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": false,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72505pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\"
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  },
+  {
+   "name": "xelatex.unwrapped.log +hints",
+   "files": [
+    "fixtures/errors/transcripts/xelatex.unwrapped.log"
+   ],
+   "hints": true,
+   "diagnostics": [
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `sec:missing' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-citation",
+     "source": "tex",
+     "message": "LaTeX Warning: Citation `nobody2020' on page 1 undefined on input line 6.",
+     "path": "main.tex",
+     "line": 6,
+     "hint": "The citation key isn't in the bibliography files, or the bibliography hasn't been processed yet."
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: Reference `fig:a-label-with-a-rather-long-name-and-non-ascii-café-naïve-über-text' on page 1 undefined on input line 7.",
+     "path": "main.tex",
+     "line": 7,
+     "hint": "No \\label has this name, or the document needs another run to resolve it."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 2,
+     "context": "This uses \\undefinedmacro{} here.",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 3,
+     "context": "Math outside math mode: x_1 is here.",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Undefined control sequence.",
+     "path": "chapters/a-chapter-with-a-deliberately-long-file-name-for-wrapping.tex",
+     "line": 4,
+     "context": "\\textbf{Unbalanced (parenthesis \\badcommand}",
+     "hint": "A command is misspelled, or the package that defines it isn't loaded. The undefined command is the last one on the error's source line."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing $ inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}",
+     "hint": "A math-only character or command, such as _, ^ or \\alpha, is outside math mode. Put it inside $...$, or escape it in text, as in \\_."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Missing \\endgroup inserted.",
+     "path": "chapters/results.tex",
+     "line": 1,
+     "context": "\\begin{itemize}"
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (6.72505pt too wide) in paragraph at lines 2--1",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "endLine": 1,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: Lonely \\item--perhaps a missing list environment.",
+     "path": "chapters/results.tex",
+     "line": 2,
+     "context": "\\item One",
+     "hint": "An \\item is outside a list. Put it inside itemize, enumerate or description."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "LaTeX Error: \\begin{document} ended by \\end{enumerate}.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}",
+     "hint": "An \\end has no matching \\begin."
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra \\endgroup.",
+     "path": "chapters/results.tex",
+     "line": 3,
+     "context": "\\end{enumerate}"
+    },
+    {
+     "severity": "error",
+     "kind": "error",
+     "source": "tex",
+     "message": "Extra alignment tab has been changed to \\cr.",
+     "path": "chapters/results.tex",
+     "line": 5,
+     "context": "a & b & c \\\\",
+     "hint": "A table row has more cells than the column specification allows. Add a column, or remove an &."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Font shape `TU/lmr/m/xx' undefined using `TU/lmr/m/n' instead on input line 7.",
+     "path": "chapters/results.tex",
+     "line": 7
+    },
+    {
+     "severity": "error",
+     "kind": "missing-file",
+     "source": "tex",
+     "message": "LaTeX Error: File `figures/nothere' not found.",
+     "path": "main.tex",
+     "line": 10,
+     "missing": "figures/nothere",
+     "context": "\\includegraphics{figures/nothere}",
+     "hint": "The file doesn't exist at that path. Paths are relative to the main file's folder, and are case-sensitive."
+    },
+    {
+     "severity": "warning",
+     "kind": "bad-box",
+     "source": "tex",
+     "message": "Overfull \\hbox (249.05511pt too wide) in paragraph at lines 12--13",
+     "path": "main.tex",
+     "line": 12,
+     "endLine": 13,
+     "hint": "A line sticks out into the margin. Rephrase it, allow hyphenation, or shrink the content."
+    },
+    {
+     "severity": "warning",
+     "kind": "warning",
+     "source": "tex",
+     "message": "LaTeX Font Warning: Some font shapes were not available, defaults substituted.",
+     "path": "main.tex"
+    },
+    {
+     "severity": "warning",
+     "kind": "undefined-reference",
+     "source": "tex",
+     "message": "LaTeX Warning: There were undefined references.",
+     "path": "main.tex"
+    }
+   ]
+  }
+ ]
+}

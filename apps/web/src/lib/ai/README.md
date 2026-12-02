@@ -20,7 +20,7 @@ modules that bind it to the app, named below, are imported by path. Load
 The feature depends on `@texfolia/db` (threads, messages, runs, preferences),
 `#/lib/billing` (entitlements, reservations, reconciliation),
 `#/lib/projects` (paths, search), `#/lib/git` (branch and action
-schemas), `#/lib/compile` (log parsing), `#/lib/storage` (source
+schemas), `#/lib/compile` (compile jobs), `#/lib/storage` (source
 encoding), `#/lib/auth` (the session type), and `#/components/ui`.
 
 Usage metering stays in `#/lib/billing`. This feature reserves each model

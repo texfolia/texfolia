@@ -232,7 +232,6 @@ export function ProjectWorkspace({
     projectId,
     canWrite,
     main,
-    filenames,
     nodes,
     revision,
     afterIdle: compileSettings.afterIdle,

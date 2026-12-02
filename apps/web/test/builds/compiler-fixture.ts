@@ -22,6 +22,9 @@ export type FixtureOutput = {
   error?: string;
   pdf?: string | Uint8Array;
   log?: string;
+  // What the compiler read in the whole log, as it puts it in the result.
+  diagnostics?: unknown[];
+  omittedDiagnostics?: Record<string, number>;
   files?: Record<string, string | Uint8Array>;
   timing?: Record<string, unknown>;
 };
@@ -63,6 +66,10 @@ export async function fixtureResponse(
     encode(
       JSON.stringify({
         log: output.log ?? "",
+        diagnostics: output.diagnostics ?? [],
+        ...(output.omittedDiagnostics
+          ? { omittedDiagnostics: output.omittedDiagnostics }
+          : {}),
         files,
         ...(output.error === undefined ? {} : { error: output.error }),
         ...(output.pdf === undefined

@@ -198,6 +198,11 @@ export const projectJob = pgTable(
     objectKey: text("object_key"),
     sizeBytes: bigint("size_bytes", { mode: "bigint" }).notNull(),
     log: text("log"),
+    // What the compiler read in the whole log (the Diagnostic list of
+    // @texfolia/contracts), with how many it left out by kind. Null for jobs from
+    // before the compiler parsed logs, and for jobs that never ran TeX.
+    diagnostics: jsonb("diagnostics").$type<unknown>(),
+    omittedDiagnostics: jsonb("omitted_diagnostics").$type<unknown>(),
     error: text("error"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

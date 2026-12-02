@@ -357,3 +357,69 @@ test("failures, rejections and placement decode, and unknown shapes do not", asy
   ).toEqual(placement as never);
   expect(readCompilePlacement(new Headers())).toBeNull();
 });
+
+test("a result carries the diagnostics the compiler read in the whole log", async () => {
+  const diagnostic = {
+    severity: "warning",
+    kind: "undefined-reference",
+    source: "tex",
+    message:
+      "LaTeX Warning: Reference `a' on page 1 undefined on input line 3.",
+    path: "main.tex",
+    line: 3,
+    hint: "No \\label has this name, or the document needs another run to resolve it.",
+  } as const;
+  const result = await readCompileResponse(
+    chunked(
+      await artifacts([
+        ["output.pdf", "%PDF"],
+        [
+          "result.json",
+          JSON.stringify({
+            log: "cut",
+            diagnostics: [diagnostic],
+            omittedDiagnostics: { "bad-box": 40 },
+            pdf: "main.pdf",
+            files: [],
+          }),
+        ],
+      ]),
+      512,
+    ),
+  );
+  expect(result.diagnostics).toEqual([diagnostic]);
+  expect(result.omittedDiagnostics).toEqual({ "bad-box": 40 });
+  // Without any, as from a build that stopped before TeX ran: none.
+  const bare = await readCompileResponse(
+    chunked(
+      await artifacts([
+        ["output.pdf", "%PDF"],
+        [
+          "result.json",
+          JSON.stringify({ log: "", pdf: "main.pdf", files: [] }),
+        ],
+      ]),
+      512,
+    ),
+  );
+  expect(bare.diagnostics).toEqual([]);
+  expect(bare.omittedDiagnostics).toEqual({});
+  // A diagnostic that isn't one is not accepted.
+  await expect(
+    readCompileResponse(
+      chunked(
+        await artifacts([
+          [
+            "result.json",
+            JSON.stringify({
+              log: "",
+              diagnostics: [{ ...diagnostic, line: 0 }],
+              files: [],
+            }),
+          ],
+        ]),
+        512,
+      ),
+    ),
+  ).rejects.toThrow();
+});

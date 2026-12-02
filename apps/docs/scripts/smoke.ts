@@ -157,7 +157,6 @@ try {
       "Linting and completion",
     ],
     ["/developers/packages/codemirror-lang-latex/api/", "API reference"],
-    ["/developers/packages/latex-log/", "@texfolia/latex-log"],
     ["/developers/packages/latex-prose/", "@texfolia/latex-prose"],
     ["/developers/packages/synctex/", "@texfolia/synctex"],
     ["/developers/packages/tex-fmt/", "@texfolia/tex-fmt"],

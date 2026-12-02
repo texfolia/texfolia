@@ -169,6 +169,8 @@ export async function reconcileProjectJob(
   const updated = await updateActiveJob(db, projectId, job.id, {
     status: job.status,
     log: job.log,
+    diagnostics: job.diagnostics ?? null,
+    omittedDiagnostics: job.omittedDiagnostics ?? null,
     finishedAt,
     startedAt,
     durationMs,

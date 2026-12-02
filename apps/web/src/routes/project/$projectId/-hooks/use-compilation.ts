@@ -1,5 +1,4 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
-import { parseLatexLog, projectFileResolver } from "@texfolia/latex-log";
 import {
   type RefObject,
   useEffect,
@@ -111,7 +110,6 @@ export function useCompilation({
   projectId,
   canWrite,
   main,
-  filenames,
   nodes,
   revision,
   afterIdle,
@@ -122,7 +120,6 @@ export function useCompilation({
   projectId: string;
   canWrite: boolean;
   main: string | undefined;
-  filenames: string[];
   nodes: ProjectNode[];
   /** The analysis revision, bumped on every source change. */
   revision: RefObject<number>;
@@ -248,10 +245,8 @@ export function useCompilation({
       // The panel stays closed unless the user opens it.
       if (revision.current === snapshot)
         setCompileProblems(
-          parseLatexLog(result.log, {
-            resolvePath: projectFileResolver(filenames, { mainFile: main }),
-            mainFile: main,
-          }).flatMap(({ path, line, message, severity }) =>
+          // The compiler read the whole log and named the project's files.
+          result.diagnostics.flatMap(({ path, line, message, severity }) =>
             // The Problems view lists problems by file and line.
             path && line ? [{ path, line, message, severity }] : [],
           ),

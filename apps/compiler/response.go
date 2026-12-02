@@ -8,6 +8,8 @@ import (
 	"log"
 	"net/http"
 	"sync"
+
+	"github.com/texfolia/texfolia/apps/compiler/internal/latexlog"
 )
 
 // artifactFile is one output the compiler saved to storage.
@@ -19,10 +21,23 @@ type artifactFile struct {
 
 // The result.json entry. It comes once every file it lists is saved.
 type resultEntry struct {
-	Error string         `json:"error,omitempty"`
-	Log   string         `json:"log"`
-	PDF   string         `json:"pdf,omitempty"`
-	Files []artifactFile `json:"files"`
+	Error string `json:"error,omitempty"`
+	// The log, cut to maxLogBytes, and what's in the whole of it.
+	Log         string          `json:"log"`
+	Diagnostics json.RawMessage `json:"diagnostics"`
+	// What the diagnostics limit left out, counted by kind.
+	OmittedDiagnostics map[string]int `json:"omittedDiagnostics,omitempty"`
+	PDF                string         `json:"pdf,omitempty"`
+	Files              []artifactFile `json:"files"`
+}
+
+// entry is the result.json entry for a build's log.
+func (b buildLog) entry() resultEntry {
+	return resultEntry{
+		Log:                b.log,
+		Diagnostics:        latexlog.AppendJSON(nil, b.diagnostics),
+		OmittedDiagnostics: b.omitted,
+	}
 }
 
 // Entry names stay short and ASCII, so every reader can use plain ustar.
@@ -101,7 +116,10 @@ func writeFailure(w http.ResponseWriter, err error) {
 	switch failure.status {
 	case http.StatusRequestTimeout, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		archive := newResponseArchive(w, failure.status)
-		archive.result(resultEntry{Error: failure.message, Log: failure.log, Files: append([]artifactFile{}, failure.files...)})
+		entry := failure.entry()
+		entry.Error = failure.message
+		entry.Files = append([]artifactFile{}, failure.files...)
+		archive.result(entry)
 		archive.close()
 		return
 	}
@@ -150,7 +168,9 @@ func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path
 		log.Printf("Saving compilation output failed: %v", err)
 		panic(http.ErrAbortHandler)
 	}
-	archive.result(resultEntry{Log: result.log, PDF: result.pdfName, Files: files})
+	entry := result.entry()
+	entry.PDF, entry.Files = result.pdfName, files
+	archive.result(entry)
 	archive.flush()
 	cache, err := resultCache(result)
 	if err == nil {

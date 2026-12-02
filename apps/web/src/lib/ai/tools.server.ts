@@ -1,7 +1,10 @@
 import { toolDefinition } from "@tanstack/ai";
+import {
+  diagnosticSchema,
+  omittedDiagnosticsSchema,
+} from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
-import { parseLatexLog, projectFileResolver } from "@texfolia/latex-log";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
@@ -19,6 +22,7 @@ import { deleteProjectNode } from "#/lib/projects/project-source.server";
 import { createProjectNode, renameProjectNode } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
+import { chooseDiagnostics } from "./compile-diagnostics";
 import { editContext } from "./revert";
 import { isAgentsFile, parseSkill, skillFolderName } from "./skills";
 import { readConcurrency, searchSources } from "./source-search";
@@ -549,17 +553,11 @@ export function projectTools({
     toolDefinition({
       name: "read_compile_logs",
       description:
-        "Read a project's compilation status, log, and parsed LaTeX diagnostics.",
+        "Read a project's compilation status and its LaTeX, BibTeX and Biber diagnostics, read by the compiler from the build's whole log: errors first, then warnings, then info, with the file, line, source context and a hint for each, and counts of those left out, by kind. Does not return the raw log.",
       inputSchema: toStandardJsonSchema(
-        v.object({
-          jobId: v.pipe(v.string(), v.uuid()),
-          mainFile: v.optional(
-            v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
-          ),
-        }),
+        v.object({ jobId: v.pipe(v.string(), v.uuid()) }),
       ),
-    }).server(async ({ jobId, mainFile }) => {
-      const { nodes, main } = await files();
+    }).server(async ({ jobId }) => {
       const response = await compileHandlers.GET({
         request: new Request(
           `https://internal/api/compile/${projectId}?job=${jobId}`,
@@ -572,26 +570,28 @@ export function projectTools({
       const result = v.parse(
         v.looseObject({
           status: v.string(),
-          log: v.optional(v.string()),
           error: v.optional(v.string()),
+          // What the compiler read in the build's whole log. Builds from before it
+          // did that have none.
+          diagnostics: v.optional(v.array(diagnosticSchema)),
+          omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
         }),
         await response.json(),
       );
-      const log = (result.log ?? "").slice(-48 * 1024);
-      const compiled = mainFile ?? main ?? "main.tex";
+      const terminal =
+        result.status === "succeeded" || result.status === "failed";
       return {
         jobId,
         status: result.status,
         error: result.error,
-        log,
-        diagnostics: parseLatexLog(log, {
-          resolvePath: projectFileResolver(
-            nodes.map((n) => n.path),
-            { mainFile: compiled },
-          ),
-          mainFile: compiled,
-          hints: true,
-        }).slice(0, 100),
+        ...(result.diagnostics
+          ? chooseDiagnostics(result.diagnostics, result.omittedDiagnostics)
+          : terminal
+            ? {
+                diagnostics: [],
+                note: "This build has no diagnostics: it ran before they were kept, or it stopped before TeX ran. Compile again to get them.",
+              }
+            : {}),
       };
     }),
   ];

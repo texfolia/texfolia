@@ -14,6 +14,7 @@ fi
 
 hash=$({
 	printf '%s\n' "$stage"
-	find texlive.profile testdata -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+	# The log parser's fixtures (testdata/latexlog) aren't in the image.
+	find texlive.profile testdata -type f -not -path 'testdata/latexlog/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
 } | sha256sum | cut -c 1-12)
 echo "$year-$hash"

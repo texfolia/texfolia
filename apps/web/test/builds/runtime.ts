@@ -6,6 +6,7 @@ import * as v from "valibot";
 
 import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
 import { ProjectCoordinatorCore } from "#/lib/builds/coordinator";
+import type { ReconcilableJob } from "#/lib/builds/job-persistence.server";
 import {
   checkCompileAdmission,
   type CompileUsage,
@@ -23,6 +24,8 @@ import { savedOutputs, type TestEngine } from "./engine";
 export function createBuildsRuntime(options: {
   path: string;
   projectEngine: (projectId: string, store: ObjectStore) => TestEngine;
+  // Hears about every finished build, as the app database does.
+  reconcileJob?: (job: ReconcilableJob) => Promise<void>;
 }) {
   mkdirSync(dirname(options.path), { recursive: true });
   const db = new Database(options.path, { strict: true });
@@ -176,6 +179,7 @@ export function createBuildsRuntime(options: {
       save: (value) => {
         saveCoordinator.run(projectId, value);
       },
+      reconcileJob: options.reconcileJob,
       schedule,
       overflow: (message, plan) => send(compileQueue(plan), message),
       store,

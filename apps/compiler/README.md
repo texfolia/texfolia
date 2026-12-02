@@ -98,9 +98,15 @@ They save each project to Postgres and MinIO. Start those services with
    paths. It runs as the slot's account with limits on memory, file size and
    processes, and that account is what keeps other projects out of reach.
    `max_print_line` is raised so the log does not wrap at 79 columns, which
-   keeps file paths and messages whole for the web app's log parser.
+   keeps file paths and messages whole for the log parser.
 5. When it ends, every process of that account is killed. The service reads the
    outputs through `os.Root`, so a link TeX made cannot point it elsewhere.
+   It parses the whole of `main.log` and latexmk's output with
+   [`internal/latexlog`](internal/latexlog) (a few milliseconds), after failed and
+   timed-out builds too. The result carries the diagnostics: up to 1,000, errors
+   first, with the rest counted by kind, and each file named as the project does.
+   The log it returns is cut to 512 KiB, keeping its head and tail; the saved
+   `main.log` is whole.
 6. Every output is saved under `projects/<project>/builds/<compile ID>/` in the
    artifacts bucket, and the next build cache in place of the last. The response
    streams the PDF, then `result.json`, which lists each saved output by key and
