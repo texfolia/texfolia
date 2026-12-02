@@ -22,6 +22,8 @@ README.
   reaches a build, and cache separation
 - [Compile telemetry](architecture/compile-telemetry.md): structured compile
   events and their boundaries
+- [LaTeX toolchain core](architecture/latex-toolchain.md): the shared parser,
+  `texfolia.toml`, and diagnostics format, and why
 
 ## Features
 

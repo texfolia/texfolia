@@ -5,6 +5,7 @@
   "pages": [
     "index",
     "---Packages---",
+    "packages/latex",
     "packages/codemirror-lang-latex",
     "packages/latex-prose",
     "packages/synctex",

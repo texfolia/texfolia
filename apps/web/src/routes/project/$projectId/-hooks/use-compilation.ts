@@ -14,7 +14,8 @@ import {
   ProjectBuildEvents,
   requestCompilation,
 } from "#/lib/compile";
-import type { LatexProblem } from "#/lib/editor/latex/analysis";
+import { toToolchainDiagnostic } from "#/lib/compile/diagnostics";
+import { type LatexProblem, latexProblem } from "#/lib/editor/latex/analysis";
 import { invalidProjectPaths } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { InvalidSourcePathError } from "#/lib/storage";
@@ -245,11 +246,12 @@ export function useCompilation({
       // The panel stays closed unless the user opens it.
       if (revision.current === snapshot)
         setCompileProblems(
-          // The compiler read the whole log and named the project's files.
-          result.diagnostics.flatMap(({ path, line, message, severity }) =>
-            // The Problems view lists problems by file and line.
-            path && line ? [{ path, line, message, severity }] : [],
-          ),
+          // The compiler read the whole log and named the project's files. The
+          // Problems view lists problems by file and line.
+          result.diagnostics.flatMap((compileDiagnostic) => {
+            const diagnostic = toToolchainDiagnostic(compileDiagnostic);
+            return diagnostic ? [latexProblem(diagnostic)] : [];
+          }),
         );
     } catch (error) {
       if (controller.signal.aborted) return;

@@ -1,7 +1,7 @@
 # @texfolia/codemirror-lang-latex
 
 LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6: Lezer
-parsers with highlighting, indentation, folding, completions, and a syntax
+parsers (from `@texfolia/latex`) with highlighting, indentation, folding, completions, and a syntax
 linter.
 
 **Documentation:** [docs.texfolia.com/developers/packages/codemirror-lang-latex](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/)
@@ -36,8 +36,9 @@ API reference.
 
 ## Development
 
+The grammars live in [`@texfolia/latex`](../latex/), the toolchain core.
+
 ```sh
-bun run build:grammar # Regenerate the Lezer parsers from src/*.grammar
 bun run build
 bun test
 ```

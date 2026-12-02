@@ -1,0 +1,85 @@
+# LaTeX toolchain core
+
+The open-source LaTeX tools (fmt, lint, prose, and the language server, see
+NAT-523) share one core, [`@texfolia/latex`](../../packages/latex/README.md):
+a parser, a config file, and a diagnostics format. The user-facing reference
+is on [docs.texfolia.com/developers/packages/latex](../../apps/docs/content/docs/developers/packages/latex.md).
+This page records why it is shaped this way (NAT-524, decided by Nate on
+2026-12-02).
+
+## One package, two entry points
+
+`@texfolia/latex` holds diagnostics and config at `.` and the parser at
+`./syntax`. Lezer is a peer dependency, so a tool that only reads config
+(a fmt CLI, say) doesn't load it, and an editor that already has Lezer shares
+one copy, which CodeMirror needs for node props to match.
+`@texfolia/codemirror-lang-latex` depends on it and adds the editor parts:
+highlighting props, indentation, folding, completion and the CodeMirror
+linter.
+
+## Parser: the Lezer grammar, moved out of the CodeMirror package
+
+The LaTeX and BibTeX grammars moved from `@texfolia/codemirror-lang-latex` to
+`@texfolia/latex/syntax`. It is the one tree for lint and any later tool that
+needs a syntax tree.
+
+- **Why Lezer.** The grammar already handles what a LaTeX tree needs:
+  verbatim environments and `\verb`, math modes, comments, and error recovery
+  for half-typed documents. It's incremental, so the editor reuses its tree
+  for linting instead of parsing again, and the CLI and language server get
+  the same tree from the same parser. Only `@lezer/lr` and `@lezer/common` are
+  needed at runtime.
+- **Why move it.** The generated parser had highlighting baked in through an
+  `@external propSource`, and the package peer-depended on CodeMirror. The
+  grammars now have no props; `@texfolia/codemirror-lang-latex` adds
+  highlighting with `parser.configure({ props })`.
+- **What doesn't use it.** `@texfolia/latex-prose` keeps its own incremental
+  scanner: NAT-516 measured it, and prose extraction needs character-level
+  masking that a Lezer tree doesn't make faster. `@texfolia/tex-fmt` keeps
+  upstream tex-fmt's Rust parser, shipped unmodified as WebAssembly. Both
+  still share the config and diagnostics format.
+
+## Config: texfolia.toml
+
+One `texfolia.toml` at the project root, with a table per tool. TOML matches
+`tex-fmt.toml`, Ruff and Taplo. `[fmt]` uses tex-fmt's keys and names
+unchanged, so a `tex-fmt.toml` copies in as is; a test checks the keys against
+`@texfolia/tex-fmt`. `[lint.rules]` sets levels by rule code.
+
+The Valibot schema in [`config.ts`](../../packages/latex/src/config.ts) is the
+source of truth. `bun run schemas` writes
+[`schemas/texfolia.schema.json`](../../packages/latex/schemas/texfolia.schema.json)
+from it, and a test checks the file is current. Editors read it through a
+`#:schema` comment; hosting it at a stable URL comes later.
+
+An invalid config gives no config and `config` diagnostics. Tools report them
+and stop, rather than run with part of the settings.
+
+## Diagnostics format
+
+[`diagnostics.ts`](../../packages/latex/src/diagnostics.ts) defines
+`Diagnostic`: `source`, `code`, `severity`, `message`, an optional `path`,
+1-based `line`/`column`/`endLine`/`endColumn`, and optional `fixes`.
+
+- **Lines and columns, not offsets.** The CLI prints them and LSP uses them,
+  and compile diagnostics only have lines, for files the editor may not have
+  open. `column` is optional; without it a diagnostic covers whole lines.
+  Producers that work in offsets convert with `LineIndex` and `rangeOf`.
+- **UTF-16 columns.** JavaScript strings, CodeMirror and LSP's default
+  position encoding all count UTF-16 code units, so nothing converts.
+- **`code` is stable.** Config files refer to it, so renaming a code is a
+  breaking change.
+- **Consumers.** `toCodeMirrorDiagnostic` (in `@texfolia/codemirror-lang-latex`)
+  for the editor, `formatDiagnostic` for command-line output, and
+  `toLspDiagnostic` for the language server.
+
+## Compile diagnostics
+
+The compiler keeps its own wire format (`Diagnostic` in
+[`packages/contracts`](../../packages/contracts/src/diagnostics.ts), stored in
+`project_job.diagnostics`), with TeX-specific fields such as `kind`,
+`missing`, `context` and `hint`. The editor maps them into the shared format
+at its edge, in
+[`apps/web/src/lib/compile/diagnostics.ts`](../../apps/web/src/lib/compile/diagnostics.ts):
+`source: "compile"`, `code` from `kind`, whole-line ranges. The compiler and
+the AI tool are unchanged.

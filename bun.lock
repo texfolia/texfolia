@@ -76,6 +76,7 @@
         "@texfolia/codemirror-lang-latex": "workspace:*",
         "@texfolia/contracts": "workspace:*",
         "@texfolia/db": "workspace:*",
+        "@texfolia/latex": "workspace:*",
         "@texfolia/latex-prose": "workspace:*",
         "@texfolia/synctex": "workspace:*",
         "@texfolia/tex-fmt": "workspace:*",
@@ -152,6 +153,9 @@
     "packages/codemirror-lang-latex": {
       "name": "@texfolia/codemirror-lang-latex",
       "version": "0.1.0",
+      "dependencies": {
+        "@texfolia/latex": "workspace:*",
+      },
       "devDependencies": {
         "@codemirror/autocomplete": "^6.20.0",
         "@codemirror/language": "^6.13.1",
@@ -159,7 +163,6 @@
         "@codemirror/state": "^6.5.2",
         "@codemirror/view": "^6.36.5",
         "@lezer/common": "^1.2.3",
-        "@lezer/generator": "^1.7.3",
         "@lezer/highlight": "^1.2.5",
         "@lezer/lr": "^1.4.2",
         "@texfolia/tsconfig": "workspace:*",
@@ -205,6 +208,32 @@
         "drizzle-kit": "^1.0.0-rc.5",
         "typescript": "^6.0.2",
       },
+    },
+    "packages/latex": {
+      "name": "@texfolia/latex",
+      "version": "0.0.0",
+      "dependencies": {
+        "smol-toml": "^1.9.1",
+        "valibot": "^1.5.0",
+      },
+      "devDependencies": {
+        "@lezer/common": "^1.2.3",
+        "@lezer/generator": "^1.7.3",
+        "@lezer/lr": "^1.4.2",
+        "@texfolia/tex-fmt": "workspace:*",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "@valibot/to-json-schema": "^1.8.0",
+        "typescript": "^6.0.2",
+      },
+      "peerDependencies": {
+        "@lezer/common": "^1.0.0",
+        "@lezer/lr": "^1.0.0",
+      },
+      "optionalPeers": [
+        "@lezer/common",
+        "@lezer/lr",
+      ],
     },
     "packages/latex-prose": {
       "name": "@texfolia/latex-prose",
@@ -1041,6 +1070,7 @@
 
     "@texfolia/db": ["@texfolia/db@workspace:packages/db"],
 
+    "@texfolia/latex": ["@texfolia/latex@workspace:packages/latex"],
 
     "@texfolia/latex-prose": ["@texfolia/latex-prose@workspace:packages/latex-prose"],
 
@@ -2121,6 +2151,8 @@
     "slash": ["slash@3.0.0", "", {}, "sha512-g9Q1haeby36OSStwb4ntCGGGaKsaVSjQ68fBxoQcutl5fS1vuY18H3wSt3jFyFtrkx+Kz0V1G85A4MyAdDMi2Q=="],
 
     "smart-buffer": ["smart-buffer@4.2.0", "", {}, "sha512-94hK0Hh8rPqQl2xXc3HsaBoOXKV20MToPkcXvwbISWLEs+64sBq5kFgn2kJDHb1Pry9yrP0dxrCI9RRci7RXKg=="],
+
+    "smol-toml": ["smol-toml@1.9.1", "", {}, "sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ=="],
 
     "socks": ["socks@2.8.10", "", { "dependencies": { "ip-address": "^10.1.1", "smart-buffer": "^4.2.0" } }, "sha512-e0VyvkVTwVYViNovRkZ9aodhxVlyoMn7eJhVUPxZ+eK9P/7CBkxvvsBOHqFPEH416726W8tLXXXjKwqgTErrCQ=="],
 

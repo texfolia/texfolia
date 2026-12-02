@@ -16,10 +16,11 @@ import {
   type Parser,
   type SyntaxNodeRef,
 } from "@lezer/common";
+import { parser } from "@texfolia/latex/syntax";
 
 import { latexCompletionSource } from "./completion.js";
+import { latexHighlighting } from "./highlight.js";
 import { latexLinter, type LatexLinterOptions } from "./lint.js";
-import { parser } from "./parser.js";
 
 /**
  * Lezer-based `LRLanguage` for LaTeX documents, configured with syntax
@@ -29,6 +30,7 @@ export const latexLanguage = LRLanguage.define({
   name: "latex",
   parser: parser.configure({
     props: [
+      latexHighlighting,
       indentNodeProp.add({
         Environment: (context) => {
           const isEnd = /^\s*\\end\b/.test(context.textAfter);

@@ -168,6 +168,5 @@ BracedGroup {
   }
 }
 
-@external propSource latexHighlighting from "./highlight.js"
 
 @detectDelim

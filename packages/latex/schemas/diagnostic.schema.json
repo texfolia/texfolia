@@ -1,0 +1,82 @@
+{
+  "type": "object",
+  "properties": {
+    "source": {
+      "enum": ["syntax", "lint", "fmt", "prose", "config", "compile"],
+      "type": "string"
+    },
+    "code": {
+      "type": "string"
+    },
+    "severity": {
+      "enum": ["error", "warning", "info", "hint"],
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "column": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "endLine": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "endColumn": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "column": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "endLine": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "endColumn": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": ["line", "column", "endLine", "endColumn", "text"]
+            }
+          }
+        },
+        "required": ["title", "edits"]
+      }
+    }
+  },
+  "required": ["source", "code", "severity", "message", "line"],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Texfolia diagnostic",
+  "description": "One problem reported by a Texfolia toolchain tool. Lines and columns are 1-based; columns count UTF-16 code units."
+}

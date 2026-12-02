@@ -63,7 +63,8 @@ The stream language for BibTeX styles.
 
 ### `VERBATIM_ENVS: ReadonlySet<string>`, `MATH_ENVS: ReadonlySet<string>`
 
-The environment names the parser reads as verbatim and as math.
+The environment names the parser reads as verbatim and as math, re-exported
+from `@texfolia/latex/syntax`.
 
 ## Highlighting
 
@@ -89,6 +90,17 @@ Reports unmatched environments, braces, and math delimiters.
 | `checkEnvironments`        | `true`  |
 | `checkBraces`              | `true`  |
 | `checkMath`                | `true`  |
+| `rules`                    | none    |
+
+`rules` sets levels by code (`unmatched-environment`, `unmatched-brace`,
+`unmatched-math`), as in a `texfolia.toml`'s `[lint.rules]`.
+
+### `toCodeMirrorDiagnostic(state: EditorState, diagnostic: Diagnostic): Diagnostic`
+
+Turns a toolchain diagnostic from
+[`@texfolia/latex`](/developers/packages/latex/#diagnostics) into a CodeMirror
+diagnostic in `state`'s document. Whole-line diagnostics cover their lines'
+text, and fixes become actions.
 
 ### `latexCompletionSource: CompletionSource`
 

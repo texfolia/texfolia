@@ -6,14 +6,16 @@ import {
   LanguageSupport,
   LRLanguage,
 } from "@codemirror/language";
+import { bibtexParser } from "@texfolia/latex/syntax";
 
-import { parser } from "./bibtex-parser.js";
+import { bibtexHighlighting } from "./bibtex-highlight.js";
 
 /** Lezer `LRLanguage` for BibTeX (`.bib`) files. */
 export const bibtexLanguage = LRLanguage.define({
   name: "bibtex",
-  parser: parser.configure({
+  parser: bibtexParser.configure({
     props: [
+      bibtexHighlighting,
       indentNodeProp.add({
         Entry: delimitedIndent({ closing: "}" }),
         StringEntry: delimitedIndent({ closing: "}" }),

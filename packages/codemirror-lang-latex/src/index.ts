@@ -17,6 +17,10 @@ export {
   LATEX_EXTENSIONS,
   texLanguageDescriptions,
 } from "./languages.js";
-export { latexLinter, type LatexLinterOptions } from "./lint.js";
+export {
+  latexLinter,
+  type LatexLinterOptions,
+  toCodeMirrorDiagnostic,
+} from "./lint.js";
 export { latexTags } from "./tags.js";
-export { MATH_ENVS, VERBATIM_ENVS } from "./tokens.js";
+export { MATH_ENVS, VERBATIM_ENVS } from "@texfolia/latex/syntax";

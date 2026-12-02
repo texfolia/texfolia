@@ -3,8 +3,8 @@ title: "@texfolia/codemirror-lang-latex"
 description: LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6.
 ---
 
-`@texfolia/codemirror-lang-latex` gives CodeMirror 6 a Lezer parser for LaTeX
-and BibTeX, plus a stream parser for BibTeX style files. It provides syntax
+`@texfolia/codemirror-lang-latex` gives CodeMirror 6 the Lezer parsers for LaTeX
+and BibTeX from [`@texfolia/latex`](/developers/packages/latex/), plus a stream parser for BibTeX style files. It provides syntax
 highlighting, indentation, folding, completions for commands and environments,
 and a syntax linter.
 

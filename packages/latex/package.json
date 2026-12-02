@@ -1,0 +1,84 @@
+{
+  "name": "@texfolia/latex",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shared core of the Texfolia LaTeX toolchain: a Lezer parser for LaTeX and BibTeX, the texfolia.toml config, and one diagnostics format.",
+  "keywords": [
+    "bibtex",
+    "diagnostics",
+    "latex",
+    "lezer",
+    "parser",
+    "texfolia",
+    "toml"
+  ],
+  "homepage": "https://docs.texfolia.com/developers/packages/latex/",
+  "bugs": {
+    "url": "https://github.com/texfolia/texfolia/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/texfolia/texfolia.git",
+    "directory": "packages/latex"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./syntax": {
+      "types": "./dist/syntax/index.d.ts",
+      "import": "./dist/syntax/index.js"
+    },
+    "./schemas/texfolia.schema.json": "./schemas/texfolia.schema.json",
+    "./schemas/diagnostic.schema.json": "./schemas/diagnostic.schema.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "bun run build:grammar && tsc -p tsconfig.build.json && bun -e 'const fs=require(\"node:fs\"); for (const f of [\"parser.js\",\"parser.d.ts\",\"parser.terms.js\",\"bibtex-parser.js\",\"bibtex-parser.d.ts\",\"bibtex-parser.terms.js\"]) fs.copyFileSync(\"src/syntax/\" + f, \"dist/syntax/\" + f);'",
+    "build:grammar": "lezer-generator src/syntax/latex.grammar -o src/syntax/parser.js && lezer-generator src/syntax/bibtex.grammar -o src/syntax/bibtex-parser.js",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "lint": "oxlint",
+    "schemas": "bun run scripts/schemas.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "smol-toml": "^1.9.1",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@lezer/common": "^1.2.3",
+    "@lezer/generator": "^1.7.3",
+    "@lezer/lr": "^1.4.2",
+    "@texfolia/tex-fmt": "workspace:*",
+    "@texfolia/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "@valibot/to-json-schema": "^1.8.0",
+    "typescript": "^6.0.2"
+  },
+  "peerDependencies": {
+    "@lezer/common": "^1.0.0",
+    "@lezer/lr": "^1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@lezer/common": {
+      "optional": true
+    },
+    "@lezer/lr": {
+      "optional": true
+    }
+  }
+}

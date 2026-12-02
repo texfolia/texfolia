@@ -6,7 +6,8 @@ hooks that drive it stay in `src/routes` and `src/hooks`.
 
 | Entry point                       | Contents                                                                                                  |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `@texfolia/codemirror-lang-latex` | Lezer LaTeX and BibTeX grammars, `.bst` support, tree-driven linter, and built-in completions             |
+| `@texfolia/latex`                 | Toolchain core: Lezer LaTeX and BibTeX grammars, `checkSyntax`, `texfolia.toml`, shared diagnostics       |
+| `@texfolia/codemirror-lang-latex` | CodeMirror language support on those grammars: `.bst`, highlighting, folding, linter, completions         |
 | `@texfolia/tex-fmt`               | WebAssembly build and TypeScript wrapper for upstream MIT `tex-fmt`                                       |
 | `@texfolia/latex-prose`           | Prose extraction with source ranges, texcount-style word counts, and spellcheck word spans                |
 | `@texfolia/synctex`               | SyncTeX reader: source line to PDF boxes and back, checked against the `synctex` tool                     |

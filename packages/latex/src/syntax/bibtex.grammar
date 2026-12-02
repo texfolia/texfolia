@@ -108,6 +108,5 @@ valuePart {
   }
 }
 
-@external propSource bibtexHighlighting from "./bibtex-highlight.js"
 
 @detectDelim
