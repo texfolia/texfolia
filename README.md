@@ -117,7 +117,7 @@ packages/
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   contracts/           Schemas and plan prices shared by the apps
   db/                  Drizzle schema, PostgreSQL client, and migrations
-  editor/              LaTeX editor extensions and project analysis
+  latex/               Toolchain core: Lezer parser, texfolia.toml config, diagnostics format
   latex-prose/         LaTeX prose extraction with source ranges, word counts
   synctex/             SyncTeX reader for forward and inverse search
   tex-fmt/             WebAssembly build of the tex-fmt formatter

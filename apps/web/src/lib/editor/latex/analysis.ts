@@ -1,3 +1,4 @@
+import type { Diagnostic } from "@texfolia/latex";
 import { maskLatexSource, type WordCount } from "@texfolia/latex-prose";
 
 import { bibEntryKeys, similarKeys } from "./bibtex";
@@ -13,6 +14,21 @@ export type LatexProblem = {
   /** An image file in the project that no \\includegraphics references. */
   unusedAsset?: { path: string };
 };
+
+/**
+ * A toolchain diagnostic (syntax, lint or compile) as a problem in the
+ * Problems view, which lists problems by file and line.
+ */
+export function latexProblem(
+  diagnostic: Diagnostic & { path: string },
+): LatexProblem {
+  return {
+    path: diagnostic.path,
+    line: diagnostic.line,
+    message: diagnostic.message,
+    severity: diagnostic.severity === "hint" ? "info" : diagnostic.severity,
+  };
+}
 
 type SymbolAt = { key: string; from: number; to: number };
 type FileSymbols = {

@@ -30,10 +30,22 @@ latex({
 | `checkBraces`       | `true`  | Matching braces              |
 | `checkMath`         | `true`  | Closed math delimiters       |
 
+`linterOptions.rules` takes levels by code, such as `[lint.rules]` from a
+project's [`texfolia.toml`](/developers/packages/latex/#texfoliatoml):
+`{ "unmatched-math": "warning" }`. The codes are `unmatched-environment`,
+`unmatched-brace` and `unmatched-math`.
+
 To run the linter yourself, for example to combine it with other diagnostics,
 call `latexLinter(options)`. It returns a function from an `EditorView` to
 CodeMirror `Diagnostic`s, which you can pass to `linter()` from
 `@codemirror/lint`.
+
+The checks themselves are `checkSyntax` from
+[`@texfolia/latex/syntax`](/developers/packages/latex/#check-syntax), which
+works without CodeMirror and reports the toolchain's shared diagnostics.
+`toCodeMirrorDiagnostic(state, diagnostic)` turns any of those diagnostics,
+such as a linter's or a compiler's, into a CodeMirror diagnostic with its fixes
+as actions.
 
 ## Completion
 

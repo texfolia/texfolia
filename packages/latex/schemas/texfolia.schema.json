@@ -1,0 +1,102 @@
+{
+  "type": "object",
+  "properties": {
+    "fmt": {
+      "type": "object",
+      "properties": {
+        "wrap": {
+          "type": "boolean",
+          "description": "Wrap long lines. Default true."
+        },
+        "wraplen": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Line length for wrapping. Default 80."
+        },
+        "wrapmin": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Target minimum length of wrapped lines. Default wraplen - 10, or wraplen when it is under 50."
+        },
+        "tabsize": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Indentation characters per level. Default 2."
+        },
+        "tabchar": {
+          "enum": ["space", "tab"],
+          "type": "string",
+          "description": "Indent with spaces or tabs. Default \"space\"."
+        },
+        "format-tables": {
+          "type": "boolean",
+          "description": "Align the columns of tables. Default false."
+        },
+        "lists": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Environments formatted like itemize, besides itemize, enumerate, description, inlineroman and inventory."
+        },
+        "verbatims": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Environments left exactly as written, besides verbatim, Verbatim, lstlisting, minted and comment."
+        },
+        "no-indent-envs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Environments whose bodies aren't indented, besides document."
+        },
+        "wrap-chars": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1
+          },
+          "description": "Single characters lines may wrap after. Default [\" \"]; a list replaces it, so include \" \" to keep wrapping at spaces."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "How LaTeX is formatted, with upstream tex-fmt's keys and defaults."
+    },
+    "lint": {
+      "type": "object",
+      "properties": {
+        "rules": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "enum": ["off", "error", "warning", "info", "hint"],
+            "type": "string"
+          },
+          "description": "Levels by rule code, such as unmatched-brace = \"off\". Rules not listed keep their default level."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Which lint rules run, and how serious their problems are."
+    }
+  },
+  "required": [],
+  "additionalProperties": false,
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "texfolia.toml",
+  "description": "Configuration for the Texfolia LaTeX toolchain."
+}

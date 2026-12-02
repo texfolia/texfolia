@@ -1,9 +1,9 @@
 import { ensureSyntaxTree } from "@codemirror/language";
-import type { Diagnostic } from "@codemirror/lint";
+import type { Diagnostic as CodeMirrorDiagnostic } from "@codemirror/lint";
+import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import type { Tree } from "@lezer/common";
-
-import { parser } from "./parser.js";
+import type { Diagnostic, RuleLevel } from "@texfolia/latex";
+import { checkSyntax } from "@texfolia/latex/syntax";
 
 export type LatexLinterOptions = {
   /** Check for unmatched `\begin{...}` and `\end{...}` pairs. Default: `true`. */
@@ -12,280 +12,89 @@ export type LatexLinterOptions = {
   checkBraces?: boolean;
   /** Check for unclosed `$`, `$$`, `\(`, `\[` math delimiters. Default: `true`. */
   checkMath?: boolean;
+  /**
+   * Levels by rule code, such as a `texfolia.toml`'s `[lint.rules]`. They
+   * apply after the `check*` options.
+   */
+  rules?: Readonly<Partial<Record<string, RuleLevel>>>;
 };
-
-type OpenEnv = {
-  name: string;
-  from: number;
-  to: number;
-};
-
-type OpenMath = {
-  delim: "$" | "$$" | "\\(" | "\\[";
-  from: number;
-  to: number;
-};
-
-const SKIP_NODES = new Set([
-  "Comment",
-  "InlineVerbatim",
-  "VerbatimContent",
-  "EscapedChar",
-]);
-
-function readEnvName(
-  slice: (from: number, to: number) => string,
-  node: { getChild: (name: string) => { from: number; to: number } | null },
-): string | null {
-  const nameNode = node.getChild("EnvName");
-  if (!nameNode || nameNode.from === nameNode.to) return null;
-  return slice(nameNode.from, nameNode.to).trim();
-}
-
-function getTree(view: EditorView): Tree {
-  const existing = ensureSyntaxTree(view.state, view.state.doc.length, 500);
-  if (existing && existing.topNode.name === "Document") {
-    return existing;
-  }
-  return parser.parse(view.state.doc.toString());
-}
 
 /**
- * Syntax linter driven by the Lezer LaTeX syntax tree. Checks balanced
- * `\begin`/`\end` environments, `{}` braces, and math delimiters while
- * skipping comments, escapes, `\verb|...|`, and verbatim environments.
+ * Syntax linter for CodeMirror, using `checkSyntax` from `@texfolia/latex`.
+ * Checks balanced `\begin`/`\end` environments, `{}` braces, and math
+ * delimiters while skipping comments, escapes, `\verb|...|`, and verbatim
+ * environments. It reuses the editor's syntax tree when it is complete.
  */
 export function latexLinter(
   options: LatexLinterOptions = {},
-): (view: EditorView) => Diagnostic[] {
-  const {
-    checkEnvironments = true,
-    checkBraces = true,
-    checkMath = true,
-  } = options;
-
-  return (view: EditorView): Diagnostic[] => {
-    const tree = getTree(view);
-    const slice = (from: number, to: number) => view.state.sliceDoc(from, to);
-    const diagnostics: Diagnostic[] = [];
-
-    const envStack: OpenEnv[] = [];
-    const braceStack: number[] = [];
-    const mathState: { open: OpenMath | null } = { open: null };
-
-    function handleEndEnv(envName: string, from: number, to: number) {
-      if (!checkEnvironments) return;
-      const top = envStack.at(-1);
-      if (!top) {
-        diagnostics.push({
-          from,
-          to,
-          severity: "error",
-          message: `Unexpected \\end{${envName}} without matching \\begin`,
-        });
-      } else if (top.name === envName) {
-        envStack.pop();
-      } else {
-        const matchIdx = envStack.findLastIndex(
-          (entry) => entry.name === envName,
-        );
-        if (matchIdx !== -1) {
-          while (envStack.length - 1 > matchIdx) {
-            const unclosed = envStack.pop()!;
-            diagnostics.push({
-              from: unclosed.from,
-              to: unclosed.to,
-              severity: "error",
-              message: `Unclosed environment “${unclosed.name}”`,
-            });
-          }
-          envStack.pop();
-        } else {
-          diagnostics.push({
-            from,
-            to,
-            severity: "error",
-            message: `Mismatched \\end{${envName}}; expected \\end{${top.name}}`,
-          });
-        }
-      }
-    }
-
-    tree.iterate({
-      enter(ref) {
-        if (SKIP_NODES.has(ref.name)) return false;
-        // Skip zero-width synthetic tokens inserted by Lezer error recovery.
-        if (ref.from === ref.to) return;
-
-        switch (ref.name) {
-          case "BeginEnv":
-          case "BeginMathEnv":
-          case "BeginVerbatimEnv": {
-            const envName = readEnvName(slice, ref.node);
-            if (checkEnvironments && envName) {
-              envStack.push({ name: envName, from: ref.from, to: ref.to });
-            }
-            // Braces around the environment name are part of the directive itself.
-            return false;
-          }
-
-          case "EndEnv": {
-            const envName = readEnvName(slice, ref.node);
-            if (envName) {
-              handleEndEnv(envName, ref.from, ref.to);
-            }
-            return false;
-          }
-
-          case "EndCommand": {
-            // Orphan `\end{...}` at top level sits inside an error node rather than EndEnv.
-            const parent = ref.node.parent;
-            if (parent && parent.name !== "EndEnv") {
-              const after = slice(
-                ref.to,
-                Math.min(view.state.doc.length, ref.to + 80),
-              );
-              const match = /^[ \t]*\{([^}\n]+)\}/.exec(after);
-              if (match) {
-                const envName = match[1]!.trim();
-                handleEndEnv(envName, ref.from, ref.to + match[0].length);
-              }
-            }
-            return false;
-          }
-
-          case "{": {
-            if (checkBraces) {
-              const parent = ref.node.parent;
-              const isOrphanEndBrace =
-                parent?.name === "⚠" &&
-                ref.node.prevSibling?.name === "EndCommand";
-              if (!isOrphanEndBrace) {
-                braceStack.push(ref.from);
-              }
-            }
-            return;
-          }
-
-          case "}": {
-            if (checkBraces) {
-              const parent = ref.node.parent;
-              const isOrphanEndBrace =
-                parent?.name === "⚠" &&
-                ref.node.prevSibling?.prevSibling?.prevSibling?.name ===
-                  "EndCommand";
-              if (isOrphanEndBrace) return;
-              if (braceStack.length === 0) {
-                diagnostics.push({
-                  from: ref.from,
-                  to: ref.to,
-                  severity: "error",
-                  message: "Unmatched closing brace “}”",
-                });
-              } else {
-                braceStack.pop();
-              }
-            }
-            return;
-          }
-
-          case "OpenInlineMath":
-          case "OpenDisplayMath": {
-            if (!checkMath) return;
-            const delim = ref.name === "OpenInlineMath" ? "\\(" : "\\[";
-            if (mathState.open) {
-              diagnostics.push({
-                from: ref.from,
-                to: ref.to,
-                severity: "error",
-                message: `Nested math delimiter ${delim} inside unclosed ${mathState.open.delim}`,
-              });
-            } else {
-              mathState.open = { delim, from: ref.from, to: ref.to };
-            }
-            return;
-          }
-
-          case "CloseInlineMath":
-          case "CloseDisplayMath": {
-            if (!checkMath) return;
-            const closeChar = ref.name === "CloseInlineMath" ? ")" : "]";
-            const expected = ref.name === "CloseInlineMath" ? "\\(" : "\\[";
-            if (!mathState.open) {
-              diagnostics.push({
-                from: ref.from,
-                to: ref.to,
-                severity: "error",
-                message: `Unexpected closing math delimiter \\${closeChar}`,
-              });
-            } else if (mathState.open.delim !== expected) {
-              diagnostics.push({
-                from: ref.from,
-                to: ref.to,
-                severity: "error",
-                message: `Mismatched math delimiter: expected closing for ${mathState.open.delim}, found \\${closeChar}`,
-              });
-              mathState.open = null;
-            } else {
-              mathState.open = null;
-            }
-            return;
-          }
-
-          case "SingleDollar":
-          case "DoubleDollar": {
-            if (!checkMath) return;
-            const delim = ref.name === "DoubleDollar" ? "$$" : "$";
-            if (!mathState.open) {
-              mathState.open = { delim, from: ref.from, to: ref.to };
-            } else if (mathState.open.delim === delim) {
-              mathState.open = null;
-            } else {
-              diagnostics.push({
-                from: ref.from,
-                to: ref.to,
-                severity: "error",
-                message: `Mismatched math delimiter: expected ${mathState.open.delim}, found ${delim}`,
-              });
-              mathState.open = null;
-            }
-            return;
-          }
-        }
-      },
-    });
-
-    if (checkEnvironments) {
-      for (const unclosed of envStack) {
-        diagnostics.push({
-          from: unclosed.from,
-          to: unclosed.to,
-          severity: "error",
-          message: `Unclosed environment “${unclosed.name}”`,
-        });
-      }
-    }
-
-    if (checkBraces) {
-      for (const pos of braceStack) {
-        diagnostics.push({
-          from: pos,
-          to: pos + 1,
-          severity: "error",
-          message: "Unclosed brace “{”",
-        });
-      }
-    }
-
-    if (checkMath && mathState.open) {
-      diagnostics.push({
-        from: mathState.open.from,
-        to: mathState.open.to,
-        severity: "error",
-        message: `Unclosed math delimiter ${mathState.open.delim}`,
-      });
-    }
-
-    return diagnostics;
+): (view: EditorView) => CodeMirrorDiagnostic[] {
+  const rules: Partial<Record<string, RuleLevel>> = {
+    ...(options.checkEnvironments === false && {
+      "unmatched-environment": "off",
+    }),
+    ...(options.checkBraces === false && { "unmatched-brace": "off" }),
+    ...(options.checkMath === false && { "unmatched-math": "off" }),
+    ...options.rules,
   };
+
+  return ({ state }: EditorView) => {
+    const tree = ensureSyntaxTree(state, state.doc.length, 500);
+    return checkSyntax(state.doc.toString(), {
+      ...(tree?.topNode.name === "Document" && { tree }),
+      rules,
+    }).map((diagnostic) => toCodeMirrorDiagnostic(state, diagnostic));
+  };
+}
+
+/**
+ * A toolchain diagnostic in `state`'s document as a CodeMirror diagnostic.
+ * Its range is clamped to the document; a whole-line diagnostic covers its
+ * lines' text. Fixes become actions.
+ */
+export function toCodeMirrorDiagnostic(
+  state: EditorState,
+  diagnostic: Diagnostic,
+): CodeMirrorDiagnostic {
+  const { from, to } = offsetsIn(state, diagnostic);
+  return {
+    from,
+    to,
+    severity: diagnostic.severity,
+    message: diagnostic.message,
+    source: diagnostic.code,
+    ...(diagnostic.fixes?.length && {
+      actions: diagnostic.fixes.map((fix) => ({
+        name: fix.title,
+        apply(view) {
+          view.dispatch({
+            changes: fix.edits.map((edit) => ({
+              ...offsetsIn(view.state, edit),
+              insert: edit.text,
+            })),
+          });
+        },
+      })),
+    }),
+  };
+}
+
+function offsetsIn(
+  state: EditorState,
+  range: Pick<Diagnostic, "line" | "column" | "endLine" | "endColumn">,
+): { from: number; to: number } {
+  const { doc } = state;
+  const line = (number: number) =>
+    doc.line(Math.max(1, Math.min(number, doc.lines)));
+  const at = (number: number, column: number | undefined, end: boolean) => {
+    const target = line(number);
+    if (column === undefined) return end ? target.to : target.from;
+    return Math.min(target.from + Math.max(column, 1) - 1, target.to);
+  };
+  const from = at(range.line, range.column, false);
+  const to = at(
+    range.endLine ?? range.line,
+    range.column === undefined ? undefined : range.endColumn,
+    true,
+  );
+  return { from, to: Math.max(from, to) };
 }

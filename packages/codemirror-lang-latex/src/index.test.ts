@@ -1,12 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { expect, test } from "bun:test";
 
 import { CompletionContext } from "@codemirror/autocomplete";
 import { ensureSyntaxTree, foldable, syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { fileTests } from "@lezer/generator/test";
 import { highlightTree, tagHighlighter, tags } from "@lezer/highlight";
 
 import {
@@ -22,6 +19,7 @@ import {
   latexLinter,
   latexTags,
   texLanguageDescriptions,
+  toCodeMirrorDiagnostic,
 } from "./index.js";
 
 function lint(doc: string, extensions: Extension[] = [latex()]) {
@@ -55,26 +53,6 @@ function highlighted(doc: string, extension: Extension) {
   );
   return spans;
 }
-
-describe("LaTeX grammar corpus", () => {
-  const cases = readFileSync(
-    join(import.meta.dir, "../test/cases.txt"),
-    "utf8",
-  );
-  for (const { name, run } of fileTests(cases, "cases.txt")) {
-    test(name, () => run(latexLanguage.parser));
-  }
-});
-
-describe("BibTeX grammar corpus", () => {
-  const cases = readFileSync(
-    join(import.meta.dir, "../test/bibtex.txt"),
-    "utf8",
-  );
-  for (const { name, run } of fileTests(cases, "bibtex.txt")) {
-    test(name, () => run(bibtexLanguage.parser));
-  }
-});
 
 test("highlights math environment body as math and starred EnvName as environment", () => {
   const doc = "\\begin{equation*}\n  a + b = c\n\\end{equation*}";
@@ -202,33 +180,46 @@ Inline $x + y$, display \[z\], and \verb|{unclosed $ |.
   expect(lint(doc)).toEqual([]);
 });
 
-test("linter reports mismatched and unclosed environments, braces, and math", () => {
+test("linter reports checkSyntax problems as CodeMirror diagnostics", () => {
+  expect(lint("Hello \\textbf{world")).toEqual([
+    {
+      from: 13,
+      to: 14,
+      severity: "error",
+      message: "Unclosed brace “{”",
+      source: "unmatched-brace",
+    },
+  ]);
   expect(lint("\\begin{itemize}\n\\end{enumerate}")[0]?.message).toContain(
     "Mismatched \\end{enumerate}",
-  );
-  expect(lint("\\begin{document}\nHello")[0]?.message).toContain(
-    "Unclosed environment",
-  );
-  expect(
-    lint("\\begin{document}\n\\begin{itemize}\n\\item a\n\\end{document}").map(
-      (d) => d.message,
-    ),
-  ).toEqual(["Unclosed environment “itemize”"]);
-  expect(lint("\\end{orphan}")[0]?.message).toContain(
-    "Unexpected \\end{orphan}",
-  );
-  expect(lint("\\begin{verbatim}\nno end")[0]?.message).toContain(
-    "Unclosed environment “verbatim”",
-  );
-  expect(lint("Hello \\textbf{world")[0]?.message).toContain("Unclosed brace");
-  expect(lint("Hello }")[0]?.message).toContain("Unmatched closing brace");
-  expect(lint("Math $x + y")[0]?.message).toContain("Unclosed math delimiter");
-  expect(lint("Math \\(x\\]")[0]?.message).toContain(
-    "Mismatched math delimiter",
   );
   expect(lint("Hello \\textbf{world", [])[0]?.message).toContain(
     "Unclosed brace",
   );
+  const state = EditorState.create({ doc: "Hello }" });
+  expect(latexLinter({ checkBraces: false })({ state } as EditorView)).toEqual(
+    [],
+  );
+});
+
+test("toCodeMirrorDiagnostic maps whole-line diagnostics and fixes", () => {
+  const state = EditorState.create({ doc: "one\ntwo\nthree" });
+  const diagnostic = toCodeMirrorDiagnostic(state, {
+    source: "compile",
+    code: "undefined-reference",
+    severity: "warning",
+    message: "Reference undefined",
+    line: 2,
+    endLine: 9,
+    fixes: [
+      {
+        title: "Replace",
+        edits: [{ line: 1, column: 1, endLine: 1, endColumn: 4, text: "1" }],
+      },
+    ],
+  });
+  expect(diagnostic).toMatchObject({ from: 4, to: 13, severity: "warning" });
+  expect(diagnostic.actions?.map((action) => action.name)).toEqual(["Replace"]);
 });
 
 test("completion suggests environments, document commands, and package/biblatex commands", async () => {
