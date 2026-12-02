@@ -7,6 +7,7 @@ import {
   formatLatex,
   texFmtConfigKeys,
   type TexFmtOptions,
+  texFmtOptionsFromConfig,
 } from "./index.js";
 import upstream from "./wasm/config-keys.json";
 
@@ -46,6 +47,50 @@ describe("upstream config keys", () => {
     const { main } = await import("./wasm/tex_fmt.js");
     const config = cliOnlyKeys.map((key) => `${key} = true`).join("\n");
     expect(main(input, config).output).toBe(main(input, "").output);
+  });
+});
+
+describe("texFmtOptionsFromConfig", () => {
+  test("reads every option under its tex-fmt.toml name", () => {
+    const config = {
+      wrap: false,
+      wraplen: 100,
+      wrapmin: 90,
+      tabsize: 4,
+      tabchar: "tab",
+      "format-tables": true,
+      lists: ["steps"],
+      verbatims: ["code"],
+      "no-indent-envs": ["proof"],
+      "wrap-chars": [" ", "-"],
+      verbosity: "info",
+    } as const;
+    const options = texFmtOptionsFromConfig(config);
+    expect(Object.keys(options).sort()).toEqual(
+      Object.keys(texFmtConfigKeys).sort(),
+    );
+    expect(options).toMatchObject({
+      formatTables: true,
+      noIndentEnvs: ["proof"],
+      wrapChars: [" ", "-"],
+    });
+  });
+
+  test("leaves out keys tex-fmt doesn't read and unset values", () => {
+    expect(
+      texFmtOptionsFromConfig({
+        check: true,
+        formatTables: true,
+        wrap: undefined,
+        tabsize: 3,
+      }),
+    ).toEqual({ tabsize: 3 });
+  });
+
+  test("formats with options from a config", async () => {
+    expect(await format(itemize, texFmtOptionsFromConfig({ tabsize: 4 }))).toBe(
+      "\\begin{itemize}\n    \\item Hello\n\\end{itemize}\n",
+    );
   });
 });
 
