@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
-import { zoomPercent, zoomPresets } from "#/lib/zoom";
+import { zoomPercent, zoomPresets } from "#/lib/workspace/zoom";
 
 /** The current zoom, with a menu of steps, fits, and fixed scales. */
 export function ZoomMenu<Fit extends string>({

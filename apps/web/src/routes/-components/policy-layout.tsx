@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { Page } from "./page";
+import { Page } from "#/components/page";
 
 export interface PolicySection {
   id: string;

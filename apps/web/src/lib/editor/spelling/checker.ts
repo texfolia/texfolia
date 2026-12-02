@@ -1,5 +1,5 @@
-import { LruCache } from "#/lib/lru-cache";
-import { createWorkerClient } from "#/lib/worker-client";
+import { LruCache } from "#/lib/editor/spelling/lru-cache";
+import { createWorkerClient } from "#/lib/editor/worker-client";
 
 import type { SpellingDictionary } from "./languages";
 

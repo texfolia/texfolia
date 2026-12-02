@@ -6,8 +6,6 @@ import {
 } from "dockview-react";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
-import { BinaryPreview } from "#/components/binary-preview";
-import { lazyPanel } from "#/components/lazy-panel";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
@@ -27,9 +25,11 @@ import {
 import type { FilePanelParams } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-editor-comments";
 
+import { BinaryPreview } from "./binary-preview";
 import { DocumentEditor } from "./document-editor";
 import { GeneratedFile } from "./generated-file";
 import type { FloatInsertContext } from "./insert-float";
+import { lazyPanel } from "./lazy-panel";
 import type { MarkdownPreviewParams } from "./markdown-preview";
 import { ScratchpadEditor } from "./scratchpad-editor";
 import type { SymbolPreambleSource } from "./symbol-palette";

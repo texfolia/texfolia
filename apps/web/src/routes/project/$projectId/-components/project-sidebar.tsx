@@ -2,7 +2,6 @@ import { IconX } from "@tabler/icons-react";
 import type { BuildSnapshot } from "@texfolia/contracts";
 import { type RefObject, useMemo, useState } from "react";
 
-import { lazyPanel } from "#/components/lazy-panel";
 import { Button } from "#/components/ui/button";
 import {
   Dialog,
@@ -24,6 +23,7 @@ import {
 } from "#/providers/workspace-provider";
 
 import { CreateNodeForm, type CreateNodeHandle } from "./create-node-form";
+import { lazyPanel } from "./lazy-panel";
 import { ProjectExport, type ProjectExportHandle } from "./project-export";
 import { ProjectFileTree } from "./project-file-tree";
 import type { SearchRequest } from "./project-search";

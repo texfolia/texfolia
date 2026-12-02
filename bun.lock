@@ -69,6 +69,7 @@
         "@tanstack/query-db-collection": "1.5.2",
         "@tanstack/react-db": "^1.0.0-rc.1.4",
         "@tanstack/react-hotkeys": "0.29.6",
+        "@tanstack/react-query": "5.107.2",
         "@tanstack/react-router": "1.170.46",
         "@tanstack/react-start": "1.169.4",
         "@tanstack/react-table": "^9.3.1",
@@ -105,7 +106,6 @@
         "isomorphic-git": "^1.44.14",
         "katex": "^0.19.1",
         "lib0": "^0.2.120",
-        "motion": "^14.14.0",
         "nspell": "2.1.5",
         "pdfjs-dist": "6.3.289",
         "react": "^19.2.0",
@@ -998,6 +998,8 @@
     "@tanstack/react-devtools": ["@tanstack/react-devtools@0.10.14", "", { "dependencies": { "@tanstack/devtools": "0.16.0" }, "peerDependencies": { "@types/react": ">=16.8", "@types/react-dom": ">=16.8", "react": ">=16.8", "react-dom": ">=16.8" } }, "sha512-wFoNpqiU03MDbY1RljhX4vMUoGWwqpa5AZthWEaJRrojBFWFoB57lzzIM5r+EPGi+BsEX+OcXkn8Zkfoe4hGiA=="],
 
     "@tanstack/react-hotkeys": ["@tanstack/react-hotkeys@0.29.6", "", { "dependencies": { "@tanstack/hotkeys": "0.40.2" }, "peerDependencies": { "react": ">=18.0.0", "react-dom": ">=18.0.0" } }, "sha512-LScofNDTsxU3l/Gv/HIqiBvKAJNku+63WZSVo/eKoGtxOSnfOgAse9QLyGUIIUKCfsOHRIPIlb++Aoi8mcwSgQ=="],
+
+    "@tanstack/react-query": ["@tanstack/react-query@5.107.2", "", { "dependencies": { "@tanstack/query-core": "5.107.2" }, "peerDependencies": { "@types/react": "^18 || ^19", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-3MSu2ORVbZXTSAyatzyksNBpb8RlhyjU7QMNkmxkwvOEYaYo5HfUTnOBQ6+zsbOEpI4HQLeIECd0jcZRKHRI5w=="],
 
     "@tanstack/react-router": ["@tanstack/react-router@1.170.46", "", { "dependencies": { "@tanstack/history": "1.162.5", "@tanstack/react-store": "^0.11.2", "@tanstack/router-core": "1.171.39", "isbot": "^5.1.22" }, "peerDependencies": { "react": ">=18.0.0 || >=19.0.0", "react-dom": ">=18.0.0 || >=19.0.0" } }, "sha512-ez1iNIhsPjGlaDHg3BXWs67EWVIYzB2tbopEHYDESdkO7owgkGb5de52+5Kv2v1fxdkggcNzo35bdk4arTVGQw=="],
 

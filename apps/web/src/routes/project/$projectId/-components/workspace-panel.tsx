@@ -1,6 +1,5 @@
 import { IconTerminal2, IconX } from "@tabler/icons-react";
 
-import { ResizeHandle } from "#/components/resize-handle";
 import { Button } from "#/components/ui/button";
 import {
   Empty,
@@ -16,6 +15,7 @@ import {
   type PanelView,
 } from "#/lib/workspace/workspace-layout";
 
+import { ResizeHandle } from "./resize-handle";
 import { WorkspaceLogs } from "./workspace-logs";
 import { WorkspaceProblems } from "./workspace-problems";
 

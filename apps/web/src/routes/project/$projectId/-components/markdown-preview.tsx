@@ -1,8 +1,6 @@
 import type { IDockviewPanelProps } from "dockview-react";
 import { useEffect, useMemo } from "react";
 
-import { HighlightedMarkdown } from "#/components/highlighted-markdown";
-import { ImagePreview } from "#/components/image-preview";
 import { scratchpadId } from "#/lib/collaboration";
 import { renderPlainTextMentions } from "#/lib/mentions/tokens";
 import { imageType } from "#/lib/storage";
@@ -10,6 +8,9 @@ import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
+
+import { HighlightedMarkdown } from "./highlighted-markdown";
+import { ImagePreview } from "./image-preview";
 
 export type MarkdownPreviewParams = { source: string };
 

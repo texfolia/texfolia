@@ -16,6 +16,7 @@ import {
 import { SettingsProvider } from "../../src/providers/settings-provider";
 import { ThemeProvider } from "../../src/providers/theme-provider";
 import { ProjectWorkspace } from "../../src/routes/project/$projectId/-components/project-workspace";
+import { WorkspaceQueries } from "../../src/routes/project/$projectId/-components/workspace-queries";
 
 import "../../src/styles.css";
 
@@ -43,21 +44,23 @@ const settings = {
 };
 const route = createRootRoute({
   component: () => (
-    <ThemeProvider userId={userId}>
-      <SettingsProvider userId={userId} project={settings}>
-        <ProjectFilesProvider store={files}>
-          <Profiler
-            id="workspace"
-            onRender={(_id, _phase, actualDuration) => {
-              rendered.commits++;
-              rendered.ms += actualDuration;
-            }}
-          >
-            <ProjectWorkspace project={project} userId={userId} />
-          </Profiler>
-        </ProjectFilesProvider>
-      </SettingsProvider>
-    </ThemeProvider>
+    <WorkspaceQueries>
+      <ThemeProvider userId={userId}>
+        <SettingsProvider userId={userId} project={settings}>
+          <ProjectFilesProvider store={files}>
+            <Profiler
+              id="workspace"
+              onRender={(_id, _phase, actualDuration) => {
+                rendered.commits++;
+                rendered.ms += actualDuration;
+              }}
+            >
+              <ProjectWorkspace project={project} userId={userId} />
+            </Profiler>
+          </ProjectFilesProvider>
+        </SettingsProvider>
+      </ThemeProvider>
+    </WorkspaceQueries>
   ),
 });
 const router = createRouter({

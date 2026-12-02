@@ -27,11 +27,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import {
-  PanelAction,
-  PanelActions,
-  PanelHeader,
-} from "#/components/panel-header";
 import { latexEditorExtensions } from "#/components/rich-text/extensions";
 import {
   openSelectedSource,
@@ -88,6 +83,7 @@ import {
   InsertTableForm,
 } from "./insert-float";
 import { PackageSuggestions } from "./package-suggestions";
+import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 
 export type EditorMode = "source" | "visual";

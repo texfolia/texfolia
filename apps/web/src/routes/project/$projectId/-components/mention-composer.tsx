@@ -11,13 +11,13 @@ import {
 
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { InputGroup } from "#/components/ui/input-group";
-import { fuzzyFilter } from "#/lib/fuzzy";
 import {
   formatMentionToken,
   type MentionCandidate,
   mentionQueryBefore,
   parseMentions,
 } from "#/lib/mentions/tokens";
+import { fuzzyFilter } from "#/lib/workspace/fuzzy";
 
 const maxSuggestions = 8;
 

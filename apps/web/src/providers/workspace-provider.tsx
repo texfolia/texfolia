@@ -4,7 +4,6 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
-import type { Comments } from "#/hooks/use-comments";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import type { EditorHandle } from "#/lib/editor/handle";
 import type { LatexProblem } from "#/lib/editor/latex/analysis";
@@ -14,6 +13,7 @@ import type { SyncTex, SyncTexBox } from "#/lib/editor/latex/synctex";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
+import type { Comments } from "#/routes/project/$projectId/-hooks/use-comments";
 
 export type { FileState } from "#/lib/workspace/file-drafts";
 

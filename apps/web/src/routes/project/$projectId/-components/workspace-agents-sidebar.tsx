@@ -1,9 +1,9 @@
-import { lazyPanel } from "#/components/lazy-panel";
 import { useHasBeen } from "#/hooks/use-has-been";
 import type { Store } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
 import { useAssistantEditor } from "#/routes/project/$projectId/-hooks/use-assistant-editor";
 
+import { lazyPanel } from "./lazy-panel";
 import { SidebarResize } from "./sidebar-resize";
 
 const AssistantSidebar = lazyPanel("The assistant", async () => {

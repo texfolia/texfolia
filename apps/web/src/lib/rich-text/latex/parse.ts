@@ -722,8 +722,3 @@ export function parseLatex(source: string, schema: Schema = latexSchema) {
     schema.nodes.rawBlock!.create({ raw: source, kind: "source", gap: "" }),
   ]);
 }
-
-/** Inline nodes of a snippet, such as a pasted command or symbol. */
-export function parseLatexInline(source: string, schema: Schema = latexSchema) {
-  return new Parser(source, schema).inline(0, source.length);
-}

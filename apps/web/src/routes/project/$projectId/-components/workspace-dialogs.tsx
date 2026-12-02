@@ -1,11 +1,11 @@
 import type { ComponentProps } from "react";
 
-import { lazyPanel } from "#/components/lazy-panel";
 import { useHasBeen } from "#/hooks/use-has-been";
 import type { usePalette } from "#/routes/project/$projectId/-hooks/use-palette";
 import type { useReferences } from "#/routes/project/$projectId/-hooks/use-references";
 
 import type { AddReferenceDialog as AddReference } from "./add-reference-dialog";
+import { lazyPanel } from "./lazy-panel";
 import type { WorkspaceCommand } from "./workspace-palette";
 
 const SettingsDialog = lazyPanel("Settings", async () => {

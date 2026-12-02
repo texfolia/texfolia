@@ -287,7 +287,7 @@ Below the medium breakpoint (48rem), opening a sidebar closes the others. Sideba
 
 ### Site
 
-Pages use a centered column up to `max-w-7xl` with generous vertical rhythm. Only the landing page uses serif headings; pricing and policy pages use Noto Sans headings. Policy pages use `src/components/policy-layout.tsx`.
+Pages use a centered column up to `max-w-7xl` with generous vertical rhythm. Only the landing page uses serif headings; pricing and policy pages use Noto Sans headings. Policy pages use `src/routes/-components/policy-layout.tsx`.
 
 The site header is sticky. On `/`, it sits over the illustrated hero and fades in its background and bottom border as the page scrolls. On other pages it starts solid. Below the hero, small neutral illustrations isolate individual product features.
 

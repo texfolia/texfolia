@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { getOrganizations } from "#/lib/organization.functions";
+import { getOrganizations } from "#/lib/organizations/organization.functions";
 import {
   OrganizationError,
   OrganizationsPage,

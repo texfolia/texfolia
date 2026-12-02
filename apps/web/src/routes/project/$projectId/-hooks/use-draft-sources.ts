@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { debounce } from "#/lib/debounce";
+import { debounce } from "#/lib/workspace/debounce";
 import { draftSources, type FileDrafts } from "#/lib/workspace/file-drafts";
 
 const followDelayMs = 150;

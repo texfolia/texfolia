@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { getOrganizationInvitation } from "#/lib/organization.functions";
+import { getOrganizationInvitation } from "#/lib/organizations/organization.functions";
 import {
   InvitationError,
   InvitationPage,

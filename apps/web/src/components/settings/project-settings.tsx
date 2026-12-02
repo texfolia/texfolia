@@ -7,7 +7,6 @@ import {
 import { useId, useSyncExternalStore } from "react";
 import * as v from "valibot";
 
-import { LatexFormatSettingsFields } from "#/components/latex-format-settings";
 import { Field, FieldLabel } from "#/components/ui/field";
 import {
   Item,
@@ -31,6 +30,8 @@ import {
 } from "#/lib/projects";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
+
+import { LatexFormatSettingsFields } from "./latex-format-settings";
 
 export function ProjectSettings() {
   return (

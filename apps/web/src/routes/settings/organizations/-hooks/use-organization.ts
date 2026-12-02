@@ -1,7 +1,7 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import type { getOrganizations } from "#/lib/organization.functions";
+import type { getOrganizations } from "#/lib/organizations/organization.functions";
 import { mainOrgRole } from "#/lib/roles";
 
 type Overview = Awaited<ReturnType<typeof getOrganizations>>;
