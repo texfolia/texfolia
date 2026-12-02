@@ -1,4 +1,6 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
+import type { FileDiagnostic } from "@texfolia/latex";
+import type { latexCompletion } from "@texfolia/latex-analysis/completion";
 import { createContext, type ReactNode, useContext } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -6,8 +8,6 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import type { EditorHandle } from "#/lib/editor/handle";
-import type { LatexProblem } from "#/lib/editor/latex/analysis";
-import type { latexCompletion } from "#/lib/editor/latex/completion";
 import type { FormatSettings } from "#/lib/editor/latex/format";
 import type { LintRules } from "#/lib/editor/latex/language";
 import type { SyncTex, SyncTexBox } from "#/lib/editor/latex/synctex";
@@ -67,7 +67,7 @@ export type WorkspaceActions = {
     id: string,
     position: { line: number; column: number },
   ) => void;
-  reportSyntax: (path: string, problems: LatexProblem[]) => void;
+  reportSyntax: (path: string, problems: FileDiagnostic[]) => void;
   reportGitBranch: (branch: string | null) => void;
   /** Logs the failure and shows "Git unavailable" in the status bar. */
   reportGitFailure: (error: unknown) => void;
@@ -114,8 +114,8 @@ export type WorkspaceBuild = {
 
 /** Problems, which change as the analysis follows edits. */
 export type WorkspaceDiagnostics = {
-  problems: ReadonlyMap<string, LatexProblem[]>;
-  allProblems: LatexProblem[];
+  problems: ReadonlyMap<string, FileDiagnostic[]>;
+  allProblems: FileDiagnostic[];
 };
 
 /** Everything the workspace shows that changes while it is open. */

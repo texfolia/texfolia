@@ -1,11 +1,15 @@
-import { type Config, CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
+import {
+  type Config,
+  CONFIG_FILENAME,
+  type FileDiagnostic,
+  parseConfig,
+} from "@texfolia/latex";
 import { lintConfigDiagnostics } from "@texfolia/lint";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { type LatexProblem, latexProblem } from "#/lib/editor/latex/analysis";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
 
-const noProblems: LatexProblem[] = [];
+const noProblems: FileDiagnostic[] = [];
 
 /**
  * The project's texfolia.toml, read from its root as it's edited. A file
@@ -15,7 +19,7 @@ const noProblems: LatexProblem[] = [];
 export function useToolchainConfig(
   paths: ReadonlyMap<string, string>,
   drafts: FileDrafts,
-): { config: Config | undefined; problems: LatexProblem[] } {
+): { config: Config | undefined; problems: FileDiagnostic[] } {
   const id = useMemo(() => {
     for (const [nodeId, path] of paths)
       if (path === CONFIG_FILENAME) return nodeId;
@@ -32,9 +36,10 @@ export function useToolchainConfig(
       : parsed.diagnostics;
     return {
       config,
-      problems: diagnostics.map((diagnostic) =>
-        latexProblem({ ...diagnostic, path: CONFIG_FILENAME }),
-      ),
+      problems: diagnostics.map((diagnostic) => ({
+        ...diagnostic,
+        path: CONFIG_FILENAME,
+      })),
     };
   }, [text]);
 }

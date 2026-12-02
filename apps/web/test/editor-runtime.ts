@@ -241,6 +241,18 @@ try {
   await page.keyboard.insertText("Inserted ");
   await page.getByText("2 results in 1 file").waitFor();
 
+  console.info("Checking project problems");
+  await page.keyboard.insertText("\\cite{nowhere} ");
+  const problemsButton = status.getByRole("button", { name: /^Problems \(/ });
+  await problemsButton.click();
+  const problems = page.getByRole("region", { name: "LaTeX problems" });
+  await problems.getByText("Unknown citation “nowhere”").waitFor();
+  await problems
+    .getByRole("button", { name: "Add reference", exact: true })
+    .waitFor();
+  await problemsButton.click();
+  await problems.waitFor({ state: "detached" });
+
   console.info("Checking workers");
   assert.equal(await workers(page, "analysis.worker"), 1);
   for (const name of ["a.tex", "b.tex"])

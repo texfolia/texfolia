@@ -1,3 +1,7 @@
+import {
+  editorKeymapLabels,
+  editorKeymaps,
+} from "@texfolia/codemirror-keymaps";
 import { useId, useState } from "react";
 
 import { Checkbox } from "#/components/ui/checkbox";
@@ -13,10 +17,6 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "#/components/ui/native-select";
-import {
-  editorKeymapLabels,
-  editorKeymaps,
-} from "#/lib/editor/keymaps/keymaps";
 import { draftOf } from "#/lib/settings/settings-store";
 import { autoCompileDelays } from "#/lib/settings/settings.schema";
 import { useSettings } from "#/providers/settings-provider";

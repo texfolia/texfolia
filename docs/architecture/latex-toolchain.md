@@ -59,7 +59,8 @@ and stop, rather than run with part of the settings.
 
 [`diagnostics.ts`](../../packages/latex/src/diagnostics.ts) defines
 `Diagnostic`: `source`, `code`, `severity`, `message`, an optional `path`,
-1-based `line`/`column`/`endLine`/`endColumn`, and optional `fixes`.
+1-based `line`/`column`/`endLine`/`endColumn`, optional `fixes`, and
+optional `data`.
 
 - **Lines and columns, not offsets.** The CLI prints them and LSP uses them,
   and compile diagnostics only have lines, for files the editor may not have
@@ -69,6 +70,11 @@ and stop, rather than run with part of the settings.
   position encoding all count UTF-16 code units, so nothing converts.
 - **`code` is stable.** Config files refer to it, so renaming a code is a
   breaking change.
+- **`data` is per code.** Facts an action needs that the range and message
+  don't hold, such as the undefined key of `unknown-citation` for "Add
+  reference". LSP's `Diagnostic.data` has the same role. Each code that sets
+  it exports a typed reader (`unknownCitationKey` in
+  `@texfolia/latex-analysis`), so callers don't read the record directly.
 - **Consumers.** `toCodeMirrorDiagnostic` (in `@texfolia/codemirror-lang-latex`)
   for the editor, `formatDiagnostic` for command-line output, and
   `toLspDiagnostic` for the language server.
@@ -83,6 +89,27 @@ at its edge, in
 [`apps/web/src/lib/compile/diagnostics.ts`](../../apps/web/src/lib/compile/diagnostics.ts):
 `source: "compile"`, `code` from `kind`, whole-line ranges. The compiler and
 the AI tool are unchanged.
+
+## Project analysis diagnostics
+
+Checks across a project's files (undefined labels, unknown citations,
+duplicate or unused bibliography entries, missing included files, unused
+images) live in the private `@texfolia/latex-analysis` package and report
+`source: "project"` diagnostics with these codes: `undefined-label`,
+`unknown-citation`, `duplicate-bib-key`, `unused-bib-entry`,
+`missing-file` and `unused-image` (NAT-530, decided by Nate on 2026-12-02).
+They used to have an app-only `LatexProblem` shape with offsets and extra
+fields; now the Problems view, the editor and the compile and config problems
+all use `FileDiagnostic`.
+
+- **Suggestions are unsafe fixes.** An unknown citation's similar keys are
+  fixes that replace the key. Each is a guess at a typo, so none is safe and
+  `--fix` never picks one. The editor labels them "Use “key”" and applies one
+  only while the range still holds the undefined key, because the analysis
+  runs in a worker and can be a few edits behind.
+- **Unused images cover the whole file.** They are reported on line 1 with no
+  column; `unusedImagePath` tells the Problems view to show only the path and
+  offer Delete.
 
 ## Lint: @texfolia/lint
 

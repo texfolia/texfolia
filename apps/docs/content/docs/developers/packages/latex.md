@@ -67,23 +67,26 @@ which runs them with the rest.
 
 A `Diagnostic` is a plain object, so it can be sent as JSON:
 
-| Field       | Type                                                              | Meaning                                             |
-| ----------- | ----------------------------------------------------------------- | --------------------------------------------------- |
-| `source`    | `"syntax"`, `"lint"`, `"fmt"`, `"prose"`, `"config"`, `"compile"` | The tool that reported it                           |
-| `code`      | string                                                            | A stable id, such as a rule name: `unmatched-brace` |
-| `severity`  | `"error"`, `"warning"`, `"info"`, `"hint"`                        | How serious it is                                   |
-| `message`   | string                                                            | One sentence                                        |
-| `path`      | string, optional                                                  | The file, relative to the project root              |
-| `line`      | integer ≥ 1                                                       | Where it starts                                     |
-| `column`    | integer ≥ 1, optional                                             | Where it starts on `line`; without it, whole lines  |
-| `endLine`   | integer ≥ 1, optional                                             | Where it ends; defaults to `line`                   |
-| `endColumn` | integer ≥ 1, optional                                             | Where it ends, exclusive                            |
-| `fixes`     | `DiagnosticFix[]`, optional                                       | Changes that resolve it, best first                 |
+| Field       | Type                                                                           | Meaning                                              |
+| ----------- | ------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `source`    | `"syntax"`, `"lint"`, `"fmt"`, `"prose"`, `"config"`, `"compile"`, `"project"` | The tool that reported it                            |
+| `code`      | string                                                                         | A stable id, such as a rule name: `unmatched-brace`  |
+| `severity`  | `"error"`, `"warning"`, `"info"`, `"hint"`                                     | How serious it is                                    |
+| `message`   | string                                                                         | One sentence                                         |
+| `path`      | string, optional                                                               | The file, relative to the project root               |
+| `line`      | integer ≥ 1                                                                    | Where it starts                                      |
+| `column`    | integer ≥ 1, optional                                                          | Where it starts on `line`; without it, whole lines   |
+| `endLine`   | integer ≥ 1, optional                                                          | Where it ends; defaults to `line`                    |
+| `endColumn` | integer ≥ 1, optional                                                          | Where it ends, exclusive                             |
+| `fixes`     | `DiagnosticFix[]`, optional                                                    | Changes that resolve it, best first                  |
+| `data`      | object of JSON values, optional                                                | Facts that actions on it need, defined by its `code` |
 
 Lines and columns are 1-based, and columns count UTF-16 code units, like
 JavaScript strings, CodeMirror and the Language Server Protocol. A diagnostic
 without `column` covers whole lines: the Texfolia compiler, which reads TeX's
-log, only knows lines.
+log, only knows lines. `project` diagnostics come from checks across a
+project's files, such as an undefined label or citation. `FileDiagnostic` is a
+`Diagnostic` whose `path` is set.
 
 A `DiagnosticFix` has a `title`, `edits`, and `safe`: `true` when the fix only
 corrects the problem and keeps what the author meant. Fixes without it are

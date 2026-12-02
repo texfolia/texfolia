@@ -2,7 +2,15 @@
   "type": "object",
   "properties": {
     "source": {
-      "enum": ["syntax", "lint", "fmt", "prose", "config", "compile"],
+      "enum": [
+        "syntax",
+        "lint",
+        "fmt",
+        "prose",
+        "config",
+        "compile",
+        "project"
+      ],
       "type": "string"
     },
     "code": {
@@ -76,6 +84,13 @@
         },
         "required": ["title", "edits"]
       }
+    },
+    "data": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
     }
   },
   "required": ["source", "code", "severity", "message", "line"],

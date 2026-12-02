@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 
+import { editorKeymaps } from "@texfolia/codemirror-keymaps";
 import {
   editorKeymaps as contractKeymaps,
   shortcutActionIds,
   themeIds,
 } from "@texfolia/contracts/settings";
 
-import { editorKeymaps } from "#/lib/editor/keymaps/keymaps";
 import { themeCatalog } from "#/lib/editor/themes/themes";
 import { shortcutIds } from "#/lib/shortcuts/shortcuts";
 

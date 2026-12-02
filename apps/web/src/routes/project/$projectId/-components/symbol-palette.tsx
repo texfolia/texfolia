@@ -1,13 +1,13 @@
 import { IconX } from "@tabler/icons-react";
-import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
 import {
   latexPreamble,
   type LatexSymbol,
   searchLatexSymbols,
-} from "#/lib/editor/latex/symbols";
+} from "@texfolia/latex-symbols";
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 
 /** The file whose preamble loads packages. Its text is followed while open. */
 export type SymbolPreambleSource = {

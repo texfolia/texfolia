@@ -1,15 +1,14 @@
+import type { EditorKeymap } from "@texfolia/codemirror-keymaps";
+import {
+  keymapHistory,
+  loadedKeymapExtension,
+  loadKeymapExtension,
+} from "@texfolia/codemirror-keymaps/extension";
 import CodeMirror, { keymap, Prec } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
-
-import {
-  keymapHistory,
-  loadedKeymapExtension,
-  loadKeymapExtension,
-} from "#/lib/editor/keymaps/extension";
-import type { EditorKeymap } from "#/lib/editor/keymaps/keymaps";
 
 import { type ShortcutAction } from "../../src/lib/shortcuts/shortcuts";
 import {

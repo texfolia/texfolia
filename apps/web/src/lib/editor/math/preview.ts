@@ -1,4 +1,10 @@
 import {
+  extractLatexMacros,
+  type LatexMacroMap,
+  type MathRange,
+  mathRangeAt,
+} from "@texfolia/latex-math";
+import {
   EditorView,
   type Extension,
   hoverTooltip,
@@ -11,13 +17,6 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from "@uiw/react-codemirror";
-
-import {
-  extractLatexMacros,
-  type LatexMacroMap,
-  type MathRange,
-  mathRangeAt,
-} from "#/lib/editor/latex/math";
 
 import {
   getLoadedMathRenderer,

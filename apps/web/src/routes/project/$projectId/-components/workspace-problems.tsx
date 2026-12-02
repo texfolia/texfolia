@@ -1,4 +1,5 @@
 import { IconSparkles, IconTrash } from "@tabler/icons-react";
+import { unknownCitationKey, unusedImagePath } from "@texfolia/latex-analysis";
 import { useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -26,86 +27,87 @@ export function WorkspaceProblems() {
       )}
       {allProblems.length ? (
         <ul className="flex flex-col gap-1">
-          {allProblems.map((problem, index) => (
-            <li
-              key={`${problem.path}:${problem.line}:${index}`}
-              className="flex items-start gap-1"
-            >
-              <Button
-                variant="ghost"
-                className="h-auto min-w-0 flex-1 justify-start gap-3 text-left whitespace-normal"
-                onClick={() => reveal(problem.path, problem.line)}
+          {allProblems.map((problem, index) => {
+            const citationKey = unknownCitationKey(problem);
+            const imagePath = unusedImagePath(problem);
+            return (
+              <li
+                key={`${problem.path}:${problem.line}:${index}`}
+                className="flex items-start gap-1"
               >
-                <span
-                  className={
-                    problem.severity === "error"
-                      ? "text-destructive"
-                      : "text-muted-foreground"
-                  }
-                >
-                  {problem.unusedAsset
-                    ? problem.path
-                    : `${problem.path}:${problem.line}`}
-                </span>
-                {problem.message}
-              </Button>
-              {canWrite && problem.severity !== "info" && (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  aria-label={`Fix with AI: ${problem.message}`}
-                  onClick={() => askAi(problemPrompt(problem))}
+                  className="h-auto min-w-0 flex-1 justify-start gap-3 text-left whitespace-normal"
+                  onClick={() => reveal(problem.path, problem.line)}
                 >
-                  <IconSparkles />
-                  Fix with AI
+                  <span
+                    className={
+                      problem.severity === "error"
+                        ? "text-destructive"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {imagePath ?? `${problem.path}:${problem.line}`}
+                  </span>
+                  {problem.message}
                 </Button>
-              )}
-              {problem.citation && canWrite && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => addReference(problem.citation?.key)}
-                >
-                  Add reference
-                </Button>
-              )}
-              {problem.unusedAsset && canWrite && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive hover:text-destructive shrink-0"
-                  disabled={deletingPath === problem.unusedAsset.path}
-                  aria-label={`Delete unused image ${problem.unusedAsset.path}`}
-                  onClick={() => {
-                    const assetPath = problem.unusedAsset?.path;
-                    if (!assetPath) return;
-                    setDeleteError("");
-                    setDeletingPath(assetPath);
-                    deleteNode(assetPath)
-                      .catch((error: unknown) =>
-                        setDeleteError(
-                          error instanceof Error
-                            ? error.message
-                            : `Could not delete ${assetPath}. Try again.`,
-                        ),
-                      )
-                      .finally(() =>
-                        setDeletingPath((current) =>
-                          current === assetPath ? null : current,
-                        ),
-                      );
-                  }}
-                >
-                  <IconTrash />
-                  {deletingPath === problem.unusedAsset.path
-                    ? "Deleting…"
-                    : "Delete"}
-                </Button>
-              )}
-            </li>
-          ))}
+                {canWrite &&
+                  (problem.severity === "error" ||
+                    problem.severity === "warning") && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0"
+                      aria-label={`Fix with AI: ${problem.message}`}
+                      onClick={() => askAi(problemPrompt(problem))}
+                    >
+                      <IconSparkles />
+                      Fix with AI
+                    </Button>
+                  )}
+                {citationKey !== undefined && canWrite && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => addReference(citationKey)}
+                  >
+                    Add reference
+                  </Button>
+                )}
+                {imagePath !== undefined && canWrite && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:text-destructive shrink-0"
+                    disabled={deletingPath === imagePath}
+                    aria-label={`Delete unused image ${imagePath}`}
+                    onClick={() => {
+                      const assetPath = imagePath;
+                      setDeleteError("");
+                      setDeletingPath(assetPath);
+                      deleteNode(assetPath)
+                        .catch((error: unknown) =>
+                          setDeleteError(
+                            error instanceof Error
+                              ? error.message
+                              : `Could not delete ${assetPath}. Try again.`,
+                          ),
+                        )
+                        .finally(() =>
+                          setDeletingPath((current) =>
+                            current === assetPath ? null : current,
+                          ),
+                        );
+                    }}
+                  >
+                    <IconTrash />
+                    {deletingPath === imagePath ? "Deleting…" : "Delete"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="text-muted-foreground">No problems.</p>

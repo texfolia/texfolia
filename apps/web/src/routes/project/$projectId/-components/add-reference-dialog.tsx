@@ -1,3 +1,11 @@
+import {
+  entryAppendix,
+  newBibFile,
+  parseReferenceId,
+  setEntryKey,
+  uniqueEntryKey,
+  validEntryKey,
+} from "@texfolia/latex-analysis";
 import { useId, useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -21,14 +29,6 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "#/components/ui/native-select";
-import {
-  entryAppendix,
-  newBibFile,
-  parseReferenceId,
-  setEntryKey,
-  uniqueEntryKey,
-  validEntryKey,
-} from "#/lib/editor/latex/bibtex";
 import { findReference } from "#/lib/references/references.functions";
 import type { ReferenceLookup } from "#/lib/references/references.server";
 

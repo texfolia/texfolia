@@ -24,6 +24,8 @@ README.
   events and their boundaries
 - [LaTeX toolchain core](architecture/latex-toolchain.md): the shared parser,
   `texfolia.toml`, and diagnostics format, and why
+- [Private workspace packages](architecture/web-packages.md): the editor
+  libraries `apps/web` imports from `packages/*`, and what stays in the app
 
 ## Features
 

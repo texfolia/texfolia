@@ -1,0 +1,26 @@
+{
+  "name": "@texfolia/latex-table",
+  "version": "0.0.0",
+  "private": true,
+  "description": "LaTeX tables and floats: table, figure and float snippets and the CodeMirror commands that insert them.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/state": "^6.5.2",
+    "@texfolia/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "typescript": "^6.0.2"
+  },
+  "peerDependencies": {
+    "@codemirror/state": "^6.5.2"
+  }
+}

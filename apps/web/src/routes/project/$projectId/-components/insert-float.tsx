@@ -1,3 +1,19 @@
+import {
+  captionProblem,
+  defaultFigureWidth,
+  defaultFloatPlacement,
+  figureSnippet,
+  graphicsPath,
+  labelFromCaption,
+  type LatexSnippet,
+  type TableAlign,
+  type TableRuleStyle,
+  tableSnippet,
+  uniqueLabel,
+  validFloatPlacement,
+  validLabel,
+  validLength,
+} from "@texfolia/latex-table";
 import { cn } from "cn";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
@@ -19,21 +35,6 @@ import {
   PopoverHeader,
   PopoverTitle,
 } from "#/components/ui/popover";
-import {
-  captionProblem,
-  defaultFigureWidth,
-  defaultFloatPlacement,
-  figureSnippet,
-  graphicsPath,
-  labelFromCaption,
-  type LatexSnippet,
-  tableSnippet,
-  uniqueLabel,
-  validFloatPlacement,
-  validLabel,
-  validLength,
-} from "#/lib/editor/latex/floats";
-import { type TableAlign, type TableRuleStyle } from "#/lib/editor/latex/table";
 
 /** What the figure and table forms know about the project. */
 export type FloatInsertContext = {

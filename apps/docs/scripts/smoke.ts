@@ -144,6 +144,7 @@ try {
     ["/themes/", "Themes"],
     ["/billing/", "Plans and billing"],
     ["/developers/", "Developer documentation"],
+    ["/developers/packages/cli/", "@texfolia/cli"],
     [
       "/developers/packages/codemirror-lang-latex/",
       "@texfolia/codemirror-lang-latex",
@@ -159,6 +160,7 @@ try {
     ["/developers/packages/codemirror-lang-latex/api/", "API reference"],
     ["/developers/packages/latex/", "@texfolia/latex"],
     ["/developers/packages/latex-prose/", "@texfolia/latex-prose"],
+    ["/developers/packages/lint/", "@texfolia/lint"],
     ["/developers/packages/synctex/", "@texfolia/synctex"],
     ["/developers/packages/tex-fmt/", "@texfolia/tex-fmt"],
   ];

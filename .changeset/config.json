@@ -13,6 +13,13 @@
     "web",
     "@texfolia/contracts",
     "@texfolia/db",
-    "@texfolia/tsconfig"
+    "@texfolia/tsconfig",
+    "@texfolia/codemirror-keymaps",
+    "@texfolia/latex-analysis",
+    "@texfolia/latex-commands",
+    "@texfolia/latex-math",
+    "@texfolia/latex-symbols",
+    "@texfolia/latex-table",
+    "@texfolia/rich-text"
   ]
 }

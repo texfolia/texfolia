@@ -1,0 +1,34 @@
+{
+  "name": "@texfolia/latex-analysis",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Project-wide LaTeX analysis: labels, citations, includes, BibTeX keys, the outline, completions, and the worker that keeps them current.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./completion": "./src/completion.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@texfolia/latex": "workspace:*",
+    "@texfolia/latex-prose": "workspace:*"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.5.2",
+    "@texfolia/codemirror-lang-latex": "workspace:*",
+    "@texfolia/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "typescript": "^6.0.2"
+  },
+  "peerDependencies": {
+    "@codemirror/autocomplete": "^6.20.0"
+  }
+}

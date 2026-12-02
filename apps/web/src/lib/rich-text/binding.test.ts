@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
+import {
+  latexSchema,
+  parseLatex,
+  serializeLatex,
+} from "@texfolia/rich-text/latex";
+import {
+  markdownSchema,
+  parseMarkdown,
+  serializeMarkdown,
+} from "@texfolia/rich-text/markdown";
 import type { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import * as Y from "yjs";
@@ -11,11 +21,6 @@ import {
   sourceSyncMeta,
   textChanges,
 } from "./binding";
-import { parseLatex } from "./latex/parse";
-import { latexSchema } from "./latex/schema";
-import { serializeLatex } from "./latex/serialize";
-import { parseMarkdown, serializeMarkdown } from "./markdown/convert";
-import { markdownSchema } from "./markdown/schema";
 
 const latex: SourceFormat = {
   parse: (source, schema) => parseLatex(source, schema),

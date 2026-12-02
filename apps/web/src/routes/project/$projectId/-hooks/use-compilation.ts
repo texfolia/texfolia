@@ -1,4 +1,5 @@
 import { type BuildSnapshot } from "@texfolia/contracts";
+import type { FileDiagnostic } from "@texfolia/latex";
 import {
   type RefObject,
   useEffect,
@@ -15,7 +16,6 @@ import {
   requestCompilation,
 } from "#/lib/compile";
 import { toToolchainDiagnostic } from "#/lib/compile/diagnostics";
-import { type LatexProblem, latexProblem } from "#/lib/editor/latex/analysis";
 import { invalidProjectPaths } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { InvalidSourcePathError } from "#/lib/storage";
@@ -132,7 +132,7 @@ export function useCompilation({
   const [build, setBuild] = useState<BuildSnapshot | null>(null);
   const [compiling, setCompiling] = useState(false);
   const [compileError, setCompileError] = useState("");
-  const [compileProblems, setCompileProblems] = useState<LatexProblem[]>([]);
+  const [compileProblems, setCompileProblems] = useState<FileDiagnostic[]>([]);
   const [sourceChanged, setSourceChanged] = useState(false);
   const compilation = useRef<AbortController | null>(null);
   const buildEvents = useRef<ProjectBuildEvents | null>(null);
@@ -250,7 +250,7 @@ export function useCompilation({
           // Problems view lists problems by file and line.
           result.diagnostics.flatMap((compileDiagnostic) => {
             const diagnostic = toToolchainDiagnostic(compileDiagnostic);
-            return diagnostic ? [latexProblem(diagnostic)] : [];
+            return diagnostic ? [diagnostic] : [];
           }),
         );
     } catch (error) {

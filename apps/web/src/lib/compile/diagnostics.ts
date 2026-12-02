@@ -1,5 +1,5 @@
 import type { Diagnostic as CompileDiagnostic } from "@texfolia/contracts";
-import type { Diagnostic } from "@texfolia/latex";
+import type { FileDiagnostic } from "@texfolia/latex";
 
 /**
  * A compiler diagnostic in the toolchain's shared format, so the editor shows
@@ -14,7 +14,7 @@ export function toToolchainDiagnostic({
   path,
   line,
   endLine,
-}: CompileDiagnostic): (Diagnostic & { path: string }) | undefined {
+}: CompileDiagnostic): FileDiagnostic | undefined {
   if (!path || !line) return undefined;
   return {
     source: "compile",

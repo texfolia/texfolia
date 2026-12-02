@@ -1,4 +1,6 @@
 import { openSearchPanel } from "@codemirror/search";
+import { keymapHistory } from "@texfolia/codemirror-keymaps/extension";
+import type { TableInput } from "@texfolia/latex-table";
 import type {
   EditorState,
   EditorView,
@@ -7,8 +9,6 @@ import type {
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
-import { keymapHistory } from "#/lib/editor/keymaps/extension";
-import type { TableInput } from "#/lib/editor/latex/table";
 import type { EditorCommand } from "#/lib/editor/position";
 
 const readonlyBlockedCommands = new Set<EditorCommand>([

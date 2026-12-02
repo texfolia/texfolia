@@ -3,6 +3,7 @@ import {
   useAppHotkeys,
   useHotkey,
 } from "@tanstack/react-hotkeys";
+import type { EditorKeymap } from "@texfolia/codemirror-keymaps";
 import {
   createContext,
   type ReactNode,
@@ -12,7 +13,6 @@ import {
   useRef,
 } from "react";
 
-import type { EditorKeymap } from "#/lib/editor/keymaps/keymaps";
 import {
   appHotkeys,
   bindingOf,
