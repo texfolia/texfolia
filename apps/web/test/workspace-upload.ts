@@ -520,7 +520,7 @@ try {
     "Compiler unavailable",
   );
   await page.getByRole("button", { name: /^Compile status:/ }).click();
-  await page.getByRole("button", { name: "output.pdf", exact: true }).click();
+  await page.getByRole("treeitem", { name: "output.pdf", exact: true }).click();
   await page
     .locator(".react-pdf__Page__canvas")
     .waitFor()
@@ -585,9 +585,9 @@ try {
     "Upload through PDF must not navigate or reload",
   );
   console.info("Checking drag and drop in the file tree");
-  const tree = page.getByRole("list", { name: "Project files" });
+  const tree = page.getByRole("tree", { name: "Project files" });
   const treeItem = (name: string) =>
-    tree.getByRole("button", { name, exact: true });
+    tree.getByRole("treeitem", { name, exact: true });
   async function waitForNode(name: string, parentId: string) {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (

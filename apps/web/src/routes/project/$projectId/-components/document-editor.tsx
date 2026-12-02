@@ -23,7 +23,7 @@ import {
   type TableInput,
   tableToLatex,
 } from "@texfolia/latex-table";
-import CodeMirror, {
+import {
   type EditorState,
   EditorView,
   type Extension,
@@ -41,6 +41,12 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { CodeEditor } from "#/components/editor/code-editor";
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/editor/panel-header";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
@@ -66,6 +72,7 @@ import type {
   CollaborativeFile,
   TextPosition,
 } from "#/lib/collaboration/browser";
+import { downloadFile } from "#/lib/download";
 import { codeMirrorHandle, type EditorHandle } from "#/lib/editor/handle";
 import {
   defaultFormatSettings,
@@ -85,7 +92,6 @@ import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { formatImageSnippet } from "#/lib/projects";
 import { hasVisualMode } from "#/lib/rich-text/formats";
 import { hasSourcePreview, imageType } from "#/lib/storage";
-import { downloadFile } from "#/lib/storage/browser";
 import { useSettings } from "#/providers/settings-provider";
 import { useTheme } from "#/providers/theme-provider";
 import {
@@ -111,8 +117,7 @@ import {
   InsertTableForm,
 } from "./insert-float";
 import { PackageSuggestions } from "./package-suggestions";
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
-import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
+import { SymbolPicker, type SymbolPreambleSource } from "./symbol-picker";
 import { useEditorMode, VisualEditor } from "./visual-editor";
 
 // A constant, because a new object makes CodeMirror rebuild its extensions.
@@ -855,7 +860,7 @@ function Editor({
           </PanelActions>
         </PanelHeader>
         {isLatex && !readOnly && showSymbols && (
-          <SymbolPalette
+          <SymbolPicker
             preamble={preamble ?? ownPreamble}
             onInsert={(symbol) => {
               const view = editor.current?.view;
@@ -904,7 +909,7 @@ function Editor({
             )
           }
         />
-        <CodeMirror
+        <CodeEditor
           basicSetup={basicSetup}
           readOnly={readOnly}
           editable={!readOnly}
@@ -913,7 +918,6 @@ function Editor({
           value={initialValue}
           onUpdate={viewUpdated}
           extensions={extensions}
-          height="100%"
           theme={theme}
           placeholder={
             labels?.placeholder ??
@@ -924,7 +928,6 @@ function Editor({
           aria-label={
             labels?.source ?? (isMarkdown ? "Markdown source" : "LaTeX source")
           }
-          className="min-h-0 flex-1 overflow-hidden [&>.cm-editor]:h-full"
         />
       </ContextMenuTrigger>
       <ContextMenuContent>

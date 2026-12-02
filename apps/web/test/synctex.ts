@@ -362,7 +362,7 @@ try {
   const editor = page.locator('.cm-content[contenteditable="true"]:visible');
   await editor.waitFor();
   console.info("Saved artifact: source click opens the right PDF page");
-  await page.getByRole("button", { name: "main.pdf", exact: true }).click();
+  await page.getByRole("treeitem", { name: "main.pdf", exact: true }).click();
   await hint.waitFor();
   await page.getByRole("tab", { name: "main.tex", exact: true }).click();
   await editor

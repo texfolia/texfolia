@@ -16,8 +16,14 @@ import {
 import type { WordCount } from "@texfolia/latex-prose";
 import { useSyncExternalStore } from "react";
 
+import {
+  StatusBar,
+  StatusBarCursor,
+  StatusBarItem,
+  StatusBarText,
+} from "#/components/editor/status-bar";
+import { WordCountStatus } from "#/components/editor/word-count";
 import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
 import { Spinner } from "#/components/ui/spinner";
 import type { Store } from "#/lib/external-store";
 import type {
@@ -28,7 +34,6 @@ import type { CompileStatus } from "#/routes/project/$projectId/-hooks/use-compi
 import type { Cursor } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { GitBranchState } from "#/routes/project/$projectId/-hooks/use-workspace-session";
 
-import { WordCountStatus } from "./word-count-status";
 import { WorkspacePresence } from "./workspace-presence";
 
 const sidebarViews = [
@@ -48,16 +53,7 @@ const sidebarViews = [
 function CursorPosition({ cursor }: { cursor: Store<Cursor | undefined> }) {
   const position = useSyncExternalStore(cursor.subscribe, cursor.get);
   if (!position) return null;
-  return (
-    <span className="shrink-0 px-2 tabular-nums">
-      <span className="max-sm:hidden">
-        Ln {position.line}, Col {position.column}
-      </span>
-      <span className="sm:hidden">
-        {position.line}:{position.column}
-      </span>
-    </span>
-  );
+  return <StatusBarCursor line={position.line} column={position.column} />;
 }
 
 export function WorkspaceStatusBar({
@@ -100,35 +96,29 @@ export function WorkspaceStatusBar({
   cursor: Store<Cursor | undefined>;
 }) {
   return (
-    <footer
+    <StatusBar
       aria-label="Workspace status"
-      className="z-20 flex h-8 shrink-0 items-center gap-1 border-t bg-(--status-background) px-1 text-xs text-(--status-foreground)"
+      className="z-20 bg-(--status-background) text-(--status-foreground)"
     >
-      <Button
-        variant="ghost"
+      <StatusBarItem
         size="icon-xs"
-        className="aria-pressed:bg-muted"
         aria-label="Toggle chat history"
         title="Chat history"
         aria-pressed={chrome.historyOpen}
         onClick={() => onChrome({ historyOpen: !chrome.historyOpen })}
       >
         <IconHistory />
-      </Button>
-      <Button
-        variant="ghost"
+      </StatusBarItem>
+      <StatusBarItem
         size="icon-xs"
-        className="aria-pressed:bg-muted"
         aria-label="Toggle agents sidebar"
         aria-pressed={chrome.agentsOpen}
         onClick={() => onChrome({ agentsOpen: !chrome.agentsOpen })}
       >
         <IconLayoutSidebarLeftExpand />
-      </Button>
-      <Button
-        variant="ghost"
+      </StatusBarItem>
+      <StatusBarItem
         size="xs"
-        className="aria-pressed:bg-muted"
         aria-label={`Problems (${problemCount})`}
         aria-controls="workspace-panel"
         aria-pressed={chrome.panelOpen && chrome.panelView === "problems"}
@@ -136,11 +126,9 @@ export function WorkspaceStatusBar({
       >
         <IconAlertCircle />
         <span className="max-sm:hidden">Problems</span> ({problemCount})
-      </Button>
-      <Button
-        variant="ghost"
+      </StatusBarItem>
+      <StatusBarItem
         size="icon-xs"
-        className="aria-pressed:bg-muted"
         aria-label="Compile logs"
         title="Compile logs"
         aria-controls="workspace-panel"
@@ -148,9 +136,8 @@ export function WorkspaceStatusBar({
         onClick={() => onTogglePanel("logs")}
       >
         <IconTimeline />
-      </Button>
-      <Button
-        variant="ghost"
+      </StatusBarItem>
+      <StatusBarItem
         size="xs"
         disabled={compileDisabled}
         onClick={onCompile}
@@ -167,7 +154,7 @@ export function WorkspaceStatusBar({
           <IconPlayerPlay />
         )}
         <span className="max-sm:hidden">{compileStatus}</span>
-      </Button>
+      </StatusBarItem>
       {words && <WordCountStatus words={words} onReveal={onRevealWords} />}
       <WorkspacePresence
         paths={paths}
@@ -177,8 +164,7 @@ export function WorkspaceStatusBar({
           onChrome({ rightOpen: true, rightView: "collaboration" })
         }
       />
-      <Button
-        variant="ghost"
+      <StatusBarItem
         size="xs"
         aria-label="Open scratchpad"
         title="Scratchpad: shared project notes"
@@ -187,10 +173,9 @@ export function WorkspaceStatusBar({
       >
         <IconNotes />
         <span className="max-sm:hidden">Scratchpad</span>
-      </Button>
+      </StatusBarItem>
       {(git.kind === "unavailable" || git.name) && (
-        <Button
-          variant="ghost"
+        <StatusBarItem
           size="xs"
           className="max-sm:hidden"
           title={git.kind === "unavailable" ? git.message : undefined}
@@ -207,11 +192,11 @@ export function WorkspaceStatusBar({
               {git.name}
             </>
           )}
-        </Button>
+        </StatusBarItem>
       )}
-      <span className="min-w-0 flex-1 truncate px-2 text-right max-sm:hidden">
+      <StatusBarText className="flex-1 text-right max-sm:hidden">
         {location}
-      </span>
+      </StatusBarText>
       <CursorPosition cursor={cursor} />
       <div
         role="toolbar"
@@ -226,11 +211,10 @@ export function WorkspaceStatusBar({
           const accessibleLabel =
             commentBadge > 0 ? `${label} (${commentBadge} unresolved)` : label;
           return (
-            <Button
+            <StatusBarItem
               key={view}
-              variant="ghost"
               size={commentBadge > 0 ? "xs" : "icon-xs"}
-              className="aria-pressed:bg-muted gap-1"
+              className="gap-1"
               aria-label={accessibleLabel}
               title={accessibleLabel}
               aria-controls="project-sidebar"
@@ -248,10 +232,10 @@ export function WorkspaceStatusBar({
                   {commentBadge > 99 ? "99+" : commentBadge}
                 </Badge>
               )}
-            </Button>
+            </StatusBarItem>
           );
         })}
       </div>
-    </footer>
+    </StatusBar>
   );
 }

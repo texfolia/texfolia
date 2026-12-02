@@ -1,5 +1,4 @@
 import { IconTextCaption } from "@tabler/icons-react";
-import type { WordCount, WordCounts } from "@texfolia/latex-prose";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -11,6 +10,21 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+
+/** Words in body text, headings, and captions and footnotes. */
+export type WordCounts = { text: number; headers: number; captions: number };
+
+export type WordCount = WordCounts & {
+  total: number;
+  /** Each heading's words, until the next heading. Levels start at 0. */
+  sections: (WordCounts & {
+    path: string;
+    line: number;
+    title: string;
+    level: number;
+  })[];
+  files: (WordCounts & { path: string })[];
+};
 
 const format = new Intl.NumberFormat();
 const total = (counts: WordCounts) =>

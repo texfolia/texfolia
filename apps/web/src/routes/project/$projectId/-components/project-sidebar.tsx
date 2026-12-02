@@ -12,9 +12,10 @@ import {
 } from "#/components/ui/dialog";
 import { useHasBeen } from "#/hooks/use-has-been";
 import { buildFileUrl } from "#/lib/compile";
+import { downloadFile } from "#/lib/download";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";
-import { downloadFile, sourceUrl } from "#/lib/storage/browser";
+import { sourceUrl } from "#/lib/storage/browser";
 import { type SidebarView } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {

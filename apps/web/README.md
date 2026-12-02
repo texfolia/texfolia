@@ -42,6 +42,7 @@ src/routes/         File-based routes and API endpoints
 src/lib/            Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
 src/components/     Product UI shared by more than one route tree
 src/components/ui/  shadcn primitives only
+src/components/editor/  Editor UI that takes its data as props
 src/hooks/          Generic hooks shared by more than one route tree
 src/providers/      React context providers and their stores
 test/               Browser and integration suites
@@ -59,6 +60,15 @@ scripts/            Asset copying, route generation and billing setup
   installs alongside them (`hooks/use-mobile.ts`,
   `hooks/use-highlighted-code.ts`, `lib/highlighter.tsx`) stay where shadcn
   puts them.
+- **`src/components/editor/`** holds general editor UI: the file tree, code
+  editor, PDF viewer, outline, diagnostics, status bar, table picker and their
+  pieces. They take their data as props and report actions through
+  callbacks, so they know nothing about projects, collaboration or LaTeX.
+  Route wrappers, such as `project-file-tree.tsx` and `pdf-preview.tsx`,
+  connect them to providers, services and `@texfolia/*` tooling.
+  `boundaries.test.ts` fails when one of them, or a hook or helper it
+  imports, reaches for `#/providers`, `#/routes`, other product components
+  or `@texfolia/*`.
 - **`src/lib/<feature>/`** holds a feature's domain logic, server functions, and
   stores, not its React views. A utility with one feature as its only consumer
   lives in that feature's folder; only code shared across features sits at the

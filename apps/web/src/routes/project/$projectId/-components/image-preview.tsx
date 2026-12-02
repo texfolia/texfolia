@@ -8,12 +8,15 @@ import {
   useState,
 } from "react";
 
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/editor/panel-header";
+import { ZoomMenu } from "#/components/editor/zoom-menu";
 import { useWheelZoom } from "#/hooks/use-wheel-zoom";
-import { downloadFile } from "#/lib/storage/browser";
+import { downloadFile } from "#/lib/download";
 import { stepZoom, wheelZoom } from "#/lib/workspace/zoom";
-
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
-import { ZoomMenu } from "./zoom-menu";
 
 const bounds = { min: 0.05, max: 16 };
 const padding = 16;

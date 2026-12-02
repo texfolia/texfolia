@@ -1,19 +1,19 @@
 import { IconDownload } from "@tabler/icons-react";
-import CodeMirror from "@uiw/react-codemirror";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import { CodeEditor } from "#/components/editor/code-editor";
 import { Button } from "#/components/ui/button";
 import { buildFileUrl } from "#/lib/compile";
+import { downloadFile } from "#/lib/download";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
-import { downloadFile } from "#/lib/storage/browser";
 import { useTheme } from "#/providers/theme-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
 
-const PdfViewer = lazy(() => import("./pdf"));
+const PdfViewer = lazy(() => import("./pdf-preview"));
 export function GeneratedFile({
   params,
 }: IDockviewPanelProps<{ path: string }>) {
@@ -182,14 +182,13 @@ export function GeneratedFile({
           Loading build file…
         </p>
       ) : content.text !== null ? (
-        <CodeMirror
+        <CodeEditor
           value={content.text}
           readOnly
           editable={false}
           theme={theme}
-          height="100%"
           aria-label={`Generated file out/${file.path} (read-only)`}
-          className="min-h-0 flex-1 overflow-auto"
+          className="overflow-auto"
         />
       ) : (
         <p className="text-muted-foreground p-4 text-sm">

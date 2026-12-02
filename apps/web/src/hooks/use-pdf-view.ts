@@ -11,7 +11,6 @@ import type { Document } from "react-pdf";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { useWheelZoom } from "#/hooks/use-wheel-zoom";
-import { rotatePdfPoint } from "#/lib/editor/latex/synctex";
 import {
   anchorAt,
   currentPage,
@@ -19,6 +18,7 @@ import {
   pageGap,
   type PageSize,
   rotatedSize,
+  rotatePdfPoint,
   type ScrollAnchor,
   scrollTo,
   visiblePages,

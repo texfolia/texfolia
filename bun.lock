@@ -116,7 +116,7 @@
         "pdfjs-dist": "6.3.289",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
-        "react-pdf": "^11.0.0",
+        "react-pdf": "11.0.0",
         "recharts": "^3.11.2",
         "shiki": "^4.6.0",
         "stripe": "^23.1.0",

@@ -15,25 +15,6 @@ export async function fetchSource(
   return response;
 }
 
-export function downloadFile(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// Entries must be taken during the drop event; DataTransfer empties once the handler returns.
-export function droppedEntries(data: DataTransfer) {
-  const entries = [...data.items]
-    .filter((item) => item.kind === "file")
-    .map((item) => item.webkitGetAsEntry?.() ?? item.getAsFile());
-  return entries.filter((entry) => entry !== null);
-}
-
 export async function readDroppedFiles(
   entries: Array<FileSystemEntry | File>,
 ): Promise<DroppedFile[]> {

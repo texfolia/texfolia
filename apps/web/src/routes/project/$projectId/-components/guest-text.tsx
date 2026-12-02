@@ -2,7 +2,6 @@ import {
   isLatexFilename,
   languageForFilename,
 } from "@texfolia/codemirror-lang-latex";
-import CodeMirror, { EditorState } from "@uiw/react-codemirror";
 import { cn } from "cn";
 import {
   useEffect,
@@ -12,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { CodeEditor } from "#/components/editor/code-editor";
 import { CollaborativeFile } from "#/lib/collaboration/browser";
 import { markdownSupport } from "#/lib/editor/markdown";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
@@ -44,25 +44,23 @@ export function GuestText({
   );
   useEffect(() => () => file.destroy(), [file]);
   const status = useSyncExternalStore(file.subscribe, file.getStatus);
-  const isLatex = isLatexFilename(node.name);
   const valueRef = useRef(value);
   valueRef.current = value;
   const extensions = useMemo(() => {
-    const extension = extensionOf(node.name);
-    const texSupport = languageForFilename(node.name, {
+    const latex = languageForFilename(node.name, {
       enableAutocomplete: false,
       enableLinting: false,
     });
-    const language = texSupport
-      ? [texSupport]
-      : extension === "md"
+    const language = latex
+      ? [latex]
+      : extensionOf(node.name) === "md"
         ? [markdownSupport()]
         : [];
-    const preview = isLatex
+    const preview = isLatexFilename(node.name)
       ? [mathPreview({ getMacros: cachedLatexMacros(() => valueRef.current) })]
       : [];
-    return [EditorState.readOnly.of(true), ...language, ...preview];
-  }, [node.name, isLatex]);
+    return [...language, ...preview];
+  }, [node.name]);
   if (!status.ready)
     return (
       <p
@@ -79,14 +77,12 @@ export function GuestText({
           {status.error}
         </p>
       )}
-      <CodeMirror
+      <CodeEditor
         value={value}
-        extensions={extensions}
         readOnly
-        height="100%"
         theme={theme}
+        extensions={extensions}
         aria-label={`${node.name} source, read only`}
-        className="min-h-0 flex-1 overflow-hidden [&>.cm-editor]:h-full"
       />
     </>
   );

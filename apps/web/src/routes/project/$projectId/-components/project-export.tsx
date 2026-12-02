@@ -11,9 +11,9 @@ import {
   DialogTitle,
 } from "#/components/ui/dialog";
 import { buildFileUrl } from "#/lib/compile";
+import { downloadFile } from "#/lib/download";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import { decodeSource, type SourceFiles } from "#/lib/storage";
-import { downloadFile } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
 import {
   useWorkspace,

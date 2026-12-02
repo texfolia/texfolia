@@ -14,6 +14,11 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/editor/panel-header";
 import { markdownEditorExtensions } from "#/components/rich-text/extensions";
 import type { SourceEditing } from "#/components/rich-text/source-views";
 import {
@@ -33,6 +38,7 @@ import {
 } from "#/components/ui/dropdown-menu";
 import { scratchpadId } from "#/lib/collaboration";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import { downloadFile } from "#/lib/download";
 import { createStore, type Store } from "#/lib/external-store";
 import { resolveScratchpadMentions } from "#/lib/mentions/mentions.functions";
 import {
@@ -44,7 +50,6 @@ import {
 import { SourceDecorations } from "#/lib/rich-text/decorations";
 import { markdownFormat } from "#/lib/rich-text/formats";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
-import { downloadFile } from "#/lib/storage/browser";
 import { fuzzyFilter } from "#/lib/workspace/fuzzy";
 import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
 import {
@@ -52,8 +57,6 @@ import {
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
 import { scratchpadTitle } from "#/routes/project/$projectId/-hooks/use-dock-panels";
-
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
 
 const emptySubscribe = () => () => {};
 const noStatus = () => undefined;

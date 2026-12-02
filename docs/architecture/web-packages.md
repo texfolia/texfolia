@@ -46,7 +46,7 @@ toolchain packages:
 - **The KaTeX preview** (`lib/editor/math`), spelling (waits on NAT-522),
   themes, formatting and SyncTeX wrappers, the PDF viewer, and app services
   (AI, billing, Git, builds, compile, collaboration, auth).
-- **No UI package.** Public editor UI is the shadcn registry (NAT-529).
+- **No UI package.** General editor UI lives in `apps/web/src/components/editor`, separated from the product by props and a boundary test (NAT-529).
 
 ## Choices
 

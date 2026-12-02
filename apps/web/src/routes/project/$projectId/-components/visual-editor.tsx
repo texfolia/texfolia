@@ -34,6 +34,11 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/editor/panel-header";
 import { latexEditorExtensions } from "#/components/rich-text/extensions";
 import {
   openSelectedSource,
@@ -61,6 +66,7 @@ import {
   resolveCommentAnchor,
 } from "#/lib/comments/anchor";
 import { commentQuote } from "#/lib/comments/project-comments.schema";
+import { downloadFile } from "#/lib/download";
 import { sourceLines } from "#/lib/editor/handle";
 import {
   clipboardImageFiles,
@@ -76,7 +82,6 @@ import {
   type SourceRange,
 } from "#/lib/rich-text/decorations";
 import { latexFormat } from "#/lib/rich-text/formats";
-import { downloadFile } from "#/lib/storage/browser";
 
 import type { EditorProps } from "./document-editor";
 import {
@@ -85,8 +90,7 @@ import {
   InsertTableForm,
 } from "./insert-float";
 import { PackageSuggestions } from "./package-suggestions";
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
-import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
+import { SymbolPicker, type SymbolPreambleSource } from "./symbol-picker";
 
 export type EditorMode = "source" | "visual";
 
@@ -775,7 +779,7 @@ export function VisualEditor({
         />
       )}
       {canWrite && showSymbols && (
-        <SymbolPalette
+        <SymbolPicker
           preamble={activePreamble}
           onInsert={(symbol) =>
             insertAtom("math", `$${symbol.command}$`, false)

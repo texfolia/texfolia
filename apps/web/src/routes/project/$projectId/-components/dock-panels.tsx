@@ -16,8 +16,9 @@ import {
   ContextMenuTrigger,
 } from "#/components/ui/context-menu";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
+import { downloadFile } from "#/lib/download";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { downloadFile, fetchSource, sourceUrl } from "#/lib/storage/browser";
+import { fetchSource, sourceUrl } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
@@ -33,7 +34,7 @@ import type { FloatInsertContext } from "./insert-float";
 import { lazyPanel } from "./lazy-panel";
 import type { MarkdownPreviewParams } from "./markdown-preview";
 import { ScratchpadEditor } from "./scratchpad-editor";
-import type { SymbolPreambleSource } from "./symbol-palette";
+import type { SymbolPreambleSource } from "./symbol-picker";
 
 const MarkdownPreview = lazyPanel<IDockviewPanelProps<MarkdownPreviewParams>>(
   "The Markdown preview",

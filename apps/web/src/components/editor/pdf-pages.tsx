@@ -1,8 +1,13 @@
 import { memo, useMemo, useRef } from "react";
 import { Page } from "react-pdf";
 
-import { rotatePdfPoint, type SyncTexBox } from "#/lib/editor/latex/synctex";
-import type { PageBox, PageSize, PagesLayout } from "#/lib/pdf/layout";
+import {
+  type PageBox,
+  type PageSize,
+  type PagesLayout,
+  type PdfBox,
+  rotatePdfPoint,
+} from "#/lib/pdf/layout";
 import { markItem } from "#/lib/pdf/search";
 
 type ItemMarks = ReadonlyMap<
@@ -39,7 +44,7 @@ const PdfPage = memo(function PdfPage({
   /** The scale to draw at, which follows `scale` once it settles. */
   drawnScale: number;
   rotation: number;
-  target: SyncTexBox | undefined;
+  target: PdfBox | undefined;
   marks: ItemMarks | undefined;
   currentMatch: number;
 } & PageActions) {
@@ -163,7 +168,7 @@ export function PdfPages({
   scale: number;
   drawnScale: number;
   rotation: number;
-  target: SyncTexBox | null;
+  target: PdfBox | null;
   marks: ReadonlyMap<number, ItemMarks> | undefined;
   currentMatch: number;
 } & PageActions) {

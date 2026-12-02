@@ -31,6 +31,7 @@ import {
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { toast } from "#/components/ui/toast";
+import { downloadFile } from "#/lib/download";
 import {
   projectPaths,
   projectTagsSchema,
@@ -41,7 +42,7 @@ import {
   getProject,
   type Project,
 } from "#/lib/projects/project.functions";
-import { downloadFile, fetchSource } from "#/lib/storage/browser";
+import { fetchSource } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
 import { useProjects } from "#/providers/projects-provider";
 import { ProjectAccessPanel } from "#/routes/project/$projectId/-components/project-collaboration";

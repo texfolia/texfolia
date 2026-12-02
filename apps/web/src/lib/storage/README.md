@@ -9,7 +9,7 @@ that deletes objects no live node references.
 | `#/lib/storage`         | Client-safe contracts: file and project size limits, `sourceContentSchema`, `saveSourceSchema`, `sourceHashFromKey`, base64 encoding, file kinds, path checks                                                                                                                                             |
 | `#/lib/storage/server`  | `SourceBucket`, `prepareSource` (hash and check), `storeSource` (upload one ahead of the commit), `commitSources` (upload, then commit, cleaning up on rollback), `checkProjectQuota`, `copySource` (verified copy under another prefix), `retireSources` (queue), `collectSourceGarbage`, `deletePrefix` |
 | `#/lib/storage/zip`     | `zipStream` and `createZip`, an uncompressed ZIP writer used for project and account downloads                                                                                                                                                                                                            |
-| `#/lib/storage/browser` | DOM helpers: reading dropped files and folders, and `downloadFile`                                                                                                                                                                                                                                        |
+| `#/lib/storage/browser` | DOM helpers: reading dropped files and folders (`downloadFile` is in `#/lib/download`)                                                                                                                                                                                                                    |
 
 Other features import only these entry points; the remaining files are private.
 

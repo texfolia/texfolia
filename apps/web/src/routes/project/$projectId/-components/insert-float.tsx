@@ -14,9 +14,9 @@ import {
   validLabel,
   validLength,
 } from "@texfolia/latex-table";
-import { cn } from "cn";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
+import { TablePicker } from "#/components/editor/table-picker";
 import { Button } from "#/components/ui/button";
 import { Checkbox } from "#/components/ui/checkbox";
 import {
@@ -461,99 +461,6 @@ export function InsertFigureForm({
   );
 }
 
-const maxRows = 8;
-const maxColumns = 10;
-
-/** Picks a table size by sweeping over a grid, with arrow keys or a pointer. */
-function SizeGrid({
-  size,
-  onSize,
-}: {
-  size: { rows: number; columns: number };
-  onSize: (size: { rows: number; columns: number }) => void;
-}) {
-  const [hover, setHover] = useState<{ rows: number; columns: number } | null>(
-    null,
-  );
-  const hintId = useId();
-  const cells = useRef(new Map<string, HTMLButtonElement>());
-  const shown = hover ?? size;
-  const move = (rows: number, columns: number) => {
-    const next = {
-      rows: Math.min(maxRows, Math.max(1, rows)),
-      columns: Math.min(maxColumns, Math.max(1, columns)),
-    };
-    onSize(next);
-    cells.current.get(`${next.rows}x${next.columns}`)?.focus();
-  };
-  return (
-    <div className="flex flex-col gap-1">
-      <div
-        role="group"
-        aria-label="Table size"
-        aria-describedby={hintId}
-        className="grid w-fit gap-0.5"
-        style={{ gridTemplateColumns: `repeat(${maxColumns}, 1rem)` }}
-        onPointerLeave={() => setHover(null)}
-      >
-        {Array.from({ length: maxRows }, (_, row) =>
-          Array.from({ length: maxColumns }, (_, column) => {
-            const rows = row + 1;
-            const columns = column + 1;
-            const selected = rows === size.rows && columns === size.columns;
-            return (
-              <button
-                key={`${rows}x${columns}`}
-                ref={(element) => {
-                  if (element) cells.current.set(`${rows}x${columns}`, element);
-                  else cells.current.delete(`${rows}x${columns}`);
-                }}
-                type="button"
-                tabIndex={selected ? 0 : -1}
-                aria-label={`${rows} by ${columns}`}
-                aria-pressed={selected}
-                className={cn(
-                  "focus-visible:ring-ring size-4 rounded-[3px] border outline-none focus-visible:ring-2",
-                  rows <= shown.rows && columns <= shown.columns
-                    ? "border-primary bg-primary/25"
-                    : "border-border bg-background",
-                )}
-                onPointerEnter={() => setHover({ rows, columns })}
-                onClick={() => onSize({ rows, columns })}
-                onKeyDown={(event) => {
-                  const step: Record<string, [number, number]> = {
-                    ArrowUp: [-1, 0],
-                    ArrowDown: [1, 0],
-                    ArrowLeft: [0, -1],
-                    ArrowRight: [0, 1],
-                  };
-                  const delta = step[event.key];
-                  if (event.key === "Home") move(rows, 1);
-                  else if (event.key === "End") move(rows, maxColumns);
-                  else if (delta) move(rows + delta[0], columns + delta[1]);
-                  else return;
-                  event.preventDefault();
-                }}
-              />
-            );
-          }),
-        )}
-      </div>
-      <p
-        id={hintId}
-        aria-live="polite"
-        className="text-muted-foreground text-xs tabular-nums"
-      >
-        {shown.rows} × {shown.columns}
-        <span className="sr-only">
-          {" "}
-          rows by columns. Use the arrow keys to resize.
-        </span>
-      </p>
-    </div>
-  );
-}
-
 export function InsertTableForm({
   context,
   indent,
@@ -586,7 +493,7 @@ export function InsertTableForm({
       onSubmit={() => onInsert(snippet)}
       onCancel={onCancel}
     >
-      <SizeGrid size={size} onSize={setSize} />
+      <TablePicker value={size} onValueChange={setSize} />
       <div className="grid grid-cols-2 gap-2">
         <Field>
           <FieldLabel htmlFor={`${id}-align`}>Columns</FieldLabel>

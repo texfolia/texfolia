@@ -5,7 +5,7 @@ import { previewType } from "#/lib/storage";
 
 import { ImagePreview } from "./image-preview";
 
-const PdfViewer = lazy(() => import("./pdf"));
+const PdfViewer = lazy(() => import("./pdf-preview"));
 
 /** Shows an image or PDF source file, or `fallback` for any other file. */
 export function BinaryPreview({
