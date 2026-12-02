@@ -1,8 +1,8 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 
+import { downloadFile } from "#/lib/download";
 import { printPdf } from "#/lib/pdf/print";
-import { downloadFile } from "#/lib/storage/browser";
 
 import type { PdfFile } from "./use-pdf-versions";
 

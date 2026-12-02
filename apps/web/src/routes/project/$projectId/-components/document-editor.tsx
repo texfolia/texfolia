@@ -41,6 +41,20 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import {
+  type FloatInsertContext,
+  InsertFigureForm,
+  InsertTableForm,
+} from "#/components/texfolia/insert-float";
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/texfolia/panel-header";
+import {
+  SymbolPicker,
+  type SymbolPreambleSource,
+} from "#/components/texfolia/symbol-picker";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
@@ -66,6 +80,7 @@ import type {
   CollaborativeFile,
   TextPosition,
 } from "#/lib/collaboration/browser";
+import { downloadFile } from "#/lib/download";
 import { codeMirrorHandle, type EditorHandle } from "#/lib/editor/handle";
 import {
   defaultFormatSettings,
@@ -85,7 +100,6 @@ import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { formatImageSnippet } from "#/lib/projects";
 import { hasVisualMode } from "#/lib/rich-text/formats";
 import { hasSourcePreview, imageType } from "#/lib/storage";
-import { downloadFile } from "#/lib/storage/browser";
 import { useSettings } from "#/providers/settings-provider";
 import { useTheme } from "#/providers/theme-provider";
 import {
@@ -105,14 +119,7 @@ import { useEditorShortcuts } from "#/routes/project/$projectId/-hooks/use-edito
 import { useEditorSpellcheck } from "#/routes/project/$projectId/-hooks/use-editor-spellcheck";
 import { useLatexFormatter } from "#/routes/project/$projectId/-hooks/use-latex-formatter";
 
-import {
-  type FloatInsertContext,
-  InsertFigureForm,
-  InsertTableForm,
-} from "./insert-float";
 import { PackageSuggestions } from "./package-suggestions";
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
-import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 import { useEditorMode, VisualEditor } from "./visual-editor";
 
 // A constant, because a new object makes CodeMirror rebuild its extensions.
@@ -855,7 +862,7 @@ function Editor({
           </PanelActions>
         </PanelHeader>
         {isLatex && !readOnly && showSymbols && (
-          <SymbolPalette
+          <SymbolPicker
             preamble={preamble ?? ownPreamble}
             onInsert={(symbol) => {
               const view = editor.current?.view;

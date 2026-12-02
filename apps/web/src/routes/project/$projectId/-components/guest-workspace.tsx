@@ -3,6 +3,7 @@ import { type BuildSnapshot } from "@texfolia/contracts";
 import { cn } from "cn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import { PanelHeader } from "#/components/texfolia/panel-header";
 import { buildFileUrl, ProjectBuildEvents } from "#/lib/compile";
 import { projectMainFile, projectPaths } from "#/lib/projects";
 import type { GuestProject } from "#/lib/projects/project.functions";
@@ -13,10 +14,9 @@ import { ThemeProvider } from "#/providers/theme-provider";
 
 import { BinaryPreview } from "./binary-preview";
 import { lazyPanel } from "./lazy-panel";
-import { PanelHeader } from "./panel-header";
 import { WorkspaceQueries } from "./workspace-queries";
 
-const PdfViewer = lazy(() => import("./pdf"));
+const PdfViewer = lazy(() => import("./pdf-preview"));
 
 // The source viewer loads the collaboration client only when a text file opens.
 const GuestText = lazyPanel("The source", async () => {

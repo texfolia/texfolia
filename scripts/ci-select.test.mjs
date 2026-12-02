@@ -30,6 +30,7 @@ test("documentation keeps repository checks but skips package tests and browsers
     "compiler",
     "docs",
     "web-checks",
+    "registry",
     "package-checks",
     "production-assets",
     "postgres",
@@ -53,6 +54,31 @@ test("docs app code changes run docs checks without web, compiler, or browser su
     "engine",
   ])
     assert.equal(plan[key], false, key);
+});
+
+test("registry changes check the registry without web, compiler, or browser suites", () => {
+  const plan = selectChecks(["apps/registry/registry.json"]);
+  assert.equal(plan.registry, true);
+  for (const key of [
+    "full",
+    "compiler",
+    "docs",
+    "web-checks",
+    "package-checks",
+    "production-assets",
+    "postgres",
+    "browser",
+    "engine",
+  ])
+    assert.equal(plan[key], false, key);
+});
+
+test("app changes check the registry, which publishes app files", () => {
+  assert.equal(
+    selectChecks(["apps/web/src/components/texfolia/word-count.tsx"]).registry,
+    true,
+  );
+  assert.equal(selectChecks(["apps/compiler/compile.go"]).registry, false);
 });
 
 test("Go-only changes run compiler and engine checks without browser or database suites", () => {

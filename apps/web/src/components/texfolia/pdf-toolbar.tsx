@@ -22,12 +22,8 @@ import {
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Input } from "#/components/ui/input";
-import { useTheme } from "#/providers/theme-provider";
-import type { PdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
-import {
-  pdfFits,
-  type PdfView,
-} from "#/routes/project/$projectId/-hooks/use-pdf-view";
+import type { PdfActions } from "#/hooks/use-pdf-actions";
+import { pdfFits, type PdfView } from "#/hooks/use-pdf-view";
 
 import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
 import { ZoomMenu } from "./zoom-menu";
@@ -40,6 +36,8 @@ export function PdfToolbar({
   actions,
   searching,
   onSearch,
+  pdfMode,
+  onPdfModeChange,
 }: {
   title: string;
   /** A document shows. */
@@ -50,11 +48,9 @@ export function PdfToolbar({
   actions: PdfActions;
   searching: boolean;
   onSearch: () => void;
+  pdfMode: "match" | "original";
+  onPdfModeChange: (mode: "match" | "original") => void;
 }) {
-  const { pdfMode, setPdfMode } = useTheme(({ appearance, setPdfMode }) => ({
-    pdfMode: appearance.pdfMode,
-    setPdfMode,
-  }));
   const matchTheme = pdfMode === "match";
   return (
     <PanelHeader title={title}>
@@ -103,7 +99,7 @@ export function PdfToolbar({
             <DropdownMenuCheckboxItem
               checked={matchTheme}
               onCheckedChange={() =>
-                setPdfMode(matchTheme ? "original" : "match")
+                onPdfModeChange(matchTheme ? "original" : "match")
               }
             >
               <IconPalette />

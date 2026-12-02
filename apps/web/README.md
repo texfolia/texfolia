@@ -42,6 +42,7 @@ src/routes/         File-based routes and API endpoints
 src/lib/            Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
 src/components/     Product UI shared by more than one route tree
 src/components/ui/  shadcn primitives only
+src/components/texfolia/  Components the @texfolia shadcn registry publishes
 src/hooks/          Generic hooks shared by more than one route tree
 src/providers/      React context providers and their stores
 test/               Browser and integration suites
@@ -59,6 +60,11 @@ scripts/            Asset copying, route generation and billing setup
   installs alongside them (`hooks/use-mobile.ts`,
   `hooks/use-highlighted-code.ts`, `lib/highlighter.tsx`) stay where shadcn
   puts them.
+- **`src/components/texfolia/`** holds the components the `@texfolia` shadcn
+  registry publishes ([apps/registry](../registry/README.md)). They take their
+  data as props and import only shadcn primitives, npm packages, and other
+  files their registry item installs; app wrappers add the rest. The
+  registry's test enforces this.
 - **`src/lib/<feature>/`** holds a feature's domain logic, server functions, and
   stores, not its React views. A utility with one feature as its only consumer
   lives in that feature's folder; only code shared across features sits at the

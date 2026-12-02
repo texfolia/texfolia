@@ -264,7 +264,7 @@ jobs:
           TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
           FULL_RUN: ${{ fromJSON(needs.select.outputs.plan).full }}
         run: |
-          flags=(--filter='!docs' --filter='!go-workspace')
+          flags=(--filter='!docs' --filter='!registry' --filter='!go-workspace')
           if [[ "$FULL_RUN" == false ]]; then flags+=(--affected); fi
           bun run --silent turbo run typecheck test "${flags[@]}"
       - name: Check Go lint and formatting
@@ -275,6 +275,12 @@ jobs:
         run: |
           bun run typecheck --filter=docs
           bun run test --filter=docs
+      - name: Check and build the shadcn registry
+        if: fromJSON(needs.select.outputs.plan).registry
+        run: |
+          bun run typecheck --filter=registry
+          bun run test --filter=registry
+          bun run build --filter=registry
       - name: Verify repository checks
         run: |
           bun run check:repo

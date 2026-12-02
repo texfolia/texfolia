@@ -24,6 +24,11 @@ import {
   useSuggestionAria,
 } from "#/components/rich-text/suggestions";
 import { useSourceEditor } from "#/components/rich-text/use-source-editor";
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/texfolia/panel-header";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
@@ -33,6 +38,7 @@ import {
 } from "#/components/ui/dropdown-menu";
 import { scratchpadId } from "#/lib/collaboration";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import { downloadFile } from "#/lib/download";
 import { createStore, type Store } from "#/lib/external-store";
 import { resolveScratchpadMentions } from "#/lib/mentions/mentions.functions";
 import {
@@ -44,7 +50,6 @@ import {
 import { SourceDecorations } from "#/lib/rich-text/decorations";
 import { markdownFormat } from "#/lib/rich-text/formats";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
-import { downloadFile } from "#/lib/storage/browser";
 import { fuzzyFilter } from "#/lib/workspace/fuzzy";
 import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
 import {
@@ -52,8 +57,6 @@ import {
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
 import { scratchpadTitle } from "#/routes/project/$projectId/-hooks/use-dock-panels";
-
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
 
 const emptySubscribe = () => () => {};
 const noStatus = () => undefined;

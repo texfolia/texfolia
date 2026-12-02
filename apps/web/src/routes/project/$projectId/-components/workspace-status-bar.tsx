@@ -16,6 +16,7 @@ import {
 import type { WordCount } from "@texfolia/latex-prose";
 import { useSyncExternalStore } from "react";
 
+import { WordCountStatus } from "#/components/texfolia/word-count";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Spinner } from "#/components/ui/spinner";
@@ -28,7 +29,6 @@ import type { CompileStatus } from "#/routes/project/$projectId/-hooks/use-compi
 import type { Cursor } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { GitBranchState } from "#/routes/project/$projectId/-hooks/use-workspace-session";
 
-import { WordCountStatus } from "./word-count-status";
 import { WorkspacePresence } from "./workspace-presence";
 
 const sidebarViews = [

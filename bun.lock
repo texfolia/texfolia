@@ -37,6 +37,16 @@
         "wrangler": "^4.156.1",
       },
     },
+    "apps/registry": {
+      "name": "registry",
+      "devDependencies": {
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "shadcn": "^4.23.0",
+        "typescript": "^6.0.2",
+        "wrangler": "^4.156.1",
+      },
+    },
     "apps/web": {
       "name": "web",
       "dependencies": {
@@ -116,7 +126,7 @@
         "pdfjs-dist": "6.3.289",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
-        "react-pdf": "^11.0.0",
+        "react-pdf": "11.0.0",
         "recharts": "^3.11.2",
         "shiki": "^4.6.0",
         "stripe": "^23.1.0",
@@ -2253,6 +2263,8 @@
     "regex-recursion": ["regex-recursion@6.0.2", "", { "dependencies": { "regex-utilities": "^2.3.0" } }, "sha512-0YCaSCq2VRIebiaUviZNs0cBz1kg5kVS2UKUfNIx8YVs1cN3AV7NTctO5FOKBA+UT2BPJIWZauYHPqJODG50cg=="],
 
     "regex-utilities": ["regex-utilities@2.3.0", "", {}, "sha512-8VhliFJAWRaUiVvREIiW2NXXTmHs4vMNnSzuJVhscgmGav3g9VDxLrQndI3dZZVVdp0ZO/5v0xmX516/7M9cng=="],
+
+    "registry": ["registry@workspace:apps/registry"],
 
     "rehype-recma": ["rehype-recma@1.0.0", "", { "dependencies": { "@types/estree": "^1.0.0", "@types/hast": "^3.0.0", "hast-util-to-estree": "^3.0.0" } }, "sha512-lqA4rGUf1JmacCNWWZx0Wv1dHqMwxzsDWYMTowuplHF3xH0N/MmrZ/G3BDZnzAkRmxDadujCjaKM2hqYdCBOGw=="],
 

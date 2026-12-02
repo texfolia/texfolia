@@ -5,15 +5,15 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { buildFileUrl } from "#/lib/compile";
+import { downloadFile } from "#/lib/download";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
-import { downloadFile } from "#/lib/storage/browser";
 import { useTheme } from "#/providers/theme-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/providers/workspace-provider";
 
-const PdfViewer = lazy(() => import("./pdf"));
+const PdfViewer = lazy(() => import("./pdf-preview"));
 export function GeneratedFile({
   params,
 }: IDockviewPanelProps<{ path: string }>) {

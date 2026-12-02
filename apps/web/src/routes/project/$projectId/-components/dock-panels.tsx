@@ -8,6 +8,8 @@ import {
 } from "dockview-react";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
+import type { FloatInsertContext } from "#/components/texfolia/insert-float";
+import type { SymbolPreambleSource } from "#/components/texfolia/symbol-picker";
 import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
@@ -16,8 +18,9 @@ import {
   ContextMenuTrigger,
 } from "#/components/ui/context-menu";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
+import { downloadFile } from "#/lib/download";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { downloadFile, fetchSource, sourceUrl } from "#/lib/storage/browser";
+import { fetchSource, sourceUrl } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
@@ -29,11 +32,9 @@ import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-edit
 import { BinaryPreview } from "./binary-preview";
 import { DocumentEditor } from "./document-editor";
 import { GeneratedFile } from "./generated-file";
-import type { FloatInsertContext } from "./insert-float";
 import { lazyPanel } from "./lazy-panel";
 import type { MarkdownPreviewParams } from "./markdown-preview";
 import { ScratchpadEditor } from "./scratchpad-editor";
-import type { SymbolPreambleSource } from "./symbol-palette";
 
 const MarkdownPreview = lazyPanel<IDockviewPanelProps<MarkdownPreviewParams>>(
   "The Markdown preview",

@@ -1,0 +1,24 @@
+{
+  "name": "registry",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "deploy": "wrangler deploy --env production",
+    "dev": "bun run build && wrangler dev --port 4323",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "preview": "wrangler dev --port 4323",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@texfolia/tsconfig": "workspace:*",
+    "@types/bun": "^1.4.4",
+    "shadcn": "^4.23.0",
+    "typescript": "^6.0.2",
+    "wrangler": "^4.156.1"
+  }
+}

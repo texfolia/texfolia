@@ -1,20 +1,9 @@
-import {
-  isLatexFilename,
-  languageForFilename,
-} from "@texfolia/codemirror-lang-latex";
-import CodeMirror, { EditorState } from "@uiw/react-codemirror";
 import { cn } from "cn";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
+import { LatexEditor } from "#/components/texfolia/latex-editor";
 import { CollaborativeFile } from "#/lib/collaboration/browser";
 import { markdownSupport } from "#/lib/editor/markdown";
-import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { extensionOf } from "#/lib/storage";
 import { useTheme } from "#/providers/theme-provider";
@@ -44,25 +33,10 @@ export function GuestText({
   );
   useEffect(() => () => file.destroy(), [file]);
   const status = useSyncExternalStore(file.subscribe, file.getStatus);
-  const isLatex = isLatexFilename(node.name);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const extensions = useMemo(() => {
-    const extension = extensionOf(node.name);
-    const texSupport = languageForFilename(node.name, {
-      enableAutocomplete: false,
-      enableLinting: false,
-    });
-    const language = texSupport
-      ? [texSupport]
-      : extension === "md"
-        ? [markdownSupport()]
-        : [];
-    const preview = isLatex
-      ? [mathPreview({ getMacros: cachedLatexMacros(() => valueRef.current) })]
-      : [];
-    return [EditorState.readOnly.of(true), ...language, ...preview];
-  }, [node.name, isLatex]);
+  const extensions = useMemo(
+    () => (extensionOf(node.name) === "md" ? [markdownSupport()] : []),
+    [node.name],
+  );
   if (!status.ready)
     return (
       <p
@@ -79,14 +53,14 @@ export function GuestText({
           {status.error}
         </p>
       )}
-      <CodeMirror
+      <LatexEditor
         value={value}
-        extensions={extensions}
+        filename={node.name}
         readOnly
-        height="100%"
+        lint={false}
         theme={theme}
+        extensions={extensions}
         aria-label={`${node.name} source, read only`}
-        className="min-h-0 flex-1 overflow-hidden [&>.cm-editor]:h-full"
       />
     </>
   );

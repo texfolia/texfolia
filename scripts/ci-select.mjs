@@ -3,6 +3,8 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const web = "apps/web/";
+// Builds its items from files in apps/web.
+const registry = "apps/registry/";
 const test = `${web}test/`;
 
 // Browser suites load the entire app. Keep runtime inputs broad. Suites run in
@@ -132,7 +134,8 @@ function requiresFullRun(path) {
   return (
     !path.startsWith(web) &&
     !path.startsWith("apps/compiler/") &&
-    !path.startsWith("apps/docs/")
+    !path.startsWith("apps/docs/") &&
+    !path.startsWith(registry)
   );
 }
 
@@ -148,6 +151,9 @@ export function selectChecks(paths, { fallback = false } = {}) {
   const docs =
     full ||
     paths.some((path) => path.startsWith("apps/docs/") && !documentation(path));
+  const registryChanged =
+    webChanged ||
+    paths.some((path) => path.startsWith(registry) && !documentation(path));
   const runtime = paths.some(
     (path) =>
       path.startsWith(web) &&
@@ -194,6 +200,7 @@ export function selectChecks(paths, { fallback = false } = {}) {
     compiler,
     docs,
     "web-checks": webChanged,
+    registry: registryChanged,
     "package-checks": webChanged || compiler || docs,
     "production-assets": productionAssets,
     postgres: inJob("postgres"),

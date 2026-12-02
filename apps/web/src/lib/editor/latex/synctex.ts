@@ -78,17 +78,3 @@ export function pdfToSource(
 ) {
   return synctex.inverse(page, x, y, { maxDistance: 24 });
 }
-
-// Normalized coordinates in the unrotated PDF page, then in its rendered view.
-export function rotatePdfPoint(x: number, y: number, rotation: number) {
-  switch (((rotation % 360) + 360) % 360) {
-    case 90:
-      return { x: 1 - y, y: x };
-    case 180:
-      return { x: 1 - x, y: 1 - y };
-    case 270:
-      return { x: y, y: 1 - x };
-    default:
-      return { x, y };
-  }
-}

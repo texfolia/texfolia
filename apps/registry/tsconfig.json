@@ -1,0 +1,7 @@
+{
+  "extends": "@texfolia/tsconfig/bun.json",
+  "compilerOptions": {
+    "resolveJsonModule": true
+  },
+  "include": ["scripts", "test"]
+}

@@ -1,25 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { pdfjs } from "react-pdf";
 
 import { Button } from "#/components/ui/button";
-import { useStableCallback } from "#/hooks/use-stable-callback";
-import {
-  pdfToSource,
-  type SyncTex,
-  type SyncTexBox,
-} from "#/lib/editor/latex/synctex";
-import { useAppShortcut } from "#/providers/shortcuts-provider";
-import { useTheme } from "#/providers/theme-provider";
-import { usePdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
-import { usePdfSearch } from "#/routes/project/$projectId/-hooks/use-pdf-search";
+import { usePdfActions } from "#/hooks/use-pdf-actions";
+import { usePdfSearch } from "#/hooks/use-pdf-search";
 import {
   type PdfFile,
+  type PdfPreviewEvent,
   usePdfVersions,
-} from "#/routes/project/$projectId/-hooks/use-pdf-versions";
-import {
-  usePdfView,
-  type VisiblePages,
-} from "#/routes/project/$projectId/-hooks/use-pdf-view";
+} from "#/hooks/use-pdf-versions";
+import { usePdfView, type VisiblePages } from "#/hooks/use-pdf-view";
+import { useStableCallback } from "#/hooks/use-stable-callback";
+import type { PdfBox } from "#/lib/pdf/layout";
 
 import { PdfPassword } from "./pdf-password";
 import { PdfSearch } from "./pdf-search";
@@ -34,32 +32,63 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url,
 ).toString();
 
-type PdfSync = {
-  index: SyncTex;
-  reveal: (path: string, line: number) => void;
-  target: SyncTexBox | null;
+export type { PdfFile, PdfPreviewEvent };
+
+/** How pages are colored: following the light or dark theme, or as printed. */
+export type PdfMode = "match" | "original";
+
+export type PdfViewerHandle = {
+  /** Opens Find in PDF and focuses its field. */
+  openSearch: () => void;
 };
-type PdfViewerProps = { file: PdfFile; filename?: string; sync?: PdfSync };
 
-export default function PdfViewer({ file, filename, sync }: PdfViewerProps) {
-  return (
-    <PdfPanel
-      file={file}
-      sync={sync}
-      filename={filename ?? (file instanceof File ? file.name : "document.pdf")}
-    />
-  );
-}
+export type PdfViewerProps = {
+  /** A URL or a `File`. A new value loads behind the pages that show. */
+  file: PdfFile;
+  /** The title and download name. Defaults to the file's name. */
+  filename?: string;
+  /**
+   * Called on Cmd/Ctrl-click with a 1-based page and a point in PDF points
+   * from its top left, such as to reveal the source line through SyncTeX.
+   */
+  onReveal?: (page: number, x: number, y: number) => void;
+  /** A box to scroll to and outline, such as a SyncTeX forward search. */
+  target?: PdfBox | null;
+  /** Controlled page coloring. Without it, the viewer keeps its own. */
+  pdfMode?: PdfMode;
+  onPdfModeChange?: (mode: PdfMode) => void;
+  /** The page shows on a dark theme, so `match` inverts it. */
+  dark?: boolean;
+  /** Opens Find in PDF on Cmd/Ctrl+F inside the viewer. Defaults to true. */
+  searchShortcut?: boolean;
+  /** Reports when the latest version draws, or fails to load or draw. */
+  onPreviewEvent?: (event: PdfPreviewEvent) => void;
+  ref?: Ref<PdfViewerHandle>;
+};
 
-function PdfPanel({
+/**
+ * A PDF viewer with page navigation, zoom, rotation, search, printing,
+ * passwords, and click-to-source. A new `file` loads behind the version that
+ * shows, so recompiling keeps the reader's place.
+ */
+export function PdfViewer({
   file,
-  filename,
-  sync,
-}: PdfViewerProps & { filename: string }) {
-  const { pdfMode, mode } = useTheme(({ appearance, theme }) => ({
-    pdfMode: appearance.pdfMode,
-    mode: theme.mode,
-  }));
+  filename = file instanceof File ? file.name : "document.pdf",
+  onReveal,
+  target: requested,
+  pdfMode: controlledMode,
+  onPdfModeChange,
+  dark = false,
+  searchShortcut = true,
+  onPreviewEvent,
+  ref,
+}: PdfViewerProps) {
+  const [ownMode, setOwnMode] = useState<PdfMode>("match");
+  const pdfMode = controlledMode ?? ownMode;
+  const setPdfMode = (mode: PdfMode) => {
+    setOwnMode(mode);
+    onPdfModeChange?.(mode);
+  };
   const viewport = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState<VisiblePages>({
     first: 0,
@@ -68,14 +97,15 @@ function PdfPanel({
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocus, setSearchFocus] = useState(0);
-  const documents = usePdfVersions(file, visible);
+  const documents = usePdfVersions(file, visible, onPreviewEvent);
   const { versions, front, shown, current, password } = documents;
   const view = usePdfView({ viewport, front, setVisible });
   const { pages, goToPoint } = view;
   const actions = usePdfActions({ file, filename, pdf: shown?.pdf });
   const { printing } = actions;
 
-  const target = sync && current ? sync.target : null;
+  // Until the latest version shows, a target describes other pages.
+  const target = current ? (requested ?? null) : null;
   const revealTarget = useStableCallback(() => {
     const size = target && shown?.sizes[target.page - 1];
     if (target && size)
@@ -91,29 +121,37 @@ function PdfPanel({
   useEffect(() => {
     if (target && pages) revealTarget();
   }, [target, pages, revealTarget]);
-  const reveal = useStableCallback((page: number, x: number, y: number) => {
-    const location = sync && pdfToSource(sync.index, page, x, y);
-    if (location) sync.reveal(location.path, location.line);
-  });
+  const reveal = useStableCallback((page: number, x: number, y: number) =>
+    onReveal?.(page, x, y),
+  );
 
   const search = usePdfSearch({
     pdf: shown?.pdf,
     open: searchOpen,
     onShow: (match) => goToPoint(match.page, match, { align: "nearest" }),
   });
-  const preview = useRef<HTMLElement>(null);
   function openSearch() {
     setSearchOpen(true);
     setSearchFocus((value) => value + 1);
   }
-
-  useAppShortcut("pdfSearch", openSearch, { target: preview });
+  useImperativeHandle(ref, () => ({ openSearch }), []);
 
   return (
     <section
-      ref={preview}
       aria-label="PDF preview"
       className="bg-background flex h-full min-h-0 min-w-0 flex-col"
+      onKeyDown={(event) => {
+        if (
+          searchShortcut &&
+          event.key.toLowerCase() === "f" &&
+          (event.metaKey || event.ctrlKey) &&
+          !event.altKey &&
+          !event.shiftKey
+        ) {
+          event.preventDefault();
+          openSearch();
+        }
+      }}
     >
       <PdfToolbar
         title={filename}
@@ -123,6 +161,8 @@ function PdfPanel({
         actions={actions}
         searching={searchOpen}
         onSearch={openSearch}
+        pdfMode={pdfMode}
+        onPdfModeChange={setPdfMode}
       />
       {searchOpen && (
         <PdfSearch
@@ -149,7 +189,7 @@ function PdfPanel({
           </Button>
         </div>
       )}
-      {sync && current && (
+      {onReveal && current && (
         <p className="text-muted-foreground border-b px-3 py-1 text-xs">
           Cmd/Ctrl-click the PDF to reveal its source. Cmd/Ctrl-click source to
           reveal it here.
@@ -161,9 +201,7 @@ function PdfPanel({
         role="group"
         aria-label="PDF pages"
         data-pdf-mode={pdfMode}
-        data-pdf-dark={
-          pdfMode === "match" && mode === "dark" ? "true" : undefined
-        }
+        data-pdf-dark={pdfMode === "match" && dark ? "true" : undefined}
         onScroll={view.scrolled}
         className="focus-visible:ring-ring/50 grid min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-inset data-[pdf-mode=match]:bg-(--pdf-surround) data-[pdf-mode=original]:bg-(--pdf-original-surround) data-[pdf-mode=original]:text-(--pdf-original-foreground) data-[pdf-mode=original]:[--foreground:var(--pdf-original-foreground)] data-[pdf-mode=original]:[--muted-foreground:var(--pdf-original-foreground)] data-[pdf-dark=true]:[&_.react-pdf__Page]:[filter:invert(0.9)_hue-rotate(180deg)] [&_mark]:bg-(--pdf-mark) [&_mark]:text-transparent [&_mark[data-current]]:bg-(--pdf-mark-current)"
       >
@@ -191,7 +229,7 @@ function PdfPanel({
               target={isFront ? target : null}
               marks={isFront ? search.byPage : undefined}
               currentMatch={search.current}
-              onReveal={sync && current && isFront ? reveal : undefined}
+              onReveal={onReveal && current && isFront ? reveal : undefined}
               onRendered={documents.drawn}
               onRenderFailed={documents.drawFailed}
             />

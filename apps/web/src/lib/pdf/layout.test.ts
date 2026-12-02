@@ -6,6 +6,7 @@ import {
   layoutPages,
   pageAt,
   pageGap,
+  rotatePdfPoint,
   scrollTo,
   visiblePages,
 } from "./layout";
@@ -60,4 +61,13 @@ test("an anchor keeps its place through zoom, rotation, and a shorter document",
   const shorter = layoutPages([portrait], 1, 0);
   expect(scrollTo(shorter, 200, anchor)?.top).toBe(pageGap + 100 - 80);
   expect(scrollTo(layoutPages([], 1, 0), 200, anchor)).toBeNull();
+});
+
+test("transforms click coordinates through every rotation", () => {
+  for (const rotation of [0, 90, 180, 270]) {
+    const rendered = rotatePdfPoint(0.2, 0.7, rotation);
+    const source = rotatePdfPoint(rendered.x, rendered.y, -rotation);
+    expect(source.x).toBeCloseTo(0.2);
+    expect(source.y).toBeCloseTo(0.7);
+  }
 });

@@ -40,6 +40,20 @@ import {
   type SourceEditing,
 } from "#/components/rich-text/source-views";
 import { useSourceEditor } from "#/components/rich-text/use-source-editor";
+import {
+  type FloatInsertContext,
+  InsertFigureForm,
+  InsertTableForm,
+} from "#/components/texfolia/insert-float";
+import {
+  PanelAction,
+  PanelActions,
+  PanelHeader,
+} from "#/components/texfolia/panel-header";
+import {
+  SymbolPicker,
+  type SymbolPreambleSource,
+} from "#/components/texfolia/symbol-picker";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
@@ -61,6 +75,7 @@ import {
   resolveCommentAnchor,
 } from "#/lib/comments/anchor";
 import { commentQuote } from "#/lib/comments/project-comments.schema";
+import { downloadFile } from "#/lib/download";
 import { sourceLines } from "#/lib/editor/handle";
 import {
   clipboardImageFiles,
@@ -76,17 +91,9 @@ import {
   type SourceRange,
 } from "#/lib/rich-text/decorations";
 import { latexFormat } from "#/lib/rich-text/formats";
-import { downloadFile } from "#/lib/storage/browser";
 
 import type { EditorProps } from "./document-editor";
-import {
-  type FloatInsertContext,
-  InsertFigureForm,
-  InsertTableForm,
-} from "./insert-float";
 import { PackageSuggestions } from "./package-suggestions";
-import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
-import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 
 export type EditorMode = "source" | "visual";
 
@@ -775,7 +782,7 @@ export function VisualEditor({
         />
       )}
       {canWrite && showSymbols && (
-        <SymbolPalette
+        <SymbolPicker
           preamble={activePreamble}
           onInsert={(symbol) =>
             insertAtom("math", `$${symbol.command}$`, false)

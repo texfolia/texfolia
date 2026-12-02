@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { pdfjs } from "react-pdf";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
-import { reportCompilePreview } from "#/lib/compile";
 import { mapLimit } from "#/lib/map-limit";
 import type { PageSize } from "#/lib/pdf/layout";
 
@@ -12,6 +11,9 @@ const replaceDelayMs = 2000;
 const readConcurrency = 8;
 
 export type PdfFile = string | File;
+
+/** Reported once a version draws, or when it fails to load or draw. */
+export type PdfPreviewEvent = "rendered" | "preview_failed";
 
 /** One version of the document. The next one loads behind the one that shows. */
 export type PdfVersion = {
@@ -44,6 +46,7 @@ export function usePdfVersions(
   file: PdfFile,
   /** The page indexes that show. */
   visible: { first: number; last: number },
+  onEvent?: (event: PdfPreviewEvent) => void,
 ) {
   const [password, setPassword] = useState<{
     version: number;
@@ -113,7 +116,7 @@ export function usePdfVersions(
     },
   );
   const loadFailed = useStableCallback((id: number, message: string) => {
-    reportCompilePreview(file, "preview_failed");
+    onEvent?.("preview_failed");
     failed(id, message);
   });
   const passwordNeeded = useStableCallback(
@@ -133,7 +136,7 @@ export function usePdfVersions(
   );
   const drawnPages = useRef(new Map<number, Set<number>>());
   const rendered = useStableCallback((id: number, page: number) => {
-    if (id === latest?.id) reportCompilePreview(file, "rendered");
+    if (id === latest?.id) onEvent?.("rendered");
     if (id === front?.id) return;
     const done = drawnPages.current.get(id) ?? new Set();
     done.add(page);
@@ -149,9 +152,7 @@ export function usePdfVersions(
     drawnPages.current.clear();
     replace(id);
   });
-  const renderFailed = useStableCallback(() =>
-    reportCompilePreview(file, "preview_failed"),
-  );
+  const renderFailed = useStableCallback(() => onEvent?.("preview_failed"));
   const waiting = versions.length > 1 && latest?.ready ? latest.id : undefined;
   const replaceWaiting = useStableCallback(replace);
   useEffect(() => {

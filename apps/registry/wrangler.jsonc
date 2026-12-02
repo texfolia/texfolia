@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static registry JSON and its index page, served at ui.texfolia.com.
+  "name": "texfolia-registry-local",
+  "compatibility_date": "2026-10-31",
+  "assets": {
+    "directory": "./dist",
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+  },
+  "env": {
+    "production": {
+      "name": "texfolia-registry",
+      "routes": [{ "pattern": "ui.texfolia.com", "custom_domain": true }],
+    },
+  },
+}

@@ -121,3 +121,26 @@ export function scrollTo(
     left: pageLeft(box, contentWidth) + anchor.x * box.width - anchor.viewX,
   };
 }
+
+// Normalized coordinates in the unrotated PDF page, then in its rendered view.
+export function rotatePdfPoint(x: number, y: number, rotation: number) {
+  switch (((rotation % 360) + 360) % 360) {
+    case 90:
+      return { x: 1 - y, y: x };
+    case 180:
+      return { x: 1 - x, y: 1 - y };
+    case 270:
+      return { x: y, y: 1 - x };
+    default:
+      return { x, y };
+  }
+}
+
+/** A box on a 1-based page, in PDF points from the page's top left. */
+export type PdfBox = {
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};

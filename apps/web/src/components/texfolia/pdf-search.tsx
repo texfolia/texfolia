@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
-import type { usePdfSearch } from "#/routes/project/$projectId/-hooks/use-pdf-search";
+import type { usePdfSearch } from "#/hooks/use-pdf-search";
 
 export function PdfSearch({
   search,

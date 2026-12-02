@@ -1,0 +1,77 @@
+---
+title: UI components
+description: Texfolia's LaTeX editor components, installed into your app with the shadcn CLI.
+---
+
+The `@texfolia` [shadcn registry](https://ui.shadcn.com/docs/registry) has the
+editor components Texfolia itself uses: a LaTeX editor, a PDF viewer, a symbol
+picker and more. The shadcn CLI copies their source into your project, so you
+own the code and can change it. They are MIT licensed.
+
+<Callout title="Not installable yet">
+  The components import `@texfolia/*` packages that are not on npm yet, so
+  `shadcn add` can't install their dependencies until those are published.
+</Callout>
+
+## Requirements
+
+- React 19 and Tailwind CSS 4.
+- A shadcn/ui project with a [Base UI](https://base-ui.com) style, such as
+  `base-nova`. The components pass Base UI's `render` prop to shadcn's
+  primitives, which Radix styles don't accept.
+
+## Set up
+
+Add the namespace to `components.json`:
+
+```json
+{
+  "registries": {
+    "@texfolia": "https://ui.texfolia.com/r/{name}.json"
+  }
+}
+```
+
+Then add a component:
+
+```sh
+npx shadcn@latest add @texfolia/latex-editor
+```
+
+Components install into `components/texfolia/`, and their helpers into your
+`lib` and `hooks` folders. The CLI also adds the shadcn primitives each one
+uses.
+
+## Components
+
+| Item               | What it is                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `latex-editor`     | A CodeMirror editor for LaTeX and BibTeX, with lint and quick fixes, completions and a KaTeX preview |
+| `pdf-viewer`       | A PDF viewer with navigation, zoom, search, printing, passwords and click-to-source                  |
+| `symbol-picker`    | Searches math symbols and loads the package a symbol needs                                           |
+| `insert-float`     | Forms that write `figure` and `table` environments                                                   |
+| `problems-panel`   | A project's problems, each opening its source                                                        |
+| `document-outline` | The section headings of a document across its included files                                         |
+| `word-count`       | A word count with a breakdown by section and file                                                    |
+| `zoom-menu`        | Zoom presets and fits, used by `pdf-viewer`                                                          |
+| `panel-header`     | A panel title bar with a toolbar, used by `pdf-viewer`                                               |
+
+The components take their data as props. For example, `pdf-viewer` reports a
+Cmd/Ctrl-click as a page and a point, and you map it to a source line with
+[`@texfolia/synctex`](/developers/packages/synctex/):
+
+```tsx
+import { PdfViewer } from "@/components/texfolia/pdf-viewer";
+
+<PdfViewer
+  file={pdfUrl}
+  onReveal={(page, x, y) => {
+    const box = synctex.inverse(page, x, y, { maxDistance: 24 });
+    if (box) openSource(box.path, box.line);
+  }}
+/>;
+```
+
+`pdf-viewer` loads the pdf.js worker with
+`new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)`, which Vite
+and webpack 5 bundle as an asset.

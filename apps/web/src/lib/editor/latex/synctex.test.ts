@@ -7,7 +7,6 @@ import {
   loadSyncTex,
   pdfToSource,
   projectInput,
-  rotatePdfPoint,
   sourceToPdf,
   syncTexArtifact,
 } from "./synctex";
@@ -121,14 +120,5 @@ describe("SyncTeX navigation", () => {
     );
     build.artifacts?.files.pop();
     expect(syncTexArtifact({ build, pdfBuildId: "saved-build" })).toBeNull();
-  });
-
-  test("transforms click coordinates through every rotation", () => {
-    for (const rotation of [0, 90, 180, 270]) {
-      const rendered = rotatePdfPoint(0.2, 0.7, rotation);
-      const source = rotatePdfPoint(rendered.x, rendered.y, -rotation);
-      expect(source.x).toBeCloseTo(0.2);
-      expect(source.y).toBeCloseTo(0.7);
-    }
   });
 });

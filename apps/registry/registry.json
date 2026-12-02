@@ -1,0 +1,295 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "texfolia",
+  "homepage": "https://ui.texfolia.com",
+  "items": [
+    {
+      "name": "latex-editor",
+      "type": "registry:component",
+      "title": "LaTeX editor",
+      "description": "A CodeMirror editor for LaTeX and BibTeX with lint and quick fixes, completions, problems from compiles, and a KaTeX preview of the math under the cursor.",
+      "dependencies": [
+        "@codemirror/autocomplete@^6.20.0",
+        "@codemirror/language@^6.13.1",
+        "@codemirror/lint@^6.9.0",
+        "@codemirror/state@^6.5.2",
+        "@texfolia/codemirror-lang-latex",
+        "@texfolia/latex",
+        "@texfolia/latex-analysis",
+        "@texfolia/latex-math",
+        "@texfolia/lint",
+        "@uiw/react-codemirror@^4.25.12",
+        "cn@^0.5.1",
+        "katex@^0.19.1"
+      ],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/latex-editor.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/latex-editor.tsx"
+        },
+        {
+          "path": "../web/src/lib/editor/latex/language.ts",
+          "type": "registry:lib",
+          "target": "lib/editor/latex/language.ts"
+        },
+        {
+          "path": "../web/src/lib/editor/math/preview.ts",
+          "type": "registry:lib",
+          "target": "lib/editor/math/preview.ts"
+        },
+        {
+          "path": "../web/src/lib/editor/math/renderer.ts",
+          "type": "registry:lib",
+          "target": "lib/editor/math/renderer.ts"
+        }
+      ]
+    },
+    {
+      "name": "symbol-picker",
+      "type": "registry:component",
+      "title": "Symbol picker",
+      "description": "Searches LaTeX math symbols by name, command or category, inserts them, and offers to load the package a symbol needs.",
+      "dependencies": [
+        "@tabler/icons-react@^3.50.0",
+        "@texfolia/latex-symbols"
+      ],
+      "registryDependencies": ["button", "input"],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/symbol-picker.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/symbol-picker.tsx"
+        }
+      ]
+    },
+    {
+      "name": "insert-float",
+      "type": "registry:component",
+      "title": "Insert figure and table",
+      "description": "Forms that write figure and table environments, with captions, unique labels, placement, widths, booktabs rules and image uploads.",
+      "dependencies": ["@texfolia/latex-table", "cn@^0.5.1"],
+      "registryDependencies": [
+        "button",
+        "checkbox",
+        "field",
+        "input",
+        "native-select",
+        "popover"
+      ],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/insert-float.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/insert-float.tsx"
+        }
+      ]
+    },
+    {
+      "name": "problems-panel",
+      "type": "registry:component",
+      "title": "Problems panel",
+      "description": "Lists a LaTeX project's problems, opens each at its line, and offers fixes for unknown citations and unused images.",
+      "dependencies": [
+        "@tabler/icons-react@^3.50.0",
+        "@texfolia/latex",
+        "@texfolia/latex-analysis"
+      ],
+      "registryDependencies": ["button"],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/problems-panel.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/problems-panel.tsx"
+        }
+      ]
+    },
+    {
+      "name": "document-outline",
+      "type": "registry:component",
+      "title": "Document outline",
+      "description": "The section headings of a LaTeX document, following \\input and \\include from its main file.",
+      "dependencies": ["@texfolia/latex-analysis"],
+      "registryDependencies": ["button"],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/document-outline.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/document-outline.tsx"
+        }
+      ]
+    },
+    {
+      "name": "word-count",
+      "type": "registry:component",
+      "title": "Word count",
+      "description": "A status bar button with a LaTeX document's word count, broken down by section and file.",
+      "dependencies": ["@tabler/icons-react@^3.50.0", "@texfolia/latex-prose"],
+      "registryDependencies": ["button", "dropdown-menu"],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/word-count.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/word-count.tsx"
+        }
+      ]
+    },
+    {
+      "name": "pdf-viewer",
+      "type": "registry:component",
+      "title": "PDF viewer",
+      "description": "A PDF viewer for compiled documents: page navigation, zoom, rotation, search, printing, passwords, click-to-source, and new versions that load behind the one that shows.",
+      "dependencies": [
+        "@base-ui/react@^1.9.0",
+        "@tabler/icons-react@^3.50.0",
+        "pdfjs-dist@6.3.289",
+        "react-pdf@11.0.0"
+      ],
+      "registryDependencies": [
+        "button",
+        "dialog",
+        "dropdown-menu",
+        "field",
+        "input",
+        "@texfolia/panel-header",
+        "@texfolia/zoom-menu"
+      ],
+      "css": {
+        ":root": {
+          "--pdf-surround": "var(--muted)",
+          "--pdf-original-surround": "#e4e4e7",
+          "--pdf-original-foreground": "#242424",
+          "--pdf-mark": "#ffdf2080",
+          "--pdf-mark-current": "#ff690099"
+        }
+      },
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/pdf-viewer.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/pdf-viewer.tsx"
+        },
+        {
+          "path": "../web/src/components/texfolia/pdf-toolbar.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/pdf-toolbar.tsx"
+        },
+        {
+          "path": "../web/src/components/texfolia/pdf-version.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/pdf-version.tsx"
+        },
+        {
+          "path": "../web/src/components/texfolia/pdf-pages.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/pdf-pages.tsx"
+        },
+        {
+          "path": "../web/src/components/texfolia/pdf-search.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/pdf-search.tsx"
+        },
+        {
+          "path": "../web/src/components/texfolia/pdf-password.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/pdf-password.tsx"
+        },
+        {
+          "path": "../web/src/hooks/use-pdf-actions.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-pdf-actions.ts"
+        },
+        {
+          "path": "../web/src/hooks/use-pdf-search.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-pdf-search.ts"
+        },
+        {
+          "path": "../web/src/hooks/use-pdf-versions.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-pdf-versions.ts"
+        },
+        {
+          "path": "../web/src/hooks/use-pdf-view.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-pdf-view.ts"
+        },
+        {
+          "path": "../web/src/hooks/use-stable-callback.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-stable-callback.ts"
+        },
+        {
+          "path": "../web/src/hooks/use-wheel-zoom.ts",
+          "type": "registry:hook",
+          "target": "hooks/use-wheel-zoom.ts"
+        },
+        {
+          "path": "../web/src/lib/pdf/layout.ts",
+          "type": "registry:lib",
+          "target": "lib/pdf/layout.ts"
+        },
+        {
+          "path": "../web/src/lib/pdf/print.ts",
+          "type": "registry:lib",
+          "target": "lib/pdf/print.ts"
+        },
+        {
+          "path": "../web/src/lib/pdf/search.ts",
+          "type": "registry:lib",
+          "target": "lib/pdf/search.ts"
+        },
+        {
+          "path": "../web/src/lib/map-limit.ts",
+          "type": "registry:lib",
+          "target": "lib/map-limit.ts"
+        },
+        {
+          "path": "../web/src/lib/workspace/debounce.ts",
+          "type": "registry:lib",
+          "target": "lib/workspace/debounce.ts"
+        },
+        {
+          "path": "../web/src/lib/download.ts",
+          "type": "registry:lib",
+          "target": "lib/download.ts"
+        }
+      ]
+    },
+    {
+      "name": "zoom-menu",
+      "type": "registry:component",
+      "title": "Zoom menu",
+      "description": "Zoom out, a menu of presets and fits, and zoom in, for a PDF or image preview.",
+      "dependencies": ["@tabler/icons-react@^3.50.0"],
+      "registryDependencies": ["button", "dropdown-menu"],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/zoom-menu.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/zoom-menu.tsx"
+        },
+        {
+          "path": "../web/src/lib/workspace/zoom.ts",
+          "type": "registry:lib",
+          "target": "lib/workspace/zoom.ts"
+        }
+      ]
+    },
+    {
+      "name": "panel-header",
+      "type": "registry:component",
+      "title": "Panel header",
+      "description": "A compact title bar with a toolbar of icon actions, for editor and preview panels.",
+      "dependencies": ["@base-ui/react@^1.9.0"],
+      "registryDependencies": ["button"],
+      "files": [
+        {
+          "path": "../web/src/components/texfolia/panel-header.tsx",
+          "type": "registry:component",
+          "target": "components/texfolia/panel-header.tsx"
+        }
+      ]
+    }
+  ]
+}

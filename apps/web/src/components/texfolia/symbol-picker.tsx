@@ -17,7 +17,7 @@ export type SymbolPreambleSource = {
   addPackage: (packageName: string) => void;
 };
 
-export function SymbolPalette({
+export function SymbolPicker({
   preamble,
   onInsert,
   onClose,
