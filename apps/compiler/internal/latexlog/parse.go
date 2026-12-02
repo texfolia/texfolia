@@ -2,6 +2,7 @@ package latexlog
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -23,137 +24,67 @@ type Options struct {
 	Hints bool
 }
 
-const defaultLineWidth = 79
-
-// columnsFill reports whether TeX would have broken the line at width: some
-// count of its columns (UTF-16 code units, bytes as pdfTeX counts, or
-// characters as XeTeX counts) is the width, or one more as LuaTeX breaks some.
-func columnsFill(line string, width int) bool {
-	// No count is more than the bytes.
-	if len(line) < width {
-		return false
+// fills reports whether TeX broke the line at width: its bytes (as pdfTeX
+// counts) or its characters (as XeTeX counts) are the width, or one more, as
+// LuaTeX breaks some lines.
+func fills(line string, width int) bool {
+	if n := len(line); n < width || n == width || n == width+1 {
+		return n >= width
 	}
-	chars, units := 0, 0
-	for _, r := range line {
-		chars++
-		units++
-		if r > 0xffff {
-			units++
-		}
-	}
-	fills := func(n int) bool { return n == width || n == width+1 }
-	// A short line, as TeX's own messages of a few characters, isn't wrapped.
-	return units*4 >= width && (fills(units) || fills(len(line)) || fills(chars))
+	n := utf8.RuneCountInString(line)
+	return n == width || n == width+1
 }
 
-// startsEntry is /^(?:l\.\d+ |! |(?:LaTeX|Package \S+|Class \S+) (?:Warning|Error|Info):|(?:Over|Under)full \\[hv]box )/:
-// the lines that start a message, so never continue a wrapped line.
+// startsEntry reports whether a line starts a message, so never continues a
+// wrapped one:
+// /^(?:l\.\d+ |! |(?:LaTeX|Package \S+|Class \S+) (?:Warning|Error|Info):|(?:Over|Under)full \\[hv]box )/.
 func startsEntry(line string) bool {
-	if line == "" {
-		return false
+	level := func(s string) bool { return hasPrefix(s, "Warning:", "Error:", "Info:") }
+	if digits, _, ok := matchContext(line); ok {
+		return len(line) > 2+len(digits) && line[2+len(digits)] == ' '
 	}
-	switch line[0] {
-	case '!':
-		return strings.HasPrefix(line, "! ")
-	case 'l':
-		if len(line) < 4 || line[1] != '.' {
-			return false
+	for _, named := range [...]string{"Package ", "Class "} {
+		if rest, ok := strings.CutPrefix(line, named); ok {
+			n := nonSpaceEnd(rest)
+			return n > 0 && n < len(rest) && rest[n] == ' ' && level(rest[n+1:])
 		}
-		n := digitsEnd(line[2:])
-		return n > 0 && 2+n < len(line) && line[2+n] == ' '
-	case 'O':
-		return strings.HasPrefix(line, "Overfull \\") && badBoxStart(line[10:])
-	case 'U':
-		return strings.HasPrefix(line, "Underfull \\") && badBoxStart(line[11:])
-	case 'L':
-		return strings.HasPrefix(line, "LaTeX ") && hasLevel(line[6:])
-	case 'P', 'C':
-		var rest string
-		switch {
-		case strings.HasPrefix(line, "Package "):
-			rest = line[8:]
-		case strings.HasPrefix(line, "Class "):
-			rest = line[6:]
-		default:
-			return false
-		}
-		n := nonSpaceEnd(rest)
-		return n > 0 && n < len(rest) && rest[n] == ' ' && hasLevel(rest[n+1:])
 	}
-	return false
+	return hasPrefix(line, "! ", `Overfull \hbox `, `Overfull \vbox `, `Underfull \hbox `, `Underfull \vbox `) ||
+		(strings.HasPrefix(line, "LaTeX ") && level(line[6:]))
 }
 
-// badBoxStart is /[hv]box /.
-func badBoxStart(s string) bool {
-	return len(s) >= 5 && (s[0] == 'h' || s[0] == 'v') && s[1:5] == "box "
-}
-
-// hasLevel is /^(?:Warning|Error|Info):/.
-func hasLevel(s string) bool {
-	return strings.HasPrefix(s, "Warning:") || strings.HasPrefix(s, "Error:") || strings.HasPrefix(s, "Info:")
-}
-
-// unwrap joins the lines TeX broke at width columns. LuaTeX breaks some lines
-// one column later. A message that ends exactly at the width is followed by an
-// empty line, which joining removes.
+// unwrap joins, in place, the lines TeX broke at width columns. A message that
+// ends exactly at the width is followed by an empty line, which joining
+// removes.
 func unwrap(lines []string, width int) []string {
-	full := func(index int) bool {
-		line := lines[index]
+	joined := lines[:0]
+	var buffer strings.Builder
+	for index, line := range lines {
 		// An error's context lines fill the width too, and end with "..." when
 		// TeX shortens them.
-		return index+1 < len(lines) && columnsFill(line, width) && !strings.HasSuffix(line, "...") &&
-			!startsEntry(lines[index+1])
-	}
-	result := make([]string, 0, len(lines))
-	var buffer []byte
-	buffering := false
-	for index, line := range lines {
-		if full(index) {
-			buffer = append(buffer, line...)
-			buffering = true
+		if index+1 < len(lines) && fills(line, width) && !strings.HasSuffix(line, "...") && !startsEntry(lines[index+1]) {
+			buffer.WriteString(line)
 			continue
 		}
-		if buffering {
-			buffer = append(buffer, line...)
-			result = append(result, string(buffer))
-			buffer, buffering = buffer[:0], false
-		} else {
-			result = append(result, line)
+		if buffer.Len() > 0 {
+			buffer.WriteString(line)
+			line = buffer.String()
+			buffer.Reset()
 		}
+		joined = append(joined, line)
 	}
-	if buffering {
-		result = append(result, string(buffer))
-	}
-	return result
+	return joined
 }
 
-// detectWidth is 79, or 0 (don't unwrap) when some line is longer, as TeX's
+// detectWidth is 79, or -1 (don't unwrap) when some line is longer, as TeX's
 // banner and latexmk's messages, which are never wrapped, are not.
 func detectWidth(lines []string) int {
 	for _, line := range lines {
-		if len(line) <= defaultLineWidth+1 {
-			continue
-		}
-		if strings.HasPrefix(line, "This is ") || strings.HasPrefix(line, "Latexmk") || strings.HasPrefix(line, "Rule '") {
-			continue
-		}
-		// The counts are at most the bytes and at least the characters.
-		if utf8.RuneCountInString(line) > defaultLineWidth+1 {
+		if len(line) > 80 && !hasPrefix(line, "This is ", "Latexmk", "Rule '") && utf8.RuneCountInString(line) > 80 {
 			return -1
 		}
 	}
-	return defaultLineWidth
-}
-
-// unquote removes a name's quotes and leading "./" segments.
-func unquote(path string) string {
-	if len(path) >= 2 && path[0] == '"' && path[len(path)-1] == '"' && !hasTerminator(path) {
-		path = path[1 : len(path)-1]
-	}
-	for strings.HasPrefix(path, "./") {
-		path = path[2:]
-	}
-	return path
+	return 79
 }
 
 type openFile struct {
@@ -163,29 +94,23 @@ type openFile struct {
 	file bool
 }
 
-type resolution struct {
-	path string
-	ok   bool
-}
-
 type key struct {
-	path     string
-	line     int
-	severity string
-	message  string
+	path, message string
+	line          int32
+	severity      Severity
 }
 
 type parser struct {
 	lines    []string
 	options  Options
 	stack    []openFile
-	resolved map[string]resolution
+	resolved map[string]string
 	results  []Diagnostic
-	seen     map[key]int
+	seen     map[key]int32
 	// The .bib file Biber is reading, for errors that name a temporary copy.
 	bibSource string
 	// Hints by message, with its digits replaced: see hint.
-	hints map[string]string
+	hints map[string]Hint
 }
 
 // Parse reads a TeX transcript (the .log), with any BibTeX or Biber output
@@ -194,9 +119,7 @@ type parser struct {
 func Parse(log string, options Options) []Diagnostic {
 	lines := strings.Split(log, "\n")
 	for i, line := range lines {
-		if strings.HasSuffix(line, "\r") {
-			lines[i] = line[:len(line)-1]
-		}
+		lines[i] = strings.TrimSuffix(line, "\r")
 	}
 	width := options.LineWidth
 	if width == 0 {
@@ -208,39 +131,26 @@ func Parse(log string, options Options) []Diagnostic {
 	p := &parser{
 		lines:    lines,
 		options:  options,
-		resolved: map[string]resolution{},
-		hints:    map[string]string{},
-		seen:     make(map[key]int, len(lines)/32),
-		results:  make([]Diagnostic, 0, len(lines)/32),
+		resolved: map[string]string{},
+		seen:     make(map[key]int32, len(lines)/16),
+		results:  make([]Diagnostic, 0, len(lines)/16),
+		hints:    map[string]Hint{},
 	}
 	p.run()
 	return p.results
 }
 
 func (p *parser) resolve(raw string) (string, bool) {
-	path := unquote(raw)
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	for strings.HasPrefix(raw, "./") {
+		raw = raw[2:]
+	}
 	if p.options.Resolve != nil {
-		return p.options.Resolve(path)
+		return p.options.Resolve(raw)
 	}
-	return path, true
-}
-
-// currentPath is the file TeX is reading: the innermost open one.
-func (p *parser) currentPath() string {
-	for i := len(p.stack) - 1; i >= 0; i-- {
-		entry := p.stack[i]
-		if !entry.file {
-			continue
-		}
-		r, ok := p.resolved[entry.name]
-		if !ok {
-			path, found := p.resolve(entry.name)
-			r = resolution{path, found}
-			p.resolved[entry.name] = r
-		}
-		return r.path
-	}
-	return p.options.MainFile
+	return raw, true
 }
 
 func (p *parser) pathOf(raw string) string {
@@ -248,85 +158,59 @@ func (p *parser) pathOf(raw string) string {
 	return path
 }
 
+// currentPath is the file TeX is reading: the innermost open one.
+func (p *parser) currentPath() string {
+	for i := len(p.stack) - 1; i >= 0; i-- {
+		if entry := p.stack[i]; entry.file {
+			path, ok := p.resolved[entry.name]
+			if !ok {
+				path = p.pathOf(entry.name)
+				p.resolved[entry.name] = path
+			}
+			return path
+		}
+	}
+	return p.options.MainFile
+}
+
 // track follows the files TeX opens and closes on a line: "(name" opens one,
 // and ")" closes the innermost. Names may be quoted.
 func (p *parser) track(line string) {
-	for i := 0; i < len(line); {
+	for i := 0; i < len(line); i++ {
 		switch line[i] {
 		case ')':
 			if len(p.stack) > 0 {
 				p.stack = p.stack[:len(p.stack)-1]
 			}
-			i++
 		case '(':
-			if i+1 < len(line) && line[i+1] == '"' {
-				if end := strings.IndexByte(line[i+2:], '"'); end >= 0 {
-					name := line[i+1 : i+3+end]
-					p.stack = append(p.stack, openFile{name, looksLikePath(name)})
-					i += 3 + end
-					continue
-				}
+			rest := line[i+1:]
+			n := end(rest, strings.IndexFunc(rest, endsName))
+			if q := strings.IndexByte(rest[min(1, len(rest)):], '"'); strings.HasPrefix(rest, `"`) && q >= 0 {
+				n = q + 2
 			}
-			j := i + 1
-			for j < len(line) {
-				c := line[j]
-				if c == '(' || c == ')' || c == '"' {
-					break
-				}
-				if c < utf8.RuneSelf {
-					if c == ' ' || (c >= '\t' && c <= '\r') {
-						break
-					}
-					j++
-					continue
-				}
-				r, size := utf8.DecodeRuneInString(line[j:])
-				if isSpace(r) {
-					break
-				}
-				j += size
-			}
-			name := line[i+1 : j]
-			p.stack = append(p.stack, openFile{name, looksLikePath(name)})
-			i = j
-		default:
-			i++
+			p.stack = append(p.stack, openFile{rest[:n], looksLikePath(rest[:n])})
+			i += n
 		}
 	}
 }
 
-// add records a diagnostic, unless one says the same at the same place.
-func (p *parser) add(d Diagnostic) {
-	if p.options.Hints {
-		d.Hint = p.hint(d.Message)
-	}
-	k := key{d.Path, d.Line, d.Severity, strings.TrimSuffix(d.Message, ".")}
-	if existing, ok := p.seen[k]; ok {
-		// Prefer the copy with TeX's source context.
-		if p.results[existing].Context == "" && d.Context != "" {
-			p.results[existing].Context = d.Context
-		}
-		return
-	}
-	p.seen[k] = len(p.results)
-	p.results = append(p.results, d)
-}
+// endsName is what ends a file's name after "(": a parenthesis, a quote or a
+// space.
+func endsName(r rune) bool { return r == '(' || r == ')' || r == '"' || !isNotSpace(r) }
 
 // hint explains a message. Messages repeat, differing only in numbers (a
 // bad box's size, its lines), and the matchers only ask for "some digits", so
 // the hint of a message is the hint of any with other digits.
-func (p *parser) hint(message string) string {
+func (p *parser) hint(message string) Hint {
 	var buffer [160]byte
 	if len(message) > len(buffer) {
 		return hintFor(message)
 	}
 	shape := buffer[:len(message)]
-	for i := 0; i < len(message); i++ {
-		c := message[i]
-		if isDigit(c) {
-			c = '0'
+	for i := range len(message) {
+		if shape[i] = message[i]; isDigit(shape[i]) {
+			shape[i] = '0'
 		}
-		shape[i] = c
 	}
 	if hint, ok := p.hints[string(shape)]; ok {
 		return hint
@@ -339,55 +223,63 @@ func (p *parser) hint(message string) string {
 	return hint
 }
 
+// add records a diagnostic, unless one says the same at the same place.
+func (p *parser) add(d Diagnostic) {
+	if p.options.Hints {
+		d.Hint = p.hint(d.Message)
+	}
+	k := key{d.Path, strings.TrimSuffix(d.Message, "."), d.Line, d.Severity}
+	if existing, ok := p.seen[k]; ok {
+		// Prefer the copy with TeX's source context.
+		if p.results[existing].Context == "" {
+			p.results[existing].Context = d.Context
+		}
+		return
+	}
+	p.seen[k] = int32(len(p.results))
+	p.results = append(p.results, d)
+}
+
 // continuation reads the lines that continue a message that starts at start:
 // "(name)" and spaces for packages, classes and fonts, or an indent for
 // LaTeX's own messages. It returns them joined, and the index after them.
 func (p *parser) continuation(start int, name string) (string, int) {
-	var parts []string
-	index := start
 	prefix := "(" + name + ")"
-	for ; index < len(p.lines) && len(parts) < 20; index++ {
+	text, index := "", start
+	for ; index < len(p.lines) && index < start+20; index++ {
 		line := p.lines[index]
-		if strings.HasPrefix(line, prefix) && spaceEnd(line[len(prefix):]) > 0 {
-			parts = append(parts, line[len(prefix)+spaceEnd(line[len(prefix):]):])
-		} else if isIndented(line) && !isIndentedContext(line) {
-			parts = append(parts, line)
-		} else {
+		if rest, ok := strings.CutPrefix(line, prefix); ok && spaceEnd(rest) > 0 {
+			line = rest[spaceEnd(rest):]
+		} else if !isIndented(line) {
 			break
 		}
+		if text == "" {
+			text = line
+		} else {
+			text += " " + line
+		}
 	}
-	switch len(parts) {
-	case 0:
-		return "", index
-	case 1:
-		return parts[0], index
-	}
-	return strings.Join(parts, " "), index
+	return text, index
 }
 
 type errorStart struct {
 	message  string
-	file     string
-	hasFile  bool
-	line     int // 0 when the number isn't a line
-	severity string
+	file     string // empty when not in -file-line-error format
+	line     int32  // when in that format
+	severity Severity
 }
 
 // errorAt reads the start of a TeX error, in either format.
-func (p *parser) errorAt(line string) (errorStart, bool) {
-	if line == "" {
-		return errorStart{}, false
-	}
+func errorAt(line string) (errorStart, bool) {
 	if m, ok := matchFileLine(line); ok && looksLikePath(m.file) {
 		severity := Error
-		if m.severity == "warning" {
+		if m.warning {
 			severity = Warning
 		}
-		n, _ := number(m.line)
-		return errorStart{message: m.message, file: m.file, hasFile: true, line: n, severity: severity}, true
+		return errorStart{m.message, m.file, number(m.line), severity}, true
 	}
-	if message, ok := matchTexError(line); ok {
-		return errorStart{message: trim(message), severity: Error}, true
+	if message, ok := strings.CutPrefix(line, "! "); ok {
+		return errorStart{message: strings.TrimSpace(message)}, true
 	}
 	return errorStart{}, false
 }
@@ -395,9 +287,8 @@ func (p *parser) errorAt(line string) (errorStart, bool) {
 // errorContext finds a TeX error's source line: the "l.<n>" line after it,
 // before the next message. end is the index of the line after the context, or
 // of the next message when there's no context.
-func (p *parser) errorContext(start int) (line int, context string, end int) {
-	index := start
-	for ; index < len(p.lines) && index < start+40; index++ {
+func (p *parser) errorContext(start int) (line int32, context string, end int) {
+	for index := start; index < len(p.lines) && index < start+40; index++ {
 		text := p.lines[index]
 		if digits, before, ok := matchContext(text); ok {
 			// TeX splits the source line where it stopped reading. The rest is
@@ -406,61 +297,43 @@ func (p *parser) errorContext(start int) (line int, context string, end int) {
 			if index+1 < len(p.lines) {
 				next = p.lines[index+1]
 			}
-			var after string
-			if spaces := len(next) - len(strings.TrimLeft(next, " ")); spaces >= utf16Len(text) {
-				after = next[utf16Len(text):]
-			} else if spaces == len(next) {
-				after = ""
-			} else {
-				after = trimStart(next)
+			after := strings.TrimLeft(next, " ")
+			if indent := utf8.RuneCountInString(text); len(next)-len(after) >= indent {
+				after = next[indent:]
+			} else if after != "" {
+				after = strings.TrimLeftFunc(after, unicode.IsSpace)
 			}
-			n, _ := number(digits)
-			return n, trim(strings.TrimSuffix(before+after, "^^M")), index + 2
+			return number(digits), strings.TrimSpace(strings.TrimSuffix(before+after, "^^M")), index + 2
 		}
 		if text == "" {
 			continue
 		}
-		stop, isError := p.errorAt(text)
-		_, _, isWarning := matchWarning(text)
-		if isError || isWarning {
+		stop, isError := errorAt(text)
+		if _, _, isWarning := matchWarning(text); isError || isWarning {
 			// A missing file's error has no context; the emergency stop that
 			// follows it has.
-			if isError && isEmergencyStop(stop.message) {
-				stopLine := stop.line
-				if stopLine == 0 {
-					stopLine, _, _ = p.errorContext(index + 1)
-				}
-				return stopLine, "", index
+			if !isError || (stop.message != "Emergency stop" && stop.message != "Emergency stop.") {
+				return 0, "", index
 			}
-			return 0, "", index
+			if stop.line == 0 {
+				stop.line, _, _ = p.errorContext(index + 1)
+			}
+			return stop.line, "", index
 		}
 	}
-	return 0, "", p.skipTexContext(start)
-}
-
-// isEmergencyStop is /^Emergency stop\.?$/.
-func isEmergencyStop(message string) bool {
-	return message == "Emergency stop" || message == "Emergency stop."
-}
-
-// skipTexContext skips TeX's context lines ("<argument> ...", macro
-// expansions).
-func (p *parser) skipTexContext(start int) int {
-	index := start
-	for index < len(p.lines) && isTexContext(p.lines[index]) {
-		index++
+	end = start
+	for end < len(p.lines) && isTexContext(p.lines[end]) {
+		end++
 	}
-	return index
+	return 0, "", end
 }
 
 // packageOf is the name in /^(?:Fatal )?(?:Package|Class|Module) (\S+) Error:/.
 func packageOf(message string) string {
 	message = strings.TrimPrefix(message, "Fatal ")
 	for _, kind := range [...]string{"Package ", "Class ", "Module "} {
-		if strings.HasPrefix(message, kind) {
-			rest := message[len(kind):]
-			n := nonSpaceEnd(rest)
-			if n > 0 && strings.HasPrefix(rest[n:], " Error:") {
+		if rest, ok := strings.CutPrefix(message, kind); ok {
+			if n := nonSpaceEnd(rest); n > 0 && strings.HasPrefix(rest[n:], " Error:") {
 				return rest[:n]
 			}
 		}
@@ -482,21 +355,16 @@ func (p *parser) texError(index int, start errorStart) int {
 	if strings.HasPrefix(start.message, "==>") {
 		return contextEnd
 	}
-	text := start.message
-	if more != "" {
-		text += " " + more
-	}
-	text = tidy(text)
-	kind, missing := classify(text, start.severity)
+	text := tidied(start.message, more)
+	kind, missing := classify(text, kindOf(start.severity))
 	d := Diagnostic{
-		Severity: start.severity, Kind: kind, Source: "tex", Message: text,
+		Severity: start.severity, Kind: kind, Source: TeX, Message: text,
 		Line: start.line, Package: packageName, Missing: missing, Context: context,
 	}
-	if start.hasFile {
+	if start.file != "" {
 		d.Path = p.pathOf(start.file)
 	} else {
-		d.Path = p.currentPath()
-		d.Line = contextLine
+		d.Path, d.Line = p.currentPath(), contextLine
 	}
 	p.add(d)
 	// Context lines hold document text, whose parentheses aren't files.
@@ -504,122 +372,40 @@ func (p *parser) texError(index int, start errorStart) int {
 }
 
 // lineFromText finds "on input line <n>", "at lines <n>--<m>" and the like in
-// a message: the first "line <n>" or "lines <n>" after "at", with an optional
-// "--<m>".
-func lineFromText(text string) (line, end int) {
-	for from := 0; ; {
-		i := strings.Index(text[from:], "line")
-		if i < 0 {
-			return 0, 0
+// a message: the first "line <n>" or "at lines <n>", with an optional "--<m>".
+func lineFromText(text string) (line, end int32) {
+	after(text, "line", func(rest string) bool {
+		if s, ok := strings.CutPrefix(rest, "s"); ok && strings.HasSuffix(text[:len(text)-len(rest)-4], "at ") {
+			rest = s
 		}
-		i += from
-		j := i + 4
-		if j < len(text) && text[j] == 's' && i >= 3 && text[i-3:i] == "at " {
-			j++
+		rest, ok := strings.CutPrefix(rest, " ")
+		n := digitsEnd(rest)
+		if !ok || n == 0 {
+			return false
 		}
-		if j+1 < len(text) && text[j] == ' ' && isDigit(text[j+1]) {
-			e := j + 1 + digitsEnd(text[j+1:])
-			line, _ = number(text[j+1 : e])
-			if strings.HasPrefix(text[e:], "--") && e+2 < len(text) && isDigit(text[e+2]) {
-				end, _ = number(text[e+2 : e+2+digitsEnd(text[e+2:])])
-			}
-			return line, end
+		line = number(rest[:n])
+		if s, ok := strings.CutPrefix(rest[n:], "--"); ok && digitsEnd(s) > 0 {
+			end = number(s[:digitsEnd(s)])
 		}
-		from = i + 1
-	}
+		return true
+	})
+	return line, end
 }
 
-// subsystem is /BibTeX subsystem: (.+?), line (\d+), / in a Biber message:
-// the data source it parsed, and the line.
-func subsystem(message string) (file, line string, ok bool) {
-	for from := 0; ; {
-		i := strings.Index(message[from:], "BibTeX subsystem: ")
-		if i < 0 {
-			return
-		}
-		i += from + 18
-		for j := i + 1; j < len(message); j++ {
-			k := strings.Index(message[j:], ", line ")
-			if k < 0 {
-				break
-			}
-			j += k
-			n := digitsEnd(message[j+7:])
-			if j > i && n > 0 && strings.HasPrefix(message[j+7+n:], ", ") {
-				return message[i:j], message[j+7 : j+7+n], true
-			}
-		}
-		from = i
+// kindOf is the kind of an error or a warning that is no more specific kind.
+func kindOf(severity Severity) Kind {
+	if severity == Warning {
+		return KindWarning
 	}
+	return KindError
 }
 
-// originalSource is /([^/]+\.bib)_\d+\.utf8$/: the .bib file a converted copy
-// of it, "<file>_<n>.utf8", was made from.
-func originalSource(file string) string {
-	rest, ok := strings.CutSuffix(file, ".utf8")
-	if !ok {
-		return ""
+// tidied joins a message and its continuation lines, tidied.
+func tidied(message, more string) string {
+	if more == "" {
+		return tidy(message)
 	}
-	digits := len(rest) - len(strings.TrimRight(rest, "0123456789"))
-	rest = rest[:len(rest)-digits]
-	rest, ok = strings.CutSuffix(rest, "_")
-	if !ok || digits == 0 || !strings.HasSuffix(rest, ".bib") {
-		return ""
-	}
-	name := rest[strings.LastIndexByte(rest, '/')+1:]
-	if len(name) < 5 {
-		return ""
-	}
-	return name
-}
-
-// biberFile finds the .bib file a Biber message names:
-// /(?:in file|Entry '[^']*' \() ?'?([^'()]+\.bib)'?/.
-func biberFile(message string) string {
-	if !strings.Contains(message, ".bib") {
-		return ""
-	}
-	for i := 0; i < len(message); i++ {
-		var rest string
-		switch {
-		case strings.HasPrefix(message[i:], "in file"):
-			rest = message[i+7:]
-		case strings.HasPrefix(message[i:], "Entry '"):
-			q := strings.IndexByte(message[i+7:], '\'')
-			if q < 0 || !strings.HasPrefix(message[i+7+q:], "' (") {
-				continue
-			}
-			rest = message[i+7+q+3:]
-		default:
-			continue
-		}
-		for _, space := range [...]bool{true, false} {
-			if space && !strings.HasPrefix(rest, " ") {
-				continue
-			}
-			afterSpace := rest
-			if space {
-				afterSpace = rest[1:]
-			}
-			for _, quote := range [...]bool{true, false} {
-				if quote && !strings.HasPrefix(afterSpace, "'") {
-					continue
-				}
-				name := afterSpace
-				if quote {
-					name = afterSpace[1:]
-				}
-				end := strings.IndexAny(name, "'()")
-				if end < 0 {
-					end = len(name)
-				}
-				if bib := strings.LastIndex(name[:end], ".bib"); bib > 0 {
-					return name[:bib+4]
-				}
-			}
-		}
-	}
-	return ""
+	return tidy(message + " " + more)
 }
 
 // run reads the lines.
@@ -634,13 +420,13 @@ func (p *parser) run() {
 		c := line[0]
 
 		if c == '!' || strings.IndexByte(line, ':') >= 0 {
-			if start, ok := p.errorAt(line); ok {
+			if start, ok := errorAt(line); ok {
 				index = p.texError(index, start)
 				continue
 			}
 		}
 
-		if c == 'R' && isRunaway(line) {
+		if hasPrefix(line, "Runaway argument?", "Runaway definition?", "Runaway preamble?", "Runaway text?") {
 			// The next line is document text.
 			index += 2
 			continue
@@ -649,160 +435,129 @@ func (p *parser) run() {
 		if header, owner, ok := matchWarning(line); ok {
 			name := owner
 			if name == "" {
-				name = header
-				if header == "LaTeX Font" {
-					name = "Font"
-				}
+				name = strings.Replace(header, "LaTeX Font", "Font", 1)
 			}
 			more, end := p.continuation(index+1, name)
-			message := line
-			if more != "" {
-				message += " " + more
-			}
-			message = tidy(message)
-			kind, missing := classify(message, Warning)
+			message := tidied(line, more)
+			kind, missing := classify(message, KindWarning)
 			at, endLine := lineFromText(message)
 			p.add(Diagnostic{
-				Severity: Warning, Kind: kind, Source: "tex", Message: message,
+				Severity: Warning, Kind: kind, Source: TeX, Message: message,
 				Path: p.currentPath(), Line: at, EndLine: endLine, Package: owner, Missing: missing,
 			})
 			index = end
 			continue
 		}
 
-		if c == 'O' || c == 'U' {
-			if box, ok := matchBadBox(line); ok {
-				severity := Info
-				if box.over {
-					severity = Warning
-				}
-				d := Diagnostic{
-					Severity: severity, Kind: "bad-box", Source: "tex",
-					Message: tidy(line[:box.end]), Path: p.currentPath(),
-				}
-				if box.start != "" {
-					d.Line, _ = number(box.start)
-				}
-				if box.last != "" && box.last != box.start {
-					d.EndLine, _ = number(box.last)
-				}
-				p.add(d)
-				// The box's contents, which end at a blank line, are document text.
-				index++
-				for skipped := 0; index < len(lines) && skipped < 200 && lines[index] != "" && trim(lines[index]) != ""; skipped++ {
-					index++
-				}
-				continue
+		if box, ok := matchBadBox(line); ok {
+			d := Diagnostic{Severity: Info, Kind: BadBox, Source: TeX, Message: tidy(line[:box.end]), Path: p.currentPath()}
+			if box.over {
+				d.Severity = Warning
 			}
+			d.Line = number(box.start)
+			if box.last != box.start {
+				d.EndLine = number(box.last)
+			}
+			p.add(d)
+			// The box's contents, which end at a blank line, are document text.
+			index++
+			for skipped := 0; index < len(lines) && skipped < 200 && strings.TrimSpace(lines[index]) != ""; skipped++ {
+				index++
+			}
+			continue
 		}
 
-		if c == 'M' && strings.HasPrefix(line, "Missing character: ") && !hasTerminator(line) {
-			p.add(Diagnostic{
-				Severity: Warning, Kind: "missing-character", Source: "tex",
-				Message: trim(line), Path: p.currentPath(),
-			})
+		if strings.HasPrefix(line, "Missing character: ") {
+			p.add(Diagnostic{Severity: Warning, Kind: MissingCharacter, Source: TeX, Message: strings.TrimSpace(line), Path: p.currentPath()})
 			index++
 			continue
 		}
 
-		if c == 'N' {
-			if name, ok := matchNoFile(line); ok {
-				if !optionalExtension(name) {
-					p.add(Diagnostic{
-						Severity: Warning, Kind: "missing-file", Source: "tex",
-						Message: trim(line), Path: p.currentPath(), Missing: name,
-					})
-				}
-				index++
-				continue
+		if name, ok := matchNoFile(line); ok {
+			if !optionalExtension(name) {
+				p.add(Diagnostic{Severity: Warning, Kind: MissingFile, Source: TeX, Message: strings.TrimSpace(line), Path: p.currentPath(), Missing: name})
 			}
+			index++
+			continue
 		}
 
-		if strings.Contains(line, "---") {
-			if m, ok := matchBibtexError(line); ok {
-				message := m.message
-				// Some messages are on the line above, such as "Repeated entry".
-				if message == "" && index > 0 {
-					message = lines[index-1]
-				}
-				d := Diagnostic{
-					Severity: Error, Kind: "error", Source: "bibtex",
-					Message: tidy(message), Path: p.pathOf(m.file),
-				}
-				if m.line != "" {
-					d.Line, _ = number(m.line)
-				}
-				p.add(d)
+		if message, digits, file, ok := matchBibtexError(line); ok {
+			// Some messages are on the line above, such as "Repeated entry".
+			if message == "" && index > 0 {
+				message = lines[index-1]
+			}
+			p.add(Diagnostic{Severity: Error, Kind: KindError, Source: BibTeX, Message: tidy(message), Path: p.pathOf(file), Line: number(digits)})
+			// The entry's text, quoted as " : ...", and BibTeX's notes about it.
+			for index++; index < len(lines) && hasPrefix(lines[index], " : ", "(Error may have been on previous line)", "I'm skipping whatever remains"); {
 				index++
-				// The entry's text, quoted as " : ...", and BibTeX's notes about it.
-				for index < len(lines) && isBibtexSkipped(lines[index]) {
+			}
+			continue
+		}
+
+		if message, ok := strings.CutPrefix(line, "Warning--"); ok {
+			message = tidy(message)
+			kind, _ := classify(message, KindWarning)
+			d := Diagnostic{Severity: Warning, Kind: kind, Source: BibTeX, Message: message}
+			index++
+			if index < len(lines) {
+				if digits, file, ok := matchBibtexLocation(lines[index]); ok {
+					d.Path, d.Line = p.pathOf(file), number(digits)
 					index++
 				}
-				continue
 			}
+			p.add(d)
+			continue
 		}
 
-		if c == 'W' && strings.HasPrefix(line, "Warning--") && !hasTerminator(line) {
-			message := tidy(line[9:])
-			kind, _ := classify(message, Warning)
-			d := Diagnostic{Severity: Warning, Kind: kind, Source: "bibtex", Message: message}
-			next := ""
-			if index+1 < len(lines) {
-				next = lines[index+1]
-			}
-			digits, file, located := matchBibtexLocation(next)
-			if located {
-				d.Path = p.pathOf(file)
-				d.Line, _ = number(digits)
+		if hasPrefix(line, "I couldn't open file", "I couldn't open database file", "I couldn't open style file",
+			"I couldn't open auxiliary file", `I found no \bibdata`, `I found no \bibstyle`, `I found no \citation`,
+			`Illegal, another \bibdata command`, `Illegal, another \bibstyle command`) {
+			message := tidy(line)
+			d := Diagnostic{Severity: Error, Kind: KindError, Source: BibTeX, Message: message}
+			if _, d.Missing = classify(message, KindError); d.Missing != "" {
+				d.Kind = MissingFile
 			}
 			p.add(d)
 			index++
-			if located {
-				index++
-			}
 			continue
-		}
-
-		if (c == 'I') && isBibtexFatal(line) {
-			message := tidy(line)
-			_, missing := classify(message, Error)
-			kind := Error
-			if missing != "" {
-				kind = "missing-file"
-			}
-			p.add(Diagnostic{Severity: Error, Kind: kind, Source: "bibtex", Message: message, Missing: missing})
-			index++
-			continue
-		}
-
-		if c == 'I' || c == '[' || c == 'B' {
-			if source, ok := matchBiberSource(line); ok {
-				p.bibSource = source
-				index++
-				continue
-			}
 		}
 
 		if c == 'S' && line == "Sources for biber" {
 			p.biberSources(index + 1)
+		} else if strings.ContainsRune("I[BWE", rune(c)) && p.biberLine(line) {
 			index++
 			continue
 		}
 
-		if c == 'W' || c == 'E' || c == '[' || c == 'B' {
-			if severity, text, ok := matchBiber(line); ok {
-				p.biber(severity, tidy(text))
-				index++
-				continue
-			}
-		}
-
 		// latexmk's own messages aren't part of the transcript.
-		if strings.ContainsAny(line, "()") && !isLatexmkLine(line) {
+		if strings.ContainsAny(line, "()") && !hasPrefix(line, "Latexmk", "Rule '", "Collected error summary") {
 			p.track(line)
 		}
 		index++
 	}
+}
+
+// biberLine reads a line of Biber's: the data source it reads, or a warning or
+// an error.
+func (p *parser) biberLine(line string) bool {
+	rest := biberPrefix(line)
+	if info, ok := strings.CutPrefix(rest, "INFO - "); ok {
+		for _, lead := range [...]string{"Found BibTeX data source '", "Looking for bibtex file '"} {
+			if name, ok := strings.CutPrefix(info, lead); ok && strings.IndexByte(name, '\'') > 0 {
+				p.bibSource = name[:strings.IndexByte(name, '\'')]
+				return true
+			}
+		}
+	}
+	if message, ok := strings.CutPrefix(rest, "ERROR - "); ok {
+		p.biber(Error, tidy(message))
+		return true
+	}
+	if message, ok := strings.CutPrefix(rest, "WARN - "); ok {
+		p.biber(Warning, tidy(message))
+		return true
+	}
+	return false
 }
 
 // biberSources reads the data sources latexmk lists before it runs Biber
@@ -815,7 +570,7 @@ func (p *parser) biberSources(start int) {
 		if !strings.HasPrefix(line, "  ") {
 			break
 		}
-		if name := trim(line); strings.HasSuffix(name, ".bib") {
+		if name := strings.TrimSpace(line); strings.HasSuffix(name, ".bib") {
 			found = append(found, name)
 		}
 	}
@@ -825,28 +580,61 @@ func (p *parser) biberSources(start int) {
 }
 
 // biber adds a message from Biber.
-func (p *parser) biber(severity, message string) {
-	var file string
-	var line int
-	if source, digits, ok := subsystem(message); ok {
-		// Biber parses a converted copy of the data source in a temporary
-		// folder; older versions name it <file>_<n>.utf8.
-		original := originalSource(source)
-		if original == "" {
-			original = p.bibSource
+func (p *parser) biber(severity Severity, message string) {
+	d := Diagnostic{Severity: severity, Source: Biber}
+	file := ""
+	// /BibTeX subsystem: (.+?), line (\d+), /: the data source Biber parsed,
+	// which is a converted copy, and the line.
+	if after(message, "BibTeX subsystem: ", func(rest string) bool {
+		return after(rest[min(1, len(rest)):], ", line ", func(tail string) bool {
+			n := digitsEnd(tail)
+			if n == 0 || !strings.HasPrefix(tail[n:], ", ") {
+				return false
+			}
+			file, d.Line = rest[:len(rest)-len(tail)-7], number(tail[:n])
+			return true
+		})
+	}) {
+		// Older versions name the copy <file>_<n>.utf8; newer ones hash it.
+		original := p.bibSource
+		if copy, ok := strings.CutSuffix(file, ".utf8"); ok {
+			digits := len(copy) - len(strings.TrimRight(copy, "0123456789"))
+			if name, ok := strings.CutSuffix(copy[:len(copy)-digits], "_"); ok && digits > 0 && strings.HasSuffix(name, ".bib") {
+				if name = name[strings.LastIndexByte(name, '/')+1:]; len(name) > 4 {
+					original = name
+				}
+			}
 		}
 		if original != "" {
-			message = strings.Replace(message, source, original, 1)
+			message = strings.Replace(message, file, original, 1)
 		}
 		file = original
-		line, _ = number(digits)
 	} else {
-		file = biberFile(message)
+		// /(?:in file|Entry '[^']*' \() ?'?([^'()]+\.bib)'?/, leftmost.
+		for i := 0; file == "" && strings.Contains(message, ".bib") && i < len(message); i++ {
+			if rest, ok := strings.CutPrefix(message[i:], "in file"); ok {
+				file = bibName(rest)
+			} else if rest, ok := strings.CutPrefix(message[i:], "Entry '"); ok {
+				if q := strings.IndexByte(rest, '\''); q >= 0 && strings.HasPrefix(rest[q:], "' (") {
+					file = bibName(rest[q+3:])
+				}
+			}
+		}
 	}
-	kind, _ := classify(message, severity)
-	d := Diagnostic{Severity: severity, Kind: kind, Source: "biber", Message: message, Line: line}
+	d.Message = message
+	d.Kind, _ = classify(message, kindOf(severity))
 	if file != "" {
 		d.Path = p.pathOf(file)
 	}
 	p.add(d)
+}
+
+// bibName reads ` ?'?([^'()]+\.bib)`.
+func bibName(s string) string {
+	s = strings.TrimPrefix(strings.TrimPrefix(s, " "), "'")
+	s = s[:end(s, strings.IndexAny(s, "'()"))]
+	if i := strings.LastIndex(s, ".bib"); i > 0 {
+		return s[:i+4]
+	}
+	return ""
 }
