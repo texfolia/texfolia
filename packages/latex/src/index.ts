@@ -12,6 +12,8 @@ export {
   ruleLevelSchema,
 } from "./config.js";
 export {
+  applyFixes,
+  type ApplyFixesOptions,
   type Diagnostic,
   type DiagnosticFix,
   diagnosticFixSchema,

@@ -43,6 +43,12 @@ export const diagnosticFixSchema = v.object({
   title: v.string(),
   /** Edits to the diagnostic's file. They don't overlap. */
   edits: v.array(textEditSchema),
+  /**
+   * True when the fix only corrects the problem reported and keeps what the
+   * author meant. `texfolia lint --fix` applies safe fixes; the others need
+   * `--unsafe-fixes`. Absent means unsafe.
+   */
+  safe: v.optional(v.boolean()),
 });
 export type DiagnosticFix = v.InferOutput<typeof diagnosticFixSchema>;
 
@@ -228,4 +234,46 @@ export function formatDiagnostic(diagnostic: Diagnostic): string {
     ...(diagnostic.column === undefined ? [] : [diagnostic.column]),
   ].join(":");
   return `${where}: ${diagnostic.severity}[${diagnostic.code}]: ${diagnostic.message}`;
+}
+
+export type ApplyFixesOptions = {
+  /** Apply unsafe fixes too. Default false: only fixes marked `safe`. */
+  unsafe?: boolean;
+};
+
+/**
+ * Applies the first applicable fix of each diagnostic to `text`, the text the
+ * diagnostics were reported for. A fix whose edits overlap one already chosen
+ * is left out; run the tool again on the output to get it. Returns the new
+ * text and how many fixes were applied.
+ */
+export function applyFixes(
+  text: string,
+  diagnostics: readonly Diagnostic[],
+  options: ApplyFixesOptions = {},
+): { output: string; applied: number } {
+  type Edit = { from: number; to: number; text: string };
+  const index = new LineIndex(text);
+  const chosen: Edit[] = [];
+  // Two insertions at one offset conflict too: their order would be a guess.
+  const overlap = (a: Edit, b: Edit) =>
+    a.from === b.from || (a.from < b.to && b.from < a.to);
+  let applied = 0;
+  for (const diagnostic of diagnostics) {
+    const fix = diagnostic.fixes?.find((fix) => fix.safe || options.unsafe);
+    if (!fix) continue;
+    const edits = fix.edits.map((edit) => ({
+      ...offsetsOf(index, edit),
+      text: edit.text,
+    }));
+    if (edits.some((edit) => chosen.some((other) => overlap(edit, other))))
+      continue;
+    chosen.push(...edits);
+    applied++;
+  }
+  chosen.sort((a, b) => b.from - a.from);
+  let output = text;
+  for (const edit of chosen)
+    output = output.slice(0, edit.from) + edit.text + output.slice(edit.to);
+  return { output, applied };
 }

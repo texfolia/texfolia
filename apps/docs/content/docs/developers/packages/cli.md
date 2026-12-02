@@ -1,12 +1,13 @@
 ---
 title: "@texfolia/cli"
-description: The texfolia command, which formats LaTeX files with tex-fmt from a terminal or CI.
+description: The texfolia command, which formats and lints LaTeX files from a terminal or CI.
 ---
 
 `@texfolia/cli` is the `texfolia` command. `texfolia fmt` formats LaTeX with
-[tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), configured by the `[fmt]`
-table of [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), so files
-come out the same in a terminal, in CI, and in the Texfolia editor.
+[tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), and `texfolia lint` finds
+and fixes problems with [`@texfolia/lint`](/developers/packages/lint/). Both
+read [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), so files come
+out the same in a terminal, in CI, and in the Texfolia editor.
 
 It runs upstream tex-fmt, unmodified, as WebAssembly through
 [`@texfolia/tex-fmt`](/developers/packages/tex-fmt/), so it needs only Node 20
@@ -82,9 +83,55 @@ tool uses, with source `fmt`, and still formats the file:
 main.tex:12: warning[tex-fmt]: Line 12 (1). Indent is negative. \end{figure}
 ```
 
+## Lint files
+
+`texfolia lint` checks LaTeX with [`@texfolia/lint`](/developers/packages/lint/)
+and fixes what it can:
+
+```sh
+texfolia lint                  # every .tex and .ltx file under the current directory
+texfolia lint main.tex chapters
+texfolia lint --fix            # apply safe fixes
+texfolia lint --unsafe-fixes   # apply unsafe fixes too
+texfolia lint --format json    # diagnostics as a JSON array, for other tools
+```
+
+It prints one line per problem in the
+[diagnostics format](/developers/packages/latex/#diagnostics), then a summary:
+
+```text
+main.tex:4:12: warning[ellipsis]: Use \dots for an ellipsis; three periods are spaced too tightly
+main.tex:9:1: error[unmatched-environment]: Unclosed environment “itemize”
+Found 2 problems (1 error, 1 warning) in 3 files.
+1 fixable with --fix.
+```
+
+In a directory it checks `.tex` and `.ltx` files, skipping hidden files and
+folders and `node_modules`; package and class files are left out. A file named
+on the command line is checked whatever its extension. Each file uses the
+`[lint]` table of the nearest `texfolia.toml`, and codes in `[lint.rules]` that
+no rule has are warned about on standard error.
+
+| Option                | Meaning                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--fix`               | Apply safe fixes and write the files                                                                           |
+| `--unsafe-fixes`      | Apply unsafe fixes too, which may change what the document means. Implies `--fix`                              |
+| `--stdin`             | Check standard input. With `--fix`, write the fixed text to standard output and the problems to standard error |
+| `--config <path>`     | Use this config file instead of the nearest `texfolia.toml`                                                    |
+| `--format <format>`   | `text` (the default) or `json`, an array of diagnostics with their fixes                                       |
+| `--error-on-warnings` | Exit with status 1 for warnings too                                                                            |
+| `-h`, `--help`        | Show help                                                                                                      |
+
+| Exit status | Meaning                                                                  |
+| ----------- | ------------------------------------------------------------------------ |
+| `0`         | No problems at error level are left                                      |
+| `1`         | Problems at error level are left, or warnings with `--error-on-warnings` |
+| `2`         | A config isn't valid, a path doesn't exist, or a file couldn't be read   |
+
 ## Use from JavaScript
 
 The package also exports `run(args, io?)`, which runs the command in-process
-and returns its exit status, and `fmtDiagnostics(logs, path?)`, which turns
-tex-fmt's `logs` into diagnostics. To format strings, use
-[`@texfolia/tex-fmt`](/developers/packages/tex-fmt/) directly.
+and returns its exit status, `lint(io, paths, options?)` and `fmt(io, paths, options?)`, which run one command with a `CliIO`, and `fmtDiagnostics(logs, path?)`, which turns
+tex-fmt's `logs` into diagnostics. To format or lint strings, use
+[`@texfolia/tex-fmt`](/developers/packages/tex-fmt/) or
+[`@texfolia/lint`](/developers/packages/lint/) directly.
