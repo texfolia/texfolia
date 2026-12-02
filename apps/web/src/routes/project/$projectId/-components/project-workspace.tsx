@@ -21,6 +21,7 @@ import { SidebarProvider } from "#/components/ui/sidebar";
 import { useStableActions } from "#/hooks/use-stable-callback";
 import { scratchpadId } from "#/lib/collaboration";
 import { CollaborationConnection } from "#/lib/collaboration/browser";
+import { withFmtConfig } from "#/lib/editor/latex/format";
 import { projectPaths, uploadProjectAssets } from "#/lib/projects";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import { FileDrafts } from "#/lib/workspace/file-drafts";
@@ -50,6 +51,7 @@ import { useSavedSources } from "#/routes/project/$projectId/-hooks/use-saved-so
 import { useScratchpad } from "#/routes/project/$projectId/-hooks/use-scratchpad";
 import { useSourceSave } from "#/routes/project/$projectId/-hooks/use-source-save";
 import { useSyncTex } from "#/routes/project/$projectId/-hooks/use-synctex";
+import { useToolchainConfig } from "#/routes/project/$projectId/-hooks/use-toolchain-config";
 import { useWorkspaceChrome } from "#/routes/project/$projectId/-hooks/use-workspace-chrome";
 import { useWorkspaceProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 import { useWorkspaceRequests } from "#/routes/project/$projectId/-hooks/use-workspace-requests";
@@ -239,9 +241,11 @@ export function ProjectWorkspace({
     saveInProgress: sources.saveInProgress,
     sourceFiles: () => sources.sourceFiles("compile"),
   });
+  const toolchain = useToolchainConfig(paths, drafts);
   const { problems, allProblems, reportSyntax } = useWorkspaceProblems({
     analysis: result.analysis.problems,
     compile: compilation.compileProblems,
+    config: toolchain.problems,
     filenames,
   });
   const comments = useComments({
@@ -430,7 +434,12 @@ export function ProjectWorkspace({
     () => ({ projectId, drafts, ...actions }),
     [projectId, drafts, actions],
   );
-  const formatSettings = formatting ?? defaultFormatSettings;
+  // texfolia.toml's [fmt] keys win over the project's formatting settings.
+  const formatSettings = useMemo(
+    () =>
+      withFmtConfig(formatting ?? defaultFormatSettings, toolchain.config?.fmt),
+    [formatting, toolchain.config],
+  );
   const { build, stale, pdf, pdfSaveState } = compilation;
   const state: WorkspaceState = {
     collaboration: collaboration.snapshot,

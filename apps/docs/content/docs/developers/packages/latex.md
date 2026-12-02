@@ -151,6 +151,11 @@ here.
 | `no-indent-envs` | `[]`           | More environments whose bodies aren't indented              |
 | `wrap-chars`     | `[" "]`        | Single characters lines may wrap after                      |
 
+`texfolia.toml` replaces `tex-fmt.toml`: Texfolia's tools don't read
+`tex-fmt.toml`. To move a project over, put its formatting keys under `[fmt]`.
+[`texfolia fmt`](/developers/packages/cli/) formats files with these keys, and
+the Texfolia editor applies them over the project's formatting settings.
+
 ### [lint]
 
 `rules` sets the level of each rule by its code: `"error"`, `"warning"`,

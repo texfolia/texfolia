@@ -25,16 +25,19 @@ function sameProblems(a: readonly LatexProblem[], b: readonly LatexProblem[]) {
 }
 
 /**
- * Merges analysis, compile-log and editor syntax problems. Syntax problems
- * of files no longer in the project are dropped.
+ * Merges analysis, compile-log, config and editor syntax problems. Syntax
+ * problems of files no longer in the project are dropped.
  */
 export function useWorkspaceProblems({
   analysis: latestAnalysis,
   compile,
+  config,
   filenames,
 }: {
   analysis: LatexProblem[];
   compile: LatexProblem[];
+  /** Problems in texfolia.toml. */
+  config: LatexProblem[];
   filenames: string[];
 }) {
   // Each analysis is a new list; most edits leave its problems as they were.
@@ -52,21 +55,22 @@ export function useWorkspaceProblems({
     () => [
       ...analysis,
       ...compile,
+      ...config,
       ...[...syntax]
         .filter(([path]) => filenameSet.has(path))
         .flatMap(([, problems]) => problems),
     ],
-    [analysis, compile, syntax, filenameSet],
+    [analysis, compile, config, syntax, filenameSet],
   );
   // Editors show their own syntax problems; these are the rest, by file.
   const problems = useMemo(() => {
     const byPath = new Map<string, LatexProblem[]>();
-    for (const problem of [...analysis, ...compile]) {
+    for (const problem of [...analysis, ...compile, ...config]) {
       const list = byPath.get(problem.path) ?? [];
       list.push(problem);
       byPath.set(problem.path, list);
     }
     return byPath;
-  }, [analysis, compile]);
+  }, [analysis, compile, config]);
   return { problems, allProblems, reportSyntax };
 }

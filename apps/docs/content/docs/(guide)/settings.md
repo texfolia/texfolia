@@ -39,7 +39,9 @@ viewers can see them.
 
 - **Formatting**: indentation (2 spaces by default), whether to wrap long lines,
   and the maximum line width (80 columns by default). **Format document**
-  (**Alt+Shift+F**) uses them.
+  (**Alt+Shift+F**) uses them. A `texfolia.toml` file at the project's root
+  overrides them and sets more formatting options; see
+  [texfolia.toml](#texfoliatoml).
 - **Main document**: the file Texfolia compiles. See
   [Compiling](/compiling/#main-document).
 - **Compiler**: pdfLaTeX, XeLaTeX, or LuaLaTeX. See
@@ -47,6 +49,28 @@ viewers can see them.
 - **Spelling**: the project's spelling language, or **Off**.
 
 Collaborators see formatting changes the next time they open the project.
+
+### texfolia.toml
+
+Add a file named `texfolia.toml` at the root of a project to configure
+formatting in the file, so it also applies to
+[`texfolia fmt`](/developers/packages/cli/) on your computer or in CI:
+
+```toml
+[fmt]
+wraplen = 100
+format-tables = true
+no-indent-envs = ["proof"]
+```
+
+Each key in `[fmt]` overrides the matching project setting: `tabsize` the
+indentation, `wrap` the wrapping, and `wraplen` the line width. Keys that
+aren't set keep the project settings. **Format document** indents with spaces
+unless the file sets `tabchar = "tab"`. See
+[`[fmt]`](/developers/packages/latex/#fmt) for every key.
+
+A `texfolia.toml` that isn't valid is ignored, and its mistakes show in
+**Problems**. Edits to the file apply right away.
 
 ## Account
 

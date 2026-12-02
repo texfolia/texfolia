@@ -76,6 +76,38 @@ export const texFmtConfigKeys = {
 } as const satisfies Record<keyof TexFmtOptions, string>;
 
 /**
+ * Options under their `tex-fmt.toml` names, as written in a `tex-fmt.toml` or
+ * in the `[fmt]` table of `texfolia.toml`.
+ */
+export type TexFmtConfig = {
+  -readonly [
+    K in keyof TexFmtOptions as (typeof texFmtConfigKeys)[K]
+  ]?: TexFmtOptions[K];
+};
+
+const optionNames = new Map(
+  (Object.keys(texFmtConfigKeys) as (keyof TexFmtOptions)[]).map(
+    (option) => [texFmtConfigKeys[option] as string, option] as const,
+  ),
+);
+
+/**
+ * Converts options under their `tex-fmt.toml` names, such as the `[fmt]`
+ * table of `texfolia.toml`, into `TexFmtOptions`. Keys tex-fmt doesn't read
+ * are left out. Values are checked when formatting.
+ */
+export function texFmtOptionsFromConfig(
+  config: TexFmtConfig | Readonly<Record<string, unknown>>,
+): TexFmtOptions {
+  const options: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    const option = optionNames.get(key);
+    if (option && value !== undefined) options[option] = value;
+  }
+  return options as TexFmtOptions;
+}
+
+/**
  * Result returned by `formatLatex`.
  */
 export type TexFmtResult = {

@@ -5,6 +5,7 @@ import {
   type FormatRequest,
   type FormatResponse,
 } from "./format";
+import { texFmtOptions } from "./format-options";
 
 async function respond({
   id,
@@ -12,13 +13,7 @@ async function respond({
   settings,
 }: FormatRequest): Promise<FormatResponse> {
   try {
-    const result = await formatLatex(source, {
-      tabsize: settings.indent,
-      wrap: settings.wrap,
-      wraplen: settings.width,
-      // The editor indents with spaces, so formatting must match.
-      tabchar: "space",
-    });
+    const result = await formatLatex(source, texFmtOptions(settings));
     return { id, changes: formatChanges(source, result.output) };
   } catch (error) {
     return {

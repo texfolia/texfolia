@@ -30,6 +30,10 @@ const { output, logs } = await formatLatex(
 The first call loads the WebAssembly module, and later calls reuse it. `logs`
 holds tex-fmt's log messages.
 
+To format files from a terminal or CI, use the `texfolia fmt` command from
+[`@texfolia/cli`](/developers/packages/cli/), which runs this package and
+reads `texfolia.toml`.
+
 To apply the result in an editor without moving the cursor, diff `source`
 against `output` and apply only the changed ranges instead of replacing the
 whole document.
@@ -115,6 +119,26 @@ Loads the module. Safe to call more than once: later calls reuse the first.
 
 The `tex-fmt.toml` configuration for `options`, as the command-line tool reads
 it. Throws a `RangeError` for a value tex-fmt can't read.
+
+### `texFmtOptionsFromConfig(config): TexFmtOptions`
+
+Converts options under their `tex-fmt.toml` names, such as the `[fmt]` table
+of [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), into
+`TexFmtOptions`. Keys tex-fmt doesn't read are left out, and values are checked
+when formatting. `TexFmtConfig` is the type of such an object.
+
+```ts
+import { parseConfig } from "@texfolia/latex";
+import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/tex-fmt";
+
+const { config } = parseConfig(toml);
+if (config) {
+  const { output } = await formatLatex(
+    source,
+    texFmtOptionsFromConfig(config.fmt ?? {}),
+  );
+}
+```
 
 ### `texFmtConfigKeys`
 
