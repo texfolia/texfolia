@@ -272,7 +272,7 @@ try {
     ["main.tex", "\n  \\item Main"],
     ["chapter.tex", "\n  \\item Chapter"],
   ] as const) {
-    await page.getByRole("button", { name, exact: true }).dblclick();
+    await page.getByRole("treeitem", { name, exact: true }).dblclick();
     await page.getByRole("tab", { name: new RegExp(`^${name}`) }).waitFor();
     await content.waitFor();
     await menuCommand("Format document");
@@ -302,7 +302,7 @@ try {
     "The layout is written after a drag",
   );
   assert.equal(pdfRequests, 1, "The shared PDF loads once");
-  await page.getByRole("button", { name: "output.pdf", exact: true }).click();
+  await page.getByRole("treeitem", { name: "output.pdf", exact: true }).click();
   await page.locator(".react-pdf__Page__canvas").waitFor();
   assert.equal(pdfRequests, 1, "Its tab does not load it again");
   await sidebar("Search").click();

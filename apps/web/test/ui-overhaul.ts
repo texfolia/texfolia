@@ -146,7 +146,7 @@ async function sidebarView(page: Page, view: string) {
 }
 async function fileMenu(page: Page, name: string, item: string) {
   await page
-    .getByRole("button", { name, exact: true })
+    .getByRole("treeitem", { name, exact: true })
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
@@ -851,7 +851,9 @@ try {
   const geometry = await owner.evaluate(() => {
     const sidebar = document.querySelector('[aria-label="Project sidebar"]');
     const editor = document.querySelector(".cm-editor");
-    const row = document.querySelector('[aria-label="Project files"] button');
+    const row = document.querySelector(
+      '[aria-label="Project files"] [role="treeitem"]',
+    );
     if (!sidebar || !editor || !row)
       throw new Error("Workspace layout missing");
     return {
@@ -883,7 +885,9 @@ try {
   );
   const treeGeometry = await owner.evaluate(() => {
     const sidebar = document.querySelector('[aria-label="Project sidebar"]');
-    const root = document.querySelector('[aria-label="Project files"] button');
+    const root = document.querySelector(
+      '[aria-label="Project files"] [role="treeitem"]',
+    );
     if (!sidebar || !root) throw new Error("Missing file tree");
     return {
       left:
@@ -899,7 +903,7 @@ try {
     "Files view is only a flush tree",
   );
   await capture(owner, "workspace-desktop");
-  await owner.getByRole("button", { name: "notes.tex", exact: true }).click();
+  await owner.getByRole("treeitem", { name: "notes.tex", exact: true }).click();
   await owner.getByRole("tab", { name: "notes.tex", exact: true }).waitFor();
   assert.equal(
     await owner
@@ -913,7 +917,7 @@ try {
     "italic",
   );
   await owner
-    .getByRole("button", { name: "notes.tex", exact: true })
+    .getByRole("treeitem", { name: "notes.tex", exact: true })
     .dblclick();
   assert.equal(
     await owner
@@ -1038,7 +1042,7 @@ try {
     "No permanent or empty PDF viewer",
   );
   await owner
-    .getByRole("button", { name: "reference.pdf", exact: true })
+    .getByRole("treeitem", { name: "reference.pdf", exact: true })
     .click();
   await owner
     .getByRole("tab", { name: "reference.pdf", exact: true })
@@ -1152,7 +1156,7 @@ try {
   await share.getByRole("button", { name: "Share", exact: true }).click();
   await reader.locator('.cm-content[contenteditable="true"]').waitFor();
   await reader
-    .getByRole("button", { name: "notes.tex", exact: true })
+    .getByRole("treeitem", { name: "notes.tex", exact: true })
     .click({ button: "right" });
   await reader.getByRole("menuitem", { name: "Rename", exact: true }).waitFor();
   await reader.keyboard.press("Escape");
@@ -1161,7 +1165,7 @@ try {
   await share.getByRole("button", { name: "Share", exact: true }).click();
   await reader.locator('.cm-content[contenteditable="false"]').waitFor();
   await reader
-    .getByRole("button", { name: "notes.tex", exact: true })
+    .getByRole("treeitem", { name: "notes.tex", exact: true })
     .click({ button: "right" });
   assert.equal(
     await reader.getByRole("menuitem", { name: "Rename", exact: true }).count(),
@@ -1303,7 +1307,7 @@ try {
     .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await owner
-    .getByRole("button", { name: "appendix.tex", exact: true })
+    .getByRole("treeitem", { name: "appendix.tex", exact: true })
     .waitFor();
   await eventually(
     async () =>
@@ -1369,13 +1373,15 @@ try {
   );
   showArtifacts = true;
   await owner.reload();
-  await owner.getByRole("button", { name: "out", exact: true }).waitFor();
+  await owner.getByRole("treeitem", { name: "out", exact: true }).waitFor();
   assert.equal(
     await owner.getByRole("tab", { name: "output.pdf", exact: true }).count(),
     0,
     "A PDF existing does not open a tab automatically",
   );
-  await owner.getByRole("button", { name: "output.pdf", exact: true }).click();
+  await owner
+    .getByRole("treeitem", { name: "output.pdf", exact: true })
+    .click();
   await owner.locator(".react-pdf__Page__canvas").waitFor();
   await capture(owner, "pdf-generated-tab");
 
@@ -1385,14 +1391,16 @@ try {
       .count(),
     0,
   );
-  await owner.getByRole("button", { name: "main.log", exact: true }).click();
+  await owner.getByRole("treeitem", { name: "main.log", exact: true }).click();
   await owner.getByRole("tab", { name: "main.log", exact: true }).waitFor();
-  await owner.getByRole("button", { name: "main.aux", exact: true }).click();
+  await owner.getByRole("treeitem", { name: "main.aux", exact: true }).click();
   await owner
     .getByRole("tab", { name: "main.log", exact: true })
     .waitFor({ state: "detached" });
   await owner.getByRole("tab", { name: "main.aux", exact: true }).waitFor();
-  await owner.getByRole("button", { name: "main.aux", exact: true }).dblclick();
+  await owner
+    .getByRole("treeitem", { name: "main.aux", exact: true })
+    .dblclick();
   assert.equal(
     await owner
       .getByRole("tab", { name: "main.aux", exact: true })
@@ -1405,7 +1413,7 @@ try {
     "normal",
   );
   await owner
-    .getByRole("button", { name: "main.aux", exact: true })
+    .getByRole("treeitem", { name: "main.aux", exact: true })
     .click({ button: "right" });
   await owner
     .getByRole("menuitem", { name: "Download", exact: true })
@@ -1428,7 +1436,7 @@ try {
   await eventually(
     async () =>
       !(await owner
-        .getByRole("button", { name: "appendix.tex", exact: true })
+        .getByRole("treeitem", { name: "appendix.tex", exact: true })
         .count()),
     "Deleted file disappears",
   );
@@ -1479,7 +1487,9 @@ try {
   await owner.getByRole("menuitem", { name: "Close all", exact: true }).click();
   await problemsTab(owner).waitFor();
   await sidebarView(owner, "files");
-  await owner.getByRole("button", { name: "main.tex", exact: true }).dblclick();
+  await owner
+    .getByRole("treeitem", { name: "main.tex", exact: true })
+    .dblclick();
   await sidebarView(owner, "git");
   await owner.reload();
   await owner.getByRole("toolbar", { name: "Right sidebar views" }).waitFor();
