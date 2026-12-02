@@ -94,7 +94,8 @@ replacement `text`.
 `applyFixes(text, diagnostics, { unsafe })` applies the first fix of each
 diagnostic that is safe, or any fix with `unsafe: true`, and skips fixes whose
 edits overlap one already applied. It returns the new text and how many fixes
-it applied.
+it applied. `fixEdits` takes the same arguments and returns the chosen edits
+by offset, sorted, for editors that apply changes themselves.
 
 The schemas are exported for validation, such as `diagnosticSchema` for
 [Valibot](https://valibot.dev/), and as JSON Schema in

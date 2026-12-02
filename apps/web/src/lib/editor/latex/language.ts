@@ -11,7 +11,7 @@ import {
   languageForFilename,
   toCodeMirrorDiagnostic,
 } from "@texfolia/codemirror-lang-latex";
-import type { LintConfig } from "@texfolia/latex";
+import { fixEdits, type LintConfig } from "@texfolia/latex";
 import { lint } from "@texfolia/lint";
 
 import type { LatexProblem } from "./analysis";
@@ -99,26 +99,53 @@ export function editorLanguage({
 /**
  * The lint problems of a LaTeX document as editor diagnostics, using the
  * editor's syntax tree when it covers the document. In an editable document
- * a problem's fixes are its actions, or else "Fix with AI" is.
+ * a problem's fixes are its actions, or else "Fix with AI" is. When several
+ * problems have safe fixes, each of them also offers "Fix all", which applies
+ * every safe fix in the document as one change.
  */
 export function editorLintDiagnostics(
   state: EditorState,
   rules: LintRules,
   fixWithAi?: FixWithAi,
 ): Diagnostic[] {
-  const tree = ensureSyntaxTree(state, state.doc.length, 500);
+  const lintState = (current: EditorState) => {
+    const tree = ensureSyntaxTree(current, current.doc.length, 500);
+    return lint(current.doc.toString(), {
+      ...(tree?.topNode.name === "Document" && { tree }),
+      rules,
+    });
+  };
+  const problems = lintState(state);
   const editable = !state.readOnly;
-  return lint(state.doc.toString(), {
-    ...(tree?.topNode.name === "Document" && { tree }),
-    rules,
-  }).map((problem) => {
+  const isSafe = (problem: (typeof problems)[number]) =>
+    !!problem.fixes?.some((fix) => fix.safe);
+  const safeCount = problems.filter(isSafe).length;
+  const fixAll: Action = {
+    name: `Fix all (${safeCount})`,
+    // Lints the document as it is now, in case it changed since.
+    apply(view) {
+      const text = view.state.doc.toString();
+      const { edits } = fixEdits(text, lintState(view.state));
+      if (!edits.length) return;
+      view.dispatch({
+        changes: edits.map(({ from, to, text: insert }) => ({
+          from,
+          to,
+          insert,
+        })),
+        userEvent: "input.fix",
+      });
+    },
+  };
+
+  return problems.map((problem) => {
     const { actions, ...diagnostic } = toCodeMirrorDiagnostic(state, problem);
     return {
       ...diagnostic,
       actions: !editable
         ? []
         : actions?.length
-          ? actions
+          ? [...actions, ...(safeCount > 1 && isSafe(problem) ? [fixAll] : [])]
           : diagnostic.severity !== "hint"
             ? fixActions(diagnostic, fixWithAi)
             : [],

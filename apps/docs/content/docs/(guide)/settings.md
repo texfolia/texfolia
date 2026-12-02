@@ -73,7 +73,8 @@ unless the file sets `tabchar = "tab"`. See
 The editor checks LaTeX files as you type, for mistakes such as an unclosed
 environment, typographic slips such as `...` instead of `\dots`, and outdated
 commands such as `$$`. Problems show in the editor and in **Problems**, and
-most have a quick fix. `[lint.rules]` turns rules off or changes how serious
+most have a quick fix. When several do, **Fix all** applies every safe fix in
+the file at once. `[lint.rules]` turns rules off or changes how serious
 they are, for the editor and for
 [`texfolia lint`](/developers/packages/cli/#lint-files):
 

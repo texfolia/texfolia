@@ -118,3 +118,11 @@ editor run it, and the language server will (NAT-526, decided by Nate on
 - **Suppressions** are `% texfolia-ignore` comments naming rule codes (Biome's
   and Ruff's model, with ChkTeX's trailing-comment placement), and
   `unused-suppression` reports ones that cover nothing.
+- **Opinionated, with fixes that resolve.** Nate chose to keep the rules on
+  and opinionated, as long as the fixes clear them easily. So most rules have
+  a safe fix, `texfolia lint --fix` and the editor's **Fix all** apply every
+  safe fix at once, and a rule whose common case can be fixed safely gets a
+  safe fix for that case: `{\bf x}` becomes `\textbf{x}` unless another font
+  change is in or around the group. On the arXiv sample, `--fix` alone cleared
+  every `nonbreaking-space` problem and 209 of 220 `deprecated-font-command`
+  problems, and every paper still compiled the same.

@@ -15,6 +15,7 @@ export type CommandInfo = {
   mode: Mode;
   /** Its `{…}` and `[…]` arguments, in order. */
   args: SyntaxNode[];
+  node: SyntaxNode;
 };
 
 export type EnvironmentInfo = {
@@ -145,6 +146,8 @@ export class LintDocument {
    */
   readonly prose: string;
   readonly commands: CommandInfo[] = [];
+  /** Where each `{…}` or `[…]` that is an argument of a command or `\begin` starts. */
+  readonly argumentStarts = new Set<number>();
   readonly environments: EnvironmentInfo[] = [];
   readonly mathTokens: MathToken[] = [];
   /** `$$…$$` and `\[…\]`. */
@@ -201,7 +204,10 @@ export class LintDocument {
               to: name.to,
             });
           // `\begin{tabular}{cc}`: the column spec isn't prose.
-          for (const arg of this.#args(node)) argModes.set(arg.from, "skip");
+          for (const arg of this.#args(node)) {
+            argModes.set(arg.from, "skip");
+            this.argumentStarts.add(arg.from);
+          }
           break;
         }
         case "EndEnv":
@@ -225,7 +231,8 @@ export class LintDocument {
           this.#masked.push([from, to]);
           const name = this.text.slice(from, to);
           const args = this.#args(node);
-          this.commands.push({ name, from, to, mode, args });
+          this.commands.push({ name, from, to, mode, args, node });
+          for (const arg of args) this.argumentStarts.add(arg.from);
           if (DEFINITIONS.has(name)) {
             let body = node.nextSibling;
             while (body && body.name !== "BracedGroup") body = body.nextSibling;

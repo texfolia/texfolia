@@ -241,22 +241,24 @@ export type ApplyFixesOptions = {
   unsafe?: boolean;
 };
 
+/** An edit by string offsets, as editors such as CodeMirror take them. */
+export type OffsetEdit = { from: number; to: number; text: string };
+
 /**
- * Applies the first applicable fix of each diagnostic to `text`, the text the
- * diagnostics were reported for. A fix whose edits overlap one already chosen
- * is left out; run the tool again on the output to get it. Returns the new
- * text and how many fixes were applied.
+ * The edits of the first applicable fix of each diagnostic, by offset in
+ * `text`, the text the diagnostics were reported for, sorted by position. A
+ * fix whose edits overlap one already chosen is left out; run the tool again
+ * on the result to get it.
  */
-export function applyFixes(
+export function fixEdits(
   text: string,
   diagnostics: readonly Diagnostic[],
   options: ApplyFixesOptions = {},
-): { output: string; applied: number } {
-  type Edit = { from: number; to: number; text: string };
+): { edits: OffsetEdit[]; applied: number } {
   const index = new LineIndex(text);
-  const chosen: Edit[] = [];
+  const chosen: OffsetEdit[] = [];
   // Two insertions at one offset conflict too: their order would be a guess.
-  const overlap = (a: Edit, b: Edit) =>
+  const overlap = (a: OffsetEdit, b: OffsetEdit) =>
     a.from === b.from || (a.from < b.to && b.from < a.to);
   let applied = 0;
   for (const diagnostic of diagnostics) {
@@ -271,9 +273,26 @@ export function applyFixes(
     chosen.push(...edits);
     applied++;
   }
-  chosen.sort((a, b) => b.from - a.from);
-  let output = text;
-  for (const edit of chosen)
-    output = output.slice(0, edit.from) + edit.text + output.slice(edit.to);
-  return { output, applied };
+  return { edits: chosen.sort((a, b) => a.from - b.from), applied };
+}
+
+/**
+ * Applies the first applicable fix of each diagnostic to `text`, as
+ * `fixEdits` chooses them. Returns the new text and how many fixes were
+ * applied.
+ */
+export function applyFixes(
+  text: string,
+  diagnostics: readonly Diagnostic[],
+  options: ApplyFixesOptions = {},
+): { output: string; applied: number } {
+  const { edits, applied } = fixEdits(text, diagnostics, options);
+  const parts: string[] = [];
+  let at = 0;
+  for (const edit of edits) {
+    parts.push(text.slice(at, edit.from), edit.text);
+    at = edit.to;
+  }
+  parts.push(text.slice(at));
+  return { output: parts.join(""), applied };
 }

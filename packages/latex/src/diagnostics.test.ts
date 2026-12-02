@@ -6,6 +6,7 @@ import {
   applyFixes,
   type Diagnostic,
   diagnosticSchema,
+  fixEdits,
   formatDiagnostic,
   LineIndex,
   offsetsOf,
@@ -124,6 +125,31 @@ test("applyFixes applies safe fixes, skips overlaps, and applies unsafe ones on 
   });
   expect(applyFixes(text, diagnostics, { unsafe: true })).toEqual({
     output: "a\\dots\nB",
+    applied: 2,
+  });
+});
+
+test("fixEdits returns the chosen edits by offset, in order", () => {
+  const edit = (column: number, text: string): Diagnostic => ({
+    source: "lint",
+    code: "test",
+    severity: "warning",
+    message: "Test",
+    line: 1,
+    column,
+    fixes: [
+      {
+        title: "Fix",
+        edits: [{ line: 1, column, endLine: 1, endColumn: column + 1, text }],
+        safe: true,
+      },
+    ],
+  });
+  expect(fixEdits("abc", [edit(3, "C"), edit(1, "A")])).toEqual({
+    edits: [
+      { from: 0, to: 1, text: "A" },
+      { from: 2, to: 3, text: "C" },
+    ],
     applied: 2,
   });
 });

@@ -248,12 +248,30 @@ describe("font rules", () => {
     expect(fixed("\\em{word}", true)).toBe("\\emph{word}");
     expect(fixed("\\em{word}")).toBe("\\em{word}");
   });
-  test("deprecated-font-command suggests declarations, and math commands in math", () => {
-    expect(fixed("{\\bf bold} {\\it x}", true)).toBe(
-      "{\\bfseries bold} {\\itshape x}",
+  test("deprecated-font-command turns {\\bf x} into \\textbf{x} safely", () => {
+    expect(fixed("A {\\bf bold} and {\\it x} word")).toBe(
+      "A \\textbf{bold} and \\textit{x} word",
     );
-    const [math] = lint("${\\bf x}$");
-    expect(math?.message).toContain("\\mathbf");
+    expect(fixed("\\caption{\\bf Results.} and {\\tt {\\small code}}")).toBe(
+      "\\caption{\\textbf{Results.}} and \\texttt{{\\small code}}",
+    );
+    expect(fixed("$\\log({\\rm softmax}) + i^{\\rm th}$")).toBe(
+      "$\\log(\\mathrm{softmax}) + i^{\\mathrm{th}}$",
+    );
+  });
+  test("deprecated-font-command fixes are unsafe where the font could change", () => {
+    // Another switch in the group, or a font change around it.
+    expect(fixed("{\\bf\\it x} {\\it a {\\bf b}} \\emph{{\\bf c}}")).toBe(
+      "{\\bf\\it x} \\textit{a {\\bf b}} \\emph{{\\bf c}}",
+    );
+    expect(fixed("{\\bf\\it x} {\\it a {\\bf b}}", true)).toBe(
+      "\\textbf{\\itshape x} \\textit{a \\textbf{b}}",
+    );
+    // A switch that doesn't open its group, or a group with a paragraph break.
+    expect(fixed("{a \\bf b} {\\bf a\n\nb}", true)).toBe(
+      "{a \\bfseries b} {\\bfseries a\n\nb}",
+    );
+    const [math] = lint("$x \\sc y$");
     expect(math?.fixes).toBeUndefined();
     expect(codes("\\bfseries x \\textbf{y} {\\em z} \\mathbf{a}")).toEqual([]);
   });
@@ -383,4 +401,9 @@ test("lintConfigDiagnostics points at unknown rule codes", () => {
       lint: { rules: { nope: "off" } },
     })[0],
   ).toMatchObject({ line: 2, column: 11, endColumn: 15 });
+});
+
+test("a switch opening a styled command's argument gets an unsafe fix", () => {
+  const [diagnostic] = lint("\\textbf{\\it x}");
+  expect(diagnostic?.fixes?.[0]?.safe).toBe(false);
 });

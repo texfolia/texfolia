@@ -63,7 +63,13 @@ const { output, fixed, diagnostics } = fix(text, { unsafe: false });
 `fix` lints and applies fixes until none apply, at most ten rounds, and returns
 the fixed text, how many fixes it applied, and the problems left.
 `applyFixes(text, diagnostics, { unsafe })` from `@texfolia/latex` applies
-fixes once.
+fixes once. `fixEdits` returns the same edits by offset, for editors.
+
+Rules are opinionated, so their fixes do the work: a safe fix exists for most
+problems, and `texfolia lint --fix` or the editor's **Fix all** clears them
+in one step. `deprecated-font-command` shows how: `{\bf x}` becomes
+`\textbf{x}` safely when no other font change is in or around the group, and
+only the rare remaining cases need an unsafe fix.
 
 ## Rules
 
@@ -72,29 +78,29 @@ the document. **Suspicious** ones are probably mistakes. **Style** and
 **deprecated** ones are typographic conventions and outdated LaTeX.
 **Pedantic** rules are often right but noisy, so they start off.
 
-| Code                        | Category    | Default | Fix    | Finds                                                                                     |
-| --------------------------- | ----------- | ------- | ------ | ----------------------------------------------------------------------------------------- |
-| `unmatched-environment`     | correctness | error   | none   | `\begin` without a matching `\end`, and the reverse                                       |
-| `unmatched-brace`           | correctness | error   | none   | `{` without a matching `}`, and the reverse                                               |
-| `unmatched-math`            | correctness | error   | none   | `$`, `$$`, `\(` or `\[` not closed, or closed with the wrong delimiter                    |
-| `command-space`             | suspicious  | warning | safe   | `\LaTeX is`: text macros swallow the space after them. Fix: `\LaTeX{} is`                 |
-| `font-declaration-argument` | suspicious  | warning | unsafe | `\bfseries{x}`, `\em{x}`: declarations reach to the end of the group. Fix: `\textbf{x}`   |
-| `script-braces`             | suspicious  | warning | safe   | `10^10`: only the first digit is raised. Fix: `10^{10}`                                   |
-| `unused-suppression`        | suspicious  | warning | safe   | `% texfolia-ignore` comments that suppress nothing, or name rules that don't exist        |
-| `nonbreaking-space`         | style       | warning | safe   | `figure \ref{a}`, `see \cite{b}`. Fix: `figure~\ref{a}`                                   |
-| `footnote-space`            | style       | warning | safe   | `word \footnote{…}`: the space shows before the mark                                      |
-| `ellipsis`                  | style       | warning | safe   | `...` as three periods. Fix: `\dots`                                                      |
-| `abbreviation-spacing`      | style       | warning | safe   | `e.g. this`: TeX stretches the space like a sentence end. Fix: `e.g.\ this`               |
-| `space-before-punctuation`  | style       | warning | safe   | `word ,` and `word .`. Other marks are left alone: French typography spaces them          |
-| `space-around-tie`          | style       | warning | safe   | `figure ~\ref`: a space next to `~` makes a double space                                  |
-| `straight-double-quotes`    | style       | warning | unsafe | `"text"`, which prints two closing quotes. Fix: ` ``text'' `                              |
-| `opening-quote`             | style       | warning | unsafe | `'text'` opened with `'`. Fix: `` `text' ``                                               |
-| `math-operator`             | style       | warning | safe   | `$sin x$`: operators set in italics as variables. Fix: `$\sin x$`                         |
-| `display-math-dollars`      | deprecated  | warning | safe   | `$$ … $$`, plain TeX display math. Fix: `\[ … \]`                                         |
-| `deprecated-font-command`   | deprecated  | warning | unsafe | `\bf`, `\it`, `\rm`, `\sf`, `\tt`, `\sl`, `\sc`. Fix: `\bfseries` and so on; none in math |
-| `eqnarray`                  | deprecated  | warning | none   | The `eqnarray` environment; use `align` from amsmath                                      |
-| `obsolete-package`          | deprecated  | warning | none   | Replaced packages such as `epsfig`, `subfigure`, `a4wide` and `times`                     |
-| `number-range-dash`         | pedantic    | off     | unsafe | `10-20` with a hyphen. Fix: `10--20`                                                      |
+| Code                        | Category    | Default | Fix    | Finds                                                                                                          |
+| --------------------------- | ----------- | ------- | ------ | -------------------------------------------------------------------------------------------------------------- |
+| `unmatched-environment`     | correctness | error   | none   | `\begin` without a matching `\end`, and the reverse                                                            |
+| `unmatched-brace`           | correctness | error   | none   | `{` without a matching `}`, and the reverse                                                                    |
+| `unmatched-math`            | correctness | error   | none   | `$`, `$$`, `\(` or `\[` not closed, or closed with the wrong delimiter                                         |
+| `command-space`             | suspicious  | warning | safe   | `\LaTeX is`: text macros swallow the space after them. Fix: `\LaTeX{} is`                                      |
+| `font-declaration-argument` | suspicious  | warning | unsafe | `\bfseries{x}`, `\em{x}`: declarations reach to the end of the group. Fix: `\textbf{x}`                        |
+| `script-braces`             | suspicious  | warning | safe   | `10^10`: only the first digit is raised. Fix: `10^{10}`                                                        |
+| `unused-suppression`        | suspicious  | warning | safe   | `% texfolia-ignore` comments that suppress nothing, or name rules that don't exist                             |
+| `nonbreaking-space`         | style       | warning | safe   | `figure \ref{a}`, `see \cite{b}`. Fix: `figure~\ref{a}`                                                        |
+| `footnote-space`            | style       | warning | safe   | `word \footnote{…}`: the space shows before the mark                                                           |
+| `ellipsis`                  | style       | warning | safe   | `...` as three periods. Fix: `\dots`                                                                           |
+| `abbreviation-spacing`      | style       | warning | safe   | `e.g. this`: TeX stretches the space like a sentence end. Fix: `e.g.\ this`                                    |
+| `space-before-punctuation`  | style       | warning | safe   | `word ,` and `word .`. Other marks are left alone: French typography spaces them                               |
+| `space-around-tie`          | style       | warning | safe   | `figure ~\ref`: a space next to `~` makes a double space                                                       |
+| `straight-double-quotes`    | style       | warning | unsafe | `"text"`, which prints two closing quotes. Fix: ` ``text'' `                                                   |
+| `opening-quote`             | style       | warning | unsafe | `'text'` opened with `'`. Fix: `` `text' ``                                                                    |
+| `math-operator`             | style       | warning | safe   | `$sin x$`: operators set in italics as variables. Fix: `$\sin x$`                                              |
+| `display-math-dollars`      | deprecated  | warning | safe   | `$$ … $$`, plain TeX display math. Fix: `\[ … \]`                                                              |
+| `deprecated-font-command`   | deprecated  | warning | mixed  | `\bf`, `\it`, `\rm`, `\sf`, `\tt`, `\sl`, `\sc`. Fix: `{\bf x}` to `\textbf{x}`, `${\rm x}$` to `$\mathrm{x}$` |
+| `eqnarray`                  | deprecated  | warning | none   | The `eqnarray` environment; use `align` from amsmath                                                           |
+| `obsolete-package`          | deprecated  | warning | none   | Replaced packages such as `epsfig`, `subfigure`, `a4wide` and `times`                                          |
+| `number-range-dash`         | pedantic    | off     | unsafe | `10-20` with a hyphen. Fix: `10--20`                                                                           |
 
 `rules` exports each rule's code, category, default level, fix kind and
 description, and `rulesByCode` looks one up.

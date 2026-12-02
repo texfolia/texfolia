@@ -1,4 +1,4 @@
-import type { RuleLevel } from "@texfolia/latex";
+import type { OffsetEdit, RuleLevel } from "@texfolia/latex";
 
 import type { LintDocument } from "./document.js";
 
@@ -17,8 +17,7 @@ export type RuleCategory =
  */
 export type RuleFixKind = "safe" | "unsafe" | "mixed" | "none";
 
-/** An edit to the linted text, by offset. */
-export type OffsetEdit = { from: number; to: number; text: string };
+export type { OffsetEdit };
 
 export type LintFix = {
   title: string;
