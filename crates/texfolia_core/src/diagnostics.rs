@@ -17,6 +17,16 @@ pub enum RuleLevel {
 impl RuleLevel {
     pub const NAMES: [&str; 5] = ["off", "error", "warning", "info", "hint"];
 
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Info => "info",
+            Self::Hint => "hint",
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "off" => Some(Self::Off),
@@ -26,6 +36,20 @@ impl RuleLevel {
             "hint" => Some(Self::Hint),
             _ => None,
         }
+    }
+}
+
+/// Formats a diagnostic as one line of command-line output:
+/// `path:line:column: severity[code]: message`.
+pub fn format_diagnostic(diagnostic: &Diagnostic) -> String {
+    let path = diagnostic.path.as_deref().unwrap_or("<input>");
+    let line = diagnostic.location.line;
+    let severity = diagnostic.severity.as_str();
+    let code = diagnostic.code;
+    let message = &diagnostic.message;
+    match diagnostic.location.column {
+        Some(column) => alloc::format!("{path}:{line}:{column}: {severity}[{code}]: {message}"),
+        None => alloc::format!("{path}:{line}: {severity}[{code}]: {message}"),
     }
 }
 
@@ -174,7 +198,7 @@ impl LineIndex {
         }
     }
 
-    fn offset(&self, text: &str, line: usize, column: usize) -> Option<usize> {
+    pub(crate) fn offset(&self, text: &str, line: usize, column: usize) -> Option<usize> {
         let start = self.start(line.min(self.lines()));
         let line_text = &text[start..self.end(text.as_bytes(), line)];
         let mut units = 1;

@@ -103,7 +103,8 @@ function publishedManifest(manifest) {
 
 /** The JavaScript entry points a package exports, as import specifiers. */
 function entryPoints(manifest) {
-  const exports = manifest.exports ?? { ".": manifest.main ?? "./index.js" };
+  const exports =
+    manifest.exports ?? (manifest.main ? { ".": manifest.main } : {});
   return Object.entries(exports)
     .filter(([, target]) => {
       const file = typeof target === "string" ? target : target.import;
@@ -198,7 +199,19 @@ try {
   run("npm", ["install", "--no-audit", "--no-fund", ...tarballs], {
     cwd: project,
   });
-  run("node", ["smoke.mjs"], { cwd: project });
+  const localBinary = [
+    join(root, "target/release/texfolia"),
+    join(root, "target/debug/texfolia"),
+  ].find((candidate) => existsSync(candidate));
+  run("node", ["smoke.mjs"], {
+    cwd: project,
+    env: {
+      ...process.env,
+      ...(localBinary && !process.env.TEXFOLIA_BINARY
+        ? { TEXFOLIA_BINARY: localBinary }
+        : {}),
+    },
+  });
 
   if (checkOnly) {
     console.log(

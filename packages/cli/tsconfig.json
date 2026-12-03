@@ -1,7 +1,0 @@
-{
-  "extends": "@texfolia/tsconfig/base.json",
-  "compilerOptions": {
-    "types": ["bun", "node"]
-  },
-  "include": ["src"]
-}

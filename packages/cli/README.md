@@ -1,20 +1,39 @@
 # texfolia
 
-The `texfolia` command. `texfolia fmt` formats LaTeX with upstream
-[tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), running as WebAssembly
-through `@texfolia/fmt`, configured by the `[fmt]` table of
-`texfolia.toml`. `texfolia lint` finds and fixes problems with
-`@texfolia/lint`, configured by the `[lint]` table.
+The native `texfolia` command. `texfolia fmt` formats LaTeX with upstream
+[tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt) linked natively, configured
+by the `[fmt]` table of `texfolia.toml`. `texfolia lint` finds and fixes
+problems across all cores with `.gitignore` support, `\input`/`\include`
+tracking, and file caching, configured by the `[lint]` table.
 
 **Documentation:** [docs.texfolia.com/developers/packages/cli](https://docs.texfolia.com/developers/packages/cli/)
 
 ## Install
 
+### Standalone installer (macOS & Linux)
+
 ```sh
-npm install --save-dev texfolia@alpha
+curl -fsSL https://raw.githubusercontent.com/texfolia/texfolia/main/scripts/install.sh | sh
 ```
 
-Needs Node 20 or later, or Bun.
+### Standalone installer (Windows PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/texfolia/texfolia/main/scripts/install.ps1 | iex
+```
+
+### npm / Bun
+
+```sh
+npm install --save-dev texfolia@alpha
+# or run directly:
+npx texfolia lint
+bunx texfolia fmt --check
+```
+
+The `texfolia` npm package installs the prebuilt native binary for your
+platform via optional dependencies (`linux` x64/arm64 glibc & musl, `darwin`
+x64/arm64, `win32` x64/arm64).
 
 ## Usage
 
@@ -44,8 +63,8 @@ anything. `tex-fmt.toml` isn't read; move its keys under `[fmt]`.
 ## Development
 
 ```sh
-bun run build
-bun test
+cargo test -p texfolia_cli
+bun test packages/cli/bin/texfolia.test.js
 ```
 
 ## License

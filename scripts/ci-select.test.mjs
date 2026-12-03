@@ -101,7 +101,7 @@ test("unit tests follow imports across workspace packages", () => {
 });
 
 test("a package web doesn't use skips the app's suites", () => {
-  const result = plan(["packages/cli/src/index.ts"]);
+  const result = plan(["packages/cli/bin/texfolia.js"]);
   assert.equal(result["has-suites"], false);
   assert.equal(result.engine, false);
   assert.ok(
