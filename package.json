@@ -29,7 +29,7 @@
     "lint": "bun run check:repo && bun run lint:js && turbo run lint --filter=compiler",
     "lint:fix": "turbo run lint:fix",
     "lint:js": "oxlint",
-    "release": "turbo run build --filter=@texfolia/codemirror-lang-latex --filter=@texfolia/tex-fmt && changeset publish",
+    "release": "turbo run build --filter=@texfolia/codemirror-lang-latex --filter=@texfolia/fmt && changeset publish",
     "test": "turbo run test",
     "test:repo": "bun test ./scripts/*.test.mjs",
     "typecheck": "turbo run typecheck",

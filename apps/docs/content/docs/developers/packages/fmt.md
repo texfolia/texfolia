@@ -1,9 +1,9 @@
 ---
-title: "@texfolia/tex-fmt"
+title: "@texfolia/fmt"
 description: The tex-fmt LaTeX formatter, compiled to WebAssembly.
 ---
 
-`@texfolia/tex-fmt` runs [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), a
+`@texfolia/fmt` runs [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), a
 fast LaTeX formatter, as WebAssembly, with a typed wrapper. It formats
 indentation, line wrapping, and optionally tables, in browsers, Node, and Bun.
 
@@ -13,13 +13,13 @@ licensed.
 ## Install
 
 ```sh
-npm install @texfolia/tex-fmt
+npm install @texfolia/fmt
 ```
 
 ## Usage
 
 ```ts
-import { formatLatex } from "@texfolia/tex-fmt";
+import { formatLatex } from "@texfolia/fmt";
 
 const { output, logs } = await formatLatex(
   "\\begin{itemize}\n\\item Hello\n\\end{itemize}\n",
@@ -48,14 +48,14 @@ To host the file elsewhere, or pass a module you've already compiled, create a
 formatter with `createTexFmt`:
 
 ```ts
-import { createTexFmt } from "@texfolia/tex-fmt";
+import { createTexFmt } from "@texfolia/fmt";
 
 const formatter = createTexFmt({ wasmUrl: "/assets/tex_fmt_bg.wasm" });
 await formatter.init(); // Optional: load ahead of the first format.
 const { output } = await formatter.format(source, { tabsize: 2 });
 ```
 
-The package also exports the file as `@texfolia/tex-fmt/tex_fmt_bg.wasm`.
+The package also exports the file as `@texfolia/fmt/tex_fmt_bg.wasm`.
 
 ## API reference
 
@@ -128,8 +128,8 @@ of [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), into
 when formatting. `TexFmtConfig` is the type of such an object.
 
 ```ts
+import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/fmt";
 import { parseConfig } from "@texfolia/latex";
-import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/tex-fmt";
 
 const { config } = parseConfig(toml);
 if (config) {

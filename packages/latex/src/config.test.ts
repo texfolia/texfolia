@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { texFmtConfigKeys } from "@texfolia/tex-fmt";
+import { texFmtConfigKeys } from "@texfolia/fmt";
 
 import { parseConfig } from "./config.js";
 import { jsonSchemas } from "./json-schema.js";

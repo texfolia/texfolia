@@ -11,6 +11,6 @@
     "packages/codemirror-lang-latex",
     "packages/latex-prose",
     "packages/synctex",
-    "packages/tex-fmt"
+    "packages/fmt"
   ]
 }

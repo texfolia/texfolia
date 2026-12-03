@@ -1,4 +1,4 @@
-import { formatLatex } from "@texfolia/tex-fmt";
+import { formatLatex } from "@texfolia/fmt";
 
 import {
   formatChanges,

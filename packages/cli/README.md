@@ -2,7 +2,7 @@
 
 The `texfolia` command. `texfolia fmt` formats LaTeX with upstream
 [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), running as WebAssembly
-through `@texfolia/tex-fmt`, configured by the `[fmt]` table of
+through `@texfolia/fmt`, configured by the `[fmt]` table of
 `texfolia.toml`. `texfolia lint` finds and fixes problems with
 `@texfolia/lint`, configured by the `[lint]` table.
 

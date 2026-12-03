@@ -1,5 +1,5 @@
 {
-  "name": "@texfolia/tex-fmt",
+  "name": "@texfolia/fmt",
   "version": "0.1.0",
   "private": true,
   "description": "WebAssembly build and TypeScript wrapper for the tex-fmt LaTeX formatter.",
@@ -11,7 +11,7 @@
     "wasm",
     "webassembly"
   ],
-  "homepage": "https://docs.texfolia.com/developers/packages/tex-fmt/",
+  "homepage": "https://docs.texfolia.com/developers/packages/fmt/",
   "bugs": {
     "url": "https://github.com/texfolia/texfolia/issues"
   },
@@ -19,7 +19,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/texfolia/texfolia.git",
-    "directory": "packages/tex-fmt"
+    "directory": "packages/fmt"
   },
   "files": [
     "dist",

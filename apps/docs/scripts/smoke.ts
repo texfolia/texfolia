@@ -162,7 +162,7 @@ try {
     ["/developers/packages/latex-prose/", "@texfolia/latex-prose"],
     ["/developers/packages/lint/", "@texfolia/lint"],
     ["/developers/packages/synctex/", "@texfolia/synctex"],
-    ["/developers/packages/tex-fmt/", "@texfolia/tex-fmt"],
+    ["/developers/packages/fmt/", "@texfolia/fmt"],
   ];
 
   for (const [pathname, expectedText] of expectedPages) {

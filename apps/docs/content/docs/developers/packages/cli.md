@@ -10,7 +10,7 @@ read [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), so files come
 out the same in a terminal, in CI, and in the Texfolia editor.
 
 It runs upstream tex-fmt, unmodified, as WebAssembly through
-[`@texfolia/tex-fmt`](/developers/packages/tex-fmt/), so it needs only Node 20
+[`@texfolia/fmt`](/developers/packages/fmt/), so it needs only Node 20
 or later, or Bun. There's nothing to compile and no Rust toolchain to install.
 
 ## Install
@@ -133,5 +133,5 @@ no rule has are warned about on standard error.
 The package also exports `run(args, io?)`, which runs the command in-process
 and returns its exit status, `lint(io, paths, options?)` and `fmt(io, paths, options?)`, which run one command with a `CliIO`, and `fmtDiagnostics(logs, path?)`, which turns
 tex-fmt's `logs` into diagnostics. To format or lint strings, use
-[`@texfolia/tex-fmt`](/developers/packages/tex-fmt/) or
+[`@texfolia/fmt`](/developers/packages/fmt/) or
 [`@texfolia/lint`](/developers/packages/lint/) directly.

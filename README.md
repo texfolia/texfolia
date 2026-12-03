@@ -119,6 +119,7 @@ packages/
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   contracts/           Schemas and plan prices shared by the apps
   db/                  Drizzle schema, PostgreSQL client, and migrations
+  fmt/                 LaTeX formatter: upstream tex-fmt as WebAssembly
   latex/               Toolchain core: Lezer parser, texfolia.toml config, diagnostics format
   latex-analysis/      Project-wide checks, outline, BibTeX keys, completions (private)
   latex-commands/      Editor commands for LaTeX formatting and headings (private)
@@ -129,7 +130,6 @@ packages/
   lint/                LaTeX linter with safe and unsafe fixes
   rich-text/           LaTeX and Markdown to ProseMirror and back (private)
   synctex/             SyncTeX reader for forward and inverse search
-  tex-fmt/             WebAssembly build of the tex-fmt formatter
   tsconfig/            TypeScript settings every workspace extends
 ```
 

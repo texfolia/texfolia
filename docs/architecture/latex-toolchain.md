@@ -35,7 +35,7 @@ needs a syntax tree.
   highlighting with `parser.configure({ props })`.
 - **What doesn't use it.** `@texfolia/latex-prose` keeps its own incremental
   scanner: NAT-516 measured it, and prose extraction needs character-level
-  masking that a Lezer tree doesn't make faster. `@texfolia/tex-fmt` keeps
+  masking that a Lezer tree doesn't make faster. `@texfolia/fmt` keeps
   upstream tex-fmt's Rust parser, shipped unmodified as WebAssembly. Both
   still share the config and diagnostics format.
 
@@ -44,7 +44,7 @@ needs a syntax tree.
 One `texfolia.toml` at the project root, with a table per tool. TOML matches
 `tex-fmt.toml`, Ruff and Taplo. `[fmt]` uses tex-fmt's keys and names
 unchanged, so a `tex-fmt.toml` copies in as is; a test checks the keys against
-`@texfolia/tex-fmt`. `[lint.rules]` sets levels by rule code.
+`@texfolia/fmt`. `[lint.rules]` sets levels by rule code.
 
 The Valibot schema in [`config.ts`](../../packages/latex/src/config.ts) is the
 source of truth. `bun run schemas` writes

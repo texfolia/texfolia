@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { formatLatex } from "@texfolia/tex-fmt";
+import { formatLatex } from "@texfolia/fmt";
 
 import { defaultFormatSettings, withFmtConfig } from "./format";
 import { texFmtOptions } from "./format-options";
