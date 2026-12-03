@@ -31,6 +31,11 @@ pub trait Unit: Copy + Eq + Default + core::fmt::Debug + 'static {
     /// The text as a string, replacing invalid sequences.
     fn to_string(text: &[Self]) -> String;
 
+    /// Whether `text` has a unit equal to `unit`.
+    fn contains(text: &[Self], unit: u8) -> bool {
+        text.iter().any(|u| u.code() == u32::from(unit))
+    }
+
     /// The offset of the first unit at or after `from` equal to `unit`.
     fn find(text: &[Self], unit: u8, from: usize) -> Option<usize> {
         let unit = u32::from(unit);
@@ -92,6 +97,10 @@ impl Unit for u8 {
 
     fn to_string(text: &[u8]) -> String {
         String::from_utf8_lossy(text).into_owned()
+    }
+
+    fn contains(text: &[u8], unit: u8) -> bool {
+        text.contains(&unit)
     }
 
     fn find(text: &[u8], unit: u8, from: usize) -> Option<usize> {

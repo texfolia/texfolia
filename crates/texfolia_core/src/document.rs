@@ -4,6 +4,8 @@ use core::mem;
 use crate::{
     Diagnostic, Event, Fix, RuleLevel, Span, TextEdit, Unit,
     diagnostics::LineIndex,
+    messages,
+    rules::Rule,
     scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
     suppressions,
     text::{is_js_space, is_word},
@@ -13,30 +15,6 @@ const CHECKPOINT_INTERVAL: usize = 1024;
 
 pub(crate) const UNUSED_SUPPRESSION: &str = "unused-suppression";
 
-pub(crate) const RULES: &[&str] = &[
-    "unmatched-environment",
-    "unmatched-brace",
-    "unmatched-math",
-    "command-space",
-    "font-declaration-argument",
-    "script-braces",
-    UNUSED_SUPPRESSION,
-    "nonbreaking-space",
-    "footnote-space",
-    "ellipsis",
-    "abbreviation-spacing",
-    "space-before-punctuation",
-    "space-around-tie",
-    "straight-double-quotes",
-    "opening-quote",
-    "math-operator",
-    "display-math-dollars",
-    "deprecated-font-command",
-    "eqnarray",
-    "obsolete-package",
-    "number-range-dash",
-];
-
 #[derive(Clone, Copy, Default)]
 pub struct LintOptions<'a> {
     pub rules: Option<&'a BTreeMap<String, RuleLevel>>,
@@ -44,17 +22,12 @@ pub struct LintOptions<'a> {
 }
 
 impl LintOptions<'_> {
+    /// A rule's level: the configured one, or its default.
     pub(crate) fn level(self, code: &str) -> RuleLevel {
         if let Some(level) = self.rules.and_then(|rules| rules.get(code)) {
             return *level;
         }
-        match code {
-            "unmatched-environment" | "unmatched-brace" | "unmatched-math" => RuleLevel::Error,
-            "ellipsis" | "math-operator" | "nonbreaking-space" | UNUSED_SUPPRESSION => {
-                RuleLevel::Warning
-            }
-            _ => RuleLevel::Off,
-        }
+        Rule::from_code(code).map_or(RuleLevel::Off, |rule| rule.meta().level)
     }
 }
 
@@ -298,6 +271,7 @@ impl Problem {
             Ellipsis => "ellipsis",
             MathOperator => "math-operator",
             NonbreakingSpace { .. } => "nonbreaking-space",
+            Lint(rule, _) => rule.code(),
         }
     }
 
@@ -305,7 +279,8 @@ impl Problem {
         match self.kind {
             ProblemKind::Ellipsis
             | ProblemKind::MathOperator
-            | ProblemKind::NonbreakingSpace { .. } => "lint",
+            | ProblemKind::NonbreakingSpace { .. }
+            | ProblemKind::Lint(..) => "lint",
             _ => "syntax",
         }
     }
@@ -403,6 +378,12 @@ impl Problem {
                     "Use ~ before {} so a line break can't separate it from the word before",
                     slice(command)
                 )
+            }
+            Lint(rule, variant) => {
+                let described =
+                    messages::describe(text, index, rule, variant, self.span, self.aux);
+                fixes = described.fixes;
+                described.message
             }
         };
         Some(Diagnostic {
