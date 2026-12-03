@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import manifest from "../package.json" with { type: "json" };
 import { fmtDiagnostics, run } from "./index.js";
 
 const messy = "\\begin{itemize}\n\\item Hello\n\\end{itemize}\n";
@@ -172,5 +173,7 @@ test("missing paths, unknown commands and bad options fail with status 2", async
   expect((await texfolia(root, ["fmt", "--help"])).stdout).toContain(
     "texfolia fmt",
   );
-  expect((await texfolia(root, ["--version"])).stdout).toBe("0.0.0\n");
+  expect((await texfolia(root, ["--version"])).stdout).toBe(
+    `${manifest.version}\n`,
+  );
 });

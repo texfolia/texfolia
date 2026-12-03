@@ -1,15 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { latex } from "@texfolia/codemirror-lang-latex";
 
 import { extractLatexMacros, findMathRanges, mathRangeAt } from "../src/math";
 
+// Creating a state only parses for a few milliseconds, which a cold CI runner
+// can spend before reaching the end of the document, so finish the parse.
 function createState(doc: string) {
-  return EditorState.create({
+  const state = EditorState.create({
     doc,
     extensions: [latex({ enableAutocomplete: false, enableLinting: false })],
   });
+  if (!ensureSyntaxTree(state, doc.length, 5000))
+    throw new Error("Parser did not finish");
+  return state;
 }
 
 describe("findMathRanges", () => {
