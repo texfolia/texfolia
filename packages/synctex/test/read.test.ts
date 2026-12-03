@@ -208,6 +208,8 @@ describe("searching", () => {
     expect(synctex.forward("missing.tex", 1)).toEqual([]);
   });
 
+  // About 1 s alone (600 fresh parses), but CI runs it beside many other
+  // tasks.
   test("answers the same whatever order pages are searched in", () => {
     const many = parseSyncTex(twenty, { resolveInput });
     expect(many.pages).toHaveLength(20);
@@ -238,7 +240,7 @@ describe("searching", () => {
     expect(
       many.forward("appendices/one.tex", 2).map(({ page }) => page),
     ).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
-  });
+  }, 30_000);
 
   test("indexes lines however they are numbered", () => {
     // A glue in chapters/one.tex with a damaged line number, far beyond the
