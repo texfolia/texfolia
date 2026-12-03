@@ -25,6 +25,13 @@ asset(/^styles-.*\.css$/);
 const formatter = asset(/^format\.worker-.*\.js$/);
 const texFmtWasm = asset(/^tex_fmt_bg-.*\.wasm$/);
 const pdf = asset(/^pdf\.worker\.min-.*\.mjs$/);
+const harper = asset(/^harper\.worker-.*\.js$/);
+const harperWasm = asset(/^harper_wasm_slim_bg-.*\.wasm$/);
+// The slim binary is enough; the full one would make browsers fetch both.
+assert(
+  !assets.some((name) => name.startsWith("harper_wasm_bg-")),
+  "The full Harper binary is bundled",
+);
 const cssFiles = assets.filter((name) => name.endsWith(".css"));
 for (const name of cssFiles) {
   const url = new URL(`assets/${name}`, client);
@@ -46,7 +53,7 @@ const javascript = (
       .map((name) => readFile(new URL(`assets/${name}`, client), "utf8")),
   )
 ).join("\n");
-for (const worker of [formatter, pdf])
+for (const worker of [formatter, pdf, harper])
   assert(javascript.includes(worker), `Worker is not referenced: ${worker}`);
 
 // Every page loads the root route's scripts, so what its modules import counts
@@ -121,7 +128,7 @@ const runtime = new Miniflare({
 let browser: Browser | undefined;
 try {
   const origin = (await runtime.ready).origin;
-  for (const path of [formatter, texFmtWasm, "/dictionaries/en-US.aff"]) {
+  for (const path of [formatter, texFmtWasm, harperWasm]) {
     const response = await fetch(new URL(path, origin));
     assert.equal(response.status, 200, path);
     await response.body?.cancel();

@@ -1,5 +1,5 @@
-// Browser check for LaTeX-aware spellcheck: the spelling worker, lazily
-// fetched Hunspell dictionary and CodeMirror diagnostics all run for real.
+// Browser check for LaTeX-aware spelling and grammar: the Harper worker, its
+// lazily fetched WebAssembly binary and CodeMirror diagnostics all run for real.
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
@@ -15,18 +15,16 @@ declare global {
 }
 
 const webRoot = fileURLToPath(new URL("../", import.meta.url));
-const copy = Bun.spawnSync(["bun", "run", "scripts/copy-dictionaries.ts"], {
-  cwd: webRoot,
-  stdout: "inherit",
-  stderr: "inherit",
-});
-assert.equal(copy.exitCode, 0, "Copying dictionaries failed");
 
 const vite = await createServer({
   configFile: false,
   root: webRoot,
   logLevel: "warn",
-  optimizeDeps: { entries: ["test/spelling/browser.tsx"] },
+  // Harper finds its binary next to its module, which pre-bundling would move.
+  optimizeDeps: {
+    entries: ["test/spelling/browser.tsx"],
+    exclude: ["harper.js"],
+  },
   plugins: [
     {
       name: "spelling-fixture",
@@ -49,23 +47,24 @@ const browser = await chromium.launch({ headless: true });
 try {
   await vite.listen();
   const page = await browser.newPage();
-  page.setDefaultTimeout(30_000);
+  page.setDefaultTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const dictionaries: string[] = [];
+  const binaries: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith("/dictionaries/")) dictionaries.push(path);
+    if (path.endsWith(".wasm")) binaries.push(path.split("/").at(-1) ?? path);
   });
   await page.goto(vite.resolvedUrls?.local[0] ?? "");
 
   const flagged = page.locator(".cm-lintRange.cm-spelling");
   await flagged.first().waitFor();
+  // Math, comments, labels, references and citation keys are skipped.
   assert.deepEqual(await flagged.allTextContents(), ["sentense", "Texfolia"]);
-  assert.deepEqual(dictionaries.sort(), [
-    "/dictionaries/en-US.aff",
-    "/dictionaries/en-US.dic",
-  ]);
+  const grammar = page.locator(".cm-lintRange.cm-grammar");
+  assert.deepEqual(await grammar.allTextContents(), ["an", "the the"]);
+  // Only the slim binary is fetched.
+  assert.deepEqual(binaries, ["harper_wasm_slim_bg.wasm"]);
 
   // Hovering shows suggestions; choosing one replaces the word.
   await flagged.first().hover();
@@ -81,6 +80,21 @@ try {
     () => document.querySelectorAll(".cm-lintRange.cm-spelling").length === 1,
   );
 
+  // A grammar suggestion inside \emph{} keeps the markup.
+  await page.mouse.move(0, 0);
+  await grammar.last().hover();
+  await page
+    .locator(".cm-tooltip-lint .cm-spellingSuggestions button")
+    .filter({ hasText: /^the$/ })
+    .click();
+  assert.match(
+    await page.evaluate(() => window.spellingTest.text()),
+    /This is an test of \\emph\{the\} checker\./,
+  );
+  await page.waitForFunction(
+    () => document.querySelectorAll(".cm-lintRange.cm-grammar").length === 1,
+  );
+
   // Add to dictionary clears the diagnostic without editing the source.
   await page.mouse.move(0, 0);
   await flagged.first().hover();
@@ -94,7 +108,7 @@ try {
     "Texfolia",
   ]);
   assert.deepEqual(errors, []);
-  console.log("Spelling browser checks passed.");
+  console.log("Spelling and grammar browser checks passed.");
 } finally {
   await browser.close();
   await vite.close();

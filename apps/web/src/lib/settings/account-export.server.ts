@@ -106,6 +106,7 @@ export async function exportAccountData(db: Db, userId: string) {
         formatWrap: project.formatWrap,
         formatWidth: project.formatWidth,
         spellcheckLanguage: project.spellcheckLanguage,
+        grammarCheck: project.grammarCheck,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
         deletedAt: project.deletedAt,

@@ -124,6 +124,37 @@ Keep each file's `wordEvents` and recompute only the files that change. Pass
 a `ProseDocument` in `count` mode instead of the text to recompute them
 incrementally: `wordEvents(prose)`.
 
+## Grammar checking
+
+Grammar rules read sentences, not words. `proseRuns(document)` splits a
+`check`-mode `ProseDocument` into runs: paragraphs, headings, captions and
+footnotes, list items, and table cells, each as one line of plain text with a
+map back to the source. Between words, LaTeX is read the way it typesets:
+spacing and ties become one space, punctuation is kept, `--` and `---` become
+dashes, and markup such as `\emph{` disappears. Math becomes `X`, citations
+`[1]`, and references `1`, so the sentence around them stays whole; their
+ranges are in `run.placeholders`. Labels and index entries are left out.
+
+```ts
+import {
+  ProseDocument,
+  proseRuns,
+  proseRunSource,
+} from "@texfolia/latex-prose";
+
+const prose = new ProseDocument(text, { mode: "check" });
+for (const run of proseRuns(prose))
+  for (const lint of grammarChecker(run.text)) {
+    const { from, to } = proseRunSource(run, lint.from, lint.to);
+    // from, to: the lint's range in `text`
+  }
+```
+
+`run.continued` is true when the run may start in lowercase, such as a list
+item or the text after a footnote. A range inside text that isn't copied as is,
+such as a decoded word or a placeholder, maps to that whole piece of source;
+compare the source with the run's text before replacing it.
+
 ## Macro signatures
 
 `macroSignatures` lists the macros whose arguments aren't all prose, with the
@@ -172,6 +203,15 @@ arguments are read as prose.
 - `words(): ProseWords` returns what `extractWords` would.
 - `text`, `mode`, and `reparsed` (how many characters the last `setText`
   parsed again) are read-only.
+
+### `proseRuns(document: ProseDocument): ProseRun[]`
+
+`ProseRun` is `{ text: string; role: ProseRole; continued: boolean; map:
+number[]; placeholders: number[] }`. The document must be in `check` mode.
+
+### `proseRunSource(run: ProseRun, from: number, to: number): { from: number; to: number }`
+
+The source range of a range of `run.text`.
 
 ### `decodeLatexWord(source: string): string`
 

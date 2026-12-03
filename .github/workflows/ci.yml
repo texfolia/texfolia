@@ -121,8 +121,6 @@ jobs:
           workspace-cache: "true"
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
-      - name: Copy browser assets
-        run: bun run --cwd apps/web spelling:assets
       - name: Run selected browser suites
         working-directory: apps/web
         env:

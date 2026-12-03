@@ -1,39 +1,41 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
-import nspell from "nspell";
+import { Dialect, LocalLinter } from "harper.js";
+import { slimBinary } from "harper.js/slimBinary";
 
 import {
-  createSpellChecker,
-  type SpellRequest,
-  type SpellResponse,
+  createProseChecker,
+  type ProseLint,
+  type ProseRequest,
+  type ProseResponse,
 } from "./checker";
 
-const dictionary = (file: string) =>
-  readFileSync(new URL(file, import.meta.resolve("dictionary-en")), "utf8");
+// Flags "teh" in each text, like the Harper worker would.
+function fakeLints(text: string): ProseLint[] {
+  return [...text.matchAll(/\bteh\b/g)].map(({ index }) => ({
+    from: index,
+    to: index + 3,
+    kind: "Typo",
+    message: "Did you mean the definite article?",
+    suggestions: [{ kind: "replace", text: "the" }],
+  }));
+}
 
-// Answers like the spelling worker, with the real en-US dictionary.
-function fakeWorker(requests: SpellRequest[], fail = false) {
-  const spell = nspell(dictionary("index.aff"), dictionary("index.dic"));
+// Answers like the Harper worker, one request at a time, when `flush` runs.
+function fakeWorker(requests: ProseRequest[], fail = false) {
   const worker = {
-    onmessage: null as ((event: { data: SpellResponse }) => void) | null,
+    onmessage: null as ((event: { data: ProseResponse }) => void) | null,
     onerror: null as (() => void) | null,
     terminated: false,
     terminate() {
       worker.terminated = true;
     },
-    postMessage(data: SpellRequest) {
+    postMessage(data: ProseRequest) {
       requests.push(data);
       queueMicrotask(() => {
         if (fail) return worker.onerror?.();
         worker.onmessage?.({
-          data:
-            data.type === "check"
-              ? {
-                  id: data.id,
-                  misspelled: data.words.filter((word) => !spell.correct(word)),
-                }
-              : { id: data.id, suggestions: spell.suggest(data.word) },
+          data: { id: data.id, lints: data.texts.map(fakeLints) },
         });
       });
     },
@@ -41,58 +43,95 @@ function fakeWorker(requests: SpellRequest[], fail = false) {
   return worker as unknown as Worker & { terminated: boolean };
 }
 
-test("reports misspelled words and only sends unseen words", async () => {
-  const requests: SpellRequest[] = [];
-  const checker = createSpellChecker(() => fakeWorker(requests));
-  expect(
-    await checker.check("en-US", ["The", "recieve", "color", "teh"]),
-  ).toEqual(new Set(["recieve", "teh"]));
-  expect(await checker.check("en-US", ["recieve", "color", "colour"])).toEqual(
-    new Set(["recieve", "colour"]),
+test("lints texts and sends only texts it has not seen", async () => {
+  const requests: ProseRequest[] = [];
+  const checker = createProseChecker(() => fakeWorker(requests));
+  const [first, second] = await checker.lint("en-US", ["teh end", "fine"]);
+  expect(first?.map(({ from, to }) => [from, to])).toEqual([[0, 3]]);
+  expect(second).toEqual([]);
+  expect(checker.cached("en-US", "teh end")).toEqual(first);
+  await checker.lint("en-US", ["fine", "also teh"]);
+  // Another language is checked separately.
+  await checker.lint("en-GB", ["fine"]);
+  expect(requests.map(({ language, texts }) => [language, texts])).toEqual([
+    ["en-US", ["teh end", "fine"]],
+    ["en-US", ["also teh"]],
+    ["en-GB", ["fine"]],
+  ]);
+});
+
+test("urgent texts go before queued ones", async () => {
+  const requests: ProseRequest[] = [];
+  const checker = createProseChecker(() => fakeWorker(requests));
+  const long = Array.from({ length: 3 }, (_, i) => `${"x".repeat(3_000)} ${i}`);
+  const background = checker.lint("en-US", long);
+  const urgent = checker.lint("en-US", ["on screen"], { urgent: true });
+  await Promise.all([background, urgent]);
+  // The first batch was already sent; the urgent text leads the next.
+  expect(requests.map(({ texts }) => texts.length)).toEqual([2, 2]);
+  expect(requests[1]?.texts[0]).toBe("on screen");
+});
+
+test("an aborted pass leaves the queue", async () => {
+  const requests: ProseRequest[] = [];
+  const checker = createProseChecker(() => fakeWorker(requests));
+  const pass = new AbortController();
+  const texts = Array.from(
+    { length: 3 },
+    (_, i) => `${"y".repeat(3_000)} ${i}`,
   );
-  expect(
-    requests.map((request) => request.type === "check" && request.words),
-  ).toEqual([["The", "recieve", "color", "teh"], ["colour"]]);
-  expect(await checker.check("en-US", ["color"])).toEqual(new Set());
-  expect(requests).toHaveLength(2);
+  void checker.lint("en-US", texts, { signal: pass.signal });
+  pass.abort();
+  await checker.lint("en-US", ["next pass"]);
+  // The batch in flight finishes and is remembered; the rest is dropped.
+  expect(requests.map(({ texts }) => texts)).toEqual([
+    texts.slice(0, 2),
+    ["next pass"],
+  ]);
+  expect(checker.cached("en-US", texts[0] as string)).toEqual([]);
 });
 
-test("suggests corrections once per word", async () => {
-  const requests: SpellRequest[] = [];
-  const checker = createSpellChecker(() => fakeWorker(requests));
-  expect(await checker.suggest("en-US", "recieve")).toContain("receive");
-  await checker.suggest("en-US", "recieve");
-  expect(requests).toHaveLength(1);
-});
-
-test("a worker failure rejects pending checks and restarts on retry", async () => {
+test("a worker failure rejects pending lints and restarts on retry", async () => {
   let fail = true;
   const started: ReturnType<typeof fakeWorker>[] = [];
-  const checker = createSpellChecker(() => {
+  const checker = createProseChecker(() => {
     const worker = fakeWorker([], fail);
     started.push(worker);
     return worker;
   });
-  await expect(checker.check("en-US", ["word"])).rejects.toThrow(
-    "The spell checker failed to start.",
+  await expect(checker.lint("en-US", ["teh"])).rejects.toThrow(
+    "The grammar checker failed to start.",
   );
   fail = false;
-  expect(await checker.check("en-US", ["word"])).toEqual(new Set());
+  expect(await checker.lint("en-US", ["teh"])).toHaveLength(1);
   expect(started.map(({ terminated }) => terminated)).toEqual([true, false]);
 });
 
-test("a full cache still reports every misspelled word", async () => {
-  const requests: SpellRequest[] = [];
-  const checker = createSpellChecker(() => fakeWorker(requests), {
-    verdicts: 2,
-    suggestions: 1,
-  });
-  const words = ["recieve", "teh", "color", "wrnog"];
-  const wrong = new Set(["recieve", "teh", "wrnog"]);
-  expect(await checker.check("en-US", words)).toEqual(wrong);
-  // Only the two most recent words are remembered.
-  expect(await checker.check("en-US", words)).toEqual(wrong);
-  expect(
-    requests.map((request) => request.type === "check" && request.words),
-  ).toEqual([words, ["recieve", "teh"]]);
+test("a full cache still returns every text's lints", async () => {
+  const requests: ProseRequest[] = [];
+  const checker = createProseChecker(() => fakeWorker(requests), { runs: 1 });
+  const lints = await checker.lint("en-US", ["teh a", "b", "c teh"]);
+  expect(lints.map((list) => list.length)).toEqual([1, 0, 1]);
+  expect(checker.cached("en-US", "teh a")).toBeUndefined();
 });
+
+test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
+  const { lintText } = await import("./harper.worker");
+  const linter = new LocalLinter({
+    binary: slimBinary,
+    dialect: Dialect.Canadian,
+  });
+  const text = "😀 This is an test. The colour is nice. Their is a probem.";
+  const lints = await lintText(linter, text);
+  const found = lints.map(({ from, to, kind }) => [text.slice(from, to), kind]);
+  expect(found).toContainEqual(["an", "Miscellaneous"]);
+  expect(found).toContainEqual(["probem", "Spelling"]);
+  // Canadian English accepts "colour".
+  expect(found.map(([word]) => word)).not.toContain("colour");
+  const probem = lints.find(({ kind }) => kind === "Spelling");
+  expect(probem?.suggestions).toContainEqual({
+    kind: "replace",
+    text: "problem",
+  });
+  await linter.dispose();
+}, 30_000);

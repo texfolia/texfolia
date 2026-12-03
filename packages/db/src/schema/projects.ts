@@ -63,8 +63,11 @@ export const project = pgTable(
     formatIndent: integer("format_indent").notNull().default(2),
     formatWrap: boolean("format_wrap").notNull().default(true),
     formatWidth: integer("format_width").notNull().default(80),
-    // A BCP 47 tag from the web app's bundled dictionaries, or "off".
+    // The English dialect Harper checks with (en-US, en-GB or en-CA), or "off".
+    // Older values (fr, de, es) read as "off".
     spellcheckLanguage: text("spellcheck_language").notNull().default("en-US"),
+    // Whether Harper's grammar rules run as well as spelling.
+    grammarCheck: boolean("grammar_check").notNull().default(true),
     // The path of the document to compile. It follows renames, and is kept when
     // the file is deleted. Null, or a missing file, means main.tex or the first
     // .tex file.

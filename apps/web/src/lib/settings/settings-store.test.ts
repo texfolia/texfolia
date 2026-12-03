@@ -35,7 +35,7 @@ function setup(project?: SettingsProject, api?: Partial<ProjectSettingsApi>) {
   });
   const projectApi: ProjectSettingsApi = {
     formatting: async (_id, formatting) => formatting,
-    spelling: async (_id, language) => language,
+    spelling: async (_id, spelling) => spelling,
     engine: async (_id, engine) => engine,
     ...api,
   };
@@ -52,7 +52,7 @@ const project: SettingsProject = {
   id: "p",
   canWrite: true,
   formatting: { indent: 2, wrap: true, width: 80 },
-  spelling: "en-US",
+  spelling: { language: "en-US", grammar: true },
   engine: "pdflatex",
   setMainFile: async () => {},
 };

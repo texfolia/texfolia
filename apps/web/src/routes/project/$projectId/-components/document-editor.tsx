@@ -375,14 +375,14 @@ function Editor({
     updateEditor,
     spelling,
     addWord,
-    spellingLanguage,
+    projectSpelling,
   } = useSettings(
-    ({ preferences, updateEditor, addWord, spellingLanguage }) => ({
+    ({ preferences, updateEditor, addWord, spelling: projectSpelling }) => ({
       editor: preferences.editor,
       updateEditor,
       spelling: preferences.spelling,
       addWord,
-      spellingLanguage,
+      projectSpelling,
     }),
   );
   const [error, setError] = useState("");
@@ -455,7 +455,7 @@ function Editor({
     editor,
     filename,
     words: spelling.words,
-    spellingLanguage,
+    spelling: projectSpelling,
     addWord,
   });
 

@@ -7,6 +7,7 @@ import {
 import { useId, useSyncExternalStore } from "react";
 import * as v from "valibot";
 
+import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "#/components/ui/field";
 import {
   Item,
@@ -19,7 +20,7 @@ import {
   NativeSelectOption,
 } from "#/components/ui/native-select";
 import {
-  spellingDictionaries,
+  spellingLanguageLabels,
   spellingLanguages,
   spellingLanguageSchema,
 } from "#/lib/editor/spelling/languages";
@@ -199,48 +200,58 @@ function FormattingFields() {
 }
 
 function SpellingFields() {
-  const { project, spellingLanguage, setSpellingLanguage } = useSettings(
-    ({ project, spellingLanguage, setSpellingLanguage }) => ({
+  const { project, spelling, setSpelling } = useSettings(
+    ({ project, spelling, setSpelling }) => ({
       project,
-      spellingLanguage,
-      setSpellingLanguage,
+      spelling,
+      setSpelling,
     }),
   );
   const id = useId();
-  if (!spellingLanguage) return null;
+  if (!spelling) return null;
   return (
     <Item variant="outline" className="mt-4 items-start">
       <ItemContent>
-        <ItemTitle>Spelling</ItemTitle>
+        <ItemTitle>Spelling and grammar</ItemTitle>
         <ItemDescription>
-          Checks prose in LaTeX files, skipping commands, math, comments and
-          label, reference and citation keys. Shared by everyone in this
-          project.
+          Checks prose in LaTeX files with Harper, skipping commands, math,
+          comments and label, reference and citation keys. Shared by everyone in
+          this project.
         </ItemDescription>
-        <fieldset disabled={!project?.canWrite} className="mt-5">
+        <fieldset disabled={!project?.canWrite} className="mt-5 space-y-4">
           <Field>
-            <FieldLabel htmlFor={`${id}-language`}>
-              Spell-check language
-            </FieldLabel>
+            <FieldLabel htmlFor={`${id}-language`}>Language</FieldLabel>
             <NativeSelect
               id={`${id}-language`}
-              value={spellingLanguage}
+              value={spelling.language}
               onChange={(event) => {
                 const parsed = v.safeParse(
                   spellingLanguageSchema,
                   event.target.value,
                 );
-                if (parsed.success) void setSpellingLanguage(parsed.output);
+                if (parsed.success)
+                  void setSpelling({ ...spelling, language: parsed.output });
               }}
             >
               {spellingLanguages.map((language) => (
                 <NativeSelectOption key={language} value={language}>
                   {language === "off"
                     ? "Off"
-                    : spellingDictionaries[language].label}
+                    : spellingLanguageLabels[language]}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+          </Field>
+          <Field orientation="horizontal">
+            <Checkbox
+              id={`${id}-grammar`}
+              checked={spelling.grammar}
+              disabled={spelling.language === "off"}
+              onCheckedChange={(grammar) =>
+                void setSpelling({ ...spelling, grammar })
+              }
+            />
+            <FieldLabel htmlFor={`${id}-grammar`}>Grammar checking</FieldLabel>
           </Field>
         </fieldset>
       </ItemContent>

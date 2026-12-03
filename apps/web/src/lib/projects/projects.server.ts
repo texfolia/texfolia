@@ -76,9 +76,9 @@ export async function updateProjectSpelling({
     });
     await tx
       .update(project)
-      .set({ spellcheckLanguage: data.language })
+      .set({ spellcheckLanguage: data.language, grammarCheck: data.grammar })
       .where(eq(project.id, data.projectId));
-    return data.language;
+    return { language: data.language, grammar: data.grammar };
   });
 }
 

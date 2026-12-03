@@ -2,7 +2,7 @@ import type { CompileEngine } from "@texfolia/contracts";
 import { createStore } from "zustand/vanilla";
 
 import type { FormatSettings } from "#/lib/editor/latex/format";
-import type { SpellingLanguage } from "#/lib/editor/spelling/languages";
+import type { SpellingSettings } from "#/lib/editor/spelling/languages";
 import { shortcutConflicts } from "#/lib/shortcuts/shortcuts";
 import type { AppearanceStore } from "#/lib/theme/appearance-store";
 
@@ -18,7 +18,7 @@ export type SettingsProject = {
   id: string;
   canWrite: boolean;
   formatting: FormatSettings;
-  spelling: SpellingLanguage;
+  spelling: SpellingSettings;
   engine: CompileEngine;
   /** Saves the main document; null is the default. */
   setMainFile: (mainFile: string | null) => Promise<void>;
@@ -32,8 +32,8 @@ export type ProjectSettingsApi = {
   ) => Promise<FormatSettings>;
   spelling: (
     projectId: string,
-    language: SpellingLanguage,
-  ) => Promise<SpellingLanguage>;
+    spelling: SpellingSettings,
+  ) => Promise<SpellingSettings>;
   engine: (projectId: string, engine: CompileEngine) => Promise<CompileEngine>;
 };
 
@@ -49,7 +49,7 @@ export type SettingsState = {
   project: SettingsProject | undefined;
   /** Project settings in effect. Each control saves optimistically. */
   formatting: FormatSettings | undefined;
-  spellingLanguage: SpellingLanguage | undefined;
+  spelling: SpellingSettings | undefined;
   engine: CompileEngine | undefined;
   error: string | null;
   open: boolean;
@@ -66,8 +66,8 @@ export type SettingsState = {
   setDraft: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   /** Optimistically updates project formatting and rolls back on failure. */
   setFormatting: (formatting: FormatSettings) => Promise<void>;
-  /** Optimistically updates project spelling language and rolls back on failure. */
-  setSpellingLanguage: (language: SpellingLanguage) => Promise<void>;
+  /** Optimistically updates project spelling and grammar settings and rolls back on failure. */
+  setSpelling: (spelling: SpellingSettings) => Promise<void>;
   /** Optimistically updates project compile engine and rolls back on failure. */
   setEngine: (engine: CompileEngine) => Promise<void>;
   /** Optimistically updates project main file and rolls back on failure. */
@@ -147,7 +147,7 @@ export function createSettingsStore({
       draft: null,
       project: initialProject,
       formatting: initialProject?.formatting,
-      spellingLanguage: initialProject?.spelling,
+      spelling: initialProject?.spelling,
       engine: initialProject?.engine,
       error: null,
       open: false,
@@ -247,7 +247,7 @@ export function createSettingsStore({
           }
         }
       },
-      async setSpellingLanguage(spellingLanguage) {
+      async setSpelling(spelling) {
         const state = get();
         const project = state.project;
         if (!project) return;
@@ -258,19 +258,16 @@ export function createSettingsStore({
           });
           return;
         }
-        const previous = state.spellingLanguage;
+        const previous = state.spelling;
         const seq = ++spellingSeq;
-        set({ spellingLanguage, error: null });
+        set({ spelling, error: null });
         try {
-          const confirmed = await projectApi.spelling(
-            project.id,
-            spellingLanguage,
-          );
-          if (seq === spellingSeq) set({ spellingLanguage: confirmed });
+          const confirmed = await projectApi.spelling(project.id, spelling);
+          if (seq === spellingSeq) set({ spelling: confirmed });
         } catch (cause) {
           if (seq === spellingSeq) {
             set({
-              spellingLanguage: previous,
+              spelling: previous,
               error: `Project spelling: ${failure(cause)}`,
             });
           }
@@ -357,7 +354,7 @@ export function createSettingsStore({
         }
         if (project && project.id !== state.project?.id) {
           next.formatting = project.formatting;
-          next.spellingLanguage = project.spelling;
+          next.spelling = project.spelling;
           next.engine = project.engine;
         }
         set(next);
