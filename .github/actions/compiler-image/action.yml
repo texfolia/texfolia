@@ -1,8 +1,8 @@
-name: Start building the compiler image
+name: Start fetching or building the compiler image
 description: >-
-  Builds texfolia-compiler:local on the published TeX Live base in the
-  background (finish with the wait-compiler-image step), or from source when
-  the base for this texlive.profile isn't published.
+  Pulls the published TeX Live base in the background so the job can build the
+  Go compiler natively on the runner, or builds texfolia-compiler:local from
+  source when the base for this texlive.profile isn't published.
 inputs:
   token:
     description: Token that reads (and, with publish, writes) GHCR packages
@@ -10,6 +10,12 @@ inputs:
   publish:
     description: On pushes to main, publish a missing TeX Live base
     default: "false"
+outputs:
+  base:
+    description: >-
+      Resolved TeX Live base image ref@digest when pulled directly, or empty
+      when texfolia-compiler:local was built from source.
+    value: ${{ steps.compiler.outputs.base }}
 runs:
   using: composite
   steps:
@@ -60,16 +66,16 @@ runs:
         if [ -n "$DIGEST" ]; then
           echo "base=$REF@$DIGEST" >> "$GITHUB_OUTPUT"
         fi
-    # With a published base, Docker builds straight into its image store
-    # while the job's next steps run. That skips exporting the
-    # multi-gigabyte image from Buildx.
-    - name: Start building the compiler image
+    # With a published base, pull it in the background while the job builds
+    # the Go compiler binary natively with cached Go modules and build cache.
+    # That skips pulling the golang Docker image and installing tini via apt.
+    - name: Start pulling the TeX Live base
       if: steps.compiler.outputs.base
       shell: bash
       env:
         BASE: ${{ steps.compiler.outputs.base }}
       run: |
-        nohup sh -c 'docker build --build-arg "TEXLIVE_BASE=$BASE" --file apps/compiler/Dockerfile --tag texfolia-compiler:local . > "$RUNNER_TEMP/image.log" 2>&1; echo $? > "$RUNNER_TEMP/image.status"' > /dev/null 2>&1 &
+        nohup sh -c 'docker pull "$BASE" > "$RUNNER_TEMP/image.log" 2>&1; echo $? > "$RUNNER_TEMP/image.status"' > /dev/null 2>&1 &
     # A pull request that changes TeX Live builds it from source.
     - name: Build the compiler image from source
       if: ${{ !steps.compiler.outputs.base }}

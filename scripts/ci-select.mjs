@@ -162,7 +162,7 @@ export const suites = {
 // testing. Unit shards run their files in parallel on four cores.
 export const shardTargets = {
   unit: { ms: 60_000, max: 4, unknown: 1_000 },
-  suites: { ms: 75_000, max: 8, unknown: 30_000 },
+  suites: { ms: 45_000, max: 8, unknown: 30_000 },
 };
 
 // What a shard spends once before its first suite that needs it.
