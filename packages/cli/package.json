@@ -1,11 +1,12 @@
 {
   "name": "texfolia",
   "version": "0.1.0-alpha.0",
-  "description": "The texfolia command: formats LaTeX with upstream tex-fmt and lints it with @texfolia/lint, configured by texfolia.toml.",
+  "description": "The native texfolia command: formats LaTeX with upstream tex-fmt and lints it with texfolia_core, configured by texfolia.toml.",
   "keywords": [
     "cli",
     "formatter",
     "latex",
+    "linter",
     "tex-fmt",
     "texfolia"
   ],
@@ -20,42 +21,35 @@
     "directory": "packages/cli"
   },
   "bin": {
-    "texfolia": "./dist/bin.js"
+    "texfolia": "./bin/texfolia.js"
   },
   "files": [
-    "dist",
+    "bin/texfolia.js",
+    "bin/resolve.js",
     "README.md",
     "LICENSE"
   ],
   "type": "module",
-  "exports": {
-    ".": {
-      "@texfolia/source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    }
-  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "true",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "lint": "oxlint",
-    "test": "bun test --conditions=@texfolia/source",
-    "typecheck": "bun check"
+    "test": "bun test",
+    "typecheck": "true"
   },
-  "dependencies": {
-    "@texfolia/fmt": "workspace:*",
-    "@texfolia/latex": "workspace:*",
-    "@texfolia/lint": "workspace:*"
-  },
-  "devDependencies": {
-    "@texfolia/tsconfig": "workspace:*",
-    "@types/bun": "^1.4.4",
-    "@types/node": "^22.10.2",
-    "typescript": "^6.0.2"
+  "optionalDependencies": {
+    "@texfolia/cli-darwin-arm64": "0.1.0-alpha.0",
+    "@texfolia/cli-darwin-x64": "0.1.0-alpha.0",
+    "@texfolia/cli-linux-arm64-gnu": "0.1.0-alpha.0",
+    "@texfolia/cli-linux-arm64-musl": "0.1.0-alpha.0",
+    "@texfolia/cli-linux-x64-gnu": "0.1.0-alpha.0",
+    "@texfolia/cli-linux-x64-musl": "0.1.0-alpha.0",
+    "@texfolia/cli-win32-arm64-msvc": "0.1.0-alpha.0",
+    "@texfolia/cli-win32-x64-msvc": "0.1.0-alpha.0"
   },
   "engines": {
     "node": ">=20"
