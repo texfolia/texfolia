@@ -7,8 +7,8 @@ come from theirs and from l2tabu, but they read the Lezer tree from
 definitions don't trip them. It reports the shared Texfolia diagnostics
 format, and its fixes are marked safe or unsafe.
 
-The Texfolia editor, `texfolia lint` from `@texfolia/cli`, and the language
-server all run it.
+The Texfolia editor and `texfolia lint`, from the `texfolia` package, run it. A
+language server is planned after v1.
 
 **Documentation:** [docs.texfolia.com/developers/packages/lint](https://docs.texfolia.com/developers/packages/lint/)
 

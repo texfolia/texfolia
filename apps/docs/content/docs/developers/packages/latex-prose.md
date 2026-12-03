@@ -12,6 +12,8 @@ It has no dependencies.
 
 ## Install
 
+`@texfolia/latex-prose` isn't on npm yet. This is how it will install:
+
 ```sh
 npm install @texfolia/latex-prose
 ```

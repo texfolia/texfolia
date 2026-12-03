@@ -1,5 +1,5 @@
 {
-  "name": "texfolia",
+  "name": "texfolia-monorepo",
   "version": "0.0.1",
   "private": true,
   "license": "MIT",
@@ -29,7 +29,8 @@
     "lint": "bun run check:repo && bun run lint:js && turbo run lint --filter=compiler",
     "lint:fix": "turbo run lint:fix",
     "lint:js": "oxlint",
-    "release": "turbo run build --filter=@texfolia/codemirror-lang-latex --filter=@texfolia/fmt && changeset publish",
+    "release": "bun scripts/release.mjs",
+    "release:check": "bun scripts/release.mjs --check",
     "test": "turbo run test",
     "test:repo": "bun test ./scripts/*.test.mjs",
     "typecheck": "turbo run typecheck",

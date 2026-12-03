@@ -19,6 +19,28 @@ A browser-based LaTeX workspace. Edit project files, check LaTeX errors, and com
 - Workspace themes, settings, and programmable shortcuts
 - Projects from a blank file, a Git repository, or uploaded files and folders
 
+## LaTeX toolchain
+
+The formatter, linter, and parser behind the editor are MIT packages on npm.
+They read the same `texfolia.toml`, so a project formats and lints the same way
+in a terminal, in CI, and in the editor.
+
+```sh
+npx texfolia fmt     # format every LaTeX file here
+npx texfolia lint    # find and fix problems
+```
+
+| Package                                                                                            | What it does                                                   | Docs                                                                                          |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [`texfolia`](https://www.npmjs.com/package/texfolia)                                               | The `texfolia` command: `fmt` and `lint`                       | [cli](https://docs.texfolia.com/developers/packages/cli/)                                     |
+| [`@texfolia/lint`](https://www.npmjs.com/package/@texfolia/lint)                                   | LaTeX linter with safe and unsafe fixes                        | [lint](https://docs.texfolia.com/developers/packages/lint/)                                   |
+| [`@texfolia/fmt`](https://www.npmjs.com/package/@texfolia/fmt)                                     | Upstream tex-fmt as WebAssembly                                | [fmt](https://docs.texfolia.com/developers/packages/fmt/)                                     |
+| [`@texfolia/latex`](https://www.npmjs.com/package/@texfolia/latex)                                 | Shared core: Lezer parser, `texfolia.toml`, diagnostics format | [latex](https://docs.texfolia.com/developers/packages/latex/)                                 |
+| [`@texfolia/codemirror-lang-latex`](https://www.npmjs.com/package/@texfolia/codemirror-lang-latex) | LaTeX and BibTeX for CodeMirror 6                              | [codemirror-lang-latex](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/) |
+
+Report a problem with one of them using the
+[toolchain package issue form](https://github.com/texfolia/texfolia/issues/new?template=package.yml).
+
 ## Quick start
 
 Requires [Bun](https://bun.sh) `1.4.5`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli).

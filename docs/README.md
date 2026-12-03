@@ -14,6 +14,8 @@ README.
 - [Local development](development/local-development.md): Postgres, MinIO, the
   compiler, secrets, and Stripe webhooks
 - [CI selection and caches](development/ci.md): which checks a change runs
+- [Releasing the npm packages](development/releasing-packages.md): Changesets,
+  the Release workflow, and npm access
 
 ## Architecture
 

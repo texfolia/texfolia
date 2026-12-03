@@ -1,7 +1,6 @@
 {
   "name": "@texfolia/latex",
   "version": "0.0.0",
-  "private": true,
   "description": "The shared core of the Texfolia LaTeX toolchain: a Lezer parser for LaTeX and BibTeX, the texfolia.toml config, and one diagnostics format.",
   "keywords": [
     "bibtex",

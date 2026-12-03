@@ -16,6 +16,8 @@ Bun, Deno, and Cloudflare Workers.
 
 ## Install
 
+`@texfolia/synctex` isn't on npm yet. This is how it will install:
+
 ```sh
 npm install @texfolia/synctex
 ```

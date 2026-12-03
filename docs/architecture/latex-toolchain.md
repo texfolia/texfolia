@@ -114,9 +114,9 @@ all use `FileDiagnostic`.
 ## Lint: @texfolia/lint
 
 The linter is its own package, [`@texfolia/lint`](../../packages/lint/README.md),
-depending on `@texfolia/latex`; `texfolia lint` in `@texfolia/cli` and the
-editor run it, and the language server will (NAT-526, decided by Nate on
-2026-12-02). The user-facing reference, with every rule, is on
+depending on `@texfolia/latex`; `texfolia lint` in the `texfolia` package
+(`packages/cli`) and the editor run it, and the language server will after v1
+(NAT-526 and NAT-527, decided by Nate on 2026-12-02). The user-facing reference, with every rule, is on
 [docs.texfolia.com/developers/packages/lint](../../apps/docs/content/docs/developers/packages/lint.md).
 
 - **Syntax checks are reused, not moved.** `checkSyntax` stays in

@@ -22,7 +22,7 @@ toolchain packages:
 - `"private": true`, no `publishConfig`, no build step, no docs page. `exports`
   point at TypeScript sources, which the app's Vite build and Bun's test runner
   read directly. Each is in the Changesets `ignore` list.
-- They aren't on npm (NAT-490) or the GitHub mirror list (NAT-511).
+- They aren't published to npm (NAT-490); only the toolchain packages are.
 - CodeMirror and Tiptap are peer dependencies, so the app keeps one copy of
   each: CodeMirror's `instanceof` checks and facets break with two.
 - Tests live in each package's `test/` and run with `bun test`.

@@ -31,7 +31,7 @@ The first call loads the WebAssembly module, and later calls reuse it. `logs`
 holds tex-fmt's log messages.
 
 To format files from a terminal or CI, use the `texfolia fmt` command from
-[`@texfolia/cli`](/developers/packages/cli/), which runs this package and
+the [`texfolia`](/developers/packages/cli/) package, which runs this package and
 reads `texfolia.toml`.
 
 To apply the result in an editor without moving the cursor, diff `source`

@@ -1,0 +1,34 @@
+name: Label package issues
+
+# Adds the `pkg: <name>` label for the package picked in the "Toolchain
+# package" issue form.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const body = context.payload.issue.body ?? "";
+            const picked = /^### Package\s*\n+\s*(\S+)\s*$/m.exec(body)?.[1];
+            const labels = {
+              texfolia: "pkg: texfolia",
+              "@texfolia/latex": "pkg: latex",
+              "@texfolia/lint": "pkg: lint",
+              "@texfolia/fmt": "pkg: fmt",
+              "@texfolia/codemirror-lang-latex": "pkg: codemirror-lang-latex",
+            };
+            const label = labels[picked];
+            if (!label) return;
+            await github.rest.issues.addLabels({
+              ...context.repo,
+              issue_number: context.issue.number,
+              labels: [label],
+            });
