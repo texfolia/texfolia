@@ -149,3 +149,76 @@ fn rejects_an_out_of_bounds_edit_without_mutating_the_document() {
     assert_eq!(document.text(), units("text..."));
     compare(&document);
 }
+
+/// Every rule on, the ones that are off by default too.
+fn all_rules() -> std::collections::BTreeMap<String, texfolia_core::RuleLevel> {
+    texfolia_core::RULES
+        .iter()
+        .map(|meta| (meta.code.to_string(), texfolia_core::RuleLevel::Warning))
+        .collect()
+}
+
+#[test]
+fn incremental_lint_matches_a_full_scan_with_every_rule_on() {
+    let paragraphs = [
+        "\\newcommand{\\model}{LLaMA}\n\\makeatletter\\def\\x{\\@gobble}\\makeatother \\model\nwith e.g.\n  this and Fig.\n3, et al.\n\\cite{a}",
+        "We call ``in-context \"learning\", and 'quoted' (as in \\textit{this) case} NASA.\nThen 640x480 -- a - b $x,$ \\[ y \\]\n. {\\em word} next \\TeX\\. Right",
+        "\\begin{equation} a + \\ldots + b \\end{equation}. $1, ..., n$ \\left{ x \\right} $\\frac{a}$ \\alpha_1 word \\footnote{x}\n\\label{y}",
+        "\\begin{verbatim}\na\tb\n\\end{verbatim} lost (unclosed\n\n\\usepackage{epsfig, % times\n underscore} file_name \\'i \\\"{i} $\\hat i$ don´t ```Hi''",
+        "\\begin{tabular}{>{$}c<{$}} \\alpha & {\\bf x} \\end{tabular} \\ExplSyntaxOn a_b \\ExplSyntaxOff (word) word( $$ z $$",
+        "\\begin{document} text \\end{document} after... e.g. this",
+    ];
+    let replacements = [
+        "",
+        "$",
+        "{",
+        "}",
+        "\n",
+        "\n\n",
+        "\r\n",
+        "\"",
+        "``",
+        "''",
+        "(",
+        ")",
+        ".",
+        " ",
+        "~",
+        "%",
+        "\\newcommand{\\y}{Y}",
+        "\\y ",
+        "\\end{document}",
+        "\\makeatletter",
+        "\\begin{tikzcd}",
+        "e.g. ",
+        "NASA. ",
+        "\\ExplSyntaxOn",
+        "-",
+        "x",
+        "\\em ",
+        "\\/",
+    ];
+    let rules = all_rules();
+    let options = LintOptions {
+        rules: Some(&rules),
+        path: None,
+    };
+    let original = units(&format!("{}\n\n", paragraphs.join("\n\n")).repeat(8));
+    for mut seed in [3, 7, 99, 20261204] {
+        let mut document = Document::new(original.clone());
+        for edit in 0..400 {
+            let from = random(&mut seed) % (document.text().len() + 1);
+            let to = (from + random(&mut seed) % 8).min(document.text().len());
+            let replacement = replacements[random(&mut seed) % replacements.len()];
+            document
+                .replace(Span::new(from, to), &units(replacement))
+                .unwrap();
+            let rebuilt = Document::new(document.text().to_vec());
+            assert_eq!(
+                document.diagnostics(options),
+                rebuilt.diagnostics(options),
+                "seed state {seed}, edit {edit}, span {from}..{to}, replacement {replacement:?}"
+            );
+        }
+    }
+}

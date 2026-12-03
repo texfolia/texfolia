@@ -11,7 +11,6 @@ use toml::{
 use crate::{
     Diagnostic, RuleLevel, Span,
     diagnostics::{LineIndex, Location},
-    document::RULES,
 };
 
 pub const CONFIG_FILENAME: &str = "texfolia.toml";
@@ -595,7 +594,7 @@ pub fn lint_config_diagnostics(text: &str, config: &Config, path: Option<&str>) 
         .iter()
         .filter_map(|(key, _): (&Spanned<_>, _)| {
             let code = key.get_ref().as_ref();
-            if !rules.contains_key(code) || RULES.contains(&code) {
+            if !rules.contains_key(code) || crate::rules::Rule::from_code(code).is_some() {
                 return None;
             }
             let key = regex::escape(code);

@@ -3,7 +3,7 @@ use alloc::{collections::BTreeSet, format, string::String, vec, vec::Vec};
 use crate::{
     Diagnostic, Fix, LintOptions, RuleLevel, Span, TextEdit, Unit,
     diagnostics::LineIndex,
-    document::{RULES, UNUSED_SUPPRESSION},
+    document::UNUSED_SUPPRESSION,
     scanner::trim,
     text::{at, is_js_line_terminator, is_js_space, starts_with},
 };
@@ -161,7 +161,7 @@ fn unused<U: Unit>(
     let mut unused = Vec::new();
     let mut kept = Vec::new();
     for code in &suppression.codes {
-        if !RULES.contains(&code.as_str()) {
+        if crate::rules::Rule::from_code(code).is_none() {
             unknown.push(format!("“{code}”"));
         } else if options.level(code) != RuleLevel::Off && !suppression.used.contains(code.as_str())
         {

@@ -68,6 +68,11 @@ impl LatexDocument {
     }
 }
 
+#[wasm_bindgen]
+pub fn rules() -> Result<String, JsError> {
+    serde_json::to_string(texfolia_core::RULES).map_err(|error| JsError::new(&error.to_string()))
+}
+
 #[cfg(feature = "config")]
 #[wasm_bindgen(js_name = parseConfig)]
 pub fn parse_config(text: &str, path: Option<String>) -> Result<String, JsError> {

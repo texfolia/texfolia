@@ -1,8 +1,17 @@
+mod commands;
+pub(crate) mod lint;
+
 use alloc::vec::Vec;
 
-use crate::text::{Unit, ascii, at, is_js_space, is_word, starts_with};
+pub(crate) use lint::Variant;
+use lint::{FrameLint, LintState};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+use crate::{
+    rules::Rule,
+    text::{Unit, ascii, at, is_js_space, is_word, starts_with},
+};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Span {
     pub from: usize,
     pub to: usize,
@@ -120,6 +129,8 @@ impl FrameKind {
 struct Arguments {
     mode: Mode,
     crossed_line: bool,
+    /// Only an optional argument may follow, as after \begin{figure}.
+    optional_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -136,7 +147,7 @@ struct Frame {
     operator_end: Option<usize>,
     script: bool,
     arguments: Option<Arguments>,
-    argument_mode: Option<Mode>,
+    arguments_after: Option<Arguments>,
     definition: Definition,
 }
 
@@ -148,7 +159,7 @@ impl Frame {
             operator_end: None,
             script: false,
             arguments: None,
-            argument_mode: None,
+            arguments_after: None,
             definition: Definition::None,
         }
     }
@@ -178,6 +189,11 @@ struct OpenMath {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct State {
     frames: Vec<Frame>,
+    /// What the lint rules track for each frame, kept apart so frames stay
+    /// cheap to copy.
+    lints: Vec<FrameLint>,
+    /// Macros the document defines to print plain text, by name hash.
+    macros: alloc::sync::Arc<Vec<u32>>,
     environments: Vec<OpenEnvironment>,
     braces: Vec<usize>,
     math: Vec<OpenMath>,
@@ -185,12 +201,15 @@ pub(crate) struct State {
     prose_end: Option<usize>,
     prose_crossed_line: bool,
     blank: bool,
+    lint: LintState,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
             frames: alloc::vec![Frame::new(FrameKind::Root, Mode::Text)],
+            lints: alloc::vec![FrameLint::default()],
+            macros: alloc::sync::Arc::default(),
             environments: Vec::new(),
             braces: Vec::new(),
             math: Vec::new(),
@@ -198,6 +217,7 @@ impl Default for State {
             prose_end: None,
             prose_crossed_line: false,
             blank: true,
+            lint: LintState::default(),
         }
     }
 }
@@ -256,6 +276,10 @@ impl State {
                 *name = change.span(*name)?;
             }
         }
+        for lint in &mut self.lints {
+            lint.remap(change)?;
+        }
+        self.lint.remap(change)?;
         for open in &mut self.environments {
             open.name = change.span(open.name)?;
             open.directive = change.span(open.directive)?;
@@ -298,22 +322,28 @@ pub(crate) enum ProblemKind {
     NonbreakingSpace {
         command: Span,
     },
+    /// A problem from the lint pass. The variant tells apart the messages and
+    /// fixes of rules that find more than one kind of problem.
+    Lint(Rule, Variant),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Problem {
     pub span: Span,
     pub kind: ProblemKind,
+    /// A second range a lint problem's message or fix needs, such as the
+    /// closing delimiter. It is the span itself when there is none.
+    pub aux: Span,
 }
 
 impl Problem {
     pub fn remap(&mut self, change: Change) -> Option<()> {
+        let ends = |span: Span| Some(Span::new(change.end(span.from)?, change.end(span.to)?));
         self.span = match self.kind {
-            ProblemKind::NonbreakingSpace { .. } => {
-                Span::new(change.end(self.span.from)?, change.end(self.span.to)?)
-            }
+            ProblemKind::NonbreakingSpace { .. } | ProblemKind::Lint(..) => ends(self.span)?,
             _ => change.span(self.span)?,
         };
+        self.aux = ends(self.aux)?;
         match &mut self.kind {
             ProblemKind::UnexpectedEnvironment(name) | ProblemKind::UnclosedEnvironment(name) => {
                 *name = change.span(*name)?;
@@ -337,6 +367,9 @@ pub(crate) struct Scanner<'a, U> {
     pub events: Vec<Event>,
     pub base: usize,
     keep_events: bool,
+    /// Whether the event being emitted pushed a frame, so the frame below the
+    /// top is the one that contains it.
+    pushed: bool,
 }
 
 impl<'a, U: Unit> Scanner<'a, U> {
@@ -349,6 +382,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
             events: Vec::new(),
             base,
             keep_events,
+            pushed: false,
         }
     }
 
@@ -365,6 +399,8 @@ impl<'a, U: Unit> Scanner<'a, U> {
         parent.arguments = None;
         parent.operator_end = None;
         self.state.frames.push(frame);
+        self.state.lints.push(FrameLint::default());
+        self.pushed = true;
     }
 
     fn sibling(&mut self, operator_end: Option<usize>) {
@@ -374,10 +410,16 @@ impl<'a, U: Unit> Scanner<'a, U> {
     }
 
     fn report(&mut self, span: Span, kind: ProblemKind) {
-        self.problems.push(Problem { span, kind });
+        self.problems.push(Problem {
+            span,
+            kind,
+            aux: span,
+        });
     }
 
     fn emit(&mut self, span: Span, kind: EventKind, mode: Mode) {
+        self.lint(Event { span, kind, mode });
+        self.pushed = false;
         if self.keep_events {
             self.events.push(Event {
                 span: Span::new(span.from - self.base, span.to - self.base),
@@ -389,22 +431,25 @@ impl<'a, U: Unit> Scanner<'a, U> {
 
     fn pop(&mut self) {
         let frame = self.state.frames.pop().unwrap();
+        self.state.lints.pop();
         if frame.kind == FrameKind::Group {
-            self.unclose_math_at_depth();
+            // Code such as a column type >{$}c<{$} or a macro body {$$} may
+            // leave math open on purpose.
+            self.unclose_math_at_depth(frame.mode != Mode::Code);
             self.state.depth -= 1;
         }
         let parent = self.top_mut();
         parent.operator_end = None;
-        parent.arguments = frame.argument_mode.map(|mode| Arguments {
-            mode,
+        parent.arguments = frame.arguments_after.map(|args| Arguments {
             crossed_line: false,
+            ..args
         });
         if parent.definition == Definition::Body && frame.kind == FrameKind::Group {
             parent.definition = Definition::None;
         }
     }
 
-    fn unclose_math_at_depth(&mut self) {
+    fn unclose_math_at_depth(&mut self, report: bool) {
         while self
             .state
             .math
@@ -412,13 +457,20 @@ impl<'a, U: Unit> Scanner<'a, U> {
             .is_some_and(|open| open.depth == self.state.depth)
         {
             let open = self.state.math.pop().unwrap();
-            self.report(open.span, ProblemKind::UnclosedMath(open.delimiter));
+            if report {
+                self.report(open.span, ProblemKind::UnclosedMath(open.delimiter));
+            }
         }
     }
 
     fn open_group(&mut self, from: usize, optional: bool) {
         let parent = self.top();
-        let arguments = parent.arguments;
+        let mut arguments = parent.arguments;
+        // \begin{figure} {…}: a group after an environment that takes no braced
+        // argument is its content.
+        if arguments.is_some_and(|args| args.optional_only) && !optional {
+            arguments = None;
+        }
         let mode = arguments.map_or(parent.mode(), |args| args.mode);
         let mut frame = Frame::new(
             if optional {
@@ -429,7 +481,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
             mode,
         );
         frame.script = parent.operator_end == Some(from);
-        frame.argument_mode = arguments.map(|args| args.mode);
+        frame.arguments_after = arguments;
         if parent.definition == Definition::Parameters && !optional {
             self.top_mut().definition = Definition::Body;
         }
@@ -530,6 +582,9 @@ impl<'a, U: Unit> Scanner<'a, U> {
             frame.arguments = Some(Arguments {
                 mode: Mode::Code,
                 crossed_line: false,
+                optional_only: no_braced_arguments(
+                    ascii(&self.text[name.from..name.to], &mut [0; 32]).unwrap_or_default(),
+                ),
             });
         }
         self.push(frame);
@@ -862,13 +917,29 @@ impl<'a, U: Unit> Scanner<'a, U> {
             }
             return to;
         }
-        if name == b"verb" {
-            let delimiter = at(text, to);
-            if !letter_or_at(delimiter) && !matches!(delimiter, 9 | 10 | 13 | 32 | u32::MAX) {
-                let mut end = to + U::char_len(text, to);
+        if matches!(name, b"verb" | b"Verb" | b"lstinline") {
+            let mut start = to;
+            if name == b"lstinline" && at(text, start) == 91 {
+                // \lstinline[language=C]|code|
+                while !matches!(at(text, start), 93 | 10 | 13 | u32::MAX) {
+                    start += 1;
+                }
+                start += usize::from(at(text, start) == 93);
+            }
+            let delimiter = at(text, start);
+            if !letter_or_at(delimiter)
+                && !matches!(delimiter, 9 | 10 | 13 | 32 | u32::MAX)
+                && (delimiter != 123 || name == b"lstinline")
+            {
+                let close = if delimiter == 123 { 125 } else { delimiter };
+                let mut end = start + U::char_len(text, start);
                 while !matches!(at(text, end), 10 | 13 | u32::MAX) {
                     let length = U::char_len(text, end);
-                    let closed = text[end..end + length] == text[to..to + U::char_len(text, to)];
+                    let closed = if close == delimiter {
+                        text[end..end + length] == text[start..start + U::char_len(text, start)]
+                    } else {
+                        at(text, end) == close
+                    };
                     end += length;
                     if closed {
                         break;
@@ -888,6 +959,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
         if mode == Mode::Text
             && to == end
             && is_reference(name)
+            && !self.lint_off()
             && let Some(start) = previous_prose
             && start < from
             && U::bmp_before(text, start).is_some_and(is_word)
@@ -901,8 +973,10 @@ impl<'a, U: Unit> Scanner<'a, U> {
             self.top_mut().definition = Definition::Parameters;
             return to;
         }
-        let argument_mode = if (to == end && nonprose(name)) || is_cite(&text[from + 1..end]) {
+        let argument_mode = if nonprose(name) || is_cite(&text[from + 1..end]) {
             Mode::Code
+        } else if name == b"ensuremath" {
+            Mode::Math
         } else if mode == Mode::Math
             && ((to == end && text_in_math(name)) || name == b"operatorname")
         {
@@ -913,6 +987,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
         self.top_mut().arguments = Some(Arguments {
             mode: argument_mode,
             crossed_line: false,
+            optional_only: false,
         });
         to
     }
@@ -951,6 +1026,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
         };
         let span = Span::new(from, to);
         if mode == Mode::Math
+            && !self.lint_off()
             && kind == EventKind::Text
             && to - from <= 6
             && !(if top.kind == FrameKind::Group {
@@ -962,7 +1038,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
         {
             self.report(span, ProblemKind::MathOperator);
         }
-        if mode == Mode::Text {
+        if mode == Mode::Text && !self.lint_off() {
             self.state.prose_end = Some(to);
             if kind == EventKind::Punctuation && to - from >= 3 {
                 let mut offset = from;
@@ -985,24 +1061,31 @@ impl<'a, U: Unit> Scanner<'a, U> {
     }
 
     pub fn finish(&mut self) {
+        self.lint_finish();
         while self.state.frames.len() > 1 {
             self.pop();
         }
-        self.problems
-            .extend(self.state.environments.iter().map(|open| Problem {
-                span: open.directive,
-                kind: ProblemKind::UnclosedEnvironment(open.name),
-            }));
-        self.problems
-            .extend(self.state.braces.iter().map(|&offset| Problem {
-                span: Span::new(offset, offset + 1),
-                kind: ProblemKind::UnclosedBrace,
-            }));
-        self.problems
-            .extend(self.state.math.iter().map(|open| Problem {
-                span: open.span,
-                kind: ProblemKind::UnclosedMath(open.delimiter),
-            }));
+        let problems = self
+            .state
+            .environments
+            .iter()
+            .map(|open| (open.directive, ProblemKind::UnclosedEnvironment(open.name)))
+            .chain(
+                self.state
+                    .braces
+                    .iter()
+                    .map(|&offset| (Span::new(offset, offset + 1), ProblemKind::UnclosedBrace)),
+            )
+            .chain(
+                self.state
+                    .math
+                    .iter()
+                    .map(|open| (open.span, ProblemKind::UnclosedMath(open.delimiter))),
+            )
+            .collect::<Vec<_>>();
+        for (span, kind) in problems {
+            self.report(span, kind);
+        }
     }
 }
 
@@ -1058,9 +1141,11 @@ fn environment_kind(name: &[u8]) -> EnvironmentKind {
         | b"multline" | b"multline*" | b"flalign" | b"flalign*" | b"alignat" | b"alignat*"
         | b"eqnarray" | b"eqnarray*" | b"math" | b"displaymath" | b"split" | b"cases"
         | b"matrix" | b"pmatrix" | b"bmatrix" | b"Bmatrix" | b"vmatrix" | b"Vmatrix"
-        | b"smallmatrix" | b"array" => EnvironmentKind::Math,
+        | b"smallmatrix" | b"array" | b"alignedat" | b"gathered" | b"multlined" | b"dcases"
+        | b"rcases" | b"subarray" | b"CD" | b"mathpar" | b"dmath" | b"dmath*" | b"dgroup"
+        | b"dgroup*" | b"darray" | b"IEEEeqnarray" | b"IEEEeqnarray*" => EnvironmentKind::Math,
         b"tikzpicture" | b"pgfpicture" | b"pspicture" | b"circuitikz" | b"forest" | b"axis"
-        | b"filecontents" | b"filecontents*" => EnvironmentKind::Code,
+        | b"filecontents" | b"filecontents*" | b"tikzcd" | b"prooftree" => EnvironmentKind::Code,
         _ => EnvironmentKind::Text,
     }
 }
@@ -1146,6 +1231,9 @@ fn text_in_math(name: &[u8]) -> bool {
             | b"texttt"
             | b"textup"
             | b"textnormal"
+            | b"textsc"
+            | b"textsl"
+            | b"textmd"
             | b"emph"
             | b"mbox"
             | b"hbox"
@@ -1200,5 +1288,44 @@ fn is_operator(name: &[u8]) -> bool {
             | b"sup"
             | b"tan"
             | b"tanh"
+    )
+}
+
+/// Environments that take no braced argument, only an optional one.
+fn no_braced_arguments(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"document"
+            | b"figure"
+            | b"figure*"
+            | b"table"
+            | b"table*"
+            | b"center"
+            | b"flushleft"
+            | b"flushright"
+            | b"itemize"
+            | b"enumerate"
+            | b"description"
+            | b"quote"
+            | b"quotation"
+            | b"verse"
+            | b"abstract"
+            | b"titlepage"
+            | b"proof"
+            | b"theorem"
+            | b"lemma"
+            | b"proposition"
+            | b"corollary"
+            | b"definition"
+            | b"remark"
+            | b"example"
+            | b"equation"
+            | b"equation*"
+            | b"align"
+            | b"align*"
+            | b"gather"
+            | b"gather*"
+            | b"multline"
+            | b"multline*"
     )
 }
