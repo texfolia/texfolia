@@ -132,6 +132,10 @@ and key is optional.
 ```toml
 #:schema ./node_modules/@texfolia/latex/schemas/texfolia.schema.json
 
+[compile]
+main = "thesis.tex"
+engine = "lualatex"
+
 [fmt]
 wraplen = 100
 tabsize = 4
@@ -139,11 +143,23 @@ format-tables = true
 
 [lint.rules]
 unmatched-math = "warning"
+
+[spelling]
+language = "en-GB"
 ```
 
 Editors that read JSON Schema for TOML, such as Taplo and the Even Better TOML
 extension for VS Code, complete and check keys with the `#:schema` line. The
 schema will also be hosted at a stable URL.
+
+### [compile]
+
+What the Texfolia editor compiles, and how.
+
+| Key      | Default      | Meaning                                                                                                                                         |
+| -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`   | `"main.tex"` | The document to compile, a `.tex` path relative to `texfolia.toml`. Without it, `main.tex`, else the first `.tex` file, outermost folders first |
+| `engine` | `"pdflatex"` | `"pdflatex"`, `"xelatex"` or `"lualatex"`, each run through latexmk                                                                             |
 
 ### [fmt]
 
@@ -169,7 +185,7 @@ here.
 `texfolia.toml` replaces `tex-fmt.toml`: Texfolia's tools don't read
 `tex-fmt.toml`. To move a project over, put its formatting keys under `[fmt]`.
 [`texfolia fmt`](/developers/packages/cli/) formats files with these keys, and
-the Texfolia editor applies them over the project's formatting settings.
+and so does **Format document** in the Texfolia editor.
 
 ### [lint]
 
@@ -177,6 +193,15 @@ the Texfolia editor applies them over the project's formatting settings.
 `"info"`, `"hint"`, or `"off"`. Rules not listed keep their default level.
 Codes are lowercase-kebab-case. The rules and their codes are listed in
 [`@texfolia/lint`](/developers/packages/lint/#rules).
+
+### [spelling]
+
+How the Texfolia editor checks prose.
+
+| Key        | Default   | Meaning                                                      |
+| ---------- | --------- | ------------------------------------------------------------ |
+| `language` | `"en-US"` | `"en-US"`, `"en-GB"`, `"en-CA"`, or `"off"` to stop checking |
+| `grammar`  | `true`    | Check grammar as well as spelling                            |
 
 ### Read the config
 
@@ -193,3 +218,22 @@ report them instead of running with part of the config.
 
 The JSON Schema is `@texfolia/latex/schemas/texfolia.schema.json`, and
 `configSchema` is its Valibot schema.
+
+### Change one key
+
+`editConfig` changes one key and keeps everything else as written: comments,
+blank lines, key order and other tables. It returns a single edit, or
+`undefined` when the file already says so. A value of `undefined` removes the
+key, and its table once nothing else is in it.
+
+```ts
+import { applyConfigEdit, editConfig } from "@texfolia/latex";
+
+const edit = editConfig(text, ["compile", "engine"], "xelatex");
+const next = applyConfigEdit(text, edit);
+```
+
+It throws `ConfigEditError` when the file isn't valid TOML, or when the key's
+table is written inline, as in `lint = { rules = { … } }` or `fmt.wrap = true`,
+which a one-line edit can't reach. The Texfolia editor's Settings uses it to
+write `texfolia.toml`.

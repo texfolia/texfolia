@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 
+import { projectSettings } from "#/lib/projects/project-config";
 import { createAppearanceStore } from "#/lib/theme/appearance-store";
 
 import {
   createSettingsStore,
   draftOf,
-  type ProjectSettingsApi,
+  type ProjectConfigState,
   settingsDirty,
   type SettingsProject,
 } from "./settings-store";
@@ -21,7 +22,7 @@ function memoryStorage() {
   };
 }
 
-function setup(project?: SettingsProject, api?: Partial<ProjectSettingsApi>) {
+function setup(project?: SettingsProject) {
   const storage = memoryStorage();
   const preferences = createPreferencesStore({
     userId: "u",
@@ -33,29 +34,26 @@ function setup(project?: SettingsProject, api?: Partial<ProjectSettingsApi>) {
     storage,
     dark: false,
   });
-  const projectApi: ProjectSettingsApi = {
-    formatting: async (_id, formatting) => formatting,
-    spelling: async (_id, spelling) => spelling,
-    engine: async (_id, engine) => engine,
-    ...api,
-  };
   const store = createSettingsStore({
     preferences,
     appearance,
     project,
-    projectApi,
   });
   return { store, preferences, appearance };
 }
 
-const project: SettingsProject = {
-  id: "p",
-  canWrite: true,
-  formatting: { indent: 2, wrap: true, width: 80 },
-  spelling: { language: "en-US", grammar: true },
-  engine: "pdflatex",
-  setMainFile: async () => {},
-};
+const project: SettingsProject = { id: "p", canWrite: true };
+
+function projectConfig(edit: ProjectConfigState["edit"]): ProjectConfigState {
+  return {
+    text: undefined,
+    config: undefined,
+    problems: [],
+    settings: projectSettings(undefined),
+    edit,
+    open: async () => {},
+  };
+}
 
 test("a draft applies only on Apply, and Cancel discards it", async () => {
   const { store, preferences } = setup();
@@ -84,31 +82,30 @@ test("closing with appearance changes asks before discarding", () => {
   expect(appearance.getState().dirty).toBe(false);
 });
 
-test("project settings save optimistically and roll back on failure", async () => {
-  const gate = Promise.withResolvers<"xelatex">();
-  const { store } = setup(project, {
-    engine: () => gate.promise,
-  });
-  await store.getState().setFormatting({ indent: 4, wrap: false, width: 100 });
-  expect(store.getState().formatting).toEqual({
-    indent: 4,
-    wrap: false,
-    width: 100,
-  });
+test("project settings are written to texfolia.toml, and failures show", async () => {
+  const edits: unknown[] = [];
+  const { store } = setup(project);
+  store.getState().syncProjectConfig(
+    projectConfig(async (path, value) => {
+      if (value === "tectonic") throw new Error("offline");
+      edits.push([path, value]);
+    }),
+  );
+  await store.getState().setProjectConfig(["compile", "engine"], "xelatex");
+  expect(edits).toEqual([[["compile", "engine"], "xelatex"]]);
   expect(settingsDirty(store.getState())).toBe(false);
-
-  const pending = store.getState().setEngine("xelatex");
-  expect(store.getState().engine).toBe("xelatex");
-  gate.reject(new Error("offline"));
-  await pending;
-  expect(store.getState().engine).toBe("pdflatex");
-  expect(store.getState().error).toBe("Compiler: offline");
+  await store.getState().setProjectConfig(["compile", "engine"], "tectonic");
+  expect(store.getState().error).toBe("Project settings: offline");
 });
 
 test("view-only projects keep their project settings unchanged", async () => {
+  const edits: unknown[] = [];
   const { store } = setup({ ...project, canWrite: false });
-  await store.getState().setEngine("xelatex");
-  expect(store.getState().engine).toBe("pdflatex");
+  store
+    .getState()
+    .syncProjectConfig(projectConfig(async (...edit) => void edits.push(edit)));
+  await store.getState().setProjectConfig(["compile", "engine"], "xelatex");
+  expect(edits).toEqual([]);
   expect(store.getState().error).toContain("view access");
 });
 

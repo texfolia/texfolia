@@ -1,6 +1,24 @@
 {
   "type": "object",
   "properties": {
+    "compile": {
+      "type": "object",
+      "properties": {
+        "main": {
+          "type": "string",
+          "pattern": "^(?=.*\\.tex$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))[^/\\\\]+(?:\\/[^/\\\\]+)*$",
+          "description": "The document to compile, relative to texfolia.toml. Default main.tex, else the first .tex file, outermost folders first."
+        },
+        "engine": {
+          "enum": ["pdflatex", "xelatex", "lualatex"],
+          "type": "string",
+          "description": "The TeX engine, run through latexmk. Default \"pdflatex\"."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "What Texfolia compiles, and with which engine."
+    },
     "fmt": {
       "type": "object",
       "properties": {
@@ -92,6 +110,23 @@
       "required": [],
       "additionalProperties": false,
       "description": "Which lint rules run, and how serious their problems are."
+    },
+    "spelling": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "enum": ["en-US", "en-GB", "en-CA", "off"],
+          "type": "string",
+          "description": "The language spelling is checked in, or \"off\". Default \"en-US\"."
+        },
+        "grammar": {
+          "type": "boolean",
+          "description": "Check grammar as well as spelling. Default true."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "How the editor checks spelling and grammar."
     }
   },
   "required": [],

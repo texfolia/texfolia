@@ -59,3 +59,30 @@ fn resolves_formatter_defaults_without_overwriting_configured_values() {
     assert_eq!(default.wrapmin, Some(70));
     assert_eq!(default.wrap_chars, Some(vec![' ']));
 }
+
+#[cfg(feature = "config")]
+#[test]
+fn reads_compile_and_spelling_tables() {
+    use texfolia_core::config::{Engine, is_relative_config_path, parse_config};
+
+    let parsed = parse_config(
+        "[compile]\nmain = 'chapters/thesis.tex'\nengine = 'lualatex'\n[spelling]\nlanguage = 'en-GB'\ngrammar = false\n",
+        None,
+    );
+    let config = parsed.config.unwrap();
+    let compile = config.compile.unwrap();
+    assert_eq!(compile.main.as_deref(), Some("chapters/thesis.tex"));
+    assert_eq!(compile.engine, Some(Engine::Lualatex));
+    let spelling = config.spelling.unwrap();
+    assert_eq!(spelling.language.as_deref(), Some("en-GB"));
+    assert_eq!(spelling.grammar, Some(false));
+    for path in ["/a.tex", "../a.tex", "a/./b.tex", "a//b.tex", "a\\b.tex"] {
+        assert!(!is_relative_config_path(path), "{path}");
+    }
+    let invalid = parse_config("[compile]\nmain = 'notes.md'\n", None);
+    assert!(invalid.config.is_none());
+    assert_eq!(
+        invalid.diagnostics[0].message,
+        "compile.main: Use a .tex file, relative to texfolia.toml"
+    );
+}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { crc32, deflateSync } from "node:zlib";
 
+import { editConfig } from "@texfolia/latex";
 import { chromium, type Page } from "playwright";
 import * as v from "valibot";
 
@@ -187,20 +188,6 @@ const workspace = await startWorkspace({
               pdfFixture({ pages: ["Protected text"], password: "letmein" }),
             )
           : undefined;
-    }
-    if (url.pathname === "/fixture/engine") {
-      const { engine } = await request.json<{
-        engine: typeof project.engine;
-      }>();
-      project.engine = engine;
-      return new Response(null, { status: 204 });
-    }
-    if (url.pathname === "/fixture/main-file") {
-      const { mainFile } = await request.json<{
-        mainFile: string | null;
-      }>();
-      project.mainFile = mainFile;
-      return new Response(null, { status: 204 });
     }
     if (url.pathname === "/fixture/rename") {
       const { nodeId, name } = v.parse(renameNodeSchema, await request.json());
@@ -432,12 +419,22 @@ try {
   await eventually(source, main, "The document is restored");
 
   console.info("Checking the main document");
+  const config = () => {
+    const id = project.nodes.find(({ name }) => name === "texfolia.toml")?.id;
+    return id
+      ? workspace.documents.get(id)?.getText("source").toString()
+      : undefined;
+  };
   await page.keyboard.press("Control+Shift+P");
   await page.keyboard.type("show files");
   await page.keyboard.press("Enter");
   await row("thesis.tex").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Set as main document" }).click();
-  await eventually(() => project.mainFile, "thesis.tex", "The choice is saved");
+  await eventually(
+    () => config()?.includes('[compile]\nmain = "thesis.tex"\n'),
+    true,
+    "The choice is written to texfolia.toml",
+  );
   await page.getByTitle("thesis.tex (main document)").waitFor();
   await row("thesis.tex").click({ button: "right" });
   assert.equal(
@@ -449,27 +446,48 @@ try {
   await eventually(() => compiled, "thesis.tex", "The choice is compiled");
   await page.keyboard.press("Control+,");
   await page.getByRole("button", { name: "Project", exact: true }).click();
-  const select = page.getByLabel("Main document", { exact: true });
+  const select = page.getByLabel("Compile: Main document", { exact: true });
   assert.equal(await select.inputValue(), "thesis.tex");
-  await select.selectOption({ label: "Automatic (main.tex)" });
+  await select.selectOption({ label: "Default (main.tex)" });
+  await eventually(
+    () => config()?.includes("main ="),
+    false,
+    "Settings remove the key",
+  );
   await shot("project-settings");
-  const engine = page.getByLabel("Engine", { exact: true });
+  const engine = page.getByLabel("Compile: Engine", { exact: true });
   assert.equal(await engine.inputValue(), "pdflatex");
   await engine.selectOption({ label: "LuaLaTeX" });
   await page
     .getByText("Unicode, OpenType fonts and Lua code in documents.")
     .waitFor();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await eventually(() => project.mainFile, null, "Settings reset it");
   await eventually(
-    () => project.engine,
-    "lualatex",
-    "Settings save the engine",
+    () => config()?.includes('engine = "lualatex"'),
+    true,
+    "Settings write the engine",
   );
+  // Search finds settings in either scope.
+  const settingsSearch = page.getByRole("searchbox", {
+    name: "Search settings",
+  });
+  await settingsSearch.fill("keymap");
+  await shot("settings-search");
+  await page.getByRole("button", { name: "Show 1 in User" }).click();
+  await page.getByLabel("Editor: Keymap", { exact: true }).waitFor();
+  await settingsSearch.fill("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByTitle("main.tex (main document)").waitFor();
-  // A collaborator's choice arrives with the files.
-  project.mainFile = "thesis.tex";
-  await page.evaluate(() => window.runtimeTest.refresh());
+  // A collaborator's edit to texfolia.toml applies as it arrives.
+  const doc = workspace.documents.get(
+    project.nodes.find(({ name }) => name === "texfolia.toml")!.id,
+  )!;
+  const edit = editConfig(
+    doc.getText("source").toString(),
+    ["compile", "main"],
+    "thesis.tex",
+  );
+  assert(edit);
+  doc.getText("source").insert(edit.from, edit.text);
   await page.getByTitle("thesis.tex (main document)").waitFor();
 
   console.info("Checking highlighted code in the Markdown preview");

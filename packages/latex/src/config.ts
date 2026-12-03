@@ -130,10 +130,78 @@ export const lintConfigSchema = v.pipe(
 );
 export type LintConfig = v.InferOutput<typeof lintConfigSchema>;
 
+/** The TeX engines `[compile]` can choose. Each runs through latexmk. */
+export const compileEngines = ["pdflatex", "xelatex", "lualatex"] as const;
+export type CompileEngineName = (typeof compileEngines)[number];
+
+/**
+ * A path below the config's folder: no leading `/`, no backslashes, and no
+ * empty, `.` or `..` parts.
+ */
+const relativePath = /^(?!(?:.*\/)?\.{1,2}(?:\/|$))[^/\\]+(?:\/[^/\\]+)*$/;
+const texPath =
+  /^(?=.*\.tex$)(?!(?:.*\/)?\.{1,2}(?:\/|$))[^/\\]+(?:\/[^/\\]+)*$/;
+
+/** Whether a path names a file below the config's folder. */
+export const isRelativeConfigPath = (path: string) => relativePath.test(path);
+
+/** `[compile]`: what Texfolia compiles, and with which engine. */
+export const compileConfigSchema = v.pipe(
+  v.strictObject({
+    main: v.optional(
+      v.pipe(
+        v.string(),
+        v.regex(texPath, "Use a .tex file, relative to texfolia.toml"),
+        v.description(
+          "The document to compile, relative to texfolia.toml. Default main.tex, else the first .tex file, outermost folders first.",
+        ),
+      ),
+    ),
+    engine: v.optional(
+      v.pipe(
+        v.picklist(compileEngines),
+        v.description(
+          'The TeX engine, run through latexmk. Default "pdflatex".',
+        ),
+      ),
+    ),
+  }),
+  v.description("What Texfolia compiles, and with which engine."),
+);
+export type CompileConfig = v.InferOutput<typeof compileConfigSchema>;
+
+/** The languages `[spelling]` can check, as BCP 47 tags, or `off`. */
+export const spellingLanguages = ["en-US", "en-GB", "en-CA", "off"] as const;
+export type SpellingLanguageName = (typeof spellingLanguages)[number];
+
+/** `[spelling]`: how the editor checks spelling and grammar. */
+export const spellingConfigSchema = v.pipe(
+  v.strictObject({
+    language: v.optional(
+      v.pipe(
+        v.picklist(spellingLanguages),
+        v.description(
+          'The language spelling is checked in, or "off". Default "en-US".',
+        ),
+      ),
+    ),
+    grammar: v.optional(
+      v.pipe(
+        v.boolean(),
+        v.description("Check grammar as well as spelling. Default true."),
+      ),
+    ),
+  }),
+  v.description("How the editor checks spelling and grammar."),
+);
+export type SpellingConfig = v.InferOutput<typeof spellingConfigSchema>;
+
 /** The contents of `texfolia.toml`. Every table and key is optional. */
 export const configSchema = v.strictObject({
+  compile: v.optional(compileConfigSchema),
   fmt: v.optional(fmtConfigSchema),
   lint: v.optional(lintConfigSchema),
+  spelling: v.optional(spellingConfigSchema),
 });
 export type Config = v.InferOutput<typeof configSchema>;
 export type ParseConfigResult =

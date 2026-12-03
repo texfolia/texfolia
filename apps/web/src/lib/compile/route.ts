@@ -1,4 +1,4 @@
-import { type CompileEngine, previewTimingSchema } from "@texfolia/contracts";
+import { previewTimingSchema } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
 import { and, desc, eq, gte } from "drizzle-orm";
@@ -19,9 +19,14 @@ import {
   recordPreviewTiming,
   reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
+import {
+  savedConfigKey,
+  savedProjectSettings,
+} from "#/lib/projects/project-config.server";
 import { lockProject } from "#/lib/projects/server";
 import { requestPrincipal } from "#/lib/request-principal.server";
 import { hashSource } from "#/lib/storage";
+import { withBuckets } from "#/lib/storage/buckets";
 
 import {
   compileHistoryLimit,
@@ -37,6 +42,12 @@ type CompileArgs = {
   params: { projectId: string };
   context: { db: Db; auth: Auth };
 };
+
+// Saved sources, as the compiler reads them.
+async function sourceBucket() {
+  const { env } = await import("cloudflare:workers");
+  return withBuckets(env).SOURCES;
+}
 
 const idSchema = v.pipe(v.string(), v.uuid());
 const noStore = { "Cache-Control": "no-store" };
@@ -232,17 +243,20 @@ export const compileHandlers = {
       | { kind: "retry" | "conflict" }
       | {
           kind: "reserved";
-          engine: CompileEngine;
+          row: Awaited<ReturnType<typeof lockProject>>;
+          configKey: string | null | undefined;
           version: string;
         };
     try {
       prep = await db.transaction(async (tx) => {
-        const { engine } = await lockProject({
+        const row = await lockProject({
           tx,
           projectId: params.projectId,
           userId: denied.userId,
           access: "write",
         });
+        // The engine the saved texfolia.toml chooses, read with the sources.
+        const configKey = await savedConfigKey(tx, params.projectId);
         const kind = await reserveProjectJob(tx, {
           id,
           projectId: params.projectId,
@@ -255,7 +269,7 @@ export const compileHandlers = {
           projectId: params.projectId,
           userId: denied.userId,
         });
-        return { kind, engine, version };
+        return { kind, row, configKey, version };
       });
     } catch (error) {
       if (error instanceof Error && error.message === "Project not found")
@@ -270,6 +284,11 @@ export const compileHandlers = {
       return submissionResponse({ id, projectId: params.projectId });
     }
     const plan = await compilePlan(db, denied.userId);
+    const { engine } = await savedProjectSettings(
+      await sourceBucket(),
+      prep.configKey,
+      prep.row,
+    );
 
     let revision: number | undefined;
     try {
@@ -297,7 +316,7 @@ export const compileHandlers = {
             ).submit(projectId, {
               id,
               input: {
-                engine: prep.engine,
+                engine,
                 mainFile: body.mainFile,
                 version: prep.version,
               },

@@ -5,9 +5,25 @@ description: Preferences, project settings, your account, connections, and your 
 
 In a project, **Settings** (**Mod+,**) opens as a dialog. Elsewhere, it opens as
 a page. The sidebar lists Account, Preferences, Connections, AI, Organizations,
-Billing, and Usage, and, inside a project, the project's own settings.
+Billing, and Usage.
+
+Like VS Code's settings, the editor has two scopes:
+
+- **User**: your preferences, saved to your account.
+- **Project**: the open project's settings, saved in its
+  [`texfolia.toml`](#texfoliatoml) and shared with everyone in it. Only shown in
+  a project.
+
+**Search settings** finds settings by name, description, or key, such as
+`engine` or `[fmt] tabsize`, in every category of the scope. When the other
+scope has matches, a link shows how many. Each setting you've changed has a mark
+at its edge and a **Reset** button that returns it to the default.
 
 ## Saving changes
+
+Project settings are written to `texfolia.toml` as soon as you change them.
+
+Your preferences wait for one of these:
 
 - **Apply** saves and keeps Settings open.
 - **Save** saves and closes Settings.
@@ -22,9 +38,10 @@ Preferences are saved to your account and follow you to every device and tab.
 Changes made on one device show up on the others.
 
 - **Appearance**: the theme, and whether PDFs match it. See [Themes](/themes/).
-- **Editor**: font size, line wrapping, the keymap (Default, Vim, or Emacs), and
-  **Compile after saving**, which is on by default. With it off, **Mod+S** only
-  saves.
+- **Editor**: font size, line wrapping, equation previews, the keymap (Default,
+  Vim, or Emacs), lint delay, **Compile after saving**, which is on by default,
+  and **Compile after editing stops**. With **Compile after saving** off,
+  **Mod+S** only saves.
 - **Spelling**: your personal dictionary. See [Spelling and grammar](/spelling/).
 - **Keyboard shortcuts**: see [Keyboard shortcuts](/keyboard-shortcuts/).
 - **JSON**: your preferences as two files, `settings.json` and
@@ -35,48 +52,58 @@ Changes made on one device show up on the others.
 ## Project settings
 
 Project settings apply to everyone in the project. Editors can change them, and
-viewers can see them.
+viewers can see them. They're all saved in the project's `texfolia.toml`, so
+changing one in Settings edits the file, and editing the file changes what
+Settings shows.
 
-- **Formatting**: indentation (2 spaces by default), whether to wrap long lines,
-  and the maximum line width (80 columns by default). **Format document**
-  (**Alt+Shift+F**) uses them. A `texfolia.toml` file at the project's root
-  overrides them and sets more formatting options; see
-  [texfolia.toml](#texfoliatoml).
-- **Main document**: the file Texfolia compiles. See
-  [Compiling](/compiling/#main-document).
-- **Compiler**: pdfLaTeX, XeLaTeX, or LuaLaTeX. See
-  [Compiling](/compiling/#engines).
+- **Compile**: the main document and the engine (pdfLaTeX, XeLaTeX, or
+  LuaLaTeX). See [Compiling](/compiling/#main-document).
+- **Formatting**: indentation (2 spaces by default), tabs or spaces, wrapping,
+  the line length (80 columns by default), table alignment, and which
+  environments are lists, verbatim, or unindented. **Format document**
+  (**Alt+Shift+F**) uses them.
 - **Spelling and grammar**: the project's language (English US, UK or Canada, or
   **Off**), and whether grammar is checked as well as spelling.
+- **Linting**: every lint rule, each with its level: Error, Warning, Info, Hint,
+  or Off.
 
-Collaborators see formatting changes the next time they open the project.
+Changes reach collaborators as they're made, like any edit to a file.
 
 ### texfolia.toml
 
-Add a file named `texfolia.toml` at the root of a project to configure
-formatting and checking in the file, so it also applies to
-[`texfolia fmt`](/developers/packages/cli/) and `texfolia lint` on your
-computer or in CI:
+`texfolia.toml` at the root of a project holds its settings. Settings creates it
+the first time you change a project setting, and **Open texfolia.toml** at the
+top of the project scope opens it in the editor. The same file configures
+[`texfolia fmt`](/developers/packages/cli/) and `texfolia lint` on your computer
+or in CI:
 
 ```toml
+[compile]
+main = "thesis.tex"
+engine = "lualatex"
+
 [fmt]
 wraplen = 100
 format-tables = true
 no-indent-envs = ["proof"]
+
+[spelling]
+language = "en-GB"
 ```
 
-Each key in `[fmt]` overrides the matching project setting: `tabsize` the
-indentation, `wrap` the wrapping, and `wraplen` the line width. Keys that
-aren't set keep the project settings. **Format document** indents with spaces
-unless the file sets `tabchar = "tab"`. See
-[`[fmt]`](/developers/packages/latex/#fmt) for every key.
+Keys that aren't set use the defaults. Settings changes one key at a time and
+leaves the rest of the file, comments included, as you wrote it. See
+[`texfolia.toml`](/developers/packages/latex/#texfoliatoml) for every key.
+
+Projects made before `texfolia.toml` held their settings get the file, with the
+settings they had, the first time an editor opens them.
 
 The editor checks LaTeX files as you type, for mistakes such as an unclosed
 environment, typographic slips such as `...` instead of `\dots`, and outdated
 commands such as `$$`. Problems show in the editor and in **Problems**, and
 most have a quick fix. When several do, **Fix all** applies every safe fix in
-the file at once. `[lint.rules]` turns rules off or changes how serious
-they are, for the editor and for
+the file at once. **Settings → Project → Linting**, or `[lint.rules]` in the
+file, turns rules off or changes how serious they are, for the editor and for
 [`texfolia lint`](/developers/packages/cli/#lint-files):
 
 ```toml
@@ -88,8 +115,10 @@ display-math-dollars = "error"
 See [`@texfolia/lint`](/developers/packages/lint/#rules) for every rule, and
 for `% texfolia-ignore` comments that suppress a problem on one line.
 
-A `texfolia.toml` that isn't valid is ignored, and its mistakes show in
-**Problems**. Edits to the file apply right away.
+A `texfolia.toml` that isn't valid is ignored until it's fixed, so the defaults
+apply. Its mistakes show in **Problems** and at the top of the project scope in
+Settings, which can't change the file until then. Edits to the file apply right
+away.
 
 ## Account
 

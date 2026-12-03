@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 
-import { storedSpellingLanguage } from "#/lib/editor/spelling/languages";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import {
   type createProjectFilesStore,
@@ -28,22 +27,8 @@ export function MemberWorkspace({
   initialView?: "scratchpad";
 }) {
   const settings = useMemo(
-    () => ({
-      id: project.id,
-      canWrite: project.canWrite,
-      formatting: {
-        indent: project.formatIndent,
-        wrap: project.formatWrap,
-        width: project.formatWidth,
-      },
-      spelling: {
-        language: storedSpellingLanguage(project.spellcheckLanguage),
-        grammar: project.grammarCheck,
-      },
-      engine: project.engine,
-      setMainFile: files.setMainFile,
-    }),
-    [project, files],
+    () => ({ id: project.id, canWrite: project.canWrite }),
+    [project.id, project.canWrite],
   );
   return (
     <WorkspaceQueries>

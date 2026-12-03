@@ -649,7 +649,7 @@ try {
     "Outside editor settings is a route",
   );
   await owner.getByRole("button", { name: "Editor", exact: true }).click();
-  const pageFont = owner.getByRole("spinbutton", { name: "Editor font size" });
+  const pageFont = owner.getByRole("spinbutton", { name: "Editor: Font size" });
   await pageFont.fill("17");
   const settingsNav = owner.getByRole("navigation", {
     name: "Settings",

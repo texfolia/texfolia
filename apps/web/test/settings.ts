@@ -16,20 +16,13 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
-import * as v from "valibot";
-
-import { updateProjectFormattingSchema } from "#/lib/projects";
 
 import {
   getUsageDashboard,
   saveOrganizationAiCap,
 } from "../src/lib/billing/server";
 import { formatUsageCsv } from "../src/lib/billing/usage-analytics";
-import {
-  createProject,
-  getProject,
-  updateProjectFormatting,
-} from "../src/lib/projects/server";
+import { createProject, getProject } from "../src/lib/projects/server";
 import {
   accountArchive,
   exportAccountData,
@@ -90,74 +83,9 @@ try {
     projectId: personalId,
   });
   assert.equal(original.canWrite, false);
-  assert.equal(original.formatIndent, 2);
-  assert.equal(original.formatWrap, true);
-  assert.equal(original.formatWidth, 80);
-  const first = { indent: 4, wrap: false, width: 120 };
-  await updateProjectFormatting({
-    db,
-    ownerId: owner,
-    data: { projectId: personalId, formatting: first },
-  });
-  const shared = await getProject({
-    db,
-    ownerId: viewer,
-    projectId: personalId,
-  });
-  assert.deepEqual(
-    [shared.formatIndent, shared.formatWrap, shared.formatWidth],
-    [4, false, 120],
-  );
-  const second = { indent: 3, wrap: true, width: 90 };
-  await updateProjectFormatting({
-    db,
-    ownerId: editor,
-    data: { projectId: personalId, formatting: second },
-  });
-  for (const ownerId of [viewer, outsider])
-    await assert.rejects(
-      updateProjectFormatting({
-        db,
-        ownerId,
-        data: { projectId: personalId, formatting: first },
-      }),
-      /Project not found/,
-    );
-  const unchanged = await getProject({
-    db,
-    ownerId: owner,
-    projectId: personalId,
-  });
-  assert.equal(unchanged.formatIndent, 3);
-  assert.equal(unchanged.formatWidth, 90);
-  assert.equal(
-    v.safeParse(updateProjectFormattingSchema, {
-      projectId: personalId,
-      formatting: { ...first, width: 5 },
-    }).success,
-    false,
-  );
   await db
     .insert(project)
     .values({ id: orgProjectId, organizationId: orgId, name: "Team settings" });
-  await updateProjectFormatting({
-    db,
-    ownerId: editor,
-    data: { projectId: orgProjectId, formatting: first },
-  });
-  assert.equal(
-    (await getProject({ db, ownerId: editor, projectId: orgProjectId }))
-      .formatIndent,
-    4,
-  );
-  await assert.rejects(
-    updateProjectFormatting({
-      db,
-      ownerId: owner,
-      data: { projectId: orgProjectId, formatting: first },
-    }),
-    /Project not found/,
-  );
   const root = await db.query.projectNode.findFirst({
     where: { projectId: personalId, parentId: { isNull: true } },
   });

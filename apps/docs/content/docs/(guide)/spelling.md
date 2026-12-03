@@ -32,9 +32,12 @@ source. Elsewhere, such as across a command, fix it by hand.
 
 Each project has one language, set in **Settings → Project → Spelling and
 grammar**: English (US), English (UK), or English (Canada). Choose **Off** to
-turn checking off. New projects use English (US).
+turn checking off. New projects use English (US). The choice is saved as
+`language` under `[spelling]` in the project's
+[`texfolia.toml`](/settings/#texfoliatoml).
 
-**Grammar checking** is on by default. Turn it off to check spelling only.
+**Grammar** is on by default (`grammar` under `[spelling]`). Turn it off to
+check spelling only.
 
 The first time you open a document in an English project, your browser
 downloads the checker (about 7 MB). After that, it's cached.

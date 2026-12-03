@@ -378,15 +378,13 @@ function Editor({
     spelling,
     addWord,
     projectSpelling,
-  } = useSettings(
-    ({ preferences, updateEditor, addWord, spelling: projectSpelling }) => ({
-      editor: preferences.editor,
-      updateEditor,
-      spelling: preferences.spelling,
-      addWord,
-      projectSpelling,
-    }),
-  );
+  } = useSettings(({ preferences, updateEditor, addWord, projectConfig }) => ({
+    editor: preferences.editor,
+    updateEditor,
+    spelling: preferences.spelling,
+    addWord,
+    projectSpelling: projectConfig?.settings.spelling,
+  }));
   const [error, setError] = useState("");
   const [uploadingImages, setUploadingImages] = useState(0);
   const [suggestedPackages, setSuggestedPackages] = useState<string[]>([]);

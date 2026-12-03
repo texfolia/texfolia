@@ -11,10 +11,10 @@ import {
   teamMember,
   user,
 } from "@texfolia/db/schema";
+import { CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
-import { notifyProjectMetadataChanged } from "#/lib/builds/client";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
 import { isOrgAdmin } from "#/lib/roles";
 import type { SourceBucket } from "#/lib/storage/server";
@@ -23,101 +23,15 @@ import { lockProject } from "./access";
 import { projectMainFile } from "./main-file";
 import { gitVersion } from "./metadata.server";
 import { projectPaths } from "./paths";
+import { projectSettings } from "./project-config";
 import type {
   createProjectSchema,
   projectTagsSchema,
   renameProjectSchema,
-  updateProjectEngineSchema,
-  updateProjectFormattingSchema,
-  updateProjectMainFileSchema,
-  updateProjectSpellingSchema,
 } from "./project.schema";
 import { projectPermissions, type ProjectRole, strongerRole } from "./roles";
 
 type ProjectOwner = { db: Db; ownerId: string };
-
-export async function updateProjectFormatting({
-  db,
-  ownerId,
-  data,
-}: ProjectOwner & {
-  data: v.InferOutput<typeof updateProjectFormattingSchema>;
-}) {
-  return db.transaction(async (tx) => {
-    await lockProject({
-      tx,
-      projectId: data.projectId,
-      userId: ownerId,
-      access: "write",
-    });
-    await tx
-      .update(project)
-      .set({
-        formatIndent: data.formatting.indent,
-        formatWrap: data.formatting.wrap,
-        formatWidth: data.formatting.width,
-      })
-      .where(eq(project.id, data.projectId));
-    return data.formatting;
-  });
-}
-
-export async function updateProjectSpelling({
-  db,
-  ownerId,
-  data,
-}: ProjectOwner & { data: v.InferOutput<typeof updateProjectSpellingSchema> }) {
-  return db.transaction(async (tx) => {
-    await lockProject({
-      tx,
-      projectId: data.projectId,
-      userId: ownerId,
-      access: "write",
-    });
-    await tx
-      .update(project)
-      .set({ spellcheckLanguage: data.language, grammarCheck: data.grammar })
-      .where(eq(project.id, data.projectId));
-    return { language: data.language, grammar: data.grammar };
-  });
-}
-
-// The next build compiles with the new engine, so open editors hear of it.
-export async function updateProjectEngine({
-  db,
-  ownerId,
-  data,
-}: ProjectOwner & { data: v.InferOutput<typeof updateProjectEngineSchema> }) {
-  const { projectId, engine } = data;
-  await db.transaction(async (tx) => {
-    await lockProject({ tx, projectId, userId: ownerId, access: "write" });
-    await tx.update(project).set({ engine }).where(eq(project.id, projectId));
-  });
-  await notifyProjectMetadataChanged(projectId);
-  return engine;
-}
-
-export async function updateProjectMainFile({
-  db,
-  ownerId,
-  data,
-}: ProjectOwner & { data: v.InferOutput<typeof updateProjectMainFileSchema> }) {
-  const { projectId, mainFile } = data;
-  const saved = await db.transaction(async (tx) => {
-    await lockProject({ tx, projectId, userId: ownerId, access: "write" });
-    if (mainFile !== null) {
-      const nodes = await tx.query.projectNode.findMany({
-        where: { projectId, deletedAt: { isNull: true } },
-      });
-      if (![...projectPaths(nodes).values()].includes(mainFile))
-        throw new Error("File not found");
-    }
-    await tx.update(project).set({ mainFile }).where(eq(project.id, projectId));
-    return mainFile;
-  });
-  await notifyProjectMetadataChanged(projectId);
-  return saved;
-}
 
 export async function createProject({
   db,
@@ -455,21 +369,31 @@ export async function getProject({
         objectKey: node.objectKey,
         updatedAt: node.updatedAt.getTime(),
       };
-  // Only preload the main text file on open; other files load on demand.
-  const main = projectMainFile(projectPaths(result.nodes), result.mainFile);
-  const mainNode = main
-    ? result.nodes.find((node) => node.id === main.id && node.kind === "text")
-    : undefined;
+  // Preload texfolia.toml, which says which file is the main one, and the main
+  // file. Other files load on demand.
+  const paths = projectPaths(result.nodes);
+  const textNode = (id: string | undefined) =>
+    result.nodes.find((node) => node.id === id && node.kind === "text");
+  const configNode = result.nodes.find(
+    (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
+  );
   const sourceContents: Record<string, string> = {};
-  if (mainNode) {
-    if (!mainNode.objectKey) {
-      sourceContents[mainNode.id] = "";
-    } else if (bucket) {
-      const object = await bucket.get(mainNode.objectKey);
+  const preload = async (node: (typeof result.nodes)[number]) => {
+    if (!node.objectKey) sourceContents[node.id] = "";
+    else if (bucket) {
+      const object = await bucket.get(node.objectKey);
       if (!object) throw new Error("Saved source is missing from storage");
-      sourceContents[mainNode.id] = await object.text();
+      sourceContents[node.id] = await object.text();
     }
-  }
+  };
+  if (configNode) await preload(configNode);
+  const config =
+    configNode && sourceContents[configNode.id] !== undefined
+      ? parseConfig(sourceContents[configNode.id]!).config
+      : undefined;
+  const main = projectMainFile(paths, projectSettings(config, result).mainFile);
+  const mainNode = textNode(main?.id);
+  if (mainNode) await preload(mainNode);
   return {
     ...result,
     nodes: result.nodes.map(({ id, projectId, parentId, name, kind }) => ({

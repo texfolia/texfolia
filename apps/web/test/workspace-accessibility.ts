@@ -302,7 +302,7 @@ try {
   await settings.getByRole("button", { name: "Editor", exact: true }).click();
 
   console.info("Checking the font size field");
-  const size = settings.getByRole("spinbutton", { name: "Editor font size" });
+  const size = settings.getByRole("spinbutton", { name: "Editor: Font size" });
   const initial = await size.inputValue();
   await size.fill("99");
   assert.equal(await size.inputValue(), "99", "It can be typed");

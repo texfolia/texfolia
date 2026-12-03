@@ -10,15 +10,9 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
 import { useAccountSettings } from "#/hooks/use-account-settings";
-import {
-  updateProjectEngine,
-  updateProjectFormatting,
-  updateProjectSpelling,
-} from "#/lib/projects/project.functions";
 import type { AccountSettings } from "#/lib/settings/account-settings.browser";
 import {
   createSettingsStore,
-  type ProjectSettingsApi,
   settingsDirty,
   type SettingsProject,
   type SettingsState,
@@ -31,18 +25,11 @@ import {
 import { useTheme, useThemeStore } from "#/providers/theme-provider";
 
 export type {
+  ProjectConfigState,
+  ProjectSettingsSection,
   SettingsSection,
   UserSettingsSection,
 } from "#/lib/settings/settings-store";
-
-const projectApi: ProjectSettingsApi = {
-  formatting: (projectId, formatting) =>
-    updateProjectFormatting({ data: { projectId, formatting } }),
-  spelling: (projectId, spelling) =>
-    updateProjectSpelling({ data: { projectId, ...spelling } }),
-  engine: (projectId, engine) =>
-    updateProjectEngine({ data: { projectId, engine } }),
-};
 
 const SettingsContext = createContext<SettingsStore | null>(null);
 const AccountContext = createContext<AccountSettings | null>(null);
@@ -68,7 +55,7 @@ export function SettingsProvider({
   const account = useAccountSettings(userId);
   const preferences = account.store;
   const [store] = useState(() =>
-    createSettingsStore({ preferences, appearance, project, projectApi }),
+    createSettingsStore({ preferences, appearance, project }),
   );
   useEffect(
     () => preferences.subscribe(() => store.getState().sync(project)),
