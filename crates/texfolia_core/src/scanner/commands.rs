@@ -39,6 +39,8 @@ pub(crate) const SPACING: u32 = 1 << 20;
 pub(crate) const MATH_ARGUMENTS: u32 = 1 << 21;
 /// Takes an optional argument before the others.
 pub(crate) const OPTIONAL: u32 = 1 << 22;
+/// Defines a macro: \newcommand, \def and the like.
+pub(crate) const DEFINE: u32 = 1 << 23;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Info {
@@ -459,6 +461,14 @@ const ENTRIES: &[Entry] = &[
     flags(b"nonfrenchspacing", SWITCH),
     flags(b"ExplSyntaxOn", SWITCH),
     flags(b"usepackage", PACKAGE),
+    flags(b"newcommand", DEFINE),
+    flags(b"renewcommand", DEFINE),
+    flags(b"providecommand", DEFINE),
+    flags(b"DeclareRobustCommand", DEFINE),
+    flags(b"def", DEFINE),
+    flags(b"gdef", DEFINE),
+    flags(b"edef", DEFINE),
+    flags(b"xdef", DEFINE),
     flags(b"RequirePackage", PACKAGE),
 ];
 

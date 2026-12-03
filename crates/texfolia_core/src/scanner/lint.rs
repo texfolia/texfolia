@@ -124,6 +124,8 @@ const AFTER_DOCUMENT: u8 = 16;
 pub(crate) struct Packages {
     /// The `{` of the package list.
     open: usize,
+    /// Whether the braces are open: before them come the options.
+    reading: bool,
     /// The name being read.
     name: Option<Span>,
 }
@@ -589,37 +591,85 @@ impl<U: Unit> Scanner<'_, U> {
     }
 
     /// Hands an event to the rules. Most events are words and numbers in
-    /// running text, or code, with nothing waiting on them: those take a
-    /// short path that does only what the full one would.
+    /// running text, code, or comments, with nothing waiting on them: those
+    /// take short paths that do only what the full one would.
     #[inline]
     pub(super) fn lint(&mut self, event: Event) {
+        match (event.mode, event.kind) {
+            (Mode::Text, EventKind::Text | EventKind::Number) => {
+                if self.calm()
+                    && self.plain_after(self.state.lint.prev)
+                    && !(event.span.to - event.span.from == 1
+                        && matches!(at(self.text, event.span.from), 120 | 88))
+                {
+                    return self.lint_word(event);
+                }
+            }
+            (
+                Mode::Code,
+                EventKind::Text
+                | EventKind::Number
+                | EventKind::Punctuation
+                | EventKind::Operator
+                | EventKind::GroupStart { .. }
+                | EventKind::GroupEnd { .. },
+            ) => {
+                if self.calm() {
+                    return self.lint_light(event);
+                }
+            }
+            (
+                Mode::Math,
+                EventKind::Text | EventKind::Number | EventKind::Operator | EventKind::Punctuation,
+            ) => {
+                if self.calm() && self.plain_math(event) {
+                    return self.lint_math(event);
+                }
+            }
+            (Mode::Math, EventKind::Command) => {
+                if self.calm() && self.lint_math_command(event) {
+                    return;
+                }
+            }
+            (Mode::Math, EventKind::GroupStart { .. } | EventKind::GroupEnd { .. }) => {
+                if self.calm() {
+                    if self.pushed {
+                        let frames = self.state.lints.len();
+                        self.open_frame(event, frames - 2);
+                    }
+                    return self.lint_light(event);
+                }
+            }
+            (Mode::Code, EventKind::Command) => {
+                if self.calm() && !U::contains(&self.text[event.span.from..event.span.to], b'@') {
+                    return self.lint_light(event);
+                }
+            }
+            (_, EventKind::Comment) => {
+                if self.calm() {
+                    return self.lint_light(event);
+                }
+            }
+            _ => {}
+        }
+        self.lint_event(event);
+    }
+
+    /// Whether nothing waits on the next events, and the frame that holds
+    /// the event needs no arguments.
+    #[inline]
+    fn calm(&self) -> bool {
+        let frames = self.state.lints.len();
+        let container = if self.pushed { frames - 2 } else { frames - 1 };
         let lint = &self.state.lint;
-        let calm = !self.pushed
+        self.state.lints[container].need == 0
             && !lint.pending
             && lint.flags & (EXPL | AFTER_DOCUMENT) == 0
             && lint.double_quote.is_none()
             && lint.single_quote.is_none()
-            && lint.math_class.is_none()
             && lint.dots.is_none()
             && lint.packages.is_none()
             && lint.defining.is_none()
-            && self.state.lints.last().is_some_and(|frame| frame.need == 0);
-        if calm {
-            match (event.mode, event.kind) {
-                (Mode::Text, EventKind::Text | EventKind::Number)
-                    if self.plain_after(lint.prev)
-                        && !(event.span.to - event.span.from == 1
-                            && matches!(at(self.text, event.span.from), 120 | 88)) =>
-                {
-                    return self.lint_word(event);
-                }
-                (Mode::Code, EventKind::Text | EventKind::Number | EventKind::Punctuation | EventKind::Operator) => {
-                    return self.lint_code(event);
-                }
-                _ => {}
-            }
-        }
-        self.lint_event(event);
     }
 
     /// Whether a word after `prev` can skip the checks that look at what is
@@ -676,18 +726,131 @@ impl<U: Unit> Scanner<'_, U> {
         lint.prev = Some(event);
     }
 
-    /// A token in code, such as an argument of \label or a TikZ picture.
-    fn lint_code(&mut self, event: Event) {
+    /// Whether a token in math needs none of the checks that look around it:
+    /// scripts, --, ... and punctuation before the end of math.
+    #[inline]
+    fn plain_math(&self, event: Event) -> bool {
+        let text = self.text;
+        if let Some(prev) = self.state.lint.prev
+            && prev.kind == EventKind::Operator
+            && prev.span.to == event.span.from
+            && matches!(at(text, prev.span.from), 94 | 95 | 45)
+        {
+            // x^10, x_ij, x^(a) and --.
+            return false;
+        }
+        match event.kind {
+            EventKind::Operator => match at(text, event.span.from) {
+                // x)^2 needs the event before it.
+                94 | 95 => !self.state.lint.prev.is_some_and(|prev| prev.mode == Mode::Math
+                    && matches!(prev.kind, EventKind::Punctuation | EventKind::Escape)),
+                _ => true,
+            },
+            EventKind::Punctuation => {
+                // Dots, and a mark right before $ or \).
+                let last = at(text, event.span.to - 1);
+                !(U::contains(&text[event.span.from..event.span.to], b'.')
+                    || (matches!(last, 44 | 59) && matches!(at(text, event.span.to), 36 | 92)))
+            }
+            _ => true,
+        }
+    }
+
+    /// A token in math that needs only the class of symbol for the dots after
+    /// it: no dots wait for it.
+    fn lint_math(&mut self, event: Event) {
+        let text = self.text;
         let prev = self.state.lint.prev;
         let top = self.state.lints.len() - 1;
-        if Gap::read(self.text, prev.map_or(0, |prev| prev.span.to), event.span.from).blank() {
+        if Gap::read(text, prev.map_or(0, |prev| prev.span.to), event.span.from).blank() {
             self.close_scope(top);
         }
         self.state.lints[top].first = false;
+        let last = at(text, event.span.to - 1);
+        let class = match event.kind {
+            EventKind::Operator if matches!(last, 43 | 45 | 61 | 60 | 62) => MathClass::Binary,
+            EventKind::Punctuation if matches!(last, 44 | 59) => MathClass::Comma,
+            _ => MathClass::Other,
+        };
         let lint = &mut self.state.lint;
+        lint.math_class = Some(MathClassState(class));
         lint.last_run = None;
         lint.run_start = 0;
         lint.tie = None;
+        lint.prev = Some(event);
+    }
+
+    /// A command in math that only symbols: no font switch, accent,
+    /// delimiter or primitive. Returns false to leave it to the full path.
+    fn lint_math_command(&mut self, event: Event) -> bool {
+        let text = self.text;
+        let span = event.span;
+        let mut buffer = [0; 32];
+        let full = self.command_name(span, &mut buffer);
+        let name = full.strip_suffix(b"*").unwrap_or(full);
+        let info = commands::info(name);
+        if info.flags
+            & (commands::OLD_FONT
+                | commands::DECLARATION
+                | commands::TEXT_ONLY
+                | commands::MATH_ACCENT
+                | commands::DELIMITER
+                | commands::PRIMITIVE
+                | commands::DEFINE
+                | commands::SWITCH
+                | commands::PACKAGE
+                | commands::DOTS)
+            != 0
+            || name.iter().any(|&byte| byte == b'@')
+        {
+            return false;
+        }
+        let prev = self.state.lint.prev;
+        let top = self.state.lints.len() - 1;
+        if Gap::read(text, prev.map_or(0, |prev| prev.span.to), span.from).blank() {
+            self.close_scope(top);
+        }
+        let lint = &mut self.state.lints[top];
+        lint.first = false;
+        lint.owner = info.owner;
+        if info.arguments > 0 && !lint.opaque {
+            lint.need = info.arguments;
+            lint.need_optional = info.has(commands::OPTIONAL);
+            lint.need_command = span;
+        }
+        let lint = &mut self.state.lint;
+        if !info.has(commands::SPACING) {
+            let class = if info.has(commands::BINARY) {
+                MathClass::Binary
+            } else {
+                MathClass::Other
+            };
+            lint.math_class = Some(MathClassState(class));
+        }
+        lint.last_run = None;
+        lint.run_start = 0;
+        lint.tie = None;
+        lint.prev = Some(event);
+        true
+    }
+
+    /// Code (an argument of \label, a TikZ picture, the preamble's options)
+    /// or a comment: nothing to check, only what the next events need.
+    /// Everything inside code is code, so the frames it opens need nothing.
+    fn lint_light(&mut self, event: Event) {
+        let prev = self.state.lint.prev;
+        let frames = self.state.lints.len();
+        let container = if self.pushed { frames - 2 } else { frames - 1 };
+        if Gap::read(self.text, prev.map_or(0, |prev| prev.span.to), event.span.from).blank() {
+            self.close_scope(container);
+        }
+        self.state.lints[container].first = false;
+        let lint = &mut self.state.lint;
+        if event.kind != EventKind::Comment {
+            lint.last_run = None;
+            lint.run_start = 0;
+            lint.tie = None;
+        }
         lint.prev = Some(event);
     }
 
@@ -735,6 +898,12 @@ impl<U: Unit> Scanner<'_, U> {
             self.state.lint.prev = Some(event);
             return;
         }
+        if self.state.lint.packages.is_some_and(|packages| !packages.reading)
+            && event.mode == Mode::Text
+            && token(event)
+        {
+            self.state.lint.packages = None;
+        }
         if self.state.lint.defining.is_some() && event.kind != EventKind::Command {
             self.define_event(event);
         }
@@ -777,7 +946,13 @@ impl<U: Unit> Scanner<'_, U> {
 
         // Math classes for dots.
         if event.mode == Mode::Math {
-            self.math_dots(event);
+            if matches!(event.kind, EventKind::Text | EventKind::Number)
+                && self.state.lint.dots.is_none()
+            {
+                self.state.lint.math_class = Some(MathClassState(MathClass::Other));
+            } else {
+                self.math_dots(event);
+            }
         } else if event.kind != EventKind::Comment
             && (self.state.lint.math_class.is_some() || self.state.lint.dots.is_some())
         {
@@ -985,7 +1160,7 @@ impl<U: Unit> Scanner<'_, U> {
                 _ => self.set_flag(EXPL, true),
             }
         }
-        if name.len() > 1 && name.contains(&b'@') && !self.flag(AT_LETTER) {
+        if name.len() > 1 && !self.flag(AT_LETTER) && name.iter().any(|&byte| byte == b'@') {
             let in_code_environment = self.state.frames.iter().any(|frame| {
                 matches!(
                     frame.kind,
@@ -1007,10 +1182,15 @@ impl<U: Unit> Scanner<'_, U> {
             self.state.lint.command_space = Some(span);
             self.state.lint.pending = true;
         }
+        if info.has(commands::PACKAGE) {
+            // Arm the reader for the package list that follows.
+            self.state.lint.packages = (mode != Mode::Code).then_some(Packages {
+                open: span.from,
+                reading: false,
+                name: None,
+            });
+        }
         if mode == Mode::Code {
-            if info.has(commands::PACKAGE) {
-                self.state.lint.packages = None;
-            }
             return;
         }
 
@@ -1018,8 +1198,8 @@ impl<U: Unit> Scanner<'_, U> {
         if mode == Mode::Text && info.has(commands::PARAGRAPH) {
             self.close_scope(container);
         }
-        let frame = self.state.frames[container];
-        if first && frame.kind == FrameKind::Group && info.has(commands::DECLARATION) {
+        let kind = self.state.frames[container].kind;
+        if first && kind == FrameKind::Group && info.has(commands::DECLARATION) {
             self.state.lints[container].font_first = true;
         }
         if !consumed
@@ -1286,7 +1466,7 @@ impl<U: Unit> Scanner<'_, U> {
                 }
             }
             Mode::Code => {
-                if self.state.lint.packages.is_some() {
+                if self.state.lint.packages.is_some_and(|packages| packages.reading) {
                     self.package_token(event, gap);
                 }
             }
@@ -1835,116 +2015,53 @@ impl<U: Unit> Scanner<'_, U> {
     fn abbreviation(&mut self, dot: Span, prev: Option<Event>, adjacent: bool) {
         let text = self.text;
         let Some(prev) = prev else { return };
-        if !adjacent || !prose(prev) || self.flag(FRENCH_SPACING) {
+        if !adjacent || !prose(prev) || prev.kind != EventKind::Text || self.flag(FRENCH_SPACING) {
             return;
         }
+        // The letters and periods before the period, as one word: e.g, cf.
         let run_start = self.state.lint.run_start;
+        let mut start = dot.from;
+        while start > run_start && dot.from - start < 8 && matches!(at(text, start - 1), 46 | 65..=90 | 97..=122) {
+            start -= 1;
+        }
+        // TypeScript's `(?<![\p{L}\p{N}.])` before it.
+        if start > run_start && self.before(start).is_some_and(is_word) {
+            return;
+        }
         let mut buffer = [0; 32];
-        let from = dot.from.saturating_sub(8).max(run_start);
-        let Some(word) = ascii(&text[from..dot.from], &mut buffer) else {
-            // Fall back to a shorter window: non-ASCII text before it.
-            return self.abbreviation_short(dot, run_start);
+        let word = ascii(&text[start..dot.from], &mut buffer).unwrap_or_default();
+        let kind = match word {
+            b"e.g" | b"i.e" | b"cf" | b"vs" | b"viz" | b"resp" | b"Proc" => 0,
+            b"etc" | b"i.i.d" | b"w.r.t" | b"a.k.a" | b"approx" | b"w.l.o.g" | b"incl"
+            | b"esp" => 1,
+            b"Mr" | b"Mrs" | b"Ms" | b"Dr" | b"Prof" => 2,
+            b"Fig" | b"Figs" | b"fig" | b"figs" | b"Eq" | b"Eqs" | b"eq" | b"eqs" | b"Sec"
+            | b"Secs" | b"Sect" | b"sec" | b"Tab" | b"Tabs" | b"Thm" | b"Thms" | b"Lem"
+            | b"Prop" | b"Cor" | b"Def" | b"Defn" | b"Ch" | b"Chap" | b"App" | b"Alg" | b"Ref"
+            | b"Refs" | b"No" | b"Vol" => 3,
+            b"al" => {
+                // "et al."
+                if let Some(last) = self.state.lint.last_run
+                    && start == run_start
+                    && last.to + 1 == run_start
+                    && at(text, last.to) == 32
+                    && last.to >= last.from + 2
+                    && starts_with(text, last.to - 2, b"et")
+                    && (last.to - 2 == last.from
+                        || !self
+                            .before(last.to - 2)
+                            .is_some_and(|c| is_word(c) || c == 46))
+                {
+                    start = last.to - 2;
+                    1
+                } else {
+                    return;
+                }
+            }
+            _ => return,
         };
-        for (abbreviation, kind) in [
-            (b"e.g".as_slice(), 0),
-            (b"i.e", 0),
-            (b"cf", 0),
-            (b"vs", 0),
-            (b"viz", 0),
-            (b"resp", 0),
-            (b"etc", 1),
-            (b"incl", 1),
-            (b"esp", 1),
-            (b"Proc", 0),
-            (b"i.i.d", 1),
-            (b"w.r.t", 1),
-            (b"a.k.a", 1),
-            (b"approx", 1),
-            (b"w.l.o.g", 1),
-            (b"Fig", 3),
-            (b"Figs", 3),
-            (b"fig", 3),
-            (b"figs", 3),
-            (b"Eq", 3),
-            (b"Eqs", 3),
-            (b"eq", 3),
-            (b"eqs", 3),
-            (b"Sec", 3),
-            (b"Secs", 3),
-            (b"Sect", 3),
-            (b"sec", 3),
-            (b"Tab", 3),
-            (b"Tabs", 3),
-            (b"Thm", 3),
-            (b"Thms", 3),
-            (b"Lem", 3),
-            (b"Prop", 3),
-            (b"Cor", 3),
-            (b"Def", 3),
-            (b"Defn", 3),
-            (b"Ch", 3),
-            (b"Chap", 3),
-            (b"App", 3),
-            (b"Alg", 3),
-            (b"Ref", 3),
-            (b"Refs", 3),
-            (b"No", 3),
-            (b"Vol", 3),
-            (b"Mr", 2),
-            (b"Mrs", 2),
-            (b"Ms", 2),
-            (b"Dr", 2),
-            (b"Prof", 2),
-        ] {
-            if !word.ends_with(abbreviation) {
-                continue;
-            }
-            let start = dot.from - abbreviation.len();
-            if start > run_start
-                && self
-                    .before(start)
-                    .is_some_and(|c| is_word(c) || c == 46)
-            {
-                continue;
-            }
-            self.state.lint.abbreviation = Some((Span::new(start, dot.to), kind));
-            self.state.lint.pending = true;
-            return;
-        }
-        // "et al."
-        if word.ends_with(b"al")
-            && dot.from - 2 == run_start
-            && let Some(last) = self.state.lint.last_run
-            && last.to + 1 == run_start
-            && at(text, last.to) == 32
-            && last.to >= last.from + 2
-            && starts_with(text, last.to - 2, b"et")
-            && (last.to - 2 == last.from
-                || !self
-                    .before(last.to - 2)
-                    .is_some_and(|c| is_word(c) || c == 46))
-        {
-            self.state.lint.abbreviation = Some((Span::new(last.to - 2, dot.to), 1));
-            self.state.lint.pending = true;
-        }
-    }
-
-    fn abbreviation_short(&mut self, dot: Span, run_start: usize) {
-        let text = self.text;
-        for (abbreviation, kind) in [(b"cf".as_slice(), 0u8), (b"vs", 0), (b"etc", 1)] {
-            let Some(start) = dot.from.checked_sub(abbreviation.len()) else {
-                continue;
-            };
-            if start < run_start || !starts_with(text, start, abbreviation) {
-                continue;
-            }
-            if start > run_start && self.before(start).is_some_and(|c| is_word(c) || c == 46) {
-                continue;
-            }
-            self.state.lint.abbreviation = Some((Span::new(start, dot.to), kind));
-            self.state.lint.pending = true;
-            return;
-        }
+        self.state.lint.abbreviation = Some((Span::new(start, dot.to), kind));
+        self.state.lint.pending = true;
     }
 
     /// TypeScript's `[ \t]+~|~[ \t]+`, leftmost first and without overlaps:
@@ -2136,70 +2253,26 @@ impl<U: Unit> Scanner<'_, U> {
 
     #[inline(never)]
     fn lint_group_start(&mut self, event: Event, optional: bool, argument: bool) {
-
-        // \usepackage{…}: read the package names.
-        if argument
+        // \usepackage[options]{…}: read the names in the braces.
+        if let Some(mut packages) = self.state.lint.packages
+            && !packages.reading
             && !optional
-            && event.mode == Mode::Code
-            && let Some(prev) = self.state.lint.prev
-            && prev.kind == EventKind::Command
         {
-            let mut buffer = [0; 32];
-            let name = self.command_name(prev.span, &mut buffer);
-            if matches!(name, b"usepackage" | b"RequirePackage") {
-                self.state.lint.packages = Some(Packages {
-                    open: event.span.from,
-                    name: None,
-                });
-            }
-        } else if argument
-            && !optional
-            && event.mode == Mode::Code
-            && let Some(prev) = self.state.lint.prev
-            && prev.kind == (EventKind::GroupEnd { optional: true })
-            && self.state.lint.packages.is_none()
-        {
-            // \usepackage[options]{…}
-            if let Some(command) = self.package_command_before(event.span.from) {
-                self.state.lint.packages = Some(Packages {
-                    open: command,
-                    name: None,
-                });
+            if argument {
+                packages.reading = true;
+                packages.open = event.span.from;
+                self.state.lint.packages = Some(packages);
+            } else {
+                self.state.lint.packages = None;
             }
         }
-    }
-
-    /// For `{` after `]`, whether a \usepackage[…] comes before it on the line.
-    fn package_command_before(&self, open: usize) -> Option<usize> {
-        let text = self.text;
-        let mut offset = open;
-        let mut depth = 0usize;
-        while offset > 0 {
-            offset -= 1;
-            match at(text, offset) {
-                93 => depth += 1,
-                91 => {
-                    depth = depth.checked_sub(1)?;
-                    if depth == 0 {
-                        break;
-                    }
-                }
-                10 | 13 => return None,
-                _ => {}
-            }
-        }
-        for name in [b"\\usepackage".as_slice(), b"\\RequirePackage"] {
-            if offset >= name.len() && starts_with(text, offset - name.len(), name) {
-                return Some(open);
-            }
-        }
-        None
     }
 
     #[inline(never)]
     fn lint_group_end(&mut self, event: Event, optional: bool) {
         let text = self.text;
         if let Some(mut packages) = self.state.lint.packages
+            && packages.reading
             && !optional
         {
             self.flush_package(&mut packages);
@@ -2537,17 +2610,7 @@ impl<U: Unit> Scanner<'_, U> {
     fn define_command(&mut self, name: &[u8], info: commands::Info, mode: Mode) -> bool {
         let Some(mut defining) = self.state.lint.defining else {
             if mode != Mode::Code
-                && matches!(
-                    name,
-                    b"newcommand"
-                        | b"renewcommand"
-                        | b"providecommand"
-                        | b"DeclareRobustCommand"
-                        | b"def"
-                        | b"gdef"
-                        | b"edef"
-                        | b"xdef"
-                )
+                && info.has(commands::DEFINE)
             {
                 self.state.lint.defining = Some(Defining {
                     name: 0,

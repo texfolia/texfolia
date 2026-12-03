@@ -129,6 +129,8 @@ impl FrameKind {
 struct Arguments {
     mode: Mode,
     crossed_line: bool,
+    /// Only an optional argument may follow, as after \begin{figure}.
+    optional_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -145,7 +147,7 @@ struct Frame {
     operator_end: Option<usize>,
     script: bool,
     arguments: Option<Arguments>,
-    argument_mode: Option<Mode>,
+    arguments_after: Option<Arguments>,
     definition: Definition,
 }
 
@@ -157,7 +159,7 @@ impl Frame {
             operator_end: None,
             script: false,
             arguments: None,
-            argument_mode: None,
+            arguments_after: None,
             definition: Definition::None,
         }
     }
@@ -439,9 +441,9 @@ impl<'a, U: Unit> Scanner<'a, U> {
         }
         let parent = self.top_mut();
         parent.operator_end = None;
-        parent.arguments = frame.argument_mode.map(|mode| Arguments {
-            mode,
+        parent.arguments = frame.arguments_after.map(|args| Arguments {
             crossed_line: false,
+            ..args
         });
         if parent.definition == Definition::Body && frame.kind == FrameKind::Group {
             parent.definition = Definition::None;
@@ -467,10 +469,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
         let mut arguments = parent.arguments;
         // \begin{figure} {…}: a group after an environment that takes no braced
         // argument is its content.
-        if let FrameKind::Environment { name, .. } = parent.kind
-            && !optional
-            && no_braced_arguments(ascii(&self.text[name.from..name.to], &mut [0; 32]).unwrap_or_default())
-        {
+        if arguments.is_some_and(|args| args.optional_only) && !optional {
             arguments = None;
         }
         let mode = arguments.map_or(parent.mode(), |args| args.mode);
@@ -483,7 +482,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
             mode,
         );
         frame.script = parent.operator_end == Some(from);
-        frame.argument_mode = arguments.map(|args| args.mode);
+        frame.arguments_after = arguments;
         if parent.definition == Definition::Parameters && !optional {
             self.top_mut().definition = Definition::Body;
         }
@@ -584,6 +583,9 @@ impl<'a, U: Unit> Scanner<'a, U> {
             frame.arguments = Some(Arguments {
                 mode: Mode::Code,
                 crossed_line: false,
+                optional_only: no_braced_arguments(
+                    ascii(&self.text[name.from..name.to], &mut [0; 32]).unwrap_or_default(),
+                ),
             });
         }
         self.push(frame);
@@ -986,6 +988,7 @@ impl<'a, U: Unit> Scanner<'a, U> {
         self.top_mut().arguments = Some(Arguments {
             mode: argument_mode,
             crossed_line: false,
+            optional_only: false,
         });
         to
     }
