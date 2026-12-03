@@ -90,7 +90,7 @@ export function spellcheck(options: SpellcheckOptions) {
         for (const run of runs) {
           if (checker.cached(language, run.text)) continue;
           const from = run.map[1] as number;
-          const to = run.map[run.map.length - 2] as number;
+          const to = run.map.at(-2) as number;
           (to >= top - urgentMargin && from <= bottom + urgentMargin
             ? onScreen
             : offScreen

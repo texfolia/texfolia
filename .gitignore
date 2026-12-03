@@ -36,3 +36,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Screenshots and logs from browser test suites
 .audit/
+
+# CI test timings restored from the Actions cache
+.ci-timings

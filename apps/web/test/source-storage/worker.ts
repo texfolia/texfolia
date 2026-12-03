@@ -37,9 +37,9 @@ import {
   renameProjectNode,
   trashProject,
 } from "../../src/lib/projects/server";
+import { collectProjectSources } from "../collection";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
-import { collectProjectSources } from "../collection";
 
 // Test projects belong to a Free personal workspace.
 const {

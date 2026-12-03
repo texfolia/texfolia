@@ -506,7 +506,7 @@ function CommentItem({
         <form
           aria-label="Edit comment"
           className="flex flex-col gap-1"
-          onSubmit={(event) => void save(event)}
+          onSubmit={(event) => save(event)}
         >
           <MentionComposer
             autoFocus
@@ -517,7 +517,7 @@ function CommentItem({
             disabled={busy}
             className="min-h-8 py-1"
             onValueChange={setEditing}
-            onSubmit={() => void save()}
+            onSubmit={() => save()}
             onCancel={() => setEditing(null)}
           />
           <div className="flex justify-end gap-1">

@@ -8,7 +8,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import * as v from "valibot";
+import type * as v from "valibot";
 
 import { notifyProjectCommentChanged } from "#/lib/builds/client";
 import type { EmailDelivery } from "#/lib/email";

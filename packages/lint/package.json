@@ -29,6 +29,7 @@
   "sideEffects": false,
   "exports": {
     ".": {
+      "@texfolia/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
@@ -41,8 +42,8 @@
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "lint": "oxlint",
-    "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "test": "bun test --conditions=@texfolia/source",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@lezer/common": "^1.2.3",

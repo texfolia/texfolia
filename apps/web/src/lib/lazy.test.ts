@@ -18,11 +18,11 @@ test("lazy builds the object once, on first use", () => {
   });
 
   // Request context is copied key by key, which must not build the object.
-  const context = Object.assign({}, { service });
+  const context = { service };
   expect(builds).toBe(0);
 
   expect(context.service.api.name).toBe("api");
-  const handler = context.service.handler as () => number;
+  const handler = context.service.handler;
   expect(handler()).toBe(2);
   expect("count" in context.service).toBe(true);
   expect(builds).toBe(1);

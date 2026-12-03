@@ -87,7 +87,7 @@ describe("renderMathWithKatex", () => {
 
   test("rejects oversized math input to protect responsiveness", () => {
     const result = renderMathWithKatex(katex, {
-      tex: "x+".repeat(15_000) + "x",
+      tex: `${"x+".repeat(15_000)}x`,
       displayMode: false,
     });
     expect(result.ok).toBe(false);

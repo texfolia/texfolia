@@ -309,6 +309,7 @@ test("login returns to invitation paths and rejects external redirect targets", 
     "//example.com",
     "/\\example.com",
     "/\n/example.com",
+    // oxlint-disable-next-line no-script-url -- The redirect check must reject it.
     "javascript:alert(1)",
   ]) {
     expect(authSearch({ redirectTo: target }).redirectTo).toBe("/projects");

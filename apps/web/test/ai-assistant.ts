@@ -323,9 +323,9 @@ const mf = new Miniflare({
                 total_tokens: 100,
               },
             });
-            const data =
-              chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") +
-              "data: [DONE]\n\n";
+            const data = `${chunks
+              .map((c) => `data: ${JSON.stringify(c)}\n\n`)
+              .join("")}data: [DONE]\n\n`;
             if (mode === "slow") {
               // Keep streaming until Stop; a fixed end time races slower CI browsers.
               const encoder = new TextEncoder();
@@ -508,11 +508,9 @@ async function aiRpc<K extends keyof typeof aiMethods>(
     (typeof import("#/lib/ai/assistant.functions"))[K]
   >[0]["data"],
 ) {
-  const id = resolver.match(
-    new RegExp(
-      `"([a-f0-9]+)":\\s*\\{\\s*functionName: "${operation}_createServerFn_handler"`,
-    ),
-  )?.[1];
+  const id = new RegExp(
+    `"([a-f0-9]+)":\\s*\\{\\s*functionName: "${operation}_createServerFn_handler"`,
+  ).exec(resolver)?.[1];
   assert(id, `Missing built server function ${operation}`);
   const response: unknown = await createClientRpc(id)({
     method: aiMethods[operation],

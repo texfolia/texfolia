@@ -86,7 +86,7 @@ export function groupEnd(source: string, start: number, open = "{") {
     }
     if (char === "%") {
       const newline = source.indexOf("\n", index);
-      if (newline < 0) return -1;
+      if (newline === -1) return -1;
       index = newline;
       continue;
     }
@@ -117,7 +117,7 @@ export function environmentEnd(
   const end = `\\end{${name}}`;
   if (verbatimEnvironments.has(name)) {
     const at = source.indexOf(end, start);
-    return at < 0 ? -1 : at + end.length;
+    return at === -1 ? -1 : at + end.length;
   }
   const pattern = /\\(begin|end)\s*\{([^{}]*)\}/g;
   pattern.lastIndex = start;
@@ -132,7 +132,7 @@ export function environmentEnd(
 
 function lineEnd(source: string, index: number, to = source.length) {
   const newline = source.indexOf("\n", index);
-  return newline < 0 || newline > to ? to : newline;
+  return newline === -1 || newline > to ? to : newline;
 }
 
 function whitespaceEnd(source: string, index: number, to: number) {
@@ -283,7 +283,7 @@ class Parser {
     ] as const) {
       if (!source.startsWith(open, index)) continue;
       const at = masked.indexOf(close, index + open.length);
-      if (at < 0 || at > to) break;
+      if (at === -1 || at > to) break;
       const end = at + close.length;
       if (source.slice(end, lineEnd(source, end, to)).trim()) break;
       return [
@@ -440,7 +440,6 @@ class Parser {
     const source = this.source;
     const nodes: ProseMirrorNode[] = [];
     let text = "";
-    let textStart = from;
     const flush = () => {
       if (text) nodes.push(this.schema.text(text));
       text = "";
@@ -452,7 +451,6 @@ class Parser {
     };
     let index = from;
     while (index < to) {
-      textStart = index;
       const char = source[index] ?? "";
       if (char === "\\") {
         const [end, node] = this.command(index, to);
@@ -521,7 +519,6 @@ class Parser {
       text += char;
       index++;
     }
-    void textStart;
     flush();
     return nodes;
   }
@@ -550,7 +547,7 @@ class Parser {
     if (next === "(" || next === "[") {
       const close = next === "(" ? "\\)" : "\\]";
       const at = this.masked.indexOf(close, index + 2);
-      if (at < 0 || at + 2 > to)
+      if (at === -1 || at + 2 > to)
         return [index + 2, this.atom("raw", source.slice(index, index + 2))];
       return [at + 2, this.atom("math", source.slice(index, at + 2))];
     }

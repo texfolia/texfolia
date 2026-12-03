@@ -109,11 +109,11 @@ const tokens = [
   "é",
   "é",
   "😀",
-  "\ud800",
+  "\uD800",
   "日本語",
   "١٢٣",
   " ",
-  " ",
+  "\u2028",
   "\r\n",
   "\\end",
   "\\begin",
@@ -188,7 +188,7 @@ export function compare(text: string): Mismatch[] {
   } catch {
     return []; // Nested too deeply for the reference's recursion.
   }
-  const actual = results(next as unknown as typeof reference, text);
+  const actual = results(next, text);
   const mismatches: Mismatch[] = [];
   for (const key of Object.keys(expected))
     if (expected[key] !== actual[key])

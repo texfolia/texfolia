@@ -493,7 +493,7 @@ export function VisualEditor({
         break;
       case "figure":
       case "table":
-        if (floatFile && !readOnly) setTimeout(() => setInsertForm(command));
+        if (floatFile && !readOnly) setTimeout(() => setInsertForm(command), 0);
         break;
       case "selectAll":
         editor.commands.focus();
@@ -591,7 +591,7 @@ export function VisualEditor({
     let offset = 0;
     for (let line = 1; line < jump.line; line++) {
       const next = source.indexOf("\n", offset);
-      if (next < 0) break;
+      if (next === -1) break;
       offset = next + 1;
     }
     const anchor = offset + (jump.column ?? 1) - 1;

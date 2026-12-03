@@ -47,7 +47,7 @@ function retryDeadline(response: Response) {
   const header =
     response.headers.get("Retry-After") ??
     response.headers.get("X-Retry-After");
-  const seconds = header === null ? NaN : Number(header);
+  const seconds = header === null ? Number.NaN : Number(header);
   const deadline = Number.isFinite(seconds)
     ? Date.now() + Math.max(1, seconds) * 1000
     : Date.parse(header ?? "");

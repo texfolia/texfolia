@@ -384,7 +384,7 @@ export function projectTools({
       const ranges = edits
         .map(({ oldText, newText }, index) => {
           const from = content.indexOf(oldText);
-          if (from < 0 || content.indexOf(oldText, from + oldText.length) >= 0)
+          if (from === -1 || content.includes(oldText, from + oldText.length))
             throw new Error(
               `Edit ${index + 1}: oldText must match exactly once. Read the file and choose a unique passage.`,
             );
@@ -547,7 +547,7 @@ export function projectTools({
       });
       const result: unknown = await response.json();
       if (!response.ok)
-        throw new Error("Compile submission failed: " + JSON.stringify(result));
+        throw new Error(`Compile submission failed: ${JSON.stringify(result)}`);
       return result;
     }),
     toolDefinition({

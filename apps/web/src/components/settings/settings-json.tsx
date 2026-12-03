@@ -34,11 +34,11 @@ function problemDiagnostics(
   return problems.flatMap(({ key, message }) => {
     if (!key) return [];
     const at = text.indexOf(JSON.stringify(key));
-    const from = at < 0 ? 0 : at;
+    const from = at === -1 ? 0 : at;
     return [
       {
         from,
-        to: at < 0 ? 0 : from + JSON.stringify(key).length,
+        to: at === -1 ? 0 : from + JSON.stringify(key).length,
         severity: "warning" as const,
         message: `${message} It is ignored.`,
       },

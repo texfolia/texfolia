@@ -163,8 +163,8 @@ test("compile failures are terminal and carry the saved log; everything else is 
       diagnostics: [diagnostic],
       files: { "main.log": "full transcript" },
     }));
-    const error = await run().catch((cause) => cause);
-    expect(error).toBeInstanceOf(HttpError);
+    const error = await run().catch((cause: unknown) => cause);
+    if (!(error instanceof HttpError)) throw new Error("Expected an HttpError");
     expect(error).toMatchObject({
       status,
       message: status === 408 ? "Failed. Compare plans to upgrade." : "Failed",
@@ -179,7 +179,7 @@ test("compile failures are terminal and carry the saved log; everything else is 
   const invalid = harness(() =>
     Response.json({ error: "Bad paths", code: "invalid" }, { status: 400 }),
   );
-  expect(await invalid.run().catch((cause) => cause)).toMatchObject({
+  expect(await invalid.run().catch((cause: unknown) => cause)).toMatchObject({
     status: 400,
     message: "Bad paths",
   });
@@ -193,7 +193,9 @@ test("compile failures are terminal and carry the saved log; everything else is 
       }),
   ]) {
     const { run } = harness(response);
-    expect(await run().catch((cause) => cause)).toBeInstanceOf(EngineError);
+    expect(await run().catch((cause: unknown) => cause)).toBeInstanceOf(
+      EngineError,
+    );
   }
 });
 
@@ -207,7 +209,7 @@ test("a truncated response is retryable", async () => {
     const data = await response.arrayBuffer();
     return new Response(data.slice(0, 1200), { headers: response.headers });
   });
-  expect(await fixture.run().catch((cause) => cause)).toBeInstanceOf(
+  expect(await fixture.run().catch((cause: unknown) => cause)).toBeInstanceOf(
     EngineError,
   );
 });
@@ -246,7 +248,7 @@ test("cancelling stops the compiler's run before the build settles", async () =>
   void pending.catch(() => {});
   const id = await started.promise;
   controller.abort(new Error("superseded"));
-  const error = await pending.catch((cause) => cause);
+  const error = await pending.catch((cause: unknown) => cause);
   expect(error).toBeInstanceOf(EngineError);
   expect(compiler.cancelled).toEqual([id]);
 });

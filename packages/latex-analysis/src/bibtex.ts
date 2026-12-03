@@ -113,7 +113,7 @@ export function uniqueEntryKey(key: string, existing: Iterable<string>) {
 
 /** The text to insert at the end of `source` so `entry` follows a blank line. */
 export function entryAppendix(source: string, entry: string) {
-  const body = entry.trim() + "\n";
+  const body = `${entry.trim()}\n`;
   if (!source.trim()) return body;
   const trailing = /\n*$/.exec(source)?.[0].length ?? 0;
   return "\n".repeat(Math.max(0, 2 - trailing)) + body;

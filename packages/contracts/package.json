@@ -17,7 +17,7 @@
   "scripts": {
     "schemas": "bun run scripts/settings-schemas.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@texfolia/tsconfig": "workspace:*",

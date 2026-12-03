@@ -147,21 +147,19 @@ const sections: PolicySection[] = [
     id: "browser-storage",
     title: "Cookies and browser storage",
     body: (
-      <>
-        <p>
-          Session cookies support sign-in. Your browser also stores appearance
-          and editor preferences, workspace layout, and a local cache of
-          collaborative text for reconnecting and offline edits. Signing out
-          removes your account’s cached collaborative text and workspace layouts
-          from the current browser, along with legacy recovery drafts shared
-          across accounts. This includes edits that have not synchronized. The
-          sign-out dialog warns before discarding these edits. Save them while
-          connected before signing out. Saved documents can be downloaded again
-          after you sign in. Appearance and editor preferences remain in this
-          browser. If cache removal fails, Texfolia shows an error so you can
-          retry or clear Texfolia's site data in your browser.
-        </p>
-      </>
+      <p>
+        Session cookies support sign-in. Your browser also stores appearance and
+        editor preferences, workspace layout, and a local cache of collaborative
+        text for reconnecting and offline edits. Signing out removes your
+        account’s cached collaborative text and workspace layouts from the
+        current browser, along with legacy recovery drafts shared across
+        accounts. This includes edits that have not synchronized. The sign-out
+        dialog warns before discarding these edits. Save them while connected
+        before signing out. Saved documents can be downloaded again after you
+        sign in. Appearance and editor preferences remain in this browser. If
+        cache removal fails, Texfolia shows an error so you can retry or clear
+        Texfolia's site data in your browser.
+      </p>
     ),
   },
   {
@@ -196,26 +194,22 @@ const sections: PolicySection[] = [
     id: "privacy-requests",
     title: "Privacy rights and requests",
     body: (
-      <>
-        <ToBeCompleted>
-          Add applicable privacy rights, the process for access, correction, and
-          deletion requests, identity verification, and the contact responsible
-          for handling requests. Confirm any statements about advertising,
-          selling data, or AI training.
-        </ToBeCompleted>
-      </>
+      <ToBeCompleted>
+        Add applicable privacy rights, the process for access, correction, and
+        deletion requests, identity verification, and the contact responsible
+        for handling requests. Confirm any statements about advertising, selling
+        data, or AI training.
+      </ToBeCompleted>
     ),
   },
   {
     id: "policy-changes",
     title: "Changes to this policy",
     body: (
-      <>
-        <ToBeCompleted>
-          Explain how policy changes are dated and communicated, and add the
-          approved disclosures for legal demands and business transfers.
-        </ToBeCompleted>
-      </>
+      <ToBeCompleted>
+        Explain how policy changes are dated and communicated, and add the
+        approved disclosures for legal demands and business transfers.
+      </ToBeCompleted>
     ),
   },
 ];

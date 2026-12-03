@@ -7,6 +7,8 @@
     "moduleDetection": "force",
     "allowJs": true,
     "moduleResolution": "bundler",
+    // Workspace packages resolve to their source, so checks need no build.
+    "customConditions": ["@texfolia/source"],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "noEmit": true,

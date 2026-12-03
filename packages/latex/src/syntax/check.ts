@@ -253,7 +253,6 @@ export function checkSyntax(
 
         case "BracedGroup":
           depth++;
-          return;
       }
     },
     leave(ref) {

@@ -149,7 +149,12 @@ export function getStripeClient(apiKey: string) {
 
 type BillingRequest = {
   path?: string;
-  body?: any;
+  body?: {
+    plan?: unknown;
+    customerType?: unknown;
+    annual?: unknown;
+    seats?: unknown;
+  };
 };
 
 export function assertBillingScope(ctx: BillingRequest) {
@@ -174,7 +179,7 @@ export const enforceBillingScope = createAuthMiddleware(async (ctx) =>
 );
 
 // Nothing is left to renew in these, as in Better Auth's check of organizations.
-const endedStatuses = ["canceled", "incomplete", "incomplete_expired"];
+const endedStatuses = new Set(["canceled", "incomplete", "incomplete_expired"]);
 
 /**
  * Whether Stripe would keep billing this customer. One that is set to cancel
@@ -190,7 +195,7 @@ export async function hasRenewingSubscription(
     limit: 100,
   }))
     if (
-      !endedStatuses.includes(subscription.status) &&
+      !endedStatuses.has(subscription.status) &&
       !subscription.cancel_at_period_end &&
       !subscription.cancel_at
     )

@@ -6,7 +6,7 @@ import type {
   editorVersionSchema,
   ProjectCoordinatorCore,
 } from "./coordinator";
-import { type Plan } from "./limits";
+import type { Plan } from "./limits";
 import { HttpError } from "./types";
 
 export type BuildSubmission = {

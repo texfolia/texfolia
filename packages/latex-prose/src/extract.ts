@@ -164,7 +164,7 @@ function isLetter(c: number) {
     return (
       (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)
     );
-  if (c !== c) return false; // NaN: past the end.
+  if (Number.isNaN(c)) return false; // Past the end.
   let known = letters[c];
   if (!known)
     letters[c] = known = letterPattern.test(String.fromCharCode(c)) ? 1 : 2;

@@ -86,13 +86,18 @@ export const Route = createFileRoute("/share/$token")({
       { name: "referrer", content: "no-referrer" },
     ],
   }),
-  component: () => (
+  component: SharedProjectUnavailable,
+});
+
+function SharedProjectUnavailable() {
+  const { full } = Route.useSearch();
+  return (
     <Page>
-      {Route.useSearch().full ? (
+      {full ? (
         <ProjectSharingLimit retryHref="?full=false" />
       ) : (
         <LinkNoLongerWorks />
       )}
     </Page>
-  ),
-});
+  );
+}

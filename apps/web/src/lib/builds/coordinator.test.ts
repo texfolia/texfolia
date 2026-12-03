@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { type TestEngine } from "../../../test/builds/engine";
+import type { TestEngine } from "../../../test/builds/engine";
 import { createBuildsRuntime } from "../../../test/builds/runtime";
 import { buildText } from "../../../test/builds/stores";
 

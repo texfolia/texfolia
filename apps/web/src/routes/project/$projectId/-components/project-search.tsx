@@ -464,15 +464,14 @@ export function ProjectSearch({
         role="status"
         className="text-muted-foreground shrink-0 border-t px-2 py-1 text-xs"
       >
-        {replaceNotice
-          ? replaceNotice
-          : result?.error
+        {replaceNotice ||
+          (result?.error
             ? "Fix the regular expression to search or replace."
             : !deferred
               ? "Searches text files, including unsaved edits. Binary files are skipped."
               : !result?.total
                 ? "No results."
-                : `${result.total}${result.truncated ? "+" : ""} ${result.total === 1 ? "result" : "results"} in ${result.files.length} ${result.files.length === 1 ? "file" : "files"}${result.truncated ? ". Refine the search to see more." : ""}`}
+                : `${result.total}${result.truncated ? "+" : ""} ${result.total === 1 ? "result" : "results"} in ${result.files.length} ${result.files.length === 1 ? "file" : "files"}${result.truncated ? ". Refine the search to see more." : ""}`)}
       </p>
     </div>
   );

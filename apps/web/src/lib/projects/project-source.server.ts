@@ -1,7 +1,7 @@
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import * as v from "valibot";
+import type * as v from "valibot";
 
 import {
   invalidateSourceBuild,

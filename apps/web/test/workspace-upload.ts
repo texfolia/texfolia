@@ -378,7 +378,7 @@ try {
   await page
     .locator('.cm-content[contenteditable="true"]')
     .waitFor()
-    .catch(async (error) => {
+    .catch(async (error: unknown) => {
       console.error(await page.locator("body").innerText());
       throw error;
     });
@@ -525,7 +525,7 @@ try {
   await page
     .locator(".react-pdf__Page__canvas")
     .waitFor()
-    .catch(async (error) => {
+    .catch(async (error: unknown) => {
       console.error(await page.locator("body").innerText());
       throw error;
     });

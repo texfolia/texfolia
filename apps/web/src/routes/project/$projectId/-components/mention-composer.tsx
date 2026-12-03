@@ -45,7 +45,7 @@ function serializeElement(root: HTMLElement): string {
   let out = "";
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      out += (node.textContent ?? "").replaceAll("\u00a0", " ");
+      out += (node.textContent ?? "").replaceAll("\u00A0", " ");
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
@@ -106,7 +106,7 @@ function activeQueryInSelection(root: HTMLElement) {
   const textNode = range.startContainer as Text;
   const before = (textNode.textContent ?? "")
     .slice(0, range.startOffset)
-    .replaceAll("\u00a0", " ");
+    .replaceAll("\u00A0", " ");
   const query = mentionQueryBefore(before);
   if (!query) return null;
   return {
@@ -254,7 +254,7 @@ export function MentionComposer({
     } else {
       parent.insertBefore(chip, textNode);
       parent.insertBefore(trailing, chip.nextSibling);
-      parent.removeChild(textNode);
+      textNode.remove();
     }
 
     const selection = window.getSelection();

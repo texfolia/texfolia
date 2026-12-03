@@ -57,7 +57,8 @@ const folders = [".agents", "skills", "proofread"].reduce<string[]>(
       name,
       kind: "folder",
     });
-    return [...ids, id];
+    ids.push(id);
+    return ids;
   },
   [],
 );
@@ -118,26 +119,26 @@ const source = () =>
 function select(page: Page, needle: string, length = 0, offset = 0) {
   return page.evaluate(
     ({ needle, length, offset }) => {
-      const element = document.querySelector(".rich-text-latex") as
-        | (HTMLElement & {
-            editor?: {
-              state: {
-                doc: {
-                  descendants: (
-                    visit: (
-                      node: { isText: boolean; text?: string },
-                      pos: number,
-                    ) => boolean | void,
-                  ) => void;
-                };
-              };
-              commands: {
-                focus: () => void;
-                setTextSelection: (range: { from: number; to: number }) => void;
+      const element = document.querySelector<
+        HTMLElement & {
+          editor?: {
+            state: {
+              doc: {
+                descendants: (
+                  visit: (
+                    node: { isText: boolean; text?: string },
+                    pos: number,
+                  ) => boolean | void,
+                ) => void;
               };
             };
-          })
-        | null;
+            commands: {
+              focus: () => void;
+              setTextSelection: (range: { from: number; to: number }) => void;
+            };
+          };
+        }
+      >(".rich-text-latex");
       const editor = element?.editor;
       if (!editor) throw new Error("No visual editor");
       let found = -1;

@@ -138,7 +138,7 @@ export function useAssistantThreads(
         if (newest) await open(newest.id, abort.signal);
         else setLoading(false);
       })
-      .catch((failure) => {
+      .catch((failure: unknown) => {
         if (!abort.signal.aborted) {
           setLoading(false);
           setError(failureMessage(failure, "Could not load chats."));
@@ -237,7 +237,7 @@ export function useAssistantThreads(
         )[0];
         return newest && open(newest.id);
       })
-      .catch((failure) => setError(String(failure)));
+      .catch((failure: unknown) => setError(String(failure)));
   }
 
   const requested = useSyncExternalStore(prompt.subscribe, prompt.get) !== null;

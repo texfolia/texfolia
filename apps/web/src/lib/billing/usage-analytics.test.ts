@@ -351,9 +351,7 @@ describe("CSV export", () => {
       "daily,2026-11-01,Acme Lab,,,,3.500000,0.250000,3.750000,2000,800,4,2,1,1.25,,4",
     );
     expect(csv).toContain("ai_by_model,,Acme Lab,,,openai/gpt-5,3.500000");
-    expect(csv).toContain(
-      'ai_by_project,,Acme Lab,,"' + "'=Paper, 2026" + '",,3.500000',
-    );
+    expect(csv).toContain(`ai_by_project,,Acme Lab,,"'=Paper, 2026",,3.500000`);
     expect(csv).toContain("ai_by_member,,Acme Lab,ada@example.com,,,3.500000");
     expect(csv).toContain("storage_by_project");
     expect(csv).toContain(

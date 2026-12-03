@@ -44,7 +44,7 @@ test("escapes all LaTeX special characters and normalizes internal line breaks",
     escapeLatexCell("  line 1\r\n  line 2\nline 3  "),
     "line 1 line 2 line 3",
   );
-  assert.equal(escapeLatexCell("hello\u00a0world"), "hello world");
+  assert.equal(escapeLatexCell("hello\u00A0world"), "hello world");
 });
 
 test("converts Excel-style HTML with style classes, alignment, and bold headers", () => {

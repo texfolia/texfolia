@@ -15,7 +15,7 @@ const relativePathSchema = v.pipe(
   v.check(
     (path) =>
       // oxlint-disable-next-line no-control-regex -- Paths must reject control characters.
-      !/[\\:\u0000-\u001f]/.test(path) &&
+      !/[\\:\u0000-\u001F]/.test(path) &&
       path
         .split("/")
         .every((part) => part !== "" && part !== "." && part !== ".."),

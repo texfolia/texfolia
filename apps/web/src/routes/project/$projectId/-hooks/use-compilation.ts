@@ -1,4 +1,4 @@
-import { type BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "@texfolia/contracts";
 import type { FileDiagnostic } from "@texfolia/latex";
 import {
   type RefObject,

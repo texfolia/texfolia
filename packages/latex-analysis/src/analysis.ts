@@ -25,7 +25,7 @@ export type ProjectDiagnosticCode =
  * keys it may be a typo of.
  */
 export function unknownCitationKey(diagnostic: Diagnostic): string | undefined {
-  const key = diagnostic.data?.["key"];
+  const key = diagnostic.data?.key;
   return diagnostic.code === "unknown-citation" && typeof key === "string"
     ? key
     : undefined;
@@ -155,7 +155,7 @@ function normalizeRelativePath(path: string) {
   for (const segment of path.split("/")) {
     if (!segment || segment === ".") continue;
     if (segment === "..") {
-      if (parts.length && parts[parts.length - 1] !== "..") parts.pop();
+      if (parts.length && parts.at(-1) !== "..") parts.pop();
       else parts.push("..");
     } else {
       parts.push(segment);

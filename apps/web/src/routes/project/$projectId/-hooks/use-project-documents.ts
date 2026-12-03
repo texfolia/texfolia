@@ -15,6 +15,7 @@ import {
   type ProjectNode,
   projectPaths,
 } from "#/lib/projects";
+
 function samePaths(
   a: ReadonlyMap<string, string>,
   b: ReadonlyMap<string, string>,

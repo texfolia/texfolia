@@ -174,7 +174,8 @@ export async function checkShareLinks({
     await eventually(
       () =>
         guest.messages.some(
-          (m) => m.type === "error" && /Viewers cannot edit/.test(m.message),
+          (m) =>
+            m.type === "error" && m.message.includes("Viewers cannot edit"),
         ),
       "Guest could write",
     );

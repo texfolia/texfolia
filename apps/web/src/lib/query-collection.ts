@@ -79,10 +79,8 @@ export function createQueryCollection<
   });
   return {
     queryClient,
-    collection: createCollection<
-      T,
-      TKey,
-      QueryCollectionUtils<T, TKey, T, unknown>
-    >(options),
+    collection: createCollection<T, TKey, QueryCollectionUtils<T, TKey, T>>(
+      options,
+    ),
   };
 }

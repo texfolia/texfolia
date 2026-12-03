@@ -121,7 +121,7 @@ export async function gitServer() {
           output[i + 2] === 13 &&
           output[i + 3] === 10,
       );
-      if (split < 0)
+      if (split === -1)
         return new Response(await new Response(child.stderr).text(), {
           status: 500,
         });

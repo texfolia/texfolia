@@ -8,7 +8,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import * as v from "valibot";
+import type * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
 import {

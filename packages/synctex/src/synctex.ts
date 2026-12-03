@@ -80,7 +80,10 @@ export class SyncTex {
   #lastPage: Page | null = null;
   #lastAt = -1;
 
-  /** @internal Use `parseSyncTex` or `readSyncTex`. */
+  /**
+   * Use `parseSyncTex` or `readSyncTex`.
+   * @internal
+   */
   constructor(data: Data) {
     this.#data = data;
     this.#n = data.nodes;
@@ -409,7 +412,7 @@ export class SyncTex {
         if (first[r]! >= 0) ids[next[runFiles[r]!]!++] = r;
       for (let f = 0; f < files; f++)
         ids
-          .subarray(starts[f]!, starts[f + 1]!)
+          .subarray(starts[f], starts[f + 1])
           .sort((a, b) => runLines[a]! - runLines[b]! || a - b);
     }
     const runs = new Uint32Array(ids.length);

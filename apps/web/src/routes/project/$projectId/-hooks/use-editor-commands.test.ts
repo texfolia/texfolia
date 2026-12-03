@@ -100,7 +100,7 @@ test("readClipboardPayload reads HTML and plain text via clipboard.read() and fa
         presentationStyle: "unspecified",
         getType: async (type: string) =>
           new Blob([type === "text/html" ? html : text], { type }),
-      } as ClipboardItem,
+      },
     ],
     readText: async () => "fallback",
   });

@@ -106,16 +106,18 @@ describe("compactHistory", () => {
     expect(compacted[2]?.content).not.toContain(big);
     expect(compacted[2]?.content).toContain("version v1");
     expect(compacted[1]?.thinking).toBeUndefined();
-    expect(compacted[6]).toEqual(messages[6]!);
+    expect(compacted[6]).toEqual(messages[6]);
     expect(compacted[5]?.thinking).toBeDefined();
   });
 
   test("bounds input tokens in a long thread", () => {
     const sizes: number[] = [];
-    let messages: ModelMessage[] = [];
+    const messages: ModelMessage[] = [];
     for (let index = 0; index < 300; index++) {
-      messages = [...messages, ...turn(index, "y".repeat(2_000))];
-      messages.push({ role: "assistant", content: "z".repeat(3_000) });
+      messages.push(...turn(index, "y".repeat(2_000)), {
+        role: "assistant",
+        content: "z".repeat(3_000),
+      });
       sizes.push(estimateTokens(compactHistory(messages, 8_000)));
     }
     expect(Math.max(...sizes)).toBeLessThanOrEqual(8_000);
@@ -126,11 +128,11 @@ describe("compactHistory", () => {
   });
 
   test("keeps the compacted prefix stable across most turns", () => {
-    let messages: ModelMessage[] = [];
+    const messages: ModelMessage[] = [];
     let changes = 0;
     let previous: string | undefined;
     for (let index = 0; index < 120; index++) {
-      messages = [...messages, ...turn(index, "y".repeat(2_000))];
+      messages.push(...turn(index, "y".repeat(2_000)));
       const first = JSON.stringify(compactHistory(messages, 8_000)[0]);
       if (previous !== undefined && first !== previous) changes++;
       previous = first;

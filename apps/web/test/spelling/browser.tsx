@@ -1,4 +1,5 @@
-import CodeMirror, { EditorView } from "@uiw/react-codemirror";
+import type { EditorView } from "@uiw/react-codemirror";
+import CodeMirror from "@uiw/react-codemirror";
 import { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 

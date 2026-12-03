@@ -42,6 +42,7 @@ function boot({
     },
   };
   // oxlint-disable-next-line typescript/no-implied-eval -- The script under test.
+  // oxlint-disable-next-line no-new-func, no-implied-eval -- Runs the inline bootstrap script as the page would.
   new Function(
     "localStorage",
     "matchMedia",

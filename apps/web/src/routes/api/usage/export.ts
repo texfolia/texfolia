@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/usage/export")({
         const url = new URL(request.url);
         const period = parsePeriod(url.searchParams.get("period"));
         const rawOrg = url.searchParams.get("organizationId")?.trim();
-        const organizationId = rawOrg ? rawOrg : undefined;
+        const organizationId = rawOrg || undefined;
 
         try {
           const dashboard = await getUsageDashboard(context.db, {

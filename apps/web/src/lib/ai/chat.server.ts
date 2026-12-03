@@ -520,7 +520,7 @@ export async function startAssistant({
           (message) =>
             message.id === userMessage.output.id && message.role === "user",
         );
-        if (retryAt >= 0) {
+        if (retryAt !== -1) {
           history = history.slice(0, retryAt + 1);
           await tx
             .delete(aiMessage)

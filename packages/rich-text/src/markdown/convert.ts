@@ -5,7 +5,8 @@ import type {
   Schema,
 } from "@tiptap/pm/model";
 
-import { SourceMap, SourceWriter, walkInline } from "../source-map";
+import type { SourceMap } from "../source-map";
+import { SourceWriter, walkInline } from "../source-map";
 import { markdownSchema } from "./schema";
 
 /**
@@ -25,7 +26,7 @@ const mentionToken = /^@\[([^\]\r\n]+)\]\(mention:([A-Za-z0-9_-]{1,128})\)/;
 
 function lineEnd(source: string, index: number) {
   const newline = source.indexOf("\n", index);
-  return newline < 0 ? source.length : newline;
+  return newline === -1 ? source.length : newline;
 }
 
 /** The start of the next line with text, or the end. */
@@ -117,7 +118,7 @@ class Parser {
       const marker = opening[2] ?? "```";
       const openEnd = index + line.length;
       const closing = new RegExp(
-        `^ {0,3}${marker[0] === "`" ? "`" : "~"}{${marker.length},}[ \\t]*$`,
+        `^ {0,3}${marker.startsWith("`") ? "`" : "~"}{${marker.length},}[ \\t]*$`,
       );
       let at = openEnd;
       while (at < source.length) {
@@ -315,7 +316,7 @@ class Parser {
     const before = source[index - 1] ?? "";
     if (!after || /\s/.test(after)) return -1;
     // `_` inside a word is text, as in snake_case.
-    if (delimiter[0] === "_" && /[\p{L}\p{N}]/u.test(before)) return -1;
+    if (delimiter.startsWith("_") && /[\p{L}\p{N}]/u.test(before)) return -1;
     let at = index + delimiter.length + 1;
     while (at <= to - delimiter.length) {
       if (source[at] === "\\") {
@@ -327,7 +328,7 @@ class Parser {
         source.startsWith(delimiter, at) &&
         !/\s/.test(source[at - 1] ?? " ") &&
         source[at + delimiter.length] !== delimiter[0] &&
-        (delimiter[0] !== "_" ||
+        (!delimiter.startsWith("_") ||
           !/[\p{L}\p{N}]/u.test(source[at + delimiter.length] ?? ""))
       )
         return at + delimiter.length;

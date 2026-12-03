@@ -39,9 +39,7 @@ export function FilesProjectForm({
     }
     if (next.some((file) => file.size > maxSourceFileBytes)) {
       setError(
-        "Each file must be " +
-          maxSourceFileBytes / mebibyte +
-          " MiB or smaller.",
+        `Each file must be ${maxSourceFileBytes / mebibyte} MiB or smaller.`,
       );
       return;
     }
@@ -49,9 +47,9 @@ export function FilesProjectForm({
       next.reduce((total, file) => total + file.size, 0) > maxSourceProjectBytes
     ) {
       setError(
-        "Project files must total " +
-          maxSourceProjectBytes / mebibyte +
-          " MiB or less.",
+        `Project files must total ${
+          maxSourceProjectBytes / mebibyte
+        } MiB or less.`,
       );
       return;
     }

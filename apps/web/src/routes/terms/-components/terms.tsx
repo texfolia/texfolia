@@ -29,13 +29,11 @@ const sections: PolicySection[] = [
     id: "accounts-and-use",
     title: "Accounts and acceptable use",
     body: (
-      <>
-        <ToBeCompleted>
-          Define eligibility and age requirements, account responsibilities,
-          prohibited uses, abuse handling, and the process for content or
-          copyright complaints.
-        </ToBeCompleted>
-      </>
+      <ToBeCompleted>
+        Define eligibility and age requirements, account responsibilities,
+        prohibited uses, abuse handling, and the process for content or
+        copyright complaints.
+      </ToBeCompleted>
     ),
   },
   {
@@ -184,38 +182,32 @@ const sections: PolicySection[] = [
     id: "termination",
     title: "Suspension and termination",
     body: (
-      <>
-        <ToBeCompleted>
-          Define when access may be suspended or terminated, how users are
-          notified, and how account closure affects subscriptions and access to
-          content.
-        </ToBeCompleted>
-      </>
+      <ToBeCompleted>
+        Define when access may be suspended or terminated, how users are
+        notified, and how account closure affects subscriptions and access to
+        content.
+      </ToBeCompleted>
     ),
   },
   {
     id: "legal-terms",
     title: "Availability, liability, and disputes",
     body: (
-      <>
-        <ToBeCompleted>
-          Add approved availability and warranty language, liability terms,
-          governing law, and dispute handling. No jurisdiction or liability
-          limit has been selected for this template.
-        </ToBeCompleted>
-      </>
+      <ToBeCompleted>
+        Add approved availability and warranty language, liability terms,
+        governing law, and dispute handling. No jurisdiction or liability limit
+        has been selected for this template.
+      </ToBeCompleted>
     ),
   },
   {
     id: "terms-changes",
     title: "Changes and contact",
     body: (
-      <>
-        <ToBeCompleted>
-          Explain how changes to the service and terms are communicated, and add
-          a monitored support contact.
-        </ToBeCompleted>
-      </>
+      <ToBeCompleted>
+        Explain how changes to the service and terms are communicated, and add a
+        monitored support contact.
+      </ToBeCompleted>
     ),
   },
 ];

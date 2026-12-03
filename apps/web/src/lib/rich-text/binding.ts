@@ -14,7 +14,7 @@ import {
 } from "@tiptap/pm/state";
 import { diffChars } from "diff";
 import type { Awareness } from "y-protocols/awareness";
-import * as Y from "yjs";
+import type * as Y from "yjs";
 
 /** How a visual editor reads and writes its source text. */
 export type SourceFormat = {

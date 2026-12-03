@@ -59,12 +59,15 @@ export class Chunked {
    * Hands out the values a chunk at a time, in order, dropping each chunk
    * once it has been handed out.
    */
-  forEach(use: (chunk: IntArray, offset: number) => void) {
+  forEach(visit: (chunk: IntArray, offset: number) => void) {
     const chunks = this.#chunks;
     this.#chunks = [];
     for (let c = 0; c < chunks.length; c++) {
       const offset = c * SIZE;
-      use(chunks[c]!.subarray(0, Math.min(SIZE, this.length - offset)), offset);
+      visit(
+        chunks[c]!.subarray(0, Math.min(SIZE, this.length - offset)),
+        offset,
+      );
       chunks[c] = undefined as never;
     }
     this.length = 0;

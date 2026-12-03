@@ -74,9 +74,7 @@ export function PdfVersion({
         onSourceError={() =>
           onFail(id, "Could not read this PDF. Try another file.")
         }
-        onPassword={(respond, reason) =>
-          onPassword(id, respond as (password: string) => void, reason)
-        }
+        onPassword={(respond, reason) => onPassword(id, respond, reason)}
         onItemClick={onLink}
         loading={
           onEnterPassword ? (

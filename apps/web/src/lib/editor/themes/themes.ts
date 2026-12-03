@@ -50,7 +50,7 @@ export function contrast(a: string, b: string) {
     const hex = color.slice(1);
     const digits = hex.length < 6 ? hex.replace(/./g, "$&$&") : hex;
     const [red, green, blue] = [0, 2, 4].map((at) => {
-      const value = parseInt(digits.slice(at, at + 2), 16) / 255;
+      const value = Number.parseInt(digits.slice(at, at + 2), 16) / 255;
       return value <= 0.03928
         ? value / 12.92
         : ((value + 0.055) / 1.055) ** 2.4;

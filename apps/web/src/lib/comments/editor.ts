@@ -94,7 +94,9 @@ class CommentMarker extends GutterMarker {
     super();
   }
   override eq(other: CommentMarker) {
-    return other.active === this.active && other.ids.join() === this.ids.join();
+    return (
+      other.active === this.active && other.ids.join(",") === this.ids.join(",")
+    );
   }
   override toDOM() {
     const button = document.createElement("button");

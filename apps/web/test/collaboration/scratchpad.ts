@@ -206,7 +206,7 @@ export async function checkScratchpad({
         viewer.messages.some(
           (message) =>
             message.type === "error" &&
-            /Viewers cannot edit/.test(message.message),
+            message.message.includes("Viewers cannot edit"),
         ),
       "Viewer could edit the scratchpad",
     );

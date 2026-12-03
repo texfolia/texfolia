@@ -32,7 +32,7 @@
     "release": "bun scripts/release.mjs",
     "release:check": "bun scripts/release.mjs --check",
     "test": "turbo run test",
-    "test:repo": "bun test ./scripts/*.test.mjs",
+    "test:unit": "bun test --conditions=@texfolia/source --parallel",
     "typecheck": "turbo run typecheck",
     "version-packages": "changeset version"
   },
@@ -40,6 +40,7 @@
     "@changesets/cli": "^2.29.4",
     "@types/bun": "^1.4.4",
     "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "postcss": "8.5.33",
     "turbo": "^2.11.13"
   },

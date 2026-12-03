@@ -1,9 +1,9 @@
 # CI selection and caches
 
 The CI workflow runs on pull requests and on every push to `main`. The
-`Select checks` job computes one plan with full Git history. `Checks` always
-runs. The Postgres, browser, and LaTeX engine jobs start when the plan selects
-their suites. The browser job runs two shards in parallel when both have suites.
+`Select checks` job computes one plan with full Git history. Lint, type
+checking, builds, unit tests, integration suites, and the LaTeX engine then run
+as separate jobs at the same time. None of them waits for another's build.
 
 A newer push to a pull request cancels that pull request's older run. Runs on
 `main` are never canceled, so each commit there has its own result.
@@ -12,117 +12,166 @@ On pull requests, the selector diffs against the pull request base SHA. Selectio
 uses the merge-base diff, including deleted paths and both sides of renames.
 Missing history selects every check.
 
-On pushes to `main`, the workflow sets `CI_FULL_RUN=true` and every check runs
-with the full Turbo task set. Each commit on `main` is checked as merged, which catches
-breakage from merge order or direct pushes that a pull request diff would miss.
-These runs also save Turbo caches in the `main` scope, which pull requests can
-restore.
+On pushes to `main`, the workflow sets `CI_FULL_RUN=true` and every check runs.
+Each commit on `main` is checked as merged, which catches breakage from merge
+order or direct pushes that a pull request diff would miss. These runs also
+record test durations (see [Shards](#shards)).
 
-## Check inputs
+## Jobs
 
-For scoped pull requests, Turbo type checks and tests use `--affected` with
-`TURBO_SCM_BASE` set to the pull request base SHA. Turbo finds the Go compiler through
-`go.work`. Repository link checks, `bun run lint:js`, and `bun fmt --check` run
-once from the root, including on documentation changes.
+| Job          | Runs                                                                                     | When                                             |
+| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Lint         | `bun run check:repo`, `bun run lint:js`, `bun fmt --check`, and Go lint and formatting   | Always; Go only for compiler changes             |
+| Typecheck    | `turbo run typecheck`, which is `bun check` in every workspace                           | Changes in `apps/web`, `apps/docs`, or a package |
+| Build        | `turbo run build`, and the docs smoke test                                               | Same as Typecheck                                |
+| Unit tests   | The unit test files the change can reach, in shards, plus `go test` for compiler changes | When any test is reachable                       |
+| Integration  | The selected browser and database suites, in shards                                      | When any suite is selected                       |
+| LaTeX engine | Compiler integration tests and the suites that need the real compiler                    | Compiler changes or engine suites                |
 
-Changes to shared packages, the lockfile, root configuration, CI configuration,
-root scripts, environment files, Wrangler configuration, generated binding types,
-or schema files select the full current set. Unknown root inputs also select
-all checks. Changes confined to documentation (`apps/docs/content/docs/`,
-`docs/`, `README.md`, `.agents/`, `.zed/`, `LICENSE`) skip package tests and browser
-suites. Changes to `apps/docs` app code or tooling select `docs` typecheck,
-static build (`./out`), and smoke check (which verifies routes, trailing-slash
-redirects, static search, and `llms.txt` against Wrangler's static assets
-server) without running web, compiler, or browser suites. Production deploys
-export `./out` and deploy the `texfolia-docs` Worker with
-`bun run --cwd apps/docs deploy`. A web unit test change selects web checks
-without integration suites.
+Type checks and unit tests read workspace packages from source. Each package
+that builds to `dist` also exports its `src` under the `@texfolia/source`
+condition. `packages/tsconfig/base.json` sets that condition for `bun check`,
+and unit tests run with `bun test --conditions=@texfolia/source`. So neither
+needs a build first. Builds and the published packages still use `dist`, and
+the release script drops the condition from the published manifest.
 
-Runtime web changes select every suite and production-assets because
-browser suites exercise the whole app. The map stays broad until narrower runtime
-dependencies can be proven. Changes confined to a mapped integration test select
-only its owners in the table below. Unknown web test helpers select every suite
-and production-assets. Any change to the compiler selects the engine suites.
+Turbo still hashes each type check and test with its dependencies' sources,
+through a `transit` task that depends on `^transit`. A change to a package
+therefore reruns the checks of every workspace that uses it.
 
-Unit tests verify suite routing and browser shard coverage.
+For scoped pull requests, Typecheck and Build use `--affected` with
+`TURBO_SCM_BASE` set to the pull request base SHA.
 
-| Suite                   | Test inputs under `apps/web/test`                                                      | Additional inputs                            | Job          | Production build | Chromium |
-| ----------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------- | ------------ | ---------------- | -------- |
-| settings                | `settings.ts`                                                                          | Runtime web inputs                           | Postgres     | No               | No       |
-| pricing                 | `pricing.ts`                                                                           | Runtime web inputs                           | Postgres     | Yes              | Yes      |
-| login                   | `login.ts`                                                                             | Runtime web inputs                           | Browser      | No               | Yes      |
-| editor-keymaps          | `editor-keymaps.ts`, `editor-keymaps/`                                                 | Runtime web inputs                           | Browser      | No               | Yes      |
-| spelling                | `spelling.ts`, `spelling/`                                                             | Runtime web inputs                           | Browser      | No               | Yes      |
-| synctex                 | `synctex.ts`, `fixtures/synctex/`, `editor-runtime/`                                   | Runtime web inputs                           | Browser      | No               | Yes      |
-| themes                  | `theme-preview.ts`, `editor-runtime/`                                                  | Runtime web inputs                           | Browser      | No               | Yes      |
-| editor-runtime          | `editor-runtime.ts`, `editor-runtime/`, `pdf-fixture.ts`                               | Runtime web inputs                           | Browser      | No               | Yes      |
-| editor-features         | `editor-features.ts`, `editor-runtime/`, `pdf-fixture.ts`                              | Runtime web inputs                           | Browser      | No               | Yes      |
-| workspace-accessibility | `workspace-accessibility.ts`, `editor-runtime/`, `pdf-fixture.ts`                      | Runtime web inputs                           | Browser      | No               | Yes      |
-| compile-engine          | `compile-engine.ts`                                                                    | Runtime web inputs, anything in the compiler | LaTeX engine | No               | No       |
-| workspace-upload        | `workspace-upload.ts`, `editor-runtime/`                                               | Runtime web inputs, anything in the compiler | LaTeX engine | No               | Yes      |
-| database                | `postgres.ts`, `postgres/`                                                             | Runtime web inputs                           | Postgres     | No               | No       |
-| compile-route           | `compile-route.ts`, `compile-route/`                                                   | Runtime web inputs                           | Postgres     | No               | No       |
-| ai-billing              | `ai-billing.ts`                                                                        | Runtime web inputs                           | Postgres     | No               | No       |
-| assistant               | `ai-assistant.ts`                                                                      | Runtime web inputs                           | Postgres     | Yes              | Yes      |
-| collaboration           | `collaboration.ts`, `collaboration/`, `collaboration-cache.ts`, `collaboration-cache/` | Runtime web inputs                           | Postgres     | No               | Yes      |
-| workspace-metadata      | `workspace-metadata.ts`                                                                | Runtime web inputs                           | Postgres     | Yes              | Yes      |
-| ui-overhaul             | `ui-overhaul.ts`, `pdf-fixture.ts`                                                     | Runtime web inputs                           | Postgres     | Yes              | Yes      |
-| git                     | `git-integration.ts`, `git/`                                                           | Runtime web inputs                           | Postgres     | No               | No       |
-| source-storage          | `source-storage.ts`, `source-storage/`, `worker-integration.ts`                        | Runtime web inputs                           | Postgres     | No               | No       |
-| projects                | `projects.ts`, `projects/`, `worker-integration.ts`                                    | Runtime web inputs                           | Postgres     | No               | No       |
-| production-assets       | `production-assets.ts`, `login.ts`, `pdf-fixture.ts`                                   | Runtime web inputs                           | Postgres     | Yes              | Yes      |
+## Unit test selection
 
-The browser rows are the existing end-to-end coverage. There is no separate
-`e2e` package script in the current workflow. Compiler-only Go changes run the
-compiler checks and the engine suites, and skip web production assets, Postgres,
-and the browser job. Shared package
-changes, including the path-policy fixture in `packages/contracts`, run every
-check.
+`scripts/ci-graph.mjs` builds the runtime import graph from every unit test
+file (`*.test.*` and `*.spec.*` outside `.agents/`). It reads imports with Bun's
+transpiler, follows relative imports, `tsconfig.json` paths, `new URL(…,
+import.meta.url)` workers, and `@texfolia/*` packages to their source. Type-only
+imports don't count, since they can't change a test's result.
 
-The selection job logs its plan. Run the selector regression cases with
-`bun run test:repo`.
+A changed file selects every test that imports it, directly or through other
+modules. A changed module that no test imports selects nothing. A changed file
+that isn't a module, such as a fixture read from disk, selects every test in its
+workspace. A changed `package.json` or `tsconfig.json` also selects the tests of
+every workspace that depends on that one. Documentation selects nothing.
+
+`bun test --changed` isn't used: it doesn't follow imports into other
+workspace packages.
+
+## Integration suite selection
+
+Runtime web changes select every suite and production-assets, because browser
+suites exercise the whole app. So does a change to a package `web` depends on,
+outside the package's tests, `test/`, `bench/`, and `scripts/`. Changes confined to a
+mapped integration test select only its owners in the table below. Unknown web
+test helpers select every suite. Any change to the compiler selects the engine
+suites.
+
+Changes to the lockfile, root configuration, CI configuration, root scripts,
+`packages/tsconfig`, environment files, Wrangler configuration, generated
+binding types, or schema files select the full run. Unknown root inputs also
+select everything. Changes confined to documentation (`apps/docs/content/docs/`,
+`docs/`, `README.md`, `.agents/`, `.zed/`, `LICENSE`) run only Lint. Changes to
+`apps/docs` app code or tooling select the docs type check, static build
+(`./out`), and smoke check (which verifies routes, trailing-slash redirects,
+static search, and `llms.txt` against Wrangler's static assets server) without
+web, compiler, or browser suites. Production deploys export `./out` and deploy
+the `texfolia-docs` Worker with `bun run --cwd apps/docs deploy`.
+
+`scripts/ci-select.mjs` defines each suite's inputs, the commands that run it,
+and what its shard must set up: Postgres (`db`), the production build
+(`build`), or Chromium (`browser`).
+
+| Suite                   | Test inputs under `apps/web/test`                                                      | Job          | Postgres | Production build | Chromium |
+| ----------------------- | -------------------------------------------------------------------------------------- | ------------ | -------- | ---------------- | -------- |
+| settings                | `settings.ts`                                                                          | Integration  | Yes      | No               | No       |
+| pricing                 | `pricing.ts`                                                                           | Integration  | Yes      | Yes              | Yes      |
+| login                   | `login.ts`                                                                             | Integration  | No       | No               | Yes      |
+| editor-keymaps          | `editor-keymaps.ts`, `editor-keymaps/`                                                 | Integration  | No       | No               | Yes      |
+| spelling                | `spelling.ts`, `spelling/`                                                             | Integration  | No       | No               | Yes      |
+| synctex                 | `synctex.ts`, `fixtures/synctex/`, `editor-runtime/`                                   | Integration  | No       | No               | Yes      |
+| themes                  | `theme-preview.ts`, `editor-runtime/`                                                  | Integration  | No       | No               | Yes      |
+| editor-runtime          | `editor-runtime.ts`, `editor-runtime/`, `pdf-fixture.ts`                               | Integration  | No       | No               | Yes      |
+| editor-features         | `editor-features.ts`, `editor-runtime/`, `pdf-fixture.ts`                              | Integration  | No       | No               | Yes      |
+| workspace-accessibility | `workspace-accessibility.ts`, `editor-runtime/`, `pdf-fixture.ts`                      | Integration  | No       | No               | Yes      |
+| visual-editor           | `visual-editor.ts`, `editor-runtime/`, `pdf-fixture.ts`                                | Integration  | No       | No               | Yes      |
+| compile-engine          | `compile-engine.ts`                                                                    | LaTeX engine | Yes      | No               | No       |
+| workspace-upload        | `workspace-upload.ts`, `editor-runtime/`                                               | LaTeX engine | Yes      | No               | Yes      |
+| database                | `postgres.ts`, `postgres/`                                                             | Integration  | Yes      | No               | No       |
+| compile-route           | `compile-route.ts`, `compile-route/`                                                   | Integration  | Yes      | No               | No       |
+| ai-billing              | `ai-billing.ts`                                                                        | Integration  | Yes      | No               | No       |
+| assistant               | `ai-assistant.ts`                                                                      | Integration  | Yes      | Yes              | Yes      |
+| collaboration           | `collaboration.ts`, `collaboration/`, `collaboration-cache.ts`, `collaboration-cache/` | Integration  | Yes      | No               | Yes      |
+| workspace-metadata      | `workspace-metadata.ts`                                                                | Integration  | Yes      | Yes              | Yes      |
+| ui-overhaul             | `ui-overhaul.ts`, `pdf-fixture.ts`                                                     | Integration  | Yes      | Yes              | Yes      |
+| git                     | `git-integration.ts`, `git/`                                                           | Integration  | Yes      | No               | No       |
+| source-storage          | `source-storage.ts`, `source-storage/`, `worker-integration.ts`                        | Integration  | Yes      | No               | No       |
+| projects                | `projects.ts`, `projects/`, `worker-integration.ts`                                    | Integration  | Yes      | No               | No       |
+| production-assets       | `production-assets.ts`, `login.ts`, `pdf-fixture.ts`                                   | Integration  | No       | Yes              | Yes      |
+
+The selection job logs its plan. `scripts/ci-select.test.mjs` covers the
+selection rules; `bun run test:unit` runs it with every other unit test.
 
 `test:billing` stays outside CI because it needs Stripe sandbox credentials.
 
+## Shards
+
+Unit tests and integration suites are split into shards of similar recorded
+duration. Each item goes, longest first, to the shard that would finish
+soonest. A suite also counts the setup its shard doesn't have yet, so suites
+that need Postgres, the production build, or Chromium tend to share shards.
+The number of shards follows the total: about 60 s of unit tests per shard (up
+to 4), and about 75 s of suites per shard (up to 8). A shard of unit tests runs
+its files with `bun test --parallel`, slowest first.
+
+Durations come from `.ci-timings/timings.json`, restored from the Actions cache
+that the latest `main` run saved. Each shard on `main` uploads what it measured,
+and the `Record test timings` job merges it in and saves a new cache entry.
+Tests and suites that no longer exist drop out. When no cache exists,
+`scripts/ci-timings.json` is the starting point. A test without a recorded time
+counts as the median.
+
 ## LaTeX engine
 
-The `LaTeX engine` job builds `apps/compiler/Dockerfile`, starts the image, and
-runs `go test -tags integration` against it before its suites: every engine
-builds a paper with a bibliography, and documents try to run commands and read
-another project. Its layers are cached through GitHub Actions, so a change to
-the Go code rebuilds only the last ones. A change to `texlive.profile` or an
-earlier layer installs TeX Live again, which takes about ten minutes.
+The `LaTeX engine` job builds `apps/compiler/Dockerfile` on top of the TeX Live
+base published to GHCR. Docker builds into its own image store in the
+background while the job installs dependencies. When the base for the current
+`texlive.profile` isn't published yet, `main` publishes it with Buildx and the
+GitHub Actions cache, and a pull request builds TeX Live from source, which
+takes about ten minutes.
+
+The job then runs `go test -tags integration` against the container while the
+engine suites run: every engine builds a paper with a bibliography, and
+documents try to run commands and read another project.
 
 ## Lint
 
-`bun run lint:js` uses Oxlint. `.oxlintrc.json` configures linting and excludes
-generated files. `bunfig.toml` configures formatting.
+`bun run lint:js` runs Oxlint with every category except nursery, the import,
+React, accessibility, promise, Node, JSDoc and Jest plugins, and type-aware
+rules. `.oxlintrc.json` lists each rule that stays off and why: it contradicts
+another rule or the formatter, forbids something the code uses on purpose, or
+its fix changes behaviour. `bunfig.toml` configures formatting.
 
 `bun run check:repo` also checks that links between Markdown files reach an
 existing file and heading.
 
 ## Cache behavior
 
-The shared setup action installs the Bun version pinned in `package.json`.
-It caches the Bun executable and package downloads, then runs
-`bun install --frozen-lockfile`.
+The `setup-bun` action installs the Bun version pinned in `package.json` and
+caches the executable. The shared setup action adds the package download
+cache and runs `bun install --frozen-lockfile`.
 
-GitHub Actions restores Turbo artifacts from `.turbo/cache`. Checks and Postgres
-keep separate archives. Browser and engine jobs share an archive keyed by the
-workspace packages, Bun version, lockfile, and build configuration. A change
-to app code alone can reuse the same workspace archive. Turbo still checks
+GitHub Actions restores Turbo artifacts from `.turbo/cache`. Each job keeps its
+own archive. Integration and engine jobs share one keyed by the workspace
+packages, Bun version, lockfile, and build configuration. Turbo still checks
 each task's hash after restoration. The docs build caches its static export,
 which is what the smoke test and deployment consume.
 
 Turbo uses strict environment mode for cacheable tasks. Web builds hash their
 Cloudflare, Wrangler, Vite, and public environment variables. Development and
-deployment tasks receive the caller's full environment. The Go tests hash
+deployment tasks receive the caller’s full environment. The Go tests hash
 their path-policy fixture. Setup-go caches modules and compiled objects.
 
 Chromium binaries are cached by runner OS, architecture, and Playwright version.
-The installer also checks for the required Linux system libraries. Browser and
-database integration suites run directly.
-
-The Postgres job shares one production web build across asset checks and
-any selected suites that use the built app. The browser and engine jobs build
-only the workspace dependencies of web.
+The installer also checks for the required Linux system libraries.

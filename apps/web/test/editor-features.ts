@@ -189,16 +189,16 @@ const workspace = await startWorkspace({
           : undefined;
     }
     if (url.pathname === "/fixture/engine") {
-      const { engine } = (await request.json()) as {
+      const { engine } = await request.json<{
         engine: typeof project.engine;
-      };
+      }>();
       project.engine = engine;
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/fixture/main-file") {
-      const { mainFile } = (await request.json()) as {
+      const { mainFile } = await request.json<{
         mainFile: string | null;
-      };
+      }>();
       project.mainFile = mainFile;
       return new Response(null, { status: 204 });
     }
@@ -213,7 +213,7 @@ const workspace = await startWorkspace({
       request.method === "POST" &&
       request.headers.get("Content-Type")?.startsWith("application/json")
     ) {
-      const body = (await request.json()) as { mainFile?: string };
+      const body = await request.json<{ mainFile?: string }>();
       compiled = body.mainFile ?? compiled;
       return Response.json({ error: "Not compiled here" }, { status: 503 });
     }

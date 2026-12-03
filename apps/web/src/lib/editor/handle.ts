@@ -41,7 +41,7 @@ export function sourceLines(source: string, from: number, to: number) {
     source.lastIndexOf("\n", offset - 1) + 1;
   const lineEnd = (offset: number) => {
     const end = source.indexOf("\n", offset);
-    return end < 0 ? source.length : end;
+    return end === -1 ? source.length : end;
   };
   const lineNumber = (offset: number) => {
     let line = 1;

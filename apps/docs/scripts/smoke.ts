@@ -244,7 +244,7 @@ try {
 
   // 5. Static asset cache headers and 404 fallback work.
   const homeHtml = readFileSync(resolve(outDir, "index.html"), "utf8");
-  const staticAssetMatch = homeHtml.match(/(\/_next\/static\/[^"']+\.css)/);
+  const staticAssetMatch = /(\/_next\/static\/[^"']+\.css)/.exec(homeHtml);
   assert.ok(
     staticAssetMatch?.[1],
     "index.html should reference a static CSS asset",

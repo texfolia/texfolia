@@ -93,7 +93,7 @@ export function useAssistantEditor(
           const folder = nodes.find(
             (node) =>
               node.kind === "folder" &&
-              (at < 0
+              (at === -1
                 ? node.parentId === null
                 : node.parentId !== null &&
                   all.get(node.id) === change.path.slice(0, at)),

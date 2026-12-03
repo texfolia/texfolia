@@ -33,6 +33,7 @@
   "sideEffects": false,
   "exports": {
     ".": {
+      "@texfolia/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     }
@@ -51,7 +52,7 @@
     "format:check": "bun fmt --check",
     "lint": "oxlint",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@texfolia/tsconfig": "workspace:*",

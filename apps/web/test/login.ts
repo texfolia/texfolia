@@ -136,7 +136,9 @@ try {
         ).ok
       )
         break;
-    } catch {}
+    } catch {
+      // Not listening yet.
+    }
     assert(Date.now() < deadline, "Local login page did not become ready");
     await Bun.sleep(100);
   }

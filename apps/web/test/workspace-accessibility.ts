@@ -63,7 +63,7 @@ const workspace = await startWorkspace({
         userId: "runtime-test",
       });
     if (url.pathname === "/fixture/comments/delete-thread") {
-      const { threadId } = (await request.json()) as { threadId: string };
+      const { threadId } = await request.json<{ threadId: string }>();
       threads = threads.filter(({ id }) => id !== threadId);
       return new Response(null, { status: 204 });
     }
