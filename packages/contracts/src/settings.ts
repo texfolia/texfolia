@@ -26,6 +26,9 @@ export type ThemeId = (typeof themeIds)[number];
 
 /** Seconds of editing inactivity before saving and compiling; 0 is off. */
 export const autoCompileDelays = [0, 1, 2, 5] as const;
+/** Milliseconds of editing inactivity before updating lint diagnostics; 0 is none. */
+export const editorLintDelays = [0, 150, 300, 500, 750] as const;
+export type EditorLintDelay = (typeof editorLintDelays)[number];
 export const editorFontSizes = { min: 10, max: 24 } as const;
 export const maxPersonalWords = 5000;
 // No regex flags: JSON Schema patterns cannot carry them.
@@ -110,6 +113,14 @@ export const settingsDocumentSchema = v.pipe(
       v.pipe(
         v.boolean(),
         v.description("Show a rendered preview of the equation at the cursor."),
+      ),
+    ),
+    "editor.lintDelay": v.optional(
+      v.pipe(
+        v.picklist(editorLintDelays),
+        v.description(
+          "Milliseconds to wait after typing before updating lint diagnostics; 0 lints on every keystroke.",
+        ),
       ),
     ),
     "compile.onSave": v.optional(

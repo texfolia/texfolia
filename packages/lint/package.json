@@ -8,7 +8,9 @@
     "lacheck",
     "latex",
     "linter",
-    "texfolia"
+    "texfolia",
+    "wasm",
+    "webassembly"
   ],
   "homepage": "https://docs.texfolia.com/developers/packages/lint/",
   "bugs": {
@@ -29,16 +31,42 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@texfolia/source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "browser": {
+        "@texfolia/source": "./src/browser.ts",
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js"
+      },
+      "workerd": {
+        "@texfolia/source": "./src/browser.ts",
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js"
+      },
+      "node": {
+        "@texfolia/source": "./src/node.ts",
+        "types": "./dist/node.d.ts",
+        "import": "./dist/node.js"
+      },
+      "@texfolia/source": "./src/browser.ts",
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./browser": {
+      "@texfolia/source": "./src/browser.ts",
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./texfolia_wasm_bg.wasm": {
+      "@texfolia/source": "./src/wasm/texfolia_wasm_bg.wasm",
+      "default": "./dist/wasm/texfolia_wasm_bg.wasm"
     }
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && bun run copy:wasm",
+    "build:wasm": "bash scripts/build-wasm.sh",
+    "copy:wasm": "bun -e 'const fs=require(\"node:fs\"); fs.mkdirSync(\"dist/wasm\",{recursive:true}); for (const f of [\"texfolia_wasm.js\",\"texfolia_wasm.d.ts\",\"texfolia_wasm_bg.wasm\",\"texfolia_wasm_bg.wasm.d.ts\"]) fs.copyFileSync(\"src/wasm/\"+f, \"dist/wasm/\"+f);'",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "lint": "oxlint",
@@ -46,8 +74,6 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@lezer/common": "^1.2.3",
-    "@lezer/lr": "^1.4.2",
     "@texfolia/latex": "workspace:*"
   },
   "devDependencies": {

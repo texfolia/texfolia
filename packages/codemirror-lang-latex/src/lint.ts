@@ -1,50 +1,6 @@
-import { ensureSyntaxTree } from "@codemirror/language";
 import type { Diagnostic as CodeMirrorDiagnostic } from "@codemirror/lint";
 import type { EditorState } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
-import type { Diagnostic, RuleLevel } from "@texfolia/latex";
-import { checkSyntax } from "@texfolia/latex/syntax";
-
-export type LatexLinterOptions = {
-  /** Check for unmatched `\begin{...}` and `\end{...}` pairs. Default: `true`. */
-  checkEnvironments?: boolean;
-  /** Check for unmatched `{` and `}` braces. Default: `true`. */
-  checkBraces?: boolean;
-  /** Check for unclosed `$`, `$$`, `\(`, `\[` math delimiters. Default: `true`. */
-  checkMath?: boolean;
-  /**
-   * Levels by rule code, such as a `texfolia.toml`'s `[lint.rules]`. They
-   * apply after the `check*` options.
-   */
-  rules?: Readonly<Partial<Record<string, RuleLevel>>>;
-};
-
-/**
- * Syntax linter for CodeMirror, using `checkSyntax` from `@texfolia/latex`.
- * Checks balanced `\begin`/`\end` environments, `{}` braces, and math
- * delimiters while skipping comments, escapes, `\verb|...|`, and verbatim
- * environments. It reuses the editor's syntax tree when it is complete.
- */
-export function latexLinter(
-  options: LatexLinterOptions = {},
-): (view: EditorView) => CodeMirrorDiagnostic[] {
-  const rules: Partial<Record<string, RuleLevel>> = {
-    ...(options.checkEnvironments === false && {
-      "unmatched-environment": "off",
-    }),
-    ...(options.checkBraces === false && { "unmatched-brace": "off" }),
-    ...(options.checkMath === false && { "unmatched-math": "off" }),
-    ...options.rules,
-  };
-
-  return ({ state }: EditorView) => {
-    const tree = ensureSyntaxTree(state, state.doc.length, 500);
-    return checkSyntax(state.doc.toString(), {
-      ...(tree?.topNode.name === "Document" && { tree }),
-      rules,
-    }).map((diagnostic) => toCodeMirrorDiagnostic(state, diagnostic));
-  };
-}
+import type { Diagnostic } from "@texfolia/latex";
 
 /**
  * A toolchain diagnostic in `state`'s document as a CodeMirror diagnostic.

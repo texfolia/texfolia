@@ -12,6 +12,7 @@ ignorePatterns = [
   "packages/latex/src/syntax/bibtex-parser.js",
   "packages/latex/src/syntax/bibtex-parser.terms.js",
   "packages/fmt/src/wasm/*",
+  "packages/lint/src/wasm/*",
   "apps/compiler/testdata/latexlog/golden/*",
 ]
 

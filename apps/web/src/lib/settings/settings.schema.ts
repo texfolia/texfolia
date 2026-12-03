@@ -2,6 +2,7 @@ import {
   autoCompileDelays,
   editorFontSizes,
   editorKeymaps,
+  editorLintDelays,
   maxPersonalWords,
   personalWordPattern,
   settingsDocumentSchema,
@@ -20,7 +21,7 @@ import {
 
 import type { AccountDocumentId } from "./account-documents";
 
-export { autoCompileDelays, maxPersonalWords };
+export { autoCompileDelays, editorLintDelays, maxPersonalWords };
 export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects";
 
 const editorSettingsSchema = v.object({
@@ -33,6 +34,8 @@ const editorSettingsSchema = v.object({
   wrapLines: v.boolean(),
   keymap: v.optional(v.picklist(editorKeymaps), "default"),
   equationPreview: v.optional(v.boolean(), true),
+  /** Milliseconds to wait after typing before updating lint diagnostics; 0 is none. */
+  lintDelay: v.optional(v.picklist(editorLintDelays), 0),
 });
 const compileSettingsSchema = v.object({
   onSave: v.boolean(),
@@ -76,6 +79,7 @@ export const defaultSettings: Settings = {
     wrapLines: true,
     keymap: "default",
     equationPreview: true,
+    lintDelay: 0,
   },
   compile: { onSave: true, afterIdle: 0 },
   shortcuts: {},
@@ -112,6 +116,7 @@ function settingsPath(settings: Settings, key: SettingsKey): unknown {
     case "editor.wrapLines":
     case "editor.keymap":
     case "editor.equationPreview":
+    case "editor.lintDelay":
       return settings.editor[key.slice(7) as keyof Settings["editor"]];
     case "compile.onSave":
     case "compile.afterIdle":
@@ -139,6 +144,7 @@ function withPath(settings: Settings, key: SettingsKey, value: never) {
     case "editor.wrapLines":
     case "editor.keymap":
     case "editor.equationPreview":
+    case "editor.lintDelay":
       settings.editor = { ...settings.editor, [key.slice(7)]: value };
       break;
     case "compile.onSave":

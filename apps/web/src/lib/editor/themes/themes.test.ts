@@ -170,7 +170,7 @@ function highlighted(doc: string, extension: Extension) {
 test("rich LaTeX grammar emits distinct command, environment, math, argument, option and comment tags", () => {
   const spans = highlighted(
     "\\documentclass[letterpaper]{article}\n\\begin{document}\n% Hello\n\\textbf{word} $x+2$\n\\end{document}",
-    latex({ enableAutocomplete: false, enableLinting: false }),
+    latex({ enableAutocomplete: false }),
   );
   expect(spans).toContainEqual({ text: "\\documentclass", style: "command" });
   expect(spans).toContainEqual({ text: "document", style: "environment" });

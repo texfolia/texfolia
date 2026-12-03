@@ -8,13 +8,14 @@ import {
   parseConfig,
   type RuleLevel,
 } from "../../packages/latex/src/index.js";
-import { checkSyntax } from "../../packages/latex/src/syntax/index.js";
-import { lint, rules } from "../../packages/lint/src/index.js";
+import { rules as packageRules } from "../../packages/lint/src/node.js";
 
 type Levels = Record<string, RuleLevel>;
 type NativeDocument = {
   diagnostics(rules?: Levels, path?: string): Diagnostic[];
   syntaxDiagnostics(rules?: Levels, path?: string): Diagnostic[];
+  offsetDiagnostics(rules?: Levels, path?: string): unknown[];
+  offsetSyntaxDiagnostics(rules?: Levels, path?: string): unknown[];
   replace(from: number, to: number, text: Uint16Array): void;
 };
 type NativeBindings = {
@@ -24,8 +25,12 @@ type NativeBindings = {
 };
 type WasmBindings = {
   default(options: { module_or_path: Uint8Array }): Promise<unknown>;
+  rules(): string;
   LatexDocument: new (text: Uint16Array) => {
     diagnostics(rules?: string, path?: string): string;
+    syntaxDiagnostics(rules?: string, path?: string): string;
+    offsetDiagnostics(rules?: string, path?: string): string;
+    offsetSyntaxDiagnostics(rules?: string, path?: string): string;
     free(): void;
   };
 };
@@ -40,20 +45,6 @@ const {
   ),
 );
 
-const implemented = new Set([
-  "unmatched-environment",
-  "unmatched-brace",
-  "unmatched-math",
-  "ellipsis",
-  "math-operator",
-  "nonbreaking-space",
-  "unused-suppression",
-]);
-const levels: Levels = Object.fromEntries(
-  [...rules, ...nativeRules()]
-    .filter(({ code }) => !implemented.has(code))
-    .map(({ code }) => [code, "off"]),
-);
 const wasmDir = process.env.TEXFOLIA_WASM_DIR;
 const wasm: WasmBindings | undefined = wasmDir
   ? await import(resolve(wasmDir, "texfolia_wasm.js"))
@@ -64,20 +55,49 @@ if (wasm && wasmDir) {
   });
 }
 
-function compareLint(text: string, path: string, native: NativeDocument) {
-  const expected = lint(text, { rules: levels, path });
-  deepStrictEqual(native.diagnostics(levels, path), expected, path);
-  if (wasm) {
-    const document = new wasm.LatexDocument(utf16(text));
-    try {
-      deepStrictEqual(
-        JSON.parse(document.diagnostics(JSON.stringify(levels), path)),
-        expected,
-        path,
-      );
-    } finally {
-      document.free();
-    }
+deepStrictEqual(
+  packageRules,
+  nativeRules(),
+  "@texfolia/lint rules metadata must match texfolia_core::RULES",
+);
+if (wasm) {
+  deepStrictEqual(
+    JSON.parse(wasm.rules()),
+    nativeRules(),
+    "WASM rules() must match native rules()",
+  );
+}
+
+function compareNativeAndWasm(
+  text: string,
+  path: string,
+  native: NativeDocument,
+) {
+  if (!wasm) return;
+  const document = new wasm.LatexDocument(utf16(text));
+  try {
+    deepStrictEqual(
+      JSON.parse(document.diagnostics(undefined, path)),
+      native.diagnostics(undefined, path),
+      `${path} diagnostics`,
+    );
+    deepStrictEqual(
+      JSON.parse(document.syntaxDiagnostics(undefined, path)),
+      native.syntaxDiagnostics(undefined, path),
+      `${path} syntaxDiagnostics`,
+    );
+    deepStrictEqual(
+      JSON.parse(document.offsetDiagnostics(undefined, path)),
+      native.offsetDiagnostics(undefined, path),
+      `${path} offsetDiagnostics`,
+    );
+    deepStrictEqual(
+      JSON.parse(document.offsetSyntaxDiagnostics(undefined, path)),
+      native.offsetSyntaxDiagnostics(undefined, path),
+      `${path} offsetSyntaxDiagnostics`,
+    );
+  } finally {
+    document.free();
   }
 }
 
@@ -139,12 +159,7 @@ for (const testCase of grammar.split(/^# .*$/m).slice(1)) {
 for (const [i, text] of scannerCases.entries()) {
   const path = `case-${i + 1}.tex`;
   const native = new LatexDocument(utf16(text));
-  deepStrictEqual(
-    native.syntaxDiagnostics(levels, path),
-    checkSyntax(text, { rules: levels, path }),
-    path,
-  );
-  compareLint(text, path, native);
+  compareNativeAndWasm(text, path, native);
 }
 
 const fixtures = join(import.meta.dir, "fixtures");
@@ -159,7 +174,7 @@ for (const file of files) {
   const text = readFileSync(file, "utf8");
   const native = new LatexDocument(utf16(text));
   try {
-    compareLint(text, path, native);
+    compareNativeAndWasm(text, path, native);
   } catch (error) {
     mismatches.push(path);
     console.error(error instanceof Error ? error.message : error);
@@ -168,7 +183,7 @@ for (const file of files) {
 deepStrictEqual(
   mismatches,
   [],
-  "Files with different Rust and TypeScript diagnostics",
+  "Files with different native and WASM diagnostics",
 );
 
 const configCases = [
@@ -202,5 +217,5 @@ for (const text of configCases) {
 }
 
 console.log(
-  `Matched TypeScript on ${scannerCases.length} scanner cases, ${files.length} .tex files, and ${configCases.length} config cases.`,
+  `Matched native and WASM on ${scannerCases.length} scanner cases, ${files.length} .tex files, and ${configCases.length} config cases.`,
 );

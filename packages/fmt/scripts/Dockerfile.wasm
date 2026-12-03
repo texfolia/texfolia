@@ -20,7 +20,11 @@ RUN mkdir -p /out \
          | grep -oE '"[a-z-]+"' | sort -u | sed 's/^/    /;$!s/$/,/'; \
        printf '  ]\n}\n'; } > /out/config-keys.json
 
-RUN cargo build \
+RUN CARGO_PROFILE_RELEASE_LTO=true \
+    CARGO_PROFILE_RELEASE_PANIC=abort \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+    CARGO_PROFILE_RELEASE_STRIP=true \
+    cargo build \
     --target wasm32-unknown-unknown \
     --release \
     --lib \

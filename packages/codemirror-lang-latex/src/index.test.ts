@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { ensureSyntaxTree, foldable, syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
 import { highlightTree, tagHighlighter, tags } from "@lezer/highlight";
 
 import {
@@ -16,17 +15,10 @@ import {
   latex,
   latexCompletionSource,
   latexLanguage,
-  latexLinter,
   latexTags,
   texLanguageDescriptions,
   toCodeMirrorDiagnostic,
 } from "./index.js";
-
-function lint(doc: string, extensions: Extension[] = [latex()]) {
-  const state = EditorState.create({ doc, extensions });
-  const check = latexLinter();
-  return check({ state } as EditorView);
-}
 
 function highlighted(doc: string, extension: Extension) {
   const state = EditorState.create({ doc, extensions: [extension] });
@@ -160,46 +152,6 @@ test("resolves language support across TeX, BibTeX, and BibTeX style extensions"
   expect(languageForFilename("refs.bib")?.language.name).toBe("bibtex");
   expect(languageForFilename("plain.bst")?.language.name).toBe("bst");
   expect(languageForFilename("notes.md")).toBeNull();
-});
-
-test("linter passes valid LaTeX including verbatim, comments, and class macros", () => {
-  const doc = String.raw`% Unmatched { and \begin{foo}
-\documentclass{article}
-\makeatletter
-\newcommand{\my@cmd}[1]{#1}
-\makeatother
-\begin{document}
-\begin{equation*}
-  a + b = c
-\end{equation*}
-Inline $x + y$, display \[z\], and \verb|{unclosed $ |.
-\begin{verbatim}
-\begin{unclosed} { $
-\end{verbatim}
-\end{document}`;
-  expect(lint(doc)).toEqual([]);
-});
-
-test("linter reports checkSyntax problems as CodeMirror diagnostics", () => {
-  expect(lint("Hello \\textbf{world")).toEqual([
-    {
-      from: 13,
-      to: 14,
-      severity: "error",
-      message: "Unclosed brace “{”",
-      source: "unmatched-brace",
-    },
-  ]);
-  expect(lint("\\begin{itemize}\n\\end{enumerate}")[0]?.message).toContain(
-    "Mismatched \\end{enumerate}",
-  );
-  expect(lint("Hello \\textbf{world", [])[0]?.message).toContain(
-    "Unclosed brace",
-  );
-  const state = EditorState.create({ doc: "Hello }" });
-  expect(latexLinter({ checkBraces: false })({ state } as EditorView)).toEqual(
-    [],
-  );
 });
 
 test("toCodeMirrorDiagnostic maps whole-line diagnostics and fixes", () => {

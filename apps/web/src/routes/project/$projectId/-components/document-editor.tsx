@@ -633,6 +633,7 @@ function Editor({
     keymapPreference: preferences.keymap,
     fontSize: preferences.fontSize,
     wrapLines: preferences.wrapLines,
+    lintDelay: preferences.lintDelay,
     indent: formatSettings.indent,
     history,
     commentExtension,

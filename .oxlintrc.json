@@ -34,7 +34,8 @@
     "packages/latex/src/syntax/parser.terms.js",
     "packages/latex/src/syntax/bibtex-parser.js",
     "packages/latex/src/syntax/bibtex-parser.terms.js",
-    "packages/fmt/src/wasm/*"
+    "packages/fmt/src/wasm/*",
+    "packages/lint/src/wasm/*"
   ],
   "rules": {
     // Restrictions that each forbid a feature the code uses on purpose:

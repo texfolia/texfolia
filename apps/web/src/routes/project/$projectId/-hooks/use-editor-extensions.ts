@@ -143,6 +143,7 @@ export function useEditorExtensions({
   keymapPreference,
   fontSize,
   wrapLines,
+  lintDelay,
   indent,
   history,
   commentExtension,
@@ -169,6 +170,7 @@ export function useEditorExtensions({
   keymapPreference: EditorKeymap;
   fontSize: number;
   wrapLines: boolean;
+  lintDelay: number;
   indent: number;
   history: Extension;
   commentExtension: Extension;
@@ -191,6 +193,8 @@ export function useEditorExtensions({
   problemsRef.current = problems;
   const lintRulesRef = useRef(lintRules);
   lintRulesRef.current = lintRules;
+  const lintDelayRef = useRef(lintDelay);
+  lintDelayRef.current = lintDelay;
   const revealPdf = useRef(onRevealPdf);
   revealPdf.current = onRevealPdf;
   const imageFilesRef = useRef(onImageFiles);
@@ -242,6 +246,7 @@ export function useEditorExtensions({
         completion,
         getProblems: () => problemsRef.current ?? [],
         getLintRules: () => lintRulesRef.current,
+        getLintDelay: () => lintDelayRef.current,
         publishSyntax: (next) => syntaxCallback.current?.(next),
         addReference: canAddReference
           ? (key) => addReferenceRef.current?.(key)

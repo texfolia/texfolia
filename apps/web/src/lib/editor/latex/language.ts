@@ -1,6 +1,11 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
-import { ensureSyntaxTree } from "@codemirror/language";
-import { type Action, type Diagnostic, linter } from "@codemirror/lint";
+import {
+  type Action,
+  type Diagnostic,
+  forEachDiagnostic,
+  linter,
+  setDiagnostics,
+} from "@codemirror/lint";
 import {
   type EditorState,
   type Extension,
@@ -12,16 +17,27 @@ import {
   languageForFilename,
   toCodeMirrorDiagnostic,
 } from "@texfolia/codemirror-lang-latex";
-import {
-  type Diagnostic as LatexDiagnostic,
-  fixEdits,
-  type LintConfig,
+import type {
+  Diagnostic as LatexDiagnostic,
+  LintConfig,
 } from "@texfolia/latex";
 import {
   type FileDiagnostic,
   unknownCitationKey,
 } from "@texfolia/latex-analysis";
-import { lint } from "@texfolia/lint";
+import {
+  createLintDocument,
+  initLint,
+  isLintReady,
+  type LintSession,
+  type OffsetDiagnostic,
+  offsetFixEdits,
+} from "@texfolia/lint";
+import {
+  type EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@uiw/react-codemirror";
 
 export const projectProblemsChanged = StateEffect.define<void>();
 
@@ -37,6 +53,8 @@ export type EditorLanguageOptions = {
   getProblems: () => readonly FileDiagnostic[];
   /** The project's lint rule levels, read on each lint. */
   getLintRules?: () => LintRules;
+  /** Milliseconds to wait after typing before updating diagnostics; 0 is none. */
+  getLintDelay?: () => number;
   /** Receives the file's lint problems after each lint. */
   publishSyntax: (problems: FileDiagnostic[]) => void;
   /** Offered as a quick fix for undefined citation keys. */
@@ -50,6 +68,7 @@ export function editorLanguage({
   completion,
   getProblems,
   getLintRules,
+  getLintDelay,
   publishSyntax,
   addReference,
   fixWithAi,
@@ -57,8 +76,126 @@ export function editorLanguage({
   const isLatex = isLatexFilename(filename);
   const support = languageForFilename(filename, {
     enableAutocomplete: true,
-    enableLinting: false,
   });
+
+  const incrementalLint = ViewPlugin.fromClass(
+    class {
+      session: LintSession | null = null;
+      currentDiagnostics: Diagnostic[] = [];
+      private owned = new Set<Diagnostic>();
+      private generation = 0;
+      private timer: ReturnType<typeof setTimeout> | null = null;
+      private destroyed = false;
+
+      constructor(private view: EditorView) {
+        if (isLatex) {
+          if (isLintReady()) {
+            this.session = createLintDocument(view.state.doc.toString());
+          } else {
+            // Load the WASM core lazily on the first LaTeX file, in parallel with the editor.
+            void initLint().then(
+              () => {
+                if (this.destroyed) return;
+                this.session = createLintDocument(
+                  this.view.state.doc.toString(),
+                );
+                this.refresh();
+              },
+              () => {
+                // If WASM fails to load, project diagnostics still render.
+                if (!this.destroyed) this.refresh();
+              },
+            );
+          }
+        }
+        this.refresh();
+      }
+
+      update(update: ViewUpdate) {
+        const problemsChanged = update.transactions.some((transaction) =>
+          transaction.effects.some((effect) =>
+            effect.is(projectProblemsChanged),
+          ),
+        );
+        if (!update.docChanged && !problemsChanged) return;
+
+        if (update.docChanged && this.session) {
+          const session = this.session;
+          update.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
+            session.replace(fromB, fromB + (toA - fromA), inserted.toString());
+          });
+        }
+        if (this.timer !== null) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
+        const delay = update.docChanged
+          ? Math.max(0, getLintDelay?.() ?? 0)
+          : 0;
+        if (delay > 0) {
+          this.timer = setTimeout(() => {
+            this.timer = null;
+            if (!this.destroyed) this.refresh();
+          }, delay);
+        } else {
+          this.refresh();
+        }
+      }
+
+      destroy() {
+        this.destroyed = true;
+        if (this.timer !== null) {
+          clearTimeout(this.timer);
+          this.timer = null;
+        }
+        this.session?.dispose();
+        this.session = null;
+      }
+
+      private refresh() {
+        const state = this.view.state;
+        const rules = getLintRules?.();
+        const problems =
+          isLatex && this.session
+            ? this.session.diagnostics({ rules, path: filename })
+            : [];
+
+        publishSyntax(
+          problems.map((problem) => toFileDiagnostic(problem, filename)),
+        );
+
+        const fresh: Diagnostic[] = [
+          ...lintActions(
+            state,
+            problems,
+            () =>
+              this.session
+                ? this.session.diagnostics({
+                    rules: getLintRules?.(),
+                    path: filename,
+                  })
+                : [],
+            fixWithAi,
+          ),
+          ...projectDiagnostics(state, getProblems(), addReference, fixWithAi),
+        ];
+
+        this.currentDiagnostics = fresh;
+        const gen = ++this.generation;
+        queueMicrotask(() => {
+          if (this.destroyed || gen !== this.generation) return;
+          const preserved: Diagnostic[] = [];
+          forEachDiagnostic(this.view.state, (diagnostic) => {
+            if (!this.owned.has(diagnostic)) preserved.push(diagnostic);
+          });
+          this.owned = new Set(fresh);
+          this.view.dispatch(
+            setDiagnostics(this.view.state, [...fresh, ...preserved]),
+          );
+        });
+      }
+    },
+  );
 
   return [
     ...(support
@@ -69,74 +206,79 @@ export function editorLanguage({
             : []),
         ]
       : []),
-    linter(
-      (view) => {
-        const rules = getLintRules?.();
-        const problems = isLatex ? lintDocument(view.state, rules) : [];
-        publishSyntax(
-          problems.map((problem) => ({ ...problem, path: filename })),
-        );
-        return [
-          ...lintActions(view.state, problems, rules, fixWithAi),
-          ...projectDiagnostics(
-            view.state,
-            getProblems(),
-            addReference,
-            fixWithAi,
-          ),
-        ];
-      },
-      {
-        needsRefresh: (update) =>
-          update.transactions.some((transaction) =>
-            transaction.effects.some((effect) =>
-              effect.is(projectProblemsChanged),
-            ),
-          ),
-      },
-    ),
+    incrementalLint,
+    // Keep @codemirror/lint active and cooperative with other lint sources
+    // (such as spellcheck) without re-running the linter on their timer.
+    linter((view) => view.plugin(incrementalLint)?.currentDiagnostics ?? [], {
+      needsRefresh: () => false,
+    }),
   ];
 }
 
 /**
- * The lint problems of a LaTeX document as editor diagnostics, using the
- * editor's syntax tree when it covers the document. In an editable document
- * a problem's fixes are its actions, or else "Fix with AI" is. When several
- * problems have safe fixes, each of them also offers "Fix all", which applies
- * every safe fix in the document as one change.
+ * The lint problems of a LaTeX document as editor diagnostics. In an editable
+ * document a problem's fixes are its actions, or else "Fix with AI" is. When
+ * several problems have safe fixes, each of them also offers "Fix all", which
+ * applies every safe fix in the document as one change.
  */
 export function editorLintDiagnostics(
   state: EditorState,
   rules: LintRules,
   fixWithAi?: FixWithAi,
 ): Diagnostic[] {
-  return lintActions(state, lintDocument(state, rules), rules, fixWithAi);
+  const session = createLintDocument(state.doc.toString());
+  try {
+    const problems = session.diagnostics({ rules });
+    return lintActions(
+      state,
+      problems,
+      (view) => {
+        const fresh = createLintDocument(view.state.doc.toString());
+        try {
+          return fresh.diagnostics({ rules });
+        } finally {
+          fresh.dispose();
+        }
+      },
+      fixWithAi,
+    );
+  } finally {
+    session.dispose();
+  }
 }
 
-function lintDocument(state: EditorState, rules: LintRules) {
-  const tree = ensureSyntaxTree(state, state.doc.length, 500);
-  return lint(state.doc.toString(), {
-    ...(tree?.topNode.name === "Document" && { tree }),
-    rules,
-  });
+function toFileDiagnostic(
+  problem: OffsetDiagnostic,
+  filename: string,
+): FileDiagnostic {
+  return {
+    source: problem.source,
+    code: problem.code,
+    severity: problem.severity,
+    message: problem.message,
+    path: problem.path ?? filename,
+    line: problem.line,
+    ...(problem.column !== undefined && { column: problem.column }),
+    ...(problem.endLine !== undefined && { endLine: problem.endLine }),
+    ...(problem.endColumn !== undefined && { endColumn: problem.endColumn }),
+  };
 }
 
 function lintActions(
   state: EditorState,
-  problems: readonly LatexDiagnostic[],
-  rules: LintRules,
+  problems: readonly OffsetDiagnostic[],
+  getLatestProblems: (view: EditorView) => readonly OffsetDiagnostic[],
   fixWithAi: FixWithAi | undefined,
 ): Diagnostic[] {
   const editable = !state.readOnly;
-  const isSafe = (problem: LatexDiagnostic) =>
+  const isSafe = (problem: OffsetDiagnostic) =>
     !!problem.fixes?.some((fix) => fix.safe);
   const safeCount = problems.filter(isSafe).length;
   const fixAll: Action = {
     name: `Fix all (${safeCount})`,
-    // Lints the document as it is now, in case it changed since.
+    // Reads current diagnostics from the incremental session in case the doc changed.
     apply(view) {
-      const text = view.state.doc.toString();
-      const { edits } = fixEdits(text, lintDocument(view.state, rules));
+      const { edits } = offsetFixEdits(getLatestProblems(view));
       if (!edits.length) return;
       view.dispatch({
         changes: edits.map(({ from, to, text: insert }) => ({
@@ -150,7 +292,29 @@ function lintActions(
   };
 
   return problems.map((problem) => {
-    const { actions, ...diagnostic } = toCodeMirrorDiagnostic(state, problem);
+    const actions: Action[] | undefined = problem.fixes?.length
+      ? problem.fixes.map((fix) => ({
+          name: fix.safe ? fix.title : `${fix.title} (unsafe)`,
+          apply(view) {
+            view.dispatch({
+              changes: fix.edits.map(({ from, to, text: insert }) => ({
+                from,
+                to,
+                insert,
+              })),
+            });
+          },
+        }))
+      : undefined;
+
+    const diagnostic: Diagnostic = {
+      from: problem.from,
+      to: problem.to,
+      severity: problem.severity,
+      message: problem.message,
+      source: problem.code,
+    };
+
     return {
       ...diagnostic,
       actions: !editable
