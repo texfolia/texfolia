@@ -12,12 +12,12 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-wasm-bindgen = "=0.2.121"
-serde_json = { version = "1", default-features = false, features = ["alloc"] }
+wasm-bindgen = { version = "=0.2.121", default-features = false }
+serde_json = { version = "1", default-features = false, features = ["alloc"], optional = true }
 texfolia_core = { path = "../texfolia_core", default-features = false }
 
 [lints]
 workspace = true
 
 [features]
-config = ["texfolia_core/config"]
+config = ["texfolia_core/config", "dep:serde_json"]

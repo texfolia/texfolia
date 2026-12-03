@@ -18,7 +18,10 @@ import {
   NativeSelectOption,
 } from "#/components/ui/native-select";
 import { draftOf } from "#/lib/settings/settings-store";
-import { autoCompileDelays } from "#/lib/settings/settings.schema";
+import {
+  autoCompileDelays,
+  editorLintDelays,
+} from "#/lib/settings/settings.schema";
 import { useSettings } from "#/providers/settings-provider";
 
 export function EditorSettings() {
@@ -93,6 +96,30 @@ export function EditorSettings() {
           Vim and Emacs keep the Ctrl and Alt keys they use while the editor has
           focus. Save, Save &amp; compile, Clean build, and tab switching keep
           their shortcuts everywhere.
+        </p>
+        <Field>
+          <FieldLabel htmlFor={`${id}-lint-delay`}>Lint delay</FieldLabel>
+          <NativeSelect
+            id={`${id}-lint-delay`}
+            value={String(editor.lintDelay)}
+            onChange={(event) => {
+              const lintDelay = editorLintDelays.find(
+                (ms) => String(ms) === event.target.value,
+              );
+              if (lintDelay !== undefined)
+                setDraft("editor", { ...editor, lintDelay });
+            }}
+          >
+            {editorLintDelays.map((ms) => (
+              <NativeSelectOption key={ms} value={ms}>
+                {ms ? `${ms} ms` : "None (every keystroke)"}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <p className="text-muted-foreground text-xs">
+          How long to wait after typing before updating LaTeX lint diagnostics.
+          None lints on every keystroke.
         </p>
         <Field orientation="horizontal">
           <Checkbox

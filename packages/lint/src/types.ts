@@ -1,0 +1,100 @@
+import type {
+  ApplyFixesOptions,
+  Diagnostic,
+  LintConfig,
+  OffsetEdit,
+  RuleLevel,
+} from "@texfolia/latex";
+
+import type { InitInput } from "./wasm/texfolia_wasm.js";
+
+export type { ApplyFixesOptions, OffsetEdit };
+
+/** What kind of problem a rule finds, as in oxlint and Biome. */
+export type RuleCategory =
+  "correctness" | "suspicious" | "style" | "deprecated" | "pedantic";
+
+/** Which fixes a rule offers. */
+export type RuleFixKind = "safe" | "unsafe" | "mixed" | "none";
+
+export type RuleMeta = {
+  /** The rule's code: its name in `[lint.rules]` and in suppressions. */
+  code: string;
+  category: RuleCategory;
+  /** Its level when `[lint.rules]` doesn't set one. */
+  level: RuleLevel;
+  fix: RuleFixKind;
+  /** What it checks, in one sentence or two. */
+  description: string;
+};
+
+/** Alias kept for compatibility with callers importing `Rule`. */
+export type Rule = RuleMeta;
+
+export type LintOptions = {
+  /** Levels by rule code, such as a `texfolia.toml`'s `[lint.rules]`. */
+  rules?: LintConfig["rules"];
+  /** Set on each diagnostic: the file, relative to the project root. */
+  path?: string;
+};
+
+export type FixOptions = LintOptions & {
+  /** Apply unsafe fixes too. Default false: only safe ones. */
+  unsafe?: boolean;
+};
+
+export type FixResult = {
+  /** The fixed text. */
+  output: string;
+  /** How many fixes were applied. */
+  fixed: number;
+  /** The problems left in `output`. */
+  diagnostics: Diagnostic[];
+};
+
+export type LintInitOptions = {
+  /** Custom URL to `texfolia_wasm_bg.wasm`. Defaults to the bundled WASM asset. */
+  wasmUrl?: string | URL;
+  /** Preloaded WASM bytes, Response, or compiled `WebAssembly.Module`. */
+  wasmModule?: InitInput | Promise<InitInput>;
+};
+
+/** A fix with UTF-16 offset edits, ready for an editor such as CodeMirror. */
+export type OffsetFix = {
+  title: string;
+  edits: OffsetEdit[];
+  safe: boolean;
+};
+
+/** A diagnostic with both UTF-16 offsets and 1-based line/column positions. */
+export type OffsetDiagnostic = {
+  source: Diagnostic["source"];
+  code: string;
+  severity: Diagnostic["severity"];
+  message: string;
+  path?: string;
+  from: number;
+  to: number;
+  line: number;
+  column?: number;
+  endLine?: number;
+  endColumn?: number;
+  fixes?: OffsetFix[];
+};
+
+/**
+ * An incremental LaTeX document backed by `texfolia_core`. Keeps its own
+ * UTF-16 buffer so each keystroke only sends the edited slice.
+ */
+export type LintSession = {
+  /** Replace the UTF-16 range `[from, to)` with `text` and incrementally rescan. */
+  replace(from: number, to: number, text: string): void;
+  /** Current lint and syntax diagnostics with UTF-16 offsets and fixes. */
+  diagnostics(options?: LintOptions): OffsetDiagnostic[];
+  /** Current syntax-only diagnostics with UTF-16 offsets. */
+  syntaxDiagnostics(options?: LintOptions): OffsetDiagnostic[];
+  /** Number of UTF-16 units rescanned by the last edit or initial parse. */
+  scannedUnits(): number;
+  /** Release the underlying document memory. */
+  dispose(): void;
+};

@@ -128,6 +128,7 @@ test("settings.json round-trips every setting", () => {
       "editor.wrapLines": false,
       "editor.keymap": "emacs",
       "editor.equationPreview": false,
+      "editor.lintDelay": 300,
       "compile.onSave": false,
       "compile.afterIdle": 5,
       "spelling.words": ["a"],
@@ -139,6 +140,7 @@ test("settings.json round-trips every setting", () => {
     wrapLines: false,
     keymap: "emacs",
     equationPreview: false,
+    lintDelay: 300,
   });
   expect(settings.compile).toEqual({ onSave: false, afterIdle: 5 });
   expect(settings.spelling.words).toEqual(["a"]);

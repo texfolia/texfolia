@@ -8,7 +8,6 @@ import {
   LanguageSupport,
   LRLanguage,
 } from "@codemirror/language";
-import { linter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import {
   type Input,
@@ -20,7 +19,6 @@ import { parser } from "@texfolia/latex/syntax";
 
 import { latexCompletionSource } from "./completion.js";
 import { latexHighlighting } from "./highlight.js";
-import { latexLinter, type LatexLinterOptions } from "./lint.js";
 
 /**
  * Lezer-based `LRLanguage` for LaTeX documents, configured with syntax
@@ -74,10 +72,6 @@ export type CodeLanguageResolver =
 export type LatexConfig = {
   /** Enable built-in LaTeX command & environment autocompletion. Default: `true`. */
   enableAutocomplete?: boolean;
-  /** Enable built-in LaTeX syntax linting. Default: `false`. */
-  enableLinting?: boolean;
-  /** Options forwarded to `latexLinter` when `enableLinting` is `true`. */
-  linterOptions?: LatexLinterOptions;
   /**
    * Optional nested language resolver for `minted` and `lstlisting` code
    * environments, powered by Lezer `parseMixed`.
@@ -160,21 +154,13 @@ function withCodeLanguages(resolver: CodeLanguageResolver): LRLanguage {
  * CodeMirror 6 language support for LaTeX.
  */
 export function latex(config: LatexConfig = {}): LanguageSupport {
-  const {
-    enableAutocomplete = true,
-    enableLinting = false,
-    linterOptions,
-    codeLanguages,
-  } = config;
+  const { enableAutocomplete = true, codeLanguages } = config;
   const language = codeLanguages
     ? withCodeLanguages(codeLanguages)
     : latexLanguage;
   const support: Extension[] = [];
   if (enableAutocomplete) {
     support.push(language.data.of({ autocomplete: latexCompletionSource }));
-  }
-  if (enableLinting) {
-    support.push(linter(latexLinter(linterOptions)));
   }
   return new LanguageSupport(language, support);
 }

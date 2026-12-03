@@ -63,8 +63,11 @@ try {
   assert.deepEqual(await flagged.allTextContents(), ["sentense", "Texfolia"]);
   const grammar = page.locator(".cm-lintRange.cm-grammar");
   assert.deepEqual(await grammar.allTextContents(), ["an", "the the"]);
-  // Only the slim binary is fetched.
-  assert.deepEqual(binaries, ["harper_wasm_slim_bg.wasm"]);
+  // Only the slim Harper binary is fetched (the LaTeX linter WASM also loads).
+  assert.deepEqual(
+    binaries.filter((name) => name.includes("harper")),
+    ["harper_wasm_slim_bg.wasm"],
+  );
 
   // Hovering shows suggestions; choosing one replaces the word.
   await flagged.first().hover();

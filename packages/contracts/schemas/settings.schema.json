@@ -48,6 +48,11 @@
       "type": "boolean",
       "description": "Show a rendered preview of the equation at the cursor."
     },
+    "editor.lintDelay": {
+      "enum": [0, 150, 300, 500, 750],
+      "type": "number",
+      "description": "Milliseconds to wait after typing before updating lint diagnostics; 0 lints on every keystroke."
+    },
     "compile.onSave": {
       "type": "boolean",
       "description": "Compile when a file is saved."

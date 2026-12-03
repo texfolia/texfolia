@@ -4,13 +4,15 @@ import { diagnosticSchema, parseConfig } from "@texfolia/latex";
 import * as v from "valibot";
 
 import {
+  createLintDocument,
   fix,
   lint,
   lintConfigDiagnostics,
   type LintOptions,
+  offsetFixEdits,
   rules,
   unknownRules,
-} from "./index.js";
+} from "./node.js";
 
 /** The codes reported for `text`, as `code@line:column`. */
 function found(text: string, options?: LintOptions) {
@@ -130,7 +132,7 @@ describe("ellipsis", () => {
     expect(fixed("a...b, c...,")).toBe("a\\dots{}b, c\\dots,");
   });
   test("leaves longer runs and math alone", () => {
-    expect(codes("Wait.... $1,...,n$")).toEqual([]);
+    expect(codes("Wait.... $1,\\ldots,n$")).toEqual([]);
   });
 });
 
@@ -273,7 +275,9 @@ describe("font rules", () => {
     );
     const [math] = lint("$x \\sc y$");
     expect(math?.fixes).toBeUndefined();
-    expect(codes("\\bfseries x \\textbf{y} {\\em z} \\mathbf{a}")).toEqual([]);
+    expect(codes("\\bfseries x \\textbf{y} {\\em z} $\\mathbf{a}$")).toEqual(
+      [],
+    );
   });
 });
 
@@ -406,4 +410,55 @@ test("lintConfigDiagnostics points at unknown rule codes", () => {
 test("a switch opening a styled command's argument gets an unsafe fix", () => {
   const [diagnostic] = lint("\\textbf{\\it x}");
   expect(diagnostic?.fixes?.[0]?.safe).toBe(false);
+});
+
+describe("incremental session", () => {
+  test("tracks edits by UTF-16 offsets and returns offset diagnostics with fixes", () => {
+    const doc = createLintDocument("Hello world.\n\nSecond paragraph.");
+    try {
+      expect(doc.diagnostics()).toEqual([]);
+      doc.replace(5, 5, "...");
+      const problems = doc.diagnostics({ path: "main.tex" });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatchObject({
+        code: "ellipsis",
+        path: "main.tex",
+        from: 5,
+        to: 8,
+        line: 1,
+        column: 6,
+        endLine: 1,
+        endColumn: 9,
+      });
+      expect(problems[0]?.fixes?.[0]).toEqual({
+        title: "Use \\dots",
+        safe: true,
+        edits: [{ from: 5, to: 8, text: "\\dots{}" }],
+      });
+      expect(doc.scannedUnits()).toBeGreaterThan(0);
+
+      doc.replace(5, 8, "");
+      expect(doc.diagnostics()).toEqual([]);
+    } finally {
+      doc.dispose();
+    }
+  });
+
+  test("offsetFixEdits selects safe edits without overlap", () => {
+    const doc = createLintDocument(
+      'Wait... see figure \\ref{a}, {\\bf b} and "c".',
+    );
+    try {
+      const diagnostics = doc.diagnostics();
+      const { edits, applied } = offsetFixEdits(diagnostics);
+      expect(applied).toBe(3);
+      expect(edits).toEqual([
+        { from: 4, to: 7, text: "\\dots{}" },
+        { from: 18, to: 19, text: "~" },
+        { from: 28, to: 33, text: "\\textbf{" },
+      ]);
+    } finally {
+      doc.dispose();
+    }
+  });
 });

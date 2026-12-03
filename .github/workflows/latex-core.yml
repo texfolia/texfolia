@@ -78,4 +78,6 @@ jobs:
           bun run --filter @texfolia/latex --filter @texfolia/lint test
           bun --conditions=@texfolia/source scripts/latex-core/parity.ts
       - name: Gate browser lint latency and incremental rescan work
+        env:
+          TEXFOLIA_WASM_DIR: target/texfolia-wasm
         run: bun scripts/latex-core/browser-bench.ts

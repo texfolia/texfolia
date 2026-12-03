@@ -2,8 +2,92 @@ use std::collections::BTreeMap;
 
 use napi::{Error, Result, Status, bindgen_prelude::Uint16Array};
 use napi_derive::napi;
+use serde::Serialize;
 use serde_json::Value;
-use texfolia_core::{Document, LintOptions, RuleLevel, Span};
+use texfolia_core::{Diagnostic, Document, LintOptions, RuleLevel, Span};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OffsetEdit {
+    from: usize,
+    to: usize,
+    text: String,
+}
+
+#[derive(Serialize)]
+struct OffsetFix {
+    title: String,
+    edits: Vec<OffsetEdit>,
+    safe: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OffsetDiagnostic {
+    source: &'static str,
+    code: &'static str,
+    severity: RuleLevel,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
+    from: usize,
+    to: usize,
+    line: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    column: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_column: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    fixes: Vec<OffsetFix>,
+}
+
+fn to_offset_diagnostics(
+    doc: &Document<u16>,
+    diagnostics: Vec<Diagnostic>,
+) -> Vec<OffsetDiagnostic> {
+    diagnostics
+        .into_iter()
+        .map(|diag| {
+            let span = doc.location_span(&diag.location);
+            let fixes = diag
+                .fixes
+                .into_iter()
+                .map(|fix| OffsetFix {
+                    title: fix.title,
+                    safe: fix.safe,
+                    edits: fix
+                        .edits
+                        .into_iter()
+                        .map(|edit| {
+                            let edit_span = doc.location_span(&edit.location);
+                            OffsetEdit {
+                                from: edit_span.from,
+                                to: edit_span.to,
+                                text: edit.text,
+                            }
+                        })
+                        .collect(),
+                })
+                .collect();
+            OffsetDiagnostic {
+                source: diag.source,
+                code: diag.code,
+                severity: diag.severity,
+                message: diag.message,
+                path: diag.path,
+                from: span.from,
+                to: span.to,
+                line: diag.location.line,
+                column: diag.location.column,
+                end_line: diag.location.end_line,
+                end_column: diag.location.end_column,
+                fixes,
+            }
+        })
+        .collect()
+}
 
 #[napi]
 pub struct LatexDocument(Document<u16>);
@@ -20,6 +104,11 @@ impl LatexDocument {
         self.0
             .replace(Span::new(from as usize, to as usize), &text)
             .map_err(|_| Error::new(Status::InvalidArg, "Edit is outside the document"))
+    }
+
+    #[napi]
+    pub fn scanned_units(&self) -> u32 {
+        self.0.scanned_units() as u32
     }
 
     #[napi]
@@ -40,6 +129,33 @@ impl LatexDocument {
             path: path.as_deref(),
         };
         json(self.0.syntax_diagnostics(options))
+    }
+
+    #[napi]
+    pub fn offset_diagnostics(&self, rules: Option<Value>, path: Option<String>) -> Result<Value> {
+        let rules = levels(rules)?;
+        let options = LintOptions {
+            rules: rules.as_ref(),
+            path: path.as_deref(),
+        };
+        json(to_offset_diagnostics(&self.0, self.0.diagnostics(options)))
+    }
+
+    #[napi]
+    pub fn offset_syntax_diagnostics(
+        &self,
+        rules: Option<Value>,
+        path: Option<String>,
+    ) -> Result<Value> {
+        let rules = levels(rules)?;
+        let options = LintOptions {
+            rules: rules.as_ref(),
+            path: path.as_deref(),
+        };
+        json(to_offset_diagnostics(
+            &self.0,
+            self.0.syntax_diagnostics(options),
+        ))
     }
 }
 

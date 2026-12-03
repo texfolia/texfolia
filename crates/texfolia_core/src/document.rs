@@ -2,7 +2,7 @@ use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
 use core::mem;
 
 use crate::{
-    Diagnostic, Event, Fix, RuleLevel, Span, TextEdit, Unit,
+    Diagnostic, Event, Fix, Location, RuleLevel, Span, TextEdit, Unit,
     diagnostics::LineIndex,
     messages,
     rules::Rule,
@@ -190,6 +190,30 @@ impl<U: Unit> Document<U> {
             diagnostics,
             options,
         )
+    }
+}
+
+impl Document<u16> {
+    /// Convert a 1-based UTF-16 `Location` in this document back to UTF-16 code unit offsets.
+    pub fn location_span(&self, location: &Location) -> Span {
+        let from = match location.column {
+            Some(column) => self
+                .lines
+                .start(location.line)
+                .saturating_add(column.saturating_sub(1))
+                .min(self.text.len()),
+            None => self.lines.start(location.line).min(self.text.len()),
+        };
+        let end_line = location.end_line.unwrap_or(location.line);
+        let to = match (location.column, location.end_column) {
+            (Some(_), Some(end_column)) => self
+                .lines
+                .start(end_line)
+                .saturating_add(end_column.saturating_sub(1))
+                .min(self.text.len()),
+            _ => self.lines.end(&self.text, end_line).min(self.text.len()),
+        };
+        Span::new(from, to.max(from))
     }
 }
 

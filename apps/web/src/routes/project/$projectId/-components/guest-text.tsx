@@ -51,7 +51,6 @@ export function GuestText({
     const extension = extensionOf(node.name);
     const texSupport = languageForFilename(node.name, {
       enableAutocomplete: false,
-      enableLinting: false,
     });
     const language = texSupport
       ? [texSupport]
