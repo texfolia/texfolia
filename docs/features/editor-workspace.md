@@ -105,7 +105,7 @@ changed. Runs on or near the screen are checked first and the rest follow in
 the background, in batches, so typing is never queued behind a whole thesis.
 
 The personal dictionary is in Settings → User → Spelling, where you can add or
-remove words. It applies to every project and language and is stored with the
+remove words. It applies to every project and is stored with the
 other browser-local preferences. Lowercase entries also accept capitalized
 forms. **Add to dictionary** saves immediately, including for viewers.
 

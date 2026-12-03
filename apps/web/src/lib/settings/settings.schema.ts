@@ -85,7 +85,7 @@ export const defaultSettings: Settings = {
 
 /**
  * Whether the personal dictionary accepts a word. Lowercase entries also
- * accept capitalized and uppercase forms, like Hunspell's own dictionaries.
+ * accept capitalized and uppercase forms.
  */
 export function personalDictionaryHas(
   words: ReadonlySet<string>,
