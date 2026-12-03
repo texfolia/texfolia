@@ -522,3 +522,29 @@ test("pushes to main select the full run", () => {
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("ci-timings creates missing output directories and merges shard files", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "texfolia-ci-timings-"));
+  try {
+    const output = join(cwd, ".ci-timings", "timings.json");
+    const shard = join(cwd, "shard.json");
+    writeFileSync(
+      shard,
+      JSON.stringify({
+        version: 1,
+        files: { "scripts/ci-select.test.mjs": 1234 },
+        suites: { login: 4567 },
+      }),
+    );
+    execFileSync(
+      process.execPath,
+      [join(root, "scripts/ci-timings.mjs"), output, output, shard],
+      { cwd: root, stdio: ["pipe", "pipe", "pipe"] },
+    );
+    const merged = JSON.parse(readFileSync(output, "utf8"));
+    assert.equal(merged.files["scripts/ci-select.test.mjs"], 1234);
+    assert.equal(merged.suites.login, 4567);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

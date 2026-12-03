@@ -3,7 +3,8 @@
 // are dropped.
 // Usage: bun scripts/ci-timings.mjs <previous> <output> <shard file>...
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { isUnitTest } from "./ci-graph.mjs";
 import { readTimings, suites } from "./ci-select.mjs";
@@ -32,26 +33,27 @@ const sorted = (entries) =>
   Object.fromEntries(
     Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)),
   );
+const recordedFiles = sorted(
+  Object.fromEntries(Object.entries(files).filter(([file]) => tests.has(file))),
+);
+const recordedSuites = sorted(
+  Object.fromEntries(
+    Object.entries(suiteTimes).filter(([name]) => name in suites),
+  ),
+);
+mkdirSync(dirname(output), { recursive: true });
 writeFileSync(
   output,
   `${JSON.stringify(
     {
       version: 1,
-      files: sorted(
-        Object.fromEntries(
-          Object.entries(files).filter(([file]) => tests.has(file)),
-        ),
-      ),
-      suites: sorted(
-        Object.fromEntries(
-          Object.entries(suiteTimes).filter(([name]) => name in suites),
-        ),
-      ),
+      files: recordedFiles,
+      suites: recordedSuites,
     },
     null,
     2,
   )}\n`,
 );
 console.info(
-  `Recorded ${tests.size} test files and ${Object.keys(suites).length} suites in ${output}`,
+  `Recorded ${Object.keys(recordedFiles).length} test files and ${Object.keys(recordedSuites).length} suites in ${output}`,
 );

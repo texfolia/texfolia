@@ -223,6 +223,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/compiler-image
+        id: compiler-image
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           publish: "true"
@@ -236,6 +237,17 @@ jobs:
         with:
           playwright: ${{ fromJSON(needs.select.outputs.plan)['engine-browser'] }}
           workspace-cache: "true"
+      - uses: actions/setup-go@v6
+        if: steps.compiler-image.outputs.base != ''
+        with:
+          go-version-file: apps/compiler/go.mod
+          cache-dependency-path: |
+            go.work.sum
+            apps/compiler/go.sum
+      - name: Build the compiler binary
+        if: steps.compiler-image.outputs.base != ''
+        working-directory: apps/compiler
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$RUNNER_TEMP/compiler" .
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
       - name: Apply database schema
@@ -250,8 +262,18 @@ jobs:
           cat "$RUNNER_TEMP/image.log"
           exit "$(cat "$RUNNER_TEMP/image.status")"
       - name: Start the compiler
+        env:
+          BASE: ${{ steps.compiler-image.outputs.base }}
         run: |
-          docker run --detach --network host --env-file apps/compiler/.env.example --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          if [ -n "$BASE" ]; then
+            docker run --detach --init --network host \
+              --env-file apps/compiler/.env.example \
+              --env HOST=0.0.0.0 --env PORT=8080 --env COMPILE_SANDBOX=uid --env COMPILE_DIR=/var/lib/texfolia-compiler \
+              --volume "$RUNNER_TEMP/compiler:/usr/local/bin/compiler:ro" \
+              --name "$COMPILER_CONTAINER" "$BASE" compiler
+          else
+            docker run --detach --network host --env-file apps/compiler/.env.example --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          fi
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Run engine suites
         env:
@@ -281,6 +303,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/compiler-image
+        id: compiler-image
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
       # In the background, like the image: its pulls share the network with
@@ -289,22 +312,32 @@ jobs:
         run: |
           grep -E '^[A-Z_][A-Z0-9_]*=' apps/compiler/.env.example >> "$GITHUB_ENV"
           nohup sh -c '{ docker compose up --wait db storage && docker compose run --rm storage-setup; } > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.status"' > /dev/null 2>&1 &
-      - uses: ./.github/actions/setup-ci
+      # Only drizzle-kit is needed here to push the schema; installing just
+      # @texfolia/db avoids restoring the full monorepo cache while Docker pulls.
+      - uses: ./.github/actions/setup-bun
+      - name: Install database tooling
+        run: bun install --frozen-lockfile --filter=@texfolia/db
       - uses: actions/setup-go@v6
         with:
           go-version-file: apps/compiler/go.mod
           cache-dependency-path: |
             go.work.sum
             apps/compiler/go.sum
+      - name: Compile the compiler and integration tests
+        working-directory: apps/compiler
+        env:
+          BASE: ${{ steps.compiler-image.outputs.base }}
+        run: |
+          if [ -n "$BASE" ]; then
+            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$RUNNER_TEMP/compiler" .
+          fi
+          go test -tags integration -run Integration -count=1 -c -o "$RUNNER_TEMP/integration.test" .
       - name: Apply database schema
         run: |
           until [ -f "$RUNNER_TEMP/services.status" ]; do sleep 1; done
           cat "$RUNNER_TEMP/services.log"
           test "$(cat "$RUNNER_TEMP/services.status")" = 0
           bun --env-file=apps/compiler/.env.example run db:push
-      - name: Compile the integration tests
-        working-directory: apps/compiler
-        run: go test -tags integration -run Integration -count=1 -c -o "$RUNNER_TEMP/integration.test" .
       - name: Wait for the compiler image
         run: |
           until [ -f "$RUNNER_TEMP/image.status" ]; do sleep 2; done
@@ -314,8 +347,19 @@ jobs:
       # last built its project, so the compiler gets more slots than the
       # tests have projects and none is evicted between two compiles.
       - name: Start the compiler
+        env:
+          BASE: ${{ steps.compiler-image.outputs.base }}
         run: |
-          docker run --detach --network host --env-file apps/compiler/.env.example --env COMPILE_SLOTS=16 --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          if [ -n "$BASE" ]; then
+            docker run --detach --init --network host \
+              --env-file apps/compiler/.env.example \
+              --env HOST=0.0.0.0 --env PORT=8080 --env COMPILE_SANDBOX=uid --env COMPILE_DIR=/var/lib/texfolia-compiler \
+              --env COMPILE_SLOTS=16 \
+              --volume "$RUNNER_TEMP/compiler:/usr/local/bin/compiler:ro" \
+              --name "$COMPILER_CONTAINER" "$BASE" compiler
+          else
+            docker run --detach --network host --env-file apps/compiler/.env.example --env COMPILE_SLOTS=16 --name "$COMPILER_CONTAINER" texfolia-compiler:local
+          fi
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Compile real documents and attack the sandbox
         working-directory: apps/compiler

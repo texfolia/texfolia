@@ -47,7 +47,10 @@ runs:
       id: playwright
       shell: bash
       working-directory: apps/web
-      run: echo "version=$(bun -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "version=$(bun -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+        echo "image_os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+        echo "image_version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
     - name: Cache Chromium
       if: inputs.playwright == 'true'
       uses: actions/cache@v5
@@ -61,7 +64,7 @@ runs:
       uses: actions/cache@v5
       with:
         path: ~/.cache/playwright-debs
-        key: ${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-playwright-${{ steps.playwright.outputs.version }}-debs
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.image_os }}-${{ steps.playwright.outputs.image_version }}-playwright-${{ steps.playwright.outputs.version }}-debs
     - name: Install Chromium and system dependencies
       if: inputs.playwright == 'true'
       shell: bash
