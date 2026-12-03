@@ -38,7 +38,7 @@ const settings = {
     wrap: project.formatWrap,
     width: project.formatWidth,
   },
-  spelling: "off" as const,
+  spelling: { language: "off" as const, grammar: true },
   engine: "pdflatex" as const,
   setMainFile: files.setMainFile,
 };

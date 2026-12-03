@@ -60,37 +60,58 @@ A new build loads behind the PDF on screen and replaces it once its visible page
 are drawn. The page, scroll position, zoom, and rotation stay. Hiding the tab keeps
 them too.
 
-## Spelling
+## Spelling and grammar
 
-LaTeX documents (`.tex` and `.ltx`) are spell checked as you type. Misspelled
-words get a wavy underline. Hover one for up to five suggestions and **Add to
-dictionary**. Spelling stays in the editor and is not listed in Problems.
+LaTeX documents (`.tex` and `.ltx`) are checked for spelling and grammar as
+you type, with [Harper](https://writewithharper.com) (`harper.js`, Apache-2.0).
+Spelling mistakes get a red wavy underline and grammar problems a blue one.
+Hover one for Harper's message, up to five suggestions, and, for spelling,
+**Add to dictionary**. These lints stay in the editor and are not listed in
+Problems.
 
 Only prose is checked. Commands, environment names, math, comments, verbatim
 material, `\label`, `\ref` and `\cite` keys, file, unit and glossary arguments,
-and the preamble (except `\title`) are skipped. The checker and the word
-count share `@texfolia/latex-prose`, which keeps the word count texcount-compatible
-and skips the extra arguments only when checking; see `packages/latex-prose`. Hyphenated words are
-checked part by part, accent commands such as `caf\'e` are read as the letters
-they typeset, and acronyms, numbers and single letters are skipped. Package and
-class files are not checked.
+and the preamble (except `\title`) are skipped. The checker and the word count
+share `@texfolia/latex-prose`. Its `proseRuns` turns a check-mode
+`ProseDocument` into runs of plain text (paragraphs, headings, captions and
+footnotes, list items, table cells), each with a map back to the source:
 
-Each project picks its language in Settings → Project → Spelling: English (US),
-the default, English (UK), French, German, Spanish, or Off. Checking runs in a
-Web Worker with [nspell](https://github.com/wooorm/nspell), a Hunspell-compatible
-checker, and the `dictionary-*` Hunspell dictionaries. `bun run spelling:assets`
-copies them into `public/dictionaries` before dev and build (0.5–1.4 MB each).
-A dictionary is fetched only when a project uses it and stays loaded for the
-tab. Its URL has the package version, so browsers can keep it forever. nspell does not support Hunspell compound rules, so some German compounds
-are flagged.
+- Spacing, ties and line breaks become one space; punctuation is kept; `--`
+  and `---` become dashes; markup such as `\emph{` disappears; and accent
+  commands such as `caf\'e` are read as the letters they typeset.
+- Math becomes `X`, citations `[1]` and references `1`, so sentences around
+  them stay whole. Lints on a placeholder are dropped, and so are grammar lints
+  right next to one, such as "a $x$" versus "an $x$".
+- A list item, table cell or the text after a footnote may start in lowercase,
+  so a capitalization lint at its start is dropped.
+- Spelling lints on acronyms, numbers and single letters are dropped, as
+  before.
+
+A suggestion is offered only when the flagged text reads exactly the same in
+the source, so applying it can't break markup. Package and class files are not
+checked.
+
+Each project picks its language in Settings → Project → Spelling and grammar:
+English (US), the default, English (UK), English (Canada), or Off, plus a
+**Grammar checking** checkbox that is on by default. With grammar off, only
+Harper's spelling and typo lints are shown. Projects saved with French, German
+or Spanish, which Texfolia no longer checks, read as Off.
+
+Harper runs in a Web Worker (`harper.worker.ts`) with its slim WebAssembly
+binary (about 20 MB, 7 MB compressed), which Vite emits as a hashed asset. It
+is fetched only when an English project opens a LaTeX file, and browsers keep
+it. The checker remembers each run's lints, so an edit checks only the runs it
+changed. Runs on or near the screen are checked first and the rest follow in
+the background, in batches, so typing is never queued behind a whole thesis.
 
 The personal dictionary is in Settings → User → Spelling, where you can add or
-remove words. It applies to every project and language and is stored with the
+remove words. It applies to every project and is stored with the
 other browser-local preferences. Lowercase entries also accept capitalized
 forms. **Add to dictionary** saves immediately, including for viewers.
 
-`bun run --cwd apps/web test:spelling` checks the worker, dictionary loading,
-suggestions and the personal dictionary in Chromium.
+`bun run --cwd apps/web test:spelling` checks the worker, Harper loading,
+spelling and grammar lints, suggestions and the personal dictionary in
+Chromium.
 
 ## Asking the assistant
 

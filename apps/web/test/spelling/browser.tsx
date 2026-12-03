@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { editorLanguage } from "#/lib/editor/latex/language";
-import { browserSpellChecker } from "#/lib/editor/spelling/checker";
+import { browserProseChecker } from "#/lib/editor/spelling/checker";
 import {
   personalDictionaryChanged,
   spellcheck,
@@ -27,6 +27,7 @@ const source = String.raw`\documentclass{article}
 \begin{document}
 \section{Introduction}\label{sec:tyop}
 This sentense has a mistake, see \ref{fig:wrnog} and \cite{knuth84}.
+This is an test of \emph{the the} checker.
 % A commment is ignored.
 $\mathrm{qwzx}$ math and Texfolia are checked.
 \end{document}`;
@@ -48,7 +49,8 @@ function App() {
       }),
       spellcheck({
         language: "en-US",
-        checker: browserSpellChecker(),
+        grammar: true,
+        checker: browserProseChecker(),
         isKnown: (word) => personalDictionaryHas(wordsRef.current, word),
         addWord: (word) => {
           wordsRef.current = new Set([...wordsRef.current, word]);

@@ -1,11 +1,13 @@
 ---
-title: Spelling
-description: Spell checking, languages, and your personal dictionary.
+title: Spelling and grammar
+description: Spelling and grammar checking, languages, and your personal dictionary.
 ---
 
-Texfolia checks spelling in `.tex` and `.ltx` files as you type. Misspelled
-words get a wavy underline. Hover one to see up to five suggestions, or choose
-**Add to dictionary**.
+Texfolia checks spelling and grammar in `.tex` and `.ltx` files as you type,
+with [Harper](https://writewithharper.com). Spelling mistakes get a red wavy
+underline, and grammar problems a blue one. Hover one to see what's wrong and
+up to five suggestions. For a misspelled word, you can also choose **Add to
+dictionary**.
 
 ## What's checked
 
@@ -17,23 +19,30 @@ Only your document's text is checked. Texfolia skips:
 - Arguments that hold file names, units, or glossary keys
 - The preamble, except `\title`
 
-Hyphenated words are checked one part at a time. Accents written as commands,
-such as `caf\'e`, are read as the letters they produce. Acronyms, numbers, and
-single letters are skipped. Package and class files aren't checked.
+Grammar is checked a paragraph at a time, so a sentence that runs through
+`\emph{…}`, a citation, or inline math is still read as one sentence. Accents
+written as commands, such as `caf\'e`, are read as the letters they produce.
+Acronyms, numbers, and single letters aren't flagged as misspelled. Package
+and class files aren't checked.
+
+Suggestions you can click appear only where the text reads the same in your
+source. Elsewhere, such as across a command, fix it by hand.
 
 ## Language
 
-Each project has one spelling language, set in **Settings → Project →
-Spelling**: English (US), English (UK), French, German, or Spanish. Choose
-**Off** to turn checking off. New projects use English (US).
+Each project has one language, set in **Settings → Project → Spelling and
+grammar**: English (US), English (UK), or English (Canada). Choose **Off** to
+turn checking off. New projects use English (US).
 
-German compound words that the dictionary doesn't list may be flagged.
+**Grammar checking** is on by default. Turn it off to check spelling only.
+
+The first time you open a document in an English project, your browser
+downloads the checker (about 7 MB). After that, it's cached.
 
 ## Personal dictionary
 
-Your personal dictionary applies to every project and language. Edit it in
-**Settings → Spelling**, or add words with **Add to dictionary** in the editor,
-which saves right away. A word added in lowercase also accepts its capitalized
-form.
+Your personal dictionary applies to every project. Edit it in **Settings →
+Spelling**, or add words with **Add to dictionary** in the editor, which saves
+right away. A word added in lowercase also accepts its capitalized form.
 
 Your dictionary is saved in this browser, and isn't shared with other devices.

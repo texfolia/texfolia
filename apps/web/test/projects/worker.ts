@@ -299,7 +299,7 @@ async function checkLifecycle({
   // Duplicate: any signed-in reader gets an independent personal copy.
   await db
     .update(project)
-    .set({ formatIndent: 4, spellcheckLanguage: "off" })
+    .set({ formatIndent: 4, spellcheckLanguage: "off", grammarCheck: false })
     .where(eq(project.id, projectId));
   for (const userId of [strangerId, guest])
     await assert.rejects(
@@ -323,6 +323,7 @@ async function checkLifecycle({
   assert.equal(copied?.canManage, true);
   assert.equal(copied?.formatIndent, 4);
   assert.equal(copied?.spellcheckLanguage, "off");
+  assert.equal(copied?.grammarCheck, false);
   assert.equal(copied?.people.length, 1, "Collaborators are not copied");
   assert.equal(
     (

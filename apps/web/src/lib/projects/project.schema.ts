@@ -130,4 +130,5 @@ export const updateProjectEngineSchema = v.object({
 export const updateProjectSpellingSchema = v.object({
   projectId: v.pipe(v.string(), v.uuid()),
   language: spellingLanguageSchema,
+  grammar: v.boolean(),
 });

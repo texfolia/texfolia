@@ -97,18 +97,19 @@ uses the same write-access check as the other project settings. The file store
 holds the saved value, because the file tree also changes it, so the settings
 draft is empty until the field changes.
 
-## Spelling
+## Spelling and grammar
 
-The Spelling field under Project sets the project's spell-check language. The
-`project` table stores it in `spellcheck_language`, which defaults to `en-US`;
-`off` turns checking off. `updateProjectSpelling` uses the same write-access
-check as `updateProjectFormatting`, and Apply saves it as its own storage owner
-after project formatting.
+The Spelling and grammar fields under Project set the project's language
+(`en-US`, `en-GB`, `en-CA` or `off`) and whether grammar is checked. The
+`project` table stores them in `spellcheck_language`, which defaults to `en-US`,
+and `grammar_check`, which defaults to true. Values from before Harper (`fr`,
+`de`, `es`) read as `off`. `updateProjectSpelling` saves both together and uses
+the same write-access check as `updateProjectFormatting`.
 
 The Spelling section edits the personal dictionary, stored as
 `spelling.words` in settings.json. Changes there take effect
 on Apply or Save. The editor's **Add to dictionary** saves immediately. See
-[Spelling](editor-workspace.md#spelling).
+[Spelling and grammar](editor-workspace.md#spelling-and-grammar).
 
 ## Keyboard shortcuts
 

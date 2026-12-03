@@ -28,3 +28,4 @@ export {
 } from "./macros.js";
 export { maskLatexSource } from "./mask.js";
 export { resolveTexInclude, scanBalanced, skipSpace } from "./scan.js";
+export { proseRuns, proseRunSource, type ProseRun } from "./runs.js";

@@ -20,7 +20,7 @@ drive it stay in `src/routes` and `src/hooks`.
 | `@texfolia/codemirror-keymaps`    | Vim and Emacs: names, the chords each binds, lazy loading, and the undo hook for Yjs history        |
 | `#/lib/editor/latex/*`            | Editor language (lint and project problems), formatting, SyncTeX, and the worker entries            |
 | `#/lib/editor/math/*`             | Lazy KaTeX equation renderer and CodeMirror hover/cursor preview tooltip extension                  |
-| `#/lib/editor/spelling/*`         | The spell checker, its worker, prose extraction, dictionaries, and the CodeMirror lint extension    |
+| `#/lib/editor/spelling/*`         | Spelling and grammar: the Harper worker, its client and the CodeMirror lint extension               |
 | `#/lib/editor/themes/*`           | The curated theme catalog, appearance schema, and CodeMirror theme extensions                       |
 
 The `@texfolia/latex-*`, `rich-text` and `codemirror-keymaps` packages are
@@ -38,12 +38,11 @@ Workers are created with `new URL("./x.worker.ts", import.meta.url)` in
 `analysis.worker.ts` only wires `createProjectAnalysisWorker` from
 `@texfolia/latex-analysis/worker` to the worker and loads the package command
 catalog. Every editor tab
-shares one format worker and one spelling worker, and `LatexAnalyzer` keeps one
+shares one format worker and one Harper (spelling and grammar) worker, and `LatexAnalyzer` keeps one
 analysis worker per workspace while files come and go. A worker that fails is
 terminated and replaced on the next request. The format worker uses
-`@texfolia/tex-fmt` (whose WASM asset is bundled by Vite) and the spelling
-worker loads `dictionaries/` from the app's origin; the app copies spelling
-dictionaries before `dev` and `build`.
+`@texfolia/tex-fmt` and the Harper worker uses `harper.js`'s slim binary; Vite
+bundles both WASM assets.
 
 Compile integration (build history, compile logs, source sync, shared PDFs) is
 not part of this feature. It lives in `#/lib/compile`.

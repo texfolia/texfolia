@@ -1,10 +1,6 @@
 import { useMemo } from "react";
-import * as v from "valibot";
 
-import {
-  defaultSpellingLanguage,
-  spellingLanguageSchema,
-} from "#/lib/editor/spelling/languages";
+import { storedSpellingLanguage } from "#/lib/editor/spelling/languages";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import {
   type createProjectFilesStore,
@@ -40,10 +36,10 @@ export function MemberWorkspace({
         wrap: project.formatWrap,
         width: project.formatWidth,
       },
-      spelling: v.parse(
-        v.fallback(spellingLanguageSchema, defaultSpellingLanguage),
-        project.spellcheckLanguage,
-      ),
+      spelling: {
+        language: storedSpellingLanguage(project.spellcheckLanguage),
+        grammar: project.grammarCheck,
+      },
       engine: project.engine,
       setMainFile: files.setMainFile,
     }),

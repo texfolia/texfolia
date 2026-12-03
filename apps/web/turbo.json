@@ -8,11 +8,7 @@
         ".dev.vars*",
         "$TURBO_ROOT$/scripts/local-environment.mts"
       ],
-      "outputs": [
-        "$TURBO_EXTENDS$",
-        ".wrangler/deploy/**",
-        "public/dictionaries/**"
-      ],
+      "outputs": ["$TURBO_EXTENDS$", ".wrangler/deploy/**"],
       "env": ["CLOUDFLARE_*", "WRANGLER_*", "PUBLIC_*", "VITE_*"]
     },
     "test": {

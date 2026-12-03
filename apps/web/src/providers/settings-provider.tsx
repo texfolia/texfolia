@@ -38,8 +38,8 @@ export type {
 const projectApi: ProjectSettingsApi = {
   formatting: (projectId, formatting) =>
     updateProjectFormatting({ data: { projectId, formatting } }),
-  spelling: (projectId, language) =>
-    updateProjectSpelling({ data: { projectId, language } }),
+  spelling: (projectId, spelling) =>
+    updateProjectSpelling({ data: { projectId, ...spelling } }),
   engine: (projectId, engine) =>
     updateProjectEngine({ data: { projectId, engine } }),
 };

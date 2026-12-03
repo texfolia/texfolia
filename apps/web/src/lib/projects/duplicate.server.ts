@@ -116,6 +116,7 @@ export async function duplicateProject({
         formatWrap: source.formatWrap,
         formatWidth: source.formatWidth,
         spellcheckLanguage: source.spellcheckLanguage,
+        grammarCheck: source.grammarCheck,
         mainFile: source.mainFile,
       });
       if (copies.length) await tx.insert(projectNode).values(copies);

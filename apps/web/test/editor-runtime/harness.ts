@@ -46,6 +46,7 @@ export function fixtureProject(
     formatWrap: true,
     formatWidth: 80,
     spellcheckLanguage: "en-US",
+    grammarCheck: true,
     engine: "pdflatex",
     mainFile: null,
     organizationRole: null,

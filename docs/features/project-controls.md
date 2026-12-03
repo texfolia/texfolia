@@ -82,7 +82,7 @@ be opened after restoring.
 
 ## Duplicates
 
-**Duplicate** copies the saved files, folders, formatting, and spelling settings
+**Duplicate** copies the saved files, folders, formatting, and spelling and grammar settings
 into a new personal project named “… copy”. This also applies to organization
 projects: the copy belongs to the person who made it. Collaborators, share
 links, comments, chats, tags, the Git remote, builds, and the scratchpad are not

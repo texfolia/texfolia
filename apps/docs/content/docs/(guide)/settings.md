@@ -25,7 +25,7 @@ Changes made on one device show up on the others.
 - **Editor**: font size, line wrapping, the keymap (Default, Vim, or Emacs), and
   **Compile after saving**, which is on by default. With it off, **Mod+S** only
   saves.
-- **Spelling**: your personal dictionary. See [Spelling](/spelling/).
+- **Spelling**: your personal dictionary. See [Spelling and grammar](/spelling/).
 - **Keyboard shortcuts**: see [Keyboard shortcuts](/keyboard-shortcuts/).
 - **JSON**: your preferences as two files, `settings.json` and
   `keybindings.json`, like VS Code's. Each lists only what you changed from the
@@ -46,7 +46,8 @@ viewers can see them.
   [Compiling](/compiling/#main-document).
 - **Compiler**: pdfLaTeX, XeLaTeX, or LuaLaTeX. See
   [Compiling](/compiling/#engines).
-- **Spelling**: the project's spelling language, or **Off**.
+- **Spelling and grammar**: the project's language (English US, UK or Canada, or
+  **Off**), and whether grammar is checked as well as spelling.
 
 Collaborators see formatting changes the next time they open the project.
 
