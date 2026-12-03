@@ -128,6 +128,13 @@ no rule has are warned about on standard error.
 | `1`         | Problems at error level are left, or warnings with `--error-on-warnings` |
 | `2`         | A config isn't valid, a path doesn't exist, or a file couldn't be read   |
 
+## Language server
+
+`texfolia lsp` runs a Language Server Protocol (LSP) server over stdio for
+formatting, incremental lint diagnostics, quick fixes, fix-all on save, and live
+`texfolia.toml` reload. See [Language server & editors](/developers/lsp/) for
+VS Code, Neovim, Helix, and generic LSP client setup.
+
 ## Use from JavaScript
 
 The package also exports `run(args, io?)`, which runs the command in-process

@@ -17,10 +17,24 @@ Usage: texfolia <command> [options]
 Commands:
   fmt [paths...]   Format LaTeX with tex-fmt, configured by texfolia.toml
   lint [paths...]  Find and fix problems in LaTeX, configured by texfolia.toml
+  lsp [options]    Start the Language Server Protocol (LSP) server over stdio
 
 Options:
   -h, --help       Show help
   -V, --version    Show the version
+";
+
+const LSP_USAGE: &str = "\
+Usage: texfolia lsp [options]
+
+Starts the Texfolia language server over standard input and output. Exposes
+formatting (.tex, .ltx, .bib, .sty, .cls), lint diagnostics (.tex, .ltx),
+quick fixes, fix-all on save, and live texfolia.toml reloading.
+
+Options:
+  --stdio          Communicate over stdio (default)
+  --config <path>  Use this config file instead of the nearest texfolia.toml
+  -h, --help       Show help
 ";
 
 const FMT_USAGE: &str = "\
@@ -91,6 +105,24 @@ pub fn run(args: &[String], io: &mut CliIO<'_>) -> i32 {
         }
         "fmt" => run_fmt_args(rest, io),
         "lint" => run_lint_args(rest, io),
+        "lsp" => match parse_lsp_args(rest, &io.cwd) {
+            LspArgsOutcome::Help => {
+                io.write_stdout(LSP_USAGE);
+                EXIT_OK
+            }
+            LspArgsOutcome::Error(msg) => {
+                io.write_stderr(&msg);
+                EXIT_ERROR
+            }
+            LspArgsOutcome::Run(options) => {
+                if let Err(err) = texfolia_lsp::run_stdio(options) {
+                    io.write_stderr(&format!("texfolia lsp: {err}\n"));
+                    EXIT_ERROR
+                } else {
+                    EXIT_OK
+                }
+            }
+        },
         other => {
             io.write_stderr(&format!("texfolia: unknown command \"{other}\"\n\n{USAGE}"));
             EXIT_ERROR
@@ -244,4 +276,48 @@ fn parse_format(value: &str) -> Option<OutputFormat> {
         "json" => Some(OutputFormat::Json),
         _ => None,
     }
+}
+
+pub enum LspArgsOutcome {
+    Help,
+    Error(String),
+    Run(texfolia_lsp::LspOptions),
+}
+
+pub fn lsp_usage() -> &'static str {
+    LSP_USAGE
+}
+
+pub fn parse_lsp_args(args: &[String], cwd: &std::path::Path) -> LspArgsOutcome {
+    let mut config = None;
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = &args[i];
+        match arg.as_str() {
+            "-h" | "--help" => return LspArgsOutcome::Help,
+            "--stdio" => {}
+            "--config" => {
+                i += 1;
+                if i >= args.len() {
+                    return LspArgsOutcome::Error(format!(
+                        "texfolia lsp: Option '--config <path>' argument missing\n\n{LSP_USAGE}"
+                    ));
+                }
+                config = Some(crate::io::resolve_path(cwd, std::path::Path::new(&args[i])));
+            }
+            _ if arg.starts_with("--config=") => {
+                let value = &arg["--config=".len()..];
+                config = Some(crate::io::resolve_path(cwd, std::path::Path::new(value)));
+            }
+            _ => {
+                return LspArgsOutcome::Error(format!(
+                    "texfolia lsp: Unknown argument '{arg}'\n\n{LSP_USAGE}"
+                ));
+            }
+        }
+        i += 1;
+    }
+
+    LspArgsOutcome::Run(texfolia_lsp::LspOptions { config })
 }
