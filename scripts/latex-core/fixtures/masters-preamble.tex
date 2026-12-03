@@ -1,0 +1,69 @@
+\documentclass[12pt,draft]{ociamthesis}
+
+%TC:ignore
+
+% PDF Version
+%\pdfminorversion=7
+
+% general typesetting
+\usepackage[utf8]{inputenc}
+\usepackage[british]{babel}
+\usepackage{microtype}
+\usepackage[table]{xcolor}
+
+% lengths
+\usepackage{etoolbox}
+\usepackage{setspace}
+
+% mathematics typesetting
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{mathtools}
+\usepackage{dsfont}
+
+% headers
+\usepackage{fancyhdr}
+\fancyhead{}
+\renewcommand{\headrulewidth}{0pt}
+
+% Lof, LoT
+\usepackage{tocloft}
+\setlength{\cftfigindent}{0pt}
+\setlength{\cfttabindent}{0pt}
+
+% algorithms
+\usepackage[boxruled,
+linesnumbered,
+commentsnumbered,
+algochapter,
+]{algorithm2e}
+
+% graphics
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+
+% draft options
+%\usepackage{ifdraft}
+%\ifoptiondraft{
+%\usepackage{draftwatermark}
+%\SetWatermarkText{DRAFT}
+%\SetWatermarkScale{6}
+%\SetWatermarkColor[rgb]{1,0.9,0.9}
+%\usepackage{showframe}
+%\usepackage{layout}
+%}{}
+
+% hyperlinks
+\usepackage[plainpages=false,draft=false
+,hidelinks
+]{hyperref}
+\usepackage{cite}
+
+% glossary
+\usepackage[nopostdot,nonumberlist]{glossaries}
+
+%TC:endignore
+% suppress pdf warnings
+%\pdfsuppresswarningpagegroup=1
