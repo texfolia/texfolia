@@ -20,5 +20,13 @@
     "@texfolia/synctex": "0.0.0",
     "@texfolia/tsconfig": "0.0.0"
   },
-  "changesets": []
+  "changesets": [
+    "initial-public-packages",
+    "latex-project-diagnostics",
+    "latex-prose-package",
+    "latex-prose-runs",
+    "synctex-package",
+    "texfolia-cli",
+    "texfolia-lint"
+  ]
 }

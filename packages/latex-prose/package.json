@@ -1,6 +1,6 @@
 {
   "name": "@texfolia/latex-prose",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "private": true,
   "description": "Extracts the prose of LaTeX documents with source ranges, for word counts, spell checking and other prose tools.",
   "keywords": [

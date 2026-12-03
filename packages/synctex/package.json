@@ -1,6 +1,6 @@
 {
   "name": "@texfolia/synctex",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "private": true,
   "description": "Reads SyncTeX files and searches them from source to PDF and back, in browsers, Node, Bun, Deno and Workers.",
   "keywords": [

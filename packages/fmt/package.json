@@ -1,6 +1,6 @@
 {
   "name": "@texfolia/fmt",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "description": "WebAssembly build and TypeScript wrapper for the tex-fmt LaTeX formatter.",
   "keywords": [
     "formatter",
