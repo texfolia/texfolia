@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Converts LaTeX and Markdown to ProseMirror documents and back, with a source map for each node.",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Project-wide LaTeX analysis: labels, citations, includes, BibTeX keys, the outline, completions, and the worker that keeps them current.",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {

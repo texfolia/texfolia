@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "CodeMirror commands that toggle LaTeX commands such as \\\\textbf around the selection and set section headings.",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {

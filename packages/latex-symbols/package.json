@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The LaTeX symbol catalog, its search, and CodeMirror commands that insert a symbol and the package it needs.",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {

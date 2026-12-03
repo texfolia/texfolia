@@ -33,5 +33,5 @@ touches. Commit messages follow
 `fix(app): keep the cursor after a remote edit`.
 
 By contributing, you agree that your work is licensed under the
-[GNU General Public License v3.0](../LICENSE) and that you follow the
+[MIT License](../LICENSE) and that you follow the
 [code of conduct](CODE_OF_CONDUCT.md).
