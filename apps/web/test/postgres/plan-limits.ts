@@ -25,7 +25,7 @@ export async function checkPlanLimits(db: Db) {
     ids.map((id) => ({
       id,
       name: id,
-      email: id + "@example.com",
+      email: `${id}@example.com`,
       createdAt: new Date(),
       updatedAt: new Date(),
     })),
@@ -76,7 +76,7 @@ export async function checkPlanLimits(db: Db) {
           id: crypto.randomUUID(),
           projectId,
           parentId: root.id,
-          name: crypto.randomUUID() + ".bin",
+          name: `${crypto.randomUUID()}.bin`,
           kind: "binary",
           content: encodeSource(new Uint8Array(size)),
         },
@@ -90,9 +90,9 @@ export async function checkPlanLimits(db: Db) {
       Array.from({ length: 4 }, (_, i) => ({
         projectId,
         parentId: root.id,
-        name: "Existing " + i,
+        name: `Existing ${i}`,
         kind: "binary" as const,
-        objectKey: "fixture/" + i,
+        objectKey: `fixture/${i}`,
         sizeBytes: BigInt(5 * mebibyte),
       })),
     );
@@ -119,7 +119,7 @@ export async function checkPlanLimits(db: Db) {
       grantProjectAccess({
         db,
         userId: ownerId,
-        data: { projectId, role: "editor", email: id + "@example.com" },
+        data: { projectId, role: "editor", email: `${id}@example.com` },
       });
     await grant(first);
     const { token } = await createShareLink({

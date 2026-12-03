@@ -20,7 +20,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "bun run ../../scripts/check-local-database.ts && drizzle-kit push",
     "test": "bun test src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "drizzle-orm": "^1.0.0-rc.5",

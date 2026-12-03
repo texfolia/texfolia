@@ -13,7 +13,7 @@
   "scripts": {
     "lint": "oxlint",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@replit/codemirror-emacs": "^6.1.0",

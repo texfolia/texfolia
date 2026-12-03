@@ -47,9 +47,9 @@ const blockLabels: Record<string, string> = {
 /** The text of the first `\command{…}` argument in some source. */
 function argument(raw: string, command: string) {
   const start = raw.indexOf(`\\${command}`);
-  if (start < 0) return "";
+  if (start === -1) return "";
   const open = raw.indexOf("{", start);
-  if (open < 0) return "";
+  if (open === -1) return "";
   let depth = 0;
   for (let index = open; index < raw.length; index++) {
     if (raw[index] === "\\") index++;
@@ -78,7 +78,7 @@ function renderMath(
     if (result.ok && result.html) {
       // KaTeX runs with trust: false and produces sanitized HTML + MathML.
       target.innerHTML = result.html;
-      target.removeAttribute("data-error");
+      delete target.dataset.error;
     } else {
       target.textContent = raw;
       target.dataset.error = result.error ?? "";
@@ -146,7 +146,7 @@ class SourceView implements NodeView {
       : `${raw.length > 300 ? `${raw.slice(0, 300)}…` : raw}\n\nDouble-click or press Enter to edit`;
     const body = this.body;
     body.replaceChildren();
-    body.removeAttribute("data-error");
+    delete body.dataset.error;
     if (this.node.isInline) {
       switch (kind) {
         case "math":

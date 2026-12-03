@@ -178,7 +178,6 @@ export function findMathRanges(
         ranges.push(range);
         return false;
       }
-      return;
     },
   });
   return ranges;

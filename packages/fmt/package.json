@@ -28,10 +28,14 @@
   "type": "module",
   "exports": {
     ".": {
+      "@texfolia/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./tex_fmt_bg.wasm": "./dist/wasm/tex_fmt_bg.wasm"
+    "./tex_fmt_bg.wasm": {
+      "@texfolia/source": "./src/wasm/tex_fmt_bg.wasm",
+      "default": "./dist/wasm/tex_fmt_bg.wasm"
+    }
   },
   "publishConfig": {
     "access": "public"
@@ -44,7 +48,7 @@
     "format:check": "bun fmt --check",
     "lint": "oxlint",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@texfolia/tsconfig": "workspace:*",

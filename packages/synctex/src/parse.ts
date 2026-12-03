@@ -129,11 +129,11 @@ export class SyncTexParser {
     let start = 0;
     if (this.carry) {
       const end = chunk.indexOf(NL);
-      const tail = end < 0 ? chunk : chunk.subarray(0, end);
+      const tail = end === -1 ? chunk : chunk.subarray(0, end);
       const joined = new Uint8Array(this.carry.byteLength + tail.byteLength);
       joined.set(this.carry);
       joined.set(tail, this.carry.byteLength);
-      if (end < 0) {
+      if (end === -1) {
         this.keep(joined);
         return;
       }
@@ -143,7 +143,7 @@ export class SyncTexParser {
     }
     for (;;) {
       const end = chunk.indexOf(NL, start);
-      if (end < 0) break;
+      if (end === -1) break;
       this.record(chunk, start, end);
       start = end + 1;
     }
@@ -616,7 +616,7 @@ export class SyncTexParser {
       i++;
     }
     this.at = i;
-    if (i === first || i - first > 15) return NaN;
+    if (i === first || i - first > 15) return Number.NaN;
     return negative ? -value : value;
   }
 }

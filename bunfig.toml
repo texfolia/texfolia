@@ -14,3 +14,7 @@ ignorePatterns = [
   "packages/fmt/src/wasm/*",
   "apps/compiler/testdata/latexlog/golden/*",
 ]
+
+[test]
+# Root runs cover every workspace; vendored agent skills keep their own tests.
+pathIgnorePatterns = [".agents/**"]

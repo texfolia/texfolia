@@ -14,7 +14,7 @@
     "postinstall": "fumadocs-mdx",
     "preview": "wrangler dev --port 4322",
     "test": "bun run scripts/smoke.ts",
-    "typecheck": "fumadocs-mdx && next typegen && tsc --noEmit"
+    "typecheck": "fumadocs-mdx && next typegen && bun check"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

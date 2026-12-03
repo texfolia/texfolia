@@ -55,7 +55,7 @@ export function wordEvents(source: string | ProseDocument): WordEvent[] {
   const events: WordEvent[] = [];
   let last: ({ type: "count"; preamble?: boolean } & WordCounts) | undefined;
   function add(key: keyof WordCounts, preamble: boolean) {
-    if (last && !last.preamble === !preamble) last[key]++;
+    if (last && Boolean(last.preamble) === Boolean(preamble)) last[key]++;
     else {
       last = {
         type: "count",

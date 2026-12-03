@@ -149,7 +149,7 @@ async function checkout(
     },
   });
   assert(result.url);
-  const id = result.url.match(/cs_test_[^#]+/)?.[0];
+  const id = /cs_test_[^#]+/.exec(result.url)?.[0];
   assert(id, "Checkout returned a sandbox session");
   checkoutIds.push(id);
   const session = await stripe.checkout.sessions.retrieve(id, {

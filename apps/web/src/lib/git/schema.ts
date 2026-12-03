@@ -52,7 +52,7 @@ export const gitBranchSchema = v.pipe(
       !name.includes("@{") &&
       name !== "@" &&
       // oxlint-disable-next-line no-control-regex -- Git ref names exclude control characters.
-      !/[\s~^:?*[\\\u0000-\u001f\u007f]/.test(name) &&
+      !/[\s~^:?*[\\\u0000-\u001F\u007F]/.test(name) &&
       name
         .split("/")
         .every(

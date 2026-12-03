@@ -1,4 +1,4 @@
-import { type BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "@texfolia/contracts";
 import { readSyncTex, type SyncTex, type SyncTexBox } from "@texfolia/synctex";
 
 export type { SyncTex, SyncTexBox };

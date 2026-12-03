@@ -88,7 +88,7 @@ export async function importProjectFiles({
     nodes.push({
       projectId,
       parentId,
-      name: file.path.substring(file.path.lastIndexOf("/") + 1),
+      name: file.path.slice(file.path.lastIndexOf("/") + 1),
       kind: file.kind,
       objectKey: upload.objectKey,
       sizeBytes: upload.sizeBytes,

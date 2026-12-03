@@ -14,7 +14,7 @@ function random(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
@@ -93,7 +93,7 @@ function thesis(options: Thesis) {
       else if (roll < 0.304) parts.push(`\\cite{missing${chapter}x${index}}`);
       else if (roll < 0.32) parts.push(pick(unbreakable));
       const sentence = parts.join(" ");
-      sentences.push(sentence[0]!.toUpperCase() + sentence.slice(1) + ".");
+      sentences.push(`${sentence[0]!.toUpperCase() + sentence.slice(1)}.`);
     }
     return sentences.join(" ");
   }
@@ -113,7 +113,7 @@ function thesis(options: Thesis) {
         const roll = next();
         if (roll < 0.15)
           body.push(
-            "\\begin{equation}\\label{eq:" + `${chapter}-${item}}`,
+            `\\begin{equation}\\label{eq:${chapter}-${item}}`,
             `  \\int_0^1 f_{${item}}(x)\\,\\mathrm{d}x = \\sum_{k=1}^{\\infty} \\frac{a_k}{k^{${(item % 5) + 2}}}`,
             "\\end{equation}",
             "",
@@ -161,7 +161,7 @@ function thesis(options: Thesis) {
       );
     const file = `chapters/chapter${chapter.toString().padStart(2, "0")}.tex`;
     files.push(file);
-    write(file, body.join("\n") + "\n");
+    write(file, `${body.join("\n")}\n`);
   }
 
   const fields = (index: number) => {

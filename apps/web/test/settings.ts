@@ -277,10 +277,10 @@ try {
       openDb() {
         const own = createDb(connection!);
         const end = own.$client.end.bind(own.$client);
-        own.$client.end = (async () => {
+        own.$client.end = async () => {
           closed++;
           await end();
-        }) as typeof own.$client.end;
+        };
         return own;
       },
       bucket: {

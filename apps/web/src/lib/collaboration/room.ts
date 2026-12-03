@@ -1572,9 +1572,9 @@ export class ProjectCollaboration extends DurableObject<Env> {
         await this.enqueue(nodeId, () =>
           this.broadcast(nodeId, {
             type: "error",
-            message:
-              "Edits are retained in collaboration, but source saving failed. " +
-              (error instanceof Error ? error.message : "Retrying."),
+            message: `Edits are retained in collaboration, but source saving failed. ${
+              error instanceof Error ? error.message : "Retrying."
+            }`,
           }),
         );
       }

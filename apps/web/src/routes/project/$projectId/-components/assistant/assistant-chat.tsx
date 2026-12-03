@@ -172,7 +172,7 @@ export function AssistantChat({
         setModel(value);
         onRefresh();
       })
-      .catch((failure) =>
+      .catch((failure: unknown) =>
         setActionError(failureMessage(failure, "Could not change model.")),
       );
   }

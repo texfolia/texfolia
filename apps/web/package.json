@@ -20,7 +20,7 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "preview": "vite preview",
-    "test": "bun test",
+    "test": "bun test --conditions=@texfolia/source",
     "test:ai-assistant": "bun run test/ai-assistant.ts",
     "test:ai-billing": "bun run test/ai-billing.ts",
     "test:billing": "bun run test/billing.ts",
@@ -48,7 +48,7 @@
     "test:workspace-metadata": "bun run build && bun run test/workspace-metadata.ts",
     "test:workspace-metadata:prebuilt": "bun run test/workspace-metadata.ts",
     "test:workspace-upload": "bun run test/workspace-upload.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

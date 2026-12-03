@@ -13,8 +13,8 @@
   },
   "scripts": {
     "lint": "oxlint",
-    "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "test": "bun test --conditions=@texfolia/source",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "@texfolia/latex": "workspace:*",

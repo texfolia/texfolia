@@ -313,10 +313,17 @@ test("keeps invalid character references and drops invalid years", () => {
   });
   assert.match(
     cslToBibtex(item(2020)),
-    /A \\&\\#x110000; \\&\\#99999999; \\&\\#xD800; \u{1f600} title/u,
+    /A \\&\\#x110000; \\&\\#99999999; \\&\\#xD800; \u{1F600} title/u,
   );
   assert.match(cslToBibtex(item(" 2020 ")), /year = \{2020\}/);
-  for (const year of ["2020},\n  note = {x", "2020{", "", 20201, 1.5, NaN]) {
+  for (const year of [
+    "2020},\n  note = {x",
+    "2020{",
+    "",
+    20201,
+    1.5,
+    Number.NaN,
+  ]) {
     const bibtex = cslToBibtex(item(year));
     assert.doesNotMatch(bibtex, /year|note/);
     assert.doesNotMatch(citationKey(item(year)), /[^a-z0-9]/);

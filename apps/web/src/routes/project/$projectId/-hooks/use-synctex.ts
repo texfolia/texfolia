@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "@texfolia/contracts";
 
 import { buildFileUrl } from "#/lib/compile";
 import { loadSyncTex, syncTexArtifact } from "#/lib/editor/latex/synctex";

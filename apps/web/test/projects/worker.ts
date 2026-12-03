@@ -21,7 +21,7 @@ import {
   trashRetentionDays,
 } from "#/lib/projects";
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
-import { type SourceBucket } from "#/lib/storage/server";
+import type { SourceBucket } from "#/lib/storage/server";
 
 import { importProjectFiles } from "../../src/lib/projects/project-import.server";
 import {
@@ -52,9 +52,9 @@ import {
   getSharedProject,
 } from "../../src/lib/sharing/project-share-links.server";
 import { transferProject } from "../../src/lib/sharing/project-transfer.server";
+import { collectProjectSources } from "../collection";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
-import { collectProjectSources } from "../collection";
 
 /** The main document is shared, and follows the file that was chosen. */
 async function checkMainFile({

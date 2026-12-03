@@ -104,7 +104,7 @@ export function texFmtOptionsFromConfig(
     const option = optionNames.get(key);
     if (option && value !== undefined) options[option] = value;
   }
-  return options as TexFmtOptions;
+  return options;
 }
 
 /**
@@ -236,7 +236,7 @@ export function initTexFmt(options: TexFmtInitOptions = {}): Promise<void> {
       options.wasmUrl ??
       (await resolveDefaultWasmInput());
     await initWasm({ module_or_path: input });
-  })().catch((error) => {
+  })().catch((error: unknown) => {
     initialized = undefined;
     throw error;
   });

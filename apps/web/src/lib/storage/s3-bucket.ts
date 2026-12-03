@@ -107,7 +107,7 @@ export function s3Bucket(config: S3BucketConfig): R2Bucket {
           arrayBuffer: () => response.arrayBuffer(),
           bytes: () => response.bytes(),
           text: () => response.text(),
-          json: <T>() => response.json() as Promise<T>,
+          json: <T>() => response.json<T>(),
           blob: () => response.blob(),
         },
       );

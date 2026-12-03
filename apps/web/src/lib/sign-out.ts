@@ -13,7 +13,7 @@ export async function signOut(userId: string) {
   // This tab's settings documents close their caches before they are
   // deleted, or deleting them would start a second navigation to "/".
   closeAccountSettings(userId);
-  await new Promise((resolve) => setTimeout(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 0));
   try {
     await clearCollaborationCaches(userId);
   } catch {

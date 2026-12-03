@@ -30,7 +30,9 @@ import (
 )
 
 // These run against the compiler image with Postgres and MinIO from
-// `bun run infra:start`.
+// `bun run infra:start`. Most run in parallel, each with its own projects. A
+// compile is warm only on the slot that last built its project, so CI gives
+// the compiler more slots (COMPILE_SLOTS) than the tests have projects.
 
 // The image's COMPILE_DIR.
 const imageCompileDir = "/var/lib/texfolia-compiler"
@@ -268,6 +270,7 @@ const bibliography = `@article{knuth,
 `
 
 func TestIntegrationEveryEngineBuildsAPaper(t *testing.T) {
+	t.Parallel()
 	paper := `\documentclass{article}
 \usepackage{amsmath,graphicx,hyperref,cleveref,enumitem,booktabs}
 \usepackage[backend=biber]{biblatex}
@@ -280,6 +283,7 @@ See \cref{sec:intro} and \cite{knuth}. \input{chapters/one}
 `
 	for engine := range engines {
 		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
 			p := newProject(t)
 			request := p.sources(map[string]string{"paper/main.tex": paper, "paper/refs.bib": bibliography, "paper/chapters/one.tex": "Chapter one."}).
 				with(withEngine(engine)).with(func(c *compileRequest) { c.job.MainFile = "paper/main.tex" })
@@ -308,6 +312,7 @@ See \cref{sec:intro} and \cite{knuth}. \input{chapters/one}
 }
 
 func TestIntegrationBibTeXAndUnicodeFonts(t *testing.T) {
+	t.Parallel()
 	natbib := `\documentclass{article}\usepackage{natbib}\begin{document}\citet{knuth}\bibliographystyle{plainnat}\bibliography{refs}\end{document}`
 	p := newProject(t)
 	live := p.compiled(t, p.sources(map[string]string{"main.tex": natbib, "refs.bib": bibliography}))
@@ -316,12 +321,16 @@ func TestIntegrationBibTeXAndUnicodeFonts(t *testing.T) {
 	}
 	unicode := `\documentclass{article}\usepackage{fontspec}\setmainfont{TeX Gyre Pagella}\begin{document}Grüße, Ελληνικά, naïve café.\end{document}`
 	for _, engine := range []string{"xelatex", "lualatex"} {
-		p := newProject(t)
-		p.compiled(t, p.source(unicode).with(withEngine(engine)))
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+			p := newProject(t)
+			p.compiled(t, p.source(unicode).with(withEngine(engine)))
+		})
 	}
 }
 
 func TestIntegrationDocumentsCannotRunCommands(t *testing.T) {
+	t.Parallel()
 	marker := "/tmp/texfolia-escape"
 	documents := map[string]struct {
 		engine string
@@ -335,15 +344,20 @@ func TestIntegrationDocumentsCannotRunCommands(t *testing.T) {
 		}},
 		"lua": {"lualatex", map[string]string{"main.tex": `\documentclass{article}\begin{document}\directlua{os.execute("touch ` + marker + `") io.popen("touch ` + marker + `")}x\end{document}`}},
 	}
-	for name, document := range documents {
-		t.Run(name, func(t *testing.T) {
-			p := newProject(t)
-			live := p.compileLive(t, p.sources(document.files).with(withEngine(document.engine)))
-			if live.status != 200 && live.status != 422 {
-				t.Fatalf("unexpected status %d: %s", live.status, live.body)
-			}
-		})
-	}
+	// The group returns only after its parallel attacks finish, so the probe
+	// below runs last.
+	t.Run("attacks", func(t *testing.T) {
+		for name, document := range documents {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				p := newProject(t)
+				live := p.compileLive(t, p.sources(document.files).with(withEngine(document.engine)))
+				if live.status != 200 && live.status != 422 {
+					t.Fatalf("unexpected status %d: %s", live.status, live.body)
+				}
+			})
+		}
+	})
 	// The marker would be in the container, so ask a document to look for it.
 	p := newProject(t)
 	live := p.compiled(t, p.source(`\documentclass{article}\begin{document}\IfFileExists{`+marker+`}{\typeout{PROBE-ESCAPED}}{\typeout{PROBE-CONTAINED}}x\end{document}`))
@@ -356,6 +370,7 @@ func TestIntegrationDocumentsCannotRunCommands(t *testing.T) {
 }
 
 func TestIntegrationDocumentsCannotReadOtherProjects(t *testing.T) {
+	t.Parallel()
 	secret := "SECRET-" + randomUUID()[:12]
 	owner := newProject(t)
 	owner.compiled(t, owner.sources(map[string]string{"main.tex": `\documentclass{article}\begin{document}\input{secret}\end{document}`, "secret.tex": secret}))
@@ -407,6 +422,7 @@ x
 	}
 }
 
+// Not parallel: it times the answer, which a queue for a slot would delay.
 func TestIntegrationEndlessDocumentsTimeOut(t *testing.T) {
 	p := newProject(t)
 	started := time.Now()
@@ -418,6 +434,7 @@ func TestIntegrationEndlessDocumentsTimeOut(t *testing.T) {
 }
 
 func TestIntegrationBoundaryPathsCompile(t *testing.T) {
+	t.Parallel()
 	document := `\documentclass{article}\begin{document}Source path boundary check\end{document}`
 	files := map[string]string{"main.tex": document}
 	for _, name := range []string{strings.Repeat("a", 240), strings.Repeat("é", 120), strings.Repeat("🦉", 60), "sections/日本語.tex", "chapters/out/notes.tex", "folder/" + strings.Repeat("b", 233)} {
@@ -432,6 +449,7 @@ func TestIntegrationBoundaryPathsCompile(t *testing.T) {
 }
 
 func TestIntegrationXeLaTeXDrawsPSTricks(t *testing.T) {
+	t.Parallel()
 	p := newProject(t)
 	p.compiled(t, p.source(`\documentclass{article}\usepackage{pstricks}\begin{document}\begin{pspicture}(2,2)\psline(0,0)(2,2)\pscircle(1,1){0.5}\end{pspicture}\end{document}`).with(withEngine("xelatex")))
 }

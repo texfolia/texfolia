@@ -140,9 +140,7 @@ export async function checkRooms({
     const node = await db.query.projectNode.findFirst({
       where: { id: nodeId },
     });
-    return node?.objectKey
-      ? await (await bucket.get(node.objectKey))?.text()
-      : "";
+    return node?.objectKey ? (await bucket.get(node.objectKey))?.text() : "";
   }
 
   try {

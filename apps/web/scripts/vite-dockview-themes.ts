@@ -1,13 +1,13 @@
 import postcss from "postcss";
 import type { Plugin } from "vite";
 
-const themeClass = /\.dockview-theme-/;
-
 /** Dockview's stylesheet without the themes it bundles. */
 export function withoutThemes(css: string) {
   const root = postcss.parse(css);
   root.walkRules((rule) => {
-    if (rule.selectors.every((selector) => themeClass.test(selector)))
+    if (
+      rule.selectors.every((selector) => selector.includes(".dockview-theme-"))
+    )
       rule.remove();
   });
   return root.toString();

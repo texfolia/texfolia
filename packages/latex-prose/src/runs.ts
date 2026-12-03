@@ -411,7 +411,7 @@ function command(runs: Runs, m: string, from: number, i: number): number {
       runs.space(at, from + j);
     } else if (symbol === "(" || symbol === "[") {
       const close = m.indexOf(symbol === "(" ? "\\)" : "\\]", j);
-      const stop = close < 0 ? end : close + 2;
+      const stop = close === -1 ? end : close + 2;
       runs.placeholder("X", at, from + stop);
       return stop;
     } else if (escapes.has(symbol)) runs.emit(symbol, at, from + j, false);
@@ -433,13 +433,13 @@ function command(runs: Runs, m: string, from: number, i: number): number {
     const open = skipSpaces(m, j);
     if (m[open] !== "{") return j;
     const close = m.indexOf("}", open);
-    if (close < 0) return end;
+    if (close === -1) return end;
     const environment = m.slice(open + 1, close).trim();
     j = close + 1;
     if (mathEnvironments.has(environment)) {
       if (name === "end") return j;
       const finish = m.indexOf(`\\end{${environment}}`, j);
-      const stop = finish < 0 ? end : finish + environment.length + 6;
+      const stop = finish === -1 ? end : finish + environment.length + 6;
       runs.placeholder("X", at, from + stop);
       return stop;
     }

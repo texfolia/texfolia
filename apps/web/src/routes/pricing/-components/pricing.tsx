@@ -42,8 +42,8 @@ function collaboratorPolicy(plan: ProductPlan) {
 function compileTimeout(plan: ProductPlan) {
   const seconds = publicPlanLimits[plan].compileTimeoutMs / 1000;
   return seconds >= 60 && seconds % 60 === 0
-    ? seconds / 60 + " minutes"
-    : seconds + " seconds";
+    ? `${seconds / 60} minutes`
+    : `${seconds} seconds`;
 }
 
 function limitFeatures(plan: ProductPlan) {
@@ -53,9 +53,9 @@ function limitFeatures(plan: ProductPlan) {
     "Unlimited projects",
     limit === null
       ? "Unlimited collaborators"
-      : "Up to " + limit + " collaborators per project",
-    file + " MiB per source file, " + project + " MiB per project",
-    "Compile timeout of " + compileTimeout(plan),
+      : `Up to ${limit} collaborators per project`,
+    `${file} MiB per source file, ${project} MiB per project`,
+    `Compile timeout of ${compileTimeout(plan)}`,
   ];
 }
 
@@ -124,7 +124,7 @@ const comparison = [
     "Source storage",
     ...(["free", "pro", "team"] as const).map((plan) => {
       const [file, project] = storagePolicy(plan);
-      return file + " MiB per source file, " + project + " MiB per project";
+      return `${file} MiB per source file, ${project} MiB per project`;
     }),
   ],
   [

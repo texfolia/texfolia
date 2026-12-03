@@ -1,4 +1,4 @@
-import { type BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "@texfolia/contracts";
 import { useCallback, useEffect, useEffectEvent, useReducer } from "react";
 
 import {

@@ -1,4 +1,10 @@
-import { type Extensions, getSchema, Mark, Node } from "@tiptap/core";
+import {
+  type Extensions,
+  getSchema,
+  Mark,
+  type MarkConfig,
+  Node,
+} from "@tiptap/core";
 import Link from "@tiptap/extension-link";
 
 /**
@@ -79,7 +85,7 @@ export const MarkdownItem = Node.create({
 /** How a list marker shows: a bullet, its number, or a checkbox. */
 export function displayMarker(marker: string) {
   if (/\[[xX]\]/.test(marker)) return "☑";
-  if (/\[ \]/.test(marker)) return "☐";
+  if (marker.includes("[ ]")) return "☐";
   const number = /^\d+[.)]/.exec(marker);
   return number ? number[0] : "•";
 }
@@ -170,7 +176,7 @@ const delimiterMark = (
   delimiter: string,
   tags: string[],
   render: string,
-  extra: Partial<Parameters<typeof Mark.create>[0]> = {},
+  extra: Partial<MarkConfig> = {},
 ) =>
   Mark.create({
     name,

@@ -1,4 +1,4 @@
-import * as v from "valibot";
+import type * as v from "valibot";
 
 import type { createNodeSchema, renameNodeSchema } from "#/lib/projects";
 
@@ -110,9 +110,9 @@ export async function listMentionCandidates() {
   // Suites that mention people answer this; the rest have nobody to mention.
   const response = await fetch("/fixture/people");
   return response.ok
-    ? ((await response.json()) as {
+    ? response.json<{
         people: { id: string; name: string; image: string | null }[];
-      })
+      }>()
     : { people: [] };
 }
 export async function syncScratchpadMentions() {

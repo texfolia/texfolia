@@ -42,7 +42,7 @@ function measure(run: () => unknown, budget: number) {
 function typed(text: string) {
   let at = text.length >> 1;
   while (at < text.length && !/[a-z]/.test(text[at] as string)) at++;
-  return text.slice(0, at) + "x" + text.slice(at);
+  return `${text.slice(0, at)}x${text.slice(at)}`;
 }
 
 function benches(text: string): [string, Bench[]][] {

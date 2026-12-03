@@ -109,7 +109,7 @@ export const runsWhileTyping = (action: ShortcutAction) =>
  * a chord such as `Mod+S`, a sequence such as `["Mod+K", "S"]`, or null for
  * an action they unassigned.
  */
-export type ShortcutOverrides = CustomHotkeys<typeof appHotkeys>;
+export type ShortcutOverrides = CustomHotkeys;
 
 const hotkeySchema = v.pipe(
   v.union([

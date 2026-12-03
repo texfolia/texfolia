@@ -38,24 +38,24 @@ function formatSessionDate(value: Date | string) {
 
 function summarizeUserAgent(userAgent: string | null | undefined) {
   if (!userAgent) return "Unknown device";
-  const browser = /Edg\//.test(userAgent)
+  const browser = userAgent.includes("Edg/")
     ? "Edge"
-    : /Chrome\//.test(userAgent)
+    : userAgent.includes("Chrome/")
       ? "Chrome"
-      : /Firefox\//.test(userAgent)
+      : userAgent.includes("Firefox/")
         ? "Firefox"
-        : /Safari\//.test(userAgent)
+        : userAgent.includes("Safari/")
           ? "Safari"
           : "Browser";
-  const os = /Windows/.test(userAgent)
+  const os = userAgent.includes("Windows")
     ? "Windows"
     : /Mac OS X|Macintosh/.test(userAgent)
       ? "macOS"
-      : /Android/.test(userAgent)
+      : userAgent.includes("Android")
         ? "Android"
         : /iPhone|iPad|iOS/.test(userAgent)
           ? "iOS"
-          : /Linux/.test(userAgent)
+          : userAgent.includes("Linux")
             ? "Linux"
             : null;
   return os ? `${browser} on ${os}` : browser;
@@ -94,7 +94,7 @@ export function AccountPage() {
           list.error.message ?? "Could not load active sessions.",
         );
       setCurrentSessionId(current.data?.session.id ?? null);
-      setSessions((list.data ?? []) as ActiveSession[]);
+      setSessions(list.data ?? []);
     } catch (cause) {
       setSessionsError(
         cause instanceof Error

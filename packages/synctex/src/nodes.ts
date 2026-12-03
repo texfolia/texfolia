@@ -1,4 +1,5 @@
-import { Bits, BitsBuilder, Chunked, MASK } from "./columns.js";
+import type { Bits } from "./columns.js";
+import { BitsBuilder, Chunked, MASK } from "./columns.js";
 
 // Node kinds, stored as one byte each, in the order of the columns they
 // need: boxes and rules keep a size, kerns a width, the rest only a point.

@@ -12,7 +12,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import * as v from "valibot";
+import type * as v from "valibot";
 
 import { notifyProjectMetadataChanged } from "#/lib/builds/client";
 import { commentsVersion } from "#/lib/comments/project-comments.server";

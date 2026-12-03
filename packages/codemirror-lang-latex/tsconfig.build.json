@@ -3,6 +3,8 @@
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "bundler",
+    // Published declarations import the other packages' builds.
+    "customConditions": [],
     "allowImportingTsExtensions": false,
     "allowJs": true,
     "noEmit": false,

@@ -194,7 +194,7 @@ try {
     await page
       .getByRole("dialog", { name: "Settings", exact: true })
       .waitFor()
-      .catch(async (error) => {
+      .catch(async (error: unknown) => {
         console.error(await page.locator("body").innerText());
         throw error;
       });
@@ -575,7 +575,7 @@ try {
         false,
       preferencesKey,
     )
-    .catch((error) => {
+    .catch((error: unknown) => {
       console.error(account.text("settings"));
       throw error;
     });

@@ -1,5 +1,5 @@
 import { IconEye, IconFile, IconFileText } from "@tabler/icons-react";
-import { type BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "@texfolia/contracts";
 import { cn } from "cn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 

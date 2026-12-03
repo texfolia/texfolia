@@ -15,7 +15,7 @@ import { buildFileUrl } from "#/lib/compile";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";
 import { downloadFile, sourceUrl } from "#/lib/storage/browser";
-import { type SidebarView } from "#/lib/workspace/workspace-layout";
+import type { SidebarView } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,

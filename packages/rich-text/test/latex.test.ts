@@ -75,7 +75,7 @@ describe("parseLatex", () => {
       "raw:end",
     ]);
     const paragraph = doc.child(3);
-    expect(paragraph.textContent).toContain("50% off\u00a0now.");
+    expect(paragraph.textContent).toContain("50% off\u00A0now.");
     const kinds: string[] = [];
     paragraph.forEach((node) => {
       if (node.type.name === "latex") kinds.push(String(node.attrs.kind));
@@ -189,7 +189,7 @@ const pieces = [
   "\\verb|",
   "\\label{x}",
   "\\'e",
-  "\u00a0",
+  "\u00A0",
   "\r\n",
 ];
 

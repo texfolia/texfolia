@@ -25,7 +25,7 @@ import {
 } from "@texfolia/latex-table";
 import CodeMirror, {
   type EditorState,
-  EditorView,
+  type EditorView,
   type Extension,
   type ReactCodeMirrorRef,
   type ViewUpdate,
@@ -266,6 +266,8 @@ export function DocumentEditor({
         margin: saved.scroll.margin,
       },
     };
+    // Switching modes re-reads the saved selection.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, file, mode]);
   const jump =
     requestedJump !== appliedJump.current ? requestedJump : undefined;
@@ -566,11 +568,11 @@ function Editor({
     format,
     onPasteTable: isLatex && !readOnly ? pasteTable : undefined,
     onToggleWrap: () =>
-      void updateEditor({ ...preferences, wrapLines: !preferences.wrapLines }),
+      updateEditor({ ...preferences, wrapLines: !preferences.wrapLines }),
     onToggleSymbols: () => setShowSymbols((open) => !open),
     onInsertFloat: canInsertFloat
       ? // After the menu or palette that ran it has closed.
-        (kind) => setTimeout(() => setInsertForm(kind))
+        (kind) => setTimeout(() => setInsertForm(kind), 0)
       : undefined,
     onError: setError,
     onCommands,

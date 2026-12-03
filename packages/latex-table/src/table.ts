@@ -84,7 +84,7 @@ const NUMERIC_CELL =
  */
 export function escapeLatexCell(text: string): string {
   const normalized = text
-    .replaceAll("\u00a0", " ")
+    .replaceAll("\u00A0", " ")
     .replace(/\s*(?:\r\n|\r|\n)\s*/g, " ")
     .trim();
   return normalized.replace(/[\\{}&%$#_~^]/g, (ch) => LATEX_SPECIALS[ch] ?? ch);
@@ -215,7 +215,7 @@ function innerHtmlIsBold(innerHtml: string): boolean {
   const trimmed = innerHtml.trim();
   if (!trimmed) return false;
   if (/^<(b|strong)\b[^>]*>[\s\S]*<\/\1>$/i.test(trimmed)) return true;
-  const spanMatch = trimmed.match(/^<span\b([^>]*)>[\s\S]*<\/span>$/i);
+  const spanMatch = /^<span\b([^>]*)>[\s\S]*<\/span>$/i.exec(trimmed);
   if (spanMatch) {
     const attrs = parseAttributes(spanMatch[1] ?? "");
     if (attrs.style && parseCssDeclarations(attrs.style).bold) return true;
@@ -226,9 +226,7 @@ function innerHtmlIsBold(innerHtml: string): boolean {
 function parseHtmlTable(html: string): ParsedTable | null {
   const withoutComments = html.replace(/<!--[\s\S]*?-->/g, "");
   const classes = extractStyleClasses(withoutComments);
-  const tableMatch = withoutComments.match(
-    /<table\b[^>]*>([\s\S]*?)<\/table>/i,
-  );
+  const tableMatch = /<table\b[^>]*>([\s\S]*?)<\/table>/i.exec(withoutComments);
   if (!tableMatch) return null;
   const tableInner = tableMatch[1] ?? "";
 
@@ -374,10 +372,7 @@ function parseTsv(text: string): ParsedTable | null {
   }
 
   // Drop trailing blank lines (spreadsheets commonly append a trailing newline).
-  while (
-    rows.length > 0 &&
-    rows[rows.length - 1]!.every((cell) => cell.trim() === "")
-  ) {
+  while (rows.length > 0 && rows.at(-1)!.every((cell) => cell.trim() === "")) {
     rows.pop();
   }
 

@@ -28,9 +28,9 @@ describe("parseSkill", () => {
   });
 
   test("accepts CRLF line endings and a byte order mark", () => {
-    const source =
-      String.fromCharCode(0xfeff) +
-      "---\r\nname: bibtex-style\r\ndescription: Cite things.\r\n---\r\nBody";
+    const source = `${String.fromCharCode(
+      0xfeff,
+    )}---\r\nname: bibtex-style\r\ndescription: Cite things.\r\n---\r\nBody`;
     expect(parseSkill(path, source).problems).toBeUndefined();
   });
 

@@ -156,7 +156,7 @@ export function createBuildsRuntime(options: {
       clearTimeout(entry.alarm);
       entry.alarm = setTimeout(
         () => {
-          void core.wake().catch((error) => {
+          void core.wake().catch((error: unknown) => {
             console.error("Local project coordinator failed", {
               projectId,
               error,
@@ -239,7 +239,7 @@ export function createBuildsRuntime(options: {
     ] satisfies [string, number][]) {
       if (active.has(lane)) continue;
       const work = drain(lane, concurrency)
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.error("Local compile queue failed", { error });
         })
         .finally(() => {

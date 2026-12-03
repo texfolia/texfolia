@@ -341,7 +341,8 @@ export async function checkRevocation({
             () =>
               recipient.messages.some(
                 (m) =>
-                  m.type === "error" && /Viewers cannot edit/.test(m.message),
+                  m.type === "error" &&
+                  m.message.includes("Viewers cannot edit"),
               ),
             "Downgraded editor could write",
           );

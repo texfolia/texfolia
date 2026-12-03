@@ -192,7 +192,7 @@ export function folderNames() {
     const base =
       name
         // oxlint-disable-next-line no-control-regex
-        .replaceAll(/[\x00-\x1f/\\:*?"<>|]/g, "_")
+        .replaceAll(/[\u0000-\u001F/\\:*?"<>|]/g, "_")
         .slice(0, 100)
         // Windows drops these, which would also join folders.
         .replaceAll(/^[\s.]+|[\s.]+$/g, "") || "project";

@@ -263,7 +263,7 @@ export class ProjectBuilds extends LiveProject {
       const viewer = request.headers.get(liveUserHeader);
       return viewer === null
         ? response
-        : this.guard(response, projectId, viewer);
+        : await this.guard(response, projectId, viewer);
     } catch (error) {
       console.error("Project coordinator failed", { error });
       return Response.json(

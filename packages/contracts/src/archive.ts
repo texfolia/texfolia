@@ -99,7 +99,7 @@ const octal = (bytes: Uint8Array, offset: number, length: number) => {
   const text = decoder
     .decode(bytes.subarray(offset, offset + length))
     .replace(/[\0 ]+$/, "");
-  return /^[0-7]+$/.test(text) ? parseInt(text, 8) : NaN;
+  return /^[0-7]+$/.test(text) ? Number.parseInt(text, 8) : Number.NaN;
 };
 
 /**
@@ -164,7 +164,7 @@ export async function readArchive(
       if (block.every((byte) => byte === 0)) return;
       const end = block.indexOf(0);
       const name = decoder.decode(
-        block.subarray(0, Math.min(end < 0 ? 100 : end, 100)),
+        block.subarray(0, Math.min(end === -1 ? 100 : end, 100)),
       );
       const size = octal(block, 124, 12);
       const checksum = block.reduce(

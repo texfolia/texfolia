@@ -68,10 +68,13 @@ function run(command, args, options = {}) {
   });
 }
 
-/** The manifest npm should see: workspace versions pinned, no dev dependencies. */
+/** The manifest npm should see: workspace versions pinned, no dev dependencies or source condition. */
 function publishedManifest(manifest) {
   const result = structuredClone(manifest);
   delete result.devDependencies;
+  // The source condition lets the monorepo skip builds; src isn't published.
+  for (const target of Object.values(result.exports ?? {}))
+    if (target && typeof target === "object") delete target["@texfolia/source"];
   for (const field of [
     "dependencies",
     "peerDependencies",

@@ -146,8 +146,8 @@ try {
   // Noto Serif is the landing page's display face only.
   assert.doesNotMatch(loginPage, /noto-serif/);
   const homePage = await (await fetch(new URL("/", origin))).text();
-  const phoneHero = homePage.match(
-    /data:image\/avif;base64,[A-Za-z0-9+/=]+/,
+  const phoneHero = /data:image\/avif;base64,[A-Za-z0-9+/=]+/.exec(
+    homePage,
   )?.[0];
   assert(phoneHero, "The phone hero should arrive in the landing HTML");
   assert(!loginPage.includes(phoneHero), "Login sends the landing hero");
@@ -194,7 +194,7 @@ try {
       "script-src-attr 'none'",
     ])
       assert(policy.includes(directive), `Missing ${directive} on ${path}`);
-    const nonce = policy.match(/'nonce-([^']+)'/)?.[1];
+    const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
     assert(
       nonce && nonce !== "attacker-controlled",
       `Invalid nonce on ${path}`,

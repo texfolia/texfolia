@@ -583,17 +583,19 @@ export async function runGit({
         latest?.linked?.objectKey !== snapshot.linked?.objectKey ||
         nodeVersions(latest?.nodes ?? []) !== nodeVersions(snapshot.nodes);
       if (!changed) throw error;
-      if (!readOnly) throw new Error(changedMessage);
+      if (!readOnly) throw new Error(changedMessage, { cause: error });
       return latest ? await runSnapshot(latest) : { status: empty };
     }
   } catch (error) {
     if (error instanceof git.Errors.MergeConflictError)
       throw new Error(
         `Pull has conflicts in: ${error.data.filepaths.join(", ")}. Your working tree is unchanged. Resolve the merge on ${host}, then pull again.`,
+        { cause: error },
       );
     if (error instanceof git.Errors.PushRejectedError)
       throw new Error(
         "Push rejected because the remote branch changed. Pull before pushing again.",
+        { cause: error },
       );
     throw error;
   }

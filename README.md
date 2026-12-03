@@ -64,8 +64,8 @@ and compile.
 | [Docs site](apps/docs/README.md)    | `bun run dev:docs`     | [localhost:4322](http://localhost:4322) |
 | [Compiler](apps/compiler/README.md) | `bun run dev:compiler` | `http://localhost:8080`                 |
 
-Other root commands: `build`, `test`, `typecheck`, `lint`, `format`,
-`infra:start`, `infra:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks. Oxlint checks JavaScript and TypeScript. Bun formats the repository. Secrets, Stripe webhooks and the rest are covered in the
+Other root commands: `build`, `test`, `test:unit`, `typecheck`, `lint`, `format`,
+`infra:start`, `infra:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks; `test:unit` runs every unit test from source in one parallel Bun run. Oxlint checks JavaScript and TypeScript. Bun formats the repository. Secrets, Stripe webhooks and the rest are covered in the
 [local development guide](docs/development/local-development.md).
 
 ## System design

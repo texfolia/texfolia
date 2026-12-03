@@ -77,6 +77,7 @@ const command = async (args: string[]) => {
 };
 const resolve = (name: string, from?: string) => {
   try {
+    // oxlint-disable-next-line unicorn/prefer-module -- import.meta.resolve has no paths option.
     return require.resolve(name, {
       paths: from ? [from] : [root, `${root}../../apps/web`],
     });

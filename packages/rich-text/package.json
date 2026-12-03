@@ -14,7 +14,7 @@
   "scripts": {
     "lint": "oxlint",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun check"
   },
   "devDependencies": {
     "@texfolia/tsconfig": "workspace:*",

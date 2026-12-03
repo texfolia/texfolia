@@ -278,7 +278,7 @@ export async function collectSourceGarbage({
       .orderBy(sourceGarbage.id)
       .limit(garbageBatchSize);
     if (!queued.length) break;
-    lastId = queued[queued.length - 1]!.id;
+    lastId = queued.at(-1)!.id;
     const byProject = new Map<string, string[]>();
     for (const row of queued) {
       const keys = byProject.get(row.projectId) ?? [];

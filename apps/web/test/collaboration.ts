@@ -355,8 +355,8 @@ try {
   const named = (names: string[]) =>
     a.page.waitForFunction(
       (expected) =>
-        window.collaborationTest.people().sort().join() === expected,
-      [...names].sort().join(),
+        window.collaborationTest.people().sort().join(",") === expected,
+      [...names].sort().join(","),
     );
   await named([ownerId, editorId, viewerId]);
   await viewer.context.close();
@@ -602,7 +602,7 @@ try {
   largeSocket.send(encodeClientMessage({ type: "save", id: largeSaveId }));
   const storedLarge = await largeSaved;
   assert(storedLarge.type === "saved");
-  assert.equal(storedLarge.value, "large " + largeText);
+  assert.equal(storedLarge.value, `large ${largeText}`);
   assert(storedLarge.objectKey);
   assert.equal(
     await (await bucket.get(storedLarge.objectKey))?.text(),
@@ -630,7 +630,7 @@ try {
   largeSocket.send(encodeClientMessage({ type: "save", id: emptySaveId }));
   const storedEmpty = await emptySaved;
   assert(storedEmpty.type === "saved");
-  assert.equal(storedEmpty.value, "sent large " + largeText);
+  assert.equal(storedEmpty.value, `sent large ${largeText}`);
   const cleanSync = largeMessage({ type: "sync" });
   largeSocket.send(
     encodeClientMessage({

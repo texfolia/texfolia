@@ -78,7 +78,7 @@ function decodeEntities(value: string) {
     /&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi,
     (match, decimal: string, hex: string, named: string) => {
       if (decimal) return codePoint(Number(decimal)) ?? match;
-      if (hex) return codePoint(parseInt(hex, 16)) ?? match;
+      if (hex) return codePoint(Number.parseInt(hex, 16)) ?? match;
       return (
         {
           amp: "&",
@@ -317,7 +317,7 @@ async function sendWithRetry(fetcher: Fetch, url: string, accept: string) {
       (error instanceof DOMException && error.name === "TimeoutError")
     )
       throw error;
-    return await send(fetcher, url, accept);
+    return send(fetcher, url, accept);
   }
 }
 
@@ -431,7 +431,9 @@ export async function lookupReference(
       issued: {
         "date-parts": [
           [
-            Number(/\b\d{4}\b/.exec(data.publish_date ?? "")?.[0] ?? NaN),
+            Number(
+              /\b\d{4}\b/.exec(data.publish_date ?? "")?.[0] ?? Number.NaN,
+            ),
           ].filter(Number.isFinite),
         ],
       },

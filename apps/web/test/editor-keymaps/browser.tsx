@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
-import { type ShortcutAction } from "../../src/lib/shortcuts/shortcuts";
+import type { ShortcutAction } from "../../src/lib/shortcuts/shortcuts";
 import {
   ShortcutsProvider,
   useAppShortcut,

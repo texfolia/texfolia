@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "@texfolia/contracts";
 import {
   member,
   organization,
@@ -211,17 +211,20 @@ try {
   )?.path;
   assert(resolverFile);
   const resolver = await readFile(resolverFile, "utf8");
-  const deleteId = resolver.match(
-    /"([a-f0-9]+)":\s*\{\s*functionName: "deleteProjectNode_createServerFn_handler"/,
-  )?.[1];
+  const deleteId =
+    /"([a-f0-9]+)":\s*\{\s*functionName: "deleteProjectNode_createServerFn_handler"/.exec(
+      resolver,
+    )?.[1];
   assert(deleteId);
-  const createId = resolver.match(
-    /"([a-f0-9]+)":\s*\{\s*functionName: "createProjectNode_createServerFn_handler"/,
-  )?.[1];
+  const createId =
+    /"([a-f0-9]+)":\s*\{\s*functionName: "createProjectNode_createServerFn_handler"/.exec(
+      resolver,
+    )?.[1];
   assert(createId);
-  const saveId = resolver.match(
-    /"([a-f0-9]+)":\s*\{\s*functionName: "saveProjectSource_createServerFn_handler"/,
-  )?.[1];
+  const saveId =
+    /"([a-f0-9]+)":\s*\{\s*functionName: "saveProjectSource_createServerFn_handler"/.exec(
+      resolver,
+    )?.[1];
   assert(saveId);
   const rpcBuild = await build({
     stdin: {

@@ -6,7 +6,7 @@ import {
   unknownEngineTiming,
 } from "@texfolia/contracts";
 import type { SavedOutput } from "@texfolia/contracts/compiler";
-import * as v from "valibot";
+import type * as v from "valibot";
 
 import type { BuildInput } from "./build-input";
 import type { LivePdf } from "./live-pdf";

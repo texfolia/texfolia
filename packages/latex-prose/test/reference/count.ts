@@ -48,7 +48,8 @@ export function wordEvents(text: string): WordEvent[] {
   const events: WordEvent[] = [];
   function add(key: keyof WordCounts, preamble: boolean) {
     const last = events.at(-1);
-    if (last?.type === "count" && !last.preamble === !preamble) last[key]++;
+    if (last?.type === "count" && Boolean(last.preamble) === Boolean(preamble))
+      last[key]++;
     else
       events.push({
         type: "count",

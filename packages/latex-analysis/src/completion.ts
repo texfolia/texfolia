@@ -1,7 +1,4 @@
-import {
-  type Completion,
-  type CompletionSource,
-} from "@codemirror/autocomplete";
+import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 
 import { isIncludePath, type LatexAnalysis } from "./analysis";
 

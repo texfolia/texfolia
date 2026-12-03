@@ -51,7 +51,7 @@ function createToken() {
   return encodeSource(bytes)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
+    .replace(/[=]+$/, "");
 }
 
 function lockManagedProject(

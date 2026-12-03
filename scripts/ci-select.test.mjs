@@ -13,159 +13,202 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { changedPaths, selectChecks, suites } from "./ci-select.mjs";
+import { Repository } from "./ci-graph.mjs";
+import {
+  changedPaths,
+  pack,
+  readTimings,
+  selectChecks,
+  suites,
+} from "./ci-select.mjs";
 
-function selectedSuites(plan) {
-  return Object.keys(suites).filter((name) => plan[name]);
-}
+const root = fileURLToPath(new URL("../", import.meta.url));
+const repository = new Repository(root);
+const timings = readTimings();
+const plan = (paths, options = {}) =>
+  selectChecks(paths, { repository, timings, ...options });
+const selectedSuites = (result) =>
+  Object.keys(suites).filter((name) => result[name]);
+const sharded = (result) =>
+  result["suite-shards"].flatMap((shard) => shard.suites.split(" "));
+const unitFiles = (result) =>
+  result.unit.flatMap((shard) => shard.files.split(" ").filter(Boolean));
+const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
 
-test("documentation keeps repository checks but skips package tests and browsers", () => {
-  const plan = selectChecks([
+test("documentation runs only lint", () => {
+  const result = plan([
     "apps/docs/content/docs/(guide)/projects.md",
     "docs/features/projects.md",
     "apps/web/src/lib/builds/README.md",
+    "packages/latex/README.md",
   ]);
   for (const key of [
     "full",
     "compiler",
     "docs",
-    "web-checks",
-    "package-checks",
-    "production-assets",
-    "postgres",
-    "browser",
+    "typecheck",
+    "build",
+    "has-unit",
+    "has-suites",
     "engine",
   ])
-    assert.equal(plan[key], false, key);
+    assert.equal(result[key], false, key);
 });
 
-test("docs app code changes run docs checks without web, compiler, or browser suites", () => {
-  const plan = selectChecks(["apps/docs/src/app/layout.tsx"]);
-  assert.equal(plan.docs, true);
-  assert.equal(plan["package-checks"], true);
-  for (const key of [
-    "full",
-    "compiler",
-    "web-checks",
-    "production-assets",
-    "postgres",
-    "browser",
-    "engine",
-  ])
-    assert.equal(plan[key], false, key);
+test("docs app code runs docs checks without web, compiler, or suites", () => {
+  const result = plan(["apps/docs/src/app/layout.tsx"]);
+  assert.equal(result.docs, true);
+  assert.equal(result.typecheck, true);
+  assert.equal(result.build, true);
+  for (const key of ["full", "compiler", "has-suites", "engine"])
+    assert.equal(result[key], false, key);
 });
 
-test("Go-only changes run compiler and engine checks without browser or database suites", () => {
-  const plan = selectChecks(["apps/compiler/compile.go"]);
-  assert.deepEqual(selectedSuites(plan), [
+test("Go changes run Go tests and the engine without other suites", () => {
+  const result = plan(["apps/compiler/compile.go"]);
+  assert.deepEqual(selectedSuites(result), [
     "compile-engine",
     "workspace-upload",
   ]);
-  assert.equal(plan.compiler, true);
-  assert.equal(plan.engine, true);
-  assert.equal(plan.browser, false);
-  assert.equal(plan["package-checks"], true);
-  assert.equal(plan["web-checks"], false);
-  assert.equal(plan.postgres, false);
-  assert.equal(plan["production-assets"], false);
+  assert.equal(result.compiler, true);
+  assert.equal(result.engine, true);
+  assert.equal(result["engine-suites"], "compile-engine workspace-upload");
+  assert.equal(result["has-suites"], false);
+  assert.deepEqual(
+    result.unit.map(({ name }) => name),
+    ["Go"],
+  );
 });
 
-test("shared contract fixtures run every check", () => {
-  const plan = selectChecks(["packages/contracts/fixtures/path-policy.json"]);
-  assert.equal(plan.full, true);
-  assert.equal(plan.compiler, true);
-  assert.equal(plan["web-checks"], true);
+test("the path-policy fixture reaches the compiler, the app, and its own tests", () => {
+  const result = plan(["packages/contracts/fixtures/path-policy.json"]);
+  assert.equal(result.full, false);
+  assert.equal(result.compiler, true);
+  assert.deepEqual(selectedSuites(result), Object.keys(suites));
+  assert.ok(
+    unitFiles(result).includes("packages/contracts/test/paths.test.ts"),
+  );
 });
 
-test("web unit-only changes skip integration and production assets", () => {
-  const plan = selectChecks(["apps/web/src/lib/shortcuts/shortcuts.test.ts"]);
-  assert.equal(plan["web-checks"], true);
-  assert.equal(plan.compiler, false);
-  assert.equal(plan.postgres, false);
-  assert.equal(plan.browser, false);
-  assert.equal(plan.engine, false);
-  assert.equal(plan["production-assets"], false);
+test("unit tests follow imports across workspace packages", () => {
+  const files = unitFiles(plan(["packages/latex/src/diagnostics.ts"]));
+  assert.ok(files.includes("packages/latex/src/diagnostics.test.ts"));
+  assert.ok(
+    files.includes("apps/web/src/lib/compile/diagnostics.test.ts"),
+    "web test importing @texfolia/latex",
+  );
+  assert.ok(!files.includes("packages/latex-table/test/table.test.ts"));
 });
 
-test("every mapped test input selects its owners and required setup", () => {
-  for (const suite of Object.values(suites)) {
+test("a package web doesn't use skips the app's suites", () => {
+  const result = plan(["packages/cli/src/index.ts"]);
+  assert.equal(result["has-suites"], false);
+  assert.equal(result.engine, false);
+  assert.ok(
+    unitFiles(result).every((file) => file.startsWith("packages/cli/")),
+  );
+});
+
+test("package changes web depends on run every suite; package tests don't", () => {
+  assert.deepEqual(
+    selectedSuites(plan(["packages/latex/src/diagnostics.ts"])),
+    Object.keys(suites),
+  );
+  const testOnly = plan(["packages/latex/src/diagnostics.test.ts"]);
+  assert.deepEqual(selectedSuites(testOnly), []);
+  assert.deepEqual(unitFiles(testOnly), [
+    "packages/latex/src/diagnostics.test.ts",
+  ]);
+});
+
+test("data files reach every test in their workspace, manifests reach dependents", () => {
+  const fixture = unitFiles(
+    plan(["packages/synctex/test/fixtures/forms/generated/lualatex.edit.tsv"]),
+  );
+  assert.ok(
+    fixture.length > 0 &&
+      fixture.every((file) => file.startsWith("packages/synctex/")),
+  );
+  const manifest = unitFiles(plan(["packages/db/package.json"]));
+  assert.ok(manifest.some((file) => file.startsWith("apps/web/")));
+});
+
+test("web unit test changes skip integration suites", () => {
+  const result = plan(["apps/web/src/lib/shortcuts/shortcuts.test.ts"]);
+  assert.deepEqual(unitFiles(result), [
+    "apps/web/src/lib/shortcuts/shortcuts.test.ts",
+  ]);
+  assert.equal(result["has-suites"], false);
+  assert.equal(result.engine, false);
+});
+
+test("every mapped test input selects its owners and their setup", () => {
+  for (const suite of Object.values(suites))
     for (const input of suite.inputs) {
       const path = `apps/web/test/${input}${input.endsWith("/") ? "worker.ts" : ""}`;
-      const plan = selectChecks([path]);
+      const result = plan([path]);
       const owners = Object.entries(suites).filter(([, candidate]) =>
         candidate.inputs.includes(input),
       );
       assert.deepEqual(
-        selectedSuites(plan),
+        selectedSuites(result),
         owners.map(([name]) => name),
         path,
       );
-      const jobOwners = (job) =>
-        owners.flatMap(([, owner]) =>
-          (owner.job ?? "postgres") === job ? [owner] : [],
-        );
-      for (const job of ["postgres", "browser", "engine"])
-        assert.equal(plan[job], jobOwners(job).length > 0, `${path}: ${job}`);
-      for (const setup of ["build", "browser"])
+      const shardOwners = owners.filter(([, owner]) => !owner.job);
+      assert.deepEqual(
+        sharded(result).sort(),
+        shardOwners.map(([name]) => name).sort(),
+        path,
+      );
+      for (const setup of ["db", "build", "browser"])
         assert.equal(
-          plan[`postgres-${setup}`],
-          jobOwners("postgres").some((owner) => Boolean(owner[setup])),
+          result["suite-shards"].some((shard) => shard[setup]),
+          shardOwners.some(([, owner]) => Boolean(owner[setup])),
           `${path}: ${setup}`,
         );
     }
-  }
 });
 
-test("production asset test changes need the production build and browser", () => {
-  const plan = selectChecks(["apps/web/test/production-assets.ts"]);
-  assert.equal(plan["production-assets"], true);
-  assert.equal(plan.postgres, false);
-  for (const input of ["login.ts", "pdf-fixture.ts"])
-    assert.equal(
-      selectChecks([`apps/web/test/${input}`])["production-assets"],
-      true,
-      input,
-    );
-});
-
-test("every selected suite runs in its own job", () => {
-  const workflow = readFileSync(
-    new URL("../.github/workflows/ci.yml", import.meta.url),
-    "utf8",
-  );
-  const jobs = Object.fromEntries(
-    workflow
-      .split(/^jobs:$/m)[1]
-      .split(/^ {2}(?=[\w-]+:$)/m)
-      .slice(1)
-      .map((job) => [job.slice(0, job.indexOf(":")), job]),
-  );
-  for (const [name, { job = "postgres" }] of Object.entries(suites))
-    for (const [id, source] of Object.entries(jobs))
-      assert.equal(
-        source.includes(`if: fromJSON(needs.select.outputs.plan)['${name}']`),
-        id === job && job !== "browser",
-        `${name} in ${id}`,
-      );
-});
-
-test("browser shards cover every browser suite once and omit empty shards", () => {
-  const plan = selectChecks(["apps/web/src/routes/index.tsx"]);
-  const names = plan["browser-matrix"].flatMap(({ suites }) =>
-    suites.split(" "),
-  );
-  const expected = Object.keys(suites).filter(
-    (name) => suites[name].job === "browser",
-  );
-  assert.deepEqual(names.sort(), expected.sort());
-  const { scripts } = JSON.parse(
-    readFileSync(new URL("../apps/web/package.json", import.meta.url), "utf8"),
-  );
-  for (const name of names) assert.ok(scripts[`test:${name}`], name);
+test("shards cover every suite outside the engine once", () => {
+  const result = plan(["apps/web/src/routes/index.tsx"]);
   assert.deepEqual(
-    selectChecks(["apps/web/test/synctex.ts"])["browser-matrix"],
-    [{ shard: "editor", suites: "synctex" }],
+    sharded(result).sort(),
+    Object.keys(suites)
+      .filter((name) => !suites[name].job)
+      .sort(),
   );
+  assert.ok(result["suite-shards"].length > 1);
+  assert.deepEqual(
+    plan(["apps/web/test/synctex.ts"])["suite-shards"].map(
+      ({ suites: names }) => names,
+    ),
+    ["synctex"],
+  );
+});
+
+test("suite commands name scripts and files that exist", () => {
+  const { scripts } = JSON.parse(
+    readFileSync(join(root, "apps/web/package.json"), "utf8"),
+  );
+  for (const [name, suite] of Object.entries(suites))
+    for (const command of suite.run) {
+      const script = /--cwd apps\/web (test:[\w:-]+)$/.exec(command)?.[1];
+      const file =
+        /bun run (?:--cwd apps\/web )?((?:apps\/web\/)?test\/[\w/-]+\.ts)$/.exec(
+          command,
+        )?.[1];
+      assert.ok(script || file, `${name}: ${command}`);
+      if (script) assert.ok(scripts[script], `${name}: ${script}`);
+      if (file)
+        assert.ok(
+          repository.files.has(
+            file.startsWith("apps/") ? file : `apps/web/${file}`,
+          ),
+          `${name}: ${file}`,
+        );
+    }
+  assert.ok(workflow.includes("bun scripts/ci-suites.mjs"));
 });
 
 test("runtime web changes keep every integration suite", () => {
@@ -173,16 +216,13 @@ test("runtime web changes keep every integration suite", () => {
     "apps/web/src/components/editor.tsx",
     "apps/web/public/logo.svg",
     "apps/web/vite.config.ts",
-  ]) {
-    const plan = selectChecks([path]);
-    assert.deepEqual(selectedSuites(plan), Object.keys(suites), path);
-    assert.equal(plan["production-assets"], true, path);
-  }
+  ])
+    assert.deepEqual(selectedSuites(plan([path])), Object.keys(suites), path);
 });
 
-test("shared, lockfile, CI, environment, schema, and unknown root changes select everything", () => {
+test("lockfile, CI, environment, schema, and unknown root changes select everything", () => {
+  const all = repository.allTests();
   for (const path of [
-    "packages/db/src/index.ts",
     "packages/tsconfig/base.json",
     "bun.lock",
     "package.json",
@@ -201,37 +241,67 @@ test("shared, lockfile, CI, environment, schema, and unknown root changes select
     "apps/web/worker-configuration.d.ts",
     "new-build-config.json",
   ]) {
-    const plan = selectChecks([path]);
-    assert.equal(plan.full, true, path);
-    assert.equal(plan.compiler, true, path);
-    assert.equal(plan["web-checks"], true, path);
-    assert.equal(plan["production-assets"], true, path);
-    assert.deepEqual(selectedSuites(plan), Object.keys(suites), path);
+    const result = plan([path]);
+    assert.equal(result.full, true, path);
+    assert.equal(result.compiler, true, path);
+    assert.deepEqual(selectedSuites(result), Object.keys(suites), path);
+    assert.deepEqual(unitFiles(result).sort(), all, path);
   }
 });
 
-test("unmapped test helpers fall back to all integration suites", () => {
+test("unmapped test helpers fall back to every suite", () => {
   assert.deepEqual(
-    selectedSuites(selectChecks(["apps/web/test/new-helper.ts"])),
+    selectedSuites(plan(["apps/web/test/new-helper.ts"])),
     Object.keys(suites),
   );
-  assert.equal(
-    selectChecks(["apps/web/test/new-helper.ts"])["production-assets"],
-    true,
-  );
-  assert.equal(selectChecks([], { fallback: true }).full, true);
+  assert.equal(plan([], { fallback: true }).full, true);
 });
 
 test("multiple changes select the union", () => {
   assert.deepEqual(
     selectedSuites(
-      selectChecks([
+      plan([
         "apps/web/test/collaboration/browser.ts",
         "apps/web/test/ai-assistant.ts",
       ]),
     ),
     ["assistant", "collaboration"],
   );
+});
+
+test("shards are filled by recorded time", () => {
+  const shards = pack(
+    ["a", "b", "c", "d", "e"],
+    (item) => ({ a: 60, b: 50, c: 40, d: 30, e: undefined })[item],
+    { ms: 100, max: 4, unknown: 1 },
+  );
+  // e takes the median (50); 230 in all needs three shards.
+  assert.deepEqual(
+    shards.map(({ items }) => items),
+    [["a"], ["b", "c"], ["d", "e"]],
+  );
+  assert.equal(
+    pack(["a", "b"], () => 1_000, { ms: 1, max: 1, unknown: 0 }).length,
+    1,
+  );
+  // A shard that already pays for a setup attracts suites that need it.
+  const grouped = pack(
+    ["x", "y", "z", "w"],
+    () => 10,
+    { ms: 20, max: 2, unknown: 0 },
+    (item) => (item === "x" || item === "y" ? { build: 100 } : {}),
+  );
+  assert.ok(
+    grouped.some(({ items }) => items.includes("x") && items.includes("y")),
+  );
+});
+
+test("the unit matrix runs every selected test once", () => {
+  const result = plan([], { fallback: true });
+  const files = unitFiles(result);
+  assert.equal(new Set(files).size, files.length);
+  assert.deepEqual(files.sort(), repository.allTests());
+  assert.ok(result.unit.some((shard) => shard.go));
 });
 
 test("PR diff uses the merge base and preserves deleted and renamed inputs", () => {
@@ -262,8 +332,7 @@ test("PR diff uses the merge base and preserves deleted and renamed inputs", () 
   }
 });
 
-test("real Turbo filtering and hashes cover package and cross-package inputs", () => {
-  const root = fileURLToPath(new URL("../", import.meta.url));
+test("Turbo hashes follow workspace sources without waiting on builds", () => {
   const cwd = mkdtempSync(join(tmpdir(), "texfolia-ci-turbo-"));
   const git = (...args) =>
     execFileSync("git", args, {
@@ -275,11 +344,7 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
     mkdirSync(dirname(join(cwd, path)), { recursive: true });
     writeFileSync(join(cwd, path), value);
   };
-  const turbo = (
-    filter = [],
-    tasks = ["test", "typecheck", "lint", "format:check"],
-    env = {},
-  ) =>
+  const turbo = (filter = [], tasks = ["test", "typecheck"], env = {}) =>
     JSON.parse(
       execFileSync(
         join(root, "node_modules/.bin/turbo"),
@@ -332,85 +397,62 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
     const hashes = Object.fromEntries(
       turbo().tasks.map((task) => [task.taskId, task.hash]),
     );
-    for (const [path, expectedPackages, invalidated] of [
-      ["apps/docs/content/docs/(guide)/compiling.md", [], []],
-      [
-        "apps/docs/src/app/layout.tsx",
-        ["docs"],
-        ["docs#typecheck", "docs#test"],
-      ],
-      [
-        "apps/compiler/compile.go",
-        ["compiler"],
-        ["compiler#test", "compiler#lint"],
-      ],
-      ["apps/web/src/lib/shortcuts/shortcuts.test.ts", ["web"], ["web#test"]],
-      [
-        "packages/contracts/fixtures/path-policy.json",
-        ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
-        ["@texfolia/contracts#test", "compiler#test", "web#typecheck"],
-      ],
-      [
-        "packages/db/src/index.ts",
-        ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
-        ["web#test", "web#typecheck"],
-      ],
-      [
-        "packages/tsconfig/base.json",
-        ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
-        [
-          "@texfolia/contracts#typecheck",
+    // No type check or test waits for a build.
+    for (const task of turbo().tasks)
+      if (
+        /#(test|typecheck)$/.test(task.taskId) &&
+        !task.taskId.startsWith("docs#")
+      )
+        assert.ok(
+          !task.dependencies.some((dependency) =>
+            dependency.endsWith("#build"),
+          ),
+          `${task.taskId} depends on ${task.dependencies.join(", ")}`,
+        );
+    for (const { path, invalidated, unchanged } of [
+      {
+        path: "apps/web/src/lib/shortcuts/shortcuts.test.ts",
+        invalidated: ["web#test"],
+        unchanged: ["@texfolia/db#test"],
+      },
+      // web type checks and tests read db's source, so its hash must follow.
+      {
+        path: "packages/db/src/index.ts",
+        invalidated: ["@texfolia/db#test", "web#test", "web#typecheck"],
+        unchanged: ["@texfolia/contracts#test"],
+      },
+      {
+        path: "packages/contracts/fixtures/path-policy.json",
+        invalidated: ["@texfolia/contracts#test", "compiler#test"],
+        unchanged: [],
+      },
+      {
+        path: "packages/tsconfig/base.json",
+        invalidated: [
           "@texfolia/db#typecheck",
           "web#typecheck",
           "docs#typecheck",
         ],
-      ],
-      [
-        ".github/workflows/ci.yml",
-        ["@texfolia/contracts", "@texfolia/db", "compiler", "docs", "web"],
-        [],
-      ],
+        unchanged: ["compiler#test"],
+      },
+      {
+        path: "apps/compiler/compile.go",
+        invalidated: ["compiler#test"],
+        unchanged: ["web#test"],
+      },
     ]) {
       git("reset", "--hard", base);
       git("clean", "-fd");
       write(path, "changed input");
       git("add", ".");
       git("commit", "-m", "change input");
-      const outputs = join(cwd, "outputs");
-      execFileSync(process.execPath, [join(root, "scripts/ci-select.mjs")], {
-        cwd,
-        env: {
-          ...process.env,
-          CI_BASE_SHA: base,
-          CI_FULL_RUN: "false",
-          GITHUB_OUTPUT: outputs,
-        },
-      });
-      const plan = JSON.parse(
-        readFileSync(outputs, "utf8").slice("plan=".length),
-      );
-      const result = turbo(plan.full ? [] : ["--affected"], undefined, {
-        TURBO_SCM_BASE: base,
-      });
-      const packages = plan["package-checks"]
-        ? [
-            ...new Set(
-              result.tasks
-                .filter(
-                  (task) => task.command && task.command !== "<NONEXISTENT>",
-                )
-                .map((task) => task.package),
-            ),
-          ].sort()
-        : [];
-      assert.deepEqual(packages, expectedPackages, path);
       const updated = Object.fromEntries(
-        result.tasks.map((task) => [task.taskId, task.hash]),
+        turbo().tasks.map((task) => [task.taskId, task.hash]),
       );
       for (const task of invalidated)
-        assert.notEqual(updated[task], hashes[task], [path, task].join(": "));
-      if (path === "packages/tsconfig/base.json")
-        assert.equal(updated["compiler#test"], hashes["compiler#test"]);
+        assert.notEqual(updated[task], hashes[task], `${path}: ${task}`);
+      for (const task of unchanged)
+        assert.equal(updated[task], hashes[task], `${path}: ${task}`);
     }
     git("reset", "--hard", base);
     git("clean", "-fdx");
@@ -436,10 +478,10 @@ test("real Turbo filtering and hashes cover package and cross-package inputs", (
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
+  // About 1 s locally; a dozen turbo dry runs take about 9 s on a CI runner.
+}, 30_000);
 
 test("pushes to main select the full run", () => {
-  const root = fileURLToPath(new URL("../", import.meta.url));
   const cwd = mkdtempSync(join(tmpdir(), "texfolia-ci-push-"));
   const git = (...args) =>
     execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -464,18 +506,18 @@ test("pushes to main select the full run", () => {
       },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    const plan = JSON.parse(
+    const result = JSON.parse(
       readFileSync(outputs, "utf8").slice("plan=".length),
     );
     for (const key of [
       "full",
       "compiler",
-      "package-checks",
-      "production-assets",
-      "postgres",
+      "typecheck",
+      "build",
+      "engine",
       ...Object.keys(suites),
     ])
-      assert.equal(plan[key], true, key);
+      assert.equal(result[key], true, key);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

@@ -60,7 +60,7 @@ const price = v.pipe(
     v.number(),
     v.pipe(v.string(), v.regex(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/)),
   ]),
-  v.transform((value) => Number(value)),
+  v.transform(Number),
   v.number(),
   v.finite(),
   v.minValue(0),

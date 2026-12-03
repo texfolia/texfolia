@@ -88,11 +88,11 @@ export function applyLatexHeading(
       .sort((a, b) => a - b)
       .map((number) => {
         const line = state.doc.line(number);
-        const indent = line.text.match(/^\s*/)?.[0] ?? "";
+        const indent = /^\s*/.exec(line.text)?.[0] ?? "";
         const text = line.text.trimStart();
         const prefix =
-          text.match(
-            /^\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?(?:\[[^\]]*\])?\{/,
+          /^\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?(?:\[[^\]]*\])?\{/.exec(
+            text,
           )?.[0] ?? "";
         const heading = prefix
           ? scanBalanced(text, prefix.length - 1)

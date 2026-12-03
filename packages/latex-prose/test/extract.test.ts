@@ -42,7 +42,7 @@ Text\footnote{Note}.
     extractProse(text).map((item) =>
       item.type === "prose"
         ? `${item.role}${item.preamble ? "*" : ""}:${text.slice(item.from, item.to)}`
-        : `${item.type}`,
+        : item.type,
     ),
   ).toEqual([
     "headers*:My",

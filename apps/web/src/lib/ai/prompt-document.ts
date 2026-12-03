@@ -43,8 +43,8 @@ const PromptReference = Node.create({
     {
       tag: "span[data-reference]",
       getAttrs: (element) => ({
-        path: element.getAttribute("data-reference") ?? "",
-        kind: element.getAttribute("data-kind") ?? "file",
+        path: element.dataset.reference ?? "",
+        kind: element.dataset.kind ?? "file",
       }),
     },
   ],

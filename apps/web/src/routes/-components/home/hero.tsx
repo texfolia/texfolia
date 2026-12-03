@@ -8,10 +8,7 @@ import { heroFallback, heroSources } from "./hero-art";
 
 function HeroLandscape() {
   return (
-    <picture
-      aria-hidden="true"
-      className="home-landscape pointer-events-none absolute inset-x-0 bottom-0"
-    >
+    <picture className="home-landscape pointer-events-none absolute inset-x-0 bottom-0">
       <source media="(width < 32rem)" type="image/avif" srcSet={phoneAvif} />
       {heroSources.map(({ media, type, srcSet }) => (
         <source

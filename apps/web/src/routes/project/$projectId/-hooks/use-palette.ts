@@ -61,7 +61,7 @@ export function usePalette({
     const order = (id: string) => {
       const index = recent.indexOf(id);
       // The current file is the least likely to be wanted.
-      return index < 0 ? recent.length : index || recent.length + 1;
+      return index === -1 ? recent.length : index || recent.length + 1;
     };
     return listed.sort((a, b) => order(a.id) - order(b.id));
   }

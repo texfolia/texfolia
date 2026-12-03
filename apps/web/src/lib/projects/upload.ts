@@ -85,7 +85,7 @@ export function uniqueAssetName(
   const sanitized = rawStem
     .trim()
     // oxlint-disable-next-line no-control-regex -- Strip control chars from filenames.
-    .replace(/[\\/:*?"<>|\u0000-\u001f\s{}#%~$^&]+/g, "-")
+    .replace(/[\\/:*?"<>|\u0000-\u001F\s{}#%~$^&]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^[.-]+|[.-]+$/g, "");
 
