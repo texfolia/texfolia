@@ -7,8 +7,8 @@ import { FontaineTransform } from "fontaine";
 import { defineConfig, loadEnv } from "vite";
 
 import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
-import { dockviewThemes } from "./scripts/vite-dockview-themes";
-import { emacsKeymap } from "./scripts/vite-emacs-keymap";
+import { dockviewThemes } from "./scripts/vite-dockview-themes.ts";
+import { emacsKeymap } from "./scripts/vite-emacs-keymap.ts";
 
 const localSettings = [
   "COMPILER_TOKEN",

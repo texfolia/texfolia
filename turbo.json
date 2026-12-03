@@ -11,7 +11,8 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "outputLogs": "new-only"
     },
     "cloudflare:types": {
       "cache": false,
@@ -34,17 +35,23 @@
     "format": {
       "cache": false
     },
-    "format:check": {},
-    "lint": {},
+    "format:check": {
+      "outputLogs": "new-only"
+    },
+    "lint": {
+      "outputLogs": "new-only"
+    },
     "lint:fix": {
       "cache": false
     },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputLogs": "new-only"
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "outputLogs": "new-only"
     }
   }
 }
