@@ -128,13 +128,14 @@ depending on `@texfolia/latex`; `texfolia lint` in the `texfolia` package
   fixes, `--unsafe-fixes` all of them, and the editor offers both, labelling
   unsafe ones. A missing flag means unsafe, so a tool that forgets it doesn't
   rewrite documents unasked.
-- **One walk, then rules.** [`document.ts`](../../packages/lint/src/document.ts)
-  walks the tree once and builds what rules read: the commands with their
-  arguments and mode (text, math, text in math, or skipped), the math tokens,
-  and a copy of the text with everything but running prose replaced by `\0`.
-  Text rules match regular expressions against that copy, so they never see
-  comments, verbatim, math, labels, URLs or definitions. With the editor's
-  tree, a 100 KB document lints in about 10 ms.
+- **Incremental Rust core, packaged for browser and Node.**
+  [`texfolia_core`](../../crates/texfolia_core/src/document.rs) scans and
+  checks syntax and lint rules in one incremental pass over a UTF-16 buffer,
+  with paragraph-bounded recovery. `@texfolia/lint` exposes the WebAssembly
+  build in browsers ([`browser.ts`](../../packages/lint/src/browser.ts)) and
+  native bindings with a WebAssembly fallback in Node
+  ([`node.ts`](../../packages/lint/src/node.ts)), so the web editor can lint on
+  every keystroke without re-walking a Lezer syntax tree.
 - **The first rule set** came from ChkTeX's and lacheck's checks and l2tabu,
   keeping those that are right in modern documents and leaving out the noisy
   ones (italic corrections, intersentence spacing, parenthesis spacing,

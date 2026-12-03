@@ -19,7 +19,6 @@ import { latexCompletion } from "../src/completion";
 
 const support = languageForFilename("main.tex", {
   enableAutocomplete: true,
-  enableLinting: false,
 })!;
 
 async function complete(doc: string, label: string, pos = doc.length) {

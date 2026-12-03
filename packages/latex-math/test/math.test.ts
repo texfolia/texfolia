@@ -11,7 +11,7 @@ import { extractLatexMacros, findMathRanges, mathRangeAt } from "../src/math";
 function createState(doc: string) {
   const state = EditorState.create({
     doc,
-    extensions: [latex({ enableAutocomplete: false, enableLinting: false })],
+    extensions: [latex({ enableAutocomplete: false })],
   });
   if (!ensureSyntaxTree(state, doc.length, 5000))
     throw new Error("Parser did not finish");
