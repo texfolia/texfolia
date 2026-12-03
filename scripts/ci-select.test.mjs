@@ -478,7 +478,8 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
+  // About 1 s locally; a dozen turbo dry runs take about 9 s on a CI runner.
+}, 30_000);
 
 test("pushes to main select the full run", () => {
   const cwd = mkdtempSync(join(tmpdir(), "texfolia-ci-push-"));
