@@ -144,6 +144,7 @@ try {
     ["/themes/", "Themes"],
     ["/billing/", "Plans and billing"],
     ["/developers/", "Developer documentation"],
+    ["/developers/lsp/", "Language server"],
     ["/developers/packages/cli/", "texfolia"],
     [
       "/developers/packages/codemirror-lang-latex/",
