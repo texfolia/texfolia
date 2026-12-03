@@ -87,9 +87,10 @@ pub(crate) fn describe<U: Unit>(
             PAREN_UNCLOSED => message("Unclosed parenthesis “(”", vec![]),
             _ => message("Unmatched closing parenthesis “)”", vec![]),
         },
-        Rule::MissingArgument => {
-            message(format!("{} is missing an argument", cx.command(span)), vec![])
-        }
+        Rule::MissingArgument => message(
+            format!("{} is missing an argument", cx.command(span)),
+            vec![],
+        ),
         Rule::MathModeCommand => {
             let command = cx.command(span);
             match variant {
@@ -163,8 +164,8 @@ pub(crate) fn describe<U: Unit>(
         Rule::FontDeclarationArgument => {
             let command = cx.command(span);
             let mut buffer = [0; 32];
-            let name = crate::text::ascii(&text[span.from + 1..span.to], &mut buffer)
-                .unwrap_or_default();
+            let name =
+                crate::text::ascii(&text[span.from + 1..span.to], &mut buffer).unwrap_or_default();
             let replacement = lint::declaration(name).unwrap_or(r"\textrm");
             message(
                 format!(
@@ -194,16 +195,16 @@ pub(crate) fn describe<U: Unit>(
                     None => vec![],
                 };
                 return message(
-                    format!(
-                        "Only “(” is {position}; write {operator}{{(…)}} to {verb} all of it"
-                    ),
+                    format!("Only “(” is {position}; write {operator}{{(…)}} to {verb} all of it"),
                     fixes,
                 );
             }
             let digits = cx.slice(Span::new(span.from + 1, span.to));
             let first = digits.chars().next().unwrap_or_default();
             message(
-                format!("Only “{first}” is {position}; write {operator}{{{digits}}} to {verb} all of it"),
+                format!(
+                    "Only “{first}” is {position}; write {operator}{{{digits}}} to {verb} all of it"
+                ),
                 cx.fix(
                     format!("Write {operator}{{{digits}}}"),
                     true,
@@ -248,10 +249,7 @@ pub(crate) fn describe<U: Unit>(
                 message(r"LaTeX ignores the text after \end{document}", vec![])
             }
         }
-        Rule::MixedQuotes => message(
-            format!("Don't mix quotes: “{}”", cx.slice(span)),
-            vec![],
-        ),
+        Rule::MixedQuotes => message(format!("Don't mix quotes: “{}”", cx.slice(span)), vec![]),
         Rule::VerbatimTab => {
             let line_start = (0..span.from)
                 .rev()
@@ -298,10 +296,7 @@ pub(crate) fn describe<U: Unit>(
                     r"\cdots",
                     r"Use \cdots between operators; \ldots sits on the baseline",
                 ),
-                MATH_DOTS_TO_LDOTS => (
-                    r"\ldots",
-                    r"Use \ldots between commas; \cdots is centered",
-                ),
+                MATH_DOTS_TO_LDOTS => (r"\ldots", r"Use \ldots between commas; \cdots is centered"),
                 _ => {
                     let replacement = match variant >> 4 {
                         0 => r"\cdots",
@@ -629,7 +624,12 @@ fn matching_parenthesis<U: Unit>(text: &[U], open: usize) -> Option<usize> {
 }
 
 /// \bf, \it and the other LaTeX 2.09 switches.
-fn deprecated_font<U: Unit>(cx: &Context<'_, U>, variant: Variant, span: Span, aux: Span) -> Message {
+fn deprecated_font<U: Unit>(
+    cx: &Context<'_, U>,
+    variant: Variant,
+    span: Span,
+    aux: Span,
+) -> Message {
     let command = cx.command(span);
     let name = &command[1..];
     let (modern, math) = match name {

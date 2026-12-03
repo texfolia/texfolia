@@ -158,7 +158,9 @@ fn nonbreaking_space() {
         ["nonbreaking-space@1:11", "nonbreaking-space@1:23"]
     );
     assert_eq!(fixed("Figure\n\\ref{a}"), r"Figure~\ref{a}");
-    assert!(codes("Figure~\\ref{a}. \\ref{b} \\foo \\ref{c}\n\n\\cite{d} see \\cref{e}").is_empty());
+    assert!(
+        codes("Figure~\\ref{a}. \\ref{b} \\foo \\ref{c}\n\n\\cite{d} see \\cref{e}").is_empty()
+    );
 }
 
 #[test]
@@ -186,7 +188,10 @@ fn abbreviation_spacing() {
     assert_eq!(codes("and etc. and more"), ["abbreviation-spacing"]);
     assert!(codes(r"\frenchspacing e.g. this").is_empty());
     // Titles stay with the name.
-    assert_eq!(fixed("Ask Dr. Smith and Prof. Jones"), "Ask Dr.~Smith and Prof.~Jones");
+    assert_eq!(
+        fixed("Ask Dr. Smith and Prof. Jones"),
+        "Ask Dr.~Smith and Prof.~Jones"
+    );
 }
 
 #[test]
@@ -199,7 +204,10 @@ fn space_before_punctuation() {
 
 #[test]
 fn space_around_tie() {
-    assert_eq!(fixed(r"Figure ~\ref{a} and A~ B"), r"Figure~\ref{a} and A~B");
+    assert_eq!(
+        fixed(r"Figure ~\ref{a} and A~ B"),
+        r"Figure~\ref{a} and A~B"
+    );
     assert_eq!(rule("space-around-tie", "a ~ b"), ["space-around-tie@1:2"]);
     assert_eq!(rule_fixed("space-around-tie", "a ~ b"), "a~b");
 }
@@ -215,7 +223,10 @@ fn straight_double_quotes() {
 
 #[test]
 fn opening_quote() {
-    assert_eq!(fixed_unsafe("a 'single' and ''double''"), "a `single' and ``double''");
+    assert_eq!(
+        fixed_unsafe("a 'single' and ''double''"),
+        "a `single' and ``double''"
+    );
     assert!(codes("don't, the '90s, rock 'n roll").is_empty());
 }
 
@@ -250,10 +261,12 @@ fn math_operator() {
 #[test]
 fn script_braces() {
     assert_eq!(fixed("$10^10 + x_12$"), "$10^{10} + x_{12}$");
-    assert!(codes(
-        r"$x^2 + x_{ij} + x_ij + W_qV + e^x$ \begin{equation} a \label{eq_ab} \end{equation}"
-    )
-    .is_empty());
+    assert!(
+        codes(
+            r"$x^2 + x_{ij} + x_ij + W_qV + e^x$ \begin{equation} a \label{eq_ab} \end{equation}"
+        )
+        .is_empty()
+    );
     // x^(a+b) raises only the parenthesis.
     assert_eq!(found("$e^(a+b) c$"), ["script-braces@1:3"]);
     assert_eq!(fixed("$e^(a+(b)) c$"), "$e^{(a+(b))} c$");
@@ -269,7 +282,10 @@ fn display_math_dollars() {
 fn font_declaration_argument() {
     assert_eq!(
         found(r"\em{word} \bfseries{x}"),
-        ["font-declaration-argument@1:1", "font-declaration-argument@1:11"]
+        [
+            "font-declaration-argument@1:1",
+            "font-declaration-argument@1:11"
+        ]
     );
     assert_eq!(fixed_unsafe(r"\em{word}"), r"\emph{word}");
     assert_eq!(fixed(r"\em{word}"), r"\em{word}");
@@ -305,7 +321,13 @@ fn deprecated_font_command() {
     );
     let math = lint(r"$x \sc y$", LintOptions::default());
     assert!(math[0].fixes.is_empty());
-    assert!(rule("deprecated-font-command", r"\bfseries x \textbf{y} {\em z} \mathbf{a}").is_empty());
+    assert!(
+        rule(
+            "deprecated-font-command",
+            r"\bfseries x \textbf{y} {\em z} \mathbf{a}"
+        )
+        .is_empty()
+    );
     let styled = lint(r"\textbf{\it x}", LintOptions::default());
     assert!(!styled[0].fixes[0].safe);
 }
@@ -318,14 +340,36 @@ fn eqnarray_and_obsolete_package() {
     );
     let summary: Vec<_> = diagnostics
         .iter()
-        .map(|d| (d.code, d.location.column.unwrap(), d.message.as_str(), d.fixes.len()))
+        .map(|d| {
+            (
+                d.code,
+                d.location.column.unwrap(),
+                d.message.as_str(),
+                d.fixes.len(),
+            )
+        })
         .collect();
     assert_eq!(
         summary,
         [
-            ("obsolete-package", 20, "The epsfig package is obsolete; use graphicx", 0),
-            ("obsolete-package", 36, "The subfigure package is obsolete; use subcaption", 0),
-            ("eqnarray", 8, "eqnarray* spaces equations badly; use align* from amsmath", 0),
+            (
+                "obsolete-package",
+                20,
+                "The epsfig package is obsolete; use graphicx",
+                0
+            ),
+            (
+                "obsolete-package",
+                36,
+                "The subfigure package is obsolete; use subcaption",
+                0
+            ),
+            (
+                "eqnarray",
+                8,
+                "eqnarray* spaces equations badly; use align* from amsmath",
+                0
+            ),
         ]
     );
     // A commented-out package isn't used.
@@ -373,25 +417,45 @@ fn unmatched_parenthesis() {
     );
     // Parentheses may close in a styled group, and list markers and smileys
     // have no partner.
-    assert!(rule(
-        "unmatched-parenthesis",
-        r"(e.g., \textit{a b}) (x \emph{y)} 1) first, a) second :) ;-) \item b)"
-    )
-    .is_empty());
+    assert!(
+        rule(
+            "unmatched-parenthesis",
+            r"(e.g., \textit{a b}) (x \emph{y)} 1) first, a) second :) ;-) \item b)"
+        )
+        .is_empty()
+    );
     // A footnote is a paragraph of its own.
     assert_eq!(
         rule("unmatched-parenthesis", r"a (\footnote{note) c} d)"),
         ["unmatched-parenthesis@1:18"]
     );
-    assert!(rule("unmatched-parenthesis", "$f(x$ and $)$ \\verb|(| \\url{a(b}").is_empty());
+    assert!(
+        rule(
+            "unmatched-parenthesis",
+            "$f(x$ and $)$ \\verb|(| \\url{a(b}"
+        )
+        .is_empty()
+    );
 }
 
 #[test]
 fn missing_argument() {
-    assert_eq!(rule("missing-argument", r"$\frac{a}$"), ["missing-argument@1:2"]);
-    assert_eq!(rule("missing-argument", r"$\hat$"), ["missing-argument@1:2"]);
-    assert_eq!(rule("missing-argument", "\\section\n\nText"), ["missing-argument@1:1"]);
-    assert_eq!(rule("missing-argument", r"{\textbf}"), ["missing-argument@1:2"]);
+    assert_eq!(
+        rule("missing-argument", r"$\frac{a}$"),
+        ["missing-argument@1:2"]
+    );
+    assert_eq!(
+        rule("missing-argument", r"$\hat$"),
+        ["missing-argument@1:2"]
+    );
+    assert_eq!(
+        rule("missing-argument", "\\section\n\nText"),
+        ["missing-argument@1:1"]
+    );
+    assert_eq!(
+        rule("missing-argument", r"{\textbf}"),
+        ["missing-argument@1:2"]
+    );
     assert!(rule(
         "missing-argument",
         r"$\frac12 + \frac a b + \hat\Sigma + \sqrt[3]{x} + \frac{\hat x}{y}$ \section*[s]{t} \'e \^{}"
@@ -413,10 +477,12 @@ fn math_mode_command() {
         ]
     );
     assert_eq!(fixed(r"It is 5 \times 4."), r"It is 5 $\times$ 4.");
-    assert!(codes(
-        r"$\alpha$ \(\frac12\) \ensuremath{\alpha} \text{a} \url{a_b} \label{a_b} \foo{\alpha}"
-    )
-    .is_empty());
+    assert!(
+        codes(
+            r"$\alpha$ \(\frac12\) \ensuremath{\alpha} \text{a} \url{a_b} \label{a_b} \foo{\alpha}"
+        )
+        .is_empty()
+    );
     assert!(codes("\\begin{tabular}{>{$}c<{$}} \\alpha \\end{tabular}").is_empty());
     assert!(codes(r"\begin{tikzcd} A \arrow[r, \alpha] \end{tikzcd}").is_empty());
     assert!(codes("\\usepackage{underscore} file_name").is_empty());
@@ -424,20 +490,20 @@ fn math_mode_command() {
 
 #[test]
 fn unescaped_delimiter() {
-    assert_eq!(found(r"$\left{ x \right}$"), [
-        "unescaped-delimiter@1:2",
-        "unescaped-delimiter@1:11"
-    ]);
+    assert_eq!(
+        found(r"$\left{ x \right}$"),
+        ["unescaped-delimiter@1:2", "unescaped-delimiter@1:11"]
+    );
     assert_eq!(fixed(r"$\left{ x \right}$"), r"$\left\{ x \right\}$");
     assert!(codes(r"$\left\{ x \right. \bigl( y \bigr)$").is_empty());
 }
 
 #[test]
 fn at_in_command() {
-    assert_eq!(found(r"\foo@bar and \@ifnextchar"), [
-        "at-in-command@1:1",
-        "at-in-command@1:14"
-    ]);
+    assert_eq!(
+        found(r"\foo@bar and \@ifnextchar"),
+        ["at-in-command@1:1", "at-in-command@1:14"]
+    );
     assert!(codes(
         "\\makeatletter\n\\def\\x{\\@gobble}\n\\makeatother\nEnd\\@. \\begin{tikzpicture}\\pgf@x\\end{tikzpicture}"
     )
@@ -454,7 +520,10 @@ fn unintended_command() {
 
 #[test]
 fn ignored_text() {
-    assert_eq!(found("\\begin{verbatim}\nx\n\\end{verbatim} lost\n"), ["ignored-text@3:16"]);
+    assert_eq!(
+        found("\\begin{verbatim}\nx\n\\end{verbatim} lost\n"),
+        ["ignored-text@3:16"]
+    );
     assert_eq!(
         fixed("\\begin{verbatim}\nx\n\\end{verbatim} lost\n"),
         "\\begin{verbatim}\nx\n\\end{verbatim}\nlost\n"
@@ -463,7 +532,10 @@ fn ignored_text() {
         found("\\begin{document}x\\end{document} notes\nmore notes... e.g. this"),
         ["ignored-text@1:33"]
     );
-    assert!(codes("\\begin{verbatim}\nx\n\\end{verbatim} % fine\n\\begin{document}\\end{document}\n").is_empty());
+    assert!(
+        codes("\\begin{verbatim}\nx\n\\end{verbatim} % fine\n\\begin{document}\\end{document}\n")
+            .is_empty()
+    );
 }
 
 #[test]
@@ -474,7 +546,10 @@ fn mixed_quotes() {
 
 #[test]
 fn verbatim_tab() {
-    assert_eq!(found("\\begin{verbatim}\na\tb\n\\end{verbatim}"), ["verbatim-tab@2:2"]);
+    assert_eq!(
+        found("\\begin{verbatim}\na\tb\n\\end{verbatim}"),
+        ["verbatim-tab@2:2"]
+    );
     assert_eq!(
         fixed_unsafe("\\begin{verbatim}\na\tb\n\\end{verbatim}"),
         "\\begin{verbatim}\na       b\n\\end{verbatim}"
@@ -490,29 +565,38 @@ fn math_double_dash() {
 
 #[test]
 fn label_space() {
-    assert_eq!(found(r"see this \label{a} and that \index{b}"), [
-        "label-space@1:9",
-        "label-space@1:28"
-    ]);
+    assert_eq!(
+        found(r"see this \label{a} and that \index{b}"),
+        ["label-space@1:9", "label-space@1:28"]
+    );
     assert_eq!(fixed(r"this \label{a}"), r"this\label{a}");
     assert!(codes("\\section{A} \\label{a}\nText.\n\\label{b} \\caption{x}\\label{c}").is_empty());
 }
 
 #[test]
 fn math_dots() {
-    assert_eq!(fixed(r"$a + \ldots + b$ $1, \cdots, n$"), r"$a + \cdots + b$ $1, \ldots, n$");
-    assert_eq!(fixed("$1, ..., n$ $a + ... + b$ $x ...$"), r"$1, \ldots, n$ $a + \cdots + b$ $x \dots$");
+    assert_eq!(
+        fixed(r"$a + \ldots + b$ $1, \cdots, n$"),
+        r"$a + \cdots + b$ $1, \ldots, n$"
+    );
+    assert_eq!(
+        fixed("$1, ..., n$ $a + ... + b$ $x ...$"),
+        r"$1, \ldots, n$ $a + \cdots + b$ $x \dots$"
+    );
     assert!(codes(r"$a \ldots b$ $1 + \dots + n$ $\cdots$").is_empty());
 }
 
 #[test]
 fn sentence_spacing() {
-    assert_eq!(found("I saw a UFO. Then it left."), ["sentence-spacing@1:12"]);
+    assert_eq!(
+        found("I saw a UFO. Then it left."),
+        ["sentence-spacing@1:12"]
+    );
     assert_eq!(fixed("Ask NASA! Then go."), r"Ask NASA\@! Then go.");
-    assert!(codes(
-        "J. R. R. Tolkien. The PhD. student. UFO\\@. Then. \\frenchspacing NASA. Then"
-    )
-    .is_empty());
+    assert!(
+        codes("J. R. R. Tolkien. The PhD. student. UFO\\@. Then. \\frenchspacing NASA. Then")
+            .is_empty()
+    );
 }
 
 #[test]
@@ -523,7 +607,10 @@ fn spaced_hyphen() {
 
 #[test]
 fn closing_quote() {
-    assert_eq!(fixed("a `word` here, ``this`` too"), "a `word' here, ``this'' too");
+    assert_eq!(
+        fixed("a `word` here, ``this`` too"),
+        "a `word' here, ``this'' too"
+    );
     assert!(codes("``word'' `x' a``b").is_empty());
 }
 
@@ -555,30 +642,47 @@ fn italic_correction() {
         rule_fixed("italic-correction", r"{\it word\/}, and {\it a\/\/} b"),
         r"{\it word}, and {\it a\/} b"
     );
-    assert_eq!(rule("italic-correction", r"plain\/ text"), ["italic-correction@1:6"]);
-    assert!(rule(
-        "italic-correction",
-        r"{\it word\/} \textit{w\/} \emph{x\/} \foo{y\/} \begin{theorem} z\/ \end{theorem}"
-    )
-    .is_empty());
+    assert_eq!(
+        rule("italic-correction", r"plain\/ text"),
+        ["italic-correction@1:6"]
+    );
+    assert!(
+        rule(
+            "italic-correction",
+            r"{\it word\/} \textit{w\/} \emph{x\/} \foo{y\/} \begin{theorem} z\/ \end{theorem}"
+        )
+        .is_empty()
+    );
 }
 
 #[test]
 fn missing_italic_correction() {
     assert_eq!(fixed(r"{\em word} next"), r"{\em word\/} next");
-    assert_eq!(found(r"{\itshape word}~\cite{a}"), ["missing-italic-correction@1:15"]);
-    assert!(codes(r"{\em word}. {\em word}, {\em word\/} x \emph{word} x {\bfseries w} x {\em x}\par").is_empty());
+    assert_eq!(
+        found(r"{\itshape word}~\cite{a}"),
+        ["missing-italic-correction@1:15"]
+    );
+    assert!(
+        codes(r"{\em word}. {\em word}, {\em word\/} x \emph{word} x {\bfseries w} x {\em x}\par")
+            .is_empty()
+    );
 }
 
 #[test]
 fn times_symbol() {
-    assert_eq!(fixed("a 640x480 screen and 3 x 4 grid"), r"a 640$\times$480 screen and 3 $\times$ 4 grid");
+    assert_eq!(
+        fixed("a 640x480 screen and 3 x 4 grid"),
+        r"a 640$\times$480 screen and 3 $\times$ 4 grid"
+    );
     assert!(codes("0x1F x86 2x faster v2x3").is_empty());
 }
 
 #[test]
 fn math_punctuation() {
-    assert_eq!(fixed("for $x = a,$ or $c.$ Then"), "for $x = a$, or $c$. Then");
+    assert_eq!(
+        fixed("for $x = a,$ or $c.$ Then"),
+        "for $x = a$, or $c$. Then"
+    );
     assert_eq!(
         fixed("\\begin{equation}\nx = 1\n\\end{equation}.\nNext"),
         "\\begin{equation}\nx = 1.\n\\end{equation}\nNext"
@@ -589,13 +693,22 @@ fn math_punctuation() {
 
 #[test]
 fn pedantic_rules() {
-    assert_eq!(rule("spaced-em-dash", "word --- word"), ["spaced-em-dash@1:6"]);
+    assert_eq!(
+        rule("spaced-em-dash", "word --- word"),
+        ["spaced-em-dash@1:6"]
+    );
     assert_eq!(rule_fixed("spaced-em-dash", "word --- word"), "word---word");
     assert_eq!(rule("word-en-dash", "star--shots"), ["word-en-dash@1:5"]);
     assert_eq!(rule("script-letters", "$x_ij$"), ["script-letters@1:3"]);
     assert_eq!(rule_fixed("script-letters", "$x_ij$"), "$x_{ij}$");
-    assert_eq!(rule("delimiter-script", "$(a+b)^2$"), ["delimiter-script@1:6"]);
-    assert_eq!(rule("multiple-spaces", "White   is"), ["multiple-spaces@1:6"]);
+    assert_eq!(
+        rule("delimiter-script", "$(a+b)^2$"),
+        ["delimiter-script@1:6"]
+    );
+    assert_eq!(
+        rule("multiple-spaces", "White   is"),
+        ["multiple-spaces@1:6"]
+    );
     assert_eq!(rule_fixed("multiple-spaces", "White   is"), "White is");
     assert_eq!(
         rule("parenthesis-spacing", "This( an )point"),
@@ -606,9 +719,18 @@ fn pedantic_rules() {
             "parenthesis-spacing@1:10"
         ]
     );
-    assert_eq!(rule("quote-punctuation", "``word.'' x"), ["quote-punctuation@1:7"]);
-    assert_eq!(rule_fixed("quote-punctuation", "``word.'' x"), "``word''. x");
-    assert_eq!(rule("inline-math-dollars", "$x$"), ["inline-math-dollars@1:1"]);
+    assert_eq!(
+        rule("quote-punctuation", "``word.'' x"),
+        ["quote-punctuation@1:7"]
+    );
+    assert_eq!(
+        rule_fixed("quote-punctuation", "``word.'' x"),
+        "``word''. x"
+    );
+    assert_eq!(
+        rule("inline-math-dollars", "$x$"),
+        ["inline-math-dollars@1:1"]
+    );
     assert_eq!(rule_fixed("inline-math-dollars", "$x$"), r"\(x\)");
     assert_eq!(rule("tex-primitive", r"\vskip 1em"), ["tex-primitive@1:1"]);
 }
@@ -642,7 +764,9 @@ fn mixed_straight_and_curly_quotes() {
 #[test]
 fn abbreviations_before_numbers_and_references() {
     assert_eq!(
-        fixed(r"See Fig. 3, Sec. \ref{a}, Eq. (2) and Smith et al. \cite{x} for i.i.d. data in Proc. ACL"),
+        fixed(
+            r"See Fig. 3, Sec. \ref{a}, Eq. (2) and Smith et al. \cite{x} for i.i.d. data in Proc. ACL"
+        ),
         r"See Fig.~3, Sec.~\ref{a}, Eq.~(2) and Smith et al.~\cite{x} for i.i.d.\ data in Proc.\ ACL"
     );
     assert!(codes("The fig. Then. No. Never. See Fig. A for it.").is_empty());
@@ -650,6 +774,9 @@ fn abbreviations_before_numbers_and_references() {
 
 #[test]
 fn spaces_after_inline_material() {
-    assert_eq!(fixed(r"the value $x$ . And \textit{Guide.} \footnote{x}"), r"the value $x$. And \textit{Guide.}\footnote{x}");
+    assert_eq!(
+        fixed(r"the value $x$ . And \textit{Guide.} \footnote{x}"),
+        r"the value $x$. And \textit{Guide.}\footnote{x}"
+    );
     assert!(codes(r"\section{A} \label{a} $x$ .5 and \LaTeX .").is_empty());
 }

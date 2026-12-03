@@ -13,9 +13,8 @@ use core::mem;
 use crate::{
     rules::Rule,
     scanner::{
-        commands,
         Change, Delimiter, EnvironmentKind, Event, EventKind, FrameKind, Mode, ProblemKind,
-        Scanner, Span,
+        Scanner, Span, commands,
     },
     text::{Unit, ascii, at, is_js_space, is_word, starts_with},
 };
@@ -24,7 +23,7 @@ use crate::{
 pub(crate) type Variant = u8;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum Italic {
+pub(crate) enum Shape {
     #[default]
     Upright,
     Italic,
@@ -34,7 +33,7 @@ pub(crate) enum Italic {
     Unknown,
 }
 
-impl Italic {
+impl Shape {
     fn toggle(self) -> Self {
         match self {
             Self::Upright => Self::Italic,
@@ -74,9 +73,9 @@ impl Owner {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct FrameLint {
-    italic: Italic,
+    italic: Shape,
     /// The italic state when the group opened.
-    entry: Italic,
+    entry: Shape,
     /// Whether a declaration in this group switched to italics.
     switched: bool,
     /// Inside an unknown command's argument or a table with math columns:
@@ -596,14 +595,13 @@ impl<U: Unit> Scanner<'_, U> {
     #[inline]
     pub(super) fn lint(&mut self, event: Event) {
         match (event.mode, event.kind) {
-            (Mode::Text, EventKind::Text | EventKind::Number) => {
+            (Mode::Text, EventKind::Text | EventKind::Number)
                 if self.calm()
                     && self.plain_after(self.state.lint.prev)
                     && !(event.span.to - event.span.from == 1
-                        && matches!(at(self.text, event.span.from), 120 | 88))
-                {
-                    return self.lint_word(event);
-                }
+                        && matches!(at(self.text, event.span.from), 120 | 88)) =>
+            {
+                return self.lint_word(event);
             }
             (
                 Mode::Code,
@@ -613,42 +611,56 @@ impl<U: Unit> Scanner<'_, U> {
                 | EventKind::Operator
                 | EventKind::GroupStart { .. }
                 | EventKind::GroupEnd { .. },
-            ) => {
-                if self.calm() {
-                    return self.lint_light(event);
-                }
+            ) if self.calm() => {
+                return self.lint_light(event);
             }
             (
                 Mode::Math,
                 EventKind::Text | EventKind::Number | EventKind::Operator | EventKind::Punctuation,
-            ) => {
-                if self.calm() && self.plain_math(event) {
-                    return self.lint_math(event);
-                }
+            ) if self.calm() && self.plain_math(event) => {
+                return self.lint_math(event);
             }
-            (Mode::Math, EventKind::Command) => {
-                if self.calm() && self.lint_math_command(event) {
+            (Mode::Math, EventKind::Command) if self.calm() && self.lint_math_command(event) => {
+                return;
+            }
+            (Mode::Math, EventKind::GroupStart { .. } | EventKind::GroupEnd { .. })
+                if self.calm() =>
+            {
+                if self.pushed {
+                    let frames = self.state.lints.len();
+                    self.open_frame(event, frames - 2);
+                }
+                return self.lint_light(event);
+            }
+            (Mode::Text, EventKind::Punctuation | EventKind::Operator) => {
+                // A comma or hyphen right after a word: "a, b" and "well-known".
+                let text = self.text;
+                if event.span.to - event.span.from == 1
+                    && matches!(at(text, event.span.from), 44 | 45)
+                    && at(text, event.span.to) != 45
+                    && self.calm()
+                    && self.state.lint.prev.is_some_and(|prev| {
+                        prev.span.to == event.span.from
+                            && prev.kind == EventKind::Text
+                            && prev.mode == Mode::Text
+                    })
+                {
+                    let lint = &mut self.state.lint;
+                    let top = self.state.lints.len() - 1;
+                    self.state.lints[top].first = false;
+                    lint.tie = None;
+                    lint.prev = Some(event);
                     return;
                 }
             }
-            (Mode::Math, EventKind::GroupStart { .. } | EventKind::GroupEnd { .. }) => {
-                if self.calm() {
-                    if self.pushed {
-                        let frames = self.state.lints.len();
-                        self.open_frame(event, frames - 2);
-                    }
-                    return self.lint_light(event);
-                }
+            (Mode::Code, EventKind::Command)
+                if self.calm()
+                    && !U::contains(&self.text[event.span.from..event.span.to], b'@') =>
+            {
+                return self.lint_light(event);
             }
-            (Mode::Code, EventKind::Command) => {
-                if self.calm() && !U::contains(&self.text[event.span.from..event.span.to], b'@') {
-                    return self.lint_light(event);
-                }
-            }
-            (_, EventKind::Comment) => {
-                if self.calm() {
-                    return self.lint_light(event);
-                }
+            (_, EventKind::Comment) if self.calm() => {
+                return self.lint_light(event);
             }
             _ => {}
         }
@@ -679,7 +691,11 @@ impl<U: Unit> Scanner<'_, U> {
         let Some(prev) = prev else { return true };
         match prev.kind {
             EventKind::Punctuation => at(self.text, prev.span.to - 1) != 126,
-            EventKind::Operator => at(self.text, prev.span.from) != 45,
+            // word--word: an en dash between words.
+            EventKind::Operator => {
+                at(self.text, prev.span.from) != 45
+                    || at(self.text, prev.span.from.wrapping_sub(1)) != 45
+            }
             EventKind::Number => false,
             _ => true,
         }
@@ -742,8 +758,10 @@ impl<U: Unit> Scanner<'_, U> {
         match event.kind {
             EventKind::Operator => match at(text, event.span.from) {
                 // x)^2 needs the event before it.
-                94 | 95 => !self.state.lint.prev.is_some_and(|prev| prev.mode == Mode::Math
-                    && matches!(prev.kind, EventKind::Punctuation | EventKind::Escape)),
+                94 | 95 => !self.state.lint.prev.is_some_and(|prev| {
+                    prev.mode == Mode::Math
+                        && matches!(prev.kind, EventKind::Punctuation | EventKind::Escape)
+                }),
                 _ => true,
             },
             EventKind::Punctuation => {
@@ -801,7 +819,7 @@ impl<U: Unit> Scanner<'_, U> {
                 | commands::PACKAGE
                 | commands::DOTS)
             != 0
-            || name.iter().any(|&byte| byte == b'@')
+            || name.contains(&b'@')
         {
             return false;
         }
@@ -841,7 +859,13 @@ impl<U: Unit> Scanner<'_, U> {
         let prev = self.state.lint.prev;
         let frames = self.state.lints.len();
         let container = if self.pushed { frames - 2 } else { frames - 1 };
-        if Gap::read(self.text, prev.map_or(0, |prev| prev.span.to), event.span.from).blank() {
+        if Gap::read(
+            self.text,
+            prev.map_or(0, |prev| prev.span.to),
+            event.span.from,
+        )
+        .blank()
+        {
             self.close_scope(container);
         }
         self.state.lints[container].first = false;
@@ -898,7 +922,11 @@ impl<U: Unit> Scanner<'_, U> {
             self.state.lint.prev = Some(event);
             return;
         }
-        if self.state.lint.packages.is_some_and(|packages| !packages.reading)
+        if self
+            .state
+            .lint
+            .packages
+            .is_some_and(|packages| !packages.reading)
             && event.mode == Mode::Text
             && token(event)
         {
@@ -1025,7 +1053,12 @@ impl<U: Unit> Scanner<'_, U> {
             && event.kind == EventKind::Text
             && first.is_some_and(is_uppercase)
         {
-            self.problem(Rule::SentenceSpacing, 0, Span::new(at, at + 1), Span::new(at, at));
+            self.problem(
+                Rule::SentenceSpacing,
+                0,
+                Span::new(at, at + 1),
+                Span::new(at, at),
+            );
         }
         if let Some(end) = display_end
             && gap.soft()
@@ -1114,15 +1147,15 @@ impl<U: Unit> Scanner<'_, U> {
             lint.argument = argument || script;
             if argument {
                 match parent.owner {
-                    Owner::StyledItalic => lint.italic = Italic::Italic,
+                    Owner::StyledItalic => lint.italic = Shape::Italic,
                     Owner::StyledToggle if !optional => {
                         lint.italic = lint.italic.toggle();
                     }
                     Owner::Upright | Owner::StyledUpright if !optional => {
-                        lint.italic = Italic::Upright;
+                        lint.italic = Shape::Upright;
                     }
                     Owner::Opaque => {
-                        lint.italic = Italic::Unknown;
+                        lint.italic = Shape::Unknown;
                         lint.opaque = true;
                     }
                     _ => {}
@@ -1142,7 +1175,14 @@ impl<U: Unit> Scanner<'_, U> {
     }
 
     #[inline(never)]
-    fn lint_command(&mut self, event: Event, container: usize, first: bool, gap: Gap, consumed: bool) {
+    fn lint_command(
+        &mut self,
+        event: Event,
+        container: usize,
+        first: bool,
+        gap: Gap,
+        consumed: bool,
+    ) {
         let text = self.text;
         let span = event.span;
         let mut buffer = [0; 32];
@@ -1160,7 +1200,7 @@ impl<U: Unit> Scanner<'_, U> {
                 _ => self.set_flag(EXPL, true),
             }
         }
-        if name.len() > 1 && !self.flag(AT_LETTER) && name.iter().any(|&byte| byte == b'@') {
+        if name.len() > 1 && !self.flag(AT_LETTER) && name.contains(&b'@') {
             let in_code_environment = self.state.frames.iter().any(|frame| {
                 matches!(
                     frame.kind,
@@ -1240,14 +1280,14 @@ impl<U: Unit> Scanner<'_, U> {
                 // Italics.
                 let lint = &mut self.state.lints[container];
                 if info.has(commands::ITALIC) {
-                    lint.italic = Italic::Italic;
+                    lint.italic = Shape::Italic;
                     // {\it x} becomes \textit{x}, which corrects itself.
                     lint.switched = !info.has(commands::OLD_FONT);
                 } else if info.has(commands::TOGGLE) {
                     lint.italic = lint.italic.toggle();
-                    lint.switched |= lint.italic == Italic::Italic;
+                    lint.switched |= lint.italic == Shape::Italic;
                 } else if info.has(commands::UPRIGHT) {
-                    lint.italic = Italic::Upright;
+                    lint.italic = Shape::Upright;
                 }
                 if !lint.opaque {
                     if info.has(commands::MATH_ONLY) {
@@ -1368,9 +1408,9 @@ impl<U: Unit> Scanner<'_, U> {
             }
             EventKind::GroupEnd { optional: false } => {
                 prev.mode == Mode::Text
-                    && self.before(prev.span.from).is_some_and(|c| {
-                        is_word(c) || matches!(c, 46 | 44 | 33 | 63 | 39 | 41)
-                    })
+                    && self
+                        .before(prev.span.from)
+                        .is_some_and(|c| is_word(c) || matches!(c, 46 | 44 | 33 | 63 | 39 | 41))
             }
             _ => false,
         }
@@ -1389,10 +1429,8 @@ impl<U: Unit> Scanner<'_, U> {
             return;
         }
         let letter = Span::new(offset, offset + 1);
-        if braced {
-            if at(text, self.skip_blanks(letter.to)) != 125 {
-                return;
-            }
+        if braced && at(text, self.skip_blanks(letter.to)) != 125 {
+            return;
         }
         let variant = u8::from(math) | (u8::from(braced) << 1);
         self.problem(Rule::DotlessAccent, variant, letter, command);
@@ -1448,11 +1486,11 @@ impl<U: Unit> Scanner<'_, U> {
             self.problem(Rule::ItalicCorrection, ITALIC_PUNCTUATION, span, span);
         } else if twice {
             self.problem(Rule::ItalicCorrection, ITALIC_TWICE, span, span);
-        } else if state == Italic::Upright && !self.state.lints[container].opaque {
+        } else if state == Shape::Upright && !self.state.lints[container].opaque {
             self.problem(Rule::ItalicCorrection, ITALIC_UPRIGHT, span, span);
         }
-        if state == Italic::Italic {
-            self.state.lints[container].italic = Italic::Corrected;
+        if state == Shape::Italic {
+            self.state.lints[container].italic = Shape::Corrected;
         }
     }
 
@@ -1466,7 +1504,12 @@ impl<U: Unit> Scanner<'_, U> {
                 }
             }
             Mode::Code => {
-                if self.state.lint.packages.is_some_and(|packages| packages.reading) {
+                if self
+                    .state
+                    .lint
+                    .packages
+                    .is_some_and(|packages| packages.reading)
+                {
                     self.package_token(event, gap);
                 }
             }
@@ -1479,11 +1522,16 @@ impl<U: Unit> Scanner<'_, U> {
         if !U::contains(&text[event.span.from..event.span.to], 0xb4) {
             return;
         }
-        for offset in event.span.from..event.span.to {
-            if text[offset].code() != 0xb4 {
+        for (i, &unit) in text[event.span.from..event.span.to].iter().enumerate() {
+            if unit.code() != 0xb4 {
                 continue;
             }
-            let start = if self.after(offset) == Some(0xb4) { offset } else { offset - 1 };
+            let offset = event.span.from + i;
+            let start = if self.after(offset) == Some(0xb4) {
+                offset
+            } else {
+                offset - 1
+            };
             if self.after(start) == Some(0xb4) {
                 let span = Span::new(start, offset + 1);
                 self.problem(Rule::AcuteAccentQuote, 0, span, span);
@@ -1591,14 +1639,21 @@ impl<U: Unit> Scanner<'_, U> {
     }
 
     #[inline(never)]
-    fn prose_operator(&mut self, event: Event, container: usize, gap: Gap, adjacent: bool, opaque: bool) {
+    fn prose_operator(
+        &mut self,
+        event: Event,
+        container: usize,
+        gap: Gap,
+        adjacent: bool,
+        opaque: bool,
+    ) {
         let text = self.text;
         let span = event.span;
         let prev = self.state.lint.prev;
         let character = at(text, span.from);
         match character {
             33 => self.sentence_mark(span.from, prev, adjacent),
-            95 | 94 if !opaque && !(character == 95 && self.flag(UNDERSCORE)) => {
+            95 | 94 if !(opaque || character == 95 && self.flag(UNDERSCORE)) => {
                 self.problem(Rule::MathModeCommand, MODE_SCRIPT, span, span);
             }
             45 => {
@@ -1757,7 +1812,11 @@ impl<U: Unit> Scanner<'_, U> {
                 }
                 41 => {
                     self.closing_parenthesis(event, offset, container, gap);
-                    if offset == span.from && !gap.is_empty() && !gap.newline() && prev.is_some_and(prose) {
+                    if offset == span.from
+                        && !gap.is_empty()
+                        && !gap.newline()
+                        && prev.is_some_and(prose)
+                    {
                         self.problem(
                             Rule::ParenthesisSpacing,
                             PAREN_NO_SPACE_INSIDE,
@@ -1783,7 +1842,12 @@ impl<U: Unit> Scanner<'_, U> {
                 && !(offset + 3 < span.to && at(text, offset + 3) == 39)
             {
                 let at = Span::new(offset, offset + 1);
-                self.problem(Rule::QuotePunctuation, 0, at, Span::new(offset + 1, offset + 3));
+                self.problem(
+                    Rule::QuotePunctuation,
+                    0,
+                    at,
+                    Span::new(offset + 1, offset + 3),
+                );
             }
         }
     }
@@ -1943,15 +2007,19 @@ impl<U: Unit> Scanner<'_, U> {
             // word` → word'
             let after_word = if from == event.span.from {
                 gap.is_empty()
-                    && self.state.lint.prev.is_some_and(|prev| {
-                        prose(prev) && prev.kind == EventKind::Text
-                    })
+                    && self
+                        .state
+                        .lint
+                        .prev
+                        .is_some_and(|prev| prose(prev) && prev.kind == EventKind::Text)
                     && self.before(from).is_some_and(is_letter)
             } else {
                 false
             };
-            let closes = matches!(next, 32 | 9 | 10 | 13 | 46 | 44 | 59 | 58 | 33 | 63 | 41 | 125)
-                || next == u32::MAX;
+            let closes = matches!(
+                next,
+                32 | 9 | 10 | 13 | 46 | 44 | 59 | 58 | 33 | 63 | 41 | 125
+            ) || next == u32::MAX;
             if after_word && length <= 2 && closes {
                 let span = Span::new(from, to);
                 self.problem(Rule::ClosingQuote, 0, span, span);
@@ -2021,7 +2089,10 @@ impl<U: Unit> Scanner<'_, U> {
         // The letters and periods before the period, as one word: e.g, cf.
         let run_start = self.state.lint.run_start;
         let mut start = dot.from;
-        while start > run_start && dot.from - start < 8 && matches!(at(text, start - 1), 46 | 65..=90 | 97..=122) {
+        while start > run_start
+            && dot.from - start < 8
+            && matches!(at(text, start - 1), 46 | 65..=90 | 97..=122)
+        {
             start -= 1;
         }
         // TypeScript's `(?<![\p{L}\p{N}.])` before it.
@@ -2032,8 +2103,9 @@ impl<U: Unit> Scanner<'_, U> {
         let word = ascii(&text[start..dot.from], &mut buffer).unwrap_or_default();
         let kind = match word {
             b"e.g" | b"i.e" | b"cf" | b"vs" | b"viz" | b"resp" | b"Proc" => 0,
-            b"etc" | b"i.i.d" | b"w.r.t" | b"a.k.a" | b"approx" | b"w.l.o.g" | b"incl"
-            | b"esp" => 1,
+            b"etc" | b"i.i.d" | b"w.r.t" | b"a.k.a" | b"approx" | b"w.l.o.g" | b"incl" | b"esp" => {
+                1
+            }
             b"Mr" | b"Mrs" | b"Ms" | b"Dr" | b"Prof" => 2,
             b"Fig" | b"Figs" | b"fig" | b"figs" | b"Eq" | b"Eqs" | b"eq" | b"eqs" | b"Sec"
             | b"Secs" | b"Sect" | b"sec" | b"Tab" | b"Tabs" | b"Thm" | b"Thms" | b"Lem"
@@ -2115,7 +2187,10 @@ impl<U: Unit> Scanner<'_, U> {
             }
             EventKind::Text if script => {
                 let mut end = span.from;
-                while end < span.to && (at(text, end) as u8).is_ascii_alphabetic() && at(text, end) < 128 {
+                while end < span.to
+                    && (at(text, end) as u8).is_ascii_alphabetic()
+                    && at(text, end) < 128
+                {
                     end += 1;
                 }
                 if end - span.from >= 2 {
@@ -2131,7 +2206,10 @@ impl<U: Unit> Scanner<'_, U> {
             EventKind::Operator if matches!(at(text, span.from), 94 | 95) => {
                 if let Some(prev) = prev
                     && prev.mode == Mode::Math
-                    && (adjacent || !self.text[prev.span.to..span.from].iter().any(|u| matches!(u.code(), 10 | 13)))
+                    && (adjacent
+                        || !self.text[prev.span.to..span.from]
+                            .iter()
+                            .any(|u| matches!(u.code(), 10 | 13)))
                 {
                     let closing = match prev.kind {
                         EventKind::Punctuation => matches!(at(text, prev.span.to - 1), 41 | 93),
@@ -2144,19 +2222,19 @@ impl<U: Unit> Scanner<'_, U> {
                     }
                 }
             }
-            EventKind::Operator if at(text, span.from) == 45 => {
-                if adjacent
+            EventKind::Operator
+                if at(text, span.from) == 45
+                    && adjacent
                     && prev.is_some_and(|prev| {
                         prev.kind == EventKind::Operator
                             && prev.mode == Mode::Math
                             && at(text, prev.span.from) == 45
                     })
                     && (span.from < 2 || at(text, span.from - 2) != 45)
-                    && at(text, span.to) != 45
-                {
-                    let dash = Span::new(span.from - 1, span.to);
-                    self.problem(Rule::MathDoubleDash, 0, dash, dash);
-                }
+                    && at(text, span.to) != 45 =>
+            {
+                let dash = Span::new(span.from - 1, span.to);
+                self.problem(Rule::MathDoubleDash, 0, dash, dash);
             }
             EventKind::Punctuation
                 if matches!(at(text, span.to - 1), 46 | 44 | 59)
@@ -2283,7 +2361,9 @@ impl<U: Unit> Scanner<'_, U> {
             (frames.last().map(|frame| frame.kind) == Some(FrameKind::Optional))
                 .then_some(frames.len() - 1)
         } else {
-            frames.iter().rposition(|frame| frame.kind == FrameKind::Group)
+            frames
+                .iter()
+                .rposition(|frame| frame.kind == FrameKind::Group)
         };
         let Some(index) = index else {
             return;
@@ -2299,9 +2379,9 @@ impl<U: Unit> Scanner<'_, U> {
         if !optional
             && frame.mode == Mode::Text
             && !lint.argument
-            && lint.entry == Italic::Upright
+            && lint.entry == Shape::Upright
             && lint.switched
-            && lint.italic == Italic::Italic
+            && lint.italic == Shape::Italic
             && !lint.opaque
             && let Some(prev) = self.state.lint.prev
             && prev.span.to == event.span.from
@@ -2412,15 +2492,18 @@ impl<U: Unit> Scanner<'_, U> {
         let lint = &mut self.state.lints[top];
         lint.owner = Owner::Inherit;
         lint.italic = match name_text {
-            b"itshape" | b"it" | b"sl" | b"slshape" => Italic::Italic,
+            b"itshape" | b"it" | b"sl" | b"slshape" => Shape::Italic,
             b"em" => lint.italic.toggle(),
-            b"upshape" | b"normalfont" => Italic::Upright,
+            b"upshape" | b"normalfont" => Shape::Upright,
             name if upright_environment(name) || kind == EnvironmentKind::Math => lint.italic,
-            _ => Italic::Unknown,
+            _ => Shape::Unknown,
         };
         lint.switched = false;
         // An unknown environment may hold math, as tikzcd and mathpar do.
-        if kind == EnvironmentKind::Text && !upright_environment(name_text) && !theorem_environment(name_text) {
+        if kind == EnvironmentKind::Text
+            && !upright_environment(name_text)
+            && !theorem_environment(name_text)
+        {
             lint.opaque = true;
         }
         lint.entry = lint.italic;
@@ -2502,8 +2585,7 @@ impl<U: Unit> Scanner<'_, U> {
 pub(crate) fn environment_name<U: Unit>(text: &[U], directive: Span) -> Option<Span> {
     let open = (directive.from..directive.to).find(|&offset| at(text, offset) == 123)?;
     let close = directive.to.checked_sub(1)?;
-    (at(text, close) == 125)
-        .then(|| crate::scanner::trim(text, Span::new(open + 1, close)))
+    (at(text, close) == 125).then(|| crate::scanner::trim(text, Span::new(open + 1, close)))
 }
 
 /// Theorem-like environments: text, often set in italics.
@@ -2566,8 +2648,19 @@ fn reference_command<U: Unit>(name: &[U]) -> bool {
     };
     matches!(
         name,
-        b"ref" | b"eqref" | b"pageref" | b"vref" | b"cref" | b"Cref" | b"autoref" | b"cite"
-            | b"citep" | b"citet" | b"parencite" | b"citealp" | b"citealt"
+        b"ref"
+            | b"eqref"
+            | b"pageref"
+            | b"vref"
+            | b"cref"
+            | b"Cref"
+            | b"autoref"
+            | b"cite"
+            | b"citep"
+            | b"citet"
+            | b"parencite"
+            | b"citealp"
+            | b"citealt"
     )
 }
 
@@ -2609,9 +2702,7 @@ impl<U: Unit> Scanner<'_, U> {
     /// isn't checked as a use.
     fn define_command(&mut self, name: &[u8], info: commands::Info, mode: Mode) -> bool {
         let Some(mut defining) = self.state.lint.defining else {
-            if mode != Mode::Code
-                && info.has(commands::DEFINE)
-            {
+            if mode != Mode::Code && info.has(commands::DEFINE) {
                 self.state.lint.defining = Some(Defining {
                     name: 0,
                     stage: Stage::Name,
@@ -2652,7 +2743,12 @@ impl<U: Unit> Scanner<'_, U> {
         let frames = self.state.frames.len();
         match (defining.stage, event.kind) {
             (_, EventKind::Comment) => return,
-            (Stage::Name, EventKind::GroupStart { optional: false, .. }) => return,
+            (
+                Stage::Name,
+                EventKind::GroupStart {
+                    optional: false, ..
+                },
+            ) => return,
             (Stage::Name, EventKind::GroupEnd { .. }) => return,
             (Stage::Parameters, EventKind::GroupEnd { optional: false }) => return,
             (Stage::Parameters, EventKind::GroupStart { optional: true, .. })
@@ -2661,7 +2757,12 @@ impl<U: Unit> Scanner<'_, U> {
                 // [1] or #1: it takes arguments.
                 defining.plain = false;
             }
-            (Stage::Parameters, EventKind::GroupStart { optional: false, .. }) => {
+            (
+                Stage::Parameters,
+                EventKind::GroupStart {
+                    optional: false, ..
+                },
+            ) => {
                 defining.stage = Stage::Body;
                 defining.depth = frames;
             }
@@ -2688,7 +2789,8 @@ impl<U: Unit> Scanner<'_, U> {
             }
             (Stage::Body, EventKind::Escape) => {
                 // \% prints text; \  and \, are spaces.
-                defining.text_end = !matches!(at(text, event.span.from + 1), 32 | 44 | 59 | 58 | 33 | 47);
+                defining.text_end =
+                    !matches!(at(text, event.span.from + 1), 32 | 44 | 59 | 58 | 33 | 47);
             }
             (Stage::Body, _) => {
                 defining.plain = false;

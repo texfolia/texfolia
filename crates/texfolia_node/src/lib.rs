@@ -44,6 +44,11 @@ impl LatexDocument {
 }
 
 #[napi]
+pub fn rules() -> Result<Value> {
+    json(texfolia_core::RULES)
+}
+
+#[napi]
 pub fn parse_config(text: String, path: Option<String>) -> Result<Value> {
     json(texfolia_core::config::parse_config(&text, path.as_deref()))
 }

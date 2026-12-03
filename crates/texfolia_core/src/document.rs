@@ -380,8 +380,7 @@ impl Problem {
                 )
             }
             Lint(rule, variant) => {
-                let described =
-                    messages::describe(text, index, rule, variant, self.span, self.aux);
+                let described = messages::describe(text, index, rule, variant, self.span, self.aux);
                 fixes = described.fixes;
                 described.message
             }

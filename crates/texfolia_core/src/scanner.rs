@@ -275,7 +275,6 @@ impl State {
             if let FrameKind::Environment { name, .. } = &mut frame.kind {
                 *name = change.span(*name)?;
             }
-
         }
         for lint in &mut self.lints {
             lint.remap(change)?;
@@ -1071,9 +1070,12 @@ impl<'a, U: Unit> Scanner<'a, U> {
             .environments
             .iter()
             .map(|open| (open.directive, ProblemKind::UnclosedEnvironment(open.name)))
-            .chain(self.state.braces.iter().map(|&offset| {
-                (Span::new(offset, offset + 1), ProblemKind::UnclosedBrace)
-            }))
+            .chain(
+                self.state
+                    .braces
+                    .iter()
+                    .map(|&offset| (Span::new(offset, offset + 1), ProblemKind::UnclosedBrace)),
+            )
             .chain(
                 self.state
                     .math
@@ -1139,11 +1141,9 @@ fn environment_kind(name: &[u8]) -> EnvironmentKind {
         | b"multline" | b"multline*" | b"flalign" | b"flalign*" | b"alignat" | b"alignat*"
         | b"eqnarray" | b"eqnarray*" | b"math" | b"displaymath" | b"split" | b"cases"
         | b"matrix" | b"pmatrix" | b"bmatrix" | b"Bmatrix" | b"vmatrix" | b"Vmatrix"
-        | b"smallmatrix" | b"array" | b"alignedat" | b"gathered" | b"multlined"
-        | b"dcases" | b"rcases" | b"subarray" | b"CD" | b"mathpar" | b"dmath" | b"dmath*"
-        | b"dgroup" | b"dgroup*" | b"darray" | b"IEEEeqnarray" | b"IEEEeqnarray*" => {
-            EnvironmentKind::Math
-        }
+        | b"smallmatrix" | b"array" | b"alignedat" | b"gathered" | b"multlined" | b"dcases"
+        | b"rcases" | b"subarray" | b"CD" | b"mathpar" | b"dmath" | b"dmath*" | b"dgroup"
+        | b"dgroup*" | b"darray" | b"IEEEeqnarray" | b"IEEEeqnarray*" => EnvironmentKind::Math,
         b"tikzpicture" | b"pgfpicture" | b"pspicture" | b"circuitikz" | b"forest" | b"axis"
         | b"filecontents" | b"filecontents*" | b"tikzcd" | b"prooftree" => EnvironmentKind::Code,
         _ => EnvironmentKind::Text,

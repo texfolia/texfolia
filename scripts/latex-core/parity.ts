@@ -20,6 +20,7 @@ type NativeDocument = {
 type NativeBindings = {
   LatexDocument: new (text: Uint16Array) => NativeDocument;
   parseConfig(text: string, path?: string): ReturnType<typeof parseConfig>;
+  rules(): { code: string }[];
 };
 type WasmBindings = {
   default(options: { module_or_path: Uint8Array }): Promise<unknown>;
@@ -29,12 +30,15 @@ type WasmBindings = {
   };
 };
 
-const { LatexDocument, parseConfig: nativeConfig }: NativeBindings =
-  createRequire(import.meta.url)(
-    resolve(
-      process.env.TEXFOLIA_NATIVE_ADDON ?? "target/debug/texfolia_node.node",
-    ),
-  );
+const {
+  LatexDocument,
+  parseConfig: nativeConfig,
+  rules: nativeRules,
+}: NativeBindings = createRequire(import.meta.url)(
+  resolve(
+    process.env.TEXFOLIA_NATIVE_ADDON ?? "target/debug/texfolia_node.node",
+  ),
+);
 
 const implemented = new Set([
   "unmatched-environment",
@@ -46,7 +50,7 @@ const implemented = new Set([
   "unused-suppression",
 ]);
 const levels: Levels = Object.fromEntries(
-  rules
+  [...rules, ...nativeRules()]
     .filter(({ code }) => !implemented.has(code))
     .map(({ code }) => [code, "off"]),
 );
