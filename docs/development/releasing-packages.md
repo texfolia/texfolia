@@ -77,9 +77,9 @@ npm only lets you add a trusted publisher to a package that already exists, so
 a brand-new package's first version needs a token:
 
 1. On npmjs.com, create a granular access token with read and write access to
-   all packages (a package that isn't on npm yet can't be picked by name) and
-   the `@texfolia` organization, with **Bypass two-factor authentication**
-   checked, expiring in 7 days.
+   all packages (a package that isn't on npm yet can't be picked by name), with
+   **Bypass two-factor authentication** checked, expiring in 7 days. Your
+   account must be able to publish to the `@texfolia` organization.
 2. Add it as the `NPM_TOKEN` repository secret and run the release.
 3. Add the trusted publisher to the new package on npmjs.com (Settings →
    Trusted publishing → GitHub Actions: organization `texfolia`, repository
