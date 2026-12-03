@@ -6,6 +6,7 @@ import {
   projectShareLink,
   user,
 } from "@texfolia/db/schema";
+import { CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -16,6 +17,7 @@ import {
   type EmailNotificationStatus,
   projectShareLinkEmail,
 } from "#/lib/email";
+import { projectPaths } from "#/lib/projects";
 import {
   invalidateProjectAccess,
   isProjectManager,
@@ -27,6 +29,7 @@ import {
   sharePrincipal,
 } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
+import type { SourceBucket } from "#/lib/storage/server";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import {
@@ -353,14 +356,17 @@ export async function getSharedProject({
   db,
   token,
   projectId,
+  bucket,
 }: {
   db: Db;
   token: string;
   projectId: string;
+  /** Where texfolia.toml, which names the main document, is saved. */
+  bucket?: SourceBucket;
 }) {
   if (!v.safeParse(shareTokenSchema, token).success) return null;
   const tokenHash = await hashShareToken(token);
-  return db.transaction(async (tx) => {
+  const shared = await db.transaction(async (tx) => {
     const [found] = await tx
       .select({
         id: project.id,
@@ -385,14 +391,36 @@ export async function getSharedProject({
       .for("share");
     if (!found) return null;
     const nodes = await tx.query.projectNode.findMany({
-      columns: { id: true, parentId: true, name: true, kind: true },
+      columns: {
+        id: true,
+        parentId: true,
+        name: true,
+        kind: true,
+        objectKey: true,
+      },
       where: { projectId, deletedAt: { isNull: true } },
     });
-    return {
-      projectId: found.id,
-      name: found.name,
-      mainFile: found.mainFile,
-      nodes,
-    };
+    return { found, nodes };
   });
+  if (!shared) return null;
+  const { found, nodes } = shared;
+  const paths = projectPaths(nodes);
+  const configKey = nodes.find(
+    (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
+  )?.objectKey;
+  const configObject = configKey && bucket ? await bucket.get(configKey) : null;
+  const config = configObject
+    ? parseConfig(await configObject.text()).config
+    : undefined;
+  return {
+    projectId: found.id,
+    name: found.name,
+    mainFile: config?.compile?.main ?? found.mainFile,
+    nodes: nodes.map(({ id, parentId, name, kind }) => ({
+      id,
+      parentId,
+      name,
+      kind,
+    })),
+  };
 }

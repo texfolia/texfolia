@@ -22,8 +22,10 @@ in **Files**.
 
 Texfolia compiles one main document. A star marks it in **Files**. To change it,
 right-click a `.tex` file and choose **Set as main document**, or use the
-command palette or **Settings → Project**. The choice is shared with everyone in
-the project, and follows the file when you rename or move it.
+command palette or **Settings → Project → Compile**. The choice is saved as
+`main` under `[compile]` in the project's [`texfolia.toml`](/settings/#texfoliatoml),
+so it's shared with everyone in the project, and follows the file when you
+rename or move it in Texfolia.
 
 Without a choice, or while the chosen file is missing, the main document is
 `main.tex`, or else the first `.tex` file, starting from the outermost folders.
@@ -31,8 +33,9 @@ Without a choice, or while the chosen file is missing, the main document is
 ## Engines
 
 Each project uses one engine: **pdfLaTeX** (the default), **XeLaTeX**, or
-**LuaLaTeX**. Editors change it in **Settings → Project → Compiler**, and it
-applies to everyone in the project. The first build after a change starts from
+**LuaLaTeX**. Editors change it in **Settings → Project → Compile**, which saves
+it as `engine` under `[compile]` in `texfolia.toml`, so it applies to everyone
+in the project. The first build after a change starts from
 scratch.
 
 Builds run latexmk, which runs BibTeX, Biber, and makeindex when your document

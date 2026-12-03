@@ -1,8 +1,7 @@
-import type { CompileEngine } from "@texfolia/contracts";
+import type { Config, ConfigValue, FileDiagnostic } from "@texfolia/latex";
 import { createStore } from "zustand/vanilla";
 
-import type { FormatSettings } from "#/lib/editor/latex/format";
-import type { SpellingSettings } from "#/lib/editor/spelling/languages";
+import type { ProjectSettings } from "#/lib/projects/project-config";
 import { shortcutConflicts } from "#/lib/shortcuts/shortcuts";
 import type { AppearanceStore } from "#/lib/theme/appearance-store";
 
@@ -11,30 +10,36 @@ import type { Settings } from "./settings.schema";
 
 export type UserSettingsSection =
   "Appearance" | "Editor" | "Spelling" | "Keyboard shortcuts" | "JSON";
-export type SettingsSection = UserSettingsSection | "Project";
+export type ProjectSettingsSection =
+  "Compile" | "Formatting" | "Spelling and grammar" | "Linting";
+export type SettingsSection = UserSettingsSection | ProjectSettingsSection;
 
-/** The open project's settings, which its editors share. */
-export type SettingsProject = {
-  id: string;
-  canWrite: boolean;
-  formatting: FormatSettings;
-  spelling: SpellingSettings;
-  engine: CompileEngine;
-  /** Saves the main document; null is the default. */
-  setMainFile: (mainFile: string | null) => Promise<void>;
-};
+/** The open project, whose settings its editors share. */
+export type SettingsProject = { id: string; canWrite: boolean };
 
-/** Saves a project setting and returns the saved value. */
-export type ProjectSettingsApi = {
-  formatting: (
-    projectId: string,
-    formatting: FormatSettings,
-  ) => Promise<FormatSettings>;
-  spelling: (
-    projectId: string,
-    spelling: SpellingSettings,
-  ) => Promise<SpellingSettings>;
-  engine: (projectId: string, engine: CompileEngine) => Promise<CompileEngine>;
+/**
+ * The open project's texfolia.toml, which holds its settings. The workspace
+ * reads it from the file's live text as people edit it.
+ */
+export type ProjectConfigState = {
+  /** The file's text, or undefined when the project has none. */
+  text: string | undefined;
+  /** The file's settings, or undefined when it isn't valid. */
+  config: Config | undefined;
+  /** Mistakes in the file. */
+  problems: FileDiagnostic[];
+  /** The settings in effect. */
+  settings: ProjectSettings;
+  /**
+   * Sets one key, such as `["compile", "engine"]`, or removes it with
+   * undefined. Creates the file when the project has none.
+   */
+  edit: (
+    path: readonly string[],
+    value: ConfigValue | undefined,
+  ) => Promise<void>;
+  /** Opens the file in an editor tab, creating it when it's missing. */
+  open: () => Promise<void>;
 };
 
 type PreferencesStore = AccountSettingsStore;
@@ -47,10 +52,8 @@ export type SettingsState = {
   /** The settings dialog's unsaved preferences, while it is open. */
   draft: Settings | null;
   project: SettingsProject | undefined;
-  /** Project settings in effect. Each control saves optimistically. */
-  formatting: FormatSettings | undefined;
-  spelling: SpellingSettings | undefined;
-  engine: CompileEngine | undefined;
+  /** The open project's texfolia.toml, once the workspace has read it. */
+  projectConfig: ProjectConfigState | undefined;
   error: string | null;
   open: boolean;
   closeGuard: boolean;
@@ -64,14 +67,16 @@ export type SettingsState = {
   apply: (close?: boolean) => Promise<boolean>;
   /** Replaces one part of the draft preferences. */
   setDraft: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
-  /** Optimistically updates project formatting and rolls back on failure. */
-  setFormatting: (formatting: FormatSettings) => Promise<void>;
-  /** Optimistically updates project spelling and grammar settings and rolls back on failure. */
-  setSpelling: (spelling: SpellingSettings) => Promise<void>;
-  /** Optimistically updates project compile engine and rolls back on failure. */
-  setEngine: (engine: CompileEngine) => Promise<void>;
-  /** Optimistically updates project main file and rolls back on failure. */
-  setMainFile: (mainFile: string | null) => Promise<void>;
+  /**
+   * Sets one key of the project's texfolia.toml, or removes it with
+   * undefined, and reports a failure in Settings.
+   */
+  setProjectConfig: (
+    path: readonly string[],
+    value: ConfigValue | undefined,
+  ) => Promise<void>;
+  /** Takes the project's texfolia.toml as the workspace reads it. */
+  syncProjectConfig: (config: ProjectConfigState | undefined) => void;
   setCloseGuard: (closeGuard: boolean) => void;
   setSection: (section: SettingsSection) => void;
   /** Adds a word to the personal dictionary right away. */
@@ -117,18 +122,13 @@ export function createSettingsStore({
   preferences: saved,
   appearance,
   project: initialProject,
-  projectApi,
 }: {
   preferences: PreferencesStore;
   appearance: AppearanceStore;
   project: SettingsProject | undefined;
-  projectApi: ProjectSettingsApi;
 }) {
   return createStore<SettingsState>()((set, get) => {
     let inFlight = false;
-    let formattingSeq = 0;
-    let spellingSeq = 0;
-    let engineSeq = 0;
     const dirty = () => settingsDirty(get()) || appearance.getState().dirty;
 
     function discard() {
@@ -146,9 +146,7 @@ export function createSettingsStore({
       problems: saved.getProblems(),
       draft: null,
       project: initialProject,
-      formatting: initialProject?.formatting,
-      spelling: initialProject?.spelling,
-      engine: initialProject?.engine,
+      projectConfig: undefined,
       error: null,
       open: false,
       closeGuard: false,
@@ -221,101 +219,24 @@ export function createSettingsStore({
       setDraft(key, value) {
         set({ draft: { ...draftOf(get()), [key]: value } });
       },
-      async setFormatting(formatting) {
-        const state = get();
-        const project = state.project;
-        if (!project) return;
+      async setProjectConfig(path, value) {
+        const { project, projectConfig } = get();
+        if (!project || !projectConfig) return;
         if (!project.canWrite) {
           set({
             error:
-              "Project formatting: you have view access. Ask a project editor to save these changes.",
-          });
-          return;
-        }
-        const previous = state.formatting;
-        const seq = ++formattingSeq;
-        set({ formatting, error: null });
-        try {
-          const confirmed = await projectApi.formatting(project.id, formatting);
-          if (seq === formattingSeq) set({ formatting: confirmed });
-        } catch (cause) {
-          if (seq === formattingSeq) {
-            set({
-              formatting: previous,
-              error: `Project formatting: ${failure(cause)}`,
-            });
-          }
-        }
-      },
-      async setSpelling(spelling) {
-        const state = get();
-        const project = state.project;
-        if (!project) return;
-        if (!project.canWrite) {
-          set({
-            error:
-              "Project spelling: you have view access. Ask a project editor to save these changes.",
-          });
-          return;
-        }
-        const previous = state.spelling;
-        const seq = ++spellingSeq;
-        set({ spelling, error: null });
-        try {
-          const confirmed = await projectApi.spelling(project.id, spelling);
-          if (seq === spellingSeq) set({ spelling: confirmed });
-        } catch (cause) {
-          if (seq === spellingSeq) {
-            set({
-              spelling: previous,
-              error: `Project spelling: ${failure(cause)}`,
-            });
-          }
-        }
-      },
-      async setEngine(engine) {
-        const state = get();
-        const project = state.project;
-        if (!project) return;
-        if (!project.canWrite) {
-          set({
-            error:
-              "Compiler: you have view access. Ask a project editor to save these changes.",
-          });
-          return;
-        }
-        const previous = state.engine;
-        const seq = ++engineSeq;
-        set({ engine, error: null });
-        try {
-          const confirmed = await projectApi.engine(project.id, engine);
-          if (seq === engineSeq) set({ engine: confirmed });
-        } catch (cause) {
-          if (seq === engineSeq) {
-            set({
-              engine: previous,
-              error: `Compiler: ${failure(cause)}`,
-            });
-          }
-        }
-      },
-      async setMainFile(mainFile) {
-        const project = get().project;
-        if (!project) return;
-        if (!project.canWrite) {
-          set({
-            error:
-              "Main document: you have view access. Ask a project editor to save these changes.",
+              "Project settings: you have view access. Ask a project editor to change them.",
           });
           return;
         }
         set({ error: null });
         try {
-          await project.setMainFile(mainFile);
+          await projectConfig.edit(path, value);
         } catch (cause) {
-          set({ error: `Main document: ${failure(cause)}` });
+          set({ error: `Project settings: ${failure(cause)}` });
         }
       },
+      syncProjectConfig: (projectConfig) => set({ projectConfig }),
       setCloseGuard: (closeGuard) => set({ closeGuard }),
       setSection: (section) => set({ section }),
       addWord(word) {
@@ -351,11 +272,6 @@ export function createSettingsStore({
             )
               ? preferences
               : { ...state.draft, appearance: preferences.appearance };
-        }
-        if (project && project.id !== state.project?.id) {
-          next.formatting = project.formatting;
-          next.spelling = project.spelling;
-          next.engine = project.engine;
         }
         set(next);
       },

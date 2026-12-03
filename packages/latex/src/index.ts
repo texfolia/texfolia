@@ -1,7 +1,22 @@
 export {
+  applyConfigEdit,
+  ConfigEditError,
+  type ConfigValue,
+  editConfig,
+} from "./config-edit.js";
+export {
+  type CompileConfig,
+  compileConfigSchema,
+  type CompileEngineName,
+  compileEngines,
   CONFIG_FILENAME,
   type Config,
   configSchema,
+  isRelativeConfigPath,
+  type SpellingConfig,
+  spellingConfigSchema,
+  type SpellingLanguageName,
+  spellingLanguages,
   type FmtConfig,
   fmtConfigSchema,
   type LintConfig,

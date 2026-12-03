@@ -1,4 +1,8 @@
-import { type CompileEngine, previewTimingSchema } from "@texfolia/contracts";
+import {
+  type CompileEngine,
+  compileEngineSchema,
+  previewTimingSchema,
+} from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { projectJob } from "@texfolia/db/schema";
 import { and, desc, eq, gte } from "drizzle-orm";
@@ -79,6 +83,9 @@ function submissionResponse({
 // The browser names the main file; the compiler reads the saved project.
 const compileRequestSchema = v.object({
   mainFile: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+  // From the project's texfolia.toml. Tabs from before it held the engine
+  // leave it out, and get the one the project's row still holds.
+  engine: v.optional(compileEngineSchema),
 });
 
 function compileRequestDigest({
@@ -102,6 +109,7 @@ function compileRequestDigest({
         editorId: request.headers.get("X-Editor-Id"),
         editorSequence: request.headers.get("X-Editor-Sequence"),
         mainFile: body.mainFile,
+        engine: body.engine,
       }),
     ),
   );
@@ -297,7 +305,7 @@ export const compileHandlers = {
             ).submit(projectId, {
               id,
               input: {
-                engine: prep.engine,
+                engine: body.engine ?? prep.engine,
                 mainFile: body.mainFile,
                 version: prep.version,
               },

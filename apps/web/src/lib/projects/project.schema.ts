@@ -1,14 +1,7 @@
-import {
-  compileEngineSchema,
-  nodeNameSchema,
-  sourcePathSchema,
-} from "@texfolia/contracts";
+import { nodeNameSchema, sourcePathSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
-import { spellingLanguageSchema } from "#/lib/editor/spelling/languages";
 import { sourceContentSchema } from "#/lib/storage";
-
-import { isMainFileCandidate } from "./main-file";
 
 export { nodeNameSchema };
 
@@ -104,31 +97,4 @@ export const projectFormattingSchema = v.object({
   indent: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
   wrap: v.boolean(),
   width: v.pipe(v.number(), v.integer(), v.minValue(40), v.maxValue(200)),
-});
-
-export const updateProjectFormattingSchema = v.object({
-  projectId: v.pipe(v.string(), v.uuid()),
-  formatting: projectFormattingSchema,
-});
-
-export const updateProjectMainFileSchema = v.object({
-  projectId: v.pipe(v.string(), v.uuid()),
-  /** Null returns to the default: main.tex, else the first .tex file. */
-  mainFile: v.nullable(
-    v.pipe(
-      sourcePathSchema,
-      v.check(isMainFileCandidate, "Choose a .tex file."),
-    ),
-  ),
-});
-
-export const updateProjectEngineSchema = v.object({
-  projectId: v.pipe(v.string(), v.uuid()),
-  engine: compileEngineSchema,
-});
-
-export const updateProjectSpellingSchema = v.object({
-  projectId: v.pipe(v.string(), v.uuid()),
-  language: spellingLanguageSchema,
-  grammar: v.boolean(),
 });

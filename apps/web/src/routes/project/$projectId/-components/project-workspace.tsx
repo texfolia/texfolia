@@ -51,7 +51,10 @@ import { useSavedSources } from "#/routes/project/$projectId/-hooks/use-saved-so
 import { useScratchpad } from "#/routes/project/$projectId/-hooks/use-scratchpad";
 import { useSourceSave } from "#/routes/project/$projectId/-hooks/use-source-save";
 import { useSyncTex } from "#/routes/project/$projectId/-hooks/use-synctex";
-import { useToolchainConfig } from "#/routes/project/$projectId/-hooks/use-toolchain-config";
+import {
+  useToolchainConfig,
+  useToolchainConfigEditor,
+} from "#/routes/project/$projectId/-hooks/use-toolchain-config";
 import { useWorkspaceChrome } from "#/routes/project/$projectId/-hooks/use-workspace-chrome";
 import { useWorkspaceProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 import { useWorkspaceRequests } from "#/routes/project/$projectId/-hooks/use-workspace-requests";
@@ -78,7 +81,6 @@ const WorkspacePanel = lazyPanel("This panel", async () => {
   return WorkspacePanel;
 });
 
-const defaultFormatSettings = { indent: 2, wrap: true, width: 80 };
 const dockTheme = { name: "texfolia", className: "dockview-theme-texfolia" };
 
 function tabLocation(
@@ -134,16 +136,17 @@ export function ProjectWorkspace({
   useExitWhenStorageCleared([layoutKey]);
   const git = useGitBranch(projectId, ready);
   const {
-    formatting,
     compile: compileSettings,
     open: settingsOpen,
     setOpen: setSettingsOpen,
-  } = useSettings(({ formatting, preferences, open, setOpen }) => ({
-    formatting,
+    syncProjectConfig,
+  } = useSettings(({ preferences, open, setOpen, syncProjectConfig }) => ({
     compile: preferences.compile,
     open,
     setOpen,
+    syncProjectConfig,
   }));
+  const toolchain = useToolchainConfig(nodes, drafts, project);
 
   const {
     paths,
@@ -154,7 +157,7 @@ export function ProjectWorkspace({
     revision,
     completion,
     readAnalysis,
-  } = useProjectDocuments(nodes, fileStatus.mainFile);
+  } = useProjectDocuments(nodes, toolchain.settings.mainFile);
   const labels = useCallback(() => readAnalysis().labels, [readAnalysis]);
   const main = mainFile?.path;
   const mainId = mainFile?.id;
@@ -234,6 +237,7 @@ export function ProjectWorkspace({
     projectId,
     canWrite,
     main,
+    engine: toolchain.settings.engine,
     nodes,
     revision,
     afterIdle: compileSettings.afterIdle,
@@ -241,7 +245,6 @@ export function ProjectWorkspace({
     saveInProgress: sources.saveInProgress,
     sourceFiles: () => sources.sourceFiles("compile"),
   });
-  const toolchain = useToolchainConfig(paths, drafts);
   const { problems, allProblems, reportSyntax } = useWorkspaceProblems({
     analysis: result.analysis.problems,
     compile: compilation.compileProblems,
@@ -294,9 +297,22 @@ export function ProjectWorkspace({
     updateChrome,
   });
   const { pdfJump, openSearch, askAi } = requests;
+  const projectConfig = useToolchainConfigEditor({
+    toolchain,
+    canWrite: writable,
+    files,
+    drafts,
+    edit: collaboration.edit,
+    reveal: panels.reveal,
+  });
+  useEffect(
+    () => syncProjectConfig(projectConfig),
+    [syncProjectConfig, projectConfig],
+  );
+  useEffect(() => () => syncProjectConfig(undefined), [syncProjectConfig]);
   const mainDocument = useMainDocument({
     writable,
-    files,
+    setMainFile: (path) => projectConfig.edit(["compile", "main"], path),
     main,
     mainId,
     activePath,
@@ -435,11 +451,12 @@ export function ProjectWorkspace({
     [projectId, drafts, actions],
   );
   // texfolia.toml's [fmt] keys win over the project's formatting settings.
+  const { formatting } = toolchain.settings;
   const formatSettings = useMemo(
-    () =>
-      withFmtConfig(formatting ?? defaultFormatSettings, toolchain.config?.fmt),
-    [formatting, toolchain.config],
+    () => withFmtConfig(formatting, formatting.fmt),
+    [formatting],
   );
+
   const { build, stale, pdf, pdfSaveState } = compilation;
   const state: WorkspaceState = {
     collaboration: collaboration.snapshot,

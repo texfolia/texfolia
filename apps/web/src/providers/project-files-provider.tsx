@@ -10,13 +10,11 @@ import * as v from "valibot";
 import { ProjectBuildEvents } from "#/lib/compile";
 import {
   createNodeSchema,
-  movedMainFile,
   newProjectNodePath,
   type ProjectMetadata,
   projectMetadataSchema,
   projectNodePaths,
   projectSourcesFingerprint,
-  renamedProjectNodes,
 } from "#/lib/projects";
 import {
   createProjectNode,
@@ -24,25 +22,26 @@ import {
   type ProjectDetails,
   type ProjectNode,
   renameProjectNode,
-  updateProjectMainFile,
 } from "#/lib/projects/project.functions";
 import { createQueryCollection } from "#/lib/query-collection";
 import { decodeSource } from "#/lib/storage";
 
+type MoveListener = (
+  before: ReadonlyMap<string, string>,
+  after: ReadonlyMap<string, string>,
+) => void;
 type NewNode = v.InferInput<typeof createNodeSchema>;
 
 export function createProjectFilesStore({
   initial,
   projectId,
   initialSourceVersions,
-  mainFile = null,
   commentsVersion,
   gitVersion,
 }: {
   initial: ProjectNode[];
   projectId: string;
   initialSourceVersions: ProjectDetails["sourceVersions"];
-  mainFile?: string | null;
   commentsVersion?: string;
   gitVersion?: string;
 }) {
@@ -59,8 +58,6 @@ export function createProjectFilesStore({
   let knownNodeIds = new Set(initial.map((node) => node.id));
   let status: {
     canWrite: boolean | undefined;
-    /** The chosen main document's path. See `projectMainFile`. */
-    mainFile: string | null;
     error: string;
     deleted: ReadonlySet<string>;
     commentsVersion: string | undefined;
@@ -68,7 +65,6 @@ export function createProjectFilesStore({
     sourcesVersion: string;
   } = {
     canWrite: undefined,
-    mainFile,
     error: "",
     deleted: new Set(),
     commentsVersion,
@@ -79,11 +75,11 @@ export function createProjectFilesStore({
     }),
   };
   const listeners = new Set<() => void>();
+  const moveListeners = new Set<MoveListener>();
   const refreshListeners = new Set<() => void>();
   function setStatus(next: typeof status) {
     if (
       next.canWrite === status.canWrite &&
-      next.mainFile === status.mainFile &&
       next.error === status.error &&
       next.deleted === status.deleted &&
       next.commentsVersion === status.commentsVersion &&
@@ -300,7 +296,6 @@ export function createProjectFilesStore({
           setStatus({
             ...status,
             canWrite: metadata.canWrite,
-            mainFile: metadata.mainFile,
             error: "",
             commentsVersion: metadata.commentsVersion,
             gitVersion: metadata.gitVersion,
@@ -322,43 +317,26 @@ export function createProjectFilesStore({
       );
       return next;
     },
-    /** Chooses the main document, or the default when null. */
-    async setMainFile(mainFile: string | null) {
-      const previous = status.mainFile;
-      if (mainFile !== previous) setStatus({ ...status, mainFile });
-      try {
-        await write(() =>
-          updateProjectMainFile({ data: { projectId, mainFile } }),
-        );
-      } catch (failure) {
-        if (status.mainFile === mainFile)
-          setStatus({ ...status, mainFile: previous });
-        throw failure;
-      }
-    },
+    /**
+     * Renames or moves a node. `onMoved` hears the paths before and after,
+     * once the server has the change, in this browser only.
+     */
     async rename(nodeId: string, name: string, parentId: string) {
-      const before = nodes.toArray;
-      const renamed = renamedProjectNodes(before, nodeId, name, parentId);
-      const previousMainFile = status.mainFile;
-      const nextMainFile = movedMainFile(
-        previousMainFile,
-        projectNodePaths(before),
-        projectNodePaths(renamed),
-      );
-      if (nextMainFile !== previousMainFile)
-        setStatus({ ...status, mainFile: nextMainFile });
-      try {
-        await nodes
-          .update(nodeId, (draft) => {
-            draft.name = name;
-            draft.parentId = parentId;
-          })
-          .when("settled");
-      } catch (failure) {
-        if (status.mainFile === nextMainFile)
-          setStatus({ ...status, mainFile: previousMainFile });
-        throw failure;
-      }
+      const before = projectNodePaths(nodes.toArray);
+      await nodes
+        .update(nodeId, (draft) => {
+          draft.name = name;
+          draft.parentId = parentId;
+        })
+        .when("settled");
+      const after = projectNodePaths(nodes.toArray);
+      for (const listener of moveListeners) listener(before, after);
+    },
+    onMoved(listener: MoveListener) {
+      moveListeners.add(listener);
+      return () => {
+        moveListeners.delete(listener);
+      };
     },
     async create(
       input: Pick<NewNode, "parentId" | "name" | "kind" | "content">,

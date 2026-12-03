@@ -2,7 +2,6 @@ import { packageInsertion } from "@texfolia/latex-symbols";
 import { useState } from "react";
 
 import { isMainFileCandidate } from "#/lib/projects";
-import type { useProjectFiles } from "#/providers/project-files-provider";
 
 import type { useCollaborationFiles } from "./use-collaboration-files";
 import type { useDockPanels } from "./use-dock-panels";
@@ -10,7 +9,7 @@ import type { useDockPanels } from "./use-dock-panels";
 /** Changes which file is the main document, and the packages it loads. */
 export function useMainDocument({
   writable,
-  files,
+  setMainFile,
   main,
   mainId,
   activePath,
@@ -18,7 +17,8 @@ export function useMainDocument({
   collaboration,
 }: {
   writable: boolean;
-  files: ReturnType<typeof useProjectFiles>;
+  /** Writes `[compile] main` to texfolia.toml. */
+  setMainFile: (path: string) => Promise<void>;
   main: string | undefined;
   mainId: string | undefined;
   /** The file on screen, which can become the main document. */
@@ -36,7 +36,7 @@ export function useMainDocument({
     if (!activePath) return;
     setError("");
     try {
-      await files.setMainFile(activePath);
+      await setMainFile(activePath);
     } catch (failure) {
       setError(
         failure instanceof Error

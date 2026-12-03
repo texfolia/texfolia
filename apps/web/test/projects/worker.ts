@@ -11,6 +11,7 @@ import {
   tag,
   user,
 } from "@texfolia/db/schema";
+import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -23,9 +24,12 @@ import {
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 
+import {
+  migrateLegacyProjectSettings,
+  type SaveThroughRoom,
+} from "../../src/lib/projects/project-config.server";
 import { importProjectFiles } from "../../src/lib/projects/project-import.server";
 import {
-  deleteProjectNode,
   readProjectSource,
   saveProjectSource,
 } from "../../src/lib/projects/project-source.server";
@@ -36,16 +40,13 @@ import {
   deleteTrashedProject,
   duplicateProject,
   getProject,
-  getProjectMetadata,
   getProjects,
   getTrashedProjects,
   renameProject,
-  renameProjectNode,
   restoreProject,
   setProjectTags,
   sharePrincipal,
   trashProject,
-  updateProjectMainFile,
 } from "../../src/lib/projects/server";
 import {
   createShareLink,
@@ -56,16 +57,21 @@ import { collectProjectSources } from "../collection";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 
-/** The main document is shared, and follows the file that was chosen. */
-async function checkMainFile({
+/**
+ * Settings the project row held move into texfolia.toml once someone who can
+ * edit opens the project, keeping what the file already says.
+ */
+async function checkProjectConfig({
   db,
   bucket,
+  saveSource,
   ownerId,
   viewerId,
   strangerId,
 }: {
   db: Db;
   bucket: SourceBucket;
+  saveSource: SaveThroughRoom;
   ownerId: string;
   viewerId: string;
   strangerId: string;
@@ -74,7 +80,7 @@ async function checkMainFile({
   await createProject({
     db,
     ownerId,
-    data: { id: projectId, name: `Main ${projectId}` },
+    data: { id: projectId, name: `Config ${projectId}` },
   });
   await db
     .insert(projectCollaborator)
@@ -82,81 +88,124 @@ async function checkMainFile({
   const nodes = await db.query.projectNode.findMany({ where: { projectId } });
   const root = nodes.find((node) => node.parentId === null);
   assert(root);
-  const create = (name: string, kind: "folder" | "text", parentId: string) =>
-    createProjectNode({
+  const folder = await createProjectNode({
+    db,
+    ownerId,
+    bucket,
+    data: {
+      id: crypto.randomUUID(),
+      projectId,
+      parentId: root.id,
+      name: "thesis",
+      kind: "folder",
+    },
+  });
+  await createProjectNode({
+    db,
+    ownerId,
+    bucket,
+    data: {
+      id: crypto.randomUUID(),
+      projectId,
+      parentId: folder.id,
+      name: "book.tex",
+      kind: "text",
+      content: encodeSource(new TextEncoder().encode("\\documentclass{book}")),
+    },
+  });
+  const legacy = {
+    mainFile: "thesis/book.tex",
+    engine: "xelatex" as const,
+    formatIndent: 4,
+    spellcheckLanguage: "en-GB",
+  };
+  await db.update(project).set(legacy).where(eq(project.id, projectId));
+  const migrate = (userId: string) =>
+    migrateLegacyProjectSettings({
       db,
-      ownerId,
       bucket,
-      data: { id: crypto.randomUUID(), projectId, parentId, name, kind },
+      saveSource,
+      userId,
+      projectId,
     });
-  const folder = await create("thesis", "folder", root.id);
-  const book = await create("book.tex", "text", folder.id);
-  await create("notes.md", "text", root.id);
-  const saved = async () =>
-    (await getProjectMetadata({ db, projectId, userId: viewerId })).mainFile;
-  const choose = (userId: string, mainFile: string | null) =>
-    updateProjectMainFile({
-      db,
-      ownerId: userId,
-      data: { projectId, mainFile },
-    });
-  assert.equal(await saved(), null);
-  for (const userId of [viewerId, strangerId])
-    await assert.rejects(choose(userId, "thesis/book.tex"));
-  await assert.rejects(choose(ownerId, "thesis/missing.tex"), /File not found/);
-  await assert.rejects(choose(ownerId, "thesis"), /File not found/);
-  assert.equal(await saved(), null);
-  await choose(ownerId, "thesis/book.tex");
-  assert.equal(await saved(), "thesis/book.tex");
-
-  const rename = (nodeId: string, name: string, parentId: string) =>
-    renameProjectNode({
-      db,
-      userId: ownerId,
-      data: { projectId, nodeId, name, parentId },
-    });
-  await rename(folder.id, "draft", root.id);
-  assert.equal(
-    await saved(),
-    "draft/book.tex",
-    "A folder's rename is followed",
+  assert.equal(await migrate(viewerId), false, "Viewers can't move them");
+  await assert.rejects(migrate(strangerId), /Project not found/);
+  assert.equal(await migrate(ownerId), true);
+  assert.equal(await migrate(ownerId), false, "They move once");
+  const opened = await getProject({ db, bucket, ownerId, projectId });
+  assert.deepEqual(
+    {
+      mainFile: opened.mainFile,
+      engine: opened.engine,
+      formatIndent: opened.formatIndent,
+      spellcheckLanguage: opened.spellcheckLanguage,
+    },
+    {
+      mainFile: null,
+      engine: "pdflatex",
+      formatIndent: 2,
+      spellcheckLanguage: "en-US",
+    },
+    "The row holds the defaults",
   );
-  await rename(book.id, "volume.tex", root.id);
-  assert.equal(await saved(), "volume.tex", "A move is followed");
-  await rename(folder.id, "other", root.id);
-  assert.equal(await saved(), "volume.tex", "Other renames change nothing");
+  const paths = projectPaths(opened.nodes);
+  const id = (path: string) =>
+    [...paths].find(([, other]) => other === path)?.[0];
+  const configId = id(CONFIG_FILENAME);
+  assert(configId);
+  assert.equal(
+    opened.sourceContents[configId],
+    '[compile]\nmain = "thesis/book.tex"\nengine = "xelatex"\n\n[fmt]\ntabsize = 4\n\n[spelling]\nlanguage = "en-GB"\n',
+  );
+  assert.equal(
+    opened.sourceContents[id("thesis/book.tex")!],
+    "\\documentclass{book}",
+    "The main document texfolia.toml names opens with the project",
+  );
 
-  const copy = await duplicateProject({
+  // A file that exists keeps its comments and the keys it already sets.
+  const written = "# Ours\n[fmt]\ntabsize = 8\n";
+  const node = await db.query.projectNode.findFirst({
+    where: { id: configId },
+  });
+  assert(node);
+  await saveProjectSource({
     db,
     bucket,
     userId: ownerId,
-    projectId,
+    data: {
+      projectId,
+      nodeId: configId,
+      expectedObjectKey: node.objectKey,
+      content: encodeSource(new TextEncoder().encode(written)),
+    },
   });
+  await db
+    .update(project)
+    .set({ formatIndent: 3, engine: "lualatex" })
+    .where(eq(project.id, projectId));
+  assert.equal(await migrate(ownerId), true);
+  const merged = await getProject({ db, bucket, ownerId, projectId });
   assert.equal(
-    (await getProject({ db, bucket, ownerId, projectId: copy.id })).mainFile,
-    "volume.tex",
+    merged.sourceContents[configId],
+    '# Ours\n[fmt]\ntabsize = 8\n\n[compile]\nengine = "lualatex"\n',
   );
   const link = await createShareLink({
     db,
     userId: ownerId,
     data: { projectId, role: "viewer" },
   });
+  await db
+    .update(project)
+    .set({ mainFile: "thesis/book.tex" })
+    .where(eq(project.id, projectId));
   assert.equal(
-    (await getSharedProject({ db, token: link.token, projectId }))?.mainFile,
-    "volume.tex",
+    (await getSharedProject({ db, bucket, token: link.token, projectId }))
+      ?.mainFile,
+    "thesis/book.tex",
+    "Guests see the row's main document under a file without one",
   );
-  // A file that comes back at the path, as after a branch switch, is it again.
-  await deleteProjectNode({
-    db,
-    userId: ownerId,
-    projectId,
-    nodeId: book.id,
-  });
-  assert.equal(await saved(), "volume.tex");
-  await choose(ownerId, null);
-  assert.equal(await saved(), null);
-  for (const id of [projectId, copy.id])
-    await db.delete(project).where(eq(project.id, id));
+  await db.delete(project).where(eq(project.id, projectId));
 }
 
 async function checkLifecycle({
@@ -906,7 +955,17 @@ export default {
           content: source("Updated nested chapter."),
         },
       });
-      await checkMainFile({ db, bucket, ownerId, viewerId, strangerId });
+      await checkProjectConfig({
+        db,
+        bucket,
+        saveSource: (options) =>
+          env.COLLABORATION.getByName(options.data.projectId).saveSource(
+            options,
+          ),
+        ownerId,
+        viewerId,
+        strangerId,
+      });
       await checkLifecycle({
         db,
         bucket,

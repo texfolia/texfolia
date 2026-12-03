@@ -30,18 +30,7 @@ const files = createProjectFilesStore({
 await files.nodes.preload();
 
 const rendered = { commits: 0, ms: 0 };
-const settings = {
-  id: project.id,
-  canWrite: project.canWrite,
-  formatting: {
-    indent: project.formatIndent,
-    wrap: project.formatWrap,
-    width: project.formatWidth,
-  },
-  spelling: { language: "off" as const, grammar: true },
-  engine: "pdflatex" as const,
-  setMainFile: files.setMainFile,
-};
+const settings = { id: project.id, canWrite: project.canWrite };
 const route = createRootRoute({
   component: () => (
     <WorkspaceQueries>

@@ -13,6 +13,7 @@ import {
   protocolSearchParam,
 } from "#/lib/collaboration";
 import { createNodeSchema } from "#/lib/projects";
+import { decodeSource } from "#/lib/storage";
 
 import type { ProjectDetails } from "../../src/lib/projects/project.functions";
 import { accountSettingsFixture } from "../account-settings-fixture";
@@ -45,7 +46,7 @@ export function fixtureProject(
     formatIndent: 2,
     formatWrap: true,
     formatWidth: 80,
-    spellcheckLanguage: "en-US",
+    spellcheckLanguage: "off",
     grammarCheck: true,
     engine: "pdflatex",
     mainFile: null,
@@ -287,12 +288,26 @@ export async function startWorkspace({
         return Response.json(project);
       if (url.pathname === "/fixture/nodes") {
         const input = v.parse(createNodeSchema, await request.json());
-        watch(input.id, new Y.Doc());
-        const sourceVersion = { objectKey: null, updatedAt: Date.now() };
+        const doc = new Y.Doc();
+        if (input.content !== undefined && input.kind === "text")
+          doc
+            .getText("source")
+            .insert(0, new TextDecoder().decode(decodeSource(input.content)));
+        watch(input.id, doc);
+        // Saved like the real server saves a new file, so it loads the same way.
+        const sourceVersion = {
+          objectKey: input.kind === "text" ? `fixture/${input.id}` : null,
+          updatedAt: Date.now(),
+        };
         project.nodes.push(input);
         project.sourceVersions[input.id] = sourceVersion;
         return Response.json({ ...input, sourceVersion });
       }
+      const saved = url.pathname.startsWith("/api/sources/")
+        ? documents.get(url.pathname.split("/").at(-1) ?? "")
+        : undefined;
+      if (saved && request.method === "GET")
+        return new Response(saved.getText("source").toString());
       if (url.searchParams.has("events"))
         return server.upgrade(request, {
           data: { nodeId: "", events: true, multiplex: false, account: false },

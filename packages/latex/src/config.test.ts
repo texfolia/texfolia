@@ -31,6 +31,44 @@ unmatched-brace = "off"
   expect(parseConfig("")).toEqual({ config: {}, diagnostics: [] });
 });
 
+test("parseConfig reads compile and spelling tables", () => {
+  expect(
+    parseConfig(`[compile]
+main = "chapters/thesis.tex"
+engine = "lualatex"
+
+[spelling]
+language = "en-GB"
+grammar = false
+`).config,
+  ).toEqual({
+    compile: { main: "chapters/thesis.tex", engine: "lualatex" },
+    spelling: { language: "en-GB", grammar: false },
+  });
+  for (const main of [
+    "/main.tex",
+    "../main.tex",
+    "a/./main.tex",
+    "a//main.tex",
+    "a\\main.tex",
+    "main.txt",
+  ])
+    expect(
+      parseConfig(`[compile]\nmain = ${JSON.stringify(main)}\n`).diagnostics,
+    ).toMatchObject([
+      {
+        code: "invalid-value",
+        line: 2,
+        message: "compile.main: Use a .tex file, relative to texfolia.toml",
+      },
+    ]);
+  expect(
+    parseConfig('[spelling]\nlanguage = "fr"\n').diagnostics[0]?.message,
+  ).toBe(
+    'spelling.language: Invalid type: Expected ("en-US" | "en-GB" | "en-CA" | "off") but received "fr"',
+  );
+});
+
 test("parseConfig reports TOML syntax errors where they are", () => {
   const { config, diagnostics } = parseConfig(
     "[fmt]\nwrap = \n",

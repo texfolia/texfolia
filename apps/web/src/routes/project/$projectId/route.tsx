@@ -45,7 +45,6 @@ export const Route = createFileRoute("/project/$projectId")({
       initial: project.nodes,
       projectId: project.id,
       initialSourceVersions: project.sourceVersions,
-      mainFile: project.mainFile,
       commentsVersion: project.commentsVersion,
       gitVersion: project.gitVersion,
     });

@@ -3,7 +3,6 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
-import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
@@ -36,7 +35,7 @@ const project: ProjectDetails = {
   formatIndent: 2,
   formatWrap: true,
   formatWidth: 80,
-  spellcheckLanguage: "en-US",
+  spellcheckLanguage: "off",
   grammarCheck: true,
   engine: "pdflatex",
   mainFile: null,
@@ -55,8 +54,6 @@ const project: ProjectDetails = {
 };
 const doc = new Y.Doc();
 doc.getText("source").insert(0, source);
-let formattingSaves = 0;
-let rejectFormatting = false;
 const account = accountSettingsFixture();
 const backend = Bun.serve({
   hostname: "127.0.0.1",
@@ -113,19 +110,6 @@ const backend = Bun.serve({
   },
   async fetch(request, server) {
     const url = new URL(request.url);
-    if (url.pathname === "/fixture/formatting") {
-      if (rejectFormatting)
-        return new Response("Project settings unavailable", { status: 503 });
-      const data = v.parse(
-        (await import("#/lib/projects")).updateProjectFormattingSchema,
-        await request.json(),
-      );
-      formattingSaves++;
-      project.formatIndent = data.formatting.indent;
-      project.formatWrap = data.formatting.wrap;
-      project.formatWidth = data.formatting.width;
-      return Response.json(data.formatting);
-    }
     if (url.pathname === account.path)
       return server.upgrade(request, {
         data: { events: false, multiplex: true, account: true },
@@ -243,7 +227,7 @@ try {
     page.evaluate((key) => localStorage.getItem(key), preferencesKey);
   const originalPreferences = await preferencesStorage();
   await button("Editor").click();
-  const font = settings.getByRole("spinbutton", { name: "Editor font size" });
+  const font = settings.getByRole("spinbutton", { name: "Editor: Font size" });
   await font.fill("");
   await font.pressSequentially("20");
   assert.equal(
@@ -316,49 +300,6 @@ try {
     ),
     "Editor honors remapped Bold",
   );
-  await open();
-  await button("Appearance").click();
-
-  const waitUntil = async (ready: () => boolean) => {
-    for (let i = 0; i < 40 && !ready(); i++) await Bun.sleep(25);
-  };
-  await settings.getByRole("button", { name: "Project", exact: true }).click();
-  const indent = settings.getByRole("spinbutton", {
-    name: "Indent width",
-    exact: true,
-  });
-  await indent.fill("4");
-  await waitUntil(() => project.formatIndent === 4);
-  assert.equal(project.formatIndent, 4, "Project setting saves immediately");
-  assert.equal(formattingSaves, 1);
-  assert.equal(await button("Apply").isDisabled(), true);
-  const width = settings.getByRole("spinbutton", {
-    name: "Maximum line width",
-    exact: true,
-  });
-  rejectFormatting = true;
-  await width.fill("100");
-  await settings
-    .getByRole("alert")
-    .filter({ hasText: "Project settings unavailable" })
-    .waitFor();
-  assert.equal(
-    await settings.count(),
-    1,
-    "Failed project save keeps the dialog open",
-  );
-  assert.equal(project.formatWidth, 80);
-  assert.equal(
-    await width.inputValue(),
-    "80",
-    "Failed project save rolls back the control",
-  );
-  rejectFormatting = false;
-  await width.fill("100");
-  await waitUntil(() => project.formatWidth === 100);
-  assert.equal(project.formatWidth, 100);
-  await page.keyboard.press("Escape");
-  await settings.waitFor({ state: "detached" });
   await open();
   await button("Dracula").hover();
   await page.waitForFunction(
@@ -529,13 +470,12 @@ try {
       JSON.parse(localStorage.getItem(key) ?? "{}").editor?.fontSize === 22,
     preferencesKey,
   );
-  // A settings.json with a syntax error is not overwritten from the UI, and
-  // project settings still save.
+  // A settings.json with a syntax error is not overwritten from the UI.
   account.set("settings", "{broken");
   await open();
   await button("Editor").click();
   await settings
-    .getByRole("spinbutton", { name: "Editor font size" })
+    .getByRole("spinbutton", { name: "Editor: Font size" })
     .fill("15");
   await button("Apply").click();
   await settings
@@ -543,16 +483,6 @@ try {
     .filter({ hasText: "settings.json has errors" })
     .waitFor();
   assert.equal(account.text("settings"), "{broken");
-  await settings.getByRole("button", { name: "Project", exact: true }).click();
-  await settings
-    .getByRole("spinbutton", { name: "Indent width", exact: true })
-    .fill("6");
-  await waitUntil(() => project.formatIndent === 6);
-  assert.equal(
-    project.formatIndent,
-    6,
-    "A broken settings.json does not block project saves",
-  );
   await button("Cancel").click();
   await settings.waitFor({ state: "detached" });
 

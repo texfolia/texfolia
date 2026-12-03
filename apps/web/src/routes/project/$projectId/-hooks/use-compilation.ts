@@ -1,4 +1,4 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot, CompileEngine } from "@texfolia/contracts";
 import type { FileDiagnostic } from "@texfolia/latex";
 import {
   type RefObject,
@@ -111,6 +111,7 @@ export function useCompilation({
   projectId,
   canWrite,
   main,
+  engine,
   nodes,
   revision,
   afterIdle,
@@ -121,6 +122,8 @@ export function useCompilation({
   projectId: string;
   canWrite: boolean;
   main: string | undefined;
+  /** The engine texfolia.toml chooses, read when a compile starts. */
+  engine: CompileEngine;
   nodes: ProjectNode[];
   /** The analysis revision, bumped on every source change. */
   revision: RefObject<number>;
@@ -129,6 +132,10 @@ export function useCompilation({
   saveInProgress: () => boolean;
   sourceFiles: () => Promise<{ metadataVersion: string }>;
 }) {
+  const engineRef = useRef(engine);
+  useEffect(() => {
+    engineRef.current = engine;
+  }, [engine]);
   const [build, setBuild] = useState<BuildSnapshot | null>(null);
   const [compiling, setCompiling] = useState(false);
   const [compileError, setCompileError] = useState("");
@@ -218,6 +225,7 @@ export function useCompilation({
         startedAt,
         lastEditAt: editedAt,
         mainFile: main,
+        engine: engineRef.current,
         metadataVersion,
         signal: AbortSignal.any([
           controller.signal,

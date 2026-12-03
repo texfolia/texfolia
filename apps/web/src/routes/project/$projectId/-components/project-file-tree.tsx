@@ -55,6 +55,7 @@ import {
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { droppedEntries } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
+import { useSettings } from "#/providers/settings-provider";
 
 import { ProjectNodeActions } from "./project-node-actions";
 
@@ -253,6 +254,7 @@ export function ProjectFileTree({
     return result;
   }, [nodes]);
   const files = useProjectFiles();
+  const setProjectConfig = useSettings((state) => state.setProjectConfig);
   const dragged = useRef<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
@@ -280,7 +282,7 @@ export function ProjectFileTree({
       node.projectId !== "out" &&
       path &&
       isMainFileCandidate(path)
-      ? () => files.setMainFile(path)
+      ? () => setProjectConfig(["compile", "main"], path)
       : undefined;
   }
 

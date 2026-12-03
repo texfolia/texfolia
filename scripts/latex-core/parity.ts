@@ -207,6 +207,10 @@ const configCases = [
   "x=9007199254740992\n",
   'x="unfinished\n',
   'x="unfinished',
+  '[compile]\nmain = "chapters/thesis.tex"\nengine = "lualatex"\n[spelling]\nlanguage = "en-GB"\ngrammar = false\n',
+  '[compile]\nmain = "/abs/../x.txt"\nengine = "tectonic"\nextra = 1\n[spelling]\nlanguage = "fr"\ngrammar = "yes"\n',
+  "[compile]\nmain = 3\n[spelling]\nlanguage = 1\ndictionary = []\n",
+  'compile = { main = "a\\\\b.tex" }\nspelling = false\n',
 ];
 for (const text of configCases) {
   deepStrictEqual(

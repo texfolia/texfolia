@@ -18,10 +18,43 @@ pub const CONFIG_FILENAME: &str = "texfolia.toml";
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub compile: Option<CompileConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fmt: Option<FmtConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lint: Option<LintConfig>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spelling: Option<SpellingConfig>,
 }
+
+/// `[compile]`: what Texfolia compiles, and with which engine.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct CompileConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<Engine>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Pdflatex,
+    Xelatex,
+    Lualatex,
+}
+
+/// `[spelling]`: how the editor checks spelling and grammar.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct SpellingConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grammar: Option<bool>,
+}
+
+/// The languages `[spelling]` can check, as BCP 47 tags, or `off`.
+pub const SPELLING_LANGUAGES: [&str; 4] = ["en-US", "en-GB", "en-CA", "off"];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -135,16 +168,24 @@ pub fn parse_config(text: &str, path: Option<&str>) -> ParseConfigResult {
         path,
         diagnostics: Vec::new(),
     };
+    let compile = reader
+        .table(table, &["compile"])
+        .map(|table| reader.compile(table));
     let fmt = reader.table(table, &["fmt"]).map(|table| reader.fmt(table));
     let lint = reader
         .table(table, &["lint"])
         .map(|table| reader.lint(table));
-    reader.unknown(table, &[], &["fmt", "lint"]);
+    let spelling = reader
+        .table(table, &["spelling"])
+        .map(|table| reader.spelling(table));
+    reader.unknown(table, &[], &["compile", "fmt", "lint", "spelling"]);
     ParseConfigResult {
-        config: reader
-            .diagnostics
-            .is_empty()
-            .then_some(Config { fmt, lint }),
+        config: reader.diagnostics.is_empty().then_some(Config {
+            compile,
+            fmt,
+            lint,
+            spelling,
+        }),
         diagnostics: reader.diagnostics,
     }
 }
@@ -185,9 +226,57 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
+    fn compile(&mut self, table: &DeTable<'_>) -> CompileConfig {
+        let main = lookup(table, "main").and_then(|value| {
+            let path = ["compile", "main"];
+            let main = self.string(&path, value)?;
+            if !is_relative_config_path(main) || !main.ends_with(".tex") {
+                self.invalid(&path, "Use a .tex file, relative to texfolia.toml");
+            }
+            Some(main.to_owned())
+        });
+        let engine = lookup(table, "engine").and_then(|value| match value.as_str() {
+            Some("pdflatex") => Some(Engine::Pdflatex),
+            Some("xelatex") => Some(Engine::Xelatex),
+            Some("lualatex") => Some(Engine::Lualatex),
+            _ => {
+                self.invalid_type(
+                    &["compile", "engine"],
+                    r#"("pdflatex" | "xelatex" | "lualatex")"#,
+                    value,
+                );
+                None
+            }
+        });
+        self.unknown(table, &["compile"], &["main", "engine"]);
+        CompileConfig { main, engine }
+    }
+
+    fn spelling(&mut self, table: &DeTable<'_>) -> SpellingConfig {
+        let language = lookup(table, "language").and_then(|value| {
+            match value
+                .as_str()
+                .filter(|text| SPELLING_LANGUAGES.contains(text))
+            {
+                Some(language) => Some(language.to_owned()),
+                None => {
+                    self.invalid_type(
+                        &["spelling", "language"],
+                        r#"("en-US" | "en-GB" | "en-CA" | "off")"#,
+                        value,
+                    );
+                    None
+                }
+            }
+        });
+        let grammar = self.boolean(table, "spelling", "grammar");
+        self.unknown(table, &["spelling"], &["language", "grammar"]);
+        SpellingConfig { language, grammar }
+    }
+
     fn fmt(&mut self, table: &DeTable<'_>) -> FmtConfig {
         let fmt = FmtConfig {
-            wrap: self.boolean(table, "wrap"),
+            wrap: self.boolean(table, "fmt", "wrap"),
             wraplen: self.integer(table, "wraplen", u32::MAX),
             wrapmin: self.integer(table, "wrapmin", u32::MAX),
             tabsize: self
@@ -201,7 +290,7 @@ impl Reader<'_> {
                     None
                 }
             }),
-            format_tables: self.boolean(table, "format-tables"),
+            format_tables: self.boolean(table, "fmt", "format-tables"),
             lists: self.environments(table, "lists"),
             verbatims: self.environments(table, "verbatims"),
             no_indent_envs: self.environments(table, "no-indent-envs"),
@@ -279,10 +368,10 @@ impl Reader<'_> {
         })
     }
 
-    fn boolean(&mut self, table: &DeTable<'_>, key: &str) -> Option<bool> {
+    fn boolean(&mut self, table: &DeTable<'_>, section: &str, key: &str) -> Option<bool> {
         let value = lookup(table, key)?;
         value.as_bool().or_else(|| {
-            self.invalid_type(&["fmt", key], "boolean", value);
+            self.invalid_type(&[section, key], "boolean", value);
             None
         })
     }
@@ -403,6 +492,15 @@ impl Reader<'_> {
             location,
         ));
     }
+}
+
+/// Whether a path names a file below the config's folder: no leading `/`, no
+/// backslashes, and no empty, `.` or `..` parts.
+pub fn is_relative_config_path(path: &str) -> bool {
+    !path.contains('\\')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 fn rule_code(key: &str) -> bool {

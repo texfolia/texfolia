@@ -17,10 +17,6 @@ import {
   projectTagsSchema,
   renameNodeSchema,
   renameProjectSchema,
-  updateProjectEngineSchema,
-  updateProjectFormattingSchema,
-  updateProjectMainFileSchema,
-  updateProjectSpellingSchema,
 } from "#/lib/projects";
 import { saveSourceSchema } from "#/lib/storage";
 
@@ -122,6 +118,21 @@ export const getProject = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const server = await import("./server");
+    const { migrateLegacyProjectSettings } =
+      await import("./project-config.server");
+    // Settings still on the project row move into texfolia.toml first, so
+    // the project opens with them in the file.
+    await migrateLegacyProjectSettings({
+      db: context.db,
+      bucket: env.SOURCES,
+      saveSource: (options) =>
+        env.COLLABORATION.getByName(data.projectId).saveSource(options),
+      userId: session.user.id,
+      projectId: data.projectId,
+    }).catch((error: unknown) => {
+      if (!(error instanceof Error && error.message === "Project not found"))
+        console.warn("Project settings migration failed", error);
+    });
     return server.getProject({
       db: context.db,
       ownerId: session.user.id,
@@ -173,61 +184,6 @@ export const importProjectFiles = createServerFn({ method: "POST" })
     });
   });
 
-export const updateProjectSpelling = createServerFn({ method: "POST" })
-  .validator(updateProjectSpellingSchema)
-  .handler(async ({ data, context }) => {
-    const session = await ensureSession();
-    const server = await import("./server");
-    return server.updateProjectSpelling({
-      db: context.db,
-      ownerId: session.user.id,
-      data,
-    });
-  });
-
-export const updateProjectEngine = createServerFn({ method: "POST" })
-  .validator(updateProjectEngineSchema)
-  .handler(async ({ data, context }) => {
-    const session = await ensureSession();
-    const server = await import("./server");
-    return server.updateProjectEngine({
-      db: context.db,
-      ownerId: session.user.id,
-      data,
-    });
-  });
-
-export const updateProjectMainFile = createServerFn({ method: "POST" })
-  .validator(updateProjectMainFileSchema)
-  .handler(async ({ data, context }) => {
-    const session = await ensureSession();
-    const server = await import("./server");
-    return server.updateProjectMainFile({
-      db: context.db,
-      ownerId: session.user.id,
-      data,
-    });
-  });
-
-export const updateProjectFormatting = createServerFn({ method: "POST" })
-  .validator(updateProjectFormattingSchema)
-  .handler(async ({ data, context }) => {
-    const session = await ensureSession();
-    const server = await import("./server");
-    return server.updateProjectFormatting({
-      db: context.db,
-      ownerId: session.user.id,
-      data,
-    });
-  });
-
-/**
- * Everything `/project/$projectId` can show, for anyone who opens it. Signed-in
- * accounts get the workspace if they have access; a share cookie left from
- * before they signed in is redeemed onto the account first. Anonymous visitors
- * get the view-only guest page when their share cookie holds a live view link,
- * and are asked to sign in otherwise.
- */
 export const openProject = createServerFn({ method: "GET" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
@@ -292,6 +248,7 @@ export const openProject = createServerFn({ method: "GET" })
       db: context.db,
       token,
       projectId: data.projectId,
+      bucket: env.SOURCES,
     });
     if (shared) return { kind: "guest" as const, project: shared };
     setResponseHeader("Set-Cookie", clearShareCookie(data.projectId, secure));
