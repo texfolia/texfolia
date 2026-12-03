@@ -39,6 +39,9 @@ changes, and a `patch` bump is for fixes.
 
 ## Release
 
+A package that isn't on npm yet is published by hand the first time; see
+[npm access](#npm-access). After that:
+
 1. Run the **Release** workflow from the Actions tab, on `main`. With pending
    changesets it opens, or updates, the "chore(release): version packages" pull
    request. It bumps versions, writes each package's `CHANGELOG.md`, and
@@ -70,21 +73,26 @@ versions.
 The workflow publishes with
 [trusted publishing](https://docs.npmjs.com/trusted-publishers): npm accepts a
 publish from the `release.yml` workflow of `texfolia/texfolia` without any
-stored token, and adds provenance. Each package on npmjs.com has a trusted
-publisher set to that repository and workflow.
+stored token, and adds provenance. The repository has no npm token, and
+shouldn't get one.
 
-npm only lets you add a trusted publisher to a package that already exists, so
-a brand-new package's first version needs a token:
+Trusted publishing is set per package, in the package's settings on
+npmjs.com, so a brand-new package's first version is published by hand from a
+maintainer's machine:
 
-1. On npmjs.com, create a granular access token with read and write access to
-   all packages (a package that isn't on npm yet can't be picked by name), with
-   **Bypass two-factor authentication** checked, expiring in 7 days. Your
-   account must be able to publish to the `@texfolia` organization.
-2. Add it as the `NPM_TOKEN` repository secret and run the release.
-3. Add the trusted publisher to the new package on npmjs.com (Settings →
-   Trusted publishing → GitHub Actions: organization `texfolia`, repository
-   `texfolia`, workflow `release.yml`).
-4. Delete the `NPM_TOKEN` secret and the token.
+1. Merge the version pull request, then check out `main` and pull.
+2. Run `npm login`, which signs in through the browser with two-factor
+   authentication. Node 22.14 or later and npm 11.5.1 or later must be on your
+   `PATH`.
+3. Run `bun run release`. It runs the same checks as in CI, then publishes
+   every version that isn't on npm yet; npm asks you to confirm each one.
+4. Run `git push origin --tags` to push the tags it made.
+5. On npmjs.com, open each new package → Settings → Trusted publishing →
+   GitHub Actions, and enter organization `texfolia`, repository `texfolia`,
+   and workflow `release.yml`. npm drops a trusted publisher that doesn't
+   publish within 2 days, so do this when the next release is ready to run.
+6. In the same settings, choose **Require two-factor authentication and
+   disallow tokens**. Trusted publishing still works with it.
 
 ## Issues
 
