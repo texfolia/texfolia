@@ -190,6 +190,8 @@ pub(crate) struct State {
     /// What the lint rules track for each frame, kept apart so frames stay
     /// cheap to copy.
     lints: Vec<FrameLint>,
+    /// Macros the document defines to print plain text, by name hash.
+    macros: alloc::sync::Arc<Vec<u32>>,
     environments: Vec<OpenEnvironment>,
     braces: Vec<usize>,
     math: Vec<OpenMath>,
@@ -205,6 +207,7 @@ impl Default for State {
         Self {
             frames: alloc::vec![Frame::new(FrameKind::Root, Mode::Text)],
             lints: alloc::vec![FrameLint::default()],
+            macros: alloc::sync::Arc::default(),
             environments: Vec::new(),
             braces: Vec::new(),
             math: Vec::new(),
@@ -461,7 +464,15 @@ impl<'a, U: Unit> Scanner<'a, U> {
 
     fn open_group(&mut self, from: usize, optional: bool) {
         let parent = self.top();
-        let arguments = parent.arguments;
+        let mut arguments = parent.arguments;
+        // \begin{figure} {…}: a group after an environment that takes no braced
+        // argument is its content.
+        if let FrameKind::Environment { name, .. } = parent.kind
+            && !optional
+            && no_braced_arguments(ascii(&self.text[name.from..name.to], &mut [0; 32]).unwrap_or_default())
+        {
+            arguments = None;
+        }
         let mode = arguments.map_or(parent.mode(), |args| args.mode);
         let mut frame = Frame::new(
             if optional {
@@ -1274,5 +1285,44 @@ fn is_operator(name: &[u8]) -> bool {
             | b"sup"
             | b"tan"
             | b"tanh"
+    )
+}
+
+/// Environments that take no braced argument, only an optional one.
+fn no_braced_arguments(name: &[u8]) -> bool {
+    matches!(
+        name,
+        b"document"
+            | b"figure"
+            | b"figure*"
+            | b"table"
+            | b"table*"
+            | b"center"
+            | b"flushleft"
+            | b"flushright"
+            | b"itemize"
+            | b"enumerate"
+            | b"description"
+            | b"quote"
+            | b"quotation"
+            | b"verse"
+            | b"abstract"
+            | b"titlepage"
+            | b"proof"
+            | b"theorem"
+            | b"lemma"
+            | b"proposition"
+            | b"corollary"
+            | b"definition"
+            | b"remark"
+            | b"example"
+            | b"equation"
+            | b"equation*"
+            | b"align"
+            | b"align*"
+            | b"gather"
+            | b"gather*"
+            | b"multline"
+            | b"multline*"
     )
 }

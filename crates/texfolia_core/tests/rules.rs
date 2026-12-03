@@ -612,3 +612,44 @@ fn pedantic_rules() {
     assert_eq!(rule_fixed("inline-math-dollars", "$x$"), r"\(x\)");
     assert_eq!(rule("tex-primitive", r"\vskip 1em"), ["tex-primitive@1:1"]);
 }
+
+#[test]
+fn command_space_after_text_macros_the_document_defines() {
+    let text = [
+        r"\newcommand{\model}{LLaMA}",
+        r"\newcommand*\su{\textsc{su}}",
+        r"\def\eg{e.g.\ }",
+        r"\newcommand{\R}{\mathbb{R}}",
+        r"\newcommand{\x}[1]{#1}",
+        r"\newcommand{\y}{Y\xspace}",
+        r"We use \model with \su and \eg this \R and \x{a} \y b. \model{} ok \model\ ok \model.",
+    ]
+    .join("\n");
+    assert_eq!(found(&text), ["command-space@7:8", "command-space@7:20"]);
+    // Used before it is defined, it isn't known yet.
+    assert!(codes("\\model with\n\\newcommand{\\model}{LLaMA}").is_empty());
+}
+
+#[test]
+fn mixed_straight_and_curly_quotes() {
+    assert_eq!(
+        fixed(r#"we call ``in-context learning", and "lifelong learning'' here"#),
+        "we call ``in-context learning'', and ``lifelong learning'' here"
+    );
+    assert_eq!(found(r#"thing.'" Kelly"#), ["mixed-quotes@1:7"]);
+}
+
+#[test]
+fn abbreviations_before_numbers_and_references() {
+    assert_eq!(
+        fixed(r"See Fig. 3, Sec. \ref{a}, Eq. (2) and Smith et al. \cite{x} for i.i.d. data in Proc. ACL"),
+        r"See Fig.~3, Sec.~\ref{a}, Eq.~(2) and Smith et al.~\cite{x} for i.i.d.\ data in Proc.\ ACL"
+    );
+    assert!(codes("The fig. Then. No. Never. See Fig. A for it.").is_empty());
+}
+
+#[test]
+fn spaces_after_inline_material() {
+    assert_eq!(fixed(r"the value $x$ . And \textit{Guide.} \footnote{x}"), r"the value $x$. And \textit{Guide.}\footnote{x}");
+    assert!(codes(r"\section{A} \label{a} $x$ .5 and \LaTeX .").is_empty());
+}

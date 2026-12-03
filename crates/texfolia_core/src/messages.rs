@@ -334,6 +334,14 @@ pub(crate) fn describe<U: Unit>(
                     cx.fix("Use ~ for the space", true, &[(aux, "~")]),
                 );
             }
+            if variant == ABBREVIATION_TIE {
+                return message(
+                    format!(
+                        "Write \"{abbreviation}.~\" so what follows stays with it and the space after it isn't stretched"
+                    ),
+                    cx.fix("Use ~ for the space", true, &[(aux, "~")]),
+                );
+            }
             let replacement = match gap.find(['\r', '\n']) {
                 Some(index) => format!("\\{}", &gap[index..]),
                 None => r"\ ".into(),
@@ -370,17 +378,27 @@ pub(crate) fn describe<U: Unit>(
             "Use -- for a dash between words; - is a hyphen",
             cx.fix("Use --", true, &[(span, "--")]),
         ),
-        Rule::StraightDoubleQuotes => message(
-            "Use `` and '' for quotation marks; \" prints a closing quote at both ends",
-            cx.fix(
-                "Use `` and ''",
-                false,
-                &[
-                    (Span::new(span.from, span.from + 1), "``"),
-                    (Span::new(span.to - 1, span.to), "''"),
-                ],
+        Rule::StraightDoubleQuotes => match variant {
+            QUOTES_CLOSE => message(
+                "Close the quotation with ''; \" doesn't match the `` that opens it",
+                cx.fix("Use ''", true, &[(span, "''")]),
             ),
-        ),
+            QUOTES_OPEN => message(
+                "Open the quotation with ``; \" doesn't match the '' that closes it",
+                cx.fix("Use ``", true, &[(span, "``")]),
+            ),
+            _ => message(
+                "Use `` and '' for quotation marks; \" prints a closing quote at both ends",
+                cx.fix(
+                    "Use `` and ''",
+                    false,
+                    &[
+                        (Span::new(span.from, span.from + 1), "``"),
+                        (Span::new(span.to - 1, span.to), "''"),
+                    ],
+                ),
+            ),
+        },
         Rule::OpeningQuote => {
             let quote = cx.slice(span);
             let opening = "`".repeat(quote.len());

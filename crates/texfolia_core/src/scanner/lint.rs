@@ -7,6 +7,7 @@
 //! straddle a checkpoint. Anything it needs from an earlier line, or must wait
 //! for on a later one, lives in the state.
 
+use alloc::sync::Arc;
 use core::mem;
 
 use crate::{
@@ -150,6 +151,8 @@ pub(crate) struct LintState {
     sentence: Option<usize>,
     display_end: Option<Span>,
     double_quote: Option<usize>,
+    /// An opening `` in the paragraph that no '' has closed yet.
+    curly: Option<usize>,
     single_quote: Option<(usize, u8)>,
     /// A ~ whose spaces before it were reported, so the ones after it aren't.
     tie: Option<usize>,
@@ -159,6 +162,7 @@ pub(crate) struct LintState {
     double_dollar: Option<Span>,
     dollar: Option<Span>,
     packages: Option<Packages>,
+    defining: Option<Defining>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -184,6 +188,7 @@ impl LintState {
         remap_point(change, &mut self.sentence)?;
         remap_span(change, &mut self.display_end)?;
         remap_point(change, &mut self.double_quote)?;
+        remap_point(change, &mut self.curly)?;
         if let Some((offset, _)) = &mut self.single_quote {
             *offset = point(change, *offset)?;
         }
@@ -462,6 +467,9 @@ pub(crate) fn obsolete_package(name: &[u8]) -> Option<&'static str> {
 // Variants.
 pub(crate) const ABBREVIATION_WORD: Variant = 0;
 pub(crate) const ABBREVIATION_TITLE: Variant = 2;
+pub(crate) const ABBREVIATION_TIE: Variant = 4;
+pub(crate) const QUOTES_CLOSE: Variant = 1;
+pub(crate) const QUOTES_OPEN: Variant = 2;
 pub(crate) const ITALIC_PUNCTUATION: Variant = 0;
 pub(crate) const ITALIC_TWICE: Variant = 1;
 pub(crate) const ITALIC_UPRIGHT: Variant = 2;
@@ -594,6 +602,7 @@ impl<U: Unit> Scanner<'_, U> {
             && lint.math_class.is_none()
             && lint.dots.is_none()
             && lint.packages.is_none()
+            && lint.defining.is_none()
             && self.state.lints.last().is_some_and(|frame| frame.need == 0);
         if calm {
             match (event.mode, event.kind) {
@@ -633,6 +642,7 @@ impl<U: Unit> Scanner<'_, U> {
         let gap = Gap::read(text, prev.map_or(0, |prev| prev.span.to), event.span.from);
         let top = self.state.lints.len() - 1;
         if gap.blank() {
+            self.state.lint.curly = None;
             self.close_scope(top);
         }
         self.state.lints[top].first = false;
@@ -693,6 +703,7 @@ impl<U: Unit> Scanner<'_, U> {
         let is_prose = prose(event);
 
         if gap.blank() {
+            self.state.lint.curly = None;
             self.state.lint.pending = false;
             self.close_scope(container);
         }
@@ -723,6 +734,9 @@ impl<U: Unit> Scanner<'_, U> {
             }
             self.state.lint.prev = Some(event);
             return;
+        }
+        if self.state.lint.defining.is_some() && event.kind != EventKind::Command {
+            self.define_event(event);
         }
         match event.kind {
             EventKind::Command => self.lint_command(event, container, first, gap, consumed),
@@ -812,17 +826,23 @@ impl<U: Unit> Scanner<'_, U> {
         }
         if let Some((span, kind)) = abbreviation
             && soft
-            && is_prose
-            && first.is_some_and(|c| {
-                c == 40
-                    || if kind == 1 {
-                        is_lowercase_or_digit(c)
-                    } else {
-                        is_word(c)
-                    }
-            })
         {
-            self.problem(Rule::AbbreviationSpacing, kind, span, gap.span);
+            // "et al. \cite{x}" and "Fig. \ref{x}": a tie keeps them together.
+            let reference = event.kind == EventKind::Command
+                && event.mode == Mode::Text
+                && reference_command(&text[event.span.from + 1..event.span.to]);
+            let follows = is_prose
+                && first.is_some_and(|c| match kind {
+                    1 => c == 40 || is_lowercase_or_digit(c),
+                    3 => c == 40 || c.wrapping_sub(48) < 10,
+                    _ => c == 40 || is_word(c),
+                });
+            if reference {
+                self.problem(Rule::AbbreviationSpacing, ABBREVIATION_TIE, span, gap.span);
+            } else if follows {
+                let variant = if kind == 3 { ABBREVIATION_TIE } else { kind };
+                self.problem(Rule::AbbreviationSpacing, variant, span, gap.span);
+            }
         }
         if let Some(at) = sentence
             && soft
@@ -978,6 +998,14 @@ impl<U: Unit> Scanner<'_, U> {
             if !in_code_environment {
                 self.problem(Rule::AtInCommand, 0, span, span);
             }
+        }
+        if self.define_command(name, info, mode) {
+            return;
+        }
+        // A macro the document defined to print text, used before a word.
+        if mode == Mode::Text && info.flags == 0 && self.defines_text(name) {
+            self.state.lint.command_space = Some(span);
+            self.state.lint.pending = true;
         }
         if mode == Mode::Code {
             if info.has(commands::PACKAGE) {
@@ -1135,13 +1163,37 @@ impl<U: Unit> Scanner<'_, U> {
             return;
         };
         // A \label on a line of its own is layout, not a typo.
-        if gap.is_empty() || !gap.soft() || !prose(prev) || (rule == Rule::LabelSpace && gap.newline()) {
+        // A \label on a line of its own is layout, not a typo.
+        if gap.is_empty() || !gap.soft() || (rule == Rule::LabelSpace && gap.newline()) {
             return;
         }
-        if self.before(prev.span.to).is_some_and(is_js_space) {
+        let after_text = if prose(prev) {
+            !self.before(prev.span.to).is_some_and(is_js_space)
+        } else {
+            // After math or \textit{…}, the space shows up before the mark too.
+            rule == Rule::FootnoteSpace && self.ends_inline(prev)
+        };
+        if !after_text {
             return;
         }
         self.problem(rule, 0, gap.span, event.span);
+    }
+
+    /// Whether an event ends inline material in running text: inline math,
+    /// or a group such as \textit{word} that ends with text.
+    fn ends_inline(&self, prev: Event) -> bool {
+        match prev.kind {
+            EventKind::MathEnd(Delimiter::Dollar | Delimiter::Parenthesis) => {
+                prev.span.from < prev.span.to
+            }
+            EventKind::GroupEnd { optional: false } => {
+                prev.mode == Mode::Text
+                    && self.before(prev.span.from).is_some_and(|c| {
+                        is_word(c) || matches!(c, 46 | 44 | 33 | 63 | 39 | 41)
+                    })
+            }
+            _ => false,
+        }
     }
 
     /// Reports an accent on a dotted i or j.
@@ -1460,8 +1512,8 @@ impl<U: Unit> Scanner<'_, U> {
             && !gap.is_empty()
             && !gap.newline()
             && let Some(prev) = prev
-            && prose(prev)
-            && self.before(prev.span.to).is_some_and(is_word)
+            && (prose(prev) && self.before(prev.span.to).is_some_and(is_word)
+                || self.ends_inline(prev))
             && !(at(text, span.from + 1) == 46
                 || self.after(span.from + 1).is_some_and(|c| {
                     char::from_u32(c).is_some_and(char::is_numeric)
@@ -1647,6 +1699,21 @@ impl<U: Unit> Scanner<'_, U> {
                 return;
             }
         }
+        // ``text": closed with a straight quote.
+        let closing = if offset == event.span.from {
+            gap.is_empty() && self.state.lint.prev.is_some_and(prose)
+        } else {
+            at(text, offset - 1) != 34
+        } && !self.before(offset).is_some_and(is_js_space);
+        let next = at(text, offset + 1);
+        let ends = matches!(next, 32 | 9 | 10 | 13 | u32::MAX)
+            || matches!(next, 46 | 44 | 59 | 58 | 33 | 63 | 41 | 93)
+            || masked_start(next);
+        if closing && ends && self.state.lint.curly.take().is_some() {
+            let span = Span::new(offset, offset + 1);
+            self.problem(Rule::StraightDoubleQuotes, QUOTES_CLOSE, span, span);
+            return;
+        }
         if self.opening_context(event, offset, gap) {
             let next = at(text, offset + 1);
             let after_ok = !matches!(next, 32 | 9 | 10 | 13 | u32::MAX | 34)
@@ -1683,10 +1750,10 @@ impl<U: Unit> Scanner<'_, U> {
             let span = Span::new(from, to);
             self.problem(Rule::ThreeQuotes, u8::from(quote == 39), span, span);
         }
-        // `' and '`
-        if (quote == 96 && next == 39) || (quote == 39 && next == 96) {
+        // `', '`, '" and `" (babel uses "' and "` for German quotes)
+        if (quote == 96 && matches!(next, 39 | 34)) || (quote == 39 && matches!(next, 96 | 34)) {
             let mut end = to;
-            while matches!(at(text, end), 39 | 96) {
+            while matches!(at(text, end), 39 | 96 | 34) {
                 end += 1;
             }
             let span = Span::new(from, end.min(event.span.to));
@@ -1709,8 +1776,32 @@ impl<U: Unit> Scanner<'_, U> {
                 let span = Span::new(from, to);
                 self.problem(Rule::ClosingQuote, 0, span, span);
             }
+            // `` opening a quotation, which '' or " closes.
+            if length == 2
+                && self.opening_context(event, from, gap)
+                && !matches!(next, 32 | 9 | 10 | 13 | u32::MAX)
+            {
+                self.state.lint.curly = Some(from);
+            }
             self.state.lint.single_quote = None;
             return;
+        }
+        // "text'': opened with a straight quote.
+        let closes_word = (from > event.span.from || gap.is_empty())
+            && self
+                .before(from)
+                .is_some_and(|c| is_word(c) || matches!(c, 46 | 44 | 33 | 63));
+        let ends = matches!(next, 32 | 9 | 10 | 13 | u32::MAX)
+            || matches!(next, 46 | 44 | 59 | 58 | 33 | 63 | 41 | 93)
+            || masked_start(next);
+        if length == 2 && closes_word && ends {
+            self.state.lint.curly = None;
+            if let Some(open) = self.state.lint.double_quote.take() {
+                let span = Span::new(open, open + 1);
+                self.problem(Rule::StraightDoubleQuotes, QUOTES_OPEN, span, span);
+                self.state.lint.single_quote = None;
+                return;
+            }
         }
         // 'text' and ''text'': TypeScript's
         // `(?<=^|[\s([\0])('{1,2})(?=\p{L})[^'\n\0]*?[\p{L}\p{N}.,!?]\1(?=$|[\s.,;:!?)\]\0])`.
@@ -1749,7 +1840,7 @@ impl<U: Unit> Scanner<'_, U> {
         }
         let run_start = self.state.lint.run_start;
         let mut buffer = [0; 32];
-        let from = dot.from.saturating_sub(5).max(run_start);
+        let from = dot.from.saturating_sub(8).max(run_start);
         let Some(word) = ascii(&text[from..dot.from], &mut buffer) else {
             // Fall back to a shorter window: non-ASCII text before it.
             return self.abbreviation_short(dot, run_start);
@@ -1762,6 +1853,43 @@ impl<U: Unit> Scanner<'_, U> {
             (b"viz", 0),
             (b"resp", 0),
             (b"etc", 1),
+            (b"incl", 1),
+            (b"esp", 1),
+            (b"Proc", 0),
+            (b"i.i.d", 1),
+            (b"w.r.t", 1),
+            (b"a.k.a", 1),
+            (b"approx", 1),
+            (b"w.l.o.g", 1),
+            (b"Fig", 3),
+            (b"Figs", 3),
+            (b"fig", 3),
+            (b"figs", 3),
+            (b"Eq", 3),
+            (b"Eqs", 3),
+            (b"eq", 3),
+            (b"eqs", 3),
+            (b"Sec", 3),
+            (b"Secs", 3),
+            (b"Sect", 3),
+            (b"sec", 3),
+            (b"Tab", 3),
+            (b"Tabs", 3),
+            (b"Thm", 3),
+            (b"Thms", 3),
+            (b"Lem", 3),
+            (b"Prop", 3),
+            (b"Cor", 3),
+            (b"Def", 3),
+            (b"Defn", 3),
+            (b"Ch", 3),
+            (b"Chap", 3),
+            (b"App", 3),
+            (b"Alg", 3),
+            (b"Ref", 3),
+            (b"Refs", 3),
+            (b"No", 3),
+            (b"Vol", 3),
             (b"Mr", 2),
             (b"Mrs", 2),
             (b"Ms", 2),
@@ -2355,4 +2483,163 @@ fn list_marker<U: Unit>(marker: &[U]) -> bool {
         || all(|c| c.wrapping_sub(48) < 10)
         || all(|c| matches!(c, 105 | 118 | 120))
         || all(|c| matches!(c, 73 | 86 | 88))
+}
+
+/// Commands that cite or refer, which a tie keeps with the word before.
+fn reference_command<U: Unit>(name: &[U]) -> bool {
+    let mut buffer = [0; 32];
+    let Some(name) = ascii(name, &mut buffer) else {
+        return false;
+    };
+    matches!(
+        name,
+        b"ref" | b"eqref" | b"pageref" | b"vref" | b"cref" | b"Cref" | b"autoref" | b"cite"
+            | b"citep" | b"citet" | b"parencite" | b"citealp" | b"citealt"
+    )
+}
+
+/// A macro definition being read: \newcommand{\name}[args]{body} or
+/// \def\name{body}. A macro without parameters whose body is plain text
+/// prints that text, and like \LaTeX swallows the space after it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Defining {
+    /// The name, hashed; 0 until it is read.
+    name: u32,
+    stage: Stage,
+    /// The body so far is plain text.
+    plain: bool,
+    /// The body so far ends with a letter, digit or punctuation.
+    text_end: bool,
+    /// How many frames are open while in the body.
+    depth: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Stage {
+    Name,
+    Parameters,
+    Body,
+}
+
+/// FNV-1a: how definitions are remembered.
+fn name_hash(name: &[u8]) -> u32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for &byte in name {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash.max(1)
+}
+
+impl<U: Unit> Scanner<'_, U> {
+    /// Follows a definition. Returns whether the command was its name, so it
+    /// isn't checked as a use.
+    fn define_command(&mut self, name: &[u8], info: commands::Info, mode: Mode) -> bool {
+        let Some(mut defining) = self.state.lint.defining else {
+            if mode != Mode::Code
+                && matches!(
+                    name,
+                    b"newcommand"
+                        | b"renewcommand"
+                        | b"providecommand"
+                        | b"DeclareRobustCommand"
+                        | b"def"
+                        | b"gdef"
+                        | b"edef"
+                        | b"xdef"
+                )
+            {
+                self.state.lint.defining = Some(Defining {
+                    name: 0,
+                    stage: Stage::Name,
+                    plain: true,
+                    text_end: false,
+                    depth: 0,
+                });
+            }
+            return false;
+        };
+        match defining.stage {
+            Stage::Name => {
+                defining.name = name_hash(name);
+                defining.stage = Stage::Parameters;
+                self.state.lint.defining = Some(defining);
+                return true;
+            }
+            Stage::Parameters => {
+                self.state.lint.defining = None;
+            }
+            Stage::Body => {
+                if name == b"xspace" || !(info.owner.styled() || info.has(commands::SPACE_EATER)) {
+                    defining.plain = false;
+                }
+                defining.text_end = false;
+                self.state.lint.defining = Some(defining);
+            }
+        }
+        false
+    }
+
+    /// Follows the other events of a definition.
+    fn define_event(&mut self, event: Event) {
+        let Some(mut defining) = self.state.lint.defining else {
+            return;
+        };
+        let text = self.text;
+        let frames = self.state.frames.len();
+        match (defining.stage, event.kind) {
+            (_, EventKind::Comment) => return,
+            (Stage::Name, EventKind::GroupStart { optional: false, .. }) => return,
+            (Stage::Name, EventKind::GroupEnd { .. }) => return,
+            (Stage::Parameters, EventKind::GroupEnd { optional: false }) => return,
+            (Stage::Parameters, EventKind::GroupStart { optional: true, .. })
+            | (Stage::Parameters, EventKind::GroupEnd { optional: true })
+            | (Stage::Parameters, EventKind::Text | EventKind::Number | EventKind::Punctuation) => {
+                // [1] or #1: it takes arguments.
+                defining.plain = false;
+            }
+            (Stage::Parameters, EventKind::GroupStart { optional: false, .. }) => {
+                defining.stage = Stage::Body;
+                defining.depth = frames;
+            }
+            (Stage::Body, EventKind::GroupEnd { optional: false }) if frames == defining.depth => {
+                if defining.plain && defining.text_end && defining.name != 0 {
+                    let macros = Arc::make_mut(&mut self.state.macros);
+                    if let Err(index) = macros.binary_search(&defining.name) {
+                        macros.insert(index, defining.name);
+                    }
+                }
+                self.state.lint.defining = None;
+                return;
+            }
+            (Stage::Body, EventKind::GroupStart { .. } | EventKind::GroupEnd { .. }) => {}
+            (Stage::Body, EventKind::Text | EventKind::Number | EventKind::Punctuation) => {
+                let last = U::bmp_before(text, event.span.to);
+                defining.text_end = last.is_some_and(|c| is_word(c) || matches!(c, 46 | 41 | 39));
+                if text[event.span.from..event.span.to]
+                    .iter()
+                    .any(|unit| matches!(unit.code(), 35 | 126))
+                {
+                    defining.plain = false;
+                }
+            }
+            (Stage::Body, EventKind::Escape) => {
+                // \% prints text; \  and \, are spaces.
+                defining.text_end = !matches!(at(text, event.span.from + 1), 32 | 44 | 59 | 58 | 33 | 47);
+            }
+            (Stage::Body, _) => {
+                defining.plain = false;
+                defining.text_end = false;
+            }
+            _ => {
+                self.state.lint.defining = None;
+                return;
+            }
+        }
+        self.state.lint.defining = Some(defining);
+    }
+
+    fn defines_text(&self, name: &[u8]) -> bool {
+        !self.state.macros.is_empty() && self.state.macros.binary_search(&name_hash(name)).is_ok()
+    }
 }
