@@ -174,7 +174,6 @@ const longPdf = (version: string) =>
   });
 let pdf = longPdf("first");
 let compiled: string | undefined;
-let compiledEngine: string | undefined;
 
 const workspace = await startWorkspace({
   project,
@@ -201,9 +200,8 @@ const workspace = await startWorkspace({
       request.method === "POST" &&
       request.headers.get("Content-Type")?.startsWith("application/json")
     ) {
-      const body = await request.json<{ mainFile?: string; engine?: string }>();
+      const body = await request.json<{ mainFile?: string }>();
       compiled = body.mainFile ?? compiled;
-      compiledEngine = body.engine ?? compiledEngine;
       return Response.json({ error: "Not compiled here" }, { status: 503 });
     }
     if (url.pathname.startsWith("/fixture/assistant/")) {
@@ -479,8 +477,6 @@ try {
   await settingsSearch.fill("");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByTitle("main.tex (main document)").waitFor();
-  await page.getByRole("button", { name: /^Compile status:/ }).click();
-  await eventually(() => compiledEngine, "lualatex", "The engine is compiled");
   // A collaborator's edit to texfolia.toml applies as it arrives.
   const doc = workspace.documents.get(
     project.nodes.find(({ name }) => name === "texfolia.toml")!.id,

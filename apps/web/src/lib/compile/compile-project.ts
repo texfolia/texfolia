@@ -1,8 +1,4 @@
-import {
-  type CompileEngine,
-  type Diagnostic,
-  diagnosticSchema,
-} from "@texfolia/contracts";
+import { type Diagnostic, diagnosticSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
 import { trackCompilePreview } from "./compile-telemetry";
@@ -198,8 +194,6 @@ export async function requestCompilation(options: {
   projectId: string;
   events: ProjectBuildEvents;
   mainFile: string;
-  /** The engine texfolia.toml chooses. */
-  engine?: CompileEngine;
   metadataVersion?: string;
   signal: AbortSignal;
   startedAt?: number;
@@ -212,7 +206,7 @@ export async function requestCompilation(options: {
     revision: number | undefined;
   }) => void;
 }): Promise<CompileResult> {
-  const { projectId, mainFile, engine, signal } = options;
+  const { projectId, mainFile, signal } = options;
   const startedAt = options.startedAt ?? performance.now();
   const jobId = crypto.randomUUID();
   const requestSentMs = performance.now() - startedAt;
@@ -235,7 +229,7 @@ export async function requestCompilation(options: {
           : {}),
       },
       // The compiler reads the project as saved.
-      body: JSON.stringify({ mainFile, engine }),
+      body: JSON.stringify({ mainFile }),
       signal,
     },
   );

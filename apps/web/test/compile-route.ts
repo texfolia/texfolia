@@ -893,8 +893,8 @@ try {
     );
   }
 
-  // The route compiles with the engine saved on the project, whatever the
-  // browser sends.
+  // The route compiles with the engine the saved project chooses, whatever the
+  // browser sends: its texfolia.toml, else what the project's row still holds.
   const lua = { ...(await fixture()), id: crypto.randomUUID() };
   await db
     .update(project)
@@ -908,8 +908,43 @@ try {
   await completed(lua.projectId, lua.userId, lua.id);
   assert.equal(compiler.requests.at(-1)?.job.projectId, lua.projectId);
   assert.equal(compiler.requests.at(-1)?.job.engine, "lualatex");
+
+  const configured = { ...lua, id: crypto.randomUUID() };
+  const configBytes = new TextEncoder().encode(
+    '# Saved settings\n[compile]\nengine = "xelatex"\n',
+  );
+  const configKey = `projects/${lua.projectId}/sources/${await hashSource(configBytes)}`;
+  await (await mf.getR2Bucket("SOURCES")).put(configKey, configBytes);
+  const luaRoot = await db.query.projectNode.findFirst({
+    where: { projectId: lua.projectId, kind: "folder" },
+  });
+  assert(luaRoot);
+  await db.insert(projectNode).values({
+    projectId: lua.projectId,
+    parentId: luaRoot.id,
+    name: "texfolia.toml",
+    kind: "text",
+    objectKey: configKey,
+    sizeBytes: BigInt(configBytes.length),
+  });
+  const configuredSubmission = await submit({
+    ...configured,
+    body: { ...compileRequest, engine: "pdflatex" },
+  });
+  assert.equal(
+    configuredSubmission.status,
+    202,
+    await configuredSubmission.clone().text(),
+  );
+  await completed(configured.projectId, configured.userId, configured.id);
+  assert.equal(compiler.requests.at(-1)?.job.projectId, lua.projectId);
+  assert.equal(
+    compiler.requests.at(-1)?.job.engine,
+    "xelatex",
+    "The saved texfolia.toml chooses the engine",
+  );
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the project's saved engine",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml or project chooses",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

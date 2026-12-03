@@ -20,6 +20,7 @@ import {
   hasLegacySettings,
   legacyConfigEntries,
   type LegacyProjectSettings,
+  projectSettings,
 } from "./project-config";
 
 /** Saves a file through the project's collaboration room, like an editor. */
@@ -142,4 +143,36 @@ async function resetLegacySettings(
       .set(defaultLegacyProjectSettings)
       .where(eq(project.id, projectId));
   });
+}
+
+/** The saved texfolia.toml's object, if the project has one at its root. */
+export async function savedConfigKey(db: Pick<Db, "query">, projectId: string) {
+  const nodes = await db.query.projectNode.findMany({
+    columns: {
+      id: true,
+      parentId: true,
+      name: true,
+      kind: true,
+      objectKey: true,
+    },
+    where: { projectId, deletedAt: { isNull: true } },
+  });
+  const paths = projectNodePaths(nodes);
+  return nodes.find(
+    (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
+  )?.objectKey;
+}
+
+/**
+ * The settings in effect for what's saved: the saved texfolia.toml over the
+ * project's row. A file that isn't valid gives the row's settings.
+ */
+export async function savedProjectSettings(
+  bucket: Pick<SourceBucket, "get">,
+  configKey: string | null | undefined,
+  legacy: LegacyProjectSettings,
+) {
+  const object = configKey ? await bucket.get(configKey) : null;
+  const config = object ? parseConfig(await object.text()).config : undefined;
+  return projectSettings(config, legacySettingsOf(legacy));
 }

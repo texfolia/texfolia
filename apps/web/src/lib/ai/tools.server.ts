@@ -5,7 +5,7 @@ import {
 } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
-import { CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
+import { CONFIG_FILENAME } from "@texfolia/latex";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
@@ -19,7 +19,7 @@ import {
   projectNodePaths,
   projectPaths,
 } from "#/lib/projects";
-import { projectSettings } from "#/lib/projects/project-config";
+import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { deleteProjectNode } from "#/lib/projects/project-source.server";
 import { createProjectNode, renameProjectNode } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
@@ -95,16 +95,13 @@ export function projectTools({
     const configNode = nodes.find(
       (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
     );
-    const configObject = configNode?.objectKey
-      ? await env.SOURCES.get(configNode.objectKey)
-      : null;
-    const settings = projectSettings(
-      configObject ? parseConfig(await configObject.text()).config : undefined,
+    const settings = await savedProjectSettings(
+      env.SOURCES,
+      configNode?.objectKey,
       project,
     );
     return {
       main: projectMainFile(paths, settings.mainFile)?.path,
-      engine: settings.engine,
       nodes: nodes.flatMap((node) => {
         const path = paths.get(node.id);
         return path ? [{ ...node, path }] : [];
@@ -545,7 +542,7 @@ export function projectTools({
         }),
       ),
     }).server(async ({ mainFile }) => {
-      const { main, engine } = await files();
+      const { main } = await files();
       const requestHeaders = new Headers(headers);
       requestHeaders.set("Content-Type", "application/json");
       // Without editor metadata, the route snapshots every saved source under lock.
@@ -557,7 +554,6 @@ export function projectTools({
           signal,
           body: JSON.stringify({
             mainFile: mainFile ?? requireMain(main),
-            engine,
             baseRevision: 0,
             revision: 1,
             files: {},

@@ -237,7 +237,6 @@ export function ProjectWorkspace({
     projectId,
     canWrite,
     main,
-    engine: toolchain.settings.engine,
     nodes,
     revision,
     afterIdle: compileSettings.afterIdle,

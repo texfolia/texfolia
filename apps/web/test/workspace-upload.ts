@@ -510,8 +510,8 @@ try {
     .waitFor();
   assert.deepEqual(
     submissions,
-    [{ mainFile: "main.tex", engine: "pdflatex" }],
-    "The compile request names the main file and the engine, not sources",
+    [{ mainFile: "main.tex" }],
+    "The compile request names only the main file",
   );
   assert.equal(
     await page
@@ -662,7 +662,7 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.info(
-    "Binary upload failure → retry → compile failure → retry → the saved project compiled on the real compiler, PDF rendered without navigation; the compile request names the main file and engine, not sources.",
+    "Binary upload failure → retry → compile failure → retry → the saved project compiled on the real compiler, PDF rendered without navigation; the compile request names only the main file.",
   );
 } finally {
   await browser.close();
