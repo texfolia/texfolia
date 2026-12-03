@@ -181,4 +181,6 @@ deployment tasks receive the caller’s full environment. The Go tests hash
 their path-policy fixture. Setup-go caches modules and compiled objects.
 
 Chromium binaries are cached by runner OS, architecture, and Playwright version.
-The installer also checks for the required Linux system libraries.
+The installer also checks for the required Linux system libraries. The `.deb`
+files it downloads are cached per runner image and Playwright version, since
+a slow Ubuntu mirror once stalled a shard for ten minutes.

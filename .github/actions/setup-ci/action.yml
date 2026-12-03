@@ -54,7 +54,20 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright.outputs.version }}-chromium
+    # The Ubuntu mirror is sometimes slow enough to stall a job for minutes,
+    # so the packages Chromium needs are kept per runner image.
+    - name: Cache Chromium's system packages
+      if: inputs.playwright == 'true'
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/playwright-debs
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-playwright-${{ steps.playwright.outputs.version }}-debs
     - name: Install Chromium and system dependencies
       if: inputs.playwright == 'true'
       shell: bash
-      run: bun run --cwd apps/web playwright install --with-deps chromium
+      run: |
+        debs=~/.cache/playwright-debs
+        mkdir -p "$debs"
+        if compgen -G "$debs/*.deb" > /dev/null; then sudo cp "$debs"/*.deb /var/cache/apt/archives/; fi
+        bun run --cwd apps/web playwright install --with-deps chromium
+        if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$debs"/; fi

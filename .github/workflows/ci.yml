@@ -226,11 +226,12 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           publish: "true"
+      # In the background, like the image: its pulls share the network with
+      # the base, and dependencies needn't wait for them.
       - name: Start Postgres and MinIO
         run: |
           grep -E '^[A-Z_][A-Z0-9_]*=' apps/compiler/.env.example >> "$GITHUB_ENV"
-          docker compose up --wait db storage
-          docker compose run --rm storage-setup
+          nohup sh -c '{ docker compose up --wait db storage && docker compose run --rm storage-setup; } > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.status"' > /dev/null 2>&1 &
       - uses: ./.github/actions/setup-ci
         with:
           playwright: ${{ fromJSON(needs.select.outputs.plan)['engine-browser'] }}
@@ -238,7 +239,11 @@ jobs:
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
       - name: Apply database schema
-        run: bun --env-file=apps/compiler/.env.example run db:push
+        run: |
+          until [ -f "$RUNNER_TEMP/services.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/services.log"
+          test "$(cat "$RUNNER_TEMP/services.status")" = 0
+          bun --env-file=apps/compiler/.env.example run db:push
       - name: Wait for the compiler image
         run: |
           until [ -f "$RUNNER_TEMP/image.status" ]; do sleep 2; done
@@ -278,11 +283,12 @@ jobs:
       - uses: ./.github/actions/compiler-image
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+      # In the background, like the image: its pulls share the network with
+      # the base, and dependencies needn't wait for them.
       - name: Start Postgres and MinIO
         run: |
           grep -E '^[A-Z_][A-Z0-9_]*=' apps/compiler/.env.example >> "$GITHUB_ENV"
-          docker compose up --wait db storage
-          docker compose run --rm storage-setup
+          nohup sh -c '{ docker compose up --wait db storage && docker compose run --rm storage-setup; } > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.status"' > /dev/null 2>&1 &
       - uses: ./.github/actions/setup-ci
       - uses: actions/setup-go@v6
         with:
@@ -291,7 +297,11 @@ jobs:
             go.work.sum
             apps/compiler/go.sum
       - name: Apply database schema
-        run: bun --env-file=apps/compiler/.env.example run db:push
+        run: |
+          until [ -f "$RUNNER_TEMP/services.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/services.log"
+          test "$(cat "$RUNNER_TEMP/services.status")" = 0
+          bun --env-file=apps/compiler/.env.example run db:push
       - name: Compile the integration tests
         working-directory: apps/compiler
         run: go test -tags integration -run Integration -count=1 -c -o "$RUNNER_TEMP/integration.test" .
