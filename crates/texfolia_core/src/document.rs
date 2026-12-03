@@ -1,0 +1,418 @@
+use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
+use core::mem;
+
+use crate::{
+    Diagnostic, Event, Fix, RuleLevel, Span, TextEdit, Unit,
+    diagnostics::LineIndex,
+    scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
+    suppressions,
+    text::{is_js_space, is_word},
+};
+
+const CHECKPOINT_INTERVAL: usize = 1024;
+
+pub(crate) const UNUSED_SUPPRESSION: &str = "unused-suppression";
+
+pub(crate) const RULES: &[&str] = &[
+    "unmatched-environment",
+    "unmatched-brace",
+    "unmatched-math",
+    "command-space",
+    "font-declaration-argument",
+    "script-braces",
+    UNUSED_SUPPRESSION,
+    "nonbreaking-space",
+    "footnote-space",
+    "ellipsis",
+    "abbreviation-spacing",
+    "space-before-punctuation",
+    "space-around-tie",
+    "straight-double-quotes",
+    "opening-quote",
+    "math-operator",
+    "display-math-dollars",
+    "deprecated-font-command",
+    "eqnarray",
+    "obsolete-package",
+    "number-range-dash",
+];
+
+#[derive(Clone, Copy, Default)]
+pub struct LintOptions<'a> {
+    pub rules: Option<&'a BTreeMap<String, RuleLevel>>,
+    pub path: Option<&'a str>,
+}
+
+impl LintOptions<'_> {
+    pub(crate) fn level(self, code: &str) -> RuleLevel {
+        if let Some(level) = self.rules.and_then(|rules| rules.get(code)) {
+            return *level;
+        }
+        match code {
+            "unmatched-environment" | "unmatched-brace" | "unmatched-math" => RuleLevel::Error,
+            "ellipsis" | "math-operator" | "nonbreaking-space" | UNUSED_SUPPRESSION => {
+                RuleLevel::Warning
+            }
+            _ => RuleLevel::Off,
+        }
+    }
+}
+
+struct Chunk {
+    start: usize,
+    state: State,
+    events: Vec<Event>,
+    problems: Vec<Problem>,
+    comments: Vec<Span>,
+}
+
+impl Chunk {
+    fn new(start: usize, state: State) -> Self {
+        Self {
+            start,
+            state,
+            events: Vec::new(),
+            problems: Vec::new(),
+            comments: Vec::new(),
+        }
+    }
+
+    fn capture<U: Unit>(&mut self, scanner: &mut Scanner<U>) {
+        self.events = mem::take(&mut scanner.events);
+        self.problems = mem::take(&mut scanner.problems);
+        self.comments = mem::take(&mut scanner.comments);
+    }
+
+    fn remap(&mut self, change: Change) {
+        self.start = change.suffix(self.start);
+        self.state.remap(change).expect("reused checkpoint state");
+        for problem in &mut self.problems {
+            problem.remap(change).expect("reused problem");
+        }
+        for comment in &mut self.comments {
+            *comment = change.span(*comment).expect("reused comment");
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidEdit;
+
+/// An editable LaTeX document. Pass bytes for native offsets or UTF-16 units for
+/// editor offsets. Diagnostic columns use UTF-16 in both cases.
+pub struct Document<U> {
+    text: Vec<U>,
+    lines: LineIndex,
+    chunks: Vec<Chunk>,
+    scanned: usize,
+    keep_events: bool,
+}
+
+impl<U: Unit> Document<U> {
+    /// Retain the parser's event stream as well as diagnostics.
+    pub fn new(text: Vec<U>) -> Self {
+        Self::parse(text, true)
+    }
+
+    /// Keep only the output needed by lint and syntax checks.
+    pub fn for_lint(text: Vec<U>) -> Self {
+        Self::parse(text, false)
+    }
+
+    fn parse(text: Vec<U>, keep_events: bool) -> Self {
+        let lines = LineIndex::new(&text);
+        let (chunks, scanned, _) = scan(&text, 0, State::default(), &[], None, keep_events);
+        Self {
+            text,
+            lines,
+            chunks,
+            scanned,
+            keep_events,
+        }
+    }
+
+    pub fn text(&self) -> &[U] {
+        &self.text
+    }
+
+    pub fn scanned_units(&self) -> usize {
+        self.scanned
+    }
+
+    pub fn events(&self) -> impl Iterator<Item = Event> + '_ {
+        self.chunks.iter().flat_map(|chunk| {
+            chunk.events.iter().map(|event| Event {
+                span: event.span.offset(chunk.start),
+                ..*event
+            })
+        })
+    }
+
+    /// Replace `span` and reparse from a preceding line break through the
+    /// first matching parser state after the edit.
+    pub fn replace(&mut self, span: Span, replacement: &[U]) -> Result<(), InvalidEdit> {
+        if span.from > span.to || span.to > self.text.len() {
+            return Err(InvalidEdit);
+        }
+        if self.text[span.from..span.to] == *replacement {
+            self.scanned = 0;
+            return Ok(());
+        }
+        let change = Change {
+            old: span,
+            new_end: span.from + replacement.len(),
+        };
+        let restart = self
+            .chunks
+            .partition_point(|chunk| chunk.start < span.from)
+            .saturating_sub(1);
+        self.text
+            .splice(span.from..span.to, replacement.iter().copied());
+        self.lines.replace(&self.text, span, change.new_end);
+        let old = &self.chunks[restart..];
+        let (updated, scanned, reused) = scan(
+            &self.text,
+            old[0].start,
+            old[0].state.clone(),
+            old,
+            Some(change),
+            self.keep_events,
+        );
+        self.scanned = scanned;
+        if let Some(index) = reused {
+            let index = restart + index;
+            for chunk in &mut self.chunks[index..] {
+                chunk.remap(change);
+            }
+            self.chunks.splice(restart..index, updated);
+        } else {
+            self.chunks.truncate(restart);
+            self.chunks.extend(updated);
+        }
+        Ok(())
+    }
+
+    pub fn syntax_diagnostics(&self, options: LintOptions<'_>) -> Vec<Diagnostic> {
+        self.chunks
+            .iter()
+            .flat_map(|chunk| &chunk.problems)
+            .filter(|problem| problem.source() == "syntax")
+            .filter_map(|problem| problem.diagnostic(&self.text, &self.lines, options))
+            .collect()
+    }
+
+    pub fn diagnostics(&self, options: LintOptions<'_>) -> Vec<Diagnostic> {
+        let diagnostics = self
+            .chunks
+            .iter()
+            .flat_map(|chunk| &chunk.problems)
+            .filter_map(|problem| problem.diagnostic(&self.text, &self.lines, options))
+            .collect();
+        suppressions::apply(
+            &self.text,
+            &self.lines,
+            self.chunks
+                .iter()
+                .flat_map(|chunk| chunk.comments.iter().copied()),
+            diagnostics,
+            options,
+        )
+    }
+}
+
+fn scan<U: Unit>(
+    text: &[U],
+    start: usize,
+    state: State,
+    old: &[Chunk],
+    change: Option<Change>,
+    keep_events: bool,
+) -> (Vec<Chunk>, usize, Option<usize>) {
+    let mut chunks = Vec::new();
+    let mut current = Chunk::new(start, state.clone());
+    let mut scanner = Scanner::new(text, state, start, keep_events);
+    let mut candidate = change.map_or(0, |change| {
+        old.partition_point(|chunk| chunk.start <= start || chunk.start < change.old.to)
+    });
+    let mut reused = None;
+    let end = scanner.run(start, |scanner, offset| {
+        let mut old_checkpoint = false;
+        if let Some(change) = change.filter(|change| offset >= change.new_end) {
+            while old
+                .get(candidate)
+                .is_some_and(|chunk| change.suffix(chunk.start) < offset)
+            {
+                candidate += 1;
+            }
+            if let Some(previous) = old
+                .get(candidate)
+                .filter(|chunk| change.suffix(chunk.start) == offset)
+            {
+                old_checkpoint = true;
+                let mut mapped = previous.state.clone();
+                if mapped.remap(change).is_some() && mapped == scanner.state {
+                    reused = Some(candidate);
+                    return true;
+                }
+                candidate += 1;
+            }
+        }
+        let stride = CHECKPOINT_INTERVAL.max(scanner.state.checkpoint_cost());
+        if offset - current.start >= stride || (old_checkpoint && stride == CHECKPOINT_INTERVAL) {
+            current.capture(scanner);
+            chunks.push(mem::replace(
+                &mut current,
+                Chunk::new(offset, scanner.state.clone()),
+            ));
+            scanner.base = offset;
+        }
+        false
+    });
+    if reused.is_none() {
+        scanner.finish();
+    }
+    current.capture(&mut scanner);
+    chunks.push(current);
+    (chunks, end - start, reused)
+}
+
+pub fn check_syntax(text: &str, options: LintOptions<'_>) -> Vec<Diagnostic> {
+    Document::for_lint(text.as_bytes().to_vec()).syntax_diagnostics(options)
+}
+
+pub fn lint(text: &str, options: LintOptions<'_>) -> Vec<Diagnostic> {
+    Document::for_lint(text.as_bytes().to_vec()).diagnostics(options)
+}
+
+impl Problem {
+    fn code(self) -> &'static str {
+        use ProblemKind::*;
+        match self.kind {
+            UnexpectedEnvironment(_) | MismatchedEnvironment { .. } | UnclosedEnvironment(_) => {
+                "unmatched-environment"
+            }
+            UnexpectedBrace | UnclosedBrace => "unmatched-brace",
+            UnclosedMath(_) | NestedMath { .. } | UnexpectedMath(_) | MismatchedMath { .. } => {
+                "unmatched-math"
+            }
+            Ellipsis => "ellipsis",
+            MathOperator => "math-operator",
+            NonbreakingSpace { .. } => "nonbreaking-space",
+        }
+    }
+
+    fn source(self) -> &'static str {
+        match self.kind {
+            ProblemKind::Ellipsis
+            | ProblemKind::MathOperator
+            | ProblemKind::NonbreakingSpace { .. } => "lint",
+            _ => "syntax",
+        }
+    }
+
+    fn diagnostic<U: Unit>(
+        self,
+        text: &[U],
+        index: &LineIndex,
+        options: LintOptions<'_>,
+    ) -> Option<Diagnostic> {
+        use ProblemKind::*;
+
+        let code = self.code();
+        let severity = options.level(code);
+        if severity == RuleLevel::Off {
+            return None;
+        }
+        let source = self.source();
+        let slice = |span: Span| U::to_string(&text[span.from..span.to]);
+        let fix = |title: String, span, replacement: &str| {
+            vec![Fix {
+                title,
+                safe: true,
+                edits: vec![TextEdit {
+                    location: index.range(text, span),
+                    text: replacement.into(),
+                }],
+            }]
+        };
+        let mut fixes = Vec::new();
+        let message = match self.kind {
+            UnexpectedEnvironment(name) => format!(
+                r"Unexpected \end{{{}}} without matching \begin",
+                slice(name)
+            ),
+            MismatchedEnvironment { found, expected } => format!(
+                r"Mismatched \end{{{}}}; expected \end{{{}}}",
+                slice(found),
+                slice(expected)
+            ),
+            UnclosedEnvironment(name) => format!("Unclosed environment “{}”", slice(name)),
+            UnexpectedBrace => "Unmatched closing brace “}”".into(),
+            UnclosedBrace => "Unclosed brace “{”".into(),
+            UnclosedMath(delimiter) => format!("Unclosed math delimiter {}", delimiter.open()),
+            NestedMath { found, expected } => format!(
+                "Nested math delimiter {} inside unclosed {}",
+                found.open(),
+                expected.open()
+            ),
+            UnexpectedMath(delimiter) => {
+                format!("Unexpected closing math delimiter {}", delimiter.close())
+            }
+            MismatchedMath { found, expected }
+                if matches!(found, Delimiter::Dollar | Delimiter::DoubleDollar) =>
+            {
+                format!(
+                    "Mismatched math delimiter: expected {}, found {}",
+                    expected.open(),
+                    found.close()
+                )
+            }
+            MismatchedMath { found, expected } => format!(
+                "Mismatched math delimiter: expected closing for {}, found {}",
+                expected.open(),
+                found.close()
+            ),
+            Ellipsis => {
+                let followed_by_word =
+                    U::bmp_at(text, self.span.to).is_some_and(|c| is_word(c) || is_js_space(c));
+                fixes = fix(
+                    r"Use \dots".into(),
+                    self.span,
+                    if followed_by_word {
+                        r"\dots{}"
+                    } else {
+                        r"\dots"
+                    },
+                );
+                r"Use \dots for an ellipsis; three periods are spaced too tightly".into()
+            }
+            MathOperator => {
+                let operator = slice(self.span);
+                fixes = fix(
+                    format!(r"Use \{operator}"),
+                    Span::new(self.span.from, self.span.from),
+                    r"\",
+                );
+                format!(
+                    r"Use \{operator}; plain {operator} is set in italics as a product of variables"
+                )
+            }
+            NonbreakingSpace { command } => {
+                fixes = fix("Use ~".into(), Span::new(self.span.from, command.from), "~");
+                format!(
+                    "Use ~ before {} so a line break can't separate it from the word before",
+                    slice(command)
+                )
+            }
+        };
+        Some(Diagnostic {
+            source,
+            code,
+            severity,
+            message,
+            path: options.path.map(String::from),
+            location: index.range(text, self.span),
+            fixes,
+        })
+    }
+}

@@ -1,0 +1,72 @@
+name: Rust LaTeX core
+
+on:
+  pull_request:
+    paths:
+      - "Cargo.*"
+      - "rust-toolchain.toml"
+      - "crates/**"
+      - "scripts/latex-core/**"
+      - "packages/latex/**"
+      - "packages/lint/**"
+      - "bun.lock"
+      - ".github/workflows/latex-core.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.*"
+      - "rust-toolchain.toml"
+      - "crates/**"
+      - "scripts/latex-core/**"
+      - "packages/latex/**"
+      - "packages/lint/**"
+      - "bun.lock"
+      - ".github/workflows/latex-core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-ci
+        with:
+          playwright: "true"
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
+            target
+          key: ${{ runner.os }}-latex-rust-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - name: Install Rust and WASM binding generator
+        run: |
+          rustup show active-toolchain
+          if ! wasm-bindgen --version | grep -qx 'wasm-bindgen 0.2.121'; then
+            cargo install --locked wasm-bindgen-cli --version 0.2.121
+          fi
+      - name: Check and test Rust
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          cargo test --locked --workspace --release
+      - name: Build native and WebAssembly bindings
+        run: |
+          cargo build --locked -p texfolia_node
+          cp target/debug/libtexfolia_node.so target/debug/texfolia_node.node
+          cargo build --locked -p texfolia_wasm --profile wasm --target wasm32-unknown-unknown
+          wasm-bindgen --target web --out-dir target/texfolia-wasm target/wasm32-unknown-unknown/wasm/texfolia_wasm.wasm
+      - name: Compare native and WASM diagnostics to the TypeScript packages
+        env:
+          TEXFOLIA_WASM_DIR: target/texfolia-wasm
+        run: |
+          bun run --filter @texfolia/latex --filter @texfolia/lint test
+          bun --conditions=@texfolia/source scripts/latex-core/parity.ts
+      - name: Gate browser lint latency and incremental rescan work
+        run: bun scripts/latex-core/browser-bench.ts

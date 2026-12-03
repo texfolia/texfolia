@@ -1,0 +1,27 @@
+[package]
+name = "texfolia_core"
+description = "The Texfolia LaTeX toolchain's core: an incremental parser, syntax checks, lint rules, diagnostics and texfolia.toml."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["config"]
+# Reading texfolia.toml. It needs the standard library and a TOML parser, so
+# the WebAssembly build leaves it out.
+config = ["std", "dep:toml", "dep:regex"]
+std = []
+
+[dependencies]
+regex = { version = "1", optional = true }
+serde = { version = "1", default-features = false, features = [
+  "alloc",
+  "derive",
+] }
+toml = { version = "0.9", optional = true, default-features = false, features = ["parse", "preserve_order"] }
+
+[lints]
+workspace = true

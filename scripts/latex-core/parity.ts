@@ -1,0 +1,202 @@
+import { deepStrictEqual } from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, relative, resolve } from "node:path";
+
+import {
+  type Diagnostic,
+  parseConfig,
+  type RuleLevel,
+} from "../../packages/latex/src/index.js";
+import { checkSyntax } from "../../packages/latex/src/syntax/index.js";
+import { lint, rules } from "../../packages/lint/src/index.js";
+
+type Levels = Record<string, RuleLevel>;
+type NativeDocument = {
+  diagnostics(rules?: Levels, path?: string): Diagnostic[];
+  syntaxDiagnostics(rules?: Levels, path?: string): Diagnostic[];
+  replace(from: number, to: number, text: Uint16Array): void;
+};
+type NativeBindings = {
+  LatexDocument: new (text: Uint16Array) => NativeDocument;
+  parseConfig(text: string, path?: string): ReturnType<typeof parseConfig>;
+};
+type WasmBindings = {
+  default(options: { module_or_path: Uint8Array }): Promise<unknown>;
+  LatexDocument: new (text: Uint16Array) => {
+    diagnostics(rules?: string, path?: string): string;
+    free(): void;
+  };
+};
+
+const { LatexDocument, parseConfig: nativeConfig }: NativeBindings =
+  createRequire(import.meta.url)(
+    resolve(
+      process.env.TEXFOLIA_NATIVE_ADDON ?? "target/debug/texfolia_node.node",
+    ),
+  );
+
+const implemented = new Set([
+  "unmatched-environment",
+  "unmatched-brace",
+  "unmatched-math",
+  "ellipsis",
+  "math-operator",
+  "nonbreaking-space",
+  "unused-suppression",
+]);
+const levels: Levels = Object.fromEntries(
+  rules
+    .filter(({ code }) => !implemented.has(code))
+    .map(({ code }) => [code, "off"]),
+);
+const wasmDir = process.env.TEXFOLIA_WASM_DIR;
+const wasm: WasmBindings | undefined = wasmDir
+  ? await import(resolve(wasmDir, "texfolia_wasm.js"))
+  : undefined;
+if (wasm && wasmDir) {
+  await wasm.default({
+    module_or_path: readFileSync(resolve(wasmDir, "texfolia_wasm_bg.wasm")),
+  });
+}
+
+function compareLint(text: string, path: string, native: NativeDocument) {
+  const expected = lint(text, { rules: levels, path });
+  deepStrictEqual(native.diagnostics(levels, path), expected, path);
+  if (wasm) {
+    const document = new wasm.LatexDocument(utf16(text));
+    try {
+      deepStrictEqual(
+        JSON.parse(document.diagnostics(JSON.stringify(levels), path)),
+        expected,
+        path,
+      );
+    } finally {
+      document.free();
+    }
+  }
+}
+
+function utf16(text: string): Uint16Array {
+  const units = new Uint16Array(text.length);
+  for (let i = 0; i < text.length; i++) units[i] = text.charCodeAt(i);
+  return units;
+}
+
+function texFiles(root: string): string[] {
+  return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(root, entry.name);
+    if (entry.isDirectory()) return texFiles(path);
+    return entry.isFile() && entry.name.endsWith(".tex") ? [path] : [];
+  });
+}
+
+const scannerCases = [
+  String.raw`\begin{itemize}
+\end{enumerate}`,
+  String.raw`\begin{document}
+\begin{itemize}
+\item a
+\end{document}`,
+  String.raw`\end{orphan}`,
+  String.raw`\begin{verbatim}
+no end`,
+  String.raw`Hello \textbf{world`,
+  "😀 }",
+  "Café\r\n} a\r{",
+  String.raw`Math $x + y`,
+  String.raw`Math \(x\]`,
+  String.raw`\(\text{3$\times$3}\) $a \mbox{b $c$}$ \[ \text{if $x$} \]
+\begin{align}
+  h = \left[ \begin{array}{c} a \\ b \end{array} \right] + \sqrt[3]{x} + [0, 1)
+\end{align}`,
+  String.raw`$a \text{b $c} d$`,
+  String.raw`See Fig. \ref{first}; figure
+\ref{second}, café \cite{a}, word \citep{b}, C...é.
+Use... here, here..., and $x_{max} + sin(x) + x_log$. 𐐀...
+\label{...}\cite[...]{name...} \def\macro#1{...} \[\text{x...}\]
+\begin{tikzpicture}\node {Skip...};\end{tikzpicture}`,
+  "% texfolia-ignore ellipsis\r\nwait...\r\n  another... %% texfolia-ignore ellipsis: quote",
+  "% texfolia-ignore-start ellipsis\nUse...\n% texfolia-ignore-end\nLeave...",
+  "% texfolia-ignore-start immmaginary, ellipsis: quote\nNo problems\n% texfolia-ignore-end",
+  "% texfolia-ignore-file ellipsis, unmatched-math\nwait...\n",
+  "% texfolia-ignore-start\n  % texfolia-ignore-start ellipsis\n...\n% texfolia-ignore-end\n...\n% texfolia-ignore-end",
+  "",
+];
+const grammar = readFileSync(
+  new URL("../../packages/latex/test/cases.txt", import.meta.url),
+  "utf8",
+);
+for (const testCase of grammar.split(/^# .*$/m).slice(1)) {
+  const [source] = testCase.split(/^==>$/m);
+  if (source !== undefined) scannerCases.push(source.trim());
+}
+
+for (const [i, text] of scannerCases.entries()) {
+  const path = `case-${i + 1}.tex`;
+  const native = new LatexDocument(utf16(text));
+  deepStrictEqual(
+    native.syntaxDiagnostics(levels, path),
+    checkSyntax(text, { rules: levels, path }),
+    path,
+  );
+  compareLint(text, path, native);
+}
+
+const fixtures = join(import.meta.dir, "fixtures");
+const corpus = process.env.TEXFOLIA_BENCH_CORPUS;
+const files = [fixtures, ...(corpus ? [corpus] : [])].flatMap(texFiles);
+const mismatches: string[] = [];
+for (const file of files) {
+  const path = relative(
+    corpus && file.startsWith(corpus) ? corpus : fixtures,
+    file,
+  );
+  const text = readFileSync(file, "utf8");
+  const native = new LatexDocument(utf16(text));
+  try {
+    compareLint(text, path, native);
+  } catch (error) {
+    mismatches.push(path);
+    console.error(error instanceof Error ? error.message : error);
+  }
+}
+deepStrictEqual(
+  mismatches,
+  [],
+  "Files with different Rust and TypeScript diagnostics",
+);
+
+const configCases = [
+  "",
+  '[fmt]\nwraplen = 100\ntabchar = "tab"\nformat-tables = true\nlists = ["steps"]\n[lint.rules]\nunmatched-brace = "off"\n',
+  '[fmt]\nwrap = true\nwrapmin = 42.0\nwraplen = 0x80\nwrap-chars = [" ", "é"]\nverbatims = ["asm"]\nno-indent-envs = ["abstract"]\n',
+  '[lint]\nrules = {}\n[fmt]\nwrap = true\ntabsize = 300\ncolour = "red"\n[unknown]\n',
+  '[lint.rules]\nBad_Code = "error"\nunmatched-math = "loud"\n',
+  '[fmt]\nwrap = 1\nwraplen = -5\nwrapmin = 0.1\ntabsize = 256\ntabchar = "a"\nlists = ["", 2]\nwrap-chars = ["😀", "ab"]\n',
+  "lint.rules = false",
+  "fmt = false\nfoo = []",
+  'lint = { rules = { ellipsis = "info" } }',
+  "[fmt]\nwrap = \n",
+  "x = ???\n",
+  "[broken\n",
+  "[fmt]\nwrap=true\nwrap=false\n",
+  "bad=[\n",
+  "x=01\n",
+  "x=[1 2]\n",
+  "x=true xx\n",
+  "x=9007199254740992\n",
+  'x="unfinished\n',
+  'x="unfinished',
+];
+for (const text of configCases) {
+  deepStrictEqual(
+    nativeConfig(text, "a/texfolia.toml"),
+    JSON.parse(JSON.stringify(parseConfig(text, "a/texfolia.toml"))),
+    text,
+  );
+}
+
+console.log(
+  `Matched TypeScript on ${scannerCases.length} scanner cases, ${files.length} .tex files, and ${configCases.length} config cases.`,
+);
