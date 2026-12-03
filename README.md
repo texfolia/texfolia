@@ -25,9 +25,11 @@ The formatter, linter, and parser behind the editor are MIT packages on npm.
 They read the same `texfolia.toml`, so a project formats and lints the same way
 in a terminal, in CI, and in the editor.
 
+They're in alpha, published under npm's `alpha` tag:
+
 ```sh
-npx texfolia fmt     # format every LaTeX file here
-npx texfolia lint    # find and fix problems
+npx texfolia@alpha fmt     # format every LaTeX file here
+npx texfolia@alpha lint    # find and fix problems
 ```
 
 | Package                                                                                            | What it does                                                   | Docs                                                                                          |

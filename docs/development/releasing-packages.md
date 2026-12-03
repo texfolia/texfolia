@@ -18,6 +18,16 @@ A workspace package is published when its `package.json` has no
 private packages, but never publishes them. Apps and app-only packages are in
 the `ignore` list of `.changeset/config.json`.
 
+## Alpha releases
+
+The repository is in Changesets' prerelease mode (`.changeset/pre.json`, tag
+`alpha`), so releases are versioned `0.1.0-alpha.0`, `0.1.0-alpha.1`, and so
+on, and published under npm's `alpha` dist-tag: people install them with
+`npm install texfolia@alpha`. To make the first stable release, run
+`bun changeset pre exit`, commit, and release as below; the next version PR
+then bumps to `0.1.0` and publishes it as `latest`. Update the `@alpha`
+install commands in the README and the package docs at the same time.
+
 ## Record a change
 
 In a pull request that changes a published package, run `bun changeset`, pick
@@ -57,17 +67,24 @@ versions.
 
 ## npm access
 
-The workflow publishes with the `NPM_TOKEN` repository secret: a granular npm
-access token with read and write access to all packages, since a package that
-isn't on npm yet can't be picked by name, and the `@texfolia` organization.
-npm limits how long such a token lasts, so replace the secret when it expires.
-A new package can only be published with a token.
+The workflow publishes with
+[trusted publishing](https://docs.npmjs.com/trusted-publishers): npm accepts a
+publish from the `release.yml` workflow of `texfolia/texfolia` without any
+stored token, and adds provenance. Each package on npmjs.com has a trusted
+publisher set to that repository and workflow.
 
-After the first release, you can set up
-[trusted publishing](https://docs.npmjs.com/trusted-publishers) for each
-package on npmjs.com, using the `texfolia/texfolia` repository and the
-`release.yml` workflow, and then remove the token. The workflow already has the
-`id-token: write` permission and npm 11 that trusted publishing needs.
+npm only lets you add a trusted publisher to a package that already exists, so
+a brand-new package's first version needs a token:
+
+1. On npmjs.com, create a granular access token with read and write access to
+   all packages (a package that isn't on npm yet can't be picked by name) and
+   the `@texfolia` organization, with **Bypass two-factor authentication**
+   checked, expiring in 7 days.
+2. Add it as the `NPM_TOKEN` repository secret and run the release.
+3. Add the trusted publisher to the new package on npmjs.com (Settings →
+   Trusted publishing → GitHub Actions: organization `texfolia`, repository
+   `texfolia`, workflow `release.yml`).
+4. Delete the `NPM_TOKEN` secret and the token.
 
 ## Issues
 

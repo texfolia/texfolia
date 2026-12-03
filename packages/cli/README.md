@@ -11,7 +11,7 @@ through `@texfolia/fmt`, configured by the `[fmt]` table of
 ## Install
 
 ```sh
-npm install --save-dev texfolia
+npm install --save-dev texfolia@alpha
 ```
 
 Needs Node 20 or later, or Bun.

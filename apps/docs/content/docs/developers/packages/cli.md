@@ -16,7 +16,7 @@ or later, or Bun. There's nothing to compile and no Rust toolchain to install.
 ## Install
 
 ```sh
-npm install --save-dev texfolia
+npm install --save-dev texfolia@alpha
 npx texfolia fmt
 ```
 
