@@ -8,7 +8,7 @@ export const spellingLanguages = ["en-US", "en-GB", "en-CA", "off"] as const;
 export const spellingLanguageSchema = v.picklist(spellingLanguages);
 export type SpellingLanguage = v.InferOutput<typeof spellingLanguageSchema>;
 export type SpellingDialect = Exclude<SpellingLanguage, "off">;
-export const defaultSpellingLanguage: SpellingLanguage = "en-US";
+const defaultSpellingLanguage: SpellingLanguage = "en-US";
 
 export const spellingLanguageLabels: Record<SpellingDialect, string> = {
   "en-US": "English (US)",

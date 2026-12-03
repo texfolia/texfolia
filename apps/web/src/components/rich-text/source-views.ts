@@ -98,7 +98,7 @@ function renderMath(
  * Shows an atom of source (a raw block, math, a citation…) and edits it as
  * text in place: double-click it, or select it and press Enter.
  */
-export class SourceView implements NodeView {
+class SourceView implements NodeView {
   dom: HTMLElement;
   private body: HTMLElement;
   private editor: HTMLTextAreaElement | null = null;
