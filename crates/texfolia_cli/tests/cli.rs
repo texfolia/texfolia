@@ -531,3 +531,59 @@ fn cache_returns_identical_results_and_invalidates_on_change() {
             .contains("No problems found in 2 files.")
     );
 }
+
+#[test]
+fn lsp_subcommand_speaks_jsonrpc_over_stdio() {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+
+    let bin = env!("CARGO_BIN_EXE_texfolia");
+
+    // --help exits 0 and documents the subcommand.
+    let help = Command::new(bin).args(["lsp", "--help"]).output().unwrap();
+    assert_eq!(help.status.code(), Some(0));
+    assert!(
+        String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("texfolia lsp")
+    );
+
+    // Real stdio LSP initialize -> shutdown -> exit handshake.
+    let mut child = Command::new(bin)
+        .args(["lsp", "--stdio"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut stdin = child.stdin.take().unwrap();
+    let frame = |body: &str| format!("Content-Length: {}\r\n\r\n{body}", body.len());
+
+    let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#;
+    let initialized = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
+    let shutdown = r#"{"jsonrpc":"2.0","id":2,"method":"shutdown","params":null}"#;
+    let exit = r#"{"jsonrpc":"2.0","method":"exit","params":null}"#;
+
+    write!(
+        stdin,
+        "{}{}{}{}",
+        frame(init),
+        frame(initialized),
+        frame(shutdown),
+        frame(exit)
+    )
+    .unwrap();
+    drop(stdin);
+
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("\"documentFormattingProvider\":true"));
+    assert!(stdout.contains("\"source.fixAll.texfolia\""));
+}
