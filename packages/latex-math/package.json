@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Finds the math in a LaTeX document and the macros it defines, from the CodeMirror syntax tree.",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {

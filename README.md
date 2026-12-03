@@ -141,4 +141,4 @@ vulnerability, and [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) for the projects T
 
 ## License
 
-Texfolia is licensed under the [GNU General Public License v3.0](LICENSE).
+Texfolia is licensed under the [MIT License](LICENSE).

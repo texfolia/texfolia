@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Vim and Emacs keymaps for CodeMirror: their names, the chords each binds, lazy loading, and an undo hook for custom history.",
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "exports": {
