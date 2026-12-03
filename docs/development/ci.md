@@ -19,14 +19,15 @@ record test durations (see [Shards](#shards)).
 
 ## Jobs
 
-| Job          | Runs                                                                                     | When                                             |
-| ------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Lint         | `bun run check:repo`, `bun run lint:js`, `bun fmt --check`, and Go lint and formatting   | Always; Go only for compiler changes             |
-| Typecheck    | `turbo run typecheck`, which is `bun check` in every workspace                           | Changes in `apps/web`, `apps/docs`, or a package |
-| Build        | `turbo run build`, and the docs smoke test                                               | Same as Typecheck                                |
-| Unit tests   | The unit test files the change can reach, in shards, plus `go test` for compiler changes | When any test is reachable                       |
-| Integration  | The selected browser and database suites, in shards                                      | When any suite is selected                       |
-| LaTeX engine | Compiler integration tests and the suites that need the real compiler                    | Compiler changes or engine suites                |
+| Job                  | Runs                                                                                     | When                                             |
+| -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Lint                 | `bun run check:repo`, `bun run lint:js`, `bun fmt --check`, and Go lint and formatting   | Always; Go only for compiler changes             |
+| Typecheck            | `turbo run typecheck`, which is `bun check` in every workspace                           | Changes in `apps/web`, `apps/docs`, or a package |
+| Build                | `turbo run build`, and the docs smoke test                                               | Same as Typecheck                                |
+| Unit tests           | The unit test files the change can reach, in shards, plus `go test` for compiler changes | When any test is reachable                       |
+| Integration          | The selected browser and database suites, in shards                                      | When any suite is selected                       |
+| LaTeX engine suites  | The suites that need the real compiler                                                   | Compiler changes or engine suites                |
+| Compiler integration | `go test -tags integration` against the compiler image                                   | Same as LaTeX engine suites                      |
 
 Type checks and unit tests read workspace packages from source. Each package
 that builds to `dist` also exports its `src` under the `@texfolia/source`
@@ -134,16 +135,22 @@ counts as the median.
 
 ## LaTeX engine
 
-The `LaTeX engine` job builds `apps/compiler/Dockerfile` on top of the TeX Live
-base published to GHCR. Docker builds into its own image store in the
-background while the job installs dependencies. When the base for the current
-`texlive.profile` isn't published yet, `main` publishes it with Buildx and the
-GitHub Actions cache, and a pull request builds TeX Live from source, which
-takes about ten minutes.
+Two jobs run against the compiler image: `LaTeX engine suites` and
+`Compiler integration`. Each builds `apps/compiler/Dockerfile` on top of the
+TeX Live base published to GHCR (`.github/actions/compiler-image`). Docker
+builds into its own image store in the background while the job starts
+Postgres and MinIO and installs dependencies. Pulling the base takes about
+100 s and sets the jobs' pace. When the base for the current
+`texlive.profile` isn't published yet, the suites job publishes it from
+`main` with Buildx and the GitHub Actions cache, and a pull request builds
+TeX Live from source, which takes about ten minutes.
 
-The job then runs `go test -tags integration` against the container while the
-engine suites run: every engine builds a paper with a bibliography, and
-documents try to run commands and read another project.
+`Compiler integration` runs `go test -tags integration` with the tests in
+parallel: every engine builds a paper with a bibliography, and documents try
+to run commands and read another project. A compile is warm only on the slot
+that last built its project, so the job starts the compiler with
+`COMPILE_SLOTS=16`, more slots than the tests have projects. The endless
+document test runs alone, since it times the answer.
 
 ## Lint
 
