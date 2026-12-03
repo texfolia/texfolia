@@ -75,6 +75,7 @@
         "@texfolia/codemirror-lang-latex": "workspace:*",
         "@texfolia/contracts": "workspace:*",
         "@texfolia/db": "workspace:*",
+        "@texfolia/fmt": "workspace:*",
         "@texfolia/latex": "workspace:*",
         "@texfolia/latex-analysis": "workspace:*",
         "@texfolia/latex-commands": "workspace:*",
@@ -85,7 +86,6 @@
         "@texfolia/lint": "workspace:*",
         "@texfolia/rich-text": "workspace:*",
         "@texfolia/synctex": "workspace:*",
-        "@texfolia/tex-fmt": "workspace:*",
         "@tiptap/core": "^3.35.1",
         "@tiptap/extension-link": "^3.35.1",
         "@tiptap/extension-mention": "^3.35.1",
@@ -157,9 +157,9 @@
         "texfolia": "./dist/bin.js",
       },
       "dependencies": {
+        "@texfolia/fmt": "workspace:*",
         "@texfolia/latex": "workspace:*",
         "@texfolia/lint": "workspace:*",
-        "@texfolia/tex-fmt": "workspace:*",
       },
       "devDependencies": {
         "@texfolia/tsconfig": "workspace:*",
@@ -248,6 +248,15 @@
         "typescript": "^6.0.2",
       },
     },
+    "packages/fmt": {
+      "name": "@texfolia/fmt",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+      },
+    },
     "packages/latex": {
       "name": "@texfolia/latex",
       "version": "0.0.0",
@@ -259,7 +268,7 @@
         "@lezer/common": "^1.2.3",
         "@lezer/generator": "^1.7.3",
         "@lezer/lr": "^1.4.2",
-        "@texfolia/tex-fmt": "workspace:*",
+        "@texfolia/fmt": "workspace:*",
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
         "@valibot/to-json-schema": "^1.8.0",
@@ -405,15 +414,6 @@
     "packages/synctex": {
       "name": "@texfolia/synctex",
       "version": "0.0.0",
-      "devDependencies": {
-        "@texfolia/tsconfig": "workspace:*",
-        "@types/bun": "^1.4.4",
-        "typescript": "^6.0.2",
-      },
-    },
-    "packages/tex-fmt": {
-      "name": "@texfolia/tex-fmt",
-      "version": "0.1.0",
       "devDependencies": {
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
@@ -1232,6 +1232,8 @@
 
     "@texfolia/db": ["@texfolia/db@workspace:packages/db"],
 
+    "@texfolia/fmt": ["@texfolia/fmt@workspace:packages/fmt"],
+
     "@texfolia/latex": ["@texfolia/latex@workspace:packages/latex"],
 
     "@texfolia/latex-analysis": ["@texfolia/latex-analysis@workspace:packages/latex-analysis"],
@@ -1251,8 +1253,6 @@
     "@texfolia/rich-text": ["@texfolia/rich-text@workspace:packages/rich-text"],
 
     "@texfolia/synctex": ["@texfolia/synctex@workspace:packages/synctex"],
-
-    "@texfolia/tex-fmt": ["@texfolia/tex-fmt@workspace:packages/tex-fmt"],
 
     "@texfolia/tsconfig": ["@texfolia/tsconfig@workspace:packages/tsconfig"],
 

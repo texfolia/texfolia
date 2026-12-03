@@ -9,7 +9,7 @@ drive it stay in `src/routes` and `src/hooks`.
 | `@texfolia/latex`                 | Toolchain core: Lezer LaTeX and BibTeX grammars, `checkSyntax`, `texfolia.toml`, shared diagnostics |
 | `@texfolia/codemirror-lang-latex` | CodeMirror language support on those grammars: `.bst`, highlighting, folding, linter, completions   |
 | `@texfolia/lint`                  | The linter the editor runs, with safe and unsafe fixes                                              |
-| `@texfolia/tex-fmt`               | WebAssembly build and TypeScript wrapper for upstream MIT `tex-fmt`                                 |
+| `@texfolia/fmt`                   | WebAssembly build and TypeScript wrapper for upstream MIT `tex-fmt`                                 |
 | `@texfolia/latex-prose`           | Prose extraction with source ranges, texcount-style word counts, and spellcheck word spans          |
 | `@texfolia/synctex`               | SyncTeX reader: source line to PDF boxes and back, checked against the `synctex` tool               |
 | `@texfolia/latex-analysis`        | Project analysis and its worker logic, `LatexAnalyzer`, completions, outline, BibTeX keys           |
@@ -41,7 +41,7 @@ catalog. Every editor tab
 shares one format worker and one Harper (spelling and grammar) worker, and `LatexAnalyzer` keeps one
 analysis worker per workspace while files come and go. A worker that fails is
 terminated and replaced on the next request. The format worker uses
-`@texfolia/tex-fmt` and the Harper worker uses `harper.js`'s slim binary; Vite
+`@texfolia/fmt` and the Harper worker uses `harper.js`'s slim binary; Vite
 bundles both WASM assets.
 
 Compile integration (build history, compile logs, source sync, shared PDFs) is

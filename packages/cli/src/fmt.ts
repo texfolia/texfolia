@@ -1,8 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, relative } from "node:path";
 
+import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/fmt";
 import { type Diagnostic, formatDiagnostic } from "@texfolia/latex";
-import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/tex-fmt";
 
 import { ConfigFinder } from "./config.js";
 import { collectFiles, errorMessage, reportInvalidConfigs } from "./files.js";

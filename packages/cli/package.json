@@ -47,9 +47,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@texfolia/fmt": "workspace:*",
     "@texfolia/latex": "workspace:*",
-    "@texfolia/lint": "workspace:*",
-    "@texfolia/tex-fmt": "workspace:*"
+    "@texfolia/lint": "workspace:*"
   },
   "devDependencies": {
     "@texfolia/tsconfig": "workspace:*",

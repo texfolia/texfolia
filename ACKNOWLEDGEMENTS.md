@@ -15,7 +15,7 @@ license is in `node_modules`, the Go module cache, or the engine image.
 - The [CTAN](https://ctan.org) community, whose packages the compiler image
   carries.
 - [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt): LaTeX source formatter
-  (MIT), compiled to WebAssembly in `@texfolia/tex-fmt`.
+  (MIT), compiled to WebAssembly in `@texfolia/fmt`.
 
 ## Editor and workspace
 

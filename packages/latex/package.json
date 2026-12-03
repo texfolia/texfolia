@@ -63,7 +63,7 @@
     "@lezer/common": "^1.2.3",
     "@lezer/generator": "^1.7.3",
     "@lezer/lr": "^1.4.2",
-    "@texfolia/tex-fmt": "workspace:*",
+    "@texfolia/fmt": "workspace:*",
     "@texfolia/tsconfig": "workspace:*",
     "@types/bun": "^1.4.4",
     "@valibot/to-json-schema": "^1.8.0",

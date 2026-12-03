@@ -1,4 +1,4 @@
-import { type TexFmtOptions, texFmtOptionsFromConfig } from "@texfolia/tex-fmt";
+import { type TexFmtOptions, texFmtOptionsFromConfig } from "@texfolia/fmt";
 
 import type { FormatSettings } from "./format";
 
