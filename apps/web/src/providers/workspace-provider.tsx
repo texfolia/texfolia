@@ -159,7 +159,7 @@ export function useWorkspaceActions() {
   return required(useContext(ActionsContext));
 }
 /** The workspace store itself, for reading the latest state in events. */
-export function useWorkspaceStore() {
+function useWorkspaceStore() {
   return required(useContext(StoreContext));
 }
 /**

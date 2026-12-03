@@ -117,7 +117,7 @@ function SettingsShortcuts() {
   return null;
 }
 
-export function useSettingsStore() {
+function useSettingsStore() {
   const store = useContext(SettingsContext);
   if (!store) throw new Error("Missing settings provider");
   return store;

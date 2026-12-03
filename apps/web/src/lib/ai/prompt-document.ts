@@ -12,13 +12,13 @@ import { skillFolderName } from "./skills";
 
 export type ReferenceKind = "file" | "skill";
 
-export const PromptDocument = Node.create({
+const PromptDocument = Node.create({
   name: "doc",
   topNode: true,
   content: "paragraph+",
 });
 
-export const PromptParagraph = Node.create({
+const PromptParagraph = Node.create({
   name: "paragraph",
   content: "inline*",
   priority: 1000,
@@ -26,10 +26,10 @@ export const PromptParagraph = Node.create({
   renderHTML: () => ["p", 0],
 });
 
-export const PromptText = Node.create({ name: "text", group: "inline" });
+const PromptText = Node.create({ name: "text", group: "inline" });
 
 /** A project file or Agent Skill, named by its path. */
-export const PromptReference = Node.create({
+const PromptReference = Node.create({
   name: "reference",
   group: "inline",
   inline: true,

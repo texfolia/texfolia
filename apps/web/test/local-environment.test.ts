@@ -4,14 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 // eslint-disable-next-line import/default -- TypeScript is CommonJS and Bun provides its default import.
 import ts from "typescript";
 import * as v from "valibot";
 import { getPlatformProxy } from "wrangler";
 
 import { assertLocalEnvironment } from "../../../scripts/local-environment.mts";
-import { migrateLocalSources } from "../scripts/migrate-local-storage";
 
 test("local development rejects cloud endpoints and environment overrides", () => {
   for (const key of [
@@ -73,58 +71,6 @@ test("default Worker storage writes stay in a disposable local emulator", async 
     ).toBe("local content");
   } finally {
     await platform.dispose();
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("local bucket migration preserves files and metadata without overwriting or restoring later deletions", async () => {
-  const directory = await mkdtemp(
-    join(tmpdir(), "texfolia-local-source-upgrade-"),
-  );
-  const open = () =>
-    new Miniflare({
-      ...convertV4MiniflareOptions({
-        modules: true,
-        script: "export default { fetch() { return new Response(null); } }",
-        r2Buckets: {
-          PREVIOUS: "texfolia-sources",
-          SOURCES: "texfolia-sources-local",
-        },
-      }),
-      resourcePersistencePath: directory,
-    });
-  let runtime = open();
-  try {
-    const previous = await runtime.getR2Bucket("PREVIOUS");
-    await previous.put("source.tex", "original source", {
-      customMetadata: { hash: "source-hash" },
-      httpMetadata: { contentType: "text/plain" },
-    });
-    await previous.put("edited.tex", "old edit");
-    await (await runtime.getR2Bucket("SOURCES")).put("edited.tex", "new edit");
-    await runtime.dispose();
-    await migrateLocalSources(directory);
-    runtime = open();
-    const sources = await runtime.getR2Bucket("SOURCES");
-    const copied = await sources.get("source.tex");
-    expect(await copied?.text()).toBe("original source");
-    expect(copied?.customMetadata).toEqual({ hash: "source-hash" });
-    expect(copied?.httpMetadata?.contentType).toBe("text/plain");
-    expect(await (await sources.get("edited.tex"))?.text()).toBe("new edit");
-    expect(
-      await (
-        await (await runtime.getR2Bucket("PREVIOUS")).get("source.tex")
-      )?.text(),
-    ).toBe("original source");
-    await sources.delete("source.tex");
-    await runtime.dispose();
-    await migrateLocalSources(directory);
-    runtime = open();
-    expect(
-      await (await runtime.getR2Bucket("SOURCES")).get("source.tex"),
-    ).toBeNull();
-  } finally {
-    await runtime.dispose();
     await rm(directory, { recursive: true, force: true });
   }
 });

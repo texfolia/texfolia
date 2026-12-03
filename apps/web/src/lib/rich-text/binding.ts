@@ -91,7 +91,7 @@ export function applyTextChanges(text: Y.Text, changes: readonly TextChange[]) {
  * A transaction that turns the editor's document into `next`, replacing only
  * what differs so the selection and unchanged nodes stay where they are.
  */
-export function patchDocument(
+function patchDocument(
   state: EditorState,
   next: ProseMirrorNode,
 ): Transaction | null {

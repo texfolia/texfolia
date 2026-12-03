@@ -21,7 +21,7 @@ import {
   projectNodePaths,
 } from "./paths";
 
-export const defaultAssetFolder = "figures";
+const defaultAssetFolder = "figures";
 
 const imageMimeExtensions = new Map([
   ["image/png", "png"],
@@ -48,7 +48,7 @@ export function isImageFile(file: Pick<File, "name" | "type">): boolean {
   );
 }
 
-export function extensionForImage(file: Pick<File, "name" | "type">): string {
+function extensionForImage(file: Pick<File, "name" | "type">): string {
   const fromMime = imageMimeExtensions.get(
     file.type.toLowerCase().split(";")[0]?.trim() ?? "",
   );

@@ -22,7 +22,7 @@ const loginMethods = new Set<string>([
   "email-otp",
 ]);
 
-export const emailSchema = v.pipe(
+const emailSchema = v.pipe(
   v.string(),
   v.trim(),
   v.email("Enter a valid email address."),

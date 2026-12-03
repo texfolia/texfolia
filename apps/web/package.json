@@ -13,7 +13,7 @@
     "cf:typegen": "bun run cloudflare:types",
     "cloudflare:types": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler types --strict-vars=false",
     "deploy": "wrangler deploy --env production",
-    "dev": "bun run scripts/migrate-local-storage.ts && vite dev --port 3000 --strictPort",
+    "dev": "vite dev --port 3000 --strictPort",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "generate-routes": "bun run scripts/generate-routes.ts",

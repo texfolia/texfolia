@@ -37,7 +37,7 @@ import {
  * Undo and redo through the file's shared `Y.UndoManager`, so they follow
  * the same history in source and visual mode.
  */
-export const SourceHistory = Extension.create<{
+const SourceHistory = Extension.create<{
   undoManager: Y.UndoManager | null;
 }>({
   name: "sourceHistory",
