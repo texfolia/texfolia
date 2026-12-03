@@ -37,6 +37,26 @@ const workspaces = ["apps", "packages"]
     return { dir, text, manifest: JSON.parse(text) };
   });
 const byName = new Map(workspaces.map((w) => [w.manifest.name, w.manifest]));
+
+// Publishing before `changeset version` would publish the old versions, as
+// happened with 0.0.0 on the first release. In prerelease mode, changesets
+// already versioned stay in the folder and are listed in pre.json.
+const changesetDir = join(root, ".changeset");
+const prePath = join(changesetDir, "pre.json");
+const preState = existsSync(prePath)
+  ? JSON.parse(readFileSync(prePath, "utf8"))
+  : undefined;
+const versioned = new Set(preState?.mode === "pre" ? preState.changesets : []);
+const pending = readdirSync(changesetDir)
+  .filter((file) => file.endsWith(".md") && file !== "README.md")
+  .map((file) => file.slice(0, -".md".length))
+  .filter((id) => !versioned.has(id));
+if (pending.length && !checkOnly) {
+  console.error(
+    `Not publishing: ${pending.length} changeset(s) haven't been versioned yet (${pending.join(", ")}). Merge the version pull request, pull, and run this again.`,
+  );
+  process.exit(1);
+}
 const published = workspaces.filter((w) => !w.manifest.private);
 
 function run(command, args, options = {}) {
