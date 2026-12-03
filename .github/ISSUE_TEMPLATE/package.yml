@@ -1,0 +1,41 @@
+name: Toolchain package
+description: A bug or idea for the texfolia command or an @texfolia/* package on npm.
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: The issue is labeled with the package you pick.
+      options:
+        - texfolia
+        - "@texfolia/latex"
+        - "@texfolia/lint"
+        - "@texfolia/fmt"
+        - "@texfolia/codemirror-lang-latex"
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The package version, from `npm ls` or `texfolia --version`.
+      placeholder: 0.1.0
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. For an idea, what you'd like and why.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: LaTeX, config, or code to reproduce
+      description: A minimal document, the texfolia.toml you used, or the API call.
+      render: text
+  - type: input
+    id: environment
+    attributes:
+      label: Runtime and OS
+      placeholder: Node 24 on macOS 26

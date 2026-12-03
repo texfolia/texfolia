@@ -1,5 +1,8 @@
 name: Release
 
+# Run by hand from the Actions tab. With pending changesets it opens (or
+# updates) the "version packages" pull request; once that is merged, run it
+# again to publish to npm. See docs/development/releasing-packages.md.
 on:
   workflow_dispatch:
 
@@ -9,7 +12,7 @@ concurrency:
 
 jobs:
   release:
-    name: Version and publish @texfolia/* packages
+    name: Version and publish the npm packages
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -19,6 +22,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      # Trusted publishing needs npm 11.5 or later.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: ./.github/actions/setup-ci
       - name: Create Release Pull Request or Publish to npm
         uses: changesets/action@v1
@@ -27,7 +34,10 @@ jobs:
           publish: bun run release
           commit: "chore(release): version packages"
           title: "chore(release): version packages"
+          createGithubReleases: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only set while publishing a new package's first version. Otherwise
+          # npm uses trusted publishing; see docs/development/releasing-packages.md.
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true

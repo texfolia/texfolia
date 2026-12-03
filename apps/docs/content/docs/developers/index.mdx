@@ -3,13 +3,17 @@ title: Developer documentation
 description: Open-source packages for building LaTeX tools.
 ---
 
-Texfolia's editor, log parser, and SyncTeX reader are open-source MIT packages.
+Texfolia's LaTeX toolchain is open-source MIT packages: the `texfolia` command
+that formats and lints LaTeX, and the libraries the Texfolia editor is built on.
 They have no dependency on Texfolia's servers: use them in your own editor,
-build tool, or service.
+build tool, CI, or service.
 
-<Callout title="Not on npm yet">
-  The packages are not published yet. Their pages describe the API they will be
-  published with.
+<Callout title="Not every package is on npm yet">
+  `texfolia`, `@texfolia/latex`, `@texfolia/lint`, `@texfolia/fmt`, and
+  `@texfolia/codemirror-lang-latex` are on npm as alphas: install them with the
+  `alpha` tag, such as `npm install texfolia@alpha`. `@texfolia/latex-prose` and
+  `@texfolia/synctex` are not published yet; their pages describe the API they
+  will be published with.
 </Callout>
 
 ## Packages
@@ -21,7 +25,7 @@ build tool, or service.
     href="/developers/packages/latex/"
   />
   <Card
-    title="@texfolia/cli"
+    title="texfolia"
     description="The texfolia command: format and lint LaTeX files from a terminal or CI."
     href="/developers/packages/cli/"
   />

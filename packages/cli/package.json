@@ -1,7 +1,6 @@
 {
-  "name": "@texfolia/cli",
+  "name": "texfolia",
   "version": "0.0.0",
-  "private": true,
   "description": "The texfolia command: formats LaTeX with upstream tex-fmt and lints it with @texfolia/lint, configured by texfolia.toml.",
   "keywords": [
     "cli",

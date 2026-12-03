@@ -1,9 +1,9 @@
 ---
-title: "@texfolia/cli"
+title: texfolia
 description: The texfolia command, which formats and lints LaTeX files from a terminal or CI.
 ---
 
-`@texfolia/cli` is the `texfolia` command. `texfolia fmt` formats LaTeX with
+The `texfolia` package is the `texfolia` command. `texfolia fmt` formats LaTeX with
 [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), and `texfolia lint` finds
 and fixes problems with [`@texfolia/lint`](/developers/packages/lint/). Both
 read [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), so files come
@@ -16,7 +16,7 @@ or later, or Bun. There's nothing to compile and no Rust toolchain to install.
 ## Install
 
 ```sh
-npm install --save-dev @texfolia/cli
+npm install --save-dev texfolia@alpha
 npx texfolia fmt
 ```
 

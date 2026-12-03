@@ -1,4 +1,4 @@
-# @texfolia/cli
+# texfolia
 
 The `texfolia` command. `texfolia fmt` formats LaTeX with upstream
 [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), running as WebAssembly
@@ -11,7 +11,7 @@ through `@texfolia/fmt`, configured by the `[fmt]` table of
 ## Install
 
 ```sh
-npm install --save-dev @texfolia/cli
+npm install --save-dev texfolia@alpha
 ```
 
 Needs Node 20 or later, or Bun.

@@ -151,7 +151,7 @@
       },
     },
     "packages/cli": {
-      "name": "@texfolia/cli",
+      "name": "texfolia",
       "version": "0.0.0",
       "bin": {
         "texfolia": "./dist/bin.js",
@@ -191,7 +191,7 @@
     },
     "packages/codemirror-lang-latex": {
       "name": "@texfolia/codemirror-lang-latex",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "dependencies": {
         "@texfolia/latex": "workspace:*",
       },
@@ -250,7 +250,7 @@
     },
     "packages/fmt": {
       "name": "@texfolia/fmt",
-      "version": "0.1.0",
+      "version": "0.0.0",
       "devDependencies": {
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
@@ -1221,8 +1221,6 @@
     "@tanstack/table-core": ["@tanstack/table-core@9.3.1", "", { "dependencies": { "@tanstack/store": "^0.11.2" } }, "sha512-zQvlxSNi2qGM3L4jh85Z6hqMfdIR5qOfD9KHOU32nuKFJGN0RlJ7UvV1lsPb1fPVhpFYI0VP3jJGxLdLDpTKjQ=="],
 
     "@tanstack/virtual-file-routes": ["@tanstack/virtual-file-routes@1.162.0", "", {}, "sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA=="],
-
-    "@texfolia/cli": ["@texfolia/cli@workspace:packages/cli"],
 
     "@texfolia/codemirror-keymaps": ["@texfolia/codemirror-keymaps@workspace:packages/codemirror-keymaps"],
 
@@ -2369,6 +2367,8 @@
     "tapable": ["tapable@2.3.3", "", {}, "sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A=="],
 
     "term-size": ["term-size@2.2.1", "", {}, "sha512-wK0Ri4fOGjv/XPy8SBHZChl8CM7uMc5VML7SqiQ0zG7+J5Vr+RMQDoHa2CNT6KHUnTGIXH34UDMkPzAUyapBZg=="],
+
+    "texfolia": ["texfolia@workspace:packages/cli"],
 
     "tiny-inflate": ["tiny-inflate@1.0.3", "", {}, "sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw=="],
 
