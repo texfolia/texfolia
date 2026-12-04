@@ -2,7 +2,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 
-export type ResolutionSource = "setting" | "workspace" | "path";
+export type ResolutionSource = "setting" | "bundled" | "workspace" | "path";
 
 export interface ResolvedServer {
   command: string;
@@ -11,6 +11,8 @@ export interface ResolvedServer {
 
 export interface ResolveOptions {
   configuredPath?: string;
+  /** Native binary shipped inside a platform-specific VSIX, if any. */
+  bundledPath?: string;
   workspaceFolders?: readonly string[];
   envPath?: string;
   platform?: NodeJS.Platform;
@@ -40,6 +42,18 @@ function expandHome(input: string, home: string): string {
   return input;
 }
 
+/** Where a platform-specific VSIX puts the native binary. */
+export function bundledBinaryPath(
+  extensionPath: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return join(
+    extensionPath,
+    "bin",
+    platform === "win32" ? "texfolia.exe" : "texfolia",
+  );
+}
+
 function candidateNames(platform: NodeJS.Platform): readonly string[] {
   return platform === "win32"
     ? ["texfolia.exe", "texfolia.cmd", "texfolia"]
@@ -49,8 +63,9 @@ function candidateNames(platform: NodeJS.Platform): readonly string[] {
 /**
  * Resolve the `texfolia` CLI binary in order:
  * 1. Explicit `texfolia.path` setting
- * 2. Workspace `node_modules/.bin/texfolia`
- * 3. `PATH` lookup
+ * 2. The binary bundled in a platform-specific VSIX
+ * 3. Workspace `node_modules/.bin/texfolia`
+ * 4. `PATH` lookup (the universal VSIX has no bundled binary)
  */
 export function resolveTexfoliaBinary(
   options: ResolveOptions,
@@ -74,6 +89,10 @@ export function resolveTexfoliaBinary(
       }
     }
     return undefined;
+  }
+
+  if (options.bundledPath && isExecutableFile(options.bundledPath, platform)) {
+    return { command: options.bundledPath, source: "bundled" };
   }
 
   const names = candidateNames(platform);

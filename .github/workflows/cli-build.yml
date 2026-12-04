@@ -1,0 +1,77 @@
+name: Build CLI binaries
+
+# Reusable: builds the native `texfolia` binary for all 8 targets and uploads
+# one `cli-<target>` artifact each, holding `<target>/texfolia[.exe]` and its
+# release archive. Called by cli-release.yml (GitHub Release + npm) and
+# vscode-release.yml (bundled into the platform-specific VSIXes).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            bin: texfolia
+            archive: tar.gz
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            bin: texfolia
+            archive: tar.gz
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            bin: texfolia
+            archive: tar.gz
+            musl: true
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+            bin: texfolia
+            archive: tar.gz
+            musl: true
+          - target: x86_64-apple-darwin
+            os: macos-15
+            bin: texfolia
+            archive: tar.gz
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            bin: texfolia
+            archive: tar.gz
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            bin: texfolia.exe
+            archive: zip
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            bin: texfolia.exe
+            archive: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install musl tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Install Rust target
+        run: rustup target add ${{ matrix.target }}
+      - name: Build release binary
+        run: cargo build --locked --release -p texfolia_cli --target ${{ matrix.target }}
+      - name: Package release archive
+        shell: bash
+        run: |
+          mkdir -p "dist/${{ matrix.target }}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${{ matrix.target }}/${{ matrix.bin }}"
+          if [ "${{ matrix.archive }}" = "tar.gz" ]; then
+            tar -C "dist/${{ matrix.target }}" -czf "dist/texfolia-${{ matrix.target }}.tar.gz" "${{ matrix.bin }}"
+          else
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/${{ matrix.target }}/${{ matrix.bin }}' -DestinationPath 'dist/texfolia-${{ matrix.target }}.zip'"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/

@@ -41,41 +41,67 @@ texfolia lsp --help
 
 ## VS Code
 
-The first-party VS Code extension lives in `packages/vscode` in the monorepo and
-connects directly to `texfolia lsp --stdio`.
+Install **Texfolia** (`Texfolia.texfolia-vscode`) from the
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Texfolia.texfolia-vscode):
 
-### Resolve order
+```sh
+code --install-extension Texfolia.texfolia-vscode
+```
 
-The extension looks for `texfolia` in this order:
+The extension bundles the `texfolia` binary for your platform, so you don't
+need to install the CLI separately. It starts `texfolia lsp --stdio` for LaTeX
+and BibTeX files and for any workspace with a `texfolia.toml`.
 
-1. `texfolia.path` setting (supports `~` and workspace-relative paths)
-2. Workspace `node_modules/.bin/texfolia`
-3. `PATH`
+### Supported platforms
+
+| Platform                     | Architectures                      | Requirements                                  |
+| ---------------------------- | ---------------------------------- | --------------------------------------------- |
+| Windows                      | x64, arm64                         | Windows 10 or later                           |
+| macOS                        | Intel (x64), Apple silicon (arm64) | macOS 11 or later                             |
+| Linux (glibc or musl/Alpine) | x64, arm64                         | none; the bundled binary is statically linked |
+
+All platforms need VS Code 1.85 or later. On any other platform, the
+Marketplace installs the universal build, which has no bundled binary. Install
+the CLI and put it on your `PATH`, or set `texfolia.path`.
+
+### Which binary it runs
+
+The extension uses the first `texfolia` it finds:
+
+1. The `texfolia.path` setting (supports `~` and workspace-relative paths),
+   such as a local `target/release/texfolia` build
+2. The binary bundled with the extension
+3. Workspace `node_modules/.bin/texfolia`
+4. `PATH`
+
+Run **Texfolia: Show Output** to see which one started, and **Texfolia: Restart
+Language Server** after changing it.
 
 ### Recommended settings
 
 ```json
 {
   "[latex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
       "source.fixAll.texfolia": "explicit"
     }
   },
   "[bibtex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true
   }
 }
 ```
 
-### Build and install locally
+### Build from source
 
 ```sh
 bun install
-bun run --cwd packages/vscode package
-code --install-extension packages/vscode/dist/texfolia-vscode.vsix
+cargo build --release -p texfolia_cli
+bun run --cwd packages/vscode package -- --target linux-x64 --binary ../../target/release/texfolia
+code --install-extension packages/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
 ```
 
 ## Neovim

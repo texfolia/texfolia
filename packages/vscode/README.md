@@ -11,47 +11,60 @@ First-party VS Code extension for the [Texfolia](https://texfolia.com) LaTeX too
 
 ## Requirements
 
-The extension spawns the native `texfolia` CLI (`texfolia lsp --stdio`). Install it globally or in your project:
+VS Code 1.85 or later. The extension bundles the native `texfolia` binary and
+starts `texfolia lsp --stdio`, so there is nothing else to install on:
 
-```bash
-npm install -g texfolia
-```
+- Windows x64 and arm64
+- macOS Intel and Apple silicon
+- Linux x64 and arm64, glibc or musl (Alpine)
 
-The extension locates `texfolia` in this order:
+On other platforms the Marketplace installs a universal build without a
+binary. Install the [texfolia CLI](https://docs.texfolia.com/developers/packages/cli/)
+or set `texfolia.path`.
+
+The extension uses the first `texfolia` it finds:
 
 1. `texfolia.path` setting (supports `~` and workspace-relative paths)
-2. Workspace `node_modules/.bin/texfolia`
-3. `PATH`
+2. The binary bundled with the extension
+3. Workspace `node_modules/.bin/texfolia`
+4. `PATH`
 
 ## Recommended VS Code settings
 
 ```json
 {
   "[latex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
       "source.fixAll.texfolia": "explicit"
     }
   },
   "[bibtex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true
   }
 }
 ```
 
-## Building and packaging locally
+## Other editors
+
+`texfolia lsp` works with any LSP client. See [Language server & editors](https://docs.texfolia.com/developers/lsp/) for Neovim, Helix, and others.
+
+## Building from source
 
 From the monorepo root:
 
 ```bash
 bun install
-bun run --cwd packages/vscode package
+cargo build --release -p texfolia_cli
+bun run --cwd packages/vscode package -- --target linux-x64 --binary ../../target/release/texfolia
 ```
 
-Install the generated `packages/vscode/dist/texfolia-vscode.vsix` in a clean VS Code profile:
+Without `--target`, it builds the universal VSIX with no bundled binary. Install the result in a clean profile:
 
 ```bash
-code --profile "Texfolia Test" --install-extension packages/vscode/dist/texfolia-vscode.vsix
+code --profile "Texfolia Test" --install-extension packages/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
 ```
+
+Releases are built and published by CI; see `docs/development/releasing-vscode.md` in the repository.

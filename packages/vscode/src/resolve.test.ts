@@ -9,7 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { buildServerArgs, resolveTexfoliaBinary } from "./resolve";
+import {
+  buildServerArgs,
+  bundledBinaryPath,
+  resolveTexfoliaBinary,
+} from "./resolve";
 
 const tempDirs: string[] = [];
 
@@ -69,6 +73,66 @@ describe("resolveTexfoliaBinary", () => {
     });
 
     expect(result).toEqual({ command: bin, source: "setting" });
+  });
+
+  test("prefers the bundled binary over workspace and PATH", () => {
+    const root = makeTempDir();
+    const extension = join(root, "extension");
+    const wsBin = join(root, "node_modules", ".bin");
+    mkdirSync(join(extension, "bin"), { recursive: true });
+    mkdirSync(wsBin, { recursive: true });
+    const bundled = bundledBinaryPath(extension, "linux");
+    makeExecutable(bundled);
+    makeExecutable(join(wsBin, "texfolia"));
+
+    const result = resolveTexfoliaBinary({
+      bundledPath: bundled,
+      workspaceFolders: [root],
+      envPath: "",
+      platform: "linux",
+    });
+
+    expect(bundled).toBe(join(extension, "bin", "texfolia"));
+    expect(result).toEqual({ command: bundled, source: "bundled" });
+  });
+
+  test("texfolia.path overrides the bundled binary", () => {
+    const root = makeTempDir();
+    const explicit = join(root, "custom-texfolia");
+    const bundled = join(root, "bundled-texfolia");
+    makeExecutable(explicit);
+    makeExecutable(bundled);
+
+    const result = resolveTexfoliaBinary({
+      configuredPath: explicit,
+      bundledPath: bundled,
+      envPath: "",
+      platform: "linux",
+    });
+
+    expect(result).toEqual({ command: explicit, source: "setting" });
+  });
+
+  test("skips a missing bundled binary (universal VSIX)", () => {
+    const root = makeTempDir();
+    const pathBin = join(root, "path-bin");
+    mkdirSync(pathBin, { recursive: true });
+    const pathExec = join(pathBin, "texfolia");
+    makeExecutable(pathExec);
+
+    const result = resolveTexfoliaBinary({
+      bundledPath: join(root, "extension", "bin", "texfolia"),
+      envPath: pathBin,
+      platform: "linux",
+    });
+
+    expect(result).toEqual({ command: pathExec, source: "path" });
+  });
+
+  test("bundledBinaryPath uses texfolia.exe on Windows", () => {
+    expect(bundledBinaryPath("ext", "win32")).toBe(
+      join("ext", "bin", "texfolia.exe"),
+    );
   });
 
   test("falls back to workspace node_modules/.bin before PATH", () => {

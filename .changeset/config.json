@@ -20,6 +20,7 @@
     "@texfolia/latex-symbols",
     "@texfolia/latex-table",
     "@texfolia/rich-text",
-    "@texfolia/ui"
+    "@texfolia/ui",
+    "texfolia-vscode"
   ]
 }
