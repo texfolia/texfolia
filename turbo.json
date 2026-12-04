@@ -2,6 +2,7 @@
   "$schema": "https://v2-11-13.turborepo.dev/schema.json",
   "cacheMaxSize": "200MB",
   "futureFlags": {
+    "experimentalCargoWorkspaces": true,
     "experimentalGoWorkspaces": true,
     "experimentalTaskCommand": true
   },
@@ -55,6 +56,50 @@
     "typecheck": {
       "dependsOn": ["transit"],
       "outputLogs": "new-only"
+    },
+    "rust-workspace#format:check": {
+      "command": ["cargo", "fmt", "--all", "--", "--check"],
+      "inputs": [
+        "Cargo.toml",
+        "crates/**/*.rs",
+        "crates/*/Cargo.toml",
+        "rust-toolchain.toml",
+        "rustfmt.toml",
+        ".rustfmt.toml"
+      ]
+    },
+    "rust-workspace#lint": {
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--all-features",
+        "--",
+        "-D",
+        "warnings"
+      ]
+    },
+    "rust-workspace#test": {
+      "dependsOn": [],
+      "command": ["cargo", "test", "--locked", "--workspace", "--release"]
+    },
+    "//#latex-core:parity": {
+      "dependsOn": [
+        "texfolia_node#build",
+        "texfolia_wasm#bindings",
+        "@texfolia/latex#transit",
+        "@texfolia/lint#transit"
+      ],
+      "inputs": ["scripts/latex-core/**"],
+      "env": ["TEXFOLIA_BENCH_CORPUS", "TEXFOLIA_NATIVE_ADDON"],
+      "outputLogs": "new-only"
+    },
+    "//#latex-core:bench": {
+      "dependsOn": ["texfolia_wasm#bindings"],
+      "cache": false,
+      "passThroughEnv": ["LD_LIBRARY_PATH", "PLAYWRIGHT_*"]
     }
   }
 }

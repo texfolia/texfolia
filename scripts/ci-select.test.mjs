@@ -55,6 +55,27 @@ test("documentation runs only lint", () => {
     assert.equal(result[key], false, key);
 });
 
+test("Rust changes leave Bun and Go checks to the Rust workflow", () => {
+  const result = plan([
+    "crates/texfolia_core/src/lib.rs",
+    "crates/texfolia_wasm/turbo.json",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+  ]);
+  for (const key of [
+    "full",
+    "compiler",
+    "docs",
+    "typecheck",
+    "build",
+    "has-unit",
+    "has-suites",
+    "engine",
+  ])
+    assert.equal(result[key], false, key);
+});
+
 test("docs app code runs docs checks without web, compiler, or suites", () => {
   const result = plan(["apps/docs/src/app/layout.tsx"]);
   assert.equal(result.docs, true);
@@ -344,6 +365,8 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
     mkdirSync(dirname(join(cwd, path)), { recursive: true });
     writeFileSync(join(cwd, path), value);
   };
+  // CI points Turbo at a copy of this repository's config; the copy has its own.
+  const { TURBO_ROOT_TURBO_JSON: _, ...baseEnv } = process.env;
   const turbo = (filter = [], tasks = ["test", "typecheck"], env = {}) =>
     JSON.parse(
       execFileSync(
@@ -352,7 +375,7 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
         {
           cwd,
           encoding: "utf8",
-          env: { ...process.env, ...env },
+          env: { ...baseEnv, ...env },
         },
       ),
     );

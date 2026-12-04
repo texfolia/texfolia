@@ -7,10 +7,14 @@ on:
       - "rust-toolchain.toml"
       - "crates/**"
       - "scripts/latex-core/**"
+      - "scripts/turbo-without-cargo.mjs"
       - "packages/cli/**"
       - "packages/latex/**"
       - "packages/lint/**"
       - "bun.lock"
+      - "package.json"
+      - "turbo.json"
+      - ".github/actions/setup-ci/**"
       - ".github/workflows/latex-core.yml"
   push:
     branches: [main]
@@ -19,10 +23,14 @@ on:
       - "rust-toolchain.toml"
       - "crates/**"
       - "scripts/latex-core/**"
+      - "scripts/turbo-without-cargo.mjs"
       - "packages/cli/**"
       - "packages/latex/**"
       - "packages/lint/**"
       - "bun.lock"
+      - "package.json"
+      - "turbo.json"
+      - ".github/actions/setup-ci/**"
       - ".github/workflows/latex-core.yml"
 
 permissions:
@@ -40,6 +48,7 @@ jobs:
       - uses: ./.github/actions/setup-ci
         with:
           playwright: "true"
+          cargo: "true"
       - name: Cache wasm-bindgen
         uses: actions/cache@v5
         with:
@@ -60,24 +69,14 @@ jobs:
           if ! wasm-bindgen --version | grep -qx 'wasm-bindgen 0.2.121'; then
             cargo install --locked wasm-bindgen-cli --version 0.2.121
           fi
-      - name: Check and test Rust
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-          cargo test --locked --workspace --release
-      - name: Build native and WebAssembly bindings
-        run: |
-          cargo build --locked -p texfolia_node
-          cp target/debug/libtexfolia_node.so target/debug/texfolia_node.node
-          cargo build --locked -p texfolia_wasm --profile wasm --target wasm32-unknown-unknown
-          wasm-bindgen --target web --out-dir target/texfolia-wasm target/wasm32-unknown-unknown/wasm/texfolia_wasm.wasm
+      # Turbo runs Cargo with the strict flags from turbo.json and skips any
+      # task whose crates, Cargo files and toolchain are unchanged.
+      - name: Check formatting, lint and test Rust
+        run: bun run --silent turbo run format:check lint test --filter=rust-workspace
+      - name: Test the TypeScript packages
+        run: bun run --silent turbo run test --filter=@texfolia/latex --filter=@texfolia/lint
+      # Builds the Node-API addon and the browser module first.
       - name: Compare native and WASM diagnostics to the TypeScript packages
-        env:
-          TEXFOLIA_WASM_DIR: target/texfolia-wasm
-        run: |
-          bun run --filter @texfolia/latex --filter @texfolia/lint test
-          bun --conditions=@texfolia/source scripts/latex-core/parity.ts
+        run: bun run --silent turbo run latex-core:parity
       - name: Gate browser lint latency and incremental rescan work
-        env:
-          TEXFOLIA_WASM_DIR: target/texfolia-wasm
-        run: bun scripts/latex-core/browser-bench.ts
+        run: bun run --silent turbo run latex-core:bench

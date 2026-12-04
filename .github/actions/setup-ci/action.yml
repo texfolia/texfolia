@@ -7,6 +7,9 @@ inputs:
   workspace-cache:
     description: Share the cache for jobs that build only web's workspace dependencies
     default: "false"
+  cargo:
+    description: Keep Turbo's Cargo workspace discovery, for jobs that run Rust tasks
+    default: "false"
 runs:
   using: composite
   steps:
@@ -21,6 +24,12 @@ runs:
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile
+    # Turbo otherwise runs `cargo metadata` for --affected and some filters,
+    # which installs the pinned Rust toolchain and downloads every crate.
+    - name: Leave Cargo out of Turbo's package graph
+      if: inputs.cargo != 'true'
+      shell: bash
+      run: echo "TURBO_ROOT_TURBO_JSON=$(bun scripts/turbo-without-cargo.mjs)" >> "$GITHUB_ENV"
     - name: Select Turbo cache scope
       id: turbo
       shell: bash

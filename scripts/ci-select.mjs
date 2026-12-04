@@ -172,6 +172,15 @@ function matches(path, input) {
   return input.endsWith("/") ? path.startsWith(input) : path === input;
 }
 
+// Rust sources and Cargo files. The Rust workflow (latex-core.yml) checks them,
+// and Bun code loads the checked-in WASM build, so they reach nothing here.
+function rust(path) {
+  return (
+    path.startsWith("crates/") ||
+    ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].includes(path)
+  );
+}
+
 function documentation(path) {
   return (
     /(^|\/)README\.md$/.test(path) ||
@@ -192,7 +201,7 @@ function requiresFullRun(path) {
     )
   )
     return true;
-  if (documentation(path)) return false;
+  if (documentation(path) || rust(path)) return false;
   return !path.startsWith("apps/") && !path.startsWith("packages/");
 }
 
@@ -271,7 +280,7 @@ export function selectChecks(
 ) {
   const repo = repository ?? new Repository(root);
   const full = fallback || paths.some(requiresFullRun);
-  const code = paths.filter((path) => !documentation(path));
+  const code = paths.filter((path) => !documentation(path) && !rust(path));
   const compiler =
     full ||
     code.some(
