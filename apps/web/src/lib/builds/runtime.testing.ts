@@ -4,20 +4,19 @@ import { dirname } from "node:path";
 
 import * as v from "valibot";
 
-import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
-import { ProjectCoordinatorCore } from "#/lib/builds/coordinator";
-import type { ReconcilableJob } from "#/lib/builds/job-persistence.server";
+import { buildDigest, buildInputSchema } from "./build-input";
+import { ProjectCoordinatorCore } from "./coordinator";
+import { savedOutputs, type TestEngine } from "./engine.testing";
+import type { ReconcilableJob } from "./job-persistence.server";
 import {
   checkCompileAdmission,
   type CompileUsage,
   CompileUsageCore,
   withCompileUsage,
-} from "#/lib/builds/limits";
-import { compileQueue, processQueueMessage } from "#/lib/builds/queues";
-import { type BuildSubmission, submitBuild } from "#/lib/builds/submission";
-import type { ObjectStore } from "#/lib/builds/types";
-
-import { savedOutputs, type TestEngine } from "./engine";
+} from "./limits";
+import { compileQueue, processQueueMessage } from "./queues";
+import { type BuildSubmission, submitBuild } from "./submission";
+import type { ObjectStore } from "./types";
 
 // Runs the build coordinators in this process with durable SQLite state, so
 // tests can exercise restarts, queues, and alarms without Workers.

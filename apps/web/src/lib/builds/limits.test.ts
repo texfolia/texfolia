@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { emptyProject } from "../../../test/builds/stores";
 import {
   checkCompileAdmission,
   compilePolicy,
@@ -12,6 +11,7 @@ import {
   withCompileUsage,
 } from "./limits";
 import type { CompileUsage } from "./limits";
+import { emptyProject } from "./stores.testing";
 import { EngineError, HttpError } from "./types";
 
 function fixture() {

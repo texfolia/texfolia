@@ -8,20 +8,20 @@ import { planSchema, unknownEngineTiming } from "@texfolia/contracts";
 import * as v from "valibot";
 import { unstable_readConfig } from "wrangler";
 
-import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
-import { createBuildsRuntime } from "../../../test/builds/runtime";
-import { memoryStore, type StoredObject } from "../../../test/builds/stores";
 import { buildInputSchema } from "./build-input";
 import {
   type CoordinatorSnapshot,
   ProjectCoordinatorCore,
 } from "./coordinator";
+import { savedOutputs, type TestEngine } from "./engine.testing";
 import {
   type CompileMessage,
   compileQueue,
   deadLetterError,
   processQueueMessage,
 } from "./queues";
+import { createBuildsRuntime } from "./runtime.testing";
+import { memoryStore, type StoredObject } from "./stores.testing";
 import { HttpError } from "./types";
 
 const project = { mainFile: "main.tex", version: "source" };

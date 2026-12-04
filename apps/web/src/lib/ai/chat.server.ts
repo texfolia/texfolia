@@ -36,8 +36,8 @@ import { lockProject } from "#/lib/projects/access";
 import { compactHistory } from "./context";
 import {
   type AiConfig,
-  type AiFetch,
   aiConfig,
+  type AiFetch,
   gatewayModels,
   gatewayRequestCost,
 } from "./gateway.server";
@@ -329,7 +329,10 @@ export async function runAssistant({
     purpose === "commit-message" ? {} : await readAiBody(request);
   const config = aiConfig();
   const scheduleReconcile = (runId: string, delaySeconds: number) =>
-    env.BACKGROUND.send({ kind: "reconcile-ai-usage", runId }, { delaySeconds });
+    env.BACKGROUND.send(
+      { kind: "reconcile-ai-usage", runId },
+      { delaySeconds },
+    );
   const db = createDb(env.HYPERDRIVE.connectionString);
   // Saves and closes the run once it has started.
   let finish: (() => Promise<void>) | undefined;
@@ -695,15 +698,13 @@ export async function runAssistant({
         .then(settleRun)
         .catch(async (error: unknown) => {
           console.error({ event: "ai_run_settle_failed", runId, error });
-          await scheduleReconcile(runId, 60).catch(
-            (scheduleError: unknown) => {
-              console.error({
-                event: "ai_reconcile_schedule_failed",
-                runId,
-                error: scheduleError,
-              });
-            },
-          );
+          await scheduleReconcile(runId, 60).catch((scheduleError: unknown) => {
+            console.error({
+              event: "ai_reconcile_schedule_failed",
+              runId,
+              error: scheduleError,
+            });
+          });
         })
         .then(() => db.$client.end())
         .catch((error: unknown) => {

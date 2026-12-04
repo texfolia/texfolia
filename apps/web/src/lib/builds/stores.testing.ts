@@ -1,5 +1,5 @@
-import type { BuildInput } from "#/lib/builds/build-input";
-import type { ObjectStore } from "#/lib/builds/types";
+import type { BuildInput } from "./build-input";
+import type { ObjectStore } from "./types";
 
 export type StoredObject = { bytes: Uint8Array; uploaded: number };
 

@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { createBuildsRuntime } from "../../../test/builds/runtime";
 import type { Plan } from "./limits";
+import { createBuildsRuntime } from "./runtime.testing";
 
 const source = { mainFile: "main.tex" };
 const output = {
