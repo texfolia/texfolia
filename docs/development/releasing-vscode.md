@@ -78,19 +78,21 @@ and a `.tex` file, and check:
 
 ## Accounts and secrets (one-time)
 
-The workflow needs two repository secrets:
+**Visual Studio Marketplace: trusted publishing, no token.** The workflow
+publishes with `vsce publish --oidc`: GitHub Actions gives the job an OIDC
+token, and the Marketplace exchanges it for a 15-minute session for the
+`texfolia` publisher. Set it up once on the publisher's page at
+[marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage):
+add a trusted publishing policy for repository `texfolia/texfolia` and
+workflow `vscode-release.yml`. The repository has no Marketplace token, and
+shouldn't get one.
 
-- **`VSCE_PAT`**: the Marketplace publisher `texfolia`. Create it at
-  [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage)
-  with a Microsoft account. In Azure DevOps (`dev.azure.com`), create a
-  personal access token with organization **All accessible organizations** and
-  scope **Marketplace → Manage**. Tokens expire after at most a year, so
-  record the expiry date.
+**Open VSX: one repository secret.**
+
 - **`OVSX_PAT`**: sign in to [open-vsx.org](https://open-vsx.org) with GitHub,
   sign the Eclipse publisher agreement, create an access token, and create the
   namespace once with `npx ovsx create-namespace texfolia -p <token>`. Then
   claim ownership of the namespace by opening an issue in
   [EclipseFdn/open-vsx.org](https://github.com/EclipseFdn/open-vsx.org/issues),
   so the extension shows as verified.
-
-Add both under Settings → Secrets and variables → Actions.
+  Add it under Settings → Secrets and variables → Actions.
