@@ -17,7 +17,7 @@ import {
   replyToCommentThread,
   updateComment,
 } from "../../src/lib/comments/project-comments.server";
-import type { EmailMessage } from "../../src/lib/email";
+import type { EmailMessage } from "../../src/lib/email/delivery";
 import { listProjectMentionCandidates } from "../../src/lib/mentions/people.server";
 import {
   resolveScratchpadMentions,

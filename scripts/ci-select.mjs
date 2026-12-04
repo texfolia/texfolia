@@ -147,12 +147,22 @@ export const suites = {
     run: ["bun run --cwd apps/web test:git"],
   },
   "source-storage": {
-    inputs: ["source-storage.ts", "source-storage/", "worker-integration.ts"],
+    inputs: [
+      "source-storage.ts",
+      "source-storage/",
+      "save-source.ts",
+      "worker-integration.ts",
+    ],
     db: true,
     run: ["bun run apps/web/test/source-storage.ts"],
   },
   projects: {
-    inputs: ["projects.ts", "projects/", "worker-integration.ts"],
+    inputs: [
+      "projects.ts",
+      "projects/",
+      "save-source.ts",
+      "worker-integration.ts",
+    ],
     db: true,
     run: ["bun run --cwd apps/web test:projects"],
   },

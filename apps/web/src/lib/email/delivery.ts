@@ -1,7 +1,5 @@
 import * as v from "valibot";
 
-export * from "./messages";
-
 const emailMessageSchema = v.object({
   to: v.pipe(v.string(), v.minLength(1)),
   subject: v.string(),

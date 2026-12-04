@@ -57,7 +57,7 @@ import {
 } from "../../src/lib/sharing/project-share-links.server";
 import { transferProject } from "../../src/lib/sharing/project-transfer.server";
 import { collectProjectSources } from "../collection";
-import { saveProjectSource } from "../source-storage/save-source";
+import { saveProjectSource } from "../save-source";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 

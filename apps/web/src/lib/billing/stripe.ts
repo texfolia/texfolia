@@ -9,8 +9,6 @@ import Stripe from "stripe";
 import type { AuditWriter } from "#/lib/audit/audit.server";
 import { isOrgAdmin } from "#/lib/roles";
 
-import { subscriptionPlans } from "./plans";
-
 /** Stripe Tax product codes for Texfolia's SaaS plans and metered AI add-on. */
 export const stripeTaxCodes = {
   pro: "txcd_10103000",
@@ -321,7 +319,10 @@ export function createBillingPlugin({
     subscription: {
       enabled: true,
       authorizeReference: authorizeOrganizationBilling,
-      plans: subscriptionPlans({ proPriceId, teamPriceId }),
+      plans: [
+        { name: "pro", priceId: proPriceId },
+        { name: "team", priceId: teamPriceId, seatPriceId: teamPriceId },
+      ],
       async onSubscriptionComplete(args) {
         await recordSubscriptionStarted(args);
       },

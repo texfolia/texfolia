@@ -1,7 +1,7 @@
 import { jobIdSchema, type planSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
-import { type DeliverEmail, emailJobSchema } from "#/lib/email";
+import { type DeliverEmail, emailJobSchema } from "#/lib/email/delivery";
 
 import type { ProjectCoordinatorCore } from "./coordinator";
 import { isPaid } from "./limits";

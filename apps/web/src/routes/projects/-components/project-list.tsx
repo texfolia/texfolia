@@ -105,7 +105,9 @@ export function ProjectList({
   useEffect(() => {
     try {
       if (sessionStorage.getItem("texfolia.git.import")) setCreating(true);
-    } catch {}
+    } catch {
+      // Session storage is optional.
+    }
   }, []);
   useEffect(() => {
     if (template) setCreating(true);

@@ -4,7 +4,8 @@ import { organization } from "better-auth/plugins";
 import * as v from "valibot";
 
 import type { AuditWriter } from "#/lib/audit/audit.server";
-import { type DeliverEmail, invitationEmail } from "#/lib/email";
+import type { DeliverEmail } from "#/lib/email/delivery";
+import { invitationEmail } from "#/lib/email/messages";
 import {
   assertAccountDeletable,
   assertOrganizationPolicy,

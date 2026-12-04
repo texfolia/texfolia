@@ -68,7 +68,9 @@ export function NewProjectDialog({
     try {
       // A Git import resumes here after the provider's sign-in.
       if (sessionStorage.getItem("texfolia.git.import")) return "git";
-    } catch {}
+    } catch {
+      // Session storage is optional.
+    }
     return null;
   });
   const [pending, setPending] = useState(false);

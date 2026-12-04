@@ -8,9 +8,9 @@ import {
 } from "@texfolia/ui/components/dropdown-menu";
 import { type ReactNode, useMemo, useState } from "react";
 
-import { AssistantThreadContext } from "#/lib/ai/assistant-thread";
 import type { AssistantThread } from "#/lib/ai/threads";
 import type { Store } from "#/lib/external-store";
+import { AssistantThreadContext } from "#/routes/project/$projectId/-components/assistant/assistant-thread";
 import { useAssistantThreads } from "#/routes/project/$projectId/-hooks/use-assistant-threads";
 
 import { ThreadDialog, type ThreadRequest } from "./thread-dialog";

@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { env } from "cloudflare:workers";
 
 import { ensureSession } from "#/lib/auth.functions";
-import { createEmailDelivery } from "#/lib/email";
+import { createEmailDelivery } from "#/lib/email/delivery";
 
 import {
   createShareLinkSchema,

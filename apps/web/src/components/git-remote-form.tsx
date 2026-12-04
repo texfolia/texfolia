@@ -55,7 +55,9 @@ export function GitRemoteForm({
     let saved: string | null = null;
     try {
       saved = sessionStorage.getItem(key);
-    } catch {}
+    } catch {
+      // Session storage is optional.
+    }
     if (saved) {
       const parts = saved.split("\n");
       setUrl(parts[0] ?? "");
@@ -75,7 +77,9 @@ export function GitRemoteForm({
     try {
       try {
         sessionStorage.setItem(key, `${url}\n${name}`);
-      } catch {}
+      } catch {
+        // Session storage is optional.
+      }
       await connectGitAccount(provider);
     } catch (error) {
       setError(
@@ -103,7 +107,9 @@ export function GitRemoteForm({
           await onConnect(url, name);
           try {
             sessionStorage.removeItem(key);
-          } catch {}
+          } catch {
+            // Session storage is optional.
+          }
         } catch (error) {
           setError(
             error instanceof Error

@@ -10,7 +10,7 @@ import {
 } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
 
-import type { EmailMessage } from "../../src/lib/email";
+import type { EmailMessage } from "../../src/lib/email/delivery";
 import { createProject } from "../../src/lib/projects/projects.server";
 import {
   createShareLink,

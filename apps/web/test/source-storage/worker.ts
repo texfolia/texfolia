@@ -41,7 +41,7 @@ import {
   trashProject,
 } from "../../src/lib/projects/trash.server";
 import { collectProjectSources } from "../collection";
-import { saveProjectSource } from "./save-source";
+import { saveProjectSource } from "../save-source";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 

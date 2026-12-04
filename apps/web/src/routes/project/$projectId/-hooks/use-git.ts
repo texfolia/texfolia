@@ -71,13 +71,17 @@ export function useGit(visible: boolean) {
     // data is blocked or full, and the panel works without it.
     try {
       setMessage(sessionStorage.getItem(messageKey) ?? "");
-    } catch {}
+    } catch {
+      // Session storage is optional.
+    }
   }, [messageKey]);
   function changeMessage(value: string) {
     setMessage(value);
     try {
       sessionStorage.setItem(messageKey, value);
-    } catch {}
+    } catch {
+      // Session storage is optional.
+    }
   }
   const panelVisible = usePageVisible() && visible;
   const request = useRef(0);
@@ -209,7 +213,9 @@ export function useGit(visible: boolean) {
         setMessage("");
         try {
           sessionStorage.removeItem(messageKey);
-        } catch {}
+        } catch {
+          // Session storage is optional.
+        }
       }
       if (action.kind === "push") setNotice("Branch pushed.");
       if (action.kind === "pull") setNotice("Branch pulled.");

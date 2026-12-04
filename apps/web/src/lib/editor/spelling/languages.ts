@@ -5,7 +5,7 @@ import * as v from "valibot";
  * checks English only.
  */
 export const spellingLanguages = ["en-US", "en-GB", "en-CA", "off"] as const;
-export const spellingLanguageSchema = v.picklist(spellingLanguages);
+const spellingLanguageSchema = v.picklist(spellingLanguages);
 export type SpellingLanguage = v.InferOutput<typeof spellingLanguageSchema>;
 export type SpellingDialect = Exclude<SpellingLanguage, "off">;
 const defaultSpellingLanguage: SpellingLanguage = "en-US";

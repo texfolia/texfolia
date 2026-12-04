@@ -12,7 +12,8 @@ import type * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { projectPlan } from "#/lib/billing/entitlements";
-import { type EmailDelivery, projectCollaboratorEmail } from "#/lib/email";
+import type { EmailDelivery } from "#/lib/email/delivery";
+import { projectCollaboratorEmail } from "#/lib/email/messages";
 import {
   isProjectManager,
   lockManagedProject as lockManaged,

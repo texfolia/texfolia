@@ -3,18 +3,20 @@ import { expect, test } from "bun:test";
 import * as v from "valibot";
 
 import {
-  changeEmailConfirmationEmail,
   createEmailDelivery,
-  deleteAccountEmail,
   type EmailJob,
   emailJobSchema,
+  sendEmail,
+} from "./delivery";
+import {
+  changeEmailConfirmationEmail,
+  deleteAccountEmail,
   invitationEmail,
   projectCollaboratorEmail,
   projectShareLinkEmail,
-  sendEmail,
   signInCodeEmail,
   verifyEmailEmail,
-} from "./index";
+} from "./messages";
 
 const message = verifyEmailEmail({
   to: "writer@example.com",

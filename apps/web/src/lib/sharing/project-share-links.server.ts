@@ -13,11 +13,11 @@ import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { projectPlan } from "#/lib/billing/entitlements";
-import {
-  type EmailDelivery,
-  type EmailNotificationStatus,
-  projectShareLinkEmail,
-} from "#/lib/email";
+import type {
+  EmailDelivery,
+  EmailNotificationStatus,
+} from "#/lib/email/delivery";
+import { projectShareLinkEmail } from "#/lib/email/messages";
 import {
   isProjectManager,
   lockManagedProject as lockManaged,
@@ -30,7 +30,7 @@ import {
   type LiveProjects,
 } from "#/lib/projects/live";
 import { projectPaths } from "#/lib/projects/paths";
-import { type ProjectRole } from "#/lib/projects/roles";
+import type { ProjectRole } from "#/lib/projects/roles";
 import { encodeSource } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 

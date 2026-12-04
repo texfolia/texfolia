@@ -1,7 +1,15 @@
+import { paidPlans } from "@texfolia/contracts/plans";
 import Stripe from "stripe";
 
-import { paidPlans } from "@texfolia/contracts/plans";
-import { aiMeterSettings, defaultAiMeterEventName, isStripeAutomaticTaxEnabled, isValidAiMeter, stripeTaxCodes, validateAiPrice, validatePlanPrice } from "#/lib/billing/stripe";
+import {
+  aiMeterSettings,
+  defaultAiMeterEventName,
+  isStripeAutomaticTaxEnabled,
+  isValidAiMeter,
+  stripeTaxCodes,
+  validateAiPrice,
+  validatePlanPrice,
+} from "#/lib/billing/stripe";
 
 const key = process.env.STRIPE_SECRET_KEY;
 if (!key) throw new Error("Set STRIPE_SECRET_KEY before configuring billing");

@@ -11,7 +11,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type * as v from "valibot";
 
 import { notifyProjectCommentChanged } from "#/lib/builds/client";
-import type { EmailDelivery } from "#/lib/email";
+import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   listProjectAccessiblePeople,
   resolveProjectMentions,

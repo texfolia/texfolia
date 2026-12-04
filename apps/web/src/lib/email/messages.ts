@@ -1,4 +1,4 @@
-import type { EmailMessage } from "./index";
+import type { EmailMessage } from "./delivery";
 
 export type ProjectEmailRole = "viewer" | "commenter" | "editor";
 

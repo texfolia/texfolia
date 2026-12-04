@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 
 import { GitRemoteForm } from "#/components/git-remote-form";
 import { gitProvider, gitProviders } from "#/lib/git/providers";
-import { type GitStatus } from "#/lib/git/schema";
+import type { GitStatus } from "#/lib/git/schema";
 import { useWorkspace } from "#/providers/workspace-provider";
 import { type Git, useGit } from "#/routes/project/$projectId/-hooks/use-git";
 

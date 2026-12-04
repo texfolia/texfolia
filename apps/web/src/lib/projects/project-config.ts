@@ -87,7 +87,7 @@ export function projectSettings(
  * The keys texfolia.toml needs to hold what the project's row says, leaving
  * out keys the file already sets: those were already overriding the row.
  */
-export function legacyConfigEntries(
+function legacyConfigEntries(
   legacy: LegacyProjectSettings,
   config: Config,
 ): [path: [string, string], value: ConfigValue][] {
