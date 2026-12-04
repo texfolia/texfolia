@@ -1,6 +1,5 @@
 import { deepStrictEqual } from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 
 import {
@@ -35,15 +34,24 @@ type WasmBindings = {
   };
 };
 
+// Cargo's own cdylib output, loaded in place so there is no copy to go stale.
+const nativeLibrary =
+  {
+    darwin: "libtexfolia_node.dylib",
+    win32: "texfolia_node.dll",
+  }[process.platform as string] ?? "libtexfolia_node.so";
+const native = { exports: {} as NativeBindings };
+process.dlopen(
+  native,
+  resolve(
+    process.env.TEXFOLIA_NATIVE_ADDON ?? join("target/debug", nativeLibrary),
+  ),
+);
 const {
   LatexDocument,
   parseConfig: nativeConfig,
   rules: nativeRules,
-}: NativeBindings = createRequire(import.meta.url)(
-  resolve(
-    process.env.TEXFOLIA_NATIVE_ADDON ?? "target/debug/texfolia_node.node",
-  ),
-);
+} = native.exports;
 
 const wasmDir = process.env.TEXFOLIA_WASM_DIR;
 const wasm: WasmBindings | undefined = wasmDir

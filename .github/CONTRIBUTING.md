@@ -18,7 +18,9 @@ Each app and package has a README with its own commands:
 
 ## Before you push
 
-Install Go, a C compiler, Python 3, and `unzip` to run the full test suite.
+Install Go, [Rust](https://rustup.rs) with rustup (it reads
+`rust-toolchain.toml`), a C compiler, Python 3, and `unzip` to run the full
+test suite. Turbo runs the Rust checks with the others.
 
 ```sh
 bun run lint

@@ -1,13 +1,18 @@
 # Verify the Rust LaTeX core
 
-Run the Rust tests and build the Linux Node-API addon from the repository root.
+Run the Rust checks and the parity check from the repository root. Turbo
+builds the Node-API addon and the browser module first, and skips what hasn't
+changed.
 
 ```sh
-cargo test --locked --workspace --release
-cargo build --locked -p texfolia_node
-cp target/debug/libtexfolia_node.so target/debug/texfolia_node.node
-bun --conditions=@texfolia/source scripts/latex-core/parity.ts
+bunx turbo run format:check lint test --filter=rust-workspace
+bunx turbo run latex-core:parity
 ```
+
+The Cargo commands still work on their own, for example
+`cargo test --locked --workspace --release`. The parity check loads Cargo's
+debug `cdylib` (`target/debug/libtexfolia_node.so` on Linux) in place; set
+`TEXFOLIA_NATIVE_ADDON` to load another build.
 
 The parity check compares complete diagnostic objects against `@texfolia/lint` and
 `@texfolia/latex`. It covers syntax, suppressions, ellipses, math operators,
@@ -27,15 +32,13 @@ tex-fmt thesis sources. The check reads every `.tex` file under that directory.
   theses in that repository. [tex-fmt v0.5.7 fixtures](https://github.com/WGUNDERWOOD/tex-fmt/tree/v0.5.7/tests), [MIT license](fixtures/LICENSE)
 
 Build the browser module and run the Chromium benchmark with the Playwright
-browser installed.
+browser installed. `texfolia_wasm#bindings` writes the module to
+`target/texfolia-wasm`.
 
 ```sh
 cargo install --locked wasm-bindgen-cli --version 0.2.121
 bun run --cwd apps/web playwright install chromium
-cargo build --locked -p texfolia_wasm --target wasm32-unknown-unknown --profile wasm
-wasm-bindgen --target web --out-dir target/texfolia-wasm \
-  target/wasm32-unknown-unknown/wasm/texfolia_wasm.wasm
-bun scripts/latex-core/browser-bench.ts
+bunx turbo run latex-core:bench
 ```
 
 The benchmark checks diagnostics after each edit and after each reversal. CI

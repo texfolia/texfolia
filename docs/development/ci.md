@@ -72,7 +72,9 @@ suites.
 Changes to the lockfile, root configuration, CI configuration, root scripts,
 `packages/tsconfig`, environment files, Wrangler configuration, generated
 binding types, or schema files select the full run. Unknown root inputs also
-select everything. Changes confined to documentation (`apps/docs/content/docs/`,
+select everything. Changes confined to Rust (`crates/`, `Cargo.toml`,
+`Cargo.lock`, `rust-toolchain.toml`) run only Lint here; the
+[Rust workflow](#rust) checks them. Changes confined to documentation (`apps/docs/content/docs/`,
 `docs/`, `README.md`, `.agents/`, `.zed/`, `LICENSE`) run only Lint. Changes to
 `apps/docs` app code or tooling select the docs type check, static build
 (`./out`), and smoke check (which verifies routes, trailing-slash redirects,
@@ -151,6 +153,48 @@ to run commands and read another project. A compile is warm only on the slot
 that last built its project, so the job starts the compiler with
 `COMPILE_SLOTS=16`, more slots than the tests have projects. The endless
 document test runs alone, since it times the answer.
+
+## Rust
+
+`.github/workflows/latex-core.yml` checks the Cargo workspace in `crates/`. It
+runs on changes to the crates, Cargo and toolchain files, `@texfolia/latex`,
+`@texfolia/lint`, `texfolia` (`packages/cli`), `scripts/latex-core/`, the
+lockfile, and the root `package.json`, `turbo.json` and CI setup.
+
+Turbo discovers the crates through `futureFlags.experimentalCargoWorkspaces`.
+Each crate is a package named after it, with edges from its path
+dependencies, and `rust-workspace` (named in `[workspace.metadata]`) depends
+on all of them. Every step goes through Turbo:
+
+| Step                    | Turbo task                                                        | Runs                                                                  |
+| ----------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Formatting, lint, tests | `turbo run format:check lint test --filter=rust-workspace`        | `cargo fmt --check`, Clippy with `-D warnings`, release-mode tests    |
+| TypeScript packages     | `turbo run test --filter=@texfolia/latex --filter=@texfolia/lint` | Their `bun test` suites                                               |
+| Parity                  | `turbo run latex-core:parity`                                     | Native and WASM diagnostics against the TypeScript packages           |
+| Browser gate            | `turbo run latex-core:bench`                                      | Lint latency and incremental rescan limits in Chromium (never cached) |
+
+`turbo.json` holds the strict `rust-workspace` commands, all with
+`--locked`. The parity check depends on `texfolia_node#build`, Cargo's
+debug `cdylib`, which it loads in place, and on `texfolia_wasm#bindings`.
+`texfolia_wasm#build` builds the `wasm` profile for `wasm32-unknown-unknown`,
+and `bindings` runs `wasm-bindgen` into a cleared `target/texfolia-wasm`.
+Turbo hashes each Rust task with its crate's local dependency sources, the
+Cargo files, `Cargo.lock`, the `rustc -vV` output, and Cargo's environment, so
+an edit to `texfolia_core` reruns every Rust task and both bindings. It caches
+only final artifacts, not `target/`; the job also caches `target/` and the
+registry for incremental builds.
+
+The CLI release workflow (`cli-release.yml`) still calls Cargo directly, once
+per target triple.
+
+Other jobs never run Rust tasks. With Cargo discovery on, Turbo runs
+`cargo metadata` for `--affected` and for filters such as `web^...`, which on
+a runner installs the pinned toolchain and downloads every crate. So the
+shared setup action, unless given `cargo: "true"`, points
+`TURBO_ROOT_TURBO_JSON` at a copy of `turbo.json` without the flag
+(`scripts/turbo-without-cargo.mjs`). Task hashes don't change. Bun code uses
+the WASM build checked in to `packages/lint/src/wasm`; refresh it with
+`bun run --cwd packages/lint build:wasm`.
 
 ## Lint
 

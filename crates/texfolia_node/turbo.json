@@ -1,0 +1,11 @@
+{
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // Cargo builds texfolia_core itself, and Turbo already hashes its sources
+    // into this task, so waiting on texfolia_core#build only rebuilds it twice.
+    "build": {
+      "dependsOn": []
+    }
+  }
+}
