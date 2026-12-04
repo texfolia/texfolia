@@ -12,7 +12,7 @@ const route = getRouteApi("/projects");
 export function ProjectsPage() {
   const { store, paymentIssues } = route.useLoaderData();
   const { user } = route.useRouteContext();
-  const { view } = route.useSearch();
+  const { view, template } = route.useSearch();
   return (
     <ThemeProvider userId={user.id}>
       <ProjectsProvider store={store}>
@@ -23,6 +23,7 @@ export function ProjectsPage() {
               <ProjectList
                 user={user}
                 view={view}
+                template={template}
                 paymentIssues={paymentIssues}
               />
             </SidebarProvider>

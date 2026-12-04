@@ -24,6 +24,10 @@ The native `texfolia` binary embeds `starters/*/` at build time (see
 `crates/texfolia_cli/build.rs`), and its tests check it against
 `src/starters.json`.
 
+The public `/templates` pages on texfolia.com and the new-project dialog both
+read `starterCatalog`, which also lists each starter's file paths and its
+`[compile]` main file and engine.
+
 The web Worker has no file system, so the server imports the generated
 `src/starters.json` (`@texfolia/templates`), and the browser imports
 `src/catalog.ts` (`@texfolia/templates/catalog`), which has titles and preview

@@ -58,12 +58,15 @@ const sources = [
 export function NewProjectDialog({
   open,
   onOpenChange,
+  template,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opens on the Template form with this starter selected. */
+  template?: string;
 }) {
   const [source, setSource] = useState<Source | null>(() =>
-    readSession("texfolia.git.import") ? "git" : null,
+    template ? "template" : readSession("texfolia.git.import") ? "git" : null,
   );
   const [pending, setPending] = useState(false);
   const selection = sources.find((item) => item.id === source);
@@ -100,7 +103,10 @@ export function NewProjectDialog({
             </Button>
             {source === "blank" && <ProjectForm onPendingChange={setPending} />}
             {source === "template" && (
-              <TemplateProjectForm onPendingChange={setPending} />
+              <TemplateProjectForm
+                initialTemplateId={template}
+                onPendingChange={setPending}
+              />
             )}
             {source === "git" && <GitImport onPendingChange={setPending} />}
             {source === "files" && (

@@ -62,6 +62,7 @@ function SiteNavigation({ signedIn }: { signedIn: boolean }) {
         signedIn && "max-sm:order-last max-sm:w-full",
       )}
     >
+      <Link to="/templates">Templates</Link>
       <Link to="/pricing">Pricing</Link>
       {signedIn && <Link to="/settings/billing">Billing</Link>}
     </nav>

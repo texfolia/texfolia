@@ -384,6 +384,60 @@ try {
     assert.equal(url.pathname, path);
     assert.equal(url.origin, new URL(origin).origin);
   }
+  // Public template pages: server-rendered for signed-out visitors, linked
+  // from the site navigation, and the chosen starter survives sign-in.
+  const templatesResponse = await fetch(`${origin}/templates`);
+  assert.equal(templatesResponse.status, 200);
+  const templatesHtml = await templatesResponse.text();
+  for (const title of ["Article", "Two-column article", "Thesis", "Slides"])
+    assert(templatesHtml.includes(`>${title}<`), `SSR lists ${title}`);
+  assert.match(templatesHtml, /<title>LaTeX templates \| Texfolia<\/title>/);
+  const thesisResponse = await fetch(`${origin}/templates/thesis`);
+  assert.equal(thesisResponse.status, 200);
+  const thesisHtml = await thesisResponse.text();
+  assert.match(thesisHtml, /<title>Thesis LaTeX template \| Texfolia<\/title>/);
+  assert.match(thesisHtml, /chapters\/introduction\.tex/);
+  assert.equal((await fetch(`${origin}/templates/missing`)).status, 404);
+  await publicPage.goto(origin);
+  await publicPage
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Templates", exact: true })
+    .click();
+  await publicPage.waitForURL(`${origin}/templates`);
+  await publicPage
+    .getByRole("heading", { level: 1, name: "Templates", exact: true })
+    .waitFor();
+  assert.equal(
+    await publicPage
+      .getByRole("navigation", { name: "Footer" })
+      .getByRole("link", { name: "Templates", exact: true })
+      .count(),
+    1,
+  );
+  for (const width of [1440, 375, 320]) {
+    await publicPage.setViewportSize({ width, height: 1000 });
+    await capture(publicPage, `templates-${width}`);
+  }
+  await publicPage.setViewportSize({ width: 1440, height: 1000 });
+  await publicPage.getByRole("link", { name: /^Thesis/ }).click();
+  await publicPage.waitForURL(`${origin}/templates/thesis`);
+  await publicPage
+    .getByRole("heading", { level: 1, name: "Thesis", exact: true })
+    .waitFor();
+  for (const width of [1440, 375, 320]) {
+    await publicPage.setViewportSize({ width, height: 1000 });
+    await capture(publicPage, `template-thesis-${width}`);
+  }
+  await publicPage.setViewportSize({ width: 1440, height: 1000 });
+  await publicPage
+    .getByRole("link", { name: "Use this template", exact: true })
+    .click();
+  await publicPage.waitForURL(/\/login\?/);
+  assert.equal(
+    new URL(publicPage.url()).searchParams.get("redirectTo"),
+    "/projects?template=thesis",
+    "Sign-in keeps the chosen starter",
+  );
   console.info(
     "Product public routes fit desktop, tablet, and narrow mobile viewports",
   );
@@ -498,6 +552,33 @@ try {
   );
   for (const name of ["texfolia.toml", "references.bib", "introduction.tex"])
     assert(templateNames.has(name), `The thesis project has ${name}`);
+  // A template page opens the same dialog on its starter.
+  await owner.goto(`${origin}/templates/slides`);
+  await owner
+    .getByRole("link", { name: "Use this template", exact: true })
+    .click();
+  await owner.waitForURL(`${origin}/projects?template=slides`);
+  await newProject.waitFor();
+  assert(await newProject.getByRole("radio", { name: /^Slides/ }).isChecked());
+  await newProject
+    .getByLabel("Project name", { exact: true })
+    .fill("Page slides");
+  await newProject
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await owner.waitForURL(/\/project\//);
+  await templateEditor.waitFor();
+  assert.match(
+    await templateEditor.innerText(),
+    /\\documentclass(\[[^\]]*\])?\{beamer\}/,
+    "The slides project opens its own main.tex",
+  );
+  // Closing the dialog drops the starter from the address.
+  await owner.goto(`${origin}/projects?template=article`);
+  await newProject.waitFor();
+  assert(await newProject.getByRole("radio", { name: /^Article/ }).isChecked());
+  await owner.keyboard.press("Escape");
+  await owner.waitForURL(`${origin}/projects`);
   await owner.goto(`${origin}/projects`);
   await owner.getByRole("button", { name: "New project", exact: true }).click();
   await newProject.getByRole("button", { name: /^Files or folder/ }).click();

@@ -93,13 +93,28 @@ export async function readStarters(): Promise<Starter[]> {
     }));
 }
 
+/** The `[compile]` table of a starter's texfolia.toml. */
+export function compileSettings({ id, files }: Starter) {
+  const config = files.find((file) => file.path === "texfolia.toml");
+  const parsed = (config ? Bun.TOML.parse(config.content) : {}) as {
+    compile?: { main?: unknown; engine?: unknown };
+  };
+  const { main, engine } = parsed.compile ?? {};
+  if (typeof main !== "string" || typeof engine !== "string")
+    throw new Error(
+      `starters/${id}/files/texfolia.toml needs [compile] main and engine`,
+    );
+  return { main, engine };
+}
+
 export function renderStartersJson(starters: Starter[]) {
   return `${JSON.stringify(starters, null, 2)}\n`;
 }
 
 /**
- * The client-side list: each starter's title, description, and preview image
- * URL, without its files, so the browser never downloads starter sources.
+ * The client-side list: each starter's title, description, preview image URL,
+ * compile settings, and file paths, without file contents, so the browser
+ * never downloads starter sources.
  */
 export function renderCatalog(starters: Starter[]) {
   const name = (id: string) =>
@@ -115,14 +130,22 @@ export function renderCatalog(starters: Starter[]) {
     "",
     "/** Every built-in starter, in the order the new-project dialog lists them. */",
     "export const starterCatalog: readonly StarterSummary[] = [",
-    ...starters.flatMap(({ id, title, description }) => [
-      "  {",
-      `    id: ${JSON.stringify(id)},`,
-      `    title: ${JSON.stringify(title)},`,
-      `    description: ${JSON.stringify(description)},`,
-      `    preview: ${name(id)},`,
-      "  },",
-    ]),
+    ...starters.flatMap((starter) => {
+      const { main, engine } = compileSettings(starter);
+      return [
+        "  {",
+        `    id: ${JSON.stringify(starter.id)},`,
+        `    title: ${JSON.stringify(starter.title)},`,
+        `    description: ${JSON.stringify(starter.description)},`,
+        `    preview: ${name(starter.id)},`,
+        `    main: ${JSON.stringify(main)},`,
+        `    engine: ${JSON.stringify(engine)},`,
+        "    paths: [",
+        ...starter.files.map((file) => `      ${JSON.stringify(file.path)},`),
+        "    ],",
+        "  },",
+      ];
+    }),
     "];",
     "",
   ].join("\n");
