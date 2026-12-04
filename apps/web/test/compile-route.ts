@@ -929,7 +929,7 @@ try {
     "The saved texfolia.toml chooses the engine",
   );
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml or project chooses",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml chooses",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

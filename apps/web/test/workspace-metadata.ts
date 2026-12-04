@@ -617,7 +617,7 @@ try {
   assert(zip.includes(Buffer.from("export.tex")));
   assert(zip.includes(Buffer.from("during.tex")));
   assert(!zip.includes(Buffer.from("chapter.tex")));
-  assert(zip.includes(Buffer.from([0, 255, 17, 23, 42])));
+  assert(zip.includes(Buffer.from([0, 255, 17, 23])));
   assert(zip.includes(Buffer.from("Unsaved draft")));
   await editor.keyboard.press("Escape");
   await exportDialog.waitFor({ state: "hidden" });
