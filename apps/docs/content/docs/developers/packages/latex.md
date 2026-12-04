@@ -1,15 +1,11 @@
 ---
 title: "@texfolia/latex"
-description: The shared parser, config file, and diagnostics format of the Texfolia LaTeX toolchain.
+description: The shared config file and diagnostics format of the Texfolia LaTeX toolchain.
 ---
 
-`@texfolia/latex` is the core the other Texfolia tools build on. It has three
-parts:
+`@texfolia/latex` is the JavaScript core the other Texfolia tools build on. It
+has two parts:
 
-- **A parser.** Lezer grammars for LaTeX and BibTeX, in
-  `@texfolia/latex/syntax`. `@texfolia/codemirror-lang-latex` uses the same
-  parser for highlighting, folding and completion, and the linter walks the
-  same tree.
 - **A config file.** `texfolia.toml`, which the formatter, the linter and later
   tools read from a project's root: its types, its JSON Schema for editors,
   and `editConfig` to change one key.
@@ -17,52 +13,19 @@ parts:
   `Diagnostic` objects, so the editor, the command line and the language server
   show them the same way.
 
+Parsing and linting run in the Rust core, which
+[`@texfolia/lint`](/developers/packages/lint/) loads natively in Node or as
+WebAssembly in browsers and Workers. The Lezer grammars for highlighting and
+folding are in
+[`@texfolia/codemirror-lang-latex`](/developers/packages/codemirror-lang-latex/api/#parsers).
+
 ## Install
 
 ```sh
-npm install @texfolia/latex @lezer/common @lezer/lr
+npm install @texfolia/latex
 ```
 
-`@lezer/common` and `@lezer/lr` are peer dependencies of
-`@texfolia/latex/syntax` only. `@texfolia/latex` itself depends on `valibot`
-and `smol-toml`, which `editConfig` uses to find keys.
-
-## Parse LaTeX
-
-```ts
-import { parser } from "@texfolia/latex/syntax";
-
-const tree = parser.parse(String.raw`\begin{document}Hello $x$\end{document}`);
-console.log(tree.toString());
-// Document(Environment(BeginEnv(BeginCommand,"{",EnvName(Text),"}"),Text,InlineMath(SingleDollar,Text,SingleDollar),EndEnv(EndCommand,"{",EnvName(Text),"}")))
-```
-
-`parser` and `bibtexParser` are Lezer `LRParser`s with no highlighting or
-editor props. Add your own with `parser.configure({ props })`. The node names
-are listed in the
-[grammar](https://github.com/texfolia/texfolia/blob/main/packages/latex/src/syntax/latex.grammar).
-
-## Check syntax
-
-`checkSyntax(text, options?)` finds unbalanced structure and returns
-diagnostics:
-
-| Code                    | Finds                                                     |
-| ----------------------- | --------------------------------------------------------- |
-| `unmatched-environment` | `\begin{…}` without a matching `\end{…}`, and the reverse |
-| `unmatched-brace`       | Unmatched `{` and `}`                                     |
-| `unmatched-math`        | Unclosed or mismatched `$`, `$$`, `\(` and `\[`           |
-
-It skips comments, escaped characters, `\verb` and verbatim environments.
-Math can open again inside a group in math, as in `\(\text{3$\times$3}\)`.
-These are the first rules of [`@texfolia/lint`](/developers/packages/lint/),
-which runs them with the rest.
-
-| Option  | Default | Meaning                                                                            |
-| ------- | ------- | ---------------------------------------------------------------------------------- |
-| `tree`  | parsed  | A tree of `text` from `parser`, such as the editor's                               |
-| `path`  | none    | Set on each diagnostic                                                             |
-| `rules` | errors  | Levels by code, such as `[lint.rules]` from `texfolia.toml`; `"off"` skips a check |
+It depends on `valibot` and `smol-toml`, which `editConfig` uses to find keys.
 
 ## Diagnostics
 

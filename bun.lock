@@ -200,6 +200,7 @@
         "@codemirror/state": "^6.5.2",
         "@codemirror/view": "^6.36.5",
         "@lezer/common": "^1.2.3",
+        "@lezer/generator": "^1.7.3",
         "@lezer/highlight": "^1.2.5",
         "@lezer/lr": "^1.4.2",
         "@texfolia/tsconfig": "workspace:*",
@@ -263,9 +264,6 @@
         "valibot": "^1.5.0",
       },
       "devDependencies": {
-        "@lezer/common": "^1.2.3",
-        "@lezer/generator": "^1.7.3",
-        "@lezer/lr": "^1.4.2",
         "@taplo/cli": "^0.7.0",
         "@texfolia/fmt": "workspace:*",
         "@texfolia/tsconfig": "workspace:*",
@@ -274,14 +272,6 @@
         "ajv": "^8.20.0",
         "typescript": "^6.0.2",
       },
-      "peerDependencies": {
-        "@lezer/common": "^1.0.0",
-        "@lezer/lr": "^1.0.0",
-      },
-      "optionalPeers": [
-        "@lezer/common",
-        "@lezer/lr",
-      ],
     },
     "packages/latex-analysis": {
       "name": "@texfolia/latex-analysis",

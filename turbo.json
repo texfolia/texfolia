@@ -98,7 +98,10 @@
         "@texfolia/latex#transit",
         "@texfolia/lint#transit"
       ],
-      "inputs": ["scripts/latex-core/**"],
+      "inputs": [
+        "scripts/latex-core/**",
+        "packages/codemirror-lang-latex/test/cases.txt"
+      ],
       "env": ["TEXFOLIA_BENCH_CORPUS", "TEXFOLIA_NATIVE_ADDON"],
       "outputLogs": "new-only"
     },

@@ -128,7 +128,7 @@
     "packages/latex-table/test/table.test.ts": 72,
     "packages/latex/src/config.test.ts": 26,
     "packages/latex/src/diagnostics.test.ts": 20,
-    "packages/latex/src/syntax/syntax.test.ts": 153,
+    "packages/codemirror-lang-latex/src/syntax/syntax.test.ts": 153,
     "packages/lint/src/lint.test.ts": 167,
     "packages/rich-text/test/latex.test.ts": 441,
     "packages/rich-text/test/markdown.test.ts": 185,

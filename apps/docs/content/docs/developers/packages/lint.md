@@ -6,10 +6,10 @@ description: A LaTeX linter with fixable rules, configured by texfolia.toml, for
 `@texfolia/lint` finds mistakes, typographic slips and outdated LaTeX, and
 fixes most of them. It replaces [ChkTeX](https://www.nongnu.org/chktex/) and
 lacheck for everyday use: its rules come from theirs and from
-[l2tabu](https://ctan.org/pkg/l2tabu), but they read the
-[shared parser](/developers/packages/latex/#parse-latex)'s tree instead of lines of
-text, so comments, verbatim, math, URLs, labels and definitions don't trip
-them.
+[l2tabu](https://ctan.org/pkg/l2tabu), but they run on a LaTeX parser instead of
+lines of text, so comments, verbatim, math, URLs, labels and definitions don't
+trip them. The parser and rules are Texfolia's Rust core, loaded natively in
+Node or as WebAssembly in browsers and Workers.
 
 The same linter runs in the Texfolia editor, in
 [`texfolia lint`](/developers/packages/cli/#lint-files), and later in the
@@ -36,14 +36,14 @@ for (const diagnostic of lint(text, { path: "main.tex" }))
 // main.tex:4:12: warning[ellipsis]: Use \dots for an ellipsis; three periods are spaced too tightly
 ```
 
-| Option  | Default | Meaning                                                                         |
-| ------- | ------- | ------------------------------------------------------------------------------- |
-| `rules` | none    | Levels by rule code, such as `[lint.rules]` from `texfolia.toml`                |
-| `path`  | none    | Set on each diagnostic                                                          |
-| `tree`  | parsed  | A tree of `text` from `@texfolia/latex/syntax`'s `parser`, such as the editor's |
+| Option  | Default | Meaning                                                          |
+| ------- | ------- | ---------------------------------------------------------------- |
+| `rules` | none    | Levels by rule code, such as `[lint.rules]` from `texfolia.toml` |
+| `path`  | none    | Set on each diagnostic                                           |
 
-Diagnostics come back in source order. The three syntax rules have source
-`syntax`, from `checkSyntax`; the others have source `lint`.
+Diagnostics come back in source order. The three syntax rules
+(`unmatched-environment`, `unmatched-brace` and `unmatched-math`) have source
+`syntax`; the others have source `lint`.
 
 ## Fix
 

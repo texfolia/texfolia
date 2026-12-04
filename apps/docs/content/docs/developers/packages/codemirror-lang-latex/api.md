@@ -8,13 +8,11 @@ description: Every export of @texfolia/codemirror-lang-latex.
 ### `latex(config?: LatexConfig): LanguageSupport`
 
 LaTeX support: the parser with indentation, folding, comment and bracket
-metadata, plus completions and linting as configured.
+metadata, plus completions as configured.
 
 | `LatexConfig` field  | Type                   | Default | Meaning                                         |
 | -------------------- | ---------------------- | ------- | ----------------------------------------------- |
 | `enableAutocomplete` | `boolean`              | `true`  | Register `latexCompletionSource`                |
-| `enableLinting`      | `boolean`              | `false` | Add `latexLinter(linterOptions)`                |
-| `linterOptions`      | `LatexLinterOptions`   |         | Options for the linter                          |
 | `codeLanguages`      | `CodeLanguageResolver` |         | Languages for code in `minted` and `lstlisting` |
 
 `CodeLanguageResolver` is either `readonly LanguageDescription[]`, matched by
@@ -63,8 +61,27 @@ The stream language for BibTeX styles.
 
 ### `VERBATIM_ENVS: ReadonlySet<string>`, `MATH_ENVS: ReadonlySet<string>`
 
-The environment names the parser reads as verbatim and as math, re-exported
-from `@texfolia/latex/syntax`.
+The environment names the parser reads as verbatim and as math.
+
+## Parsers
+
+`@texfolia/codemirror-lang-latex/syntax` has the bare Lezer parsers, for
+reading LaTeX without CodeMirror. It needs only `@lezer/common` and
+`@lezer/lr`.
+
+```ts
+import { parser } from "@texfolia/codemirror-lang-latex/syntax";
+
+const tree = parser.parse(String.raw`\begin{document}Hello $x$\end{document}`);
+console.log(tree.toString());
+// Document(Environment(BeginEnv(BeginCommand,"{",EnvName(Text),"}"),Text,InlineMath(SingleDollar,Text,SingleDollar),EndEnv(EndCommand,"{",EnvName(Text),"}")))
+```
+
+`parser` and `bibtexParser` are Lezer `LRParser`s with no highlighting or
+editor props. Add your own with `parser.configure({ props })`. The node names
+are listed in the
+[grammar](https://github.com/texfolia/texfolia/blob/main/packages/codemirror-lang-latex/src/syntax/latex.grammar).
+It also exports `VERBATIM_ENVS` and `MATH_ENVS`.
 
 ## Highlighting
 
@@ -80,20 +97,6 @@ apply all of them except `key`. See
 The `styleTags` prop sources attached to the LaTeX and BibTeX parsers.
 
 ## Linting and completion
-
-### `latexLinter(options?: LatexLinterOptions): (view: EditorView) => Diagnostic[]`
-
-Reports unmatched environments, braces, and math delimiters.
-
-| `LatexLinterOptions` field | Default |
-| -------------------------- | ------- |
-| `checkEnvironments`        | `true`  |
-| `checkBraces`              | `true`  |
-| `checkMath`                | `true`  |
-| `rules`                    | none    |
-
-`rules` sets levels by code (`unmatched-environment`, `unmatched-brace`,
-`unmatched-math`), as in a `texfolia.toml`'s `[lint.rules]`.
 
 ### `toCodeMirrorDiagnostic(state: EditorState, diagnostic: Diagnostic): Diagnostic`
 

@@ -1,7 +1,7 @@
 {
   "name": "@texfolia/codemirror-lang-latex",
   "version": "0.1.0-alpha.0",
-  "description": "LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6.",
+  "description": "LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6, with the Lezer grammars for LaTeX and BibTeX.",
   "keywords": [
     "bibtex",
     "bst",
@@ -10,6 +10,7 @@
     "language",
     "latex",
     "lezer",
+    "parser",
     "texfolia"
   ],
   "homepage": "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
@@ -33,13 +34,19 @@
       "@texfolia/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./syntax": {
+      "@texfolia/source": "./src/syntax/index.ts",
+      "types": "./dist/syntax/index.d.ts",
+      "import": "./dist/syntax/index.js"
     }
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "bun run build:grammar && tsc -p tsconfig.build.json && bun -e 'const fs=require(\"node:fs\"); for (const f of [\"parser.js\",\"parser.d.ts\",\"parser.terms.js\",\"bibtex-parser.js\",\"bibtex-parser.d.ts\",\"bibtex-parser.terms.js\"]) fs.copyFileSync(\"src/syntax/\" + f, \"dist/syntax/\" + f);'",
+    "build:grammar": "lezer-generator src/syntax/latex.grammar -o src/syntax/parser.js && lezer-generator src/syntax/bibtex.grammar -o src/syntax/bibtex-parser.js",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "lint": "oxlint",
@@ -56,6 +63,7 @@
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.36.5",
     "@lezer/common": "^1.2.3",
+    "@lezer/generator": "^1.7.3",
     "@lezer/highlight": "^1.2.5",
     "@lezer/lr": "^1.4.2",
     "@texfolia/tsconfig": "workspace:*",

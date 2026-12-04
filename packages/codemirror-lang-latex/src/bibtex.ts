@@ -6,9 +6,9 @@ import {
   LanguageSupport,
   LRLanguage,
 } from "@codemirror/language";
-import { bibtexParser } from "@texfolia/latex/syntax";
 
 import { bibtexHighlighting } from "./bibtex-highlight.js";
+import { bibtexParser } from "./syntax/index.js";
 
 /** Lezer `LRLanguage` for BibTeX (`.bib`) files. */
 export const bibtexLanguage = LRLanguage.define({

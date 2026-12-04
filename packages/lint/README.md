@@ -2,9 +2,9 @@
 
 A LaTeX linter with fixable rules, configured by the `[lint]` table of
 `texfolia.toml`. It replaces ChkTeX and lacheck for everyday use: its rules
-come from theirs and from l2tabu, but they read the Lezer tree from
-`@texfolia/latex/syntax`, so comments, verbatim, math, URLs, labels and
-definitions don't trip them. It reports the shared Texfolia diagnostics
+come from theirs and from l2tabu, but they run on Texfolia's Rust LaTeX
+parser (natively in Node, as WebAssembly in browsers and Workers), so
+comments, verbatim, math, URLs, labels and definitions don't trip them. It reports the shared Texfolia diagnostics
 format, and its fixes are marked safe or unsafe.
 
 The Texfolia editor and `texfolia lint`, from the `texfolia` package, run it. A
