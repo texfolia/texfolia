@@ -12,6 +12,9 @@ publish.workspace = true
 name = "texfolia"
 path = "src/main.rs"
 
+[build-dependencies]
+toml = { version = "0.9", default-features = false, features = ["parse"] }
+
 [dependencies]
 blake3 = "1"
 ignore = "0.4"

@@ -83,6 +83,12 @@
     },
     "rust-workspace#test": {
       "dependsOn": [],
+      // texfolia init embeds the starters, and its tests compare them to the web catalog.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "packages/templates/starters/**",
+        "packages/templates/src/starters.json"
+      ],
       "command": ["cargo", "test", "--locked", "--workspace", "--release"]
     },
     "//#latex-core:parity": {

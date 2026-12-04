@@ -1107,6 +1107,7 @@ dependencies = [
  "tex-fmt",
  "texfolia_core",
  "texfolia_lsp",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]

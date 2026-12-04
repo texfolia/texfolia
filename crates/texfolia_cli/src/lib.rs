@@ -2,10 +2,12 @@ pub mod cache;
 pub mod config;
 pub mod files;
 pub mod fmt;
+pub mod init;
 pub mod io;
 pub mod lint;
 
 use crate::fmt::{EXIT_ERROR, EXIT_OK, FmtOptions, run_fmt};
+use crate::init::{InitOptions, run_init};
 use crate::io::CliIO;
 use crate::lint::{LintCommandOptions, OutputFormat, run_lint};
 
@@ -15,6 +17,7 @@ const USAGE: &str = "\
 Usage: texfolia <command> [options]
 
 Commands:
+  init [folder]    Start a LaTeX project from a starter
   fmt [paths...]   Format LaTeX with tex-fmt, configured by texfolia.toml
   lint [paths...]  Find and fix problems in LaTeX, configured by texfolia.toml
   lsp [options]    Start the Language Server Protocol (LSP) server over stdio
@@ -22,6 +25,27 @@ Commands:
 Options:
   -h, --help       Show help
   -V, --version    Show the version
+";
+
+const INIT_USAGE: &str = "\
+Usage: texfolia init [options] [folder]
+
+Writes a starter's files (its main document, assets and texfolia.toml) into
+the folder, creating it if needed; with no folder, into the current
+directory. Also adds a .gitignore for LaTeX's build output and a VS Code
+extension recommendation unless the folder already has them.
+
+Nothing is written if any of the starter's files already exists there.
+
+Without --template, asks which starter to use, or fails when standard input
+isn't a terminal.
+
+Options:
+  -t, --template <id>  Use this starter; see --list for the ids
+  --list               List the starters
+  -h, --help           Show help
+
+Exit status: 0 when done, 2 on errors.
 ";
 
 const LSP_USAGE: &str = "\
@@ -103,6 +127,7 @@ pub fn run(args: &[String], io: &mut CliIO<'_>) -> i32 {
             io.write_stdout(USAGE);
             EXIT_OK
         }
+        "init" => run_init_args(rest, io),
         "fmt" => run_fmt_args(rest, io),
         "lint" => run_lint_args(rest, io),
         "lsp" => match parse_lsp_args(rest, &io.cwd) {
@@ -128,6 +153,60 @@ pub fn run(args: &[String], io: &mut CliIO<'_>) -> i32 {
             EXIT_ERROR
         }
     }
+}
+
+fn run_init_args(args: &[String], io: &mut CliIO<'_>) -> i32 {
+    let mut options = InitOptions::default();
+    let mut positionals = Vec::new();
+    let mut after_double_dash = false;
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = &args[i];
+        if after_double_dash {
+            positionals.push(arg.clone());
+            i += 1;
+            continue;
+        }
+        match arg.as_str() {
+            "--" => after_double_dash = true,
+            "-h" | "--help" => {
+                io.write_stdout(INIT_USAGE);
+                return EXIT_OK;
+            }
+            "--list" => options.list = true,
+            "-t" | "--template" => {
+                i += 1;
+                if i >= args.len() {
+                    io.write_stderr(&format!(
+                        "texfolia init: Option '--template <id>' argument missing\n\n{INIT_USAGE}"
+                    ));
+                    return EXIT_ERROR;
+                }
+                options.template = Some(args[i].clone());
+            }
+            _ if arg.starts_with("--template=") => {
+                options.template = Some(arg["--template=".len()..].to_string());
+            }
+            _ if arg.starts_with('-') && arg.len() > 1 => {
+                io.write_stderr(&format!(
+                    "texfolia init: Unknown option '{arg}'\n\n{INIT_USAGE}"
+                ));
+                return EXIT_ERROR;
+            }
+            _ => positionals.push(arg.clone()),
+        }
+        i += 1;
+    }
+
+    if positionals.len() > 1 {
+        io.write_stderr(&format!(
+            "texfolia init: expected one folder, got {}\n\n{INIT_USAGE}",
+            positionals.len()
+        ));
+        return EXIT_ERROR;
+    }
+    run_init(io, positionals.first().map(String::as_str), &options)
 }
 
 fn run_fmt_args(args: &[String], io: &mut CliIO<'_>) -> i32 {

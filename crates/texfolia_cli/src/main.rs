@@ -1,5 +1,5 @@
 use std::env;
-use std::io;
+use std::io::{self, IsTerminal};
 use std::process;
 
 use texfolia_cli::io::CliIO;
@@ -35,6 +35,7 @@ fn main() {
 
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
+    let stdin_is_terminal = io::stdin().is_terminal();
     let mut stdin = io::stdin().lock();
 
     let mut cli_io = CliIO {
@@ -42,6 +43,7 @@ fn main() {
         stdout: &mut stdout,
         stderr: &mut stderr,
         stdin: &mut stdin,
+        stdin_is_terminal,
     };
 
     let code = texfolia_cli::run(&args, &mut cli_io);

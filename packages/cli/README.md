@@ -45,6 +45,7 @@ cat main.tex | texfolia fmt --stdin
 texfolia lint                 # every .tex and .ltx file here
 texfolia lint --fix           # apply safe fixes; --unsafe-fixes for all
 texfolia lsp                  # start the language server over stdio
+texfolia init paper           # start a project from a starter (--list shows them)
 ```
 
 Each file uses the nearest `texfolia.toml` in its folder or a parent:
