@@ -1,11 +1,11 @@
 import { Form, useField, useForm } from "@formisch/react";
 import { useNavigate } from "@tanstack/react-router";
+import { Button } from "@texfolia/ui/components/button";
+import { Field, FieldLabel } from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import { useId, useState } from "react";
 import * as v from "valibot";
 
-import { Button } from "#/components/ui/button";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
 import { projectNameSchema } from "#/lib/projects";
 import { useProjects } from "#/providers/projects-provider";
 

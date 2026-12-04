@@ -1,8 +1,8 @@
+import { Button } from "@texfolia/ui/components/button";
+import { Input } from "@texfolia/ui/components/input";
 import { useState } from "react";
 import * as v from "valibot";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
 import {
   failureMessage,
   readAssistantResponse,

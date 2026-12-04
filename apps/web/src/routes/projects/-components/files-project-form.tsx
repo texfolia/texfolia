@@ -1,13 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { sourcePathSchema } from "@texfolia/contracts";
 import { mebibyte } from "@texfolia/contracts/plans";
+import { Button } from "@texfolia/ui/components/button";
+import { Input } from "@texfolia/ui/components/input";
+import { Label } from "@texfolia/ui/components/label";
 import { useId, useRef, useState } from "react";
 import * as v from "valibot";
 
 import { PlanLimitNotice } from "#/components/plan-limit-notice";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { Label } from "#/components/ui/label";
 import { importProjectFiles } from "#/lib/projects/project.functions";
 import {
   encodeSource,

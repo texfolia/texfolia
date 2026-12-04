@@ -1,13 +1,17 @@
-import { cn } from "cn";
-import { Fragment } from "react";
-
-import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@texfolia/ui/components/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
+} from "@texfolia/ui/components/dropdown-menu";
+import { cn } from "cn";
+import { Fragment } from "react";
+
 import { parseMentions, type ResolvedMention } from "#/lib/mentions/tokens";
 
 function initialsOf(name: string) {

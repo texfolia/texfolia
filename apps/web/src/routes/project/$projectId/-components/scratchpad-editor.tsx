@@ -1,4 +1,11 @@
 import { IconDots, IconEye } from "@tabler/icons-react";
+import { Button } from "@texfolia/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@texfolia/ui/components/dropdown-menu";
 import Mention from "@tiptap/extension-mention";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { PluginKey } from "@tiptap/pm/state";
@@ -24,13 +31,6 @@ import {
   useSuggestionAria,
 } from "#/components/rich-text/suggestions";
 import { useSourceEditor } from "#/components/rich-text/use-source-editor";
-import { Button } from "#/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
 import { scratchpadId } from "#/lib/collaboration";
 import type { CollaborativeFile } from "#/lib/collaboration/browser";
 import { createStore, type Store } from "#/lib/external-store";

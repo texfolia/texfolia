@@ -1,15 +1,15 @@
 import { IconX } from "@tabler/icons-react";
-import { useId, useState } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+import { Button } from "@texfolia/ui/components/button";
+import { Field, FieldLabel } from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "#/components/ui/item";
+} from "@texfolia/ui/components/item";
+import { useId, useState } from "react";
+
 import { draftOf } from "#/lib/settings/settings-store";
 import {
   addPersonalWord,

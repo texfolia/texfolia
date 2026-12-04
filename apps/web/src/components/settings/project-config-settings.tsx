@@ -9,16 +9,16 @@ import {
   spellingLanguages,
 } from "@texfolia/latex";
 import { rules } from "@texfolia/lint";
-import { useId, useState } from "react";
-import * as v from "valibot";
-
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
-import { Input } from "#/components/ui/input";
+import { Button } from "@texfolia/ui/components/button";
+import { Checkbox } from "@texfolia/ui/components/checkbox";
+import { Input } from "@texfolia/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "#/components/ui/native-select";
+} from "@texfolia/ui/components/native-select";
+import { useId, useState } from "react";
+import * as v from "valibot";
+
 import { spellingLanguageLabels } from "#/lib/editor/spelling/languages";
 import {
   isMainFileCandidate,

@@ -1,6 +1,5 @@
 import { IconTerminal2, IconX } from "@tabler/icons-react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Empty,
   EmptyContent,
@@ -8,8 +7,14 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "#/components/ui/empty";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
+} from "@texfolia/ui/components/empty";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@texfolia/ui/components/tabs";
+
 import {
   panelHeightBounds,
   type PanelView,

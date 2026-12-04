@@ -1,6 +1,6 @@
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
+import { Button } from "@texfolia/ui/components/button";
 
-import { Button } from "#/components/ui/button";
 import { AUTH_EMAIL_CAPTCHA_ACTION } from "#/lib/roles";
 
 export function TurnstileField({

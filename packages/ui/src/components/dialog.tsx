@@ -1,9 +1,8 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { IconX } from "@tabler/icons-react";
+import { Button } from "@texfolia/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
-
-import { Button } from "#/components/ui/button";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;

@@ -2,14 +2,14 @@ import {
   editorKeymapLabels,
   editorKeymaps,
 } from "@texfolia/codemirror-keymaps";
-import { useId, useState } from "react";
-
-import { Checkbox } from "#/components/ui/checkbox";
-import { Input } from "#/components/ui/input";
+import { Checkbox } from "@texfolia/ui/components/checkbox";
+import { Input } from "@texfolia/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "#/components/ui/native-select";
+} from "@texfolia/ui/components/native-select";
+import { useId, useState } from "react";
+
 import { draftOf } from "#/lib/settings/settings-store";
 import {
   autoCompileDelays,

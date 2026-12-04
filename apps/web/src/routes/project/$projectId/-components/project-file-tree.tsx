@@ -21,6 +21,24 @@ import {
   IconStarFilled,
   IconTex,
 } from "@tabler/icons-react";
+import { Button } from "@texfolia/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@texfolia/ui/components/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@texfolia/ui/components/dialog";
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@texfolia/ui/components/sidebar";
 import {
   type DragEvent,
   type KeyboardEvent,
@@ -29,24 +47,6 @@ import {
   useState,
 } from "react";
 
-import { Button } from "#/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "#/components/ui/collapsible";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "#/components/ui/dialog";
-import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "#/components/ui/sidebar";
 import {
   isMainFileCandidate,
   projectPaths,

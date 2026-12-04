@@ -41,7 +41,6 @@ Run with `bun run --cwd apps/web <command>`.
 src/routes/         File-based routes and API endpoints
 src/lib/            Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
 src/components/     Product UI shared by more than one route tree
-src/components/ui/  shadcn primitives only
 src/hooks/          Generic hooks shared by more than one route tree
 src/providers/      React context providers and their stores
 test/               Browser and integration suites
@@ -54,11 +53,14 @@ scripts/            Asset copying, route generation and billing setup
   `routes/<route>/-components/` and `routes/<route>/-hooks/`. The `-` prefix
   keeps them out of the route tree. Move a file up to `src/components/` or
   `src/hooks/` only when a second route tree needs it.
-- **`src/components/ui/`** holds shadcn primitives, kept as generated so that
-  `shadcn add` can update them. Product UI goes elsewhere. Helpers that shadcn
-  installs alongside them (`hooks/use-mobile.ts`,
-  `hooks/use-highlighted-code.ts`, `lib/highlighter.tsx`) stay where shadcn
-  puts them.
+- **shadcn primitives** live in the private
+  [`@texfolia/ui`](../../packages/ui/README.md) package and are imported as
+  `@texfolia/ui/components/<name>`. They stay as generated so that `shadcn add`
+  can update them; run it here and the CLI puts primitives in `packages/ui` and
+  blocks in `src/components`. Product UI, including compositions such as the
+  assistant's `ModelSelector` and `Tool`, stays in the app.
+  `hooks/use-highlighted-code.ts` and `lib/highlighter.tsx` serve app code and
+  stay here.
 - **`src/lib/<feature>/`** holds a feature's domain logic, server functions, and
   stores, not its React views. A utility with one feature as its only consumer
   lives in that feature's folder; only code shared across features sits at the

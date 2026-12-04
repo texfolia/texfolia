@@ -1,4 +1,4 @@
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 
 const packageReasons: Record<string, string> = {
   graphicx: "\\includegraphics",

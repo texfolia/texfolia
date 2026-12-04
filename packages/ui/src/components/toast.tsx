@@ -9,10 +9,9 @@ import {
   IconLoader,
   IconX,
 } from "@tabler/icons-react";
+import { Button } from "@texfolia/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
-
-import { Button } from "#/components/ui/button";
 
 const toast = ToastPrimitive.createToastManager();
 

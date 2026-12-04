@@ -1,15 +1,15 @@
 import { IconX } from "@tabler/icons-react";
 import type { BuildSnapshot } from "@texfolia/contracts";
-import { type RefObject, useMemo, useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog";
+} from "@texfolia/ui/components/dialog";
+import { type RefObject, useMemo, useState } from "react";
+
 import { useHasBeen } from "#/hooks/use-has-been";
 import { buildFileUrl } from "#/lib/compile";
 import type { ProjectNode } from "#/lib/projects/project.functions";

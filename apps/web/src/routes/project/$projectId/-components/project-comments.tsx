@@ -1,16 +1,16 @@
 import { IconCheck, IconDots, IconRestore } from "@tabler/icons-react";
-import { cn } from "cn";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
-
-import { type Confirmation, ConfirmDialog } from "#/components/confirm-dialog";
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
-import { toast } from "#/components/ui/toast";
+} from "@texfolia/ui/components/dropdown-menu";
+import { toast } from "@texfolia/ui/components/toast";
+import { cn } from "cn";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
+
+import { type Confirmation, ConfirmDialog } from "#/components/confirm-dialog";
 import { resolveCommentAnchor } from "#/lib/comments/anchor";
 import { maxCommentLength } from "#/lib/comments/project-comments.schema";
 import type { MentionCandidate, ResolvedMention } from "#/lib/mentions/tokens";

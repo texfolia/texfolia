@@ -13,14 +13,7 @@ import {
 import { useLiveQuery } from "@tanstack/react-db";
 import { Link } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
-import { useEffect, useRef, useState } from "react";
-
-import { NotificationsMenu } from "#/components/notifications-menu";
-import {
-  type PaymentIssue,
-  PaymentIssueBanner,
-} from "#/components/payment-issue-banner";
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Empty,
   EmptyContent,
@@ -28,17 +21,17 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "#/components/ui/empty";
+} from "@texfolia/ui/components/empty";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "#/components/ui/input-group";
-import { Kbd } from "#/components/ui/kbd";
+} from "@texfolia/ui/components/input-group";
+import { Kbd } from "@texfolia/ui/components/kbd";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "#/components/ui/native-select";
+} from "@texfolia/ui/components/native-select";
 import {
   Sidebar,
   SidebarContent,
@@ -51,7 +44,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarTrigger,
-} from "#/components/ui/sidebar";
+} from "@texfolia/ui/components/sidebar";
 import {
   Table,
   TableBody,
@@ -59,12 +52,19 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "#/components/ui/table";
+} from "@texfolia/ui/components/table";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "#/components/ui/tooltip";
+} from "@texfolia/ui/components/tooltip";
+import { useEffect, useRef, useState } from "react";
+
+import { NotificationsMenu } from "#/components/notifications-menu";
+import {
+  type PaymentIssue,
+  PaymentIssueBanner,
+} from "#/components/payment-issue-banner";
 import { readSession } from "#/lib/session-storage";
 import {
   useProjects,

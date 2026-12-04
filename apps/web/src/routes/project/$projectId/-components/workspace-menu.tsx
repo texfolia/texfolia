@@ -1,7 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { useRef } from "react";
-
-import { NotificationsMenu } from "#/components/notifications-menu";
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -11,7 +8,10 @@ import {
   MenubarMenu,
   MenubarSeparator,
   MenubarTrigger,
-} from "#/components/ui/menubar";
+} from "@texfolia/ui/components/menubar";
+import { useRef } from "react";
+
+import { NotificationsMenu } from "#/components/notifications-menu";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { ShortcutAction } from "#/lib/shortcuts/shortcuts";
 import type {

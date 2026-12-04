@@ -2,7 +2,8 @@
 
 Framework-free libraries that `apps/web` used to keep in `src/lib` live in
 private workspace packages under `packages/*` (NAT-530, decided by Nate on
-2026-12-02). They are there for separation of concerns, not for publishing.
+2026-12-02). The shadcn primitives from `src/components/ui` followed in
+`@texfolia/ui` (NAT-555). They are there for separation of concerns, not for publishing.
 
 | Package                        | Holds                                                                                           |
 | ------------------------------ | ----------------------------------------------------------------------------------------------- |
@@ -13,6 +14,7 @@ private workspace packages under `packages/*` (NAT-530, decided by Nate on
 | `@texfolia/latex-commands`     | Toggle commands (`\textbf` …) and section headings                                              |
 | `@texfolia/rich-text`          | LaTeX and Markdown to ProseMirror and back, with source maps                                    |
 | `@texfolia/codemirror-keymaps` | Vim and Emacs names, chords, lazy loading, and the history hook                                 |
+| `@texfolia/ui`                 | shadcn components (Base Nova), `useIsMobile`, and the shared theme stylesheet                   |
 
 ## Conventions
 
@@ -31,6 +33,9 @@ toolchain packages:
   `@texfolia/codemirror-keymaps/extension` (the shortcut code loads the chord
   lists on every page without CodeMirror), and `@texfolia/rich-text/latex`,
   `./markdown` and `./source-map`.
+- `@texfolia/ui` lists its component packages under `dependencies`, with only
+  React and Tailwind as peers, because the shadcn CLI installs a component's
+  packages in the workspace the component goes to.
 
 ## What stays in the app
 
@@ -46,7 +51,10 @@ toolchain packages:
 - **The KaTeX preview** (`lib/editor/math`), spelling (waits on NAT-522),
   themes, formatting and SyncTeX wrappers, the PDF viewer, and app services
   (AI, billing, Git, builds, compile, collaboration, auth).
-- **No UI package.** Public editor UI is the shadcn registry (NAT-529).
+- **Editor, AI and feature UI.** `@texfolia/ui` holds only shadcn primitives
+  (NAT-555). Compositions such as the assistant's `ModelSelector`, `Tool` and
+  `Reasoning` stay next to their route. The shadcn registry (NAT-529) was
+  dropped.
 
 ## Choices
 

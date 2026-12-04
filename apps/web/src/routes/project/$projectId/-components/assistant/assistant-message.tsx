@@ -1,23 +1,23 @@
 import { IconArrowBackUp, IconCopy, IconRefresh } from "@tabler/icons-react";
 import type { ToolCallPart, ToolResultPart } from "@tanstack/ai";
 import type { UIMessage } from "@tanstack/ai-react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Message,
   MessageContent,
   MessageFooter,
   MessageHeader,
-} from "#/components/ui/message";
-import { Reasoning } from "#/components/ui/reasoning";
-import { Sources } from "#/components/ui/sources";
-import { Tool } from "#/components/ui/tool";
-import { Trace } from "#/components/ui/trace";
+} from "@texfolia/ui/components/message";
+import { Trace } from "@texfolia/ui/components/trace";
+
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, assistantChange } from "#/lib/ai/revert";
 import { HighlightedMarkdown } from "#/routes/project/$projectId/-components/highlighted-markdown";
 
 import { ChangeCard, describeChange, isFileChange } from "./change-card";
+import { Reasoning } from "./reasoning";
+import { Sources } from "./sources";
+import { Tool } from "./tool";
 
 type Part = { type: string };
 const isToolCall = (part: Part): part is ToolCallPart =>

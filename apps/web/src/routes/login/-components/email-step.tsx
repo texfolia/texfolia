@@ -1,16 +1,16 @@
 import { useField } from "@formisch/react";
-
-import { TurnstileField } from "#/components/turnstile-field";
-import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
+import { Badge } from "@texfolia/ui/components/badge";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldSeparator,
-} from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+} from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
+
+import { TurnstileField } from "#/components/turnstile-field";
 import { type Login, socialProviders } from "#/routes/login/-hooks/use-login";
 
 function LastUsed() {

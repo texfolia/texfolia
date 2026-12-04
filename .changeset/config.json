@@ -19,6 +19,7 @@
     "@texfolia/latex-math",
     "@texfolia/latex-symbols",
     "@texfolia/latex-table",
-    "@texfolia/rich-text"
+    "@texfolia/rich-text",
+    "@texfolia/ui"
   ]
 }

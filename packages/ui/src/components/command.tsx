@@ -1,16 +1,18 @@
 import { IconCheck, IconSearch } from "@tabler/icons-react";
-import { Command as CommandPrimitive } from "cmdk";
-import { cn } from "cn";
-import * as React from "react";
-
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog.tsx";
-import { InputGroup, InputGroupAddon } from "#/components/ui/input-group.tsx";
+} from "@texfolia/ui/components/dialog";
+import {
+  InputGroup,
+  InputGroupAddon,
+} from "@texfolia/ui/components/input-group";
+import { Command as CommandPrimitive } from "cmdk";
+import { cn } from "cn";
+import * as React from "react";
 
 function Command({
   className,

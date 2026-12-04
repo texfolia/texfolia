@@ -1,5 +1,13 @@
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@texfolia/ui/components/message-scroller";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -9,15 +17,6 @@ import {
 } from "react";
 import * as v from "valibot";
 
-import {
-  MessageScroller,
-  MessageScrollerButton,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from "#/components/ui/message-scroller";
-import { Suggestion } from "#/components/ui/suggestion";
 import {
   failureMessage,
   readAssistantResponse,
@@ -37,6 +36,7 @@ import { AssistantMessage, messageChanges } from "./assistant-message";
 import { AssistantUsage } from "./assistant-usage";
 import { isFileChange } from "./change-card";
 import { PromptForm, type PromptHandle } from "./prompt-form";
+import { Suggestion } from "./suggestion";
 
 const maxMessageLength = 32 * 1024;
 

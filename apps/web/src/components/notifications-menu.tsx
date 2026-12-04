@@ -1,18 +1,22 @@
 import { IconBell, IconCheck } from "@tabler/icons-react";
 import { useNavigate } from "@tanstack/react-router";
-import { cn } from "cn";
-import { useCallback, useEffect, useState } from "react";
-
-import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
-import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@texfolia/ui/components/avatar";
+import { Badge } from "@texfolia/ui/components/badge";
+import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
+} from "@texfolia/ui/components/dropdown-menu";
+import { cn } from "cn";
+import { useCallback, useEffect, useState } from "react";
+
 import {
   listNotifications,
   markAllNotificationsRead,

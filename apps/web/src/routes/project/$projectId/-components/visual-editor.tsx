@@ -21,6 +21,21 @@ import {
   tableToLatex,
 } from "@texfolia/latex-table";
 import { escapeUrl } from "@texfolia/rich-text/latex";
+import { Button } from "@texfolia/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@texfolia/ui/components/dropdown-menu";
+import { Input } from "@texfolia/ui/components/input";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@texfolia/ui/components/popover";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -40,21 +55,6 @@ import {
   type SourceEditing,
 } from "#/components/rich-text/source-views";
 import { useSourceEditor } from "#/components/rich-text/use-source-editor";
-import { Button } from "#/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
-import { Input } from "#/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "#/components/ui/popover";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import {
   createCommentAnchor,

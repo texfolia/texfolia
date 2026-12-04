@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
+import { SidebarProvider, useSidebar } from "@texfolia/ui/components/sidebar";
 
-import { SidebarProvider, useSidebar } from "#/components/ui/sidebar";
 import { ProjectsProvider } from "#/providers/projects-provider";
 import { SettingsProvider } from "#/providers/settings-provider";
 import { ShortcutScope, useAppShortcut } from "#/providers/shortcuts-provider";

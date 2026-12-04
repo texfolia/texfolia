@@ -1,11 +1,10 @@
 "use client";
 
+import { Label } from "@texfolia/ui/components/label";
+import { Separator } from "@texfolia/ui/components/separator";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { useMemo } from "react";
-
-import { Label } from "#/components/ui/label";
-import { Separator } from "#/components/ui/separator";
 
 function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (

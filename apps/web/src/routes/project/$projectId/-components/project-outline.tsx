@@ -1,7 +1,7 @@
 import { type OutlineEntry, projectOutline } from "@texfolia/latex-analysis";
+import { Button } from "@texfolia/ui/components/button";
 import { useMemo } from "react";
 
-import { Button } from "#/components/ui/button";
 import {
   useWorkspace,
   useWorkspaceActions,

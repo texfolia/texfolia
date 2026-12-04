@@ -1,16 +1,14 @@
 import { IconDownload, IconExternalLink } from "@tabler/icons-react";
 import { Link, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "#/components/ui/card";
-import { Input } from "#/components/ui/input";
+} from "@texfolia/ui/components/card";
+import { Input } from "@texfolia/ui/components/input";
 import {
   Table,
   TableBody,
@@ -18,9 +16,19 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "#/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "#/components/ui/toggle-group";
+} from "@texfolia/ui/components/table";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@texfolia/ui/components/tabs";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@texfolia/ui/components/toggle-group";
+import { useState } from "react";
+
 import type { UsageDashboard, UsagePeriod } from "#/lib/billing";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
 import { formatBytes } from "#/lib/billing/format-bytes";

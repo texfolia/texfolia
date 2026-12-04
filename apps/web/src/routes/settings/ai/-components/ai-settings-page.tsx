@@ -1,17 +1,17 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "#/components/ui/item";
+} from "@texfolia/ui/components/item";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "#/components/ui/native-select";
+} from "@texfolia/ui/components/native-select";
+import { useState } from "react";
+
 import { saveAccountAiSettings } from "#/lib/settings/account-settings.functions";
 
 const route = getRouteApi("/settings/ai");

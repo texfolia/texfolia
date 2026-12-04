@@ -1,17 +1,17 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
-import { TurnstileField } from "#/components/turnstile-field";
-import { Button, buttonVariants } from "#/components/ui/button";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+import { Button, buttonVariants } from "@texfolia/ui/components/button";
+import { Field, FieldLabel } from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "#/components/ui/item";
+} from "@texfolia/ui/components/item";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ConfirmAlert } from "#/components/confirm-dialog";
+import { TurnstileField } from "#/components/turnstile-field";
 import { useCaptcha } from "#/hooks/use-captcha";
 import { authClient } from "#/lib/auth-client";
 

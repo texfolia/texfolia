@@ -1,6 +1,5 @@
 import { IconZoomIn, IconZoomOut } from "@tabler/icons-react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +8,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
+} from "@texfolia/ui/components/dropdown-menu";
+
 import { zoomPercent, zoomPresets } from "#/lib/workspace/zoom";
 
 /** The current zoom, with a menu of steps, fits, and fixed scales. */

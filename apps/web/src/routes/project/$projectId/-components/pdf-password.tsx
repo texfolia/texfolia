@@ -1,6 +1,4 @@
-import { useId, useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -8,9 +6,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+} from "@texfolia/ui/components/dialog";
+import { Field, FieldLabel } from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
+import { useId, useState } from "react";
 
 /** Asks for the password of an encrypted PDF. */
 export function PdfPassword({

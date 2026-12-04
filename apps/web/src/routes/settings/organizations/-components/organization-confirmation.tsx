@@ -1,8 +1,8 @@
+import { Field, FieldLabel } from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import { useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth-client";
 import {
   check,

@@ -5,6 +5,7 @@ import { PlanLimitNotice } from "#/components/plan-limit-notice";
 import { planUpgradePrompt } from "#/lib/billing/plan-limit-messages";
 
 import "dockview-react/dist/styles/dockview.css";
+import { SidebarProvider } from "@texfolia/ui/components/sidebar";
 import { cn } from "cn";
 import { DockviewReact, type DockviewReadyEvent } from "dockview-react";
 import {
@@ -17,7 +18,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { SidebarProvider } from "#/components/ui/sidebar";
 import { useStableActions } from "#/hooks/use-stable-callback";
 import { scratchpadId } from "#/lib/collaboration";
 import { CollaborationConnection } from "#/lib/collaboration/browser";

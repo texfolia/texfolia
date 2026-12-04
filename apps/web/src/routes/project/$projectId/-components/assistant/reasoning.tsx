@@ -1,12 +1,11 @@
-import { useState } from "react";
-
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceLine,
   TraceTitle,
-} from "#/components/ui/trace";
+} from "@texfolia/ui/components/trace";
+import { useState } from "react";
 
 export function Reasoning({
   text,

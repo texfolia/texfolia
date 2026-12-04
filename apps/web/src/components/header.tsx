@@ -1,4 +1,12 @@
 import { ClientOnly, Link } from "@tanstack/react-router";
+import { Button, buttonVariants } from "@texfolia/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@texfolia/ui/components/dropdown-menu";
 import { cn } from "cn";
 import {
   type ComponentType,
@@ -8,14 +16,6 @@ import {
 } from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
-import { Button, buttonVariants } from "#/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
 import { authClient } from "#/lib/auth-client";
 
 // Only signed-in visitors have shortcuts, and they bring the settings store.

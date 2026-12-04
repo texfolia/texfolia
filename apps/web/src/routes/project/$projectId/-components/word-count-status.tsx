@@ -1,7 +1,6 @@
 import { IconTextCaption } from "@tabler/icons-react";
 import type { WordCount, WordCounts } from "@texfolia/latex-prose";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +9,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
+} from "@texfolia/ui/components/dropdown-menu";
 
 const format = new Intl.NumberFormat();
 const total = (counts: WordCounts) =>
