@@ -15,6 +15,7 @@ import {
   type CompileJob as CompilerJob,
   compileJobSchema as compilerJobSchema,
 } from "@texfolia/contracts/compiler";
+import { starters } from "@texfolia/templates";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
@@ -300,9 +301,60 @@ try {
     );
     assert.equal(compiles.at(-1)?.job.engine, engine);
   }
+
+  // Every built-in starter compiles as a new project.
+  for (const starter of starters) {
+    const starterProject = await saveProject({
+      files: Object.fromEntries(
+        starter.files.map((file) => [
+          file.path,
+          file.kind === "text"
+            ? file.content
+            : Uint8Array.from(Buffer.from(file.content, "base64")),
+        ]),
+      ),
+    });
+    try {
+      const starterRequest = (path: string, init?: RequestInit) =>
+        fetch(`${origin}/projects/${starterProject}${path}`, init);
+      const id = crypto.randomUUID();
+      const response = await starterRequest("/compile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          engine: "pdflatex",
+          mainFile: "main.tex",
+          version: "v1",
+        }),
+      });
+      assert.equal(response.status, 202, await response.text());
+      const deadline = Date.now() + 120_000;
+      let job: CompileJob;
+      while (true) {
+        job = v.parse(
+          compileJobSchema,
+          await (await starterRequest(`/jobs/${id}`)).json(),
+        );
+        if (job.status === "succeeded" || job.status === "failed") break;
+        assert(Date.now() < deadline, `${starter.id} never settled`);
+        await Bun.sleep(25);
+      }
+      assert.equal(
+        job.status,
+        "succeeded",
+        `${starter.id}: ${JSON.stringify(job)}`,
+      );
+      const pdf = await starterRequest(`/compilations/${id}.pdf`);
+      assert.equal(pdf.status, 200, `${starter.id} has no PDF`);
+    } finally {
+      await removeProject(starterProject);
+    }
+  }
+
   socket.close();
   console.info(
-    "Compile engine passed with the Go compiler and TeX Live: pushed completion, streamed PDF, saved artifacts served from MinIO, a warm edit, a TeX failure retried clean, a missing main file, supersede and cancel, and switching between pdfLaTeX, XeLaTeX and LuaLaTeX.",
+    "Compile engine passed with the Go compiler and TeX Live: pushed completion, streamed PDF, saved artifacts served from MinIO, a warm edit, a TeX failure retried clean, a missing main file, supersede and cancel, switching between pdfLaTeX, XeLaTeX and LuaLaTeX, and every built-in starter.",
   );
 } finally {
   await mf.dispose();

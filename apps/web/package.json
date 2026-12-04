@@ -96,6 +96,7 @@
     "@texfolia/lint": "workspace:*",
     "@texfolia/rich-text": "workspace:*",
     "@texfolia/synctex": "workspace:*",
+    "@texfolia/templates": "workspace:*",
     "@texfolia/ui": "workspace:*",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",

@@ -14,6 +14,8 @@ the code creates your account.
 On **Projects**, choose **New project** (or press **N**, then **P**):
 
 - **Blank** creates a project with an empty `main.tex`.
+- **Template** starts from an article, two-column article, thesis, or slides.
+  The project gets its own copy of the files, ready to compile.
 - **Git repository** imports a GitHub or GitLab repository. See
   [Git integration](/git-integration/).
 - **Files or folder** uploads files from your computer, keeping their folders.

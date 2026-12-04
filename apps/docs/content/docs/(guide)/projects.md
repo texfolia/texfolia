@@ -15,11 +15,18 @@ in [Keyboard shortcuts](/keyboard-shortcuts/).
 | Choice          | What it does                                                                                         |
 | --------------- | ---------------------------------------------------------------------------------------------------- |
 | Blank           | Creates a project with an empty `main.tex`.                                                          |
+| Template        | Copies a starter: Article, Two-column article, Thesis, or Slides.                                    |
 | Git repository  | Imports a GitHub or GitLab repository. See [Git integration](/git-integration/#import-a-repository). |
 | Files or folder | Uploads files from your computer and keeps their folder structure.                                   |
 
 Uploads accept up to 400 files. See [Plans and billing](/billing/) for file and
 project storage limits. An import that fails creates nothing.
+
+A project made from a template has its own copy of the starter's files,
+including a `texfolia.toml` that names `main.tex` as the main file. Editing it
+doesn't change the template or any other project. The starters are original
+and free to use without attribution. None of them is an official journal or
+university template, so check any submission rules you have to follow.
 
 ## Find and sort projects
 

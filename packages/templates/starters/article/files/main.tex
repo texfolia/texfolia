@@ -1,0 +1,70 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[style=authoryear]{biblatex}
+\usepackage{hyperref}
+
+\addbibresource{references.bib}
+
+\title{Your article title}
+\author{Your name}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  Summarize your question, your approach, and what you found in a few
+  sentences.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Introduce the problem and explain why it matters. Cite earlier work like
+this~\parencite{knuth1984}.
+
+\section{Methods}
+\label{sec:methods}
+
+Describe your approach. Number equations you refer to later, such as
+Equation~\eqref{eq:mean}:
+\begin{equation}
+  \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i.
+  \label{eq:mean}
+\end{equation}
+
+\section{Results}
+\label{sec:results}
+
+Present your findings. Table~\ref{tab:results} shows one way to lay out
+results.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Example results.}
+  \label{tab:results}
+  \begin{tabular}{lrr}
+    \toprule
+    Condition & Mean & SD \\
+    \midrule
+    A & 1.00 & 0.10 \\
+    B & 1.20 & 0.15 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Explain what your findings mean and what comes next.
+
+\printbibliography
+
+\end{document}
