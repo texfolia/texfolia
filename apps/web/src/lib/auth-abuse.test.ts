@@ -29,6 +29,7 @@ function productionOptions(
 ) {
   const env = {
     BETTER_AUTH_URL: "http://localhost:3000",
+    BETTER_AUTH_SECRET: "auth-abuse-test-secret-at-least-32-characters",
     STRIPE_SECRET_KEY: "sk_test_auth_abuse",
     TURNSTILE_SECRET: "turnstile-test-secret",
     TURNSTILE_HOSTNAMES: hostnames ?? "",

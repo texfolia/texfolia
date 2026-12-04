@@ -43,6 +43,13 @@ const signInEnv = {
   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: connectionString,
   // Wrangler passes .env files, not the process environment, to the Worker.
   CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
+  // Only GitHub is configured, as a developer might have it.
+  GOOGLE_CLIENT_ID: "",
+  GOOGLE_CLIENT_SECRET: "",
+  GITLAB_CLIENT_ID: "",
+  GITLAB_CLIENT_SECRET: "",
+  MICROSOFT_CLIENT_ID: "",
+  MICROSOFT_CLIENT_SECRET: "",
 };
 
 function devServer(env: Record<string, string>) {
@@ -241,6 +248,13 @@ try {
     .getByRole("button", { name: "Continue with email", exact: true })
     .and(socialPage.locator(":enabled"))
     .waitFor({ timeout: 30_000 });
+  // Locally, providers without credentials are left out and say so.
+  await socialPage.getByRole("button", { name: /Google/ }).click();
+  await socialPage
+    .getByRole("alert")
+    .filter({ hasText: "This sign-in provider is unavailable" })
+    .waitFor();
+
   const authorize = socialPage.waitForRequest((request) =>
     request.url().startsWith("https://github.com/login/oauth/authorize"),
   );

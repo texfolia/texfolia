@@ -25,7 +25,10 @@ roles, teams and their audit log are Better Auth hooks in
 
 `bun run dev` and `createAuth` refuse to start without these
 (`src/lib/auth-env.ts`), because the app would otherwise start and fail only
-when someone signs in:
+when someone signs in. On localhost, OAuth providers are optional: leave both of
+a provider's settings empty and its button says the provider is unavailable.
+Everywhere else all four are required. Setting only one of a provider's two
+values is always an error.
 
 | Variable                                         | Value                                                                                     |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
@@ -69,8 +72,8 @@ Better Auth's `/api/auth/error` page. A provider error returns to `/login`.
 `bun run --cwd apps/web test:sign-in` signs up with an email code in Chromium
 against `bun run dev` and real Postgres. It refreshes, signs out and signs in
 again, checks that `/projects` and `/settings` redirect while signed out, and
-follows the GitHub button to the provider. It also checks that the dev server
-refuses to start without sign-in settings. Set `INTEGRATION_DATABASE_URL` to a
+follows the GitHub button to the provider, with only GitHub configured. It also
+checks that the dev server refuses to start without sign-in settings. Set `INTEGRATION_DATABASE_URL` to a
 test database with the schema pushed. It needs network access for Turnstile's
 test keys. `test:login` covers the page's error states with mocked responses.
 

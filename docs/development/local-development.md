@@ -38,7 +38,7 @@ The env examples match the local Compose services. If you customize the
 compiler token or bucket names, set them in `apps/compiler/.env` and
 `apps/web/.env`.
 
-In `apps/web/.env`, set an OAuth app's client ID and secret for each of GitHub, Google, GitLab and Microsoft, with the callback URL `http://localhost:3000/api/auth/callback/<provider>`. `bun run dev` refuses to start until every sign-in setting is present and names the ones that are missing; [Authentication](../../apps/web/ARCHITECTURE.md#authentication) lists them. The example ships Cloudflare's Turnstile test keys, which always pass; the server accepts them only when `BETTER_AUTH_URL` is on localhost.
+In `apps/web/.env`, set `BETTER_AUTH_SECRET`. OAuth providers are optional locally: to try one, set its app's client ID and secret, with the callback URL `http://localhost:3000/api/auth/callback/<provider>`. Email codes work without any. `bun run dev` refuses to start while a sign-in setting is missing and names it; [Authentication](../../apps/web/ARCHITECTURE.md#authentication) lists them. The example ships Cloudflare's Turnstile test keys, which always pass; the server accepts them only when `BETTER_AUTH_URL` is on localhost.
 
 Also configure a Stripe sandbox `STRIPE_SECRET_KEY` and recurring `STRIPE_PRO_PRICE_ID` and `STRIPE_TEAM_PRICE_ID`. Secrets are required configuration; the app does not generate fallback credentials or replace Stripe with a mock.
 
