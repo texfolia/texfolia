@@ -1,137 +1,501 @@
 {
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://texfolia.com/schema.json",
+  "title": "texfolia.toml",
+  "description": "Configuration for the Texfolia LaTeX toolchain: the web editor, the texfolia command and its language server. Every table and key is optional.",
+  "x-taplo-info": {
+    "patterns": ["^(.*(/|\\\\))?texfolia\\.toml$"]
+  },
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "compile": {
-      "type": "object",
-      "properties": {
-        "main": {
-          "type": "string",
-          "pattern": "^(?=.*\\.tex$)(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))[^/\\\\]+(?:\\/[^/\\\\]+)*$",
-          "description": "The document to compile, relative to texfolia.toml. Default main.tex, else the first .tex file, outermost folders first."
-        },
-        "engine": {
-          "enum": ["pdflatex", "xelatex", "lualatex"],
-          "type": "string",
-          "description": "The TeX engine, run through latexmk. Default \"pdflatex\"."
+      "description": "What Texfolia compiles, and with which engine.",
+      "x-taplo": {
+        "links": {
+          "key": "https://docs.texfolia.com/developers/packages/latex/#compile"
         }
       },
-      "required": [],
+      "type": "object",
       "additionalProperties": false,
-      "description": "What Texfolia compiles, and with which engine."
+      "properties": {
+        "main": {
+          "description": "The document to compile, a .tex path relative to texfolia.toml, with / between folders. Default main.tex, else the first .tex file, outermost folders first.",
+          "type": "string",
+          "pattern": "^(?:(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)/)*[^/\\\\]*\\.tex$",
+          "examples": ["main.tex", "chapters/thesis.tex"]
+        },
+        "engine": {
+          "description": "The TeX engine, run through latexmk.",
+          "type": "string",
+          "enum": ["pdflatex", "xelatex", "lualatex"],
+          "default": "pdflatex",
+          "x-taplo": {
+            "docs": {
+              "enumValues": [
+                "pdfLaTeX: the usual choice, and what most templates expect.",
+                "XeLaTeX: Unicode text and OpenType fonts through fontspec.",
+                "LuaLaTeX: Unicode, OpenType fonts and Lua code in documents."
+              ]
+            }
+          }
+        }
+      }
     },
     "fmt": {
+      "description": "How LaTeX is formatted, with upstream tex-fmt's keys and defaults, so a tex-fmt.toml copies over unchanged.",
+      "x-taplo": {
+        "links": {
+          "key": "https://docs.texfolia.com/developers/packages/latex/#fmt"
+        }
+      },
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "wrap": {
+          "description": "Wrap long lines.",
           "type": "boolean",
-          "description": "Wrap long lines. Default true."
+          "default": true
         },
         "wraplen": {
+          "description": "Line length for wrapping.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "description": "Line length for wrapping. Default 80."
+          "default": 80
         },
         "wrapmin": {
+          "description": "Target minimum length of wrapped lines. Default wraplen - 10, or wraplen when it is under 50.",
           "type": "integer",
           "minimum": 0,
-          "maximum": 4294967295,
-          "description": "Target minimum length of wrapped lines. Default wraplen - 10, or wraplen when it is under 50."
+          "maximum": 4294967295
         },
         "tabsize": {
+          "description": "Indentation characters per level.",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
-          "description": "Indentation characters per level. Default 2."
+          "default": 2
         },
         "tabchar": {
-          "enum": ["space", "tab"],
+          "description": "Indent with spaces or tabs.",
           "type": "string",
-          "description": "Indent with spaces or tabs. Default \"space\"."
+          "enum": ["space", "tab"],
+          "default": "space"
         },
         "format-tables": {
+          "description": "Align the columns of tables.",
           "type": "boolean",
-          "description": "Align the columns of tables. Default false."
+          "default": false
         },
         "lists": {
+          "description": "Environments formatted like itemize, besides itemize, enumerate, description, inlineroman and inventory.",
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "Environments formatted like itemize, besides itemize, enumerate, description, inlineroman and inventory."
+          "default": []
         },
         "verbatims": {
+          "description": "Environments left exactly as written, besides verbatim, Verbatim, lstlisting, minted and comment.",
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "Environments left exactly as written, besides verbatim, Verbatim, lstlisting, minted and comment."
+          "default": []
         },
         "no-indent-envs": {
+          "description": "Environments whose bodies aren't indented, besides document.",
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "Environments whose bodies aren't indented, besides document."
+          "default": []
         },
         "wrap-chars": {
+          "description": "Single characters lines may wrap after. A list replaces the default, so include \" \" to keep wrapping at spaces.",
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1,
             "maxLength": 1
           },
-          "description": "Single characters lines may wrap after. Default [\" \"]; a list replaces it, so include \" \" to keep wrapping at spaces."
+          "default": [" "]
         }
-      },
-      "required": [],
-      "additionalProperties": false,
-      "description": "How LaTeX is formatted, with upstream tex-fmt's keys and defaults."
+      }
     },
     "lint": {
+      "description": "Which lint rules run, and how serious their problems are.",
+      "x-taplo": {
+        "links": {
+          "key": "https://docs.texfolia.com/developers/packages/lint/#rules"
+        }
+      },
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "rules": {
+          "description": "Levels by rule code, such as unmatched-brace = \"off\". Rules not listed keep their default level. A code no rule has is a warning, so a newer file still works with an older texfolia.",
           "type": "object",
           "propertyNames": {
-            "type": "string",
             "pattern": "^[a-z][a-z0-9-]*$"
           },
           "additionalProperties": {
-            "enum": ["off", "error", "warning", "info", "hint"],
-            "type": "string"
+            "type": "string",
+            "enum": ["off", "error", "warning", "info", "hint"]
           },
-          "description": "Levels by rule code, such as unmatched-brace = \"off\". Rules not listed keep their default level."
+          "properties": {
+            "unmatched-environment": {
+              "description": "Finds \\begin without a matching \\end, and \\end without a \\begin (ChkTeX 9, 10, 15, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "unmatched-brace": {
+              "description": "Finds { without a matching }, and } without a { (ChkTeX 9, 10, 17, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "unmatched-math": {
+              "description": "Finds math opened with $, $$, \\( or \\[ and not closed, or closed with the wrong delimiter (ChkTeX 16, 49, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "unmatched-parenthesis": {
+              "description": "Finds a parenthesis in running text that is never closed within its paragraph, or a closing one that was never opened (ChkTeX 9, 10, 17). List markers such as 1) and a) and smileys are left alone.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "missing-argument": {
+              "description": "Finds commands such as \\frac, \\hat or \\section whose arguments are cut off by a closing brace, the end of math or a paragraph (ChkTeX 14).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "math-mode-command": {
+              "description": "Finds math-only commands such as \\alpha, \\frac or ^ in text, and text-only ones such as \\item or \\section in math, which stop LaTeX with “Missing $ inserted” (ChkTeX 49). A lone symbol gets a safe fix that puts it in math.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "unescaped-delimiter": {
+              "description": "Finds \\left{ and \\right} written without a backslash before the brace; TeX reads the brace as a group and stops with “Missing delimiter” (ChkTeX 43).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "at-in-command": {
+              "description": "Finds command names with @ outside \\makeatletter, where TeX reads \\foo@bar as \\foo followed by the text “@bar” (lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "error"
+            },
+            "command-space": {
+              "description": "Finds text macros such as \\LaTeX followed by a space, which TeX swallows (ChkTeX 1).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "font-declaration-argument": {
+              "description": "Finds font declarations such as \\bfseries{…} or \\em{…} used like commands; they change the font up to the end of the enclosing group, not just the braces (lacheck). The fix is unsafe: it changes how far the font reaches.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "script-braces": {
+              "description": "Finds ^ or _ followed by several digits without braces, such as 10^10, where only the first digit is raised or lowered, and x^(a+b), where only the parenthesis is (ChkTeX 25). Letters are left alone: x_ij is often meant as x_i j.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "unintended-command": {
+              "description": "Finds an accent such as \\. or \\' with a space after it, which puts the accent on the next word's first letter, as in \\TeX\\. Right (ChkTeX 21). \\. becomes a period safely.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "ignored-text": {
+              "description": "Finds text after \\end{verbatim} and similar environments on the same line, which LaTeX drops, and text after \\end{document} on its line (ChkTeX 31).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "mixed-quotes": {
+              "description": "Finds an opening and a closing quote typed next to each other, such as `' or ''`, which is almost always a typo (ChkTeX 34).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "verbatim-tab": {
+              "description": "Finds tabs in verbatim and \\verb, which print as a single space and break the alignment (lacheck). The fix expands them to tab stops of 8 columns, unsafe because the editor's tab width may differ.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "math-double-dash": {
+              "description": "Finds -- in math, which prints two minus signs; in text it's an en dash (ChkTeX 8).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "unused-suppression": {
+              "description": "Finds % texfolia-ignore comments that suppress nothing, or name rules that don't exist.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "nonbreaking-space": {
+              "description": "Finds a plain space before \\ref, \\eqref, \\pageref or \\cite, where ~ keeps the reference with its word (ChkTeX 2, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "footnote-space": {
+              "description": "Finds a space before \\footnote, which shows up between the word and the footnote mark (ChkTeX 42, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "label-space": {
+              "description": "Finds a space between a word and \\label or \\index, which can put the page reference on the wrong page (ChkTeX 24).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "ellipsis": {
+              "description": "Finds ... typed as three periods in text, which are spaced too tightly; \\dots spaces them (ChkTeX 11, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "math-dots": {
+              "description": "Finds dots in math that don't fit their neighbors: \\ldots between operators such as + should be \\cdots, \\cdots between commas should be \\ldots, and ... should be one of them (ChkTeX 11, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "abbreviation-spacing": {
+              "description": "Finds abbreviations such as \"e.g.\" or \"Dr.\" followed by a plain space, which TeX stretches like the end of a sentence (ChkTeX 12, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "sentence-spacing": {
+              "description": "Finds a sentence that ends with a capital letter, as in \"NASA. The\", where TeX thinks the period ends an abbreviation; \\@ before the period restores the sentence space (ChkTeX 13, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "space-before-punctuation": {
+              "description": "Finds a space before a comma or period (ChkTeX 26, lacheck). Other marks are left alone: French typography spaces them.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "space-around-tie": {
+              "description": "Finds a space next to ~, which makes a double space (ChkTeX 39, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "spaced-hyphen": {
+              "description": "Finds a hyphen with spaces around it used as a dash, as in “word - word”; -- prints an en dash (ChkTeX 8).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "straight-double-quotes": {
+              "description": "Finds \"text\" in straight double quotes, which TeX prints as two closing quotes (ChkTeX 18). The fix is unsafe: babel uses \" for shorthands.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "opening-quote": {
+              "description": "Finds a quotation opened with ' or '', which prints a closing quote (ChkTeX 32, lacheck). The fix is unsafe: the mark may be an apostrophe, as in 'tis.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "closing-quote": {
+              "description": "Finds a quotation closed with ` or `` after a word, which prints an opening quote (ChkTeX 33, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "three-quotes": {
+              "description": "Finds three quotes in a row, such as ```, which run together; \\, between the double and the single quote separates them (ChkTeX 23). The fix for ''' is unsafe: which pair is the outer quote can't be told.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "acute-accent-quote": {
+              "description": "Finds the acute accent ´ typed for an apostrophe or quote (ChkTeX 19).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "dotless-accent": {
+              "description": "Finds an accent on i or j, as in \\'i or \\hat{i}, which keeps the dot under the accent; \\i, \\j, \\imath and \\jmath are dotless (ChkTeX 7).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "italic-correction": {
+              "description": "Finds italic corrections \\/ that don't belong: before a period or comma, right after another \\/, or in upright text (ChkTeX 4, 5, 28, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "missing-italic-correction": {
+              "description": "Finds a group such as {\\em word} that switches to italics and ends without \\/, so the last letter leans into what follows (ChkTeX 6, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "times-symbol": {
+              "description": "Finds dimensions such as 640x480 typed with the letter x; $\\times$ is the multiplication sign (ChkTeX 29).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "math-punctuation": {
+              "description": "Finds a comma or period at the end of inline math, which belongs after it, and punctuation right after display math, which belongs inside it (ChkTeX 40, lacheck).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "math-operator": {
+              "description": "Finds operators such as sin, log and max typed as plain letters in math, which LaTeX sets in italics as a product of variables (ChkTeX 35).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "display-math-dollars": {
+              "description": "Finds display math in $$ … $$, which is plain TeX and spaces equations inconsistently in LaTeX; \\[ … \\] is LaTeX's (ChkTeX 45, l2tabu).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "deprecated-font-command": {
+              "description": "Finds the LaTeX 2.09 font switches \\bf, \\it, \\rm, \\sf, \\tt, \\sl and \\sc (l2tabu). {\\bf text} becomes \\textbf{text}, safely unless another font change is in or around the group; elsewhere the fix to \\bfseries is unsafe, because the old switches reset the rest of the font.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "eqnarray": {
+              "description": "Finds the eqnarray environment, which spaces equations badly and can overprint equation numbers; align from amsmath replaces it (l2tabu).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "obsolete-package": {
+              "description": "Finds packages that have been replaced, such as epsfig, subfigure, a4wide and times (l2tabu).",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "warning"
+            },
+            "number-range-dash": {
+              "description": "Finds number ranges such as 10-20 written with a hyphen instead of an en dash, -- (ChkTeX 8). Off by default: a hyphen between numbers is sometimes right.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "spaced-em-dash": {
+              "description": "Finds an em dash with spaces around it, as in “word --- word” (ChkTeX 8). Off by default: whether em dashes are spaced is house style.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "word-en-dash": {
+              "description": "Finds an en dash between two words, as in “star--shots”, where a hyphen joins compound words (ChkTeX 8). Off by default: pairs of names such as Cauchy--Schwarz take an en dash.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "script-letters": {
+              "description": "Finds ^ or _ followed by several letters without braces, such as x_ij, where only the first letter is raised or lowered (ChkTeX 25). Off by default: A^TB means A^T B.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "delimiter-script": {
+              "description": "Finds a superscript or subscript on a closing parenthesis or bracket, as in (a+b)^2, which ChkTeX suggests bracing as {(a+b)}^2 (ChkTeX 3). Off by default: both forms are common.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "multiple-spaces": {
+              "description": "Finds several spaces in a row in text, which print as one (ChkTeX 30). Off by default: they're often there to align the source.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "parenthesis-spacing": {
+              "description": "Finds a parenthesis without a space outside it, as in word(note), or with one inside it, as in ( note ) (ChkTeX 36, 37). Off by default: word(s) and f(x) are fine.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "quote-punctuation": {
+              "description": "Finds a period or comma inside closing quotes, as in ``word.'', where logical style puts it after them (ChkTeX 38). Off by default: American style puts it inside.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "inline-math-dollars": {
+              "description": "Finds inline math in $ … $, which LaTeX also writes \\( … \\) (ChkTeX 46). Off by default: $ is the common form.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            },
+            "tex-primitive": {
+              "description": "Finds TeX primitives such as \\vskip, \\advance and \\expandafter in the document, where LaTeX has its own commands (ChkTeX 41, lacheck). Off by default: they're common and often needed.",
+              "type": "string",
+              "enum": ["off", "error", "warning", "info", "hint"],
+              "default": "off"
+            }
+          }
         }
-      },
-      "required": [],
-      "additionalProperties": false,
-      "description": "Which lint rules run, and how serious their problems are."
+      }
     },
     "spelling": {
-      "type": "object",
-      "properties": {
-        "language": {
-          "enum": ["en-US", "en-GB", "en-CA", "off"],
-          "type": "string",
-          "description": "The language spelling is checked in, or \"off\". Default \"en-US\"."
-        },
-        "grammar": {
-          "type": "boolean",
-          "description": "Check grammar as well as spelling. Default true."
+      "description": "How the editor checks spelling and grammar.",
+      "x-taplo": {
+        "links": {
+          "key": "https://docs.texfolia.com/spelling/"
         }
       },
-      "required": [],
+      "type": "object",
       "additionalProperties": false,
-      "description": "How the editor checks spelling and grammar."
+      "properties": {
+        "language": {
+          "description": "The language spelling is checked in, as a BCP 47 tag, or \"off\".",
+          "type": "string",
+          "enum": ["en-US", "en-GB", "en-CA", "off"],
+          "default": "en-US",
+          "x-taplo": {
+            "docs": {
+              "enumValues": [
+                "English (United States)",
+                "English (United Kingdom)",
+                "English (Canada)",
+                "No spelling or grammar checks"
+              ]
+            }
+          }
+        },
+        "grammar": {
+          "description": "Check grammar as well as spelling.",
+          "type": "boolean",
+          "default": true
+        }
+      }
     }
-  },
-  "required": [],
-  "additionalProperties": false,
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "texfolia.toml",
-  "description": "Configuration for the Texfolia LaTeX toolchain."
+  }
 }

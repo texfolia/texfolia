@@ -4,10 +4,13 @@ import {
   defaultCompileEngine,
 } from "@texfolia/contracts";
 import {
+  applyConfigEdit,
   type Config,
+  CONFIG_FILENAME,
   type ConfigValue,
-  isRelativeConfigPath,
+  editConfig,
 } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 import * as v from "valibot";
 
 import {
@@ -102,8 +105,7 @@ export function legacyConfigEntries(
       entries.push([path, value]);
   };
   const defaults = defaultLegacyProjectSettings;
-  if (legacy.mainFile && isRelativeConfigPath(legacy.mainFile))
-    add(["compile", "main"], legacy.mainFile, null);
+  if (legacy.mainFile) add(["compile", "main"], legacy.mainFile, null);
   add(["compile", "engine"], legacy.engine, defaults.engine);
   add(["fmt", "tabsize"], legacy.formatIndent, defaults.formatIndent);
   add(["fmt", "wrap"], legacy.formatWrap, defaults.formatWrap);
@@ -117,8 +119,53 @@ export function legacyConfigEntries(
   return entries;
 }
 
+/**
+ * texfolia.toml with the row's settings added, one key at a time. A value the
+ * file can't hold, such as a main file outside the project, is left out. A
+ * file that isn't valid gives undefined: it waits until someone fixes it.
+ */
+export function withLegacySettings(
+  text: string,
+  legacy: LegacyProjectSettings,
+): string | undefined {
+  const { config } = parseConfig(text);
+  if (!config) return undefined;
+  let next = text;
+  for (const [path, value] of legacyConfigEntries(legacy, config)) {
+    const candidate = applyConfigEdit(next, editConfig(next, path, value));
+    if (parseConfig(candidate).config) next = candidate;
+  }
+  return next;
+}
+
 /** Whether the row still holds settings texfolia.toml doesn't. */
 export const hasLegacySettings = (legacy: LegacyProjectSettings) =>
   (
     Object.keys(defaultLegacyProjectSettings) as (keyof LegacyProjectSettings)[]
   ).some((key) => legacy[key] !== defaultLegacyProjectSettings[key]);
+
+/**
+ * The parser's objection to setting one key of `text`, without the key's name
+ * it starts with, or undefined when it has none. Mistakes elsewhere in the
+ * file aren't this key's.
+ */
+export function configValueProblem(
+  text: string,
+  path: readonly string[],
+  value: ConfigValue | undefined,
+): string | undefined {
+  let next: string;
+  try {
+    next = applyConfigEdit(text, editConfig(text, path, value));
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  const key = path.join(".");
+  for (const diagnostic of parseConfig(next, CONFIG_FILENAME).diagnostics) {
+    if (diagnostic.severity !== "error") continue;
+    if (diagnostic.message.startsWith(`${key}: `))
+      return diagnostic.message.slice(key.length + 2);
+    if (diagnostic.message.startsWith(`${key}.`))
+      return diagnostic.message.slice(diagnostic.message.indexOf(": ") + 2);
+  }
+}

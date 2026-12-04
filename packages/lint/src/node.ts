@@ -1,7 +1,6 @@
-import type { Diagnostic, RuleLevel } from "@texfolia/latex";
+import type { Diagnostic, ParseConfigResult, RuleLevel } from "@texfolia/latex";
 
 import {
-  lintConfigDiagnostics,
   offsetFixEdits,
   ruleLevel,
   rules,
@@ -22,16 +21,10 @@ import type {
 import initWasm, {
   initSync,
   LatexDocument as WasmLatexDocument,
+  parseConfig as wasmParseConfig,
 } from "./wasm/texfolia_wasm.js";
 
-export {
-  lintConfigDiagnostics,
-  offsetFixEdits,
-  ruleLevel,
-  rules,
-  rulesByCode,
-  unknownRules,
-};
+export { offsetFixEdits, ruleLevel, rules, rulesByCode, unknownRules };
 export type {
   ApplyFixesOptions,
   FixOptions,
@@ -64,6 +57,7 @@ type NativeDocument = {
 
 type NativeBindings = {
   LatexDocument: new (text: Uint16Array) => NativeDocument;
+  parseConfig?(text: string, path?: string): ParseConfigResult;
 };
 
 type BuiltinProcess = {
@@ -222,6 +216,19 @@ export function createLintDocument(text: string): LintSession {
       doc.free();
     },
   };
+}
+
+/**
+ * Reads a `texfolia.toml` with the Rust core's parser, the one the
+ * `texfolia` command and its language server use, so every tool reports the
+ * same settings and the same problems.
+ */
+export function parseConfig(text: string, path?: string): ParseConfigResult {
+  const nativeBindings = loadNative();
+  if (nativeBindings?.parseConfig)
+    return nativeBindings.parseConfig(text, path);
+  ensureWasmSync();
+  return JSON.parse(wasmParseConfig(text, path)) as ParseConfigResult;
 }
 
 /** Lints a LaTeX document and returns its problems in source order. */

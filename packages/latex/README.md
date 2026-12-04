@@ -24,8 +24,9 @@ npm install @texfolia/latex @lezer/common @lezer/lr
 ## Usage
 
 ```ts
-import { formatDiagnostic, parseConfig } from "@texfolia/latex";
+import { formatDiagnostic } from "@texfolia/latex";
 import { checkSyntax } from "@texfolia/latex/syntax";
+import { parseConfig } from "@texfolia/lint";
 
 const { config, diagnostics } = parseConfig(configText);
 if (!config) throw new Error(diagnostics.map(formatDiagnostic).join("\n"));
@@ -42,7 +43,7 @@ for (const diagnostic of checkSyntax(source, {
 
 ```sh
 bun run build:grammar # Regenerate the Lezer parsers from src/syntax/*.grammar
-bun run schemas       # Regenerate schemas/*.schema.json
+bun run schemas       # Regenerate schemas/diagnostic.schema.json
 bun run build
 bun test
 ```

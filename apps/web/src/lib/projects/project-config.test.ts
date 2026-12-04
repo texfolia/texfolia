@@ -2,20 +2,18 @@ import { expect, test } from "bun:test";
 
 import { compileEngines } from "@texfolia/contracts";
 import {
-  applyConfigEdit,
   compileEngines as configEngines,
-  editConfig,
-  parseConfig,
   spellingLanguages as configLanguages,
 } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 
 import { spellingLanguages } from "#/lib/editor/spelling/languages";
 
 import {
   defaultLegacyProjectSettings,
   hasLegacySettings,
-  legacyConfigEntries,
   projectSettings,
+  withLegacySettings,
 } from "./project-config";
 
 test("texfolia.toml offers the engines and languages the app knows", () => {
@@ -61,12 +59,7 @@ test("the row's settings move into texfolia.toml, except keys it sets", () => {
   };
   expect(hasLegacySettings(legacy)).toBe(true);
   const text = "# Ours\n[fmt]\nwraplen = 72\n";
-  let next = text;
-  for (const [path, value] of legacyConfigEntries(
-    legacy,
-    parseConfig(text).config!,
-  ))
-    next = applyConfigEdit(next, editConfig(next, path, value));
+  const next = withLegacySettings(text, legacy)!;
   expect(next).toBe(`# Ours
 [fmt]
 wraplen = 72
@@ -82,11 +75,15 @@ language = "off"
 grammar = false
 `);
   expect(parseConfig(next).diagnostics).toEqual([]);
-  // A path the file couldn't hold stays on the row's side.
+  // The parser decides what the file can hold: a main file outside the
+  // project is left out, and the rest still moves.
   expect(
-    legacyConfigEntries(
-      { ...defaultLegacyProjectSettings, mainFile: "../x.tex" },
-      {},
-    ),
-  ).toEqual([]);
+    withLegacySettings("", {
+      ...defaultLegacyProjectSettings,
+      mainFile: "../x.tex",
+      engine: "xelatex",
+    }),
+  ).toBe('[compile]\nengine = "xelatex"\n');
+  // A file that isn't valid waits until it's fixed.
+  expect(withLegacySettings("[compile]\nengine = 1\n", legacy)).toBeUndefined();
 });

@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 1,
+      "line": 1,
+      "message": "compile: Expected a table, found \"main.tex\"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

@@ -46,7 +46,7 @@ import {
 } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
 import {
-  bundleWorkerdScript,
+  bundleWorkerdModules,
   requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
@@ -104,15 +104,14 @@ const served = serveCompiler(async (request) =>
 );
 let loseResponse = false;
 let beforeSubmit = async () => {};
-const script = await bundleWorkerdScript(
+const modules = await bundleWorkerdModules(
   new URL("./compile-route/worker.ts", import.meta.url),
 );
 // The route, signed-session auth, Postgres, R2, queues, and build coordinator
 // run for real. Only the compiler and a lost coordinator response are fixtures.
 const mf = new Miniflare({
   ...convertV4MiniflareOptions({
-    modules: true,
-    script,
+    modules,
     compatibilityDate: "2026-10-31",
     compatibilityFlags: ["nodejs_compat", "enable_nodejs_fs_module"],
     hyperdrives: { HYPERDRIVE: connectionString },

@@ -1,0 +1,8 @@
+# The same keys, written as inline tables and dotted keys.
+compile = { main = "main.tex", engine = "xelatex" }
+fmt.wraplen = 0
+fmt.tabsize = 255
+lint.rules = { ellipsis = "off" }
+
+[spelling]
+language = "off"

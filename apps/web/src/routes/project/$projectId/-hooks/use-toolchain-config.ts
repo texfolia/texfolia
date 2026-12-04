@@ -5,9 +5,8 @@ import {
   type ConfigValue,
   editConfig,
   type FileDiagnostic,
-  parseConfig,
 } from "@texfolia/latex";
-import { lintConfigDiagnostics } from "@texfolia/lint";
+import { initLint, isLintReady, parseConfig } from "@texfolia/lint";
 import {
   useCallback,
   useEffect,
@@ -18,6 +17,7 @@ import {
 
 import { projectPaths } from "#/lib/projects";
 import {
+  configValueProblem,
   type LegacyProjectSettings,
   type ProjectSettings,
   projectSettings,
@@ -36,10 +36,31 @@ export const newConfigText = `# Texfolia project settings, shared by everyone in
 `;
 
 /**
- * The project's texfolia.toml, read from its root as it's edited, and the
- * settings it gives over the project's row. A file that isn't valid gives no
- * config, and its problems point at the mistake. Unknown lint rule codes are
- * warnings: the rest of the config still applies.
+ * Whether the WebAssembly core that reads texfolia.toml has loaded. The
+ * project route starts loading it, so it's usually ready on first render.
+ */
+function useConfigParserReady() {
+  const [ready, setReady] = useState(isLintReady);
+  useEffect(() => {
+    if (ready) return;
+    let live = true;
+    initLint().then(
+      () => live && setReady(true),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [ready]);
+  return ready;
+}
+
+/**
+ * The project's texfolia.toml, read from its root as it's edited by the Rust
+ * parser the texfolia command uses, and the settings it gives over the
+ * project's row. A file that isn't valid gives no config, and its problems
+ * point at the mistake. Unknown lint rule codes are warnings: the rest of the
+ * config still applies.
  */
 export function useToolchainConfig(
   nodes: readonly ProjectNode[],
@@ -61,6 +82,7 @@ export function useToolchainConfig(
   );
   const { formatIndent, formatWrap, formatWidth } = legacy;
   const { spellcheckLanguage, grammarCheck, mainFile, engine } = legacy;
+  const ready = useConfigParserReady();
   return useMemo(() => {
     const row = {
       formatIndent,
@@ -71,7 +93,8 @@ export function useToolchainConfig(
       mainFile,
       engine,
     };
-    if (text === undefined)
+    // Until the parser loads, the row's settings apply, as they do with no file.
+    if (text === undefined || !ready)
       return {
         id,
         text,
@@ -79,11 +102,7 @@ export function useToolchainConfig(
         problems: noProblems,
         settings: projectSettings(undefined, row),
       };
-    const parsed = parseConfig(text, CONFIG_FILENAME);
-    const { config } = parsed;
-    const diagnostics = config
-      ? lintConfigDiagnostics(text, config, CONFIG_FILENAME)
-      : parsed.diagnostics;
+    const { config, diagnostics } = parseConfig(text, CONFIG_FILENAME);
     return {
       id,
       text,
@@ -97,6 +116,7 @@ export function useToolchainConfig(
   }, [
     id,
     text,
+    ready,
     formatIndent,
     formatWrap,
     formatWidth,
@@ -195,6 +215,12 @@ export function useToolchainConfigEditor({
     [canWrite, id, create, edit],
   );
 
+  const check = useCallback(
+    (path: readonly string[], value: ConfigValue | undefined) =>
+      configValueProblem(text ?? newConfigText, path, value),
+    [text],
+  );
+
   const open = useCallback(async () => {
     if (id !== undefined) {
       reveal(CONFIG_FILENAME);
@@ -224,7 +250,7 @@ export function useToolchainConfigEditor({
   }, [canWrite, main, files, editKey]);
 
   return useMemo(
-    () => ({ text, config, problems, settings, edit: editKey, open }),
-    [text, config, problems, settings, editKey, open],
+    () => ({ text, config, problems, settings, edit: editKey, check, open }),
+    [text, config, problems, settings, editKey, check, open],
   );
 }

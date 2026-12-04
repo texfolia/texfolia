@@ -166,7 +166,7 @@ pub fn rules() -> Result<Value> {
 
 #[napi]
 pub fn parse_config(text: String, path: Option<String>) -> Result<Value> {
-    json(texfolia_core::config::parse_config(&text, path.as_deref()))
+    json(texfolia_core::config::check_config(&text, path.as_deref()))
 }
 
 fn levels(value: Option<Value>) -> Result<Option<BTreeMap<String, RuleLevel>>> {

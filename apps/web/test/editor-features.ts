@@ -470,6 +470,31 @@ try {
   const settingsSearch = page.getByRole("searchbox", {
     name: "Search settings",
   });
+  // A value the parser rejects stays as typed, with its reason, unwritten.
+  await settingsSearch.fill("tabsize");
+  const indent = page.getByLabel("Formatting: Indent width", { exact: true });
+  await indent.fill("300");
+  await indent.press("Enter");
+  await page
+    .getByText("Expected a whole number from 0 to 255, found 300")
+    .waitFor();
+  assert.equal(await indent.getAttribute("aria-invalid"), "true");
+  await shot("settings-invalid-value");
+  assert.equal(await indent.inputValue(), "300", "What was typed stays");
+  assert.equal(config()?.includes("tabsize"), false, "Nothing is written");
+  await indent.fill("4");
+  await indent.press("Enter");
+  await eventually(
+    () => config()?.includes("[fmt]\ntabsize = 4\n"),
+    true,
+    "A valid value is written",
+  );
+  assert.equal(
+    config()?.startsWith("# Texfolia project settings"),
+    true,
+    "Edits keep the file's comments",
+  );
+  await settingsSearch.fill("");
   await settingsSearch.fill("keymap");
   await shot("settings-search");
   await page.getByRole("button", { name: "Show 1 in User" }).click();

@@ -16,6 +16,7 @@ export function SettingRow({
   settingKey,
   modified,
   onReset,
+  error,
   children,
 }: {
   /** The control's id, which the title labels. */
@@ -27,6 +28,8 @@ export function SettingRow({
   settingKey?: string;
   modified?: boolean;
   onReset?: () => void;
+  /** Why what's typed in the control can't be saved; the control points at it. */
+  error?: { id: string; message: string };
   children?: ReactNode;
 }) {
   const Label = id ? "label" : "span";
@@ -76,6 +79,13 @@ export function SettingRow({
         </div>
       )}
       {children && <div className="max-w-md min-w-0">{children}</div>}
+      <p
+        id={error?.id}
+        aria-live="polite"
+        className="text-destructive max-w-prose text-sm empty:hidden"
+      >
+        {error?.message}
+      </p>
     </div>
   );
 }

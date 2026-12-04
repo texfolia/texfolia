@@ -14,6 +14,8 @@ ignorePatterns = [
   "packages/fmt/src/wasm/*",
   "packages/lint/src/wasm/*",
   "apps/compiler/testdata/latexlog/golden/*",
+  # Exact texfolia.toml inputs, some invalid, and cargo test's results for them.
+  "packages/latex/test/config/*/*",
 ]
 
 [test]

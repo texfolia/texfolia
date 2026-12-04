@@ -21,8 +21,8 @@ npm install @texfolia/lint
 ## Usage
 
 ```ts
-import { formatDiagnostic, parseConfig } from "@texfolia/latex";
-import { fix, lint } from "@texfolia/lint";
+import { formatDiagnostic } from "@texfolia/latex";
+import { fix, lint, parseConfig } from "@texfolia/lint";
 
 const { config } = parseConfig(configText);
 const rules = config?.lint?.rules;
@@ -41,6 +41,10 @@ Wait... % texfolia-ignore ellipsis
 ```
 
 ## Development
+
+`bun run schema:rules` writes the rules into `@texfolia/latex`'s
+`texfolia.schema.json`, for completion of `[lint.rules]` codes; a test checks
+it is current.
 
 ```sh
 bun run build

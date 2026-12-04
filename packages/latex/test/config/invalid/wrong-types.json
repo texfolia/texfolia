@@ -1,0 +1,81 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 7,
+      "endLine": 2,
+      "line": 2,
+      "message": "compile.engine: Expected \"pdflatex\", \"xelatex\" or \"lualatex\", found 1",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 5,
+      "endLine": 5,
+      "line": 5,
+      "message": "fmt.wrap: Expected true or false, found \"yes\"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 6,
+      "line": 6,
+      "message": "fmt.wraplen: Expected a whole number from 0 to 4294967295, found \"80\"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 7,
+      "line": 7,
+      "message": "fmt.tabchar: Expected \"space\" or \"tab\", found 1",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 6,
+      "endLine": 8,
+      "line": 8,
+      "message": "fmt.lists: Expected an array, found \"proof\"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 11,
+      "endLine": 9,
+      "line": 9,
+      "message": "fmt.wrap-chars: Expected an array, found \" \"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 12,
+      "line": 12,
+      "message": "spelling.grammar: Expected true or false, found \"true\"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

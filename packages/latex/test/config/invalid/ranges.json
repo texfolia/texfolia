@@ -1,0 +1,37 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 2,
+      "line": 2,
+      "message": "fmt.tabsize: Expected a whole number from 0 to 255, found 256",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 3,
+      "line": 3,
+      "message": "fmt.wraplen: Expected a whole number from 0 to 4294967295, found -1",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 4,
+      "line": 4,
+      "message": "fmt.wrapmin: Expected a whole number from 0 to 4294967295, found 4294967296",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

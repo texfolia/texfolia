@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 15,
+      "endLine": 2,
+      "line": 2,
+      "message": "lint.rules.unmatched-math: Expected \"off\", \"error\", \"warning\", \"info\" or \"hint\", found \"loud\"",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

@@ -129,10 +129,25 @@ straight-double-quotes = "error"
 number-range-dash = "warning"
 ```
 
-`lintConfigDiagnostics(text, config, path?)` returns a `config` warning, code
-`unknown-rule`, for each code in `[lint.rules]` that no rule has. The rest of
-the config still applies, so a config written for a newer version works with
-an older one.
+### Read texfolia.toml
+
+`parseConfig(text, path?)` reads a whole `texfolia.toml` with the Rust core's
+parser, the one `texfolia` and its language server use, and returns
+`{ config, diagnostics }`. In browsers, `await initLint()` first; in Node and
+Cloudflare Workers it loads on first use.
+
+```ts
+import { lint, parseConfig } from "@texfolia/lint";
+
+const { config, diagnostics } = parseConfig(configText, "texfolia.toml");
+const problems = lint(text, { rules: config?.lint?.rules });
+```
+
+A file with a mistake gives no `config`, and `config` errors that point at
+it. Each code in `[lint.rules]` that no rule has is a `config` warning, code
+`unknown-rule`, and the rest of the config still applies, so a config written
+for a newer version works with an older one. See
+[`texfolia.toml`](/developers/packages/latex/#texfoliatoml) for every key.
 
 ## Suppress problems
 

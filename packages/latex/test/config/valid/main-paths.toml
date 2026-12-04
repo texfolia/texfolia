@@ -1,0 +1,3 @@
+# Dots are fine inside names, just not as a whole part of the path.
+[compile]
+main = "..chapters/.drafts/a..b.tex"

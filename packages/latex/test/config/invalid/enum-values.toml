@@ -1,0 +1,8 @@
+[compile]
+engine = "tectonic"
+
+[fmt]
+tabchar = "tabs"
+
+[spelling]
+language = "fr"

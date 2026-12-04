@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 5,
+      "endLine": 2,
+      "line": 2,
+      "message": "compile.main: Use a .tex file, relative to texfolia.toml",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

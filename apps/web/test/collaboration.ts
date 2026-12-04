@@ -37,7 +37,7 @@ import { checkRooms } from "./collaboration/rooms";
 import { checkScratchpad } from "./collaboration/scratchpad";
 import { checkShareLinks } from "./collaboration/share-links";
 import {
-  bundleWorkerdScript,
+  bundleWorkerdModules,
   requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
@@ -51,7 +51,7 @@ const { connectionString, db } = requireTestDb();
 const authSecret = "collaboration-integration-secret-not-for-production";
 const cookies = new Map<string, string>();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-collaboration-"));
-const script = await bundleWorkerdScript(
+const modules = await bundleWorkerdModules(
   new URL("./collaboration/worker.ts", import.meta.url),
 );
 const clientBuild = await build({
@@ -68,8 +68,7 @@ assert(client);
 const runtimeOptions = {
   ...convertV4MiniflareOptions({
     name: "collaboration-test",
-    modules: true,
-    script,
+    modules,
     compatibilityDate: "2026-10-31",
     compatibilityFlags: ["nodejs_compat", "enable_nodejs_fs_module"],
     durableObjects: {

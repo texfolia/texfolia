@@ -1,0 +1,7 @@
+[fmt]
+wrap = true
+colour = "red"
+indent = 4
+
+[spelling]
+dictionary = "en"

@@ -1,0 +1,4 @@
+# A rule code no rule has is a warning, not an error: a rule added in a later
+# version shouldn't stop an older one from reading the file.
+[lint.rules]
+not-a-rule-yet = "off"

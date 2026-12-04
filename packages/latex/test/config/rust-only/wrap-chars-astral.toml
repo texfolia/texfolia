@@ -1,0 +1,4 @@
+# JSON Schema counts code points, so "😀" is one character there. tex-fmt
+# wraps after single UTF-16 code units, so the parser rejects it.
+[fmt]
+wrap-chars = ["😀"]

@@ -132,10 +132,12 @@ pub fn rules() -> String {
     out
 }
 
+/// Read a texfolia.toml as the CLI and language server do. Returns
+/// `{ config?, diagnostics }` as JSON.
 #[cfg(feature = "config")]
 #[wasm_bindgen(js_name = parseConfig)]
 pub fn parse_config(text: &str, path: Option<String>) -> Result<String, JsValue> {
-    serde_json::to_string(&texfolia_core::config::parse_config(text, path.as_deref()))
+    serde_json::to_string(&texfolia_core::config::check_config(text, path.as_deref()))
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 

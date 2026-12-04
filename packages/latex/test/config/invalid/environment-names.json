@@ -1,0 +1,26 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 19,
+      "endColumn": 21,
+      "endLine": 2,
+      "line": 2,
+      "message": "fmt.lists.1: Environment names can't be empty",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 14,
+      "endColumn": 15,
+      "endLine": 3,
+      "line": 3,
+      "message": "fmt.verbatims.0: Expected a string, found 1",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

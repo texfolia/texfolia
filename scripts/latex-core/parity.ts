@@ -2,10 +2,10 @@ import { deepStrictEqual } from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
-import {
-  type Diagnostic,
-  parseConfig,
-  type RuleLevel,
+import type {
+  Diagnostic,
+  ParseConfigResult,
+  RuleLevel,
 } from "../../packages/latex/src/index.js";
 import { rules as packageRules } from "../../packages/lint/src/node.js";
 
@@ -19,12 +19,13 @@ type NativeDocument = {
 };
 type NativeBindings = {
   LatexDocument: new (text: Uint16Array) => NativeDocument;
-  parseConfig(text: string, path?: string): ReturnType<typeof parseConfig>;
+  parseConfig(text: string, path?: string): ParseConfigResult;
   rules(): { code: string }[];
 };
 type WasmBindings = {
   default(options: { module_or_path: Uint8Array }): Promise<unknown>;
   rules(): string;
+  parseConfig(text: string, path?: string): string;
   LatexDocument: new (text: Uint16Array) => {
     diagnostics(rules?: string, path?: string): string;
     syntaxDiagnostics(rules?: string, path?: string): string;
@@ -220,13 +221,15 @@ const configCases = [
   "[compile]\nmain = 3\n[spelling]\nlanguage = 1\ndictionary = []\n",
   'compile = { main = "a\\\\b.tex" }\nspelling = false\n',
 ];
-for (const text of configCases) {
-  deepStrictEqual(
-    nativeConfig(text, "a/texfolia.toml"),
-    JSON.parse(JSON.stringify(parseConfig(text, "a/texfolia.toml"))),
-    text,
-  );
-}
+// The parser's own results are checked against fixtures by cargo test; here
+// the bindings must return them unchanged.
+if (wasm)
+  for (const text of configCases)
+    deepStrictEqual(
+      nativeConfig(text, "a/texfolia.toml"),
+      JSON.parse(wasm.parseConfig(text, "a/texfolia.toml")),
+      text,
+    );
 
 console.log(
   `Matched native and WASM on ${scannerCases.length} scanner cases, ${files.length} .tex files, and ${configCases.length} config cases.`,

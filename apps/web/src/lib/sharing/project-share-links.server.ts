@@ -6,7 +6,8 @@ import {
   projectShareLink,
   user,
 } from "@texfolia/db/schema";
-import { CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
+import { CONFIG_FILENAME } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 

@@ -40,6 +40,11 @@ export const Route = createFileRoute("/project/$projectId")({
     const [{ createProjectFilesStore }] = await Promise.all([
       import("#/providers/project-files-provider"),
       loadMember(),
+      // The WebAssembly core reads texfolia.toml, so settings apply on first
+      // render. Without it the workspace still opens, with the row's settings.
+      import("@texfolia/lint")
+        .then(({ initLint }) => initLint())
+        .catch(() => {}),
     ]);
     const files = createProjectFilesStore({
       initial: project.nodes,

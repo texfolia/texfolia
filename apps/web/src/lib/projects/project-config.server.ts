@@ -1,11 +1,7 @@
 import type { Db } from "@texfolia/db";
 import { project } from "@texfolia/db/schema";
-import {
-  applyConfigEdit,
-  CONFIG_FILENAME,
-  editConfig,
-  parseConfig,
-} from "@texfolia/latex";
+import { CONFIG_FILENAME } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 import { eq } from "drizzle-orm";
 import type * as v from "valibot";
 
@@ -18,9 +14,9 @@ import { projectNodePaths } from "./paths";
 import {
   defaultLegacyProjectSettings,
   hasLegacySettings,
-  legacyConfigEntries,
   type LegacyProjectSettings,
   projectSettings,
+  withLegacySettings,
 } from "./project-config";
 
 /** Saves a file through the project's collaboration room, like an editor. */
@@ -67,11 +63,8 @@ export async function migrateLegacyProjectSettings({
     if (!object) return false;
     text = await object.text();
   }
-  const { config } = parseConfig(text);
-  if (!config) return false;
-  let next = text;
-  for (const [path, value] of legacyConfigEntries(row, config))
-    next = applyConfigEdit(next, editConfig(next, path, value));
+  const next = withLegacySettings(text, row);
+  if (next === undefined) return false;
   const content = encodeSource(new TextEncoder().encode(next));
   if (!file)
     await createProjectNode({

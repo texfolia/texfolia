@@ -1,0 +1,29 @@
+#:schema ../../../schemas/texfolia.schema.json
+# Every key texfolia.toml has, each set away from its default.
+
+[compile]
+main = "chapters/thesis.tex"
+engine = "lualatex"
+
+[fmt]
+wrap = false
+wraplen = 100
+wrapmin = 90
+tabsize = 4
+tabchar = "tab"
+format-tables = true
+lists = ["steps"]
+verbatims = ["code"]
+no-indent-envs = ["proof"]
+wrap-chars = [" ", ","]
+
+[lint.rules]
+unmatched-brace = "off"
+ellipsis = "error"
+nonbreaking-space = "warning"
+math-operator = "info"
+display-math-dollars = "hint"
+
+[spelling]
+language = "en-GB"
+grammar = false

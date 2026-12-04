@@ -3,9 +3,10 @@ import { useLiveQuery } from "@tanstack/react-db";
 import {
   compileEngines,
   type ConfigValue,
-  fmtConfigSchema,
+  type FmtConfig,
+  isRuleLevel,
   type RuleLevel,
-  ruleLevelSchema,
+  ruleLevels,
   spellingLanguages,
 } from "@texfolia/latex";
 import { rules } from "@texfolia/lint";
@@ -17,7 +18,6 @@ import {
   NativeSelectOption,
 } from "@texfolia/ui/components/native-select";
 import { useId, useState } from "react";
-import * as v from "valibot";
 
 import { spellingLanguageLabels } from "#/lib/editor/spelling/languages";
 import {
@@ -25,6 +25,7 @@ import {
   projectMainFile,
   projectPaths,
 } from "#/lib/projects";
+import { parseList } from "#/lib/settings/config-list";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
 
@@ -50,7 +51,7 @@ function lookup(config: unknown, path: ConfigPath): unknown {
  * and how to change it. Nothing can change while the file isn't valid.
  */
 function useConfigKey(path: ConfigPath) {
-  const { canWrite, invalid, value, set } = useSettings(
+  const { canWrite, invalid, value, set, check } = useSettings(
     ({ project, projectConfig, setProjectConfig }) => ({
       canWrite: !!project?.canWrite,
       invalid:
@@ -59,6 +60,7 @@ function useConfigKey(path: ConfigPath) {
         projectConfig.config === undefined,
       value: lookup(projectConfig?.config, path),
       set: setProjectConfig,
+      check: projectConfig?.check,
     }),
   );
   return {
@@ -67,6 +69,8 @@ function useConfigKey(path: ConfigPath) {
     modified: value !== undefined,
     set: (next: ConfigValue | undefined) => void set(path, next),
     reset: () => void set(path, undefined),
+    /** The parser's objection to a value, before it's written. */
+    check: (next: ConfigValue) => check?.(path, next),
   };
 }
 
@@ -252,9 +256,12 @@ function GrammarRow() {
   );
 }
 
-type FmtKey = keyof (typeof fmtConfigSchema.pipe)[0]["entries"];
+type FmtKey = keyof FmtConfig;
 
-/** A number that saves once it's valid and focus leaves, or on Enter. */
+/**
+ * A number that saves once it's valid and focus leaves, or on Enter. One the
+ * file can't hold stays as typed, with the reason, and isn't written.
+ */
 function NumberRow({
   fmtKey,
   title,
@@ -271,18 +278,19 @@ function NumberRow({
   const path = ["fmt", fmtKey] as const;
   const key = useConfigKey(path);
   const id = useId();
+  const errorId = useId();
   const [typed, setTyped] = useState<string | null>(null);
-  const schema = fmtConfigSchema.pipe[0].entries[fmtKey];
+  const problem =
+    typed === null
+      ? undefined
+      : typed.trim() === "" || Number.isNaN(Number(typed))
+        ? "Enter a number."
+        : key.check(Number(typed));
   const commit = () => {
-    if (typed === null) return;
-    const parsed = v.safeParse(schema, Number(typed));
-    if (typed !== "" && parsed.success && parsed.output !== value)
-      key.set(parsed.output);
+    if (typed === null || problem) return;
+    if (Number(typed) !== value) key.set(Number(typed));
     setTyped(null);
   };
-  const invalid =
-    typed !== null &&
-    (typed === "" || !v.safeParse(schema, Number(typed)).success);
   return (
     <SettingRow
       id={id}
@@ -292,6 +300,7 @@ function NumberRow({
       description={description}
       modified={key.modified}
       onReset={key.reset}
+      error={problem ? { id: errorId, message: problem } : undefined}
     >
       <Input
         id={id}
@@ -299,7 +308,8 @@ function NumberRow({
         inputMode="numeric"
         className="w-32"
         value={typed ?? value}
-        aria-invalid={invalid || undefined}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? errorId : undefined}
         disabled={key.disabled || disabled}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={commit}
@@ -315,7 +325,10 @@ function NumberRow({
   );
 }
 
-/** A list of names, written comma-separated, saved when focus leaves. */
+/**
+ * A list of names, written comma-separated, saved when focus leaves. A list
+ * the file can't hold stays as typed, with the reason, and isn't written.
+ */
 function ListRow({
   fmtKey,
   title,
@@ -339,29 +352,18 @@ function ListRow({
   const shown = single
     ? current.map((item) => JSON.stringify(item)).join(" ")
     : current.join(", ");
+  const errorId = useId();
   const [typed, setTyped] = useState<string | null>(null);
-  const parse = (text: string) =>
-    single
-      ? [...text.matchAll(/"((?:[^"\\]|\\.)*)"/g)].flatMap((match) => {
-          try {
-            return [JSON.parse(`"${match[1]}"`) as string];
-          } catch {
-            return [];
-          }
-        })
-      : text
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean);
+  const parsed = typed === null ? undefined : parseList(typed, single);
+  const problem =
+    parsed === undefined
+      ? undefined
+      : typeof parsed === "string"
+        ? parsed
+        : key.check(parsed);
   const commit = () => {
-    if (typed === null) return;
-    const next = parse(typed);
-    const schema = fmtConfigSchema.pipe[0].entries[fmtKey];
-    if (
-      JSON.stringify(next) !== JSON.stringify(current) &&
-      v.safeParse(schema, next).success
-    )
-      key.set(next);
+    if (typed === null || problem || typeof parsed !== "object") return;
+    if (JSON.stringify(parsed) !== JSON.stringify(current)) key.set(parsed);
     setTyped(null);
   };
   return (
@@ -373,17 +375,24 @@ function ListRow({
       description={description}
       modified={key.modified}
       onReset={key.reset}
+      error={problem ? { id: errorId, message: problem } : undefined}
     >
       <Input
         id={id}
         className="font-mono"
         value={typed ?? shown}
         placeholder={single ? '" "' : "proof, theorem"}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? errorId : undefined}
         disabled={key.disabled}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();
+          if (event.key === "Escape" && typed !== null) {
+            event.stopPropagation();
+            setTyped(null);
+          }
         }}
       />
     </SettingRow>
@@ -482,7 +491,7 @@ function ruleRow(rule: (typeof rules)[number]) {
     const path = ["lint", "rules", rule.code] as const;
     const key = useConfigKey(path);
     const id = useId();
-    const level = v.is(ruleLevelSchema, key.value) ? key.value : rule.level;
+    const level = isRuleLevel(key.value) ? key.value : rule.level;
     return (
       <SettingRow
         id={id}
@@ -500,7 +509,7 @@ function ruleRow(rule: (typeof rules)[number]) {
           disabled={key.disabled}
           onChange={(event) => key.set(event.target.value)}
         >
-          {ruleLevelSchema.options.map((option) => (
+          {ruleLevels.map((option) => (
             <NativeSelectOption key={option} value={option}>
               {levelLabels[option]}
               {option === rule.level ? " (default)" : ""}

@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 8,
+      "endLine": 2,
+      "line": 2,
+      "message": "fmt.wraplen: Expected a whole number from 0 to 4294967295, found 80.5",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}
