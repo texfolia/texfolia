@@ -19,4 +19,4 @@ export {
 } from "./languages.js";
 export { toCodeMirrorDiagnostic } from "./lint.js";
 export { latexTags } from "./tags.js";
-export { MATH_ENVS, VERBATIM_ENVS } from "@texfolia/latex/syntax";
+export { MATH_ENVS, VERBATIM_ENVS } from "./syntax/index.js";

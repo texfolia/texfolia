@@ -1,43 +1,42 @@
 # LaTeX toolchain core
 
 The open-source LaTeX tools (fmt, lint, prose, and the language server, see
-NAT-523) share one core, [`@texfolia/latex`](../../packages/latex/README.md):
-a parser, a config file, and a diagnostics format. The user-facing reference
+NAT-523) share one core: the Rust parser in
+[`texfolia_core`](../../crates/texfolia_core/), and, for JavaScript,
+[`@texfolia/latex`](../../packages/latex/README.md) with the config file and
+diagnostics format. The user-facing reference
 is on [docs.texfolia.com/developers/packages/latex](../../apps/docs/content/docs/developers/packages/latex.md).
 This page records why it is shaped this way (NAT-524, decided by Nate on
 2026-12-02).
 
-## One package, two entry points
+## What the package holds
 
-`@texfolia/latex` holds diagnostics and config at `.` and the parser at
-`./syntax`. Lezer is a peer dependency, so a tool that only reads config
-(a fmt CLI, say) doesn't load it, and an editor that already has Lezer shares
-one copy, which CodeMirror needs for node props to match.
-`@texfolia/codemirror-lang-latex` depends on it and adds the editor parts:
-highlighting props, indentation, folding, completion and the CodeMirror
-linter.
+`@texfolia/latex` holds diagnostics and config. It started with the Lezer
+parser at `./syntax` too, but once the Rust core took over parsing for lint,
+the CLI and the language server (NAT-539..542), only CodeMirror users loaded
+Lezer. Nate decided on 2026-12-04 to keep the name `@texfolia/latex` and move
+the grammars to `@texfolia/codemirror-lang-latex`, the same split as
+`@lezer/javascript` and `@codemirror/lang-javascript`, folded into one
+package.
 
-## Parser: the Lezer grammar, moved out of the CodeMirror package
+## Parser: Lezer for the editor, Rust for the tools
 
-The LaTeX and BibTeX grammars moved from `@texfolia/codemirror-lang-latex` to
-`@texfolia/latex/syntax`. It is the one tree for lint and any later tool that
-needs a syntax tree.
+The LaTeX and BibTeX grammars are in `@texfolia/codemirror-lang-latex`, with
+the bare parsers at its `./syntax` entry for use without CodeMirror.
 
-- **Why Lezer.** The grammar already handles what a LaTeX tree needs:
-  verbatim environments and `\verb`, math modes, comments, and error recovery
-  for half-typed documents. It's incremental, so the editor reuses its tree
-  for linting instead of parsing again, and the CLI and language server get
-  the same tree from the same parser. Only `@lezer/lr` and `@lezer/common` are
-  needed at runtime.
-- **Why move it.** The generated parser had highlighting baked in through an
-  `@external propSource`, and the package peer-depended on CodeMirror. The
-  grammars now have no props; `@texfolia/codemirror-lang-latex` adds
-  highlighting with `parser.configure({ props })`.
-- **What doesn't use it.** `@texfolia/latex-prose` keeps its own incremental
-  scanner: NAT-516 measured it, and prose extraction needs character-level
-  masking that a Lezer tree doesn't make faster. `@texfolia/fmt` keeps
-  upstream tex-fmt's Rust parser, shipped unmodified as WebAssembly. Both
-  still share the config and diagnostics format.
+- **Why Lezer in the editor.** It is incremental, handles verbatim
+  environments, `\verb`, math modes and comments, and recovers from
+  half-typed documents, which highlighting and folding need.
+- **No props in the grammar.** The generated parsers have no highlighting
+  baked in; `@texfolia/codemirror-lang-latex` adds it with
+  `parser.configure({ props })`.
+- **Why not Lezer for lint.** NAT-533 measured Lezer parsing at about 70% of
+  lint time. The Rust core's single-pass scanner replaced it for lint,
+  `texfolia` and the language server.
+- **What else doesn't use it.** `@texfolia/latex-prose` keeps its own
+  incremental scanner (NAT-516). `@texfolia/fmt` keeps upstream tex-fmt's
+  Rust parser, shipped unmodified as WebAssembly. Both still share the config
+  and diagnostics format.
 
 ## Config: texfolia.toml
 
@@ -143,10 +142,10 @@ depending on `@texfolia/latex`; `texfolia lint` in the `texfolia` package
 (NAT-526 and NAT-527, decided by Nate on 2026-12-02). The user-facing reference, with every rule, is on
 [docs.texfolia.com/developers/packages/lint](../../apps/docs/content/docs/developers/packages/lint.md).
 
-- **Syntax checks are reused, not moved.** `checkSyntax` stays in
-  `@texfolia/latex/syntax` and `lint` runs it as its first three rules, with
-  the same codes. `latexLinter` in `@texfolia/codemirror-lang-latex` stays
-  syntax-only for plain CodeMirror users; the Texfolia editor runs `lint`.
+- **Syntax checks are lint rules.** The Rust core reports
+  `unmatched-environment`, `unmatched-brace` and `unmatched-math` with source
+  `syntax`, alongside the other rules. CodeMirror users show them with
+  `@texfolia/lint` and `toCodeMirrorDiagnostic`.
 - **Safe and unsafe fixes, as in Ruff and Biome.** `DiagnosticFix.safe` is
   true when a fix only corrects the problem reported. `--fix` applies safe
   fixes, `--unsafe-fixes` all of them, and the editor offers both, labelling

@@ -6,7 +6,6 @@
     // Published declarations import the other packages' builds.
     "customConditions": [],
     "allowImportingTsExtensions": false,
-    "allowJs": true,
     "noEmit": false,
     "declaration": true,
     "declarationMap": true,

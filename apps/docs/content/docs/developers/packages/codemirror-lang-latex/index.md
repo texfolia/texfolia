@@ -3,13 +3,14 @@ title: "@texfolia/codemirror-lang-latex"
 description: LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6.
 ---
 
-`@texfolia/codemirror-lang-latex` gives CodeMirror 6 the Lezer parsers for LaTeX
-and BibTeX from [`@texfolia/latex`](/developers/packages/latex/), plus a stream parser for BibTeX style files. It provides syntax
-highlighting, indentation, folding, completions for commands and environments,
-and a syntax linter.
+`@texfolia/codemirror-lang-latex` gives CodeMirror 6 Lezer parsers for LaTeX
+and BibTeX, plus a stream parser for BibTeX style files. It provides syntax
+highlighting, indentation, folding, and completions for commands and
+environments. For diagnostics, pair it with
+[`@texfolia/lint`](/developers/packages/lint/).
 
 It parses verbatim environments, `\verb`, and math as their own content, so
-highlighting and linting don't misread them. Code inside `minted` and
+highlighting doesn't misread them. Code inside `minted` and
 `lstlisting` can be highlighted in its own language.
 
 ## Install
@@ -31,15 +32,14 @@ import { basicSetup, EditorView } from "codemirror";
 new EditorView({
   state: EditorState.create({
     doc: "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n",
-    extensions: [basicSetup, latex({ enableLinting: true })],
+    extensions: [basicSetup, latex()],
   }),
   parent: document.body,
 });
 ```
 
 The example also uses the `codemirror` package for `basicSetup`. `latex()`
-returns a `LanguageSupport`. Completions are on by default; linting is
-off unless you pass `enableLinting: true`. Completions show up through
+returns a `LanguageSupport`. Completions are on by default. They show up through
 CodeMirror's `autocompletion()` extension, which `basicSetup` includes.
 
 ## Pick a language by file name
@@ -84,5 +84,5 @@ option of `\begin{lstlisting}[language=Python]`.
 - [Highlighting](/developers/packages/codemirror-lang-latex/highlighting/): style
   LaTeX with your theme.
 - [Linting and completion](/developers/packages/codemirror-lang-latex/linting-and-completion/):
-  configure the linter and completion sources.
+  lint with `@texfolia/lint` and configure completion.
 - [API reference](/developers/packages/codemirror-lang-latex/api/)

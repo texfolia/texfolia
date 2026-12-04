@@ -1,8 +1,8 @@
 # @texfolia/codemirror-lang-latex
 
 LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6: Lezer
-parsers (from `@texfolia/latex`) with highlighting, indentation, folding, completions, and a syntax
-linter.
+parsers with highlighting, indentation, folding and completions. The parsers
+alone, without CodeMirror, are at `@texfolia/codemirror-lang-latex/syntax`.
 
 **Documentation:** [docs.texfolia.com/developers/packages/codemirror-lang-latex](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/)
 
@@ -22,7 +22,7 @@ import { languageForFilename, latex } from "@texfolia/codemirror-lang-latex";
 const view = new EditorView({
   state: EditorState.create({
     doc: "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n",
-    extensions: [latex({ enableAutocomplete: true, enableLinting: true })],
+    extensions: [latex({ enableAutocomplete: true })],
   }),
   parent: document.body,
 });
@@ -31,14 +31,16 @@ const bibSupport = languageForFilename("references.bib");
 ```
 
 See the [documentation](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/)
-for highlighting, linting, completion, code in `minted` and `lstlisting`, and the
+for highlighting, completion, linting with `@texfolia/lint`, code in `minted` and `lstlisting`, and the
 API reference.
 
 ## Development
 
-The grammars live in [`@texfolia/latex`](../latex/), the toolchain core.
+The grammars are in `src/syntax/*.grammar`; `bun run build` regenerates the
+parsers from them.
 
 ```sh
+bun run build:grammar # Regenerate the Lezer parsers only
 bun run build
 bun test
 ```

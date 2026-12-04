@@ -15,10 +15,10 @@ import {
   type Parser,
   type SyntaxNodeRef,
 } from "@lezer/common";
-import { parser } from "@texfolia/latex/syntax";
 
 import { latexCompletionSource } from "./completion.js";
 import { latexHighlighting } from "./highlight.js";
+import { parser } from "./syntax/index.js";
 
 /**
  * Lezer-based `LRLanguage` for LaTeX documents, configured with syntax
