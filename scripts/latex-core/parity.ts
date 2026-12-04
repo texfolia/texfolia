@@ -157,7 +157,7 @@ Use... here, here..., and $x_{max} + sin(x) + x_log$. 𐐀...
   "",
 ];
 const grammar = readFileSync(
-  new URL("../../packages/latex/test/cases.txt", import.meta.url),
+  new URL("../../packages/codemirror-lang-latex/test/cases.txt", import.meta.url),
   "utf8",
 );
 for (const testCase of grammar.split(/^# .*$/m).slice(1)) {
