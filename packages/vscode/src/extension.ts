@@ -1,3 +1,5 @@
+import { chmodSync, statSync } from "node:fs";
+
 import * as vscode from "vscode";
 import {
   LanguageClient,
@@ -5,12 +7,32 @@ import {
   type ServerOptions,
 } from "vscode-languageclient/node";
 
-import { buildServerArgs, resolveTexfoliaBinary } from "./resolve";
+import {
+  buildServerArgs,
+  bundledBinaryPath,
+  resolveTexfoliaBinary,
+} from "./resolve";
 
-const DOCS_URL = "https://docs.texfolia.com/developers/packages/cli/";
+const DOCS_URL = "https://docs.texfolia.com/developers/lsp/";
 
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel | undefined;
+
+/**
+ * Platform-specific VSIXes ship the native binary in bin/. Zip extraction can
+ * drop the executable bit, so restore it before resolving.
+ */
+function prepareBundledBinary(extensionPath: string): string {
+  const bundled = bundledBinaryPath(extensionPath);
+  if (process.platform === "win32") return bundled;
+  try {
+    const { mode } = statSync(bundled);
+    if ((mode & 0o111) === 0) chmodSync(bundled, mode | 0o755);
+  } catch {
+    // Universal VSIX: no bundled binary.
+  }
+  return bundled;
+}
 
 function getWorkspaceFolders(): string[] {
   return (vscode.workspace.workspaceFolders ?? []).map(
@@ -40,13 +62,14 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
   const workspaceFolders = getWorkspaceFolders();
   const resolved = resolveTexfoliaBinary({
     configuredPath,
+    bundledPath: prepareBundledBinary(context.extensionPath),
     workspaceFolders,
   });
 
   if (!resolved) {
     const message = configuredPath.trim()
       ? `Texfolia CLI was not found at configured texfolia.path ("${configuredPath}").`
-      : "Texfolia CLI ('texfolia') was not found. Install it with 'npm install -g texfolia' or set 'texfolia.path'.";
+      : "No Texfolia language server is bundled for this platform and 'texfolia' was not found on PATH. Install the texfolia CLI or set 'texfolia.path'.";
     outputChannel?.appendLine(message);
 
     const choice = await vscode.window.showWarningMessage(
