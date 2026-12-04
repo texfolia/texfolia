@@ -2,8 +2,8 @@ name: Release VS Code extension
 
 # Builds the native `texfolia` binary, packages one VSIX per VS Code platform
 # with that binary in bin/ (plus a universal VSIX without one), and publishes
-# them to the Visual Studio Marketplace (trusted publishing, no token) and Open
-# VSX (OVSX_PAT).
+# them to the Visual Studio Marketplace (trusted publishing, no token). Open VSX
+# publishing is tracked in NAT-558.
 #
 # While Texfolia is in alpha, every release goes to the pre-release channel
 # (`--pre-release`); drop the flag here for the first stable release.
@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Publish to the Marketplace and Open VSX"
+        description: "Publish to the Visual Studio Marketplace"
         type: boolean
         default: false
 
@@ -77,12 +77,3 @@ jobs:
         if: github.event_name == 'push' || inputs.publish
         working-directory: packages/vscode
         run: node_modules/.bin/vsce publish --oidc --pre-release --skip-duplicate --packagePath dist/*.vsix
-      - name: Publish to Open VSX
-        if: github.event_name == 'push' || inputs.publish
-        working-directory: packages/vscode
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          for vsix in dist/*.vsix; do
-            npx --yes ovsx@1.4.0 publish --pre-release --skip-duplicate "$vsix"
-          done

@@ -42,9 +42,7 @@ texfolia lsp --help
 ## VS Code
 
 Install **Texfolia** (`Texfolia.texfolia-vscode`) from the
-[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Texfolia.texfolia-vscode),
-or from [Open VSX](https://open-vsx.org/extension/Texfolia/texfolia-vscode) in
-VSCodium, Cursor, and other editors that use it:
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Texfolia.texfolia-vscode):
 
 ```sh
 code --install-extension Texfolia.texfolia-vscode

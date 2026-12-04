@@ -3,7 +3,7 @@
 The Texfolia extension (`packages/vscode`, ID `Texfolia.texfolia-vscode`) is
 published to the
 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Texfolia.texfolia-vscode)
-and [Open VSX](https://open-vsx.org/extension/Texfolia/texfolia-vscode) by the
+by the
 **Release VS Code extension** workflow (`.github/workflows/vscode-release.yml`).
 
 Each release has nine VSIXes. Eight are platform-specific and bundle the native
@@ -32,7 +32,7 @@ versions, and the repository is in Changesets' `alpha` prerelease mode.
 ## Alpha: the pre-release channel
 
 While Texfolia is in alpha, the workflow packages and publishes every VSIX
-with `--pre-release`. The Marketplace and Open VSX show a **Pre-Release**
+with `--pre-release`. The Marketplace shows a **Pre-Release**
 badge, and because no stable version exists yet, installing the extension
 gets the latest pre-release. Version numbers stay plain `x.y.z`: keep the
 minor odd for pre-releases (`0.1.0`, `0.1.1`, `0.3.0`), as VS Code
@@ -54,7 +54,7 @@ publish steps in `vscode-release.yml`, and bump to an even minor.
 
 The workflow checks that the tag matches `package.json`, builds the binaries,
 packages the VSIXes, uploads them as the `texfolia-vscode-vsix` artifact, and
-publishes them to both registries. `--skip-duplicate` makes a rerun safe.
+publishes them to the Marketplace. `--skip-duplicate` makes a rerun safe.
 
 To check packaging without publishing, run the workflow by hand from the
 Actions tab and leave **Publish** unchecked. Download the artifact to try a
@@ -76,9 +76,9 @@ and a `.tex` file, and check:
   `tabsize = 4` indents `\item` by four spaces even when the editor uses two).
 - **Source Action… → Fix all auto-fixable Texfolia problems** applies the fixes.
 
-## Accounts and secrets (one-time)
+## Marketplace access (one-time)
 
-**Visual Studio Marketplace: trusted publishing, no token.** The workflow
+Publishing uses trusted publishing, with no token. The workflow
 publishes with `vsce publish --oidc`: GitHub Actions gives the job an OIDC
 token, and the Marketplace exchanges it for a 15-minute session for the
 `Texfolia` publisher. Set it up once on the publisher's page at
@@ -87,12 +87,5 @@ add a trusted publishing policy for repository `texfolia/texfolia` and
 workflow `vscode-release.yml`. The repository has no Marketplace token, and
 shouldn't get one.
 
-**Open VSX: one repository secret.**
-
-- **`OVSX_PAT`**: sign in to [open-vsx.org](https://open-vsx.org) with GitHub,
-  sign the Eclipse publisher agreement, create an access token, and create the
-  namespace once with `npx ovsx create-namespace Texfolia -p <token>`. Then
-  claim ownership of the namespace by opening an issue in
-  [EclipseFdn/open-vsx.org](https://github.com/EclipseFdn/open-vsx.org/issues),
-  so the extension shows as verified.
-  Add it under Settings → Secrets and variables → Actions.
+Open VSX (VSCodium, Cursor, and other editors that can't use the Marketplace)
+isn't published yet; that is NAT-558.
