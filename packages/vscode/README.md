@@ -34,14 +34,14 @@ The extension uses the first `texfolia` it finds:
 ```json
 {
   "[latex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
       "source.fixAll.texfolia": "explicit"
     }
   },
   "[bibtex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true
   }
 }

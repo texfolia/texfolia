@@ -41,13 +41,13 @@ texfolia lsp --help
 
 ## VS Code
 
-Install **Texfolia** (`texfolia.texfolia-vscode`) from the
-[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=texfolia.texfolia-vscode),
-or from [Open VSX](https://open-vsx.org/extension/texfolia/texfolia-vscode) in
+Install **Texfolia** (`Texfolia.texfolia-vscode`) from the
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Texfolia.texfolia-vscode),
+or from [Open VSX](https://open-vsx.org/extension/Texfolia/texfolia-vscode) in
 VSCodium, Cursor, and other editors that use it:
 
 ```sh
-code --install-extension texfolia.texfolia-vscode
+code --install-extension Texfolia.texfolia-vscode
 ```
 
 The extension bundles the `texfolia` binary for your platform, so you don't
@@ -84,14 +84,14 @@ Language Server** after changing it.
 ```json
 {
   "[latex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
       "source.fixAll.texfolia": "explicit"
     }
   },
   "[bibtex]": {
-    "editor.defaultFormatter": "texfolia.texfolia-vscode",
+    "editor.defaultFormatter": "Texfolia.texfolia-vscode",
     "editor.formatOnSave": true
   }
 }

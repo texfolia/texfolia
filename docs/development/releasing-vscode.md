@@ -1,9 +1,9 @@
 # Releasing the VS Code extension
 
-The Texfolia extension (`packages/vscode`, ID `texfolia.texfolia-vscode`) is
+The Texfolia extension (`packages/vscode`, ID `Texfolia.texfolia-vscode`) is
 published to the
-[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=texfolia.texfolia-vscode)
-and [Open VSX](https://open-vsx.org/extension/texfolia/texfolia-vscode) by the
+[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=Texfolia.texfolia-vscode)
+and [Open VSX](https://open-vsx.org/extension/Texfolia/texfolia-vscode) by the
 **Release VS Code extension** workflow (`.github/workflows/vscode-release.yml`).
 
 Each release has nine VSIXes. Eight are platform-specific and bundle the native
@@ -81,7 +81,7 @@ and a `.tex` file, and check:
 **Visual Studio Marketplace: trusted publishing, no token.** The workflow
 publishes with `vsce publish --oidc`: GitHub Actions gives the job an OIDC
 token, and the Marketplace exchanges it for a 15-minute session for the
-`texfolia` publisher. Set it up once on the publisher's page at
+`Texfolia` publisher. Set it up once on the publisher's page at
 [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage):
 add a trusted publishing policy for repository `texfolia/texfolia` and
 workflow `vscode-release.yml`. The repository has no Marketplace token, and
@@ -91,7 +91,7 @@ shouldn't get one.
 
 - **`OVSX_PAT`**: sign in to [open-vsx.org](https://open-vsx.org) with GitHub,
   sign the Eclipse publisher agreement, create an access token, and create the
-  namespace once with `npx ovsx create-namespace texfolia -p <token>`. Then
+  namespace once with `npx ovsx create-namespace Texfolia -p <token>`. Then
   claim ownership of the namespace by opening an issue in
   [EclipseFdn/open-vsx.org](https://github.com/EclipseFdn/open-vsx.org/issues),
   so the extension shows as verified.
