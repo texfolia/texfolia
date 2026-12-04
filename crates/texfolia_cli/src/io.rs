@@ -8,6 +8,8 @@ pub struct CliIO<'a> {
     pub stdout: &'a mut dyn Write,
     pub stderr: &'a mut dyn Write,
     pub stdin: &'a mut dyn Read,
+    /// Whether standard input is a terminal, so commands may prompt for input.
+    pub stdin_is_terminal: bool,
 }
 
 impl<'a> CliIO<'a> {

@@ -20,6 +20,10 @@ bun run previews [id...]   # needs Docker; TEXLIVE_IMAGE picks the image
 bun run generate           # rewrites src/starters.json and src/catalog.ts
 ```
 
+The native `texfolia` binary embeds `starters/*/` at build time (see
+`crates/texfolia_cli/build.rs`), and its tests check it against
+`src/starters.json`.
+
 The web Worker has no file system, so the server imports the generated
 `src/starters.json` (`@texfolia/templates`), and the browser imports
 `src/catalog.ts` (`@texfolia/templates/catalog`), which has titles and preview
