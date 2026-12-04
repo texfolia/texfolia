@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { parseList } from "./project-config-settings";
+import { parseList } from "./config-list";
 
 test("list rows read names, or quoted single characters", () => {
   expect(parseList(" proof , theorem,,")).toEqual(["proof", "theorem"]);

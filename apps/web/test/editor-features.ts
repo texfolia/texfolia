@@ -271,7 +271,11 @@ try {
   const file = page.getByRole("combobox", { name: "File" });
   await file.waitFor();
   const options = page.getByRole("option");
-  assert.equal(await options.count(), 7, "Six files and the PDF");
+  assert.equal(
+    await options.count(),
+    8,
+    "Six files, texfolia.toml and the PDF",
+  );
   assert.match(
     (await options.last().textContent()) ?? "",
     /main\.tex/,

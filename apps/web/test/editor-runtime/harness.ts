@@ -21,11 +21,23 @@ import { createWorkspaceServer } from "./workspace-server";
 
 type Node = ProjectDetails["nodes"][number];
 
-/** A project whose root folder holds these files, with their text if any. */
+/**
+ * A project whose root folder holds these files, with their text if any, and a
+ * texfolia.toml that turns spelling off, so no Harper worker starts.
+ */
 export function fixtureProject(
   name: string,
-  files: { name: string; text?: string }[],
+  projectFiles: { name: string; text?: string }[],
 ) {
+  const files = projectFiles.some((file) => file.name === "texfolia.toml")
+    ? projectFiles
+    : [
+        ...projectFiles,
+        {
+          name: "texfolia.toml",
+          text: '# Texfolia project settings\n[spelling]\nlanguage = "off"\n',
+        },
+      ];
   const id = crypto.randomUUID();
   const rootId = crypto.randomUUID();
   const nodes = files.map(({ name, text }): Node => ({
