@@ -120,8 +120,8 @@ export const refreshAssistantUsage = createServerFn({ method: "POST" })
 export const generateCommitMessage = createServerFn({ method: "POST" })
   .validator(projectIdSchema)
   .handler(async ({ context, data }) => {
-    const { assistantRequest, runAssistant } =
-      await import("./assistant.server");
+    const { assistantRequest } = await import("./assistant.server");
+    const { runAssistant } = await import("./chat.server");
     const request = getRequest();
     const { projectId } = data;
     return assistantRequest({

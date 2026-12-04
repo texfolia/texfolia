@@ -9,8 +9,6 @@ import {
   aiErrorResponse,
   assistantConfiguration,
   checkAiOrigin,
-  readAiBody,
-  startAssistant,
 } from "./chat.server";
 import { aiConfig, gatewayRequestCost } from "./gateway.server";
 
@@ -63,34 +61,4 @@ export async function reconcileAssistant({
       }),
     );
   return assistantConfiguration({ db, userId, config });
-}
-
-export async function runAssistant({
-  request,
-  projectId,
-  access,
-  purpose,
-}: {
-  request: Request;
-  projectId: string;
-  access: Awaited<ReturnType<typeof aiAccess>>;
-  purpose?: "commit-message";
-}) {
-  return startAssistant({
-    request,
-    projectId,
-    waitUntil,
-    connectionString: env.HYPERDRIVE.connectionString,
-    env,
-    scheduleReconcile: async (runId, delaySeconds) => {
-      await env.BACKGROUND.send(
-        { kind: "reconcile-ai-usage", runId },
-        { delaySeconds },
-      );
-    },
-    ...access,
-    body: purpose === "commit-message" ? {} : await readAiBody(request),
-    config: aiConfig(),
-    purpose,
-  });
 }

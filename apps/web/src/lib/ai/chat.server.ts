@@ -17,6 +17,7 @@ import {
   aiThread,
   user as userTable,
 } from "@texfolia/db/schema";
+import { env, waitUntil } from "cloudflare:workers";
 import { and, eq, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -36,6 +37,7 @@ import { compactHistory } from "./context";
 import {
   type AiConfig,
   type AiFetch,
+  aiConfig,
   gatewayModels,
   gatewayRequestCost,
 } from "./gateway.server";
@@ -47,7 +49,7 @@ import {
 } from "./schema";
 import { type StoredMessage, storedMessageSchema } from "./threads";
 import { threadOwner } from "./threads.server";
-import { type AssistantEnv, projectTools } from "./tools.server";
+import { projectTools } from "./tools.server";
 
 const maxThreadMessages = 1000;
 // Opening a chat, and each reply in it, loads all of it.
@@ -311,35 +313,24 @@ function closable<T>(
   };
 }
 
-export async function startAssistant({
+/** Streams a chat run, or a Git commit message, for a caller `aiAccess` let in. */
+export async function runAssistant({
   request,
   projectId,
-  config,
-  connectionString,
-  waitUntil,
-  env,
-  scheduleReconcile,
-  userId,
-  canWrite,
-  payer,
-  body,
+  access: { userId, canWrite, payer },
   purpose,
 }: {
-  purpose?: "commit-message";
   request: Request;
   projectId: string;
-  config: AiConfig;
-  connectionString: string;
-  waitUntil: (promise: Promise<unknown>) => void;
-  env: AssistantEnv;
-  scheduleReconcile?: (runId: string, delaySeconds: number) => Promise<void>;
-  userId: string;
-  canWrite: boolean;
-  organizationId?: string | null;
-  payer: AiPayer;
-  body: unknown;
+  access: Awaited<ReturnType<typeof aiAccess>>;
+  purpose?: "commit-message";
 }) {
-  const db = createDb(connectionString);
+  let body: unknown =
+    purpose === "commit-message" ? {} : await readAiBody(request);
+  const config = aiConfig();
+  const scheduleReconcile = (runId: string, delaySeconds: number) =>
+    env.BACKGROUND.send({ kind: "reconcile-ai-usage", runId }, { delaySeconds });
+  const db = createDb(env.HYPERDRIVE.connectionString);
   // Saves and closes the run once it has started.
   let finish: (() => Promise<void>) | undefined;
   let claimedThread: string | undefined;
@@ -686,7 +677,7 @@ export async function startAssistant({
         runId,
       });
       if (retryAfterSeconds !== null)
-        await scheduleReconcile?.(runId, retryAfterSeconds + 5);
+        await scheduleReconcile(runId, retryAfterSeconds + 5);
     };
     const settled = Promise.withResolvers<void>();
     waitUntil(settled.promise);
@@ -704,7 +695,7 @@ export async function startAssistant({
         .then(settleRun)
         .catch(async (error: unknown) => {
           console.error({ event: "ai_run_settle_failed", runId, error });
-          await scheduleReconcile?.(runId, 60).catch(
+          await scheduleReconcile(runId, 60).catch(
             (scheduleError: unknown) => {
               console.error({
                 event: "ai_reconcile_schedule_failed",
