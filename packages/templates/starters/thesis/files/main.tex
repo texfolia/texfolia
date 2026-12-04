@@ -1,0 +1,52 @@
+\documentclass[12pt,oneside]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[style=authoryear]{biblatex}
+\usepackage{hyperref}
+
+\addbibresource{references.bib}
+\onehalfspacing
+
+\title{Thesis title}
+\author{Your name}
+\date{\today}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{\fill}
+  {\Huge\bfseries Thesis title\par}
+  \vspace{2em}
+  {\Large Your name\par}
+  \vspace{2em}
+  A thesis submitted for the degree of\par
+  Degree name\par
+  \vspace{2em}
+  {\large \today\par}
+  \vspace*{\fill}
+\end{titlepage}
+
+\begin{abstract}
+  Summarize the thesis: the question, how you approached it, and what you
+  contributed.
+\end{abstract}
+
+\tableofcontents
+
+\include{chapters/introduction}
+\include{chapters/background}
+\include{chapters/methods}
+\include{chapters/results}
+\include{chapters/conclusion}
+
+\printbibliography[heading=bibintoc]
+
+\end{document}

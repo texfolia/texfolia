@@ -1,0 +1,77 @@
+\documentclass[aspectratio=169]{beamer}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+
+\title{Presentation title}
+\subtitle{A short subtitle}
+\author{Your name}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{Motivation}
+
+\begin{frame}{Why this matters}
+  \begin{itemize}
+    \item State the problem in one sentence.
+    \item<2-> Reveal points one at a time with overlays.
+    \item<3-> End with the question you answer.
+  \end{itemize}
+\end{frame}
+
+\section{Approach}
+
+\begin{frame}{How it works}
+  \centering
+  \begin{tikzpicture}[
+      node distance=2.5cm,
+      box/.style={draw, rounded corners, minimum width=2cm, minimum height=1cm},
+    ]
+    \node[box] (input) {Input};
+    \node[box, right of=input] (method) {Method};
+    \node[box, right of=method] (result) {Result};
+    \draw[->] (input) -- (method);
+    \draw[->] (method) -- (result);
+  \end{tikzpicture}
+\end{frame}
+
+\section{Results}
+
+\begin{frame}{What we found}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \begin{tabular}{lr}
+        \toprule
+        Condition & Value \\
+        \midrule
+        A & 1.00 \\
+        B & 1.20 \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      Explain what the numbers mean.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Thank you}
+  \centering
+  Questions?
+\end{frame}
+
+\end{document}

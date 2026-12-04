@@ -1,10 +1,14 @@
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
+import { findStarter } from "@texfolia/templates";
 import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
-import { importProjectFilesSchema } from "#/lib/projects";
-import { decodeSource } from "#/lib/storage";
+import {
+  createProjectFromTemplateSchema,
+  importProjectFilesSchema,
+} from "#/lib/projects";
+import { decodeSource, encodeSource } from "#/lib/storage";
 import {
   checkSourceFileSize,
   checkSourceProjectSize,
@@ -25,10 +29,61 @@ export async function importProjectFiles({
   data: v.InferOutput<typeof importProjectFilesSchema>;
 }) {
   data = v.parse(importProjectFilesSchema, data);
+  return createProjectFromFiles({ db, bucket, ownerId, ...data });
+}
+
+/**
+ * Creates a project with its own copy of a built-in starter's files, so
+ * editing it changes neither the starter nor other projects.
+ */
+export async function createProjectFromTemplate({
+  db,
+  bucket,
+  ownerId,
+  data,
+}: {
+  db: Db;
+  bucket: SourceBucket;
+  ownerId: string;
+  data: v.InferOutput<typeof createProjectFromTemplateSchema>;
+}) {
+  data = v.parse(createProjectFromTemplateSchema, data);
+  const starter = findStarter(data.templateId);
+  if (!starter) throw new Error("That template no longer exists.");
+  const encoder = new TextEncoder();
+  return createProjectFromFiles({
+    db,
+    bucket,
+    ownerId,
+    name: data.name,
+    files: starter.files.map((file) => ({
+      path: file.path,
+      kind: file.kind,
+      content:
+        file.kind === "text"
+          ? encodeSource(encoder.encode(file.content))
+          : file.content,
+    })),
+  });
+}
+
+async function createProjectFromFiles({
+  db,
+  bucket,
+  ownerId,
+  name,
+  files,
+}: {
+  db: Db;
+  bucket: SourceBucket;
+  ownerId: string;
+  name: string;
+  files: v.InferOutput<typeof importProjectFilesSchema>["files"];
+}) {
   const paths = new Map<string, "folder" | "text" | "binary">();
   const plan = await projectPlan(db, { ownerId, organizationId: null });
   let total = 0n;
-  for (const file of data.files) {
+  for (const file of files) {
     const bytes = decodeSource(file.content);
     const size = BigInt(bytes.byteLength);
     checkSourceFileSize(plan, size);
@@ -53,14 +108,14 @@ export async function importProjectFiles({
     {
       id: rootId,
       projectId,
-      name: data.name,
+      name,
       kind: "folder",
       sizeBytes: 0n,
     },
   ];
   const folders = new Map<string, string>([["", rootId]]);
   const uploads = [];
-  for (const file of data.files) {
+  for (const file of files) {
     const parts = file.path.split("/");
     let parentId: string = rootId;
     for (const [index, folderName] of parts.slice(0, -1).entries()) {
@@ -100,9 +155,7 @@ export async function importProjectFiles({
     projectId,
     uploads,
     run: async (tx) => {
-      await tx
-        .insert(project)
-        .values({ id: projectId, ownerId, name: data.name });
+      await tx.insert(project).values({ id: projectId, ownerId, name });
       await tx.insert(projectNode).values(nodes);
       return { id: projectId };
     },

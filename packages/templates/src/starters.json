@@ -1,0 +1,110 @@
+[
+  {
+    "id": "article",
+    "title": "Article",
+    "description": "A title, abstract, sections, and a bibliography.",
+    "files": [
+      {
+        "path": "main.tex",
+        "kind": "text",
+        "content": "\\documentclass[11pt]{article}\n\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\usepackage{microtype}\n\\usepackage{amsmath}\n\\usepackage{graphicx}\n\\usepackage{booktabs}\n\\usepackage[style=authoryear]{biblatex}\n\\usepackage{hyperref}\n\n\\addbibresource{references.bib}\n\n\\title{Your article title}\n\\author{Your name}\n\\date{\\today}\n\n\\begin{document}\n\n\\maketitle\n\n\\begin{abstract}\n  Summarize your question, your approach, and what you found in a few\n  sentences.\n\\end{abstract}\n\n\\section{Introduction}\n\\label{sec:introduction}\n\nIntroduce the problem and explain why it matters. Cite earlier work like\nthis~\\parencite{knuth1984}.\n\n\\section{Methods}\n\\label{sec:methods}\n\nDescribe your approach. Number equations you refer to later, such as\nEquation~\\eqref{eq:mean}:\n\\begin{equation}\n  \\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i.\n  \\label{eq:mean}\n\\end{equation}\n\n\\section{Results}\n\\label{sec:results}\n\nPresent your findings. Table~\\ref{tab:results} shows one way to lay out\nresults.\n\n\\begin{table}[htbp]\n  \\centering\n  \\caption{Example results.}\n  \\label{tab:results}\n  \\begin{tabular}{lrr}\n    \\toprule\n    Condition & Mean & SD \\\\\n    \\midrule\n    A & 1.00 & 0.10 \\\\\n    B & 1.20 & 0.15 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}\n\n\\section{Conclusion}\n\\label{sec:conclusion}\n\nExplain what your findings mean and what comes next.\n\n\\printbibliography\n\n\\end{document}\n"
+      },
+      {
+        "path": "references.bib",
+        "kind": "text",
+        "content": "@book{knuth1984,\n  author    = {Knuth, Donald E.},\n  title     = {The {\\TeX}book},\n  publisher = {Addison-Wesley},\n  year      = {1984},\n}\n"
+      },
+      {
+        "path": "texfolia.toml",
+        "kind": "text",
+        "content": "[compile]\nmain = \"main.tex\"\nengine = \"pdflatex\"\n"
+      }
+    ]
+  },
+  {
+    "id": "two-column",
+    "title": "Two-column article",
+    "description": "A generic two-column layout for drafting a manuscript.",
+    "files": [
+      {
+        "path": "main.tex",
+        "kind": "text",
+        "content": "\\documentclass[10pt,twocolumn]{article}\n\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\usepackage{microtype}\n\\usepackage[margin=2cm]{geometry}\n\\usepackage{amsmath}\n\\usepackage{graphicx}\n\\usepackage{booktabs}\n\\usepackage[style=numeric-comp]{biblatex}\n\\usepackage{hyperref}\n\n\\addbibresource{references.bib}\n\n\\title{Manuscript title}\n\\author{First Author \\and Second Author}\n\\date{}\n\n\\begin{document}\n\n\\twocolumn[\n  \\begin{@twocolumnfalse}\n    \\maketitle\n    \\begin{abstract}\n      A concise summary of the manuscript: the question, the method, the\n      main result, and why it matters.\n    \\end{abstract}\n    \\vspace{1em}\n  \\end{@twocolumnfalse}\n]\n\n\\section{Introduction}\n\\label{sec:introduction}\n\nState the research question and its context~\\cite{knuth1984}.\n\n\\section{Methods}\n\\label{sec:methods}\n\nDescribe the study design and the analysis.\n\n\\section{Results}\n\\label{sec:results}\n\nReport the results. Use \\texttt{table*} or \\texttt{figure*} for floats that\nspan both columns.\n\n\\begin{table}[htbp]\n  \\centering\n  \\caption{Example results.}\n  \\label{tab:results}\n  \\begin{tabular}{lr}\n    \\toprule\n    Condition & Value \\\\\n    \\midrule\n    A & 1.00 \\\\\n    B & 1.20 \\\\\n    \\bottomrule\n  \\end{tabular}\n\\end{table}\n\n\\section{Discussion}\n\\label{sec:discussion}\n\nDiscuss the implications and the limitations.\n\n\\printbibliography\n\n\\end{document}\n"
+      },
+      {
+        "path": "references.bib",
+        "kind": "text",
+        "content": "@book{knuth1984,\n  author    = {Knuth, Donald E.},\n  title     = {The {\\TeX}book},\n  publisher = {Addison-Wesley},\n  year      = {1984},\n}\n"
+      },
+      {
+        "path": "texfolia.toml",
+        "kind": "text",
+        "content": "[compile]\nmain = \"main.tex\"\nengine = \"pdflatex\"\n"
+      }
+    ]
+  },
+  {
+    "id": "thesis",
+    "title": "Thesis",
+    "description": "A report with a title page, contents, chapter files, and a bibliography.",
+    "files": [
+      {
+        "path": "chapters/background.tex",
+        "kind": "text",
+        "content": "\\chapter{Background}\n\\label{chap:background}\n\nReview the work your thesis builds on~\\parencite{knuth1984}.\n"
+      },
+      {
+        "path": "chapters/conclusion.tex",
+        "kind": "text",
+        "content": "\\chapter{Conclusion}\n\\label{chap:conclusion}\n\nSummarize your contributions and suggest future work.\n"
+      },
+      {
+        "path": "chapters/introduction.tex",
+        "kind": "text",
+        "content": "\\chapter{Introduction}\n\\label{chap:introduction}\n\nIntroduce your research question and explain why it matters. Each chapter\nlives in its own file under \\texttt{chapters/}.\n"
+      },
+      {
+        "path": "chapters/methods.tex",
+        "kind": "text",
+        "content": "\\chapter{Methods}\n\\label{chap:methods}\n\nDescribe your methods in enough detail for someone to repeat them.\n"
+      },
+      {
+        "path": "chapters/results.tex",
+        "kind": "text",
+        "content": "\\chapter{Results}\n\\label{chap:results}\n\nPresent your results. Refer back to Chapter~\\ref{chap:methods} where it\nhelps.\n"
+      },
+      {
+        "path": "main.tex",
+        "kind": "text",
+        "content": "\\documentclass[12pt,oneside]{report}\n\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\usepackage{microtype}\n\\usepackage[margin=1in]{geometry}\n\\usepackage{setspace}\n\\usepackage{amsmath}\n\\usepackage{graphicx}\n\\usepackage{booktabs}\n\\usepackage[style=authoryear]{biblatex}\n\\usepackage{hyperref}\n\n\\addbibresource{references.bib}\n\\onehalfspacing\n\n\\title{Thesis title}\n\\author{Your name}\n\\date{\\today}\n\n\\begin{document}\n\n\\begin{titlepage}\n  \\centering\n  \\vspace*{\\fill}\n  {\\Huge\\bfseries Thesis title\\par}\n  \\vspace{2em}\n  {\\Large Your name\\par}\n  \\vspace{2em}\n  A thesis submitted for the degree of\\par\n  Degree name\\par\n  \\vspace{2em}\n  {\\large \\today\\par}\n  \\vspace*{\\fill}\n\\end{titlepage}\n\n\\begin{abstract}\n  Summarize the thesis: the question, how you approached it, and what you\n  contributed.\n\\end{abstract}\n\n\\tableofcontents\n\n\\include{chapters/introduction}\n\\include{chapters/background}\n\\include{chapters/methods}\n\\include{chapters/results}\n\\include{chapters/conclusion}\n\n\\printbibliography[heading=bibintoc]\n\n\\end{document}\n"
+      },
+      {
+        "path": "references.bib",
+        "kind": "text",
+        "content": "@book{knuth1984,\n  author    = {Knuth, Donald E.},\n  title     = {The {\\TeX}book},\n  publisher = {Addison-Wesley},\n  year      = {1984},\n}\n"
+      },
+      {
+        "path": "texfolia.toml",
+        "kind": "text",
+        "content": "[compile]\nmain = \"main.tex\"\nengine = \"pdflatex\"\n"
+      }
+    ]
+  },
+  {
+    "id": "slides",
+    "title": "Slides",
+    "description": "A Beamer presentation with a title slide, sections, and a diagram.",
+    "files": [
+      {
+        "path": "main.tex",
+        "kind": "text",
+        "content": "\\documentclass[aspectratio=169]{beamer}\n\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\usepackage{booktabs}\n\\usepackage{tikz}\n\n\\usetheme{default}\n\\setbeamertemplate{navigation symbols}{}\n\n\\title{Presentation title}\n\\subtitle{A short subtitle}\n\\author{Your name}\n\\date{\\today}\n\n\\begin{document}\n\n\\begin{frame}\n  \\titlepage\n\\end{frame}\n\n\\begin{frame}{Outline}\n  \\tableofcontents\n\\end{frame}\n\n\\section{Motivation}\n\n\\begin{frame}{Why this matters}\n  \\begin{itemize}\n    \\item State the problem in one sentence.\n    \\item<2-> Reveal points one at a time with overlays.\n    \\item<3-> End with the question you answer.\n  \\end{itemize}\n\\end{frame}\n\n\\section{Approach}\n\n\\begin{frame}{How it works}\n  \\centering\n  \\begin{tikzpicture}[\n      node distance=2.5cm,\n      box/.style={draw, rounded corners, minimum width=2cm, minimum height=1cm},\n    ]\n    \\node[box] (input) {Input};\n    \\node[box, right of=input] (method) {Method};\n    \\node[box, right of=method] (result) {Result};\n    \\draw[->] (input) -- (method);\n    \\draw[->] (method) -- (result);\n  \\end{tikzpicture}\n\\end{frame}\n\n\\section{Results}\n\n\\begin{frame}{What we found}\n  \\begin{columns}\n    \\begin{column}{0.5\\textwidth}\n      \\begin{tabular}{lr}\n        \\toprule\n        Condition & Value \\\\\n        \\midrule\n        A & 1.00 \\\\\n        B & 1.20 \\\\\n        \\bottomrule\n      \\end{tabular}\n    \\end{column}\n    \\begin{column}{0.5\\textwidth}\n      Explain what the numbers mean.\n    \\end{column}\n  \\end{columns}\n\\end{frame}\n\n\\begin{frame}{Thank you}\n  \\centering\n  Questions?\n\\end{frame}\n\n\\end{document}\n"
+      },
+      {
+        "path": "texfolia.toml",
+        "kind": "text",
+        "content": "[compile]\nmain = \"main.tex\"\nengine = \"pdflatex\"\n"
+      }
+    ]
+  }
+]

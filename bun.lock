@@ -86,6 +86,7 @@
         "@texfolia/lint": "workspace:*",
         "@texfolia/rich-text": "workspace:*",
         "@texfolia/synctex": "workspace:*",
+        "@texfolia/templates": "workspace:*",
         "@texfolia/ui": "workspace:*",
         "@tiptap/core": "^3.35.1",
         "@tiptap/extension-link": "^3.35.1",
@@ -415,6 +416,18 @@
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
         "typescript": "^6.0.2",
+      },
+    },
+    "packages/templates": {
+      "name": "@texfolia/templates",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@texfolia/contracts": "workspace:*",
+        "@texfolia/lint": "workspace:*",
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "typescript": "^6.0.2",
+        "valibot": "^1.5.0",
       },
     },
     "packages/tsconfig": {
@@ -1306,6 +1319,8 @@
     "@texfolia/rich-text": ["@texfolia/rich-text@workspace:packages/rich-text"],
 
     "@texfolia/synctex": ["@texfolia/synctex@workspace:packages/synctex"],
+
+    "@texfolia/templates": ["@texfolia/templates@workspace:packages/templates"],
 
     "@texfolia/tsconfig": ["@texfolia/tsconfig@workspace:packages/tsconfig"],
 

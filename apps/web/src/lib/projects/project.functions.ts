@@ -10,6 +10,7 @@ import * as v from "valibot";
 import { ensureSession } from "#/lib/auth.functions";
 import {
   createNodeSchema,
+  createProjectFromTemplateSchema,
   createProjectSchema,
   importProjectFilesSchema,
   projectIdSchema,
@@ -177,6 +178,19 @@ export const importProjectFiles = createServerFn({ method: "POST" })
     const session = await ensureSession();
     const server = await import("./project-import.server");
     return server.importProjectFiles({
+      db: context.db,
+      bucket: env.SOURCES,
+      ownerId: session.user.id,
+      data,
+    });
+  });
+
+export const createProjectFromTemplate = createServerFn({ method: "POST" })
+  .validator(createProjectFromTemplateSchema)
+  .handler(async ({ data, context }) => {
+    const session = await ensureSession();
+    const server = await import("./project-import.server");
+    return server.createProjectFromTemplate({
       db: context.db,
       bucket: env.SOURCES,
       ownerId: session.user.id,

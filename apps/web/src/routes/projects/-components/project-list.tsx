@@ -254,8 +254,8 @@ export function ProjectList({
                       No projects yet
                     </EmptyTitle>
                     <EmptyDescription className="max-w-sm">
-                      Make room for your next idea. Start with a blank document
-                      or bring your existing work.
+                      Make room for your next idea. Start from a blank document
+                      or a template, or bring your existing work.
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
@@ -264,7 +264,8 @@ export function ProjectList({
                       Create your first project
                     </Button>
                     <p className="text-muted-foreground text-xs">
-                      Blank project, Git repository, or files and folders
+                      Blank project, template, Git repository, or files and
+                      folders
                     </p>
                   </EmptyContent>
                 </Empty>

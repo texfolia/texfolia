@@ -1,0 +1,3 @@
+[compile]
+main = "main.tex"
+engine = "pdflatex"

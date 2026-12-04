@@ -3,6 +3,7 @@ import {
   IconBrandGit,
   IconFileText,
   IconFolderPlus,
+  IconTemplate,
 } from "@tabler/icons-react";
 import { Button } from "@texfolia/ui/components/button";
 import {
@@ -19,14 +20,21 @@ import { readSession } from "#/lib/session-storage";
 import { FilesProjectForm } from "./files-project-form";
 import { GitImport } from "./git-import";
 import { ProjectForm } from "./project-form";
+import { TemplateProjectForm } from "./template-project-form";
 
-type Source = "blank" | "git" | "files";
+type Source = "blank" | "template" | "git" | "files";
 const sources = [
   {
     id: "blank",
     title: "Blank",
     description: "An empty main.tex, ready for your ideas.",
     icon: IconFileText,
+  },
+  {
+    id: "template",
+    title: "Template",
+    description: "Start from an article, thesis, or slides.",
+    icon: IconTemplate,
   },
   {
     id: "git",
@@ -91,13 +99,16 @@ export function NewProjectDialog({
               All options
             </Button>
             {source === "blank" && <ProjectForm onPendingChange={setPending} />}
+            {source === "template" && (
+              <TemplateProjectForm onPendingChange={setPending} />
+            )}
             {source === "git" && <GitImport onPendingChange={setPending} />}
             {source === "files" && (
               <FilesProjectForm onPendingChange={setPending} />
             )}
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {sources.map(({ id, title, description, icon: Icon }) => (
               <button
                 key={id}

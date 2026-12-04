@@ -5,11 +5,20 @@ Recent projects are the six accessible projects with the latest `updatedAt`.
 The account menu links to the same settings pages as `/settings`. Signing out
 requires confirmation.
 
-**New project** opens three choices: Blank, Git repository, and Files or folder.
+**New project** opens four choices: Blank, Template, Git repository, and Files
+or folder.
 The default shortcut is **N**, then **P**. The shortcut editor in Preferences
 can change this sequence. Sequences are ignored in inputs and editors.
 
 The Blank choice creates a project with an empty `main.tex`.
+
+The Template choice lists the built-in starters from `@texfolia/templates`
+(Article, Two-column article, Thesis, and Slides), each with a preview of its
+first page. Creating a project copies the starter's files, including its
+`texfolia.toml`, through the same path as a files import, so the project has
+its own sources and plan limits apply. Templates are not stored in the
+database. See `packages/templates/README.md` for the starter format and how to
+add one.
 
 Git imports use the existing GitHub and GitLab connection flow. Returning from
 account authorization restores the import dialog and its draft repository URL.

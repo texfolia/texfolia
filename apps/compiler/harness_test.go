@@ -295,7 +295,7 @@ outputs) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.lo
 engine) printf '%%PDF-1.5 %s' "$2" > "$out/$name.pdf" ;;
 spy) { id -u; cat "$WORK"/slot-0/texfolia-run/source/secret.tex "$WORK"/slot-0/blobs/* 2>/dev/null; ls "$WORK" 2>/dev/null; } > "$out/spy.txt" || true; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
 daemon) setsid sleep 60 >/dev/null 2>&1 < /dev/null & echo $! > "$MARKER"; printf '%%PDF-1.5' > "$out/$name.pdf" ;;
-nested) [ "$(cat ../shared.tex)" = shared ]; printf '%%PDF-1.5 %s' "$(pwd)" > "$out/$name.pdf"; mkdir -p "$out/chapters"; echo aux > "$out/chapters/one.aux" ;;
+nested) [ "$(cat ../shared.tex)" = shared ] && [ ! -e "$out/paper" ] && [ ! -e "$out/notes" ]; printf '%%PDF-1.5 %s' "$(pwd)" > "$out/$name.pdf"; echo aux > "$out/chapters/one.aux"; echo aux > "$out/chapters/deep/two.aux" ;;
 escape) ln -s /etc/hostname "$out/$name.pdf" ;;
 escape-dir) rm -rf "$out"; ln -s /etc "$out" ;;
 bad) echo 'undefined control sequence' >&2; echo 'invalidcommand' > "$out/$name.log"; exit 12 ;;

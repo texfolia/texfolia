@@ -186,6 +186,25 @@ func (s *slot) prepare(p project) error {
 			return err
 		}
 	}
+	// \include{chapters/one} writes chapters/one.aux into the output directory,
+	// and TeX can't create folders. So out/ mirrors every source folder below
+	// the main file's, which is where TeX resolves those names from.
+	mainDir := path.Dir(p.mainFile)
+	for name := range p.files {
+		dir := path.Dir(name)
+		if mainDir != "." {
+			if !strings.HasPrefix(dir+"/", mainDir+"/") {
+				continue
+			}
+			dir = strings.TrimPrefix(strings.TrimPrefix(dir, mainDir), "/")
+		}
+		if dir == "." || dir == "" {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Join(s.source(), "out", filepath.FromSlash(dir)), 0700); err != nil {
+			return err
+		}
+	}
 	// The links stay the service's: the walk changes only what it created.
 	return filepath.WalkDir(s.source(), func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {

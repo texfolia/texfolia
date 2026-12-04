@@ -12,6 +12,7 @@ import {
   user,
 } from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
+import { findStarter } from "@texfolia/templates";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -28,7 +29,10 @@ import {
   migrateLegacyProjectSettings,
   type SaveThroughRoom,
 } from "../../src/lib/projects/project-config.server";
-import { importProjectFiles } from "../../src/lib/projects/project-import.server";
+import {
+  createProjectFromTemplate,
+  importProjectFiles,
+} from "../../src/lib/projects/project-import.server";
 import {
   readProjectSource,
   saveProjectSource,
@@ -853,6 +857,96 @@ export default {
         }),
         new Uint8Array([0, 255, 1, 128]),
       );
+      // A project made from a template gets its own copy of the starter.
+      const thesis = findStarter("thesis");
+      assert(thesis);
+      const fromTemplate = [];
+      for (const name of ["Thesis one", "Thesis two"])
+        fromTemplate.push(
+          await createProjectFromTemplate({
+            db,
+            bucket,
+            ownerId,
+            data: { name, templateId: "thesis" },
+          }),
+        );
+      const [first, second] = fromTemplate;
+      assert(first && second && first.id !== second.id);
+      const templateNodes = async (projectId: string) => {
+        const found = await db.query.projectNode.findMany({
+          where: { projectId },
+        });
+        const paths = projectPaths(found);
+        return new Map(
+          found
+            .filter((node) => node.kind !== "folder")
+            .map((node) => [paths.get(node.id)!, node]),
+        );
+      };
+      const firstNodes = await templateNodes(first.id);
+      assert.deepEqual(
+        [...firstNodes.keys()].sort(),
+        thesis.files.map((file) => file.path).sort(),
+      );
+      const readTemplateFile = async (projectId: string, path: string) => {
+        const node = (await templateNodes(projectId)).get(path);
+        assert(node);
+        return new TextDecoder().decode(
+          await readProjectSource({
+            db,
+            bucket,
+            userId: ownerId,
+            projectId,
+            nodeId: node.id,
+          }),
+        );
+      };
+      const starterMain = thesis.files.find((file) => file.path === "main.tex");
+      assert(starterMain);
+      assert.equal(
+        await readTemplateFile(first.id, "main.tex"),
+        starterMain.content,
+      );
+      assert.equal(
+        await readTemplateFile(first.id, "texfolia.toml"),
+        thesis.files.find((file) => file.path === "texfolia.toml")?.content,
+      );
+      const firstMain = firstNodes.get("main.tex");
+      assert(firstMain);
+      await saveProjectSource({
+        db,
+        bucket,
+        userId: ownerId,
+        data: {
+          projectId: first.id,
+          nodeId: firstMain.id,
+          expectedObjectKey: firstMain.objectKey,
+          content: source("Edited from the template."),
+        },
+      });
+      assert.equal(
+        await readTemplateFile(first.id, "main.tex"),
+        "Edited from the template.",
+      );
+      assert.equal(
+        await readTemplateFile(second.id, "main.tex"),
+        starterMain.content,
+      );
+      assert.equal(
+        findStarter("thesis")?.files.find((file) => file.path === "main.tex")
+          ?.content,
+        starterMain.content,
+      );
+      await assert.rejects(
+        createProjectFromTemplate({
+          db,
+          bucket,
+          ownerId,
+          data: { name: "Missing template", templateId: "missing" },
+        }),
+        /no longer exists/,
+      );
+
       for (const files of [
         [{ path: "../main.tex", kind: "text", content: source("bad") }],
         [{ path: "out/main.tex", kind: "text", content: source("bad") }],

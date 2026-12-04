@@ -425,6 +425,10 @@ try {
     1,
   );
   assert.equal(
+    await newProject.getByRole("button", { name: /^Template/ }).count(),
+    1,
+  );
+  assert.equal(
     await newProject.getByRole("button", { name: /^Git repository/ }).count(),
     1,
   );
@@ -456,6 +460,46 @@ try {
     await getProjects({ db, userId: ownerId })
   ).projects.find((item) => item.name === "Dialog blank");
   assert(blankProject, "Blank project created with the in-dialog name");
+  await owner.goto(`${origin}/projects`);
+  await owner.getByRole("button", { name: "New project", exact: true }).click();
+  await newProject.getByRole("button", { name: /^Template/ }).click();
+  for (const title of ["Article", "Two-column article", "Thesis", "Slides"])
+    assert.equal(
+      await newProject
+        .getByRole("radio", { name: new RegExp(`^${title}`) })
+        .count(),
+      1,
+      `The ${title} starter is listed`,
+    );
+  // The radio is visually hidden; people pick the card around it.
+  await newProject.getByText("Thesis", { exact: true }).click();
+  assert(await newProject.getByRole("radio", { name: /^Thesis/ }).isChecked());
+  await newProject
+    .getByLabel("Project name", { exact: true })
+    .fill("Dialog thesis");
+  await capture(owner, "new-project-template");
+  await newProject
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await owner.waitForURL(/\/project\//);
+  const templateEditor = owner.locator('.cm-content[contenteditable="true"]');
+  await templateEditor.waitFor();
+  assert.match(
+    await templateEditor.innerText(),
+    /\\documentclass\[12pt,oneside\]\{report\}/,
+    "The template project opens its own main.tex",
+  );
+  const templateProjectId = new URL(owner.url()).pathname.split("/").at(-1);
+  assert(templateProjectId);
+  const templateNames = new Set(
+    (
+      await db.query.projectNode.findMany({
+        where: { projectId: templateProjectId },
+      })
+    ).map((node) => node.name),
+  );
+  for (const name of ["texfolia.toml", "references.bib", "introduction.tex"])
+    assert(templateNames.has(name), `The thesis project has ${name}`);
   await owner.goto(`${origin}/projects`);
   await owner.getByRole("button", { name: "New project", exact: true }).click();
   await newProject.getByRole("button", { name: /^Files or folder/ }).click();
@@ -628,7 +672,7 @@ try {
   assert.equal(dashboardDownload.suggestedFilename(), `${project.name}.zip`);
   await capture(owner, "projects-redesigned-desktop");
   console.info(
-    "Projects dialog blank/files/folder creation, default N P, tag persistence, client filtering/sorting, rename/share/download passed",
+    "Projects dialog blank/template/files/folder creation, default N P, tag persistence, client filtering/sorting, rename/share/download passed",
   );
 
   await owner.getByRole("link", { name: "Settings", exact: true }).click();
