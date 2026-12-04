@@ -1,7 +1,6 @@
 //! Parsing and validation for texfolia.toml.
 use std::collections::BTreeMap;
 
-use regex::Regex;
 use serde::Serialize;
 use toml::{
     Spanned,
@@ -119,6 +118,19 @@ pub struct ParseConfigResult {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// Reads a `texfolia.toml` the way every Texfolia tool does: `parse_config`,
+/// then, for a valid config, warnings for `[lint.rules]` codes no rule has.
+/// A config with only warnings still applies.
+pub fn check_config(text: &str, path: Option<&str>) -> ParseConfigResult {
+    let mut result = parse_config(text, path);
+    if let Some(config) = &result.config {
+        result.diagnostics = lint_config_diagnostics(text, config, path);
+    }
+    result
+}
+
+/// Reads a `texfolia.toml`. A file that isn't valid TOML or has a key that
+/// isn't valid gives no config and `config` errors, which point at the key.
 pub fn parse_config(text: &str, path: Option<&str>) -> ParseConfigResult {
     let path = path.unwrap_or(CONFIG_FILENAME);
     let source = text.as_bytes();
@@ -164,6 +176,7 @@ pub fn parse_config(text: &str, path: Option<&str>) -> ParseConfigResult {
     }
     let mut reader = Reader {
         text,
+        root: table,
         index,
         path,
         diagnostics: Vec::new(),
@@ -179,6 +192,10 @@ pub fn parse_config(text: &str, path: Option<&str>) -> ParseConfigResult {
         .table(table, &["spelling"])
         .map(|table| reader.spelling(table));
     reader.unknown(table, &[], &["compile", "fmt", "lint", "spelling"]);
+    // In file order, whichever table or check found them.
+    reader
+        .diagnostics
+        .sort_by_key(|diagnostic| (diagnostic.location.line, diagnostic.location.column));
     ParseConfigResult {
         config: reader.diagnostics.is_empty().then_some(Config {
             compile,
@@ -220,6 +237,7 @@ fn lookup<'a>(table: &'a DeTable<'a>, key: &str) -> Option<Value<'a>> {
 
 struct Reader<'a> {
     text: &'a str,
+    root: &'a DeTable<'a>,
     index: LineIndex,
     path: &'a str,
     diagnostics: Vec<Diagnostic>,
@@ -240,9 +258,9 @@ impl Reader<'_> {
             Some("xelatex") => Some(Engine::Xelatex),
             Some("lualatex") => Some(Engine::Lualatex),
             _ => {
-                self.invalid_type(
+                self.expected(
                     &["compile", "engine"],
-                    r#"("pdflatex" | "xelatex" | "lualatex")"#,
+                    &one_of(&["pdflatex", "xelatex", "lualatex"]),
                     value,
                 );
                 None
@@ -260,9 +278,9 @@ impl Reader<'_> {
             {
                 Some(language) => Some(language.to_owned()),
                 None => {
-                    self.invalid_type(
+                    self.expected(
                         &["spelling", "language"],
-                        r#"("en-US" | "en-GB" | "en-CA" | "off")"#,
+                        &one_of(&SPELLING_LANGUAGES),
                         value,
                     );
                     None
@@ -286,7 +304,7 @@ impl Reader<'_> {
                 Some("space") => Some(TabChar::Space),
                 Some("tab") => Some(TabChar::Tab),
                 _ => {
-                    self.invalid_type(&["fmt", "tabchar"], r#"("space" | "tab")"#, value);
+                    self.expected(&["fmt", "tabchar"], &one_of(&["space", "tab"]), value);
                     None
                 }
             }),
@@ -326,7 +344,7 @@ impl Reader<'_> {
     fn lint(&mut self, table: &DeTable<'_>) -> LintConfig {
         let rules = lookup(table, "rules").and_then(|value| {
             let Some(rules) = value.as_table() else {
-                self.invalid_type(&["lint", "rules"], "Object", value);
+                self.expected(&["lint", "rules"], "a table", value);
                 return None;
             };
             Some(
@@ -334,10 +352,6 @@ impl Reader<'_> {
                     .iter()
                     .filter_map(|(key, value)| {
                         let key = key.get_ref().as_ref();
-                        // Valibot's record skips keys that can change a JS object's prototype.
-                        if matches!(key, "__proto__" | "prototype" | "constructor") {
-                            return None;
-                        }
                         let path = ["lint", "rules", key];
                         if !rule_code(key) {
                             self.invalid(&path, "Rule codes are lowercase-kebab-case");
@@ -345,11 +359,7 @@ impl Reader<'_> {
                         let value = value.get_ref();
                         let level = value.as_str().and_then(RuleLevel::parse);
                         if level.is_none() {
-                            self.invalid_type(
-                                &path,
-                                r#"("off" | "error" | "warning" | "info" | "hint")"#,
-                                value,
-                            );
+                            self.expected(&path, &one_of(&RuleLevel::NAMES), value);
                         }
                         level.map(|level| (key.to_owned(), level))
                     })
@@ -363,7 +373,7 @@ impl Reader<'_> {
     fn table<'a>(&mut self, table: &'a DeTable<'a>, path: &[&str]) -> Option<&'a DeTable<'a>> {
         let value = lookup(table, path[path.len() - 1])?;
         value.as_table().or_else(|| {
-            self.issue("unknown-key", path, "Unknown key");
+            self.expected(path, "a table", value);
             None
         })
     }
@@ -371,7 +381,7 @@ impl Reader<'_> {
     fn boolean(&mut self, table: &DeTable<'_>, section: &str, key: &str) -> Option<bool> {
         let value = lookup(table, key)?;
         value.as_bool().or_else(|| {
-            self.invalid_type(&[section, key], "boolean", value);
+            self.expected(&[section, key], "true or false", value);
             None
         })
     }
@@ -386,32 +396,22 @@ impl Reader<'_> {
             DeValue::Float(float) => float.as_str().parse::<f64>().ok(),
             _ => None,
         };
-        let Some(number) = number.filter(|number| !number.is_nan()) else {
-            self.invalid_type(&path, "number", value);
-            return None;
-        };
-        let received = number_label(number);
-        if number.fract() != 0.0 {
-            self.invalid(&path, &format!("Invalid integer: Received {received}"));
+        let whole = format!("a whole number from 0 to {max}");
+        // Integral floats such as 2.0 are read as integers, as they always were.
+        match number
+            .filter(|number| number.fract() == 0.0 && (0.0..=f64::from(max)).contains(number))
+        {
+            Some(number) => Some(number as u32),
+            None => {
+                self.expected(&path, &whole, value);
+                None
+            }
         }
-        if number < 0.0 {
-            self.invalid(
-                &path,
-                &format!("Invalid value: Expected >=0 but received {received}"),
-            );
-        }
-        if number > f64::from(max) {
-            self.invalid(
-                &path,
-                &format!("Invalid value: Expected <={max} but received {received}"),
-            );
-        }
-        Some(number as u32)
     }
 
     fn string<'a>(&mut self, path: &[&str], value: Value<'a>) -> Option<&'a str> {
         value.as_str().or_else(|| {
-            self.invalid_type(path, "string", value);
+            self.expected(path, "a string", value);
             None
         })
     }
@@ -420,7 +420,7 @@ impl Reader<'_> {
         self.array(table, key, |reader, path, value| {
             let text = reader.string(path, value)?;
             if text.is_empty() {
-                reader.invalid(path, "Invalid length: Expected >=1 but received 0");
+                reader.invalid(path, "Environment names can't be empty");
             }
             Some(text.to_owned())
         })
@@ -434,7 +434,7 @@ impl Reader<'_> {
     ) -> Option<Vec<T>> {
         let value = lookup(table, key)?;
         let Some(array) = value.as_array() else {
-            self.invalid_type(&["fmt", key], "Array", value);
+            self.expected(&["fmt", key], "an array", value);
             return None;
         };
         Some(
@@ -449,9 +449,9 @@ impl Reader<'_> {
     }
 
     fn unknown(&mut self, table: &DeTable<'_>, path: &[&str], known: &[&str]) {
-        if let Some((key, _)) = table
+        for (key, _) in table
             .iter()
-            .find(|(key, _)| !known.contains(&key.get_ref().as_ref()))
+            .filter(|(key, _)| !known.contains(&key.get_ref().as_ref()))
         {
             let mut path = path.to_vec();
             path.push(key.get_ref().as_ref());
@@ -459,24 +459,18 @@ impl Reader<'_> {
         }
     }
 
-    fn invalid_type(&mut self, path: &[&str], expected: &str, value: Value<'_>) {
-        let label = match value {
+    fn expected(&mut self, path: &[&str], expected: &str, value: Value<'_>) {
+        let found = match value {
             DeValue::String(text) => format!("\"{text}\""),
             DeValue::Integer(n) => i128::from_str_radix(n.as_str(), n.radix())
                 .map_or_else(|_| n.to_string(), |n| n.to_string()),
-            DeValue::Float(n) => n
-                .as_str()
-                .parse::<f64>()
-                .map_or_else(|_| n.to_string(), number_label),
+            DeValue::Float(n) => n.as_str().to_owned(),
             DeValue::Boolean(value) => value.to_string(),
-            DeValue::Array(_) => "Array".into(),
-            DeValue::Table(_) => "null".into(),
-            DeValue::Datetime(_) => "TomlDate".into(),
+            DeValue::Array(_) => "an array".into(),
+            DeValue::Table(_) => "a table".into(),
+            DeValue::Datetime(_) => "a date or time".into(),
         };
-        self.invalid(
-            path,
-            &format!("Invalid type: Expected {expected} but received {label}"),
-        );
+        self.invalid(path, &format!("Expected {expected}, found {found}"));
     }
 
     fn invalid(&mut self, path: &[&str], message: &str) {
@@ -484,13 +478,48 @@ impl Reader<'_> {
     }
 
     fn issue(&mut self, code: &'static str, keys: &[&str], message: &str) {
-        let location = locate_key(self.text, &self.index, keys);
+        let location = self.locate(keys);
         self.diagnostics.push(config_diagnostic(
             code,
             format!("{}: {message}", keys.join(".")),
             self.path,
             location,
         ));
+    }
+
+    /// Where a key is written, or an array's item for its entries, found by
+    /// following `keys` from the root table.
+    fn locate(&self, keys: &[&str]) -> Location {
+        let mut table = self.root;
+        let mut found = None;
+        let mut keys = keys.iter();
+        while let Some(key) = keys.next() {
+            let Some((name, value)) = table.iter().find(|(name, _)| name.get_ref() == key) else {
+                break;
+            };
+            found = Some(name.span());
+            match value.get_ref() {
+                DeValue::Table(inner) => table = inner,
+                DeValue::Array(items) => {
+                    if let Some(item) = keys
+                        .next()
+                        .and_then(|index| index.parse::<usize>().ok())
+                        .and_then(|index| items.get(index))
+                    {
+                        found = Some(item.span());
+                    }
+                    break;
+                }
+                _ => break,
+            }
+        }
+        found.map_or_else(
+            || Location::line(1),
+            |span| {
+                self.index
+                    .range(self.text.as_bytes(), Span::new(span.start, span.end))
+            },
+        )
     }
 }
 
@@ -509,11 +538,13 @@ fn rule_code(key: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-fn number_label(number: f64) -> String {
-    match number {
-        f64::INFINITY => "Infinity".into(),
-        f64::NEG_INFINITY => "-Infinity".into(),
-        _ => number.to_string(),
+/// `"a", "b" or "c"`: the values a key can have.
+fn one_of(values: &[&str]) -> String {
+    let quoted: Vec<String> = values.iter().map(|value| format!("\"{value}\"")).collect();
+    match quoted.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
     }
 }
 
@@ -532,42 +563,6 @@ fn config_diagnostic(
         location,
         fixes: Vec::new(),
     }
-}
-
-fn locate_key(text: &str, index: &LineIndex, keys: &[&str]) -> Location {
-    let Some((key, parents)) = keys.split_last() else {
-        return Location::line(1);
-    };
-    let header = |key: &str| {
-        Regex::new(&format!(
-            r"(?m)^[ \t]*(\[[ \t]*{}[ \t]*\])",
-            regex::escape(key)
-        ))
-        .ok()
-    };
-    let start = if parents.is_empty() {
-        0
-    } else {
-        header(&parents.join("."))
-            .and_then(|pattern| pattern.find(text))
-            .map_or(0, |found| found.end())
-    };
-    let key = regex::escape(key);
-    let pattern = Regex::new(&format!(r#"(?m)^[ \t]*({key}|"{key}"|'{key}')[ \t]*="#)).ok();
-    pattern
-        .and_then(|pattern| {
-            pattern
-                .captures_at(text, start)
-                .and_then(|captures| captures.get(1))
-        })
-        .or_else(|| {
-            header(&keys.join("."))
-                .and_then(|pattern| pattern.captures(text).and_then(|captures| captures.get(1)))
-        })
-        .map_or_else(
-            || Location::line(1),
-            |found| index.range(text.as_bytes(), Span::new(found.start(), found.end())),
-        )
 }
 
 fn toml_error<'a>(text: &str, error: &'a toml::de::Error) -> (&'a str, usize) {
@@ -690,28 +685,17 @@ pub fn lint_config_diagnostics(text: &str, config: &Config, path: Option<&str>) 
     let index = LineIndex::new(text.as_bytes());
     rule_table
         .iter()
-        .filter_map(|(key, _): (&Spanned<_>, _)| {
+        .filter_map(|(key, _)| {
             let code = key.get_ref().as_ref();
             if !rules.contains_key(code) || crate::rules::Rule::from_code(code).is_some() {
                 return None;
             }
-            let key = regex::escape(code);
-            let pattern = Regex::new(&format!(
-                r#"(?m)(?:^|[{{,])[ \t]*("{key}"|'{key}'|{key})[ \t]*="#
-            ))
-            .unwrap();
-            let location = pattern
-                .captures(text)
-                .and_then(|captures| captures.get(1))
-                .map_or_else(
-                    || Location::line(1),
-                    |found| index.range(text.as_bytes(), Span::new(found.start(), found.end())),
-                );
+            let span = key.span();
             let mut diagnostic = config_diagnostic(
                 "unknown-rule",
                 format!("lint.rules: No rule is named “{code}”"),
                 path.unwrap_or(CONFIG_FILENAME),
-                location,
+                index.range(text.as_bytes(), Span::new(span.start, span.end)),
             );
             diagnostic.severity = RuleLevel::Warning;
             Some(diagnostic)

@@ -265,10 +265,12 @@
         "@lezer/common": "^1.2.3",
         "@lezer/generator": "^1.7.3",
         "@lezer/lr": "^1.4.2",
+        "@taplo/cli": "^0.7.0",
         "@texfolia/fmt": "workspace:*",
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
         "@valibot/to-json-schema": "^1.8.0",
+        "ajv": "^8.20.0",
         "typescript": "^6.0.2",
       },
       "peerDependencies": {
@@ -1272,6 +1274,8 @@
     "@tanstack/table-core": ["@tanstack/table-core@9.3.1", "", { "dependencies": { "@tanstack/store": "^0.11.2" } }, "sha512-zQvlxSNi2qGM3L4jh85Z6hqMfdIR5qOfD9KHOU32nuKFJGN0RlJ7UvV1lsPb1fPVhpFYI0VP3jJGxLdLDpTKjQ=="],
 
     "@tanstack/virtual-file-routes": ["@tanstack/virtual-file-routes@1.162.0", "", {}, "sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA=="],
+
+    "@taplo/cli": ["@taplo/cli@0.7.0", "", { "bin": { "taplo": "dist/cli.js" } }, "sha512-Ck3zFhQhIhi02Hl6T4ZmJsXdnJE+wXcJz5f8klxd4keRYgenMnip3JDPMGDRLbnC/2iGd8P0sBIQqI3KxfVjBg=="],
 
     "@texfolia/codemirror-keymaps": ["@texfolia/codemirror-keymaps@workspace:packages/codemirror-keymaps"],
 

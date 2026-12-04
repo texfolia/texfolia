@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 
+import { parse } from "smol-toml";
+
 import {
   applyConfigEdit,
   ConfigEditError,
   type ConfigValue,
   editConfig,
 } from "./config-edit.js";
-import { parseConfig } from "./config.js";
 
 const edit = (text: string, path: string[], value: ConfigValue | undefined) =>
   applyConfigEdit(text, editConfig(text, path, value));
@@ -76,7 +77,7 @@ test("editConfig writes keys and strings TOML can read back", () => {
   const text = edit("", ["lint", "rules", "odd.code"], "off");
   expect(text).toBe('[lint.rules]\n"odd.code" = "off"\n');
   const quoted = edit("", ["compile", "main"], 'a "b"\\c.tex');
-  expect(parseConfig(quoted).diagnostics[0]?.message).toContain("compile.main");
+  expect(parse(quoted)).toEqual({ compile: { main: 'a "b"\\c.tex' } });
   expect(edit("", ["fmt", "wrap-chars"], [" ", '"'])).toBe(
     '[fmt]\nwrap-chars = [" ", "\\""]\n',
   );

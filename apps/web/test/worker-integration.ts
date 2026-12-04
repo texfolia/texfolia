@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Miniflare } from "miniflare";
 
 import { withBuildsFixture } from "./builds/miniflare";
-import { bundleWorkerdScript, requireTestDb } from "./harness";
+import { bundleWorkerdModules, requireTestDb } from "./harness";
 
 export async function runWorkerIntegration({
   name,
@@ -16,15 +16,14 @@ export async function runWorkerIntegration({
   entryPoint: URL;
 }) {
   const { connectionString } = requireTestDb();
-  const script = await bundleWorkerdScript(entryPoint);
+  const modules = await bundleWorkerdModules(entryPoint);
   const directory = await mkdtemp(join(tmpdir(), `texfolia-${name}-`));
   const buildRequests: { method: string; path: string }[] = [];
   const runtime = new Miniflare({
     ...withBuildsFixture(
       {
         name: `${name}-test`,
-        modules: true,
-        script,
+        modules,
         compatibilityDate: "2026-10-31",
         compatibilityFlags: ["nodejs_compat", "enable_nodejs_fs_module"],
         durableObjects: {

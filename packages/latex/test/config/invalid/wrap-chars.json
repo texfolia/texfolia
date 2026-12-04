@@ -1,0 +1,26 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 20,
+      "endColumn": 24,
+      "endLine": 2,
+      "line": 2,
+      "message": "fmt.wrap-chars.1: Use single characters",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "invalid-value",
+      "column": 26,
+      "endColumn": 28,
+      "endLine": 2,
+      "line": 2,
+      "message": "fmt.wrap-chars.2: Use single characters",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

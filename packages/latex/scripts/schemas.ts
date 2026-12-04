@@ -1,4 +1,4 @@
-// Writes the JSON Schemas of texfolia.toml and of a diagnostic.
+// Writes the JSON Schema of a diagnostic.
 // `bun run schemas` regenerates them; a test checks they are current.
 import { jsonSchemas } from "../src/json-schema";
 

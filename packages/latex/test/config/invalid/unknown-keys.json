@@ -1,0 +1,37 @@
+{
+  "diagnostics": [
+    {
+      "code": "unknown-key",
+      "column": 1,
+      "endColumn": 7,
+      "endLine": 3,
+      "line": 3,
+      "message": "fmt.colour: Unknown key",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "unknown-key",
+      "column": 1,
+      "endColumn": 7,
+      "endLine": 4,
+      "line": 4,
+      "message": "fmt.indent: Unknown key",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    },
+    {
+      "code": "unknown-key",
+      "column": 1,
+      "endColumn": 11,
+      "endLine": 7,
+      "line": 7,
+      "message": "spelling.dictionary: Unknown key",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

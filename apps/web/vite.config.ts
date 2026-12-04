@@ -7,6 +7,7 @@ import { FontaineTransform } from "fontaine";
 import { defineConfig, loadEnv } from "vite";
 
 import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
+import { configSchema } from "./scripts/vite-config-schema.ts";
 import { dockviewThemes } from "./scripts/vite-dockview-themes.ts";
 import { emacsKeymap } from "./scripts/vite-emacs-keymap.ts";
 
@@ -42,6 +43,7 @@ export default defineConfig(({ command, mode }) => {
         config: (worker) => ({ vars: { ...worker.vars, ...localBindings } }),
       }),
       dockviewThemes(),
+      configSchema(),
       // Metric-matched fallback faces ("Noto Sans Variable fallback", ...),
       // named in the --font-* stacks in src/styles.css. It must run before
       // Tailwind, which inlines the Fontsource @imports it reads. It emits one

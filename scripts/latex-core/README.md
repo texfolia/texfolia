@@ -14,9 +14,10 @@ The Cargo commands still work on their own, for example
 debug `cdylib` (`target/debug/libtexfolia_node.so` on Linux) in place; set
 `TEXFOLIA_NATIVE_ADDON` to load another build.
 
-The parity check compares complete diagnostic objects against `@texfolia/lint` and
-`@texfolia/latex`. It covers syntax, suppressions, ellipses, math operators,
-nonbreaking spaces, and config. It runs the original lint with the remaining
+The parity check compares complete diagnostic objects against `@texfolia/lint`.
+It covers syntax, suppressions, ellipses, math operators, and nonbreaking
+spaces, and, with `TEXFOLIA_WASM_DIR` set, `texfolia.toml` results from the
+Node-API addon and WebAssembly. It runs the original lint with the remaining
 rules turned off. Paragraph recovery has its own Rust tests.
 
 To include the NAT-533 corpus, set `TEXFOLIA_BENCH_CORPUS` to the directory that
@@ -59,5 +60,6 @@ in UTF-16 offsets. Read `diagnostics(rules, path)` or
 string for `rules` and returns a JSON string. Call `free()` on the browser
 document when closing it.
 
-The Node-API addon exports `parseConfig(text, path)`. Build the browser crate
-with `--features config` to include the same parser and validator in WASM.
+Both export `parseConfig(text, path)`, which reads a `texfolia.toml` with
+`texfolia_core::config::check_config`; the browser module returns JSON. The
+browser crate's default `config` feature includes it.

@@ -28,15 +28,18 @@
     "LICENSE"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/workerd.ts",
+    "./dist/workerd.js"
+  ],
   "exports": {
     ".": {
-      "browser": {
-        "@texfolia/source": "./src/browser.ts",
-        "types": "./dist/browser.d.ts",
-        "import": "./dist/browser.js"
-      },
       "workerd": {
+        "@texfolia/source": "./src/workerd.ts",
+        "types": "./dist/workerd.d.ts",
+        "import": "./dist/workerd.js"
+      },
+      "browser": {
         "@texfolia/source": "./src/browser.ts",
         "types": "./dist/browser.d.ts",
         "import": "./dist/browser.js"
@@ -70,6 +73,7 @@
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "lint": "oxlint",
+    "schema:rules": "bun --conditions=@texfolia/source scripts/schema-rules.ts && bun fmt ../latex/schemas/texfolia.schema.json",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"
   },

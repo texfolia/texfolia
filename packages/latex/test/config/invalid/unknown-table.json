@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "code": "unknown-key",
+      "column": 2,
+      "endColumn": 9,
+      "endLine": 4,
+      "line": 4,
+      "message": "unknown: Unknown key",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

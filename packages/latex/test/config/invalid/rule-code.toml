@@ -1,0 +1,2 @@
+[lint.rules]
+Bad_Code = "error"

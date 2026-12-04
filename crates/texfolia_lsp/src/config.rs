@@ -4,7 +4,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use texfolia_core::config::{CONFIG_FILENAME, Config, parse_config};
+use texfolia_core::config::{CONFIG_FILENAME, Config, check_config};
 use texfolia_core::diagnostics::{Diagnostic, Location, RuleLevel};
 
 /// A resolved `texfolia.toml`, or the default configuration when none was found.
@@ -112,7 +112,7 @@ impl ConfigStore {
     /// editing `texfolia.toml` before saving).
     pub fn parse_text(path: PathBuf, text: &str) -> Arc<LoadedConfig> {
         let shown = path.to_string_lossy();
-        let parsed = parse_config(text, Some(&shown));
+        let parsed = check_config(text, Some(&shown));
         Arc::new(LoadedConfig {
             path: Some(path),
             config: parsed.config,

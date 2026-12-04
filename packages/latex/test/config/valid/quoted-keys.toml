@@ -1,0 +1,6 @@
+["compile"]
+'engine' = "pdflatex"
+
+[fmt]
+"format-tables" = false
+wraplen = 4294967295

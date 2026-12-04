@@ -1,0 +1,22 @@
+{
+  "config": {
+    "lint": {
+      "rules": {
+        "not-a-rule-yet": "off"
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "code": "unknown-rule",
+      "column": 1,
+      "endColumn": 15,
+      "endLine": 4,
+      "line": 4,
+      "message": "lint.rules: No rule is named “not-a-rule-yet”",
+      "path": "texfolia.toml",
+      "severity": "warning",
+      "source": "config"
+    }
+  ]
+}

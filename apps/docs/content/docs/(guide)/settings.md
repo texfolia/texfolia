@@ -92,8 +92,11 @@ language = "en-GB"
 ```
 
 Keys that aren't set use the defaults. Settings changes one key at a time and
-leaves the rest of the file, comments included, as you wrote it. See
-[`texfolia.toml`](/developers/packages/latex/#texfoliatoml) for every key.
+leaves the rest of the file, comments included, as you wrote it. A value the
+file can't hold, such as an indent width over 255, stays in the box with the
+reason under it, and isn't saved until you correct it or press **Escape**. See
+[`texfolia.toml`](/developers/packages/latex/#texfoliatoml) for every key, and
+for [autocomplete in other editors](/developers/packages/latex/#autocomplete-and-checks-in-your-editor).
 
 Projects made before `texfolia.toml` held their settings get the file, with the
 settings they had, the first time an editor opens them.
@@ -117,8 +120,9 @@ for `% texfolia-ignore` comments that suppress a problem on one line.
 
 A `texfolia.toml` that isn't valid is ignored until it's fixed, so the defaults
 apply. Its mistakes show in **Problems** and at the top of the project scope in
-Settings, which can't change the file until then. Edits to the file apply right
-away.
+Settings, which can't change the file until then. The editor, `texfolia` and
+its language server check the file the same way, so they report the same
+mistakes. Edits to the file apply right away.
 
 ## Account
 

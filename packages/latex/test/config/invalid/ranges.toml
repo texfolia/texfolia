@@ -1,0 +1,4 @@
+[fmt]
+tabsize = 256
+wraplen = -1
+wrapmin = 4294967296

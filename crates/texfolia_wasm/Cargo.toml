@@ -20,4 +20,6 @@ texfolia_core = { path = "../texfolia_core", default-features = false }
 workspace = true
 
 [features]
+# texfolia.toml: the web app reads it with the same parser as the CLI.
+default = ["config"]
 config = ["texfolia_core/config", "dep:serde_json"]

@@ -1,0 +1,15 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-value",
+      "column": 1,
+      "endColumn": 9,
+      "endLine": 2,
+      "line": 2,
+      "message": "lint.rules.Bad_Code: Rule codes are lowercase-kebab-case",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

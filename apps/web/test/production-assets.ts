@@ -138,6 +138,14 @@ try {
       path,
     );
   }
+  // texfolia.toml's JSON Schema, at the URL its $id names.
+  const schema = await fetch(new URL("/schema.json", origin));
+  assert.equal(schema.status, 200);
+  assert.equal(schema.headers.get("Content-Type"), "application/schema+json");
+  assert.equal(
+    (await schema.json<{ $id: string }>()).$id,
+    "https://texfolia.com/schema.json",
+  );
   const loginPage = await (await fetch(new URL("/login", origin))).text();
   assert.match(
     loginPage,

@@ -1,0 +1,13 @@
+{
+  "diagnostics": [
+    {
+      "code": "invalid-toml",
+      "column": 7,
+      "line": 2,
+      "message": "Invalid TOML document: invalid value",
+      "path": "texfolia.toml",
+      "severity": "error",
+      "source": "config"
+    }
+  ]
+}

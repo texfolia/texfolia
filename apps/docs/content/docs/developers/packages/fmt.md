@@ -129,7 +129,7 @@ when formatting. `TexFmtConfig` is the type of such an object.
 
 ```ts
 import { formatLatex, texFmtOptionsFromConfig } from "@texfolia/fmt";
-import { parseConfig } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 
 const { config } = parseConfig(toml);
 if (config) {

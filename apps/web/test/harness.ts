@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { builtinModules } from "node:module";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createDb } from "@texfolia/db";
@@ -63,15 +63,24 @@ export async function builtServerWorkerOptions({
   const filenames = await readdir(serverRoot, { recursive: true });
   return {
     name,
-    modules: filenames
-      .filter((path) => path.endsWith(".js"))
-      .sort((a, b) =>
-        a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
-      )
-      .map((path) => ({
-        type: "ESModule" as const,
-        path: join(serverRoot, path),
-      })),
+    modules: [
+      ...filenames
+        .filter((path) => path.endsWith(".js"))
+        .sort((a, b) =>
+          a === "index.js" ? -1 : b === "index.js" ? 1 : a.localeCompare(b),
+        )
+        .map((path) => ({
+          type: "ESModule" as const,
+          path: join(serverRoot, path),
+        })),
+      // WebAssembly the Worker imports, such as the texfolia.toml parser.
+      ...filenames
+        .filter((path) => path.endsWith(".wasm"))
+        .map((path) => ({
+          type: "CompiledWasm" as const,
+          path: join(serverRoot, path),
+        })),
+    ],
     modulesRoot: serverRoot,
     compatibilityDate: "2026-10-31",
     compatibilityFlags: ["nodejs_compat"],
@@ -89,9 +98,14 @@ export async function builtServerWorkerOptions({
   };
 }
 
-export async function bundleWorkerdScript(entryPoint: URL | string) {
+/**
+ * Bundles a test Worker into Miniflare's modules: one script, and the
+ * WebAssembly files it imports as compiled modules, as Wrangler would.
+ */
+export async function bundleWorkerdModules(entryPoint: URL | string) {
   const entry =
     entryPoint instanceof URL ? fileURLToPath(entryPoint) : entryPoint;
+  const wasm = new Map<string, string>();
   const bundled = await build({
     entryPoints: [entry],
     bundle: true,
@@ -113,8 +127,29 @@ export async function bundleWorkerdScript(entryPoint: URL | string) {
       "tanstack-start-manifest:v",
     ],
     define: { "import.meta.env.DEV": "false" },
+    plugins: [
+      {
+        name: "compiled-wasm",
+        setup(plugin) {
+          plugin.onResolve({ filter: /\.wasm$/ }, ({ path, resolveDir }) => {
+            const file = join(resolveDir, path);
+            wasm.set(basename(file), file);
+            return { path: `./${basename(file)}`, external: true };
+          });
+        },
+      },
+    ],
   });
   const script = bundled.outputFiles[0]?.text;
   assert(script);
-  return script;
+  return [
+    { type: "ESModule" as const, path: "worker.js", contents: script },
+    ...(await Promise.all(
+      [...wasm].map(async ([name, file]) => ({
+        type: "CompiledWasm" as const,
+        path: name,
+        contents: await readFile(file),
+      })),
+    )),
+  ];
 }

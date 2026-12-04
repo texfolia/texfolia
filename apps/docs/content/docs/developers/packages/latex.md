@@ -11,7 +11,8 @@ parts:
   parser for highlighting, folding and completion, and the linter walks the
   same tree.
 - **A config file.** `texfolia.toml`, which the formatter, the linter and later
-  tools read from a project's root.
+  tools read from a project's root: its types, its JSON Schema for editors,
+  and `editConfig` to change one key.
 - **A diagnostics format.** Every tool reports problems as the same
   `Diagnostic` objects, so the editor, the command line and the language server
   show them the same way.
@@ -24,7 +25,7 @@ npm install @texfolia/latex @lezer/common @lezer/lr
 
 `@lezer/common` and `@lezer/lr` are peer dependencies of
 `@texfolia/latex/syntax` only. `@texfolia/latex` itself depends on `valibot`
-and `smol-toml`.
+and `smol-toml`, which `editConfig` uses to find keys.
 
 ## Parse LaTeX
 
@@ -148,9 +149,48 @@ unmatched-math = "warning"
 language = "en-GB"
 ```
 
-Editors that read JSON Schema for TOML, such as Taplo and the Even Better TOML
-extension for VS Code, complete and check keys with the `#:schema` line. The
-schema will also be hosted at a stable URL.
+### Autocomplete and checks in your editor
+
+`@texfolia/latex/schemas/texfolia.schema.json` describes every key: its
+spelling, type, default, allowed values and ranges, and what it does. Editors
+that read JSON Schema for TOML use it to complete keys and values, show help
+on hover, and underline mistakes as you type.
+
+[Taplo](https://taplo.tamasfe.dev/), and the Even Better TOML extension for VS
+Code built on it, read a [`#:schema` directive](https://taplo.tamasfe.dev/configuration/directives.html)
+on the file's first line. A relative path is relative to `texfolia.toml`:
+
+```toml
+#:schema ./node_modules/@texfolia/latex/schemas/texfolia.schema.json
+```
+
+To associate the schema without changing the file, add a rule to a
+`.taplo.toml` at the root of the workspace. Its path is relative to the folder
+Taplo runs in, the workspace root in VS Code:
+
+```toml
+[[rule]]
+include = ["**/texfolia.toml"]
+
+[rule.schema]
+path = "./node_modules/@texfolia/latex/schemas/texfolia.schema.json"
+```
+
+The schema helps while you type, but it isn't what decides whether a file is
+valid. Texfolia's tools all read `texfolia.toml` with the same parser, the
+Rust core's, so `texfolia fmt`, `texfolia lint`, the language server and the
+Texfolia editor report the same settings and the same problems. A few checks
+only that parser makes:
+
+- `wrap-chars` entries must be single UTF-16 code units. JSON Schema counts
+  characters, so it accepts an emoji, which the parser rejects.
+- A `[lint.rules]` code no rule has is a warning, not an error, so a newer
+  file still works with an older `texfolia`. The schema completes the known
+  codes but accepts any lowercase-kebab-case one.
+- Whole numbers written as floats, such as `tabsize = 2.0`, are read as
+  integers.
+- Whether `[compile] main` names a file that exists is up to the tool that
+  compiles it.
 
 ### [compile]
 
@@ -191,8 +231,8 @@ and so does **Format document** in the Texfolia editor.
 
 `rules` sets the level of each rule by its code: `"error"`, `"warning"`,
 `"info"`, `"hint"`, or `"off"`. Rules not listed keep their default level.
-Codes are lowercase-kebab-case. The rules and their codes are listed in
-[`@texfolia/lint`](/developers/packages/lint/#rules).
+Codes are lowercase-kebab-case; one no rule has is a warning. The rules and
+their codes are listed in [`@texfolia/lint`](/developers/packages/lint/#rules).
 
 ### [spelling]
 
@@ -205,19 +245,22 @@ How the Texfolia editor checks prose.
 
 ### Read the config
 
+In JavaScript, `parseConfig` from
+[`@texfolia/lint`](/developers/packages/lint/#read-texfoliatoml) runs the Rust
+parser, natively in Node or as WebAssembly in browsers and Workers.
+`@texfolia/latex` has its result's types, `Config` and `ParseConfigResult`.
+
 ```ts
-import { parseConfig } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 
 const { config, diagnostics } = parseConfig(text, "texfolia.toml");
 ```
 
-`config` is `undefined` when the file isn't valid TOML or doesn't match the
-schema. `diagnostics` then has `config` diagnostics (`invalid-toml`,
-`unknown-key` or `invalid-value`) pointing at the problem, and tools should
-report them instead of running with part of the config.
-
-The JSON Schema is `@texfolia/latex/schemas/texfolia.schema.json`, and
-`configSchema` is its Valibot schema.
+`config` is `undefined` when the file isn't valid TOML or has a key that isn't
+valid. `diagnostics` then has `config` errors (`invalid-toml`, `unknown-key`
+or `invalid-value`) pointing at the mistake, and tools should report them
+instead of running with part of the config. A valid file can still have
+`unknown-rule` warnings.
 
 ### Change one key
 

@@ -1,0 +1,3 @@
+[fmt]
+lists = ["steps", ""]
+verbatims = [1]

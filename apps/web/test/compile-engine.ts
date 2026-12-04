@@ -30,7 +30,7 @@ import {
   saveProject,
   storageSettings,
 } from "./compiler-client";
-import { bundleWorkerdScript } from "./harness";
+import { bundleWorkerdModules } from "./harness";
 
 // Real build coordinators in workerd and the real Go compiler with TeX Live,
 // running in Docker. Both read
@@ -62,7 +62,7 @@ const served = serveCompiler(async (request) => {
   });
 });
 await compilerHealthy();
-const script = await bundleWorkerdScript(
+const modules = await bundleWorkerdModules(
   new URL("./builds/engine-worker.ts", import.meta.url),
 );
 const document = (body: string) =>
@@ -92,8 +92,7 @@ const projectId = await saveProject({
 const mf = new Miniflare({
   ...convertV4MiniflareOptions({
     name: "compile-engine-test",
-    modules: true,
-    script,
+    modules,
     compatibilityDate: "2026-10-31",
     compatibilityFlags: ["nodejs_compat"],
     ...buildsBindings,

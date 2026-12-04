@@ -1,12 +1,8 @@
 import {
   applyFixes,
   type ApplyFixesOptions,
-  type Config,
-  CONFIG_FILENAME,
   type Diagnostic,
-  LineIndex,
   type OffsetEdit,
-  rangeOf,
   type RuleLevel,
 } from "@texfolia/latex";
 
@@ -38,37 +34,6 @@ export function ruleLevel(
 /** The codes in a `[lint.rules]` table that no rule has. */
 export function unknownRules(configured: LintOptions["rules"]): string[] {
   return Object.keys(configured ?? {}).filter((code) => !rulesByCode.has(code));
-}
-
-/**
- * `config` warnings for codes in `[lint.rules]` that no rule has, pointing at
- * them in the config's text. The config itself is still used: a rule added in
- * a later version shouldn't stop an older one.
- */
-export function lintConfigDiagnostics(
-  text: string,
-  config: Config,
-  path: string = CONFIG_FILENAME,
-): Diagnostic[] {
-  const unknown = unknownRules(config.lint?.rules);
-  if (!unknown.length) return [];
-  const index = new LineIndex(text);
-  return unknown.map((code) => {
-    const key = code.replaceAll("-", String.raw`\-`);
-    const match = new RegExp(
-      String.raw`(?:^|[{,])[ \t]*("${key}"|'${key}'|${key})[ \t]*=`,
-      "m",
-    ).exec(text);
-    const from = match ? match.index + match[0].indexOf(match[1]!) : 0;
-    return {
-      source: "config",
-      code: "unknown-rule",
-      severity: "warning",
-      message: `lint.rules: No rule is named “${code}”`,
-      path,
-      ...(match ? rangeOf(index, from, from + match[1]!.length) : { line: 1 }),
-    } satisfies Diagnostic;
-  });
 }
 
 /**

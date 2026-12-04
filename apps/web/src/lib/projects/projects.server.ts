@@ -11,7 +11,8 @@ import {
   teamMember,
   user,
 } from "@texfolia/db/schema";
-import { CONFIG_FILENAME, parseConfig } from "@texfolia/latex";
+import { CONFIG_FILENAME } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type * as v from "valibot";
 

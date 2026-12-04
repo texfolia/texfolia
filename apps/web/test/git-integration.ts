@@ -30,7 +30,7 @@ import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
 import { createProject } from "../src/lib/projects/server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
-  bundleWorkerdScript,
+  bundleWorkerdModules,
   oauthFixtureBindings,
   requireTestDb,
   signSessionCookieHeader,
@@ -48,15 +48,14 @@ assert(ownerId && viewerId && editorId);
 let currentProject: string | undefined;
 let duringRemote: (() => Promise<void>) | undefined;
 const lockedRequests: string[] = [];
-const script = await bundleWorkerdScript(
+const modules = await bundleWorkerdModules(
   new URL("./git/worker.ts", import.meta.url),
 );
 const options = {
   ...withBuildsFixture(
     {
       name: "git-test",
-      modules: true,
-      script,
+      modules,
       compatibilityDate: "2026-10-31",
       compatibilityFlags: ["nodejs_compat", "enable_nodejs_fs_module"],
       durableObjects: {

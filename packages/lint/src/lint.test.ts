@@ -1,18 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
 
-import { diagnosticSchema, parseConfig } from "@texfolia/latex";
+import { diagnosticSchema } from "@texfolia/latex";
+import schema from "@texfolia/latex/schemas/texfolia.schema.json";
 import * as v from "valibot";
 
+import * as browser from "./browser.js";
 import {
   createLintDocument,
   fix,
   lint,
-  lintConfigDiagnostics,
   type LintOptions,
   offsetFixEdits,
+  parseConfig,
   rules,
   unknownRules,
 } from "./node.js";
+import { ruleSchemaProperties } from "./schema-rules.js";
 
 /** The codes reported for `text`, as `code@line:column`. */
 function found(text: string, options?: LintOptions) {
@@ -384,10 +388,13 @@ describe("definitions", () => {
   });
 });
 
-test("lintConfigDiagnostics points at unknown rule codes", () => {
+test("parseConfig warns about unknown rule codes, and keeps the config", () => {
   const text = '[lint.rules]\nellipsis = "off"\n"elipsis" = "off"\n';
-  const { config } = parseConfig(text);
-  expect(lintConfigDiagnostics(text, config!)).toEqual([
+  const { config, diagnostics } = parseConfig(text);
+  expect(config).toEqual({
+    lint: { rules: { ellipsis: "off", elipsis: "off" } },
+  });
+  expect(diagnostics).toEqual([
     {
       source: "config",
       code: "unknown-rule",
@@ -401,10 +408,48 @@ test("lintConfigDiagnostics points at unknown rule codes", () => {
     },
   ]);
   expect(
-    lintConfigDiagnostics("[lint]\nrules = { nope = 'off' }", {
-      lint: { rules: { nope: "off" } },
-    })[0],
-  ).toMatchObject({ line: 2, column: 11, endColumn: 15 });
+    parseConfig("[lint]\nrules = { nope = 'off' }", "a/texfolia.toml")
+      .diagnostics[0],
+  ).toMatchObject({
+    path: "a/texfolia.toml",
+    line: 2,
+    column: 11,
+    endColumn: 15,
+  });
+});
+
+// The Rust parser's results for the shared fixtures, beside each .toml.
+const fixtureDir = new URL("../../latex/test/config/", import.meta.url);
+const configFixtures = ["valid", "invalid", "rust-only"].flatMap((group) =>
+  readdirSync(new URL(`${group}/`, fixtureDir))
+    .filter((name) => name.endsWith(".toml"))
+    .map((name) => `${group}/${name}`),
+);
+
+test.each(configFixtures)(
+  "parseConfig in Node and in WebAssembly matches Rust on %s",
+  async (name) => {
+    const text = readFileSync(new URL(name, fixtureDir), "utf8");
+    const expected = JSON.parse(
+      readFileSync(
+        new URL(name.replace(/\.toml$/, ".json"), fixtureDir),
+        "utf8",
+      ),
+    );
+    await browser.initLint({
+      wasmModule: readFileSync(
+        new URL("wasm/texfolia_wasm_bg.wasm", import.meta.url),
+      ),
+    });
+    expect(parseConfig(text)).toEqual(expected);
+    expect(browser.parseConfig(text)).toEqual(expected);
+  },
+);
+
+test("texfolia.schema.json lists every rule (run `bun run schema:rules`)", () => {
+  expect(schema.properties.lint.properties.rules.properties as unknown).toEqual(
+    ruleSchemaProperties(),
+  );
 });
 
 test("a switch opening a styled command's argument gets an unsafe fix", () => {

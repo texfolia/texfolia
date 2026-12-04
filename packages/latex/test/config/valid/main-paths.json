@@ -1,0 +1,8 @@
+{
+  "config": {
+    "compile": {
+      "main": "..chapters/.drafts/a..b.tex"
+    }
+  },
+  "diagnostics": []
+}

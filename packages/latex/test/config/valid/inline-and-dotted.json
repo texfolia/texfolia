@@ -1,0 +1,21 @@
+{
+  "config": {
+    "compile": {
+      "engine": "xelatex",
+      "main": "main.tex"
+    },
+    "fmt": {
+      "tabsize": 255,
+      "wraplen": 0
+    },
+    "lint": {
+      "rules": {
+        "ellipsis": "off"
+      }
+    },
+    "spelling": {
+      "language": "off"
+    }
+  },
+  "diagnostics": []
+}

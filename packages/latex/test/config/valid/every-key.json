@@ -1,0 +1,43 @@
+{
+  "config": {
+    "compile": {
+      "engine": "lualatex",
+      "main": "chapters/thesis.tex"
+    },
+    "fmt": {
+      "format-tables": true,
+      "lists": [
+        "steps"
+      ],
+      "no-indent-envs": [
+        "proof"
+      ],
+      "tabchar": "tab",
+      "tabsize": 4,
+      "verbatims": [
+        "code"
+      ],
+      "wrap": false,
+      "wrap-chars": [
+        " ",
+        ","
+      ],
+      "wraplen": 100,
+      "wrapmin": 90
+    },
+    "lint": {
+      "rules": {
+        "display-math-dollars": "hint",
+        "ellipsis": "error",
+        "math-operator": "info",
+        "nonbreaking-space": "warning",
+        "unmatched-brace": "off"
+      }
+    },
+    "spelling": {
+      "grammar": false,
+      "language": "en-GB"
+    }
+  },
+  "diagnostics": []
+}

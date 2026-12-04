@@ -38,6 +38,15 @@ export type ProjectConfigState = {
     path: readonly string[],
     value: ConfigValue | undefined,
   ) => Promise<void>;
+  /**
+   * Why setting a key to a value would make the file invalid, as the parser
+   * the texfolia command uses says, or undefined when it wouldn't. Settings
+   * shows it instead of writing the value.
+   */
+  check: (
+    path: readonly string[],
+    value: ConfigValue | undefined,
+  ) => string | undefined;
   /** Opens the file in an editor tab, creating it when it's missing. */
   open: () => Promise<void>;
 };

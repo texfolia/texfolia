@@ -1,0 +1,12 @@
+[compile]
+engine = 1
+
+[fmt]
+wrap = "yes"
+wraplen = "80"
+tabchar = 1
+lists = "proof"
+wrap-chars = " "
+
+[spelling]
+grammar = "true"

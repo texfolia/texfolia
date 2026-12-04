@@ -46,14 +46,38 @@ One `texfolia.toml` at the project root, with a table per tool. TOML matches
 unchanged, so a `tex-fmt.toml` copies in as is; a test checks the keys against
 `@texfolia/fmt`. `[lint.rules]` sets levels by rule code.
 
-The Valibot schema in [`config.ts`](../../packages/latex/src/config.ts) is the
-source of truth. `bun run schemas` writes
-[`schemas/texfolia.schema.json`](../../packages/latex/schemas/texfolia.schema.json)
-from it, and a test checks the file is current. Editors read it through a
-`#:schema` comment; hosting it at a stable URL comes later.
+The Rust parser in
+[`config.rs`](../../crates/texfolia_core/src/config.rs) is the only validator.
+The CLI and the language server call it directly. In JavaScript,
+`parseConfig` from `@texfolia/lint` runs it through the Node-API addon or
+`texfolia_wasm`; the web app uses the WebAssembly build in the browser and in
+its Worker, which imports the `.wasm` file as a compiled module through the
+package's `workerd` entry. `@texfolia/latex` only has the result's types.
 
-An invalid config gives no config and `config` diagnostics. Tools report them
-and stop, rather than run with part of the settings.
+[`schemas/texfolia.schema.json`](../../packages/latex/schemas/texfolia.schema.json)
+is written by hand, for editor completion, hover help and checks as you type.
+`bun run --cwd packages/lint schema:rules` fills in the lint rule codes. The
+web app serves it at `https://texfolia.com/schema.json`, its `$id`; until
+the app launches, point `#:schema` at the `node_modules` copy.
+
+Fixtures in [`packages/latex/test/config`](../../packages/latex/test/config)
+keep the two in step. Each `.toml` has the parser's result beside it as
+`.json`, which `cargo test` checks (`UPDATE_CONFIG_FIXTURES=1` rewrites them).
+`@texfolia/latex`'s tests check the schema agrees on every one with Ajv and
+with Taplo, and `@texfolia/lint`'s tests check the Node and WebAssembly
+bindings return the same results. `rust-only/` holds mistakes JSON Schema
+can't express, such as a `wrap-chars` entry outside the Basic Multilingual
+Plane.
+
+An invalid config gives no config and `config` errors pointing at the
+mistake. Tools report them and stop, rather than run with part of the
+settings. Unknown `[lint.rules]` codes are warnings, and the config still
+applies.
+
+Settings in the web app edits one key at a time with `editConfig`, keeping
+comments and the rest of the file. Before writing a value, it asks the parser
+whether the file would still be valid, and shows the parser's message instead
+of writing it.
 
 ## Diagnostics format
 

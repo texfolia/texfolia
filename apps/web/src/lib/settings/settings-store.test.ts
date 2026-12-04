@@ -51,6 +51,7 @@ function projectConfig(edit: ProjectConfigState["edit"]): ProjectConfigState {
     problems: [],
     settings: projectSettings(undefined),
     edit,
+    check: () => undefined,
     open: async () => {},
   };
 }
