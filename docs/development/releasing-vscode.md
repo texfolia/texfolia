@@ -29,6 +29,18 @@ The extension isn't versioned by Changesets. It is in the `ignore` list of
 `.changeset/config.json`, because the Marketplace only accepts plain `x.y.z`
 versions, and the repository is in Changesets' `alpha` prerelease mode.
 
+## Alpha: the pre-release channel
+
+While Texfolia is in alpha, the workflow packages and publishes every VSIX
+with `--pre-release`. The Marketplace and Open VSX show a **Pre-Release**
+badge, and because no stable version exists yet, installing the extension
+gets the latest pre-release. Version numbers stay plain `x.y.z`: keep the
+minor odd for pre-releases (`0.1.0`, `0.1.1`, `0.3.0`), as VS Code
+recommends, so a later stable line (`0.2.x` or `1.0.0`) always sorts apart.
+
+For the first stable release, remove `--pre-release` from the package and
+publish steps in `vscode-release.yml`, and bump to an even minor.
+
 ## Release
 
 1. In a pull request, bump `version` in `packages/vscode/package.json`.

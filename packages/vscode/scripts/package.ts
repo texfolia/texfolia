@@ -8,6 +8,8 @@
 //   bun scripts/package.ts --target linux-x64 --binary ../../target/release/texfolia
 //   bun scripts/package.ts --artifacts <dir>   # every platform + universal
 //
+// Add `--pre-release` to mark the VSIXes as pre-release builds.
+//
 // `--artifacts` expects the layout cli-release.yml produces:
 // `<dir>/<rust-triple>/texfolia[.exe]`.
 
@@ -53,6 +55,9 @@ function isTarget(value: string): value is VscodeTarget {
   return Object.hasOwn(TARGETS, value);
 }
 
+/** Extra `vsce package` flags, such as `--pre-release`. */
+const flags: string[] = [];
+
 async function packageOne(
   target?: VscodeTarget,
   binary?: string,
@@ -70,11 +75,11 @@ async function packageOne(
       mkdirSync(binDir, { recursive: true });
       copyFileSync(binary, join(binDir, file));
       chmodSync(join(binDir, file), 0o755);
-      await $`${process.execPath} ${vsce} package --no-dependencies --target ${target} --out ${out}`.cwd(
+      await $`${process.execPath} ${vsce} package --no-dependencies ${flags} --target ${target} --out ${out}`.cwd(
         root,
       );
     } else {
-      await $`${process.execPath} ${vsce} package --no-dependencies --out ${out}`.cwd(
+      await $`${process.execPath} ${vsce} package --no-dependencies ${flags} --out ${out}`.cwd(
         root,
       );
     }
@@ -92,9 +97,11 @@ if (import.meta.main) {
       target: { type: "string" },
       binary: { type: "string" },
       artifacts: { type: "string" },
+      "pre-release": { type: "boolean" },
     },
   });
 
+  if (values["pre-release"]) flags.push("--pre-release");
   mkdirSync(distDir, { recursive: true });
   await $`bun run build`.cwd(root);
 

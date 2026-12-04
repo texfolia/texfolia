@@ -4,6 +4,9 @@ name: Release VS Code extension
 # with that binary in bin/ (plus a universal VSIX without one), and publishes
 # them to the Visual Studio Marketplace and Open VSX.
 #
+# While Texfolia is in alpha, every release goes to the pre-release channel
+# (`--pre-release`); drop the flag here for the first stable release.
+#
 # Release: bump `version` in packages/vscode/package.json (plain x.y.z; the
 # Marketplace rejects prerelease suffixes), merge, then push the tag
 # `texfolia-vscode@<version>` from main. Running the workflow by hand only
@@ -60,7 +63,7 @@ jobs:
           merge-multiple: true
       - name: Package VSIXes
         working-directory: packages/vscode
-        run: bun scripts/package.ts --artifacts ../../artifacts
+        run: bun scripts/package.ts --pre-release --artifacts ../../artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: texfolia-vscode-vsix
@@ -70,7 +73,7 @@ jobs:
         working-directory: packages/vscode
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: node_modules/.bin/vsce publish --skip-duplicate --packagePath dist/*.vsix
+        run: node_modules/.bin/vsce publish --pre-release --skip-duplicate --packagePath dist/*.vsix
       - name: Publish to Open VSX
         if: github.event_name == 'push' || inputs.publish
         working-directory: packages/vscode
@@ -78,5 +81,5 @@ jobs:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           for vsix in dist/*.vsix; do
-            npx --yes ovsx@1.4.0 publish --skip-duplicate "$vsix"
+            npx --yes ovsx@1.4.0 publish --pre-release --skip-duplicate "$vsix"
           done
