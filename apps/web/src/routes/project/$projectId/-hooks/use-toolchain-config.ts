@@ -15,7 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { projectPaths } from "#/lib/projects";
+import { projectPaths } from "#/lib/projects/paths";
 import {
   configValueProblem,
   type LegacyProjectSettings,

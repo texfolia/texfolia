@@ -7,7 +7,7 @@ import * as v from "valibot";
 
 import { editContext } from "#/lib/ai/revert";
 import type { StoredMessage } from "#/lib/ai/threads";
-import { renameNodeSchema } from "#/lib/projects";
+import { renameNodeSchema } from "#/lib/projects/project.schema";
 
 import type { RuntimeTest } from "./editor-runtime/browser";
 import {

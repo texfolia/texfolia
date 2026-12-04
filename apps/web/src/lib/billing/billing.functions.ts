@@ -15,7 +15,7 @@ export const getBilling = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     // Loaded on demand so the Stripe SDK stays out of the client bundle.
-    const { billingOverview } = await import("./server");
+    const { billingOverview } = await import("./overview");
     return billingOverview(context.db, {
       userId: session.user.id,
       organizationId: data.organizationId,
@@ -26,7 +26,7 @@ export const getBilling = createServerFn({ method: "GET" })
 export const getPaymentIssues = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {
     const session = await ensureSession();
-    const { paymentIssues } = await import("./server");
+    const { paymentIssues } = await import("./overview");
     return paymentIssues(context.db, session.user.id);
   },
 );
@@ -40,7 +40,7 @@ export const getUsageDashboard = createServerFn({ method: "GET" })
   )
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const { getUsageDashboard } = await import("./server");
+    const { getUsageDashboard } = await import("./usage-analytics.server");
     return getUsageDashboard(context.db, {
       userId: session.user.id,
       organizationId: data.organizationId,
@@ -57,7 +57,7 @@ export const saveOrganizationCap = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const { saveOrganizationAiCap } = await import("./server");
+    const { saveOrganizationAiCap } = await import("./overview");
     await saveOrganizationAiCap(context.db, {
       userId: session.user.id,
       organizationId: data.organizationId,

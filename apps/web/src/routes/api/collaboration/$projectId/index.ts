@@ -7,7 +7,7 @@ import {
   multiplexCollaborationProtocol,
   peopleSearchParam,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { requestPrincipal } from "#/lib/request-principal.server";
 
 export const Route = createFileRoute("/api/collaboration/$projectId/")({

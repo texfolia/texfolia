@@ -1,11 +1,11 @@
 import type { DockviewApi } from "dockview-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { scratchpadId } from "#/lib/collaboration";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 import type { EditorHandle } from "#/lib/editor/handle";
 import type { EditorCommand } from "#/lib/editor/position";
 import { createStore } from "#/lib/external-store";
-import { projectPaths } from "#/lib/projects";
+import { projectPaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { hasSourcePreview } from "#/lib/storage";
 import {

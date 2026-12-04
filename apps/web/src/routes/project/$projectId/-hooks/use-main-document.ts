@@ -1,7 +1,7 @@
 import { packageInsertion } from "@texfolia/latex-symbols";
 import { useState } from "react";
 
-import { isMainFileCandidate } from "#/lib/projects";
+import { isMainFileCandidate } from "#/lib/projects/main-file";
 
 import type { useCollaborationFiles } from "./use-collaboration-files";
 import type { useDockPanels } from "./use-dock-panels";

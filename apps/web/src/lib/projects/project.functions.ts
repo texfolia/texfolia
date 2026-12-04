@@ -18,8 +18,7 @@ import {
   projectTagsSchema,
   renameNodeSchema,
   renameProjectSchema,
-} from "#/lib/projects";
-import { saveSourceSchema } from "#/lib/storage";
+} from "#/lib/projects/project.schema";
 
 const live = () => ({ collaboration: env.COLLABORATION, builds: env.BUILDS });
 
@@ -27,7 +26,7 @@ export const createProject = createServerFn({ method: "POST" })
   .validator(createProjectSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./projects.server");
     return server.createProject({
       db: context.db,
       ownerId: session.user.id,
@@ -39,7 +38,7 @@ export const getProjects = createServerFn({ method: "GET" })
   .validator(projectsPageSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./projects.server");
     return server.getProjects({
       db: context.db,
       userId: session.user.id,
@@ -52,7 +51,7 @@ export const trashProject = createServerFn({ method: "POST" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./trash.server");
     return server.trashProject({
       db: context.db,
       userId: session.user.id,
@@ -65,7 +64,7 @@ export const restoreProject = createServerFn({ method: "POST" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./trash.server");
     return server.restoreProject({
       db: context.db,
       userId: session.user.id,
@@ -77,7 +76,7 @@ export const deleteTrashedProject = createServerFn({ method: "POST" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./trash.server");
     return server.deleteTrashedProject({
       db: context.db,
       userId: session.user.id,
@@ -90,7 +89,7 @@ export const duplicateProject = createServerFn({ method: "POST" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./duplicate.server");
     return server.duplicateProject({
       db: context.db,
       userId: session.user.id,
@@ -102,7 +101,7 @@ export const duplicateProject = createServerFn({ method: "POST" })
 export const getTrashedProjects = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./trash.server");
     return server.getTrashedProjects({
       db: context.db,
       userId: session.user.id,
@@ -118,7 +117,7 @@ export const getProject = createServerFn({ method: "GET" })
   .validator(projectIdSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./projects.server");
     const { migrateLegacyProjectSettings } =
       await import("./project-config.server");
     // Settings still on the project row move into texfolia.toml first, so
@@ -152,7 +151,7 @@ export const renameProject = createServerFn({ method: "POST" })
   .validator(renameProjectSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./projects.server");
     return server.renameProject({
       db: context.db,
       ownerId: session.user.id,
@@ -164,7 +163,7 @@ export const setProjectTags = createServerFn({ method: "POST" })
   .validator(projectTagsSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./projects.server");
     return server.setProjectTags({
       db: context.db,
       ownerId: session.user.id,
@@ -236,7 +235,7 @@ export const openProject = createServerFn({ method: "GET" })
         if (limit instanceof CollaboratorLimitError)
           return { kind: "collaborator-limit" as const };
       }
-      const server = await import("./server");
+      const server = await import("./projects.server");
       try {
         return {
           kind: "workspace" as const,
@@ -273,7 +272,7 @@ export const createProjectNode = createServerFn({ method: "POST" })
   .validator(createNodeSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./nodes.server");
     return server.createProjectNode({
       db: context.db,
       ownerId: session.user.id,
@@ -286,35 +285,9 @@ export const renameProjectNode = createServerFn({ method: "POST" })
   .validator(renameNodeSchema)
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const server = await import("./server");
+    const server = await import("./nodes.server");
     return server.renameProjectNode({
       db: context.db,
-      userId: session.user.id,
-      data,
-    });
-  });
-
-export const saveProjectSource = createServerFn({ method: "POST" })
-  .validator(saveSourceSchema)
-  .handler(async ({ data, context }) => {
-    const session = await ensureSession();
-    const node = await context.db.query.projectNode.findFirst({
-      where: {
-        id: data.nodeId,
-        projectId: data.projectId,
-        deletedAt: { isNull: true },
-      },
-    });
-    if (node?.kind === "text")
-      return env.COLLABORATION.getByName(data.projectId).saveSource({
-        data,
-        userId: session.user.id,
-        name: session.user.name,
-      });
-    const server = await import("./project-source.server");
-    return server.saveProjectSource({
-      db: context.db,
-      bucket: env.SOURCES,
       userId: session.user.id,
       data,
     });

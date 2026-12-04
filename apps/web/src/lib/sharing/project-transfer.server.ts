@@ -13,11 +13,13 @@ import type * as v from "valibot";
 import { projectPlan } from "#/lib/billing/entitlements";
 import {
   availableProjectName,
-  invalidateProjectAccess,
-  type LiveProjects,
   lockProject,
   requireProjectManager,
-} from "#/lib/projects/server";
+} from "#/lib/projects/access";
+import {
+  invalidateProjectAccess,
+  type LiveProjects,
+} from "#/lib/projects/live";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type { transferProjectSchema } from "./project-sharing.schema";

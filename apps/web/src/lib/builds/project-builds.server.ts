@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
-import { reconcileAiUsage } from "#/lib/billing/server";
+import { reconcileAiUsage } from "#/lib/billing/metering";
 import { sendEmail } from "#/lib/email";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 import { withBuckets } from "#/lib/storage/buckets";

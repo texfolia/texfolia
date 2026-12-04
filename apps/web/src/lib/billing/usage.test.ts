@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { BillingError, markedUpNanos, nanoDollars, paidPlans } from "./index";
+import { paidPlans } from "@texfolia/contracts/plans";
+
+import { BillingError, markedUpNanos, nanoDollars } from "./usage";
 
 test("20% markup preserves fractional cents and rejects invalid costs", () => {
   expect(markedUpNanos(10_000_000)).toBe(12_000_000);

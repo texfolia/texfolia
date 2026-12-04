@@ -10,7 +10,7 @@ import {
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { hashSource } from "#/lib/storage";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";

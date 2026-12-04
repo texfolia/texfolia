@@ -12,16 +12,16 @@ import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth";
 import { compileHandlers } from "#/lib/compile/route";
-import { type GitAction, gitActionSchema } from "#/lib/git";
+import { type GitAction, gitActionSchema } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
+import { projectMainFile } from "#/lib/projects/main-file";
 import {
-  projectMainFile,
-  projectNodePaths,
-  projectPaths,
-} from "#/lib/projects";
+  createProjectNode,
+  renameProjectNode,
+} from "#/lib/projects/nodes.server";
+import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { deleteProjectNode } from "#/lib/projects/project-source.server";
-import { createProjectNode, renameProjectNode } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";

@@ -23,7 +23,7 @@ import {
   planTextReplacements,
   type ProjectSearchMatch,
   searchProject,
-} from "#/lib/projects";
+} from "#/lib/projects/search";
 import { draftSources } from "#/lib/workspace/file-drafts";
 import {
   useWorkspace,

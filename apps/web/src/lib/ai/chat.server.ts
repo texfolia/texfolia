@@ -21,17 +21,16 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { type Auth, createAuth } from "#/lib/auth";
-import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
+import { aiEntitlement, type AiPayer } from "#/lib/billing/entitlements";
 import {
-  aiEntitlement,
-  type AiPayer,
   aiSpend,
   ensureAiSubscription,
   getAiSettings,
   reconcileAiUsage,
   reserveAiRequest,
-} from "#/lib/billing/server";
-import { lockProject } from "#/lib/projects/server";
+} from "#/lib/billing/metering";
+import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing/usage";
+import { lockProject } from "#/lib/projects/access";
 
 import { compactHistory } from "./context";
 import {

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { BuildSnapshot } from "@texfolia/contracts";
 
-import { buildFileUrl } from "#/lib/compile";
+import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { loadSyncTex, syncTexArtifact } from "#/lib/editor/latex/synctex";
 
 /** The SyncTeX index for the PDF on screen, or null while there is none. */

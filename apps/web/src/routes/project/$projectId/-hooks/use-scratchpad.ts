@@ -1,10 +1,8 @@
 import { useEffect, useRef } from "react";
 
-import { scratchpadId } from "#/lib/collaboration";
-import {
-  type CollaborationConnection,
-  documentCachingStopped,
-} from "#/lib/collaboration/browser";
+import { documentCachingStopped } from "#/lib/collaboration/cache";
+import { type CollaborationConnection } from "#/lib/collaboration/connection";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 import { syncScratchpadMentions } from "#/lib/mentions/mentions.functions";
 import { extractMentionedUserIds } from "#/lib/mentions/tokens";
 

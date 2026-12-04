@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { type UsagePeriod, usagePeriods } from "#/lib/billing";
 import { getUsageDashboard } from "#/lib/billing/billing.functions";
+import { type UsagePeriod, usagePeriods } from "#/lib/billing/usage-analytics";
 import {
   UsageError,
   UsagePage,

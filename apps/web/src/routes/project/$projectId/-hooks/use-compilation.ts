@@ -10,13 +10,11 @@ import {
 } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
-import {
-  isCurrentBuild,
-  ProjectBuildEvents,
-  requestCompilation,
-} from "#/lib/compile";
+import { requestCompilation } from "#/lib/compile/compile-project";
 import { toToolchainDiagnostic } from "#/lib/compile/diagnostics";
-import { invalidProjectPaths } from "#/lib/projects";
+import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
+import { isCurrentBuild } from "#/lib/compile/shared-pdf";
+import { invalidProjectPaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { InvalidSourcePathError } from "#/lib/storage";
 import { useProjectBuildEvents } from "#/providers/project-files-provider";

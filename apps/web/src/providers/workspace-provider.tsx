@@ -6,7 +6,7 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import type { EditorHandle } from "#/lib/editor/handle";
 import type { FormatSettings } from "#/lib/editor/latex/format";
 import type { LintRules } from "#/lib/editor/latex/language";

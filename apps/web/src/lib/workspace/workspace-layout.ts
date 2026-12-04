@@ -1,7 +1,7 @@
 import type { DockviewApi, SerializedDockview } from "dockview-react";
 import * as v from "valibot";
 
-import { scratchpadId } from "#/lib/collaboration";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 import { hasSourcePreview } from "#/lib/storage";
 
 const sidebarViewSchema = v.picklist([

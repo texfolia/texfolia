@@ -31,8 +31,8 @@ import {
   useSuggestionAria,
 } from "#/components/rich-text/suggestions";
 import { useSourceEditor } from "#/components/rich-text/use-source-editor";
-import { scratchpadId } from "#/lib/collaboration";
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 import { createStore, type Store } from "#/lib/external-store";
 import { resolveScratchpadMentions } from "#/lib/mentions/mentions.functions";
 import {

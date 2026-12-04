@@ -13,7 +13,7 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { shareCookieName } from "#/lib/sharing/share-token";
 
 async function eventually(

@@ -7,7 +7,7 @@ import {
   deliverQueuedEmails,
   recordMentionNotifications,
 } from "#/lib/notifications/notifications.server";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 
 import {
   listProjectAccessiblePeople,

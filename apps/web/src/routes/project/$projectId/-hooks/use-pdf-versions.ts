@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { pdfjs } from "react-pdf";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
-import { reportCompilePreview } from "#/lib/compile";
+import { reportCompilePreview } from "#/lib/compile/compile-telemetry";
 import { mapLimit } from "#/lib/map-limit";
 import type { PageSize } from "#/lib/pdf/layout";
 

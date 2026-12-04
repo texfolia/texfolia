@@ -12,7 +12,7 @@ import {
   type MultiplexClientMessage,
   multiplexCollaborationProtocol,
   type MultiplexServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

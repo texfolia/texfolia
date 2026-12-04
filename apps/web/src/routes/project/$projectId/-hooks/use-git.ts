@@ -10,13 +10,9 @@ import * as v from "valibot";
 import { connectGitAccount } from "#/components/git-remote-form";
 import { readAssistantResponse } from "#/lib/ai/assistant-client";
 import { generateCommitMessage } from "#/lib/ai/assistant.functions";
-import type { GitAction, GitProvider, GitResult } from "#/lib/git";
 import { gitAction } from "#/lib/git/git.functions";
-import {
-  readSession,
-  removeSession,
-  writeSession,
-} from "#/lib/session-storage";
+import type { GitProvider } from "#/lib/git/providers";
+import type { GitAction, GitResult } from "#/lib/git/schema";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
@@ -71,11 +67,17 @@ export function useGit(visible: boolean) {
   const [message, setMessage] = useState("");
   const messageKey = `texfolia.git-message.${projectId}`;
   useEffect(() => {
-    setMessage(readSession(messageKey) ?? "");
+    // The unsent message is a convenience: session storage throws when site
+    // data is blocked or full, and the panel works without it.
+    try {
+      setMessage(sessionStorage.getItem(messageKey) ?? "");
+    } catch {}
   }, [messageKey]);
   function changeMessage(value: string) {
     setMessage(value);
-    writeSession(messageKey, value);
+    try {
+      sessionStorage.setItem(messageKey, value);
+    } catch {}
   }
   const panelVisible = usePageVisible() && visible;
   const request = useRef(0);
@@ -205,7 +207,9 @@ export function useGit(visible: boolean) {
       if (!(await send(action))) return false;
       if (action.kind === "commit") {
         setMessage("");
-        removeSession(messageKey);
+        try {
+          sessionStorage.removeItem(messageKey);
+        } catch {}
       }
       if (action.kind === "push") setNotice("Branch pushed.");
       if (action.kind === "pull") setNotice("Branch pulled.");

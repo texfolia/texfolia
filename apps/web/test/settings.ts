@@ -17,12 +17,10 @@ import {
 } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
 
-import {
-  getUsageDashboard,
-  saveOrganizationAiCap,
-} from "../src/lib/billing/server";
+import { saveOrganizationAiCap } from "../src/lib/billing/overview";
 import { formatUsageCsv } from "../src/lib/billing/usage-analytics";
-import { createProject, getProject } from "../src/lib/projects/server";
+import { getUsageDashboard } from "../src/lib/billing/usage-analytics.server";
+import { createProject, getProject } from "../src/lib/projects/projects.server";
 import {
   accountArchive,
   exportAccountData,

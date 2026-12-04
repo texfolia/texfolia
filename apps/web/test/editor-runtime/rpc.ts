@@ -1,8 +1,11 @@
 import type * as v from "valibot";
 
-import type { createNodeSchema, renameNodeSchema } from "#/lib/projects";
+import type {
+  createNodeSchema,
+  renameNodeSchema,
+} from "#/lib/projects/project.schema";
 
-import type { createProjectNode as createNode } from "../../src/lib/projects/server";
+import type { createProjectNode as createNode } from "../../src/lib/projects/nodes.server";
 
 async function postFixture(path: string, data: unknown) {
   const response = await fetch(path, {
@@ -24,10 +27,6 @@ export async function createProjectNode({
 export async function deleteProjectNode() {
   await new Promise((resolve) => setTimeout(resolve, 100));
   throw new Error("Delete unavailable");
-}
-
-export async function saveProjectSource() {
-  throw new Error("Unexpected legacy draft migration");
 }
 
 export async function renameProjectNode({

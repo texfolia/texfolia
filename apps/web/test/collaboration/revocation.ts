@@ -20,7 +20,7 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

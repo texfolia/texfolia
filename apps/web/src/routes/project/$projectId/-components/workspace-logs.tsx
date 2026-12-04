@@ -20,7 +20,7 @@ import {
   sessionHistoryLimit,
   sessionHistoryParam,
   type TimelineEvent,
-} from "#/lib/compile";
+} from "#/lib/compile/compile-history";
 import {
   useWorkspace,
   useWorkspaceActions,

@@ -29,9 +29,12 @@ import {
 } from "@texfolia/ui/components/toggle-group";
 import { useState } from "react";
 
-import type { UsageDashboard, UsagePeriod } from "#/lib/billing";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
 import { formatBytes } from "#/lib/billing/format-bytes";
+import type {
+  UsageDashboard,
+  UsagePeriod,
+} from "#/lib/billing/usage-analytics";
 import { saveAccountAiSettings } from "#/lib/settings/account-settings.functions";
 
 import {

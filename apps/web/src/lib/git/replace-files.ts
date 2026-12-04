@@ -2,8 +2,8 @@ import { project, projectNode } from "@texfolia/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
-import { projectNodePaths } from "#/lib/projects";
-import type { ProjectTransaction } from "#/lib/projects/server";
+import type { ProjectTransaction } from "#/lib/projects/access";
+import { projectNodePaths } from "#/lib/projects/paths";
 import { retireSources } from "#/lib/storage/server";
 
 export type GitNode = typeof projectNode.$inferSelect;

@@ -1,10 +1,8 @@
 import type { Db } from "@texfolia/db";
 
-import {
-  assertProjectSourcePaths,
-  projectMetadataVersion,
-} from "#/lib/projects";
-import { readProjectMetadata } from "#/lib/projects/server";
+import { projectMetadataVersion } from "#/lib/projects/metadata";
+import { readProjectMetadata } from "#/lib/projects/metadata.server";
+import { assertProjectSourcePaths } from "#/lib/projects/paths";
 
 type CompileTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 

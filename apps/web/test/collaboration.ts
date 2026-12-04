@@ -25,10 +25,10 @@ import {
   encodeClientMessage,
   outdatedClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
-import { createProject } from "../src/lib/projects/server";
+import { createProject } from "../src/lib/projects/projects.server";
 import { checkAccountSettings } from "./collaboration/account-settings";
 import type { BrowserApi } from "./collaboration/browser";
 import { checkDeletion } from "./collaboration/deletion";

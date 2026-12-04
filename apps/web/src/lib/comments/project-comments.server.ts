@@ -26,8 +26,8 @@ import {
   deliverQueuedEmails,
   recordMentionNotifications,
 } from "#/lib/notifications/notifications.server";
-import type { ProjectTransaction } from "#/lib/projects/server";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
+import type { ProjectTransaction } from "#/lib/projects/access";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 
 import { decodeCommentPosition } from "./anchor";
 import {

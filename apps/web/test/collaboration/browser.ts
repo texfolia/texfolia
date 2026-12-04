@@ -2,11 +2,11 @@ import { EditorState, EditorView, keymap } from "@uiw/react-codemirror";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
+import { CollaborativeFile } from "#/lib/collaboration/file";
 import {
   collaborationProtocol,
   encodeClientMessage,
-} from "#/lib/collaboration";
-import { CollaborativeFile } from "#/lib/collaboration/browser";
+} from "#/lib/collaboration/protocol";
 import { formatChanges } from "#/lib/editor/latex/format";
 
 const parameters = new URLSearchParams(location.search);

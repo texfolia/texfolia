@@ -9,8 +9,8 @@ import {
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 
 import { PlanLimitNotice } from "#/components/plan-limit-notice";
-import { uploadProjectFiles } from "#/lib/projects";
 import type { ProjectNode } from "#/lib/projects/project.functions";
+import { uploadProjectFiles } from "#/lib/projects/upload";
 import { type DroppedFile, readDroppedFiles } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 

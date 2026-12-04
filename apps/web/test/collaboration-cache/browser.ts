@@ -1,13 +1,13 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 
+import { authClient } from "#/lib/auth-client";
 import {
   clearCollaborationCaches,
-  CollaborativeDocuments,
-  CollaborativeFile,
-} from "#/lib/collaboration/browser";
-
-import { signOut } from "../../src/lib/sign-out";
+  stopDocumentCaching,
+} from "#/lib/collaboration/cache";
+import { CollaborativeDocuments } from "#/lib/collaboration/documents";
+import { CollaborativeFile } from "#/lib/collaboration/file";
 
 let file: CollaborativeFile | undefined;
 let documents: CollaborativeDocuments | undefined;
@@ -15,8 +15,13 @@ const releases = new Map<string, () => void>();
 const closedValues: Record<string, string> = {};
 let blocker: IDBDatabase | undefined;
 const api = {
-  signOut,
-  clearCollaborationCaches,
+  // The account menu's sign-out, without the settings documents it also closes.
+  async signOut(userId: string) {
+    const { error } = await authClient.signOut();
+    if (error) throw new Error("Could not sign out. Try again.");
+    stopDocumentCaching();
+    await clearCollaborationCaches(userId);
+  },
   async seed(name: string, value: string) {
     const doc = new Y.Doc();
     const persistence = new IndexeddbPersistence(name, doc);

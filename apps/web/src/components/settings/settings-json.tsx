@@ -10,7 +10,7 @@ import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useState } from "react";
 import { yCollab } from "y-codemirror.next";
 
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import {
   type AccountDocumentId,

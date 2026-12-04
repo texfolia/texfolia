@@ -12,9 +12,9 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
-import { createProject } from "../../src/lib/projects/server";
+import { createProject } from "../../src/lib/projects/projects.server";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

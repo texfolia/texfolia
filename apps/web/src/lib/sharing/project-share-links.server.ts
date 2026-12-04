@@ -18,17 +18,19 @@ import {
   type EmailNotificationStatus,
   projectShareLinkEmail,
 } from "#/lib/email";
-import { projectPaths } from "#/lib/projects";
 import {
-  invalidateProjectAccess,
   isProjectManager,
-  type LiveProjects,
   lockManagedProject as lockManaged,
   lockProject,
-  type ProjectRole,
   type ProjectTransaction,
   sharePrincipal,
-} from "#/lib/projects/server";
+} from "#/lib/projects/access";
+import {
+  invalidateProjectAccess,
+  type LiveProjects,
+} from "#/lib/projects/live";
+import { projectPaths } from "#/lib/projects/paths";
+import { type ProjectRole } from "#/lib/projects/roles";
 import { encodeSource } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 

@@ -11,7 +11,7 @@ import {
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
 import type { CacheTestApi } from "./collaboration-cache/browser";
 

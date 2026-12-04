@@ -1,7 +1,7 @@
 import type { EditorView } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef } from "react";
 
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import {
   type CommentAnchor,
   createCommentAnchor,

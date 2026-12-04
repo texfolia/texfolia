@@ -19,11 +19,12 @@ import {
 } from "react";
 
 import { useStableActions } from "#/hooks/use-stable-callback";
-import { scratchpadId } from "#/lib/collaboration";
-import { CollaborationConnection } from "#/lib/collaboration/browser";
+import { CollaborationConnection } from "#/lib/collaboration/connection";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 import { withFmtConfig } from "#/lib/editor/latex/format";
-import { projectPaths, uploadProjectAssets } from "#/lib/projects";
+import { projectPaths } from "#/lib/projects/paths";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
+import { uploadProjectAssets } from "#/lib/projects/upload";
 import { FileDrafts } from "#/lib/workspace/file-drafts";
 import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";

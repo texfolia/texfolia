@@ -12,7 +12,7 @@ import {
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { appearanceStorageKey } from "#/lib/editor/themes/themes";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";

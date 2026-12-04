@@ -22,7 +22,7 @@ import {
   lockProject,
   lockProjectReaders,
   sharePrincipal,
-} from "../../src/lib/projects/server";
+} from "../../src/lib/projects/access";
 
 async function roleOf(db: Db, projectId: string, userId: string) {
   return db

@@ -3,8 +3,10 @@ import type { BuildSnapshot } from "@texfolia/contracts";
 import { cn } from "cn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
-import { buildFileUrl, ProjectBuildEvents } from "#/lib/compile";
-import { projectMainFile, projectPaths } from "#/lib/projects";
+import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
+import { buildFileUrl } from "#/lib/compile/shared-pdf";
+import { projectMainFile } from "#/lib/projects/main-file";
+import { projectPaths } from "#/lib/projects/paths";
 import type { GuestProject } from "#/lib/projects/project.functions";
 import { imageType } from "#/lib/storage";
 import { sourceUrl } from "#/lib/storage/browser";

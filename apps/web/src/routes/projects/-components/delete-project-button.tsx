@@ -2,8 +2,8 @@ import { toast } from "@texfolia/ui/components/toast";
 import { useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
-import { trashRetentionDays } from "#/lib/projects";
 import { type Project, restoreProject } from "#/lib/projects/project.functions";
+import { trashRetentionDays } from "#/lib/projects/project.schema";
 import { useProjects } from "#/providers/projects-provider";
 
 export function DeleteProjectButton({

@@ -13,10 +13,10 @@ import {
   encodeClientMessage,
   scratchpadId,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { shareCookieName } from "#/lib/sharing/share-token";
 
-import { createProject } from "../../src/lib/projects/server";
+import { createProject } from "../../src/lib/projects/projects.server";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

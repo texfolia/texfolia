@@ -10,7 +10,7 @@ import {
   sharedPdfReducer,
   sharedPdfStep,
   shownPdfBuildId,
-} from "#/lib/compile";
+} from "#/lib/compile/shared-pdf";
 
 /**
  * Follows the project's shared PDF, showing this tab's own builds until the

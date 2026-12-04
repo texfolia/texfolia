@@ -11,8 +11,8 @@ import {
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
-import { createNodeSchema } from "#/lib/projects";
+} from "#/lib/collaboration/protocol";
+import { createNodeSchema } from "#/lib/projects/project.schema";
 import { decodeSource } from "#/lib/storage";
 
 import type { ProjectDetails } from "../../src/lib/projects/project.functions";

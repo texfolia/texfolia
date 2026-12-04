@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { CollaborativeFile } from "#/lib/collaboration/browser";
+import { CollaborativeFile } from "#/lib/collaboration/file";
 import { markdownSupport } from "#/lib/editor/markdown";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";

@@ -15,15 +15,15 @@ import {
 } from "#/lib/builds/client";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { formatChanges } from "#/lib/editor/latex/format";
-import type { GitAction } from "#/lib/git";
 import { runGit } from "#/lib/git/actions";
+import type { GitAction } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
-import { liveAccessMs } from "#/lib/projects";
 import {
   lockProject,
   lockProjectReaders,
   shareLinkIdOf,
 } from "#/lib/projects/access";
+import { liveAccessMs } from "#/lib/projects/roles";
 import {
   decodeSource,
   hashSource,

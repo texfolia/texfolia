@@ -19,23 +19,24 @@ import {
   type AiFetch,
   gatewayRequestCost,
 } from "#/lib/ai/gateway.server";
-import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing";
+import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
 import {
-  aiEntitlement,
   aiSpend,
-  billingOverview,
-  compilePlan,
   ensureAiSubscription,
   forgetAiSubscription,
   getAiSettings,
   getOrganizationAiSettings,
   type MeterReporter,
-  paymentIssues,
   reconcileAiUsage,
-  reconcileTeamSeats,
   reserveAiRequest,
+} from "#/lib/billing/metering";
+import {
+  billingOverview,
+  paymentIssues,
   saveOrganizationAiCap,
-} from "#/lib/billing/server";
+} from "#/lib/billing/overview";
+import { reconcileTeamSeats } from "#/lib/billing/seats";
+import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing/usage";
 
 const connection = process.env.INTEGRATION_DATABASE_URL;
 assert(

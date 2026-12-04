@@ -20,11 +20,8 @@ import {
 import { useId, useState } from "react";
 
 import { spellingLanguageLabels } from "#/lib/editor/spelling/languages";
-import {
-  isMainFileCandidate,
-  projectMainFile,
-  projectPaths,
-} from "#/lib/projects";
+import { isMainFileCandidate, projectMainFile } from "#/lib/projects/main-file";
+import { projectPaths } from "#/lib/projects/paths";
 import { parseList } from "#/lib/settings/config-list";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";

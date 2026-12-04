@@ -31,16 +31,16 @@ import { toast } from "@texfolia/ui/components/toast";
 import { useId, useState } from "react";
 import * as v from "valibot";
 
-import {
-  projectPaths,
-  projectTagsSchema,
-  renameProjectSchema,
-} from "#/lib/projects";
+import { projectPaths } from "#/lib/projects/paths";
 import {
   duplicateProject,
   getProject,
   type Project,
 } from "#/lib/projects/project.functions";
+import {
+  projectTagsSchema,
+  renameProjectSchema,
+} from "#/lib/projects/project.schema";
 import { downloadFile, fetchSource } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
 import { useProjects } from "#/providers/projects-provider";

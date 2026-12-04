@@ -13,7 +13,7 @@ import {
 import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import { accessibleProjects } from "#/lib/projects/server";
+import { accessibleProjects } from "#/lib/projects/projects.server";
 import { isOrgAdmin } from "#/lib/roles";
 
 import { getAiSettings, getOrganizationAiSettings } from "./metering";

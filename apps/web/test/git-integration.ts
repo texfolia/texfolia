@@ -22,12 +22,12 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   protocolSearchParam,
-} from "#/lib/collaboration";
-import { type GitProvider, gitProvider } from "#/lib/git";
-import { gitHttp, GitRepository } from "#/lib/git/server";
+} from "#/lib/collaboration/protocol";
+import { type GitProvider, gitProvider } from "#/lib/git/providers";
+import { gitHttp, GitRepository } from "#/lib/git/repository";
 import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
 
-import { createProject } from "../src/lib/projects/server";
+import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   authFixtureBindings,

@@ -17,14 +17,17 @@ import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
+import { projectPaths } from "#/lib/projects/paths";
 import {
-  projectPaths,
   projectTagsSchema,
   trashRetentionDays,
-} from "#/lib/projects";
+} from "#/lib/projects/project.schema";
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 
+import { sharePrincipal } from "../../src/lib/projects/access";
+import { duplicateProject } from "../../src/lib/projects/duplicate.server";
+import { createProjectNode } from "../../src/lib/projects/nodes.server";
 import {
   migrateLegacyProjectSettings,
   type SaveThroughRoom,
@@ -33,31 +36,28 @@ import {
   createProjectFromTemplate,
   importProjectFiles,
 } from "../../src/lib/projects/project-import.server";
-import {
-  readProjectSource,
-  saveProjectSource,
-} from "../../src/lib/projects/project-source.server";
+import { readProjectSource } from "../../src/lib/projects/project-source.server";
 import {
   createProject,
-  createProjectNode,
-  deleteExpiredProjects,
-  deleteTrashedProject,
-  duplicateProject,
   getProject,
   getProjects,
-  getTrashedProjects,
   renameProject,
-  restoreProject,
   setProjectTags,
-  sharePrincipal,
+} from "../../src/lib/projects/projects.server";
+import {
+  deleteExpiredProjects,
+  deleteTrashedProject,
+  getTrashedProjects,
+  restoreProject,
   trashProject,
-} from "../../src/lib/projects/server";
+} from "../../src/lib/projects/trash.server";
 import {
   createShareLink,
   getSharedProject,
 } from "../../src/lib/sharing/project-share-links.server";
 import { transferProject } from "../../src/lib/sharing/project-transfer.server";
 import { collectProjectSources } from "../collection";
+import { saveProjectSource } from "../source-storage/save-source";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 

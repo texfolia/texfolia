@@ -22,7 +22,7 @@ import {
 import type { AccountDocumentId } from "./account-documents";
 
 export { autoCompileDelays, editorLintDelays, maxPersonalWords };
-export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects";
+export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects/project.schema";
 
 const editorSettingsSchema = v.object({
   fontSize: v.pipe(

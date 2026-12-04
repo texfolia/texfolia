@@ -22,14 +22,14 @@ import {
   decodeMultiplexClientMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
+import { lockProject } from "../src/lib/projects/access";
 import {
   createProject,
   getProjects,
-  lockProject,
   setProjectTags,
-} from "../src/lib/projects/server";
+} from "../src/lib/projects/projects.server";
 import {
   grantProjectAccess,
   revokeProjectAccess,

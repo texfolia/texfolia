@@ -13,7 +13,7 @@ import {
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { projectMetadataVersion } from "#/lib/projects";
+import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
   encodeSource,
   sourceContentSchema,
@@ -22,22 +22,26 @@ import {
 import { collectSourceGarbage, type SourceBucket } from "#/lib/storage/server";
 
 import { compileMetadataVersion } from "../../src/lib/compile/sources";
+import { lockProject } from "../../src/lib/projects/access";
+import { getProjectMetadata } from "../../src/lib/projects/metadata.server";
+import {
+  createProjectNode,
+  renameProjectNode,
+} from "../../src/lib/projects/nodes.server";
 import {
   deleteProjectNode,
   readProjectSource,
-  saveProjectSource,
 } from "../../src/lib/projects/project-source.server";
 import {
   createProject,
-  createProjectNode,
-  deleteTrashedProject,
   getProject,
-  getProjectMetadata,
-  lockProject,
-  renameProjectNode,
+} from "../../src/lib/projects/projects.server";
+import {
+  deleteTrashedProject,
   trashProject,
-} from "../../src/lib/projects/server";
+} from "../../src/lib/projects/trash.server";
 import { collectProjectSources } from "../collection";
+import { saveProjectSource } from "./save-source";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 

@@ -47,11 +47,8 @@ import {
   useState,
 } from "react";
 
-import {
-  isMainFileCandidate,
-  projectPaths,
-  renamedProjectNodes,
-} from "#/lib/projects";
+import { isMainFileCandidate } from "#/lib/projects/main-file";
+import { projectPaths, renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { droppedEntries } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";

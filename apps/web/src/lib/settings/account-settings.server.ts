@@ -4,9 +4,9 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { aiConfig, gatewayModels } from "#/lib/ai/gateway.server";
 import type { AiModel } from "#/lib/ai/schema";
-import { nanoDollars } from "#/lib/billing";
-import { aiSpend, getAiSettings } from "#/lib/billing/server";
-import { accessibleProjects } from "#/lib/projects/server";
+import { aiSpend, getAiSettings } from "#/lib/billing/metering";
+import { nanoDollars } from "#/lib/billing/usage";
+import { accessibleProjects } from "#/lib/projects/projects.server";
 
 export async function getAccountAiSettings(db: Db, userId: string) {
   const settings = await getAiSettings(db, userId);

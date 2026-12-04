@@ -1,4 +1,4 @@
-import { type ProjectSearchMatch, searchProject } from "#/lib/projects";
+import { type ProjectSearchMatch, searchProject } from "#/lib/projects/search";
 
 /** How many files one tool call reads at once. Each stays below 1 MiB. */
 export const readConcurrency = 6;

@@ -23,16 +23,13 @@ import {
   parseJobTimeline,
   sessionHistoryParam,
   timelineRetentionMs,
-} from "#/lib/compile";
-import { projectMetadataVersion } from "#/lib/projects";
+} from "#/lib/compile/compile-history";
+import { projectMetadataVersion } from "#/lib/projects/metadata";
 import { hashSource } from "#/lib/storage";
 
-import {
-  createProject,
-  lockProject,
-  readProjectMetadata,
-  sharePrincipal,
-} from "../src/lib/projects/server";
+import { lockProject, sharePrincipal } from "../src/lib/projects/access";
+import { readProjectMetadata } from "../src/lib/projects/metadata.server";
+import { createProject } from "../src/lib/projects/projects.server";
 import {
   createShareLink,
   getSharedProject,

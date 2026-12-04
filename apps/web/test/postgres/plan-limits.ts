@@ -5,7 +5,8 @@ import type { Db } from "@texfolia/db";
 import { projectNode, subscription, user } from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
 
-import { createProject, createProjectNode } from "#/lib/projects/server";
+import { createProjectNode } from "#/lib/projects/nodes.server";
+import { createProject } from "#/lib/projects/projects.server";
 import {
   createShareLink,
   redeemShareLink,

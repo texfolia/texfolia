@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import * as v from "valibot";
 
-import { projectIdSchema } from "#/lib/projects";
+import { projectIdSchema } from "#/lib/projects/project.schema";
 
 import { AiError, aiPreferencesSchema } from "./schema";
 import { threadActionSchema } from "./threads";

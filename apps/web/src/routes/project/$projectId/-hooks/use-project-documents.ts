@@ -10,11 +10,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { useStableValue } from "#/hooks/use-stable-value";
 import { createAnalysisWorker } from "#/lib/editor/latex/workers";
-import {
-  projectMainFile,
-  type ProjectNode,
-  projectPaths,
-} from "#/lib/projects";
+import { projectMainFile } from "#/lib/projects/main-file";
+import { type ProjectNode, projectPaths } from "#/lib/projects/paths";
 
 function samePaths(
   a: ReadonlyMap<string, string>,
