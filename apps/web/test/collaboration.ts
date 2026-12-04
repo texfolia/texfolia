@@ -23,7 +23,6 @@ import * as Y from "yjs";
 import {
   decodeServerMessage,
   encodeClientMessage,
-  outdatedClientMessage,
   type ServerMessage,
 } from "#/lib/collaboration/protocol";
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
@@ -317,9 +316,9 @@ try {
     name: "other.tex",
     sizeBytes: 0n,
   });
-  async function joinOther(userId: string, people: boolean) {
+  async function joinOther(userId: string) {
     const response = await mf.dispatchFetch(
-      `${origin}/api/collaboration/${projectId}/${otherId}?protocol=2&clientId=777${people ? "&people=1" : ""}`,
+      `${origin}/api/collaboration/${projectId}/${otherId}?clientId=777`,
       {
         headers: {
           Upgrade: "websocket",
@@ -354,21 +353,15 @@ try {
   await named([ownerId, editorId, viewerId]);
   await viewer.context.close();
   await named([ownerId, editorId]);
-  const joined = await joinOther(viewerId, true);
+  const joined = await joinOther(viewerId);
   await named([ownerId, editorId, viewerId]);
   const joinedPeople = joined.messages.find(
     (message) => message.type === "people",
   );
   assert(joinedPeople?.type === "people");
   assert.equal(joinedPeople.people.length, 3);
-  const unaware = await joinOther(ownerId, false);
   joined.socket.close();
   await named([ownerId, editorId]);
-  assert(
-    !unaware.messages.some((message) => message.type === "people"),
-    "Tabs that do not ask for people must not receive them",
-  );
-  unaware.socket.close();
 
   console.log("Checking cursors and formatting");
   // Cursor positions follow minimal formatting edits, and names come from the server.
@@ -525,7 +518,7 @@ try {
     sizeBytes: BigInt(largeBytes.length),
   });
   const largeResponse = await mf.dispatchFetch(
-    `${origin}/api/collaboration/${projectId}/${largeId}?protocol=2&clientId=12345`,
+    `${origin}/api/collaboration/${projectId}/${largeId}?clientId=12345`,
     {
       headers: {
         Upgrade: "websocket",
@@ -668,7 +661,7 @@ try {
   // The failed flush discards the memory cache. Restore the pending SQLite
   // document and shorten it without first having to persist the oversized text.
   const resumed = await mf.dispatchFetch(
-    `${origin}/api/collaboration/${projectId}/${largeId}?protocol=2&clientId=12345`,
+    `${origin}/api/collaboration/${projectId}/${largeId}?clientId=12345`,
     {
       headers: {
         Upgrade: "websocket",
@@ -718,38 +711,6 @@ try {
   );
   largeSocket.close();
   largeDoc.destroy();
-
-  console.log("Checking outdated base64 JSON clients are asked to reload");
-  const outdated = await mf.dispatchFetch(
-    `${origin}/api/collaboration/${projectId}/${nodeId}?clientId=54321`,
-    {
-      headers: {
-        Upgrade: "websocket",
-        Cookie: cookies.get(ownerId) ?? "",
-        Origin: origin,
-      },
-    },
-  );
-  assert.equal(outdated.status, 101);
-  const outdatedSocket = outdated.webSocket;
-  assert(outdatedSocket);
-  const outdatedFrames: unknown[] = [];
-  outdatedSocket.addEventListener("message", (event) => {
-    outdatedFrames.push(event.data);
-  });
-  outdatedSocket.accept();
-  outdatedSocket.send(JSON.stringify({ type: "sync", vector: "AA==" }));
-  await a.page.evaluate(() => window.collaborationTest.insert(0, "!"));
-  const deadline = Date.now() + 10_000;
-  while (!outdatedFrames.length && Date.now() < deadline)
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  // Give the room time to (wrongly) forward the live edit as a binary frame.
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  assert.deepEqual(
-    outdatedFrames.map((frame) => decodeServerMessage(frame)),
-    [{ type: "error", message: outdatedClientMessage }],
-  );
-  outdatedSocket.close();
 
   console.log("Checking permission change");
   // A connected editor downgraded to viewer cannot keep writing through its socket.

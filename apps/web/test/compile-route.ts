@@ -5,7 +5,6 @@ import { join } from "node:path";
 
 import { buildSnapshotSchema } from "@texfolia/contracts";
 import {
-  project,
   projectCollaborator,
   projectJob,
   projectNode,
@@ -884,12 +883,8 @@ try {
   }
 
   // The route compiles with the engine the saved project chooses, whatever the
-  // browser sends: its texfolia.toml, else what the project's row still holds.
+  // browser sends: its texfolia.toml, else the default.
   const lua = { ...(await fixture()), id: crypto.randomUUID() };
-  await db
-    .update(project)
-    .set({ engine: "lualatex" })
-    .where(eq(project.id, lua.projectId));
   const luaSubmission = await submit({
     ...lua,
     body: { ...compileRequest, engine: "xelatex" },
@@ -897,7 +892,7 @@ try {
   assert.equal(luaSubmission.status, 202, await luaSubmission.clone().text());
   await completed(lua.projectId, lua.userId, lua.id);
   assert.equal(compiler.requests.at(-1)?.job.projectId, lua.projectId);
-  assert.equal(compiler.requests.at(-1)?.job.engine, "lualatex");
+  assert.equal(compiler.requests.at(-1)?.job.engine, "pdflatex");
 
   const configured = { ...lua, id: crypto.randomUUID() };
   const configBytes = new TextEncoder().encode(

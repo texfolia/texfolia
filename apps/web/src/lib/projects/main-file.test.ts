@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { movedMainFile, projectMainFile } from "./main-file";
+import { projectMainFile } from "./main-file";
 
 const paths = (...values: string[]) =>
   new Map(values.map((path) => [`id:${path}`, path]));
@@ -28,22 +28,4 @@ test("without main.tex the outermost first file is used in any listing order", (
 
 test("only .tex files can be the main document", () => {
   expect(projectMainFile(paths("notes.md"), "notes.md")).toBeUndefined();
-});
-
-test("the choice follows renames of the file and its folders", () => {
-  const before = new Map([
-    ["root", "/"],
-    ["folder", "thesis"],
-    ["file", "thesis/book.tex"],
-  ]);
-  const after = new Map([
-    ["root", "/"],
-    ["folder", "draft"],
-    ["file", "draft/book.tex"],
-  ]);
-  expect(movedMainFile("thesis/book.tex", before, after)).toBe(
-    "draft/book.tex",
-  );
-  expect(movedMainFile("other.tex", before, after)).toBe("other.tex");
-  expect(movedMainFile(null, before, after)).toBeNull();
 });

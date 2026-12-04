@@ -2,13 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import {
-  collaborationProtocol,
-  documentIdSchema,
-  maxNameLength,
-  peopleSearchParam,
-  protocolSearchParam,
-} from "#/lib/collaboration/protocol";
+import { documentIdSchema, maxNameLength } from "#/lib/collaboration/protocol";
 import { requestPrincipal } from "#/lib/request-principal.server";
 
 export const Route = createFileRoute("/api/collaboration/$projectId/$nodeId")({
@@ -56,10 +50,6 @@ export const Route = createFileRoute("/api/collaboration/$projectId/$nodeId")({
             userId: principal.userId,
             name: principal.name.slice(0, maxNameLength),
             awareness: null,
-            // Older tabs still speak base64 JSON; the room asks them to reload.
-            binary:
-              searchParams.get(protocolSearchParam) === collaborationProtocol,
-            people: searchParams.get(peopleSearchParam) === "1",
           }),
         );
         return env.COLLABORATION.getByName(params.projectId).fetch(

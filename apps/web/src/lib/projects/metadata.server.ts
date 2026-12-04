@@ -23,7 +23,7 @@ export async function readProjectMetadata({
   projectId: string;
   userId: string;
 }) {
-  const { canWrite, canComment, mainFile } = await lockProject({
+  const { canWrite, canComment } = await lockProject({
     tx,
     projectId,
     userId,
@@ -50,7 +50,6 @@ export async function readProjectMetadata({
     ),
     canWrite,
     canComment,
-    mainFile,
   };
 }
 

@@ -104,7 +104,7 @@ export async function checkShareLinks({
       clientId: number,
       auth: { userId: string } | { token: string },
     ) {
-      const url = `${socketUrl}?protocol=2&clientId=${clientId}`;
+      const url = `${socketUrl}?clientId=${clientId}`;
       const response = await mf.dispatchFetch(url, {
         headers: {
           Origin: origin,
@@ -217,7 +217,7 @@ export async function checkShareLinks({
       assert.equal(
         (
           await mf.dispatchFetch(
-            `${socketUrl}?protocol=2&clientId=4&share=${link.token}`,
+            `${socketUrl}?clientId=4&share=${link.token}`,
             { headers: { Origin: origin, Upgrade: "websocket", ...headers } },
           )
         ).status,
@@ -301,7 +301,7 @@ export async function checkShareLinks({
     assert.equal(guestEvents.frames.length, 1, "Revoked guest got events");
     assert.equal(
       (
-        await mf.dispatchFetch(`${socketUrl}?protocol=2&clientId=3`, {
+        await mf.dispatchFetch(`${socketUrl}?clientId=3`, {
           headers: {
             Origin: origin,
             Upgrade: "websocket",
@@ -321,7 +321,7 @@ export async function checkShareLinks({
     assert.equal(linked.closeCode(), 1008);
     assert.equal(
       (
-        await mf.dispatchFetch(`${socketUrl}?protocol=2&clientId=5`, {
+        await mf.dispatchFetch(`${socketUrl}?clientId=5`, {
           headers: {
             Origin: origin,
             Upgrade: "websocket",

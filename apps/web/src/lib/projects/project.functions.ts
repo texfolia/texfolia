@@ -118,21 +118,6 @@ export const getProject = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
     const server = await import("./projects.server");
-    const { migrateLegacyProjectSettings } =
-      await import("./project-config.server");
-    // Settings still on the project row move into texfolia.toml first, so
-    // the project opens with them in the file.
-    await migrateLegacyProjectSettings({
-      db: context.db,
-      bucket: env.SOURCES,
-      saveSource: (options) =>
-        env.COLLABORATION.getByName(data.projectId).saveSource(options),
-      userId: session.user.id,
-      projectId: data.projectId,
-    }).catch((error: unknown) => {
-      if (!(error instanceof Error && error.message === "Project not found"))
-        console.warn("Project settings migration failed", error);
-    });
     return server.getProject({
       db: context.db,
       ownerId: session.user.id,

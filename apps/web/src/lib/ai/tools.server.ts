@@ -75,15 +75,7 @@ export function projectTools({
     signal.throwIfAborted();
     const [project, nodes] = await Promise.all([
       db.query.project.findFirst({
-        columns: {
-          formatIndent: true,
-          formatWrap: true,
-          formatWidth: true,
-          spellcheckLanguage: true,
-          grammarCheck: true,
-          mainFile: true,
-          engine: true,
-        },
+        columns: { id: true },
         where: { id: projectId, deletedAt: { isNull: true } },
       }),
       db.query.projectNode.findMany({
@@ -98,7 +90,6 @@ export function projectTools({
     const settings = await savedProjectSettings(
       env.SOURCES,
       configNode?.objectKey,
-      project,
     );
     return {
       main: projectMainFile(paths, settings.mainFile)?.path,

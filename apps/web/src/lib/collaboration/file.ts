@@ -23,13 +23,10 @@ import type {
 } from "./connection";
 import {
   type ClientMessage,
-  collaborationProtocol,
   decodeServerMessage,
   encodeClientMessage,
   type MultiplexServerMessage,
-  peopleSearchParam,
   type Person,
-  protocolSearchParam,
   type ServerMessage,
 } from "./protocol";
 
@@ -432,8 +429,6 @@ export class CollaborativeFile {
     );
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("clientId", String(this.doc.clientID));
-    url.searchParams.set(protocolSearchParam, collaborationProtocol);
-    url.searchParams.set(peopleSearchParam, "1");
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;

@@ -158,8 +158,6 @@ export async function saveProject(options: {
       id: projectId,
       ownerId,
       name: `Compiler test ${projectId}`,
-      engine: options.engine ?? "pdflatex",
-      mainFile: options.mainFile ?? "main.tex",
     });
     await db.insert(projectNode).values({
       projectId,

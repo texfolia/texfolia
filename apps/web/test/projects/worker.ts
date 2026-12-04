@@ -29,10 +29,6 @@ import { sharePrincipal } from "../../src/lib/projects/access";
 import { duplicateProject } from "../../src/lib/projects/duplicate.server";
 import { createProjectNode } from "../../src/lib/projects/nodes.server";
 import {
-  migrateLegacyProjectSettings,
-  type SaveThroughRoom,
-} from "../../src/lib/projects/project-config.server";
-import {
   createProjectFromTemplate,
   importProjectFiles,
 } from "../../src/lib/projects/project-import.server";
@@ -62,23 +58,17 @@ import { saveProjectSource } from "../save-source";
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 
 /**
- * Settings the project row held move into texfolia.toml once someone who can
- * edit opens the project, keeping what the file already says.
+ * The main document texfolia.toml names opens with the project, for members
+ * and share-link guests alike.
  */
 async function checkProjectConfig({
   db,
   bucket,
-  saveSource,
   ownerId,
-  viewerId,
-  strangerId,
 }: {
   db: Db;
   bucket: SourceBucket;
-  saveSource: SaveThroughRoom;
   ownerId: string;
-  viewerId: string;
-  strangerId: string;
 }) {
   const projectId = crypto.randomUUID();
   await createProject({
@@ -86,9 +76,6 @@ async function checkProjectConfig({
     ownerId,
     data: { id: projectId, name: `Config ${projectId}` },
   });
-  await db
-    .insert(projectCollaborator)
-    .values({ projectId, userId: viewerId, role: "viewer" });
   const nodes = await db.query.projectNode.findMany({ where: { projectId } });
   const root = nodes.find((node) => node.parentId === null);
   assert(root);
@@ -104,6 +91,7 @@ async function checkProjectConfig({
       kind: "folder",
     },
   });
+  const text = (value: string) => encodeSource(new TextEncoder().encode(value));
   await createProjectNode({
     db,
     ownerId,
@@ -114,100 +102,43 @@ async function checkProjectConfig({
       parentId: folder.id,
       name: "book.tex",
       kind: "text",
-      content: encodeSource(new TextEncoder().encode("\\documentclass{book}")),
+      content: text("\\documentclass{book}"),
     },
   });
-  const legacy = {
-    mainFile: "thesis/book.tex",
-    engine: "xelatex" as const,
-    formatIndent: 4,
-    spellcheckLanguage: "en-GB",
-  };
-  await db.update(project).set(legacy).where(eq(project.id, projectId));
-  const migrate = (userId: string) =>
-    migrateLegacyProjectSettings({
-      db,
-      bucket,
-      saveSource,
-      userId,
+  const config = '[compile]\nmain = "thesis/book.tex"\n';
+  await createProjectNode({
+    db,
+    ownerId,
+    bucket,
+    data: {
+      id: crypto.randomUUID(),
       projectId,
-    });
-  assert.equal(await migrate(viewerId), false, "Viewers can't move them");
-  await assert.rejects(migrate(strangerId), /Project not found/);
-  assert.equal(await migrate(ownerId), true);
-  assert.equal(await migrate(ownerId), false, "They move once");
+      parentId: root.id,
+      name: CONFIG_FILENAME,
+      kind: "text",
+      content: text(config),
+    },
+  });
   const opened = await getProject({ db, bucket, ownerId, projectId });
-  assert.deepEqual(
-    {
-      mainFile: opened.mainFile,
-      engine: opened.engine,
-      formatIndent: opened.formatIndent,
-      spellcheckLanguage: opened.spellcheckLanguage,
-    },
-    {
-      mainFile: null,
-      engine: "pdflatex",
-      formatIndent: 2,
-      spellcheckLanguage: "en-US",
-    },
-    "The row holds the defaults",
-  );
   const paths = projectPaths(opened.nodes);
   const id = (path: string) =>
     [...paths].find(([, other]) => other === path)?.[0];
-  const configId = id(CONFIG_FILENAME);
-  assert(configId);
-  assert.equal(
-    opened.sourceContents[configId],
-    '[compile]\nmain = "thesis/book.tex"\nengine = "xelatex"\n\n[fmt]\ntabsize = 4\n\n[spelling]\nlanguage = "en-GB"\n',
-  );
+  assert.equal(opened.sourceContents[id(CONFIG_FILENAME)!], config);
   assert.equal(
     opened.sourceContents[id("thesis/book.tex")!],
     "\\documentclass{book}",
     "The main document texfolia.toml names opens with the project",
-  );
-
-  // A file that exists keeps its comments and the keys it already sets.
-  const written = "# Ours\n[fmt]\ntabsize = 8\n";
-  const node = await db.query.projectNode.findFirst({
-    where: { id: configId },
-  });
-  assert(node);
-  await saveProjectSource({
-    db,
-    bucket,
-    userId: ownerId,
-    data: {
-      projectId,
-      nodeId: configId,
-      expectedObjectKey: node.objectKey,
-      content: encodeSource(new TextEncoder().encode(written)),
-    },
-  });
-  await db
-    .update(project)
-    .set({ formatIndent: 3, engine: "lualatex" })
-    .where(eq(project.id, projectId));
-  assert.equal(await migrate(ownerId), true);
-  const merged = await getProject({ db, bucket, ownerId, projectId });
-  assert.equal(
-    merged.sourceContents[configId],
-    '# Ours\n[fmt]\ntabsize = 8\n\n[compile]\nengine = "lualatex"\n',
   );
   const link = await createShareLink({
     db,
     userId: ownerId,
     data: { projectId, role: "viewer" },
   });
-  await db
-    .update(project)
-    .set({ mainFile: "thesis/book.tex" })
-    .where(eq(project.id, projectId));
   assert.equal(
     (await getSharedProject({ db, bucket, token: link.token, projectId }))
       ?.mainFile,
     "thesis/book.tex",
-    "Guests see the row's main document under a file without one",
+    "Guests see the main document texfolia.toml names",
   );
   await db.delete(project).where(eq(project.id, projectId));
 }
@@ -350,10 +281,6 @@ async function checkLifecycle({
   );
 
   // Duplicate: any signed-in reader gets an independent personal copy.
-  await db
-    .update(project)
-    .set({ formatIndent: 4, spellcheckLanguage: "off", grammarCheck: false })
-    .where(eq(project.id, projectId));
   for (const userId of [strangerId, guest])
     await assert.rejects(
       duplicateProject({ db, bucket, userId, projectId }),
@@ -374,9 +301,6 @@ async function checkLifecycle({
   const copied = await listed(viewerId, copy.id);
   assert.equal(copied?.ownerId, viewerId);
   assert.equal(copied?.canManage, true);
-  assert.equal(copied?.formatIndent, 4);
-  assert.equal(copied?.spellcheckLanguage, "off");
-  assert.equal(copied?.grammarCheck, false);
   assert.equal(copied?.people.length, 1, "Collaborators are not copied");
   assert.equal(
     (
@@ -1049,17 +973,7 @@ export default {
           content: source("Updated nested chapter."),
         },
       });
-      await checkProjectConfig({
-        db,
-        bucket,
-        saveSource: (options) =>
-          env.COLLABORATION.getByName(options.data.projectId).saveSource(
-            options,
-          ),
-        ownerId,
-        viewerId,
-        strangerId,
-      });
+      await checkProjectConfig({ db, bucket, ownerId });
       await checkLifecycle({
         db,
         bucket,

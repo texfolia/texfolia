@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
-  boolean,
   check,
   index,
   integer,
@@ -34,14 +33,6 @@ export const projectNodeKind = pgEnum("project_node_kind", [
   "binary",
 ]);
 
-// The TeX Live engine a project compiles with. The compiler runs each through
-// latexmk; @texfolia/contracts/compiler holds the same list.
-export const compileEngine = pgEnum("compile_engine", [
-  "pdflatex",
-  "xelatex",
-  "lualatex",
-]);
-
 export const projectJobStatus = pgEnum("project_job_status", [
   "queued",
   "running",
@@ -60,19 +51,6 @@ export const project = pgTable(
       onDelete: "cascade",
     }),
     name: text("name").notNull(),
-    formatIndent: integer("format_indent").notNull().default(2),
-    formatWrap: boolean("format_wrap").notNull().default(true),
-    formatWidth: integer("format_width").notNull().default(80),
-    // The English dialect Harper checks with (en-US, en-GB or en-CA), or "off".
-    // Older values (fr, de, es) read as "off".
-    spellcheckLanguage: text("spellcheck_language").notNull().default("en-US"),
-    // Whether Harper's grammar rules run as well as spelling.
-    grammarCheck: boolean("grammar_check").notNull().default(true),
-    // The path of the document to compile. It follows renames, and is kept when
-    // the file is deleted. Null, or a missing file, means main.tex or the first
-    // .tex file.
-    mainFile: text("main_file"),
-    engine: compileEngine("engine").notNull().default("pdflatex"),
     // What every member of the owning organization may do, like Google Docs'
     // general access. Null means only the organization's owners and admins,
     // plus the people and teams granted access. Every member could edit before
@@ -88,8 +66,6 @@ export const project = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [
-    check("project_format_indent", sql`${t.formatIndent} BETWEEN 1 AND 8`),
-    check("project_format_width", sql`${t.formatWidth} BETWEEN 40 AND 200`),
     uniqueIndex("project_owner_id_name_idx")
       .on(t.ownerId, t.name)
       .where(sql`${t.deletedAt} IS NULL`),

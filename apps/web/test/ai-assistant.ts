@@ -833,7 +833,7 @@ try {
   scratchpadDoc.getText("source").insert(0, scratchpadNotes);
   const scratchpadSocket = (
     await mf.dispatchFetch(
-      `${origin}/api/collaboration/${paidProject}/${scratchpadId}?protocol=2&clientId=1`,
+      `${origin}/api/collaboration/${paidProject}/${scratchpadId}?clientId=1`,
       {
         headers: {
           Cookie: cookies.get(userId) ?? "",

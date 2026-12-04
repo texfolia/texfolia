@@ -98,7 +98,7 @@ export async function checkScratchpad({
   ) {
     const clientId = Math.floor(Math.random() * 0xffffffff);
     return mf.dispatchFetch(
-      `${origin}/api/collaboration/${projectId}/${scratchpadId}?protocol=2&clientId=${clientId}`,
+      `${origin}/api/collaboration/${projectId}/${scratchpadId}?clientId=${clientId}`,
       {
         headers: {
           Origin: origin,
@@ -244,7 +244,7 @@ export async function checkScratchpad({
     assert.equal(
       (
         await mf.dispatchFetch(
-          `${origin}/api/collaboration/${projectId}/${scratchpadId}?protocol=2&clientId=1`,
+          `${origin}/api/collaboration/${projectId}/${scratchpadId}?clientId=1`,
           { headers: { Origin: origin, Upgrade: "websocket" } },
         )
       ).status,

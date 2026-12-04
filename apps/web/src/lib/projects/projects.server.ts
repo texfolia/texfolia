@@ -392,7 +392,7 @@ export async function getProject({
     configNode && sourceContents[configNode.id] !== undefined
       ? parseConfig(sourceContents[configNode.id]!).config
       : undefined;
-  const main = projectMainFile(paths, projectSettings(config, result).mainFile);
+  const main = projectMainFile(paths, projectSettings(config).mainFile);
   const mainNode = textNode(main?.id);
   if (mainNode) await preload(mainNode);
   return {

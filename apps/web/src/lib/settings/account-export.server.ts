@@ -101,12 +101,6 @@ export async function exportAccountData(db: Db, userId: string) {
       .select({
         id: project.id,
         name: project.name,
-        mainFile: project.mainFile,
-        formatIndent: project.formatIndent,
-        formatWrap: project.formatWrap,
-        formatWidth: project.formatWidth,
-        spellcheckLanguage: project.spellcheckLanguage,
-        grammarCheck: project.grammarCheck,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
         deletedAt: project.deletedAt,

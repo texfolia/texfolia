@@ -63,48 +63,26 @@ Its edits apply at once, without Apply.
 The editor toolbar's Wrap lines control and the PDF viewer's match-theme control
 continue to save immediately.
 
-## Project formatting
+## Project settings
 
-The Project section of the dialog contains indentation, long-line wrapping, and maximum
-line width. The `project` table stores `format_indent`, `format_wrap`, and
-`format_width`. Existing and new projects start at 2 spaces, wrapping enabled,
-and 80 columns. Old browser formatting preferences are not copied to projects.
+Settings → Project edits the project's `texfolia.toml`, one key at a time,
+through the file's collaborative document, so collaborators see each change as
+they would a typed one and comments and other keys stay as written
+(`useToolchainConfigEditor`). Only people who can edit the project can change
+it. Without the file, the defaults apply: `main.tex` or the first `.tex` file
+as the main document, `pdflatex`, `en-US` spelling with grammar, and 2-space
+indentation wrapped at 80 columns.
 
-`updateProjectFormatting` validates the request and calls `lockProject` with
-write access in the update transaction. Personal owners, organization members,
-and editor collaborators can save. Viewers can read the settings. The project
-loader returns the committed formatting, which the editor uses for indentation
-and Format document. Collaborators see changes when they reload the project.
+- `[compile] main` and `engine`: the main document (see
+  [Editor workspace](editor-workspace.md#main-document)) and the TeX engine.
+- `[fmt]`: Format document's options. Each key the file sets wins over the
+  defaults.
+- `[spelling] language` (`en-US`, `en-GB`, `en-CA` or `off`) and `grammar`.
 
-Apply tries each changed storage owner in order: project formatting, project
-spelling, main document, account preferences (settings.json and keybindings.json), then
-appearance. A failed write does not block
-the others. Successful writes remain committed, errors name the failed owner,
-and the remaining draft can be retried. A failed Save never closes the form.
-A settings.json with a syntax error blocks only account preferences. Project
-settings remain available.
-
-When committed preferences or project formatting change outside Settings,
-untouched draft fields follow the new values. Fields edited in the draft keep
-their values. An immediate toolbar Wrap change cannot erase an unapplied font
-size edit.
-
-## Main document
-
-The Main document field under Project sets `project.main_file`, described in
-[Editor workspace](editor-workspace.md#main-document). `updateProjectMainFile`
-uses the same write-access check as the other project settings. The file store
-holds the saved value, because the file tree also changes it, so the settings
-draft is empty until the field changes.
+A file that isn't valid TOML, or has a value Texfolia can't use, gives the
+defaults, and its problems point at the mistake.
 
 ## Spelling and grammar
-
-The Spelling and grammar fields under Project set the project's language
-(`en-US`, `en-GB`, `en-CA` or `off`) and whether grammar is checked. The
-`project` table stores them in `spellcheck_language`, which defaults to `en-US`,
-and `grammar_check`, which defaults to true. Values from before Harper (`fr`,
-`de`, `es`) read as `off`. `updateProjectSpelling` saves both together and uses
-the same write-access check as `updateProjectFormatting`.
 
 The Spelling section edits the personal dictionary, stored as
 `spelling.words` in settings.json. Changes there take effect

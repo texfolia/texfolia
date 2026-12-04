@@ -374,7 +374,6 @@ export async function getSharedProject({
       .select({
         id: project.id,
         name: project.name,
-        mainFile: project.mainFile,
       })
       .from(projectShareLink)
       .innerJoin(
@@ -418,7 +417,7 @@ export async function getSharedProject({
   return {
     projectId: found.id,
     name: found.name,
-    mainFile: config?.compile?.main ?? found.mainFile,
+    mainFile: config?.compile?.main ?? null,
     nodes: nodes.map(({ id, parentId, name, kind }) => ({
       id,
       parentId,

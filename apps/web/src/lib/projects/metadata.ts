@@ -18,8 +18,6 @@ export const projectMetadataSchema = v.object({
   ),
   canWrite: v.boolean(),
   canComment: v.optional(v.boolean()),
-  // The chosen main document's path. See `projectMainFile`.
-  mainFile: v.optional(v.nullable(v.string()), null),
   // Changes whenever the project's review comments change. Absent for
   // share-link guests.
   commentsVersion: v.optional(v.string()),

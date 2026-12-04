@@ -5,7 +5,6 @@ import * as v from "valibot";
 import {
   maxNameLength,
   multiplexCollaborationProtocol,
-  peopleSearchParam,
   protocolSearchParam,
 } from "#/lib/collaboration/protocol";
 import { requestPrincipal } from "#/lib/request-principal.server";
@@ -48,7 +47,6 @@ export const Route = createFileRoute("/api/collaboration/$projectId/")({
             projectId: parsed.output,
             userId: principal.userId,
             name: principal.name.slice(0, maxNameLength),
-            people: searchParams.get(peopleSearchParam) === "1",
           }),
         );
         return env.COLLABORATION.getByName(parsed.output).fetch(

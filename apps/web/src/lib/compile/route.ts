@@ -287,7 +287,6 @@ export const compileHandlers = {
     const { engine } = await savedProjectSettings(
       await sourceBucket(),
       prep.configKey,
-      prep.row,
     );
 
     let revision: number | undefined;

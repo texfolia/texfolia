@@ -147,7 +147,7 @@ export function ProjectWorkspace({
     setOpen,
     syncProjectConfig,
   }));
-  const toolchain = useToolchainConfig(nodes, drafts, project);
+  const toolchain = useToolchainConfig(nodes, drafts);
 
   const {
     paths,
