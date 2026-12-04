@@ -6,7 +6,6 @@ import {
   type FixtureRequest,
   fixtureResponse,
 } from "../../../test/builds/compiler-fixture";
-import { memoryStore, type StoredObject } from "../../../test/builds/stores";
 import type { BuildInput } from "./build-input";
 import {
   compilerTarget,
@@ -14,6 +13,7 @@ import {
   fetchCompiler,
 } from "./compiler";
 import type { LivePdf } from "./live-pdf";
+import { memoryStore, type StoredObject } from "./stores.testing";
 import { EngineError, HttpError } from "./types";
 import type { Engine } from "./types";
 

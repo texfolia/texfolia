@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { chromium, type Page } from "playwright";
 
-import { scratchpadId } from "#/lib/collaboration";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 
 import type { RuntimeTest } from "./editor-runtime/browser";
 import {

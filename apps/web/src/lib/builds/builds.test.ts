@@ -6,14 +6,10 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { savedOutputs, type TestEngine } from "../../../test/builds/engine";
-import { createBuildsRuntime } from "../../../test/builds/runtime";
-import {
-  buildText,
-  memoryStore,
-  type StoredObject,
-} from "../../../test/builds/stores";
 import { ProjectCoordinatorCore } from "./coordinator";
+import { savedOutputs, type TestEngine } from "./engine.testing";
+import { createBuildsRuntime } from "./runtime.testing";
+import { buildText, memoryStore, type StoredObject } from "./stores.testing";
 import { EngineError, HttpError } from "./types";
 
 const timing = {

@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, revertEdits } from "#/lib/ai/revert";
 import type { Store } from "#/lib/external-store";
-import { projectNodePaths, projectPaths } from "#/lib/projects";
+import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,

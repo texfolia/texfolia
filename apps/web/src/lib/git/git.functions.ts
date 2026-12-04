@@ -3,13 +3,13 @@ import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
 import { ensureSession } from "#/lib/auth.functions";
-import { gitActionSchema, gitRemoteSchema } from "#/lib/git";
-import { projectNameSchema } from "#/lib/projects";
+import { gitActionSchema, gitRemoteSchema } from "#/lib/git/schema";
+import { projectNameSchema } from "#/lib/projects/project.schema";
 
 export const getGitAccounts = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {
     const session = await ensureSession();
-    const { gitAccounts } = await import("./server");
+    const { gitAccounts } = await import("./actions");
     return gitAccounts({ db: context.db, userId: session.user.id });
   },
 );
@@ -18,7 +18,7 @@ export const getGitBranch = createServerFn({ method: "GET" })
   .validator(v.object({ projectId: v.pipe(v.string(), v.uuid()) }))
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const { gitBranch } = await import("./server");
+    const { gitBranch } = await import("./actions");
     return gitBranch({
       db: context.db,
       projectId: data.projectId,
@@ -52,8 +52,9 @@ export const importGitProject = createServerFn({ method: "POST" })
   .validator(v.object({ name: projectNameSchema, remote: gitRemoteSchema }))
   .handler(async ({ data, context }) => {
     const session = await ensureSession();
-    const { createProject, deleteTrashedProject, trashProject } =
-      await import("#/lib/projects/server");
+    const { createProject } = await import("#/lib/projects/projects.server");
+    const { deleteTrashedProject, trashProject } =
+      await import("#/lib/projects/trash.server");
     const created = await createProject({
       db: context.db,
       ownerId: session.user.id,

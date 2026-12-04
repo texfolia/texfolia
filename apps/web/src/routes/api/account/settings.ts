@@ -5,7 +5,7 @@ import {
   maxNameLength,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
 // The WebSocket for the signed-in user's settings.json and keybindings.json.
 export const Route = createFileRoute("/api/account/settings")({

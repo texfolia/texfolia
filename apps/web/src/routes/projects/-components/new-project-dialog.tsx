@@ -15,8 +15,6 @@ import {
 } from "@texfolia/ui/components/dialog";
 import { useState } from "react";
 
-import { readSession } from "#/lib/session-storage";
-
 import { FilesProjectForm } from "./files-project-form";
 import { GitImport } from "./git-import";
 import { ProjectForm } from "./project-form";
@@ -65,9 +63,16 @@ export function NewProjectDialog({
   /** Opens on the Template form with this starter selected. */
   template?: string;
 }) {
-  const [source, setSource] = useState<Source | null>(() =>
-    template ? "template" : readSession("texfolia.git.import") ? "git" : null,
-  );
+  const [source, setSource] = useState<Source | null>(() => {
+    if (template) return "template";
+    try {
+      // A Git import resumes here after the provider's sign-in.
+      if (sessionStorage.getItem("texfolia.git.import")) return "git";
+    } catch {
+      // Session storage is optional.
+    }
+    return null;
+  });
   const [pending, setPending] = useState(false);
   const selection = sources.find((item) => item.id === source);
   return (

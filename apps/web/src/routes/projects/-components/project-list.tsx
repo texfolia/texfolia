@@ -65,7 +65,6 @@ import {
   type PaymentIssue,
   PaymentIssueBanner,
 } from "#/components/payment-issue-banner";
-import { readSession } from "#/lib/session-storage";
 import {
   useProjects,
   useProjectsPagination,
@@ -104,7 +103,11 @@ export function ProjectList({
   });
   useAppShortcut("newProject", () => setCreating(true));
   useEffect(() => {
-    if (readSession("texfolia.git.import")) setCreating(true);
+    try {
+      if (sessionStorage.getItem("texfolia.git.import")) setCreating(true);
+    } catch {
+      // Session storage is optional.
+    }
   }, []);
   useEffect(() => {
     if (template) setCreating(true);

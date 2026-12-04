@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import * as v from "valibot";
 
-import { projectIdSchema } from "#/lib/projects";
+import { projectIdSchema } from "#/lib/projects/project.schema";
 
 import { AiError, aiPreferencesSchema } from "./schema";
 import { threadActionSchema } from "./threads";
@@ -120,8 +120,8 @@ export const refreshAssistantUsage = createServerFn({ method: "POST" })
 export const generateCommitMessage = createServerFn({ method: "POST" })
   .validator(projectIdSchema)
   .handler(async ({ context, data }) => {
-    const { assistantRequest, runAssistant } =
-      await import("./assistant.server");
+    const { assistantRequest } = await import("./assistant.server");
+    const { runAssistant } = await import("./chat.server");
     const request = getRequest();
     const { projectId } = data;
     return assistantRequest({

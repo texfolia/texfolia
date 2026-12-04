@@ -15,15 +15,15 @@ import {
 } from "#/lib/builds/client";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { formatChanges } from "#/lib/editor/latex/format";
-import type { GitAction } from "#/lib/git";
 import { runGit } from "#/lib/git/actions";
+import type { GitAction } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
-import { liveAccessMs } from "#/lib/projects";
 import {
   lockProject,
   lockProjectReaders,
   shareLinkIdOf,
 } from "#/lib/projects/access";
+import { liveAccessMs } from "#/lib/projects/roles";
 import {
   decodeSource,
   hashSource,
@@ -43,7 +43,6 @@ import {
   maxNameLength,
   type MultiplexClientMessage,
   type MultiplexServerMessage,
-  outdatedClientMessage,
   readAwareness,
   scratchpadId,
   type ServerMessage,
@@ -85,10 +84,6 @@ const singleAttachmentSchema = v.object({
       at: v.number(),
     }),
   ),
-  // False for tabs still on the base64 JSON protocol, which only get told to reload.
-  binary: v.optional(v.boolean(), false),
-  // Whether the tab understands `people` messages.
-  people: v.optional(v.boolean(), false),
 });
 const multiplexAttachmentSchema = v.object({
   multiplex: v.literal(true),
@@ -99,7 +94,6 @@ const multiplexAttachmentSchema = v.object({
     v.string(),
     v.transform((name) => name.slice(0, maxNameLength)),
   ),
-  people: v.optional(v.boolean(), false),
 });
 const attachmentSchema = v.union([
   multiplexAttachmentSchema,
@@ -861,15 +855,10 @@ export class ProjectCollaboration extends DurableObject<Env> {
     await this.reconcile(project, read.nodes);
   }
 
-  private receives(ws: WebSocket, presence: boolean, binary: boolean) {
+  private receives(ws: WebSocket, presence: boolean) {
     if (ws.readyState !== WebSocket.OPEN) return false;
-    const info = this.info(ws);
-    // Outdated tabs cannot read binary frames, and anonymous share-link viewers
-    // never see who else is in the project.
-    const supportsBinary = isMultiplex(info) || info.binary;
-    return (
-      (supportsBinary || !binary) && !(presence && isAnonymous(info.userId))
-    );
+    // Anonymous share-link viewers never see who else is in the project.
+    return !(presence && isAnonymous(this.info(ws).userId));
   }
 
   private async deliver(
@@ -889,12 +878,10 @@ export class ProjectCollaboration extends DurableObject<Env> {
         multiplexFrame ??= encodeMultiplexServerMessage(
           toMultiplexServerMessage(message, nodeId),
         );
-        if (this.receives(ws, presence, typeof multiplexFrame !== "string"))
-          multiplexRecipients.push(ws);
+        if (this.receives(ws, presence)) multiplexRecipients.push(ws);
       } else {
         legacyFrame ??= encodeServerMessage(message);
-        if (this.receives(ws, presence, typeof legacyFrame !== "string"))
-          legacyRecipients.push(ws);
+        if (this.receives(ws, presence)) legacyRecipients.push(ws);
       }
     }
     const recipients = [...legacyRecipients, ...multiplexRecipients];
@@ -944,7 +931,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
         continue;
       }
       if (ws === closing) continue;
-      if (!info.binary || isAnonymous(info.userId)) continue;
+      if (isAnonymous(info.userId)) continue;
       const at = info.awareness?.at ?? 0;
       const existing = users.get(info.userId);
       if (!existing || at >= existing.at)
@@ -997,9 +984,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
     this.ctx.waitUntil(
       this.enqueue(peopleQueue, () =>
         this.deliver(
-          this.openSockets().filter(
-            (ws) => ws !== except && this.info(ws).people,
-          ),
+          this.openSockets().filter((ws) => ws !== except),
           this.people(closing, closingNodeId),
         ),
       ).catch((error: unknown) =>
@@ -1060,15 +1045,13 @@ export class ProjectCollaboration extends DurableObject<Env> {
       throw error;
     }
     return this.edit(nodeId, async () => {
-      if (info.binary)
-        await this.document(info, node && { source: node, seen });
+      await this.document(info, node && { source: node, seen });
       this.remember([[userId, { canWrite }]], started);
       // Access may have been revoked since the check.
       if (!this.verified(userId)) await this.checkAccess(projectId, [userId]);
       if (!this.verified(userId))
         return new Response("File not found", { status: 404 });
-      const joined =
-        info.binary && !isAnonymous(userId) && !this.present().has(userId);
+      const joined = !isAnonymous(userId) && !this.present().has(userId);
       const pair = new WebSocketPair();
       pair[1].serializeAttachment(info);
       this.ctx.acceptWebSocket(pair[1], [nodeId]);
@@ -1284,7 +1267,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
             nodeId,
           );
           if (joined) this.broadcastPeople(ws);
-          if (info.people) await this.send(ws, this.people());
+          await this.send(ws, this.people());
           await this.sendPeerAwareness(ws, nodeId);
           break;
         }
@@ -1355,11 +1338,6 @@ export class ProjectCollaboration extends DurableObject<Env> {
     let requestId: string | undefined;
     try {
       const { nodeId } = info;
-      if (!info.binary) {
-        // The tab keeps its offline edits and merges them after reloading.
-        await this.send(ws, { type: "error", message: outdatedClientMessage });
-        return undefined;
-      }
       const data = decodeClientMessage(message);
       if (data.type === "save") requestId = data.id;
       await this.verify([ws]);
@@ -1378,7 +1356,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
             canWrite: access.canWrite,
             user: this.user(info),
           });
-          if (info.people) await this.send(ws, this.people());
+          await this.send(ws, this.people());
           await this.sendPeerAwareness(ws, nodeId);
           break;
         }
@@ -1804,18 +1782,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
       return;
     }
     await this.edit(info.nodeId, async () => {
-      if (info.binary) {
-        const current = this.info(ws);
-        const awareness = isMultiplex(current) ? null : current.awareness;
-        const update = awarenessFrame(
-          info.clientId,
-          (awareness?.clock ?? 0) + 1,
-          null,
-        );
-        await this.broadcast(info.nodeId, { type: "awareness", update }, ws);
-        if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
-          this.broadcastPeople(ws, ws);
-      }
+      const current = this.info(ws);
+      const awareness = isMultiplex(current) ? null : current.awareness;
+      const update = awarenessFrame(
+        info.clientId,
+        (awareness?.clock ?? 0) + 1,
+        null,
+      );
+      await this.broadcast(info.nodeId, { type: "awareness", update }, ws);
+      if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
+        this.broadcastPeople(ws, ws);
       ws.close(closeCode(code), reason);
     });
   }

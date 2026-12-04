@@ -11,7 +11,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type * as v from "valibot";
 
 import { notifyProjectCommentChanged } from "#/lib/builds/client";
-import type { EmailDelivery } from "#/lib/email";
+import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   listProjectAccessiblePeople,
   resolveProjectMentions,
@@ -26,8 +26,8 @@ import {
   deliverQueuedEmails,
   recordMentionNotifications,
 } from "#/lib/notifications/notifications.server";
-import type { ProjectTransaction } from "#/lib/projects/server";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
+import type { ProjectTransaction } from "#/lib/projects/access";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 
 import { decodeCommentPosition } from "./anchor";
 import {

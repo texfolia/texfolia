@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { AssistantThread, StoredMessage } from "./threads";
+import type { AssistantThread, StoredMessage } from "#/lib/ai/threads";
 
 /** The open chat, and what it tells the list of chats about itself. */
 type OpenThread = {

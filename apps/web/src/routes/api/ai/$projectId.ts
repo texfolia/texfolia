@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { assistantRequest, runAssistant } from "#/lib/ai/assistant.server";
+import { assistantRequest } from "#/lib/ai/assistant.server";
+import { runAssistant } from "#/lib/ai/chat.server";
 
 export const Route = createFileRoute("/api/ai/$projectId")({
   server: {

@@ -7,7 +7,7 @@ import { projectPlan } from "#/lib/billing/entitlements";
 import {
   createProjectFromTemplateSchema,
   importProjectFilesSchema,
-} from "#/lib/projects";
+} from "#/lib/projects/project.schema";
 import { decodeSource, encodeSource } from "#/lib/storage";
 import {
   checkSourceFileSize,

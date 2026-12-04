@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import { documentCachingStopped } from "#/lib/collaboration/browser";
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import { documentCachingStopped } from "#/lib/collaboration/cache";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
-import {
-  assertProjectSourcePaths,
-  projectMetadataVersion,
-  projectPaths,
-} from "#/lib/projects";
+import { projectMetadataVersion } from "#/lib/projects/metadata";
+import { assertProjectSourcePaths, projectPaths } from "#/lib/projects/paths";
 import {
   encodeSource,
   type SourceFiles,

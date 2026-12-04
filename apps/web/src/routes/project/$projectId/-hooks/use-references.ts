@@ -1,7 +1,7 @@
 import { entryAppendix, newBibFile } from "@texfolia/latex-analysis";
 import { useMemo, useState } from "react";
 
-import type { ProjectNode } from "#/lib/projects";
+import type { ProjectNode } from "#/lib/projects/paths";
 import { encodeSource } from "#/lib/storage";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
 import type { useProjectFiles } from "#/providers/project-files-provider";

@@ -18,16 +18,14 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
-  collaborationProtocol,
   decodeServerMessage,
   encodeClientMessage,
-  protocolSearchParam,
-} from "#/lib/collaboration";
-import { type GitProvider, gitProvider } from "#/lib/git";
-import { gitHttp, GitRepository } from "#/lib/git/server";
+} from "#/lib/collaboration/protocol";
+import { type GitProvider, gitProvider } from "#/lib/git/providers";
+import { gitHttp, GitRepository } from "#/lib/git/repository";
 import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
 
-import { createProject } from "../src/lib/projects/server";
+import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   authFixtureBindings,
@@ -230,7 +228,7 @@ try {
       updatedAt: new Date(),
     });
     const socketResponse = await mf.dispatchFetch(
-      `${(await mf.ready).origin}/api/collaboration/${projectId}/${node.id}?${protocolSearchParam}=${collaborationProtocol}`,
+      `${(await mf.ready).origin}/api/collaboration/${projectId}/${node.id}`,
       {
         headers: {
           Upgrade: "websocket",

@@ -1,7 +1,6 @@
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
-import type * as v from "valibot";
 
 import {
   invalidateSourceBuild,
@@ -13,79 +12,12 @@ import {
   collectCollaborationSources,
   requestCollaborationCleanup,
 } from "#/lib/collaboration/cleanup";
-import { lockProject } from "#/lib/projects/server";
-import { decodeSource, type saveSourceSchema } from "#/lib/storage";
+import { lockProject } from "#/lib/projects/access";
 import {
-  checkProjectQuota,
   collectSourceGarbage,
-  commitSources,
-  prepareSourceBytes,
   retireSources,
   type SourceBucket,
 } from "#/lib/storage/server";
-
-export async function saveProjectSource({
-  db,
-  bucket,
-  userId,
-  data,
-}: {
-  db: Db;
-  bucket: SourceBucket;
-  userId: string;
-  data: v.InferOutput<typeof saveSourceSchema>;
-}) {
-  const { projectId } = data;
-  const bytes = decodeSource(data.content);
-  const upload = await prepareSourceBytes(projectId, bytes);
-  const { objectKey, sizeBytes } = upload;
-  const version = await commitSources({
-    db,
-    bucket,
-    projectId,
-    uploads: [upload],
-    run: async (tx) => {
-      await lockProject({ tx, projectId, userId });
-      const node = await tx.query.projectNode.findFirst({
-        where: {
-          id: data.nodeId,
-          projectId,
-          deletedAt: { isNull: true },
-        },
-      });
-      if (!node || node.kind === "folder") throw new Error("File not found");
-      if (node.objectKey !== data.expectedObjectKey)
-        throw new Error(
-          "File changed on the server. Reopen the project before recovering your local draft.",
-        );
-      if (node.kind === "text")
-        new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
-          bytes,
-        );
-      await checkProjectQuota(tx, projectId, {
-        previousSize: node.sizeBytes,
-        sizeBytes,
-      });
-      if (node.objectKey !== objectKey)
-        await retireSources(tx, projectId, [node.objectKey]);
-      const updatedAt = new Date();
-      await tx
-        .update(projectNode)
-        .set({ objectKey, sizeBytes, updatedAt })
-        .where(eq(projectNode.id, node.id));
-      await tx
-        .update(project)
-        .set({ updatedAt })
-        .where(eq(project.id, projectId));
-      return { objectKey, updatedAt: updatedAt.getTime() };
-    },
-  });
-  await Promise.all([
-    invalidateSourceBuild(projectId),
-    notifyProjectMetadataChanged(projectId),
-  ]);
-  return version;
-}
 
 export async function deleteProjectNode({
   db,

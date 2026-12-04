@@ -11,7 +11,7 @@ import {
 } from "@texfolia/ui/components/dropdown-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { type Person, scratchpadId } from "#/lib/collaboration";
+import { type Person, scratchpadId } from "#/lib/collaboration/protocol";
 import { useWorkspace } from "#/providers/workspace-provider";
 
 type OnlinePerson = Person & { key: string };

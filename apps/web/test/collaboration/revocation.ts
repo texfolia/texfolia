@@ -20,7 +20,7 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,
@@ -86,7 +86,7 @@ export async function checkRevocation({
         Cookie: cookies.get(userId) ?? "",
         Origin: origin,
       });
-      const socketUrl = `${origin}/api/collaboration/${projectId}/${nodeId}?protocol=2&clientId=123`;
+      const socketUrl = `${origin}/api/collaboration/${projectId}/${nodeId}?clientId=123`;
       const eventsUrl = `${origin}/api/compile/${projectId}?events=1`;
       try {
         if (ownership === "organization") {

@@ -12,9 +12,9 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
-import { createProject } from "../../src/lib/projects/server";
+import { createProject } from "../../src/lib/projects/projects.server";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,
@@ -74,7 +74,7 @@ export async function checkRooms({
   }[] = [];
   async function connect(userId: string, nodeId: string) {
     const response = await mf.dispatchFetch(
-      `${origin}/api/collaboration/${projectId}/${nodeId}?protocol=2&clientId=123`,
+      `${origin}/api/collaboration/${projectId}/${nodeId}?clientId=123`,
       {
         headers: {
           Upgrade: "websocket",

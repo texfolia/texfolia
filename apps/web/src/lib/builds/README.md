@@ -15,7 +15,7 @@ project's engine in the manifest.
 | `job-persistence.server.ts` | The `project_job` row: reservation, preview timing, and reconciliation with the coordinator                               |
 | `coordinator.ts`            | `ProjectCoordinatorCore`: revisions, 300 ms debounce, cancellation, retries, publication, and retention                   |
 | `compiler.ts`               | Runs a build on the compiler: requests, cache archives, cancellation, and per-plan priority                               |
-| `artifacts.ts`              | Streams a build's artifacts to storage as the compiler sends them                                                         |
+| `artifacts.ts`              | The names a build's PDF and log have, from its main file                                                                  |
 | `live-pdf.ts`               | The PDF of a running build, for viewers that keep up and those that do not                                                |
 | `live-object.server.ts`     | `LiveProject`: hibernatable viewer sockets, guarded streams, and access revocation                                        |
 | `live-access.ts`            | Cached viewer access, and the check before each delivery                                                                  |

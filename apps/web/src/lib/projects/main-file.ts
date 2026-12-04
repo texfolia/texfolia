@@ -28,18 +28,3 @@ export function projectMainFile(
   }
   return named ?? fallback;
 }
-
-/**
- * Where the main document is after files moved, given the paths of every node
- * before and after.
- */
-export function movedMainFile(
-  mainFile: string | null,
-  before: ReadonlyMap<string, string>,
-  after: ReadonlyMap<string, string>,
-) {
-  if (mainFile === null) return null;
-  for (const [id, path] of before)
-    if (path === mainFile) return after.get(id) ?? mainFile;
-  return mainFile;
-}

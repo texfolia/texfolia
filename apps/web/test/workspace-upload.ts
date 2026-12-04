@@ -11,13 +11,12 @@ import {
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
+import { projectNodePaths, renamedProjectNodes } from "#/lib/projects/paths";
 import {
   createNodeSchema,
-  projectNodePaths,
-  renamedProjectNodes,
   renameNodeSchema,
-} from "#/lib/projects";
+} from "#/lib/projects/project.schema";
 import { decodeSource, hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
@@ -52,13 +51,6 @@ const project: ProjectDetails = {
   createdAt: new Date(),
   updatedAt: new Date(),
   deletedAt: null,
-  formatIndent: 2,
-  formatWrap: true,
-  formatWidth: 80,
-  spellcheckLanguage: "off",
-  grammarCheck: true,
-  engine: "pdflatex",
-  mainFile: null,
   organizationRole: null,
   role: "editor",
   canWrite: true,

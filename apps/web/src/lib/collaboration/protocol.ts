@@ -26,19 +26,10 @@ const maxCursorLength = 512;
 const maxControlLength = 1024;
 
 /**
- * Clients that speak this protocol connect with `?protocol=2`. Older tabs that
- * still send base64 JSON are told to reload instead of being synchronized.
- */
-export const collaborationProtocol = "2";
-/**
  * Multiplexed project sockets carry every open file over one WebSocket.
  */
 export const multiplexCollaborationProtocol = "3";
 export const protocolSearchParam = "protocol";
-/** Clients that understand `people` messages connect with `?people=1`. */
-export const peopleSearchParam = "people";
-export const outdatedClientMessage =
-  "Texfolia was updated. Reload this page to keep collaborating; your offline edits are kept in this browser.";
 
 // Yjs traffic travels as binary frames whose first byte is the message type,
 // as y-websocket does. Control messages (`save`, `saved`, `error`, `people`)

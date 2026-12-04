@@ -2,12 +2,12 @@ import type { Db } from "@texfolia/db";
 import { projectScratchpadMention } from "@texfolia/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { EmailDelivery } from "#/lib/email";
+import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   deliverQueuedEmails,
   recordMentionNotifications,
 } from "#/lib/notifications/notifications.server";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/server";
+import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 
 import {
   listProjectAccessiblePeople,

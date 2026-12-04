@@ -7,14 +7,13 @@ import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
+import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
+import { reconcileTeamSeats } from "#/lib/billing/seats";
 import {
-  aiEntitlement,
-  compilePlan,
   createBillingPlugin,
   enforceBillingScope,
   isStripeAutomaticTaxEnabled,
-  reconcileTeamSeats,
-} from "#/lib/billing/server";
+} from "#/lib/billing/stripe";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 
 const key = process.env.STRIPE_SECRET_KEY;

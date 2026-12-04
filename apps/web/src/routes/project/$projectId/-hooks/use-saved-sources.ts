@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import { fetchSource } from "#/lib/storage/browser";

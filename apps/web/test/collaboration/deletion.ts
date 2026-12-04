@@ -20,10 +20,10 @@ import {
   decodeServerMessage,
   encodeClientMessage,
   type ServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 import { hashSource } from "#/lib/storage";
 
-import { createProject } from "../../src/lib/projects/server";
+import { createProject } from "../../src/lib/projects/projects.server";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,
@@ -104,7 +104,7 @@ export async function checkDeletion({
     return { projectId: created.id, node };
   }
   async function connect(projectId: string, nodeId: string) {
-    const url = `${origin}/api/collaboration/${projectId}/${nodeId}?protocol=2&clientId=123`;
+    const url = `${origin}/api/collaboration/${projectId}/${nodeId}?clientId=123`;
     const response = await mf.dispatchFetch(url, {
       headers: { Upgrade: "websocket", Cookie: cookie, Origin: origin },
     });

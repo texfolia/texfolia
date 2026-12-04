@@ -7,11 +7,6 @@ import {
 import * as v from "valibot";
 
 import {
-  projectNameSchema,
-  projectTagsSchema,
-  renameProjectSchema,
-} from "#/lib/projects";
-import {
   createProject,
   getProjects,
   type Project,
@@ -19,6 +14,11 @@ import {
   setProjectTags,
   trashProject,
 } from "#/lib/projects/project.functions";
+import {
+  projectNameSchema,
+  projectTagsSchema,
+  renameProjectSchema,
+} from "#/lib/projects/project.schema";
 import { createQueryCollection } from "#/lib/query-collection";
 
 type ProjectsPage = { projects: Project[]; nextCursor: string | null };
@@ -140,13 +140,6 @@ export function createProjectsStore({
           createdAt: now,
           updatedAt: now,
           deletedAt: null,
-          formatIndent: 2,
-          formatWrap: true,
-          formatWidth: 80,
-          spellcheckLanguage: "en-US",
-          grammarCheck: true,
-          engine: "pdflatex",
-          mainFile: null,
           organizationRole: null,
           collaborators: [],
           owner: null,

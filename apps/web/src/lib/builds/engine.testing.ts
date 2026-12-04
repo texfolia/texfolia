@@ -1,6 +1,6 @@
-import { logPath, pdfPath } from "#/lib/builds/artifacts";
-import { LivePdf } from "#/lib/builds/live-pdf";
-import type { Engine, ObjectStore } from "#/lib/builds/types";
+import { logPath, pdfPath } from "./artifacts";
+import { LivePdf } from "./live-pdf";
+import type { Engine, ObjectStore } from "./types";
 
 type Outputs = {
   pdf: Uint8Array;

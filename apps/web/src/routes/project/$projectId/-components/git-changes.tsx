@@ -6,7 +6,7 @@ import {
   ContextMenuTrigger,
 } from "@texfolia/ui/components/context-menu";
 
-import type { GitStatus } from "#/lib/git";
+import type { GitStatus } from "#/lib/git/schema";
 import { useWorkspaceActions } from "#/providers/workspace-provider";
 import type { Git } from "#/routes/project/$projectId/-hooks/use-git";
 

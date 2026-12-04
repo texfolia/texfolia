@@ -15,10 +15,9 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { projectPaths } from "#/lib/projects";
+import { projectPaths } from "#/lib/projects/paths";
 import {
   configValueProblem,
-  type LegacyProjectSettings,
   type ProjectSettings,
   projectSettings,
 } from "#/lib/projects/project-config";
@@ -58,14 +57,13 @@ function useConfigParserReady() {
 /**
  * The project's texfolia.toml, read from its root as it's edited by the Rust
  * parser the texfolia command uses, and the settings it gives over the
- * project's row. A file that isn't valid gives no config, and its problems
+ * defaults. A file that isn't valid gives no config, and its problems
  * point at the mistake. Unknown lint rule codes are warnings: the rest of the
  * config still applies.
  */
 export function useToolchainConfig(
   nodes: readonly ProjectNode[],
   drafts: FileDrafts,
-  legacy: LegacyProjectSettings,
 ): {
   id: string | undefined;
   text: string | undefined;
@@ -80,27 +78,16 @@ export function useToolchainConfig(
   const text = useSyncExternalStore(drafts.subscribe, () =>
     id === undefined ? undefined : drafts.get(id)?.value,
   );
-  const { formatIndent, formatWrap, formatWidth } = legacy;
-  const { spellcheckLanguage, grammarCheck, mainFile, engine } = legacy;
   const ready = useConfigParserReady();
   return useMemo(() => {
-    const row = {
-      formatIndent,
-      formatWrap,
-      formatWidth,
-      spellcheckLanguage,
-      grammarCheck,
-      mainFile,
-      engine,
-    };
-    // Until the parser loads, the row's settings apply, as they do with no file.
+    // Until the parser loads, the defaults apply, as they do with no file.
     if (text === undefined || !ready)
       return {
         id,
         text,
         config: undefined,
         problems: noProblems,
-        settings: projectSettings(undefined, row),
+        settings: projectSettings(undefined),
       };
     const { config, diagnostics } = parseConfig(text, CONFIG_FILENAME);
     return {
@@ -111,20 +98,9 @@ export function useToolchainConfig(
         ...diagnostic,
         path: CONFIG_FILENAME,
       })),
-      settings: projectSettings(config, row),
+      settings: projectSettings(config),
     };
-  }, [
-    id,
-    text,
-    ready,
-    formatIndent,
-    formatWrap,
-    formatWidth,
-    spellcheckLanguage,
-    grammarCheck,
-    mainFile,
-    engine,
-  ]);
+  }, [id, text, ready]);
 }
 
 /**

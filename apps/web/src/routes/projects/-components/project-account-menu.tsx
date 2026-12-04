@@ -22,8 +22,13 @@ import {
 import { useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
+import { authClient } from "#/lib/auth-client";
+import {
+  clearCollaborationCaches,
+  stopDocumentCaching,
+} from "#/lib/collaboration/cache";
+import { closeAccountSettings } from "#/lib/settings/account-settings.browser";
 import { settingsLinks } from "#/lib/settings/settings-navigation";
-import { signOut } from "#/lib/sign-out";
 
 import { initials } from "./project-columns";
 
@@ -95,7 +100,13 @@ export function ProjectAccountMenu({
           setPending(true);
           setError("");
           try {
-            await signOut(user.id);
+            const { error } = await authClient.signOut();
+            if (error) throw new Error("Could not sign out. Try again.");
+            stopDocumentCaching();
+            // This tab's settings documents close before their caches are
+            // deleted, or deleting them would start a second navigation.
+            closeAccountSettings(user.id);
+            await clearCollaborationCaches(user.id);
             window.location.assign("/");
           } catch (cause) {
             setError(

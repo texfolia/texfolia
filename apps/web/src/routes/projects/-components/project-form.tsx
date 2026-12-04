@@ -6,7 +6,7 @@ import { Input } from "@texfolia/ui/components/input";
 import { useId, useState } from "react";
 import * as v from "valibot";
 
-import { projectNameSchema } from "#/lib/projects";
+import { projectNameSchema } from "#/lib/projects/project.schema";
 import { useProjects } from "#/providers/projects-provider";
 
 const projectFormSchema = v.object({ name: projectNameSchema });

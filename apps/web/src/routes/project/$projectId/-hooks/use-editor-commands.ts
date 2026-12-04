@@ -8,7 +8,7 @@ import type {
 } from "@uiw/react-codemirror";
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import type { EditorCommand } from "#/lib/editor/position";
 
 const readonlyBlockedCommands = new Set<EditorCommand>([

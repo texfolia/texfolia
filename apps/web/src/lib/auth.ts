@@ -16,14 +16,13 @@ import {
   getStripeClient,
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
+import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
   deleteAccountEmail,
-  type EmailMessage,
-  sendEmail,
   signInCodeEmail,
   verifyEmailEmail,
-} from "#/lib/email";
+} from "#/lib/email/messages";
 import { lazy } from "#/lib/lazy";
 import {
   afterOrganizationAuth,

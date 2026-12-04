@@ -69,7 +69,7 @@ import {
 import { defaultFormatSettings } from "#/lib/editor/latex/format";
 import { cachedLatexMacros } from "#/lib/editor/math/preview";
 import type { EditorCommand } from "#/lib/editor/position";
-import { formatImageSnippet } from "#/lib/projects";
+import { formatImageSnippet } from "#/lib/projects/upload";
 import {
   refreshDecorations,
   SourceDecorations,

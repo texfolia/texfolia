@@ -37,7 +37,7 @@ import {
   yUndoManagerKeymap,
 } from "y-codemirror.next";
 
-import type { CollaborativeFile } from "#/lib/collaboration/browser";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import {
   clipboardImageFiles,
   droppedImageFiles,

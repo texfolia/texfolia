@@ -11,13 +11,13 @@ import { toast } from "@texfolia/ui/components/toast";
 import { useEffect, useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
-import { trashRetentionDays } from "#/lib/projects";
 import {
   deleteTrashedProject,
   getTrashedProjects,
   restoreProject,
   type TrashedProject,
 } from "#/lib/projects/project.functions";
+import { trashRetentionDays } from "#/lib/projects/project.schema";
 import { useProjects } from "#/providers/projects-provider";
 
 function TrashDate({ date }: { date: Date }) {

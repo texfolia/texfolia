@@ -20,8 +20,8 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { storedMessageSchema } from "#/lib/ai/threads";
-import { nanoDollars } from "#/lib/billing";
-import { projectPaths } from "#/lib/projects";
+import { nanoDollars } from "#/lib/billing/usage";
+import { projectPaths } from "#/lib/projects/paths";
 import type { SourceBucket } from "#/lib/storage/server";
 import { type ZipEntry, zipStream } from "#/lib/storage/zip";
 
@@ -101,12 +101,6 @@ export async function exportAccountData(db: Db, userId: string) {
       .select({
         id: project.id,
         name: project.name,
-        mainFile: project.mainFile,
-        formatIndent: project.formatIndent,
-        formatWrap: project.formatWrap,
-        formatWidth: project.formatWidth,
-        spellcheckLanguage: project.spellcheckLanguage,
-        grammarCheck: project.grammarCheck,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
         deletedAt: project.deletedAt,

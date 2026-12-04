@@ -12,13 +12,13 @@ import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
 import { ByteBudget } from "#/lib/map-limit";
-import { projectPaths } from "#/lib/projects";
 import {
   isProjectManager,
   lockProject,
   type ProjectAccessRequest,
   type ProjectTransaction,
-} from "#/lib/projects/server";
+} from "#/lib/projects/access";
+import { projectPaths } from "#/lib/projects/paths";
 import { sourceHashFromKey } from "#/lib/storage";
 import {
   checkSourceFileSize,

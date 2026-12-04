@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import {
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
-} from "#/lib/collaboration";
+} from "#/lib/collaboration/protocol";
 
 type Socket = { send(message: Uint8Array | string): unknown };
 

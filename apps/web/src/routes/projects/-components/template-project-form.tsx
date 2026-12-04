@@ -8,8 +8,8 @@ import { useId, useState } from "react";
 import * as v from "valibot";
 
 import { PlanLimitNotice } from "#/components/plan-limit-notice";
-import { projectNameSchema } from "#/lib/projects";
 import { createProjectFromTemplate } from "#/lib/projects/project.functions";
+import { projectNameSchema } from "#/lib/projects/project.schema";
 
 export function TemplateProjectForm({
   initialTemplateId,

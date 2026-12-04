@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
-import {
-  type CollaborationConnection,
-  CollaborativeDocuments,
-  type CollaborativeFile,
-} from "#/lib/collaboration/browser";
+import type { CollaborationConnection } from "#/lib/collaboration/connection";
+import { CollaborativeDocuments } from "#/lib/collaboration/documents";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 
 type Options = ConstructorParameters<typeof CollaborativeDocuments>[0];

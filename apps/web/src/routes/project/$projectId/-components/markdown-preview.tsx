@@ -1,7 +1,7 @@
 import type { IDockviewPanelProps } from "dockview-react";
 import { useEffect, useMemo } from "react";
 
-import { scratchpadId } from "#/lib/collaboration";
+import { scratchpadId } from "#/lib/collaboration/protocol";
 import { renderPlainTextMentions } from "#/lib/mentions/tokens";
 import { imageType } from "#/lib/storage";
 import {

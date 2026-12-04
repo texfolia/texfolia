@@ -11,7 +11,7 @@ import { useState } from "react";
 import { ConfirmAlert } from "#/components/confirm-dialog";
 import { connectGitAccount } from "#/components/git-remote-form";
 import { authClient } from "#/lib/auth-client";
-import { hasRepositoryAccess, isGitProvider } from "#/lib/git";
+import { hasRepositoryAccess, isGitProvider } from "#/lib/git/providers";
 
 const route = getRouteApi("/settings/connections");
 

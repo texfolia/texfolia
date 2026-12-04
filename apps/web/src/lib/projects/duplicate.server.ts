@@ -112,12 +112,6 @@ export async function duplicateProject({
         id,
         ownerId: userId,
         name,
-        formatIndent: source.formatIndent,
-        formatWrap: source.formatWrap,
-        formatWidth: source.formatWidth,
-        spellcheckLanguage: source.spellcheckLanguage,
-        grammarCheck: source.grammarCheck,
-        mainFile: source.mainFile,
       });
       if (copies.length) await tx.insert(projectNode).values(copies);
       return { id, name };

@@ -12,15 +12,18 @@ import type * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { projectPlan } from "#/lib/billing/entitlements";
-import { type EmailDelivery, projectCollaboratorEmail } from "#/lib/email";
+import type { EmailDelivery } from "#/lib/email/delivery";
+import { projectCollaboratorEmail } from "#/lib/email/messages";
 import {
-  invalidateProjectAccess,
   isProjectManager,
-  type LiveProjects,
   lockManagedProject as lockManaged,
   lockProject,
   type ProjectTransaction,
-} from "#/lib/projects/server";
+} from "#/lib/projects/access";
+import {
+  invalidateProjectAccess,
+  type LiveProjects,
+} from "#/lib/projects/live";
 import { isOrgAdmin } from "#/lib/roles";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";

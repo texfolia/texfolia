@@ -62,10 +62,7 @@ import {
 } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
-import type {
-  CollaborativeFile,
-  TextPosition,
-} from "#/lib/collaboration/browser";
+import type { CollaborativeFile, TextPosition } from "#/lib/collaboration/file";
 import { codeMirrorHandle, type EditorHandle } from "#/lib/editor/handle";
 import {
   defaultFormatSettings,
@@ -82,7 +79,7 @@ import {
   selectedLines,
 } from "#/lib/editor/position";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
-import { formatImageSnippet } from "#/lib/projects";
+import { formatImageSnippet } from "#/lib/projects/upload";
 import { hasVisualMode } from "#/lib/rich-text/formats";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";

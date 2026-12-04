@@ -22,7 +22,6 @@ import {
   readAssistantResponse,
   responseError,
 } from "#/lib/ai/assistant-client";
-import { useAssistantThread } from "#/lib/ai/assistant-thread";
 import {
   changeProjectAssistantThread,
   refreshAssistantUsage,
@@ -31,6 +30,7 @@ import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import type { AssistantChange } from "#/lib/ai/revert";
 import { type AiConfiguration, aiConfigurationSchema } from "#/lib/ai/schema";
 import { sendLatestMessage } from "#/lib/ai/threads";
+import { useAssistantThread } from "#/routes/project/$projectId/-components/assistant/assistant-thread";
 
 import { AssistantMessage, messageChanges } from "./assistant-message";
 import { AssistantUsage } from "./assistant-usage";

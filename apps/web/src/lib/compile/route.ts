@@ -5,7 +5,7 @@ import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth";
-import { compilePlan } from "#/lib/billing/server";
+import { compilePlan } from "#/lib/billing/entitlements";
 import {
   buildsFor,
   connectBuilds,
@@ -19,11 +19,11 @@ import {
   recordPreviewTiming,
   reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
+import { lockProject } from "#/lib/projects/access";
 import {
   savedConfigKey,
   savedProjectSettings,
 } from "#/lib/projects/project-config.server";
-import { lockProject } from "#/lib/projects/server";
 import { requestPrincipal } from "#/lib/request-principal.server";
 import { hashSource } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";
@@ -287,7 +287,6 @@ export const compileHandlers = {
     const { engine } = await savedProjectSettings(
       await sourceBucket(),
       prep.configKey,
-      prep.row,
     );
 
     let revision: number | undefined;

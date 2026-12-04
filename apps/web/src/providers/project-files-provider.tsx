@@ -7,15 +7,13 @@ import {
 } from "react";
 import * as v from "valibot";
 
-import { ProjectBuildEvents } from "#/lib/compile";
+import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
 import {
-  createNodeSchema,
-  newProjectNodePath,
   type ProjectMetadata,
   projectMetadataSchema,
-  projectNodePaths,
   projectSourcesFingerprint,
-} from "#/lib/projects";
+} from "#/lib/projects/metadata";
+import { newProjectNodePath, projectNodePaths } from "#/lib/projects/paths";
 import {
   createProjectNode,
   deleteProjectNode,
@@ -23,6 +21,7 @@ import {
   type ProjectNode,
   renameProjectNode,
 } from "#/lib/projects/project.functions";
+import { createNodeSchema } from "#/lib/projects/project.schema";
 import { createQueryCollection } from "#/lib/query-collection";
 import { decodeSource } from "#/lib/storage";
 

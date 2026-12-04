@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { billingSearch } from "#/lib/billing/billing-search";
 import { getBilling } from "#/lib/billing/billing.functions";
 import {
   BillingError,
@@ -9,7 +8,20 @@ import {
 
 export const Route = createFileRoute("/settings/billing")({
   ssr: false,
-  validateSearch: billingSearch,
+  // The router keeps raw values of omitted keys, so each is checked.
+  validateSearch: ({
+    plan,
+    organizationId,
+  }: Record<string, unknown>): {
+    plan?: "pro" | "team";
+    organizationId?: string;
+  } => ({
+    plan: plan === "pro" || plan === "team" ? plan : undefined,
+    organizationId:
+      typeof organizationId === "string" && organizationId
+        ? organizationId
+        : undefined,
+  }),
   loaderDeps: ({ search }) => ({ organizationId: search.organizationId }),
   loader: ({ deps }) => getBilling({ data: deps }),
   head: () => ({ meta: [{ title: "Billing | Texfolia" }] }),

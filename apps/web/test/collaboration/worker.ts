@@ -6,17 +6,17 @@ import * as v from "valibot";
 import { liveUserHeader } from "#/lib/builds/client";
 import { LiveProject } from "#/lib/builds/live-object.server";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
-import { invalidateOrganizationAccess } from "#/lib/projects/server";
+import { invalidateOrganizationAccess } from "#/lib/projects/live";
 
 import { createAuth } from "../../src/lib/auth";
 import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
+import { lockProject } from "../../src/lib/projects/access";
 import { deleteProjectNode } from "../../src/lib/projects/project-source.server";
 import {
   deleteTrashedProject,
-  lockProject,
   restoreProject,
   trashProject,
-} from "../../src/lib/projects/server";
+} from "../../src/lib/projects/trash.server";
 import {
   createShareLink,
   redeemShareLink,

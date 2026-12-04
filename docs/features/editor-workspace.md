@@ -23,14 +23,15 @@ restores them. Edits made by collaborators while the tab is hidden still merge.
 
 A project compiles its main document. Choose it with **Set as main document** in a
 `.tex` file's context menu in Files, the command palette, or Settings → Project.
-A star marks it in Files. The choice is the `project.main_file` path, shared with
-collaborators on their next metadata sync. Renaming or moving the file or its folder
-updates the path in the same transaction. Deleting the file keeps the path, so the
-choice returns when a file comes back there, as after a Git branch switch.
+A star marks it in Files. The choice is `[compile] main` in the project's
+`texfolia.toml`, shared with collaborators as the file syncs. Renaming or moving the
+file or its folder in the workspace updates the path. Deleting the file keeps the
+path, so the choice returns when a file comes back there, as after a Git branch
+switch.
 
 Without a choice, or while its file is missing, the main document is `main.tex`,
 else the first `.tex` file, outermost folders first (`projectMainFile` in
-`#/lib/projects`). Share links open it first, duplicates keep it, and
+`#/lib/projects/main-file`). Share links open it first, duplicates keep it, and
 the assistant's `compile` tool uses it by default.
 
 ## Go to file and the command palette

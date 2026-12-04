@@ -15,12 +15,9 @@ import {
 import { type Ref, useId, useImperativeHandle, useState } from "react";
 import * as v from "valibot";
 
-import {
-  newProjectNodePath,
-  nodeNameSchema,
-  projectNodePaths,
-} from "#/lib/projects";
+import { newProjectNodePath, projectNodePaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
+import { nodeNameSchema } from "#/lib/projects/project.schema";
 import { useProjectFiles } from "#/providers/project-files-provider";
 
 export type CreateNodeHandle = {

@@ -11,8 +11,8 @@ import {
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration";
-import { createNodeSchema } from "#/lib/projects";
+} from "#/lib/collaboration/protocol";
+import { createNodeSchema } from "#/lib/projects/project.schema";
 import { decodeSource } from "#/lib/storage";
 
 import type { ProjectDetails } from "../../src/lib/projects/project.functions";
@@ -21,11 +21,23 @@ import { createWorkspaceServer } from "./workspace-server";
 
 type Node = ProjectDetails["nodes"][number];
 
-/** A project whose root folder holds these files, with their text if any. */
+/**
+ * A project whose root folder holds these files, with their text if any, and a
+ * texfolia.toml that turns spelling off, so no Harper worker starts.
+ */
 export function fixtureProject(
   name: string,
-  files: { name: string; text?: string }[],
+  projectFiles: { name: string; text?: string }[],
 ) {
+  const files = projectFiles.some((file) => file.name === "texfolia.toml")
+    ? projectFiles
+    : [
+        ...projectFiles,
+        {
+          name: "texfolia.toml",
+          text: '# Texfolia project settings\n[spelling]\nlanguage = "off"\n',
+        },
+      ];
   const id = crypto.randomUUID();
   const rootId = crypto.randomUUID();
   const nodes = files.map(({ name, text }): Node => ({
@@ -43,13 +55,6 @@ export function fixtureProject(
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,
-    formatIndent: 2,
-    formatWrap: true,
-    formatWidth: 80,
-    spellcheckLanguage: "off",
-    grammarCheck: true,
-    engine: "pdflatex",
-    mainFile: null,
     organizationRole: null,
     role: "editor",
     canWrite: true,

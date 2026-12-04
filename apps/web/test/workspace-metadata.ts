@@ -21,10 +21,14 @@ import { chromium, type Page } from "playwright";
 import * as v from "valibot";
 
 import { buildInputSchema } from "#/lib/builds/build-input";
-import { projectMetadataSchema, projectMetadataVersion } from "#/lib/projects";
+import {
+  projectMetadataSchema,
+  projectMetadataVersion,
+} from "#/lib/projects/metadata";
 import { hashSource } from "#/lib/storage";
 
-import { createProject, readProjectMetadata } from "../src/lib/projects/server";
+import { readProjectMetadata } from "../src/lib/projects/metadata.server";
+import { createProject } from "../src/lib/projects/projects.server";
 import {
   createShareLink,
   revokeShareLink,
@@ -38,10 +42,6 @@ import {
 
 declare global {
   interface Window {
-    metadataSaveRpc: (input: {
-      method: "POST";
-      data: Record<string, unknown>;
-    }) => Promise<unknown>;
     metadataRpc: (input: {
       method: "POST";
       data: { projectId: string; nodeId: string };
@@ -219,14 +219,9 @@ try {
       resolver,
     )?.[1];
   assert(createId);
-  const saveId =
-    /"([a-f0-9]+)":\s*\{\s*functionName: "saveProjectSource_createServerFn_handler"/.exec(
-      resolver,
-    )?.[1];
-  assert(saveId);
   const rpcBuild = await build({
     stdin: {
-      contents: `import { createClientRpc } from "@tanstack/react-start/client-rpc"; window.metadataRpc = createClientRpc("${deleteId}"); window.metadataSaveRpc = createClientRpc("${saveId}");`,
+      contents: `import { createClientRpc } from "@tanstack/react-start/client-rpc"; window.metadataRpc = createClientRpc("${deleteId}");`,
       resolveDir: new URL("../", import.meta.url).pathname,
     },
     bundle: true,
@@ -428,15 +423,6 @@ try {
     script.textContent = content;
     document.head.appendChild(script);
   }, rpcScript);
-  await owner.evaluate(
-    (data) => window.metadataSaveRpc({ method: "POST", data }),
-    {
-      projectId,
-      nodeId: asset.id,
-      expectedObjectKey: asset.objectKey,
-      content: Buffer.from([0, 255, 17, 23, 42]).toString("base64"),
-    },
-  );
   console.info("Checking compilation and changes during an active job");
   const accepted = Promise.withResolvers<void>();
   submissionGate = accepted.promise;
@@ -631,7 +617,7 @@ try {
   assert(zip.includes(Buffer.from("export.tex")));
   assert(zip.includes(Buffer.from("during.tex")));
   assert(!zip.includes(Buffer.from("chapter.tex")));
-  assert(zip.includes(Buffer.from([0, 255, 17, 23, 42])));
+  assert(zip.includes(Buffer.from([0, 255, 17, 23])));
   assert(zip.includes(Buffer.from("Unsaved draft")));
   await editor.keyboard.press("Escape");
   await exportDialog.waitFor({ state: "hidden" });

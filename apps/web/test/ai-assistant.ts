@@ -29,12 +29,15 @@ import {
   threadListSchema,
   threadSchema,
 } from "#/lib/ai/threads";
-import { encodeClientMessage, scratchpadId } from "#/lib/collaboration";
-import { GitRepository } from "#/lib/git/server";
+import {
+  encodeClientMessage,
+  scratchpadId,
+} from "#/lib/collaboration/protocol";
+import { GitRepository } from "#/lib/git/repository";
 import { memoryFiles, repositoryArchive } from "#/lib/git/testing";
 import { hashSource } from "#/lib/storage";
 
-import { createProject } from "../src/lib/projects/server";
+import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
@@ -830,7 +833,7 @@ try {
   scratchpadDoc.getText("source").insert(0, scratchpadNotes);
   const scratchpadSocket = (
     await mf.dispatchFetch(
-      `${origin}/api/collaboration/${paidProject}/${scratchpadId}?protocol=2&clientId=1`,
+      `${origin}/api/collaboration/${paidProject}/${scratchpadId}?clientId=1`,
       {
         headers: {
           Cookie: cookies.get(userId) ?? "",

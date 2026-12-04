@@ -5,7 +5,6 @@ import { join } from "node:path";
 
 import { buildSnapshotSchema } from "@texfolia/contracts";
 import {
-  project,
   projectCollaborator,
   projectJob,
   projectNode,
@@ -23,16 +22,13 @@ import {
   parseJobTimeline,
   sessionHistoryParam,
   timelineRetentionMs,
-} from "#/lib/compile";
-import { projectMetadataVersion } from "#/lib/projects";
+} from "#/lib/compile/compile-history";
+import { projectMetadataVersion } from "#/lib/projects/metadata";
 import { hashSource } from "#/lib/storage";
 
-import {
-  createProject,
-  lockProject,
-  readProjectMetadata,
-  sharePrincipal,
-} from "../src/lib/projects/server";
+import { lockProject, sharePrincipal } from "../src/lib/projects/access";
+import { readProjectMetadata } from "../src/lib/projects/metadata.server";
+import { createProject } from "../src/lib/projects/projects.server";
 import {
   createShareLink,
   getSharedProject,
@@ -887,12 +883,8 @@ try {
   }
 
   // The route compiles with the engine the saved project chooses, whatever the
-  // browser sends: its texfolia.toml, else what the project's row still holds.
+  // browser sends: its texfolia.toml, else the default.
   const lua = { ...(await fixture()), id: crypto.randomUUID() };
-  await db
-    .update(project)
-    .set({ engine: "lualatex" })
-    .where(eq(project.id, lua.projectId));
   const luaSubmission = await submit({
     ...lua,
     body: { ...compileRequest, engine: "xelatex" },
@@ -900,7 +892,7 @@ try {
   assert.equal(luaSubmission.status, 202, await luaSubmission.clone().text());
   await completed(lua.projectId, lua.userId, lua.id);
   assert.equal(compiler.requests.at(-1)?.job.projectId, lua.projectId);
-  assert.equal(compiler.requests.at(-1)?.job.engine, "lualatex");
+  assert.equal(compiler.requests.at(-1)?.job.engine, "pdflatex");
 
   const configured = { ...lua, id: crypto.randomUUID() };
   const configBytes = new TextEncoder().encode(
@@ -937,7 +929,7 @@ try {
     "The saved texfolia.toml chooses the engine",
   );
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml or project chooses",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml chooses",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

@@ -2,14 +2,11 @@ import type { Db } from "@texfolia/db";
 import { project, user, userNotification } from "@texfolia/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
-import {
-  type EmailDelivery,
-  type EmailMessage,
-  mentionEmail,
-} from "#/lib/email";
+import type { EmailDelivery, EmailMessage } from "#/lib/email/delivery";
+import { mentionEmail } from "#/lib/email/messages";
 import type { AccessibleProjectPerson } from "#/lib/mentions/people.server";
-import type { ProjectTransaction } from "#/lib/projects/server";
-import { lockProjectReaders, shareLinkIdOf } from "#/lib/projects/server";
+import type { ProjectTransaction } from "#/lib/projects/access";
+import { lockProjectReaders, shareLinkIdOf } from "#/lib/projects/access";
 import { tryTakeSharingEmail } from "#/lib/sharing/sharing-limit.server";
 
 export type NotificationKind = "comment_mention" | "scratchpad_mention";

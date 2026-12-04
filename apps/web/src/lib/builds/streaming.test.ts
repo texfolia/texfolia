@@ -8,8 +8,8 @@ import {
   createCompilerFixture,
   fixtureResponse,
 } from "../../../test/builds/compiler-fixture";
-import { createBuildsRuntime } from "../../../test/builds/runtime";
 import { createCompilerEngine } from "./compiler";
+import { createBuildsRuntime } from "./runtime.testing";
 import type { ObjectStore } from "./types";
 
 for (const scenario of ["none", "disconnected"] as const) {

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { Db } from "@texfolia/db";
 import { projectGit, projectNode } from "@texfolia/db/schema";
 
-import type { lockProject } from "#/lib/projects/server";
+import type { lockProject } from "#/lib/projects/access";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { gitVersion, runGit } from "./actions";
@@ -125,13 +125,6 @@ function createHarness({
     ownerId: user.id,
     organizationId: null,
     name: "Paper",
-    formatIndent: 2,
-    formatWrap: true,
-    formatWidth: 80,
-    spellcheckLanguage: "en-US",
-    grammarCheck: true,
-    engine: "pdflatex",
-    mainFile: null,
     organizationRole: null,
     createdAt: new Date(1),
     updatedAt: new Date(1),

@@ -15,12 +15,7 @@ import {
 } from "#/lib/storage/server";
 
 import { lockProject, type ProjectTransaction } from "./access";
-import { movedMainFile } from "./main-file";
-import {
-  newProjectNodePath,
-  projectNodePaths,
-  renamedProjectNodes,
-} from "./paths";
+import { newProjectNodePath, renamedProjectNodes } from "./paths";
 import { createNodeSchema, renameNodeSchema } from "./project.schema";
 
 export async function createProjectNode({
@@ -112,16 +107,12 @@ export async function renameProjectNode({
 }) {
   data = v.parse(renameNodeSchema, data);
   await db.transaction(async (tx) => {
-    const found = await lockProject({ tx, projectId: data.projectId, userId });
+    await lockProject({ tx, projectId: data.projectId, userId });
     const nodes = await tx.query.projectNode.findMany({
       where: { projectId: data.projectId, deletedAt: { isNull: true } },
     });
-    const renamed = renamedProjectNodes(
-      nodes,
-      data.nodeId,
-      data.name,
-      data.parentId,
-    );
+    // Throws when the new name or place isn't allowed.
+    renamedProjectNodes(nodes, data.nodeId, data.name, data.parentId);
     await tx
       .update(projectNode)
       .set({ name: data.name, parentId: data.parentId, updatedAt: new Date() })
@@ -133,14 +124,7 @@ export async function renameProjectNode({
       );
     await tx
       .update(project)
-      .set({
-        updatedAt: new Date(),
-        mainFile: movedMainFile(
-          found.mainFile,
-          projectNodePaths(nodes),
-          projectNodePaths(renamed),
-        ),
-      })
+      .set({ updatedAt: new Date() })
       .where(eq(project.id, data.projectId));
   });
   await Promise.all([

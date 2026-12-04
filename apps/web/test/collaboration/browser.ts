@@ -2,11 +2,8 @@ import { EditorState, EditorView, keymap } from "@uiw/react-codemirror";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
-import {
-  collaborationProtocol,
-  encodeClientMessage,
-} from "#/lib/collaboration";
-import { CollaborativeFile } from "#/lib/collaboration/browser";
+import { CollaborativeFile } from "#/lib/collaboration/file";
+import { encodeClientMessage } from "#/lib/collaboration/protocol";
 import { formatChanges } from "#/lib/editor/latex/format";
 
 const parameters = new URLSearchParams(location.search);
@@ -77,7 +74,7 @@ const api = {
   undo: () => undoManager?.undo(),
   maliciousUpdate: () => {
     const socket = new WebSocket(
-      `${location.origin.replace("http", "ws")}/api/collaboration/${parameters.get("projectId")}/${parameters.get("nodeId")}?protocol=${collaborationProtocol}&clientId=${file.doc.clientID}`,
+      `${location.origin.replace("http", "ws")}/api/collaboration/${parameters.get("projectId")}/${parameters.get("nodeId")}?clientId=${file.doc.clientID}`,
     );
     return new Promise<string>((resolve, reject) => {
       socket.onopen = () => {

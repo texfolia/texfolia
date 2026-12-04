@@ -21,7 +21,7 @@ import {
 import { toast } from "@texfolia/ui/components/toast";
 import { type ReactNode, useState } from "react";
 
-import { projectNodePaths, renamedProjectNodes } from "#/lib/projects";
+import { projectNodePaths, renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { useProjectFiles } from "#/providers/project-files-provider";
 

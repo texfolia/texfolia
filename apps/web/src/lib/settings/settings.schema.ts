@@ -22,7 +22,6 @@ import {
 import type { AccountDocumentId } from "./account-documents";
 
 export { autoCompileDelays, editorLintDelays, maxPersonalWords };
-export { projectFormattingSchema as formatSettingsSchema } from "#/lib/projects";
 
 const editorSettingsSchema = v.object({
   fontSize: v.pipe(

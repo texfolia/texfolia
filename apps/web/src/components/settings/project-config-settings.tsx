@@ -20,15 +20,12 @@ import {
 import { useId, useState } from "react";
 
 import { spellingLanguageLabels } from "#/lib/editor/spelling/languages";
-import {
-  isMainFileCandidate,
-  projectMainFile,
-  projectPaths,
-} from "#/lib/projects";
-import { parseList } from "#/lib/settings/config-list";
+import { isMainFileCandidate, projectMainFile } from "#/lib/projects/main-file";
+import { projectPaths } from "#/lib/projects/paths";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
 
+import { parseList } from "./config-list";
 import { SettingRow } from "./setting-row";
 import type { SettingEntry } from "./settings-catalog";
 

@@ -4,17 +4,15 @@ import { withEnv } from "cloudflare:workers";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { expireOrganizationInvitations } from "#/lib/audit/audit.server";
-import {
-  getStripeClient,
-  reconcileAiUsage,
-  reconcileTeamSeats,
-} from "#/lib/billing/server";
+import { reconcileAiUsage } from "#/lib/billing/metering";
+import { reconcileTeamSeats } from "#/lib/billing/seats";
+import { getStripeClient } from "#/lib/billing/stripe";
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
-import { collectGitObjects } from "#/lib/git/server";
+import { collectGitObjects } from "#/lib/git/actions";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import { collectProjectSources } from "./lib/projects/project-source.server";
-import { deleteExpiredProjects } from "./lib/projects/server";
+import { deleteExpiredProjects } from "./lib/projects/trash.server";
 import { cspNonceHeader, withSecurityHeaders } from "./lib/security-headers";
 
 export {

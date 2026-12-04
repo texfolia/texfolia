@@ -63,7 +63,20 @@ export function unsyncedDocuments(project: Omit<DocumentId, "nodeId">) {
   );
 }
 
+/** Deletes the user's local document copies and layouts, as signing out does. */
 export async function clearCollaborationCaches(userId: string) {
+  // Let documents closed just before this finish closing their databases.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    await deleteCaches(userId);
+  } catch {
+    throw new Error(
+      "You are signed out, but local document copies could not be removed. Close other Texfolia tabs and choose Sign out to retry. If this continues, clear Texfolia’s site data in your browser.",
+    );
+  }
+}
+
+async function deleteCaches(userId: string) {
   const databases =
     typeof indexedDB === "undefined" ? [] : await indexedDB.databases();
   const prefix = collaborationCachePrefix(userId);

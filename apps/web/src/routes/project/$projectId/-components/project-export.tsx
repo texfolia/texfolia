@@ -10,7 +10,7 @@ import {
 } from "@texfolia/ui/components/dialog";
 import { type Ref, useImperativeHandle, useState } from "react";
 
-import { buildFileUrl } from "#/lib/compile";
+import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import { decodeSource, type SourceFiles } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";

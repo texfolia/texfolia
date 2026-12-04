@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo } from "react";
 
-import { stopDocumentCaching } from "#/lib/collaboration/browser";
+import { stopDocumentCaching } from "#/lib/collaboration/cache";
 import { getGitBranch } from "#/lib/git/git.functions";
 
 /** Clearing the project's cached layout in another tab signs out here. */

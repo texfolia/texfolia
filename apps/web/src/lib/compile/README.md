@@ -6,7 +6,6 @@ the builds; this feature only talks to it.
 
 | Module                    | Contents                                                                                                    |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `index.ts`                | Client-safe entry: re-exports the modules below except `route.ts` and `sources.ts`                          |
 | `compile-project.ts`      | `requestCompilation`: the browser's request and poll loop                                                   |
 | `project-build-events.ts` | `ProjectBuildEvents`: the live build stream                                                                 |
 | `compile-telemetry.ts`    | Preview timing the browser reports back                                                                     |

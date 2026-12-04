@@ -12,16 +12,16 @@ import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth";
 import { compileHandlers } from "#/lib/compile/route";
-import { type GitAction, gitActionSchema } from "#/lib/git";
+import { type GitAction, gitActionSchema } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
+import { projectMainFile } from "#/lib/projects/main-file";
 import {
-  projectMainFile,
-  projectNodePaths,
-  projectPaths,
-} from "#/lib/projects";
+  createProjectNode,
+  renameProjectNode,
+} from "#/lib/projects/nodes.server";
+import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { deleteProjectNode } from "#/lib/projects/project-source.server";
-import { createProjectNode, renameProjectNode } from "#/lib/projects/server";
 import { encodeSource } from "#/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
@@ -75,15 +75,7 @@ export function projectTools({
     signal.throwIfAborted();
     const [project, nodes] = await Promise.all([
       db.query.project.findFirst({
-        columns: {
-          formatIndent: true,
-          formatWrap: true,
-          formatWidth: true,
-          spellcheckLanguage: true,
-          grammarCheck: true,
-          mainFile: true,
-          engine: true,
-        },
+        columns: { id: true },
         where: { id: projectId, deletedAt: { isNull: true } },
       }),
       db.query.projectNode.findMany({
@@ -98,7 +90,6 @@ export function projectTools({
     const settings = await savedProjectSettings(
       env.SOURCES,
       configNode?.objectKey,
-      project,
     );
     return {
       main: projectMainFile(paths, settings.mainFile)?.path,

@@ -13,22 +13,24 @@ import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { projectPlan } from "#/lib/billing/entitlements";
+import type {
+  EmailDelivery,
+  EmailNotificationStatus,
+} from "#/lib/email/delivery";
+import { projectShareLinkEmail } from "#/lib/email/messages";
 import {
-  type EmailDelivery,
-  type EmailNotificationStatus,
-  projectShareLinkEmail,
-} from "#/lib/email";
-import { projectPaths } from "#/lib/projects";
-import {
-  invalidateProjectAccess,
   isProjectManager,
-  type LiveProjects,
   lockManagedProject as lockManaged,
   lockProject,
-  type ProjectRole,
   type ProjectTransaction,
   sharePrincipal,
-} from "#/lib/projects/server";
+} from "#/lib/projects/access";
+import {
+  invalidateProjectAccess,
+  type LiveProjects,
+} from "#/lib/projects/live";
+import { projectPaths } from "#/lib/projects/paths";
+import type { ProjectRole } from "#/lib/projects/roles";
 import { encodeSource } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 
@@ -372,7 +374,6 @@ export async function getSharedProject({
       .select({
         id: project.id,
         name: project.name,
-        mainFile: project.mainFile,
       })
       .from(projectShareLink)
       .innerJoin(
@@ -416,7 +417,7 @@ export async function getSharedProject({
   return {
     projectId: found.id,
     name: found.name,
-    mainFile: config?.compile?.main ?? found.mainFile,
+    mainFile: config?.compile?.main ?? null,
     nodes: nodes.map(({ id, parentId, name, kind }) => ({
       id,
       parentId,

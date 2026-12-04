@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import type { ProjectNode } from "#/lib/projects";
+import type { ProjectNode } from "#/lib/projects/paths";
 import type {
   PaletteFile,
   PaletteMode,

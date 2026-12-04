@@ -1,7 +1,5 @@
-import {
-  CollaborationConnection,
-  CollaborativeFile,
-} from "#/lib/collaboration/browser";
+import { CollaborationConnection } from "#/lib/collaboration/connection";
+import { CollaborativeFile } from "#/lib/collaboration/file";
 import { formatChanges } from "#/lib/editor/latex/format";
 
 import {

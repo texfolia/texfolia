@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
-import { documentCachingStopped } from "#/lib/collaboration/browser";
+import { documentCachingStopped } from "#/lib/collaboration/cache";
 import { debounce } from "#/lib/workspace/debounce";
 import {
   defaultWorkspaceChrome,

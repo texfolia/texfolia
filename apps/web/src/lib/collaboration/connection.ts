@@ -4,7 +4,6 @@ import {
   type MultiplexClientMessage,
   multiplexCollaborationProtocol,
   type MultiplexServerMessage,
-  peopleSearchParam,
   protocolSearchParam,
 } from "./protocol";
 
@@ -127,7 +126,6 @@ export class CollaborationConnection {
     const url = new URL(this.path, window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
-    url.searchParams.set(peopleSearchParam, "1");
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     this.socket = socket;

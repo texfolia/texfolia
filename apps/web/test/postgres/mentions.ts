@@ -17,7 +17,7 @@ import {
   replyToCommentThread,
   updateComment,
 } from "../../src/lib/comments/project-comments.server";
-import type { EmailMessage } from "../../src/lib/email";
+import type { EmailMessage } from "../../src/lib/email/delivery";
 import { listProjectMentionCandidates } from "../../src/lib/mentions/people.server";
 import {
   resolveScratchpadMentions,
@@ -29,7 +29,8 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../../src/lib/notifications/notifications.server";
-import { createProject, sharePrincipal } from "../../src/lib/projects/server";
+import { sharePrincipal } from "../../src/lib/projects/access";
+import { createProject } from "../../src/lib/projects/projects.server";
 
 export async function checkMentions(db: Db) {
   const [ownerId, editorId, viewerId, formerId, deletedId, strangerId] =

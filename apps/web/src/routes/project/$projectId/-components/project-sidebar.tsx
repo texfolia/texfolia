@@ -11,7 +11,7 @@ import {
 import { type RefObject, useMemo, useState } from "react";
 
 import { useHasBeen } from "#/hooks/use-has-been";
-import { buildFileUrl } from "#/lib/compile";
+import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";
 import { downloadFile, sourceUrl } from "#/lib/storage/browser";

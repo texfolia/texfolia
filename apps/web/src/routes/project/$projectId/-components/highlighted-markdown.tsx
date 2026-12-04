@@ -6,7 +6,7 @@ import {
 } from "@texfolia/ui/components/code-block";
 import { type ComponentProps, isValidElement } from "react";
 
-import { useHighlightedCode } from "#/hooks/use-highlighted-code";
+import { useHighlightedCode } from "#/routes/project/$projectId/-hooks/use-highlighted-code";
 
 function HighlightedCode({
   language,

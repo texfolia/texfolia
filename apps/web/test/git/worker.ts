@@ -3,8 +3,8 @@ import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { gitActionSchema } from "#/lib/git";
-import { collectGitObjects } from "#/lib/git/server";
+import { collectGitObjects } from "#/lib/git/actions";
+import { gitActionSchema } from "#/lib/git/schema";
 
 import { createAuth } from "../../src/lib/auth";
 import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";

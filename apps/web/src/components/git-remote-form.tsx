@@ -5,20 +5,14 @@ import { useEffect, useState } from "react";
 import * as v from "valibot";
 
 import { authClient } from "#/lib/auth-client";
+import { getGitAccounts } from "#/lib/git/git.functions";
 import {
   type GitProvider,
   gitProvider,
   gitProviderIds,
   gitProviders,
-  gitRemoteMessage,
-  gitRemoteSchema,
-} from "#/lib/git";
-import { getGitAccounts } from "#/lib/git/git.functions";
-import {
-  readSession,
-  removeSession,
-  writeSession,
-} from "#/lib/session-storage";
+} from "#/lib/git/providers";
+import { gitRemoteMessage, gitRemoteSchema } from "#/lib/git/schema";
 
 export async function connectGitAccount(
   provider: GitProvider,
@@ -57,7 +51,13 @@ export function GitRemoteForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    const saved = readSession(key);
+    // Session storage throws when site data is blocked; the form starts empty.
+    let saved: string | null = null;
+    try {
+      saved = sessionStorage.getItem(key);
+    } catch {
+      // Session storage is optional.
+    }
     if (saved) {
       const parts = saved.split("\n");
       setUrl(parts[0] ?? "");
@@ -75,7 +75,11 @@ export function GitRemoteForm({
     setError("");
     setBusy(true);
     try {
-      writeSession(key, `${url}\n${name}`);
+      try {
+        sessionStorage.setItem(key, `${url}\n${name}`);
+      } catch {
+        // Session storage is optional.
+      }
       await connectGitAccount(provider);
     } catch (error) {
       setError(
@@ -101,7 +105,11 @@ export function GitRemoteForm({
         setBusy(true);
         try {
           await onConnect(url, name);
-          removeSession(key);
+          try {
+            sessionStorage.removeItem(key);
+          } catch {
+            // Session storage is optional.
+          }
         } catch (error) {
           setError(
             error instanceof Error

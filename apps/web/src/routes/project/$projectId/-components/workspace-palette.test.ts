@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { parseFileQuery } from "./file-query";
+import { parseFileQuery } from "./workspace-palette";
 
 test("a file query may end with a line and a column", () => {
   expect(parseFileQuery("intro")).toMatchObject({ text: "intro" });

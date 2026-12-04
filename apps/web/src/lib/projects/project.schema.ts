@@ -93,12 +93,6 @@ export const importProjectFilesSchema = v.object({
   ),
 });
 
-export const projectFormattingSchema = v.object({
-  indent: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
-  wrap: v.boolean(),
-  width: v.pipe(v.number(), v.integer(), v.minValue(40), v.maxValue(200)),
-});
-
 export const createProjectFromTemplateSchema = v.object({
   name: projectNameSchema,
   templateId: v.pipe(v.string(), v.maxLength(64)),
