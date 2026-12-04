@@ -6,15 +6,13 @@ import {
   type ProductPlan,
   publicPlanLimits,
 } from "@texfolia/contracts/plans";
-
-import { Page } from "#/components/page";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "#/components/ui/card";
+} from "@texfolia/ui/components/card";
 import {
   Table,
   TableBody,
@@ -23,7 +21,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "#/components/ui/table";
+} from "@texfolia/ui/components/table";
+
+import { Page } from "#/components/page";
 import { linkButton } from "#/lib/link-button";
 
 function storagePolicy(plan: ProductPlan) {

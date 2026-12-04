@@ -1,6 +1,5 @@
 import { IconBuildingCommunity, IconUsers } from "@tabler/icons-react";
-
-import { Badge } from "#/components/ui/badge";
+import { Badge } from "@texfolia/ui/components/badge";
 
 import { DiagramFrame } from "./frame";
 

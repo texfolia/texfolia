@@ -176,7 +176,7 @@ components:
 - An edge-to-edge file tree, the one scoped exception to rounded Nova.
 - Noto Sans throughout, with Noto Serif display type on the landing page only.
 
-**Component authority.** `components.json`: `base-nova` style, Base UI primitives (use `render`, not `asChild`), neutral base color, CSS variables, Tabler icons (`@tabler/icons-react`), and `#/` aliases. The primitives live in `src/components/ui`. The repo's shadcn skill (`.agents/skills/shadcn`) is the reference for component usage, and its critical rules are adopted below.
+**Component authority.** `components.json`: `base-nova` style, Base UI primitives (use `render`, not `asChild`), neutral base color, CSS variables, Tabler icons (`@tabler/icons-react`), and `@texfolia/ui/components/*` imports. The primitives live in the private `@texfolia/ui` package (`packages/ui`); the app and the package each have a `components.json`, so `shadcn add` run in `apps/web` puts primitives in the package. The repo's shadcn skill (`.agents/skills/shadcn`) is the reference for component usage, and its critical rules are adopted below.
 
 ## Colors
 
@@ -327,7 +327,7 @@ Rich-text and prose snippets (inline code, `kbd`, mentions) use small fixed radi
 
 ## Motion
 
-`src/components/ui/motion.css` defines the easings: `ease-out` for anything that enters, leaves or responds to a press; `ease-in-out` for movement on screen; and `ease-drawer` for sheets.
+`packages/ui/src/styles/motion.css` defines the easings: `ease-out` for anything that enters, leaves or responds to a press; `ease-in-out` for movement on screen; and `ease-drawer` for sheets.
 
 - Dialogs and menus use the existing short fade and zoom (100ms). Larger surfaces stay at or under 300ms.
 - With reduced motion, fades and color changes remain and anything that moves or resizes is dropped. Loops such as spinners are declared with `motion-safe:`.
@@ -376,7 +376,7 @@ Settings opens as a dialog with a dimmed backdrop, a sidebar and outlined settin
 
 ### Agent chat
 
-Conversations compose the chat primitives in `src/components/ui`: `MessageScroller` owns scrolling, streaming follow and jump-to-latest; `Message` is each row; `Trace` with `TraceLine` shows reasoning, tool calls and sources (`reasoning.tsx`, `tool.tsx`, `sources.tsx`); `PromptInput` is the composer. Don't hand-roll bubble `div`s, scroll hooks or collapsibles for assistant activity. Proposed edits are change cards inside the message, not toasts.
+Conversations compose the chat primitives in `@texfolia/ui`: `MessageScroller` owns scrolling, streaming follow and jump-to-latest; `Message` is each row; `Trace` with `TraceLine` shows reasoning, tool calls and sources (`reasoning.tsx`, `tool.tsx` and `sources.tsx` in the assistant route's `-components/assistant/`); `PromptInput` there is the composer. Don't hand-roll bubble `div`s, scroll hooks or collapsibles for assistant activity. Proposed edits are change cards inside the message, not toasts.
 
 ### Rich text
 
@@ -411,9 +411,9 @@ The functional reference is [Editor workspace](../../docs/features/editor-worksp
 
 ## Iteration Guide
 
-1. Find the role first: an existing semantic variable, then an existing variant, then a new variant. Add a new token only when a role is missing, and add it to `resolveTheme`, the `styles.css` fallback, `@theme inline` and this frontmatter together.
+1. Find the role first: an existing semantic variable, then an existing variant, then a new variant. Add a new token only when a role is missing, and add it to `resolveTheme`, the fallback and `@theme inline` (`packages/ui/src/styles/globals.css` for tokens the primitives use, `styles.css` for app-only ones) and this frontmatter together.
 2. Check new UI against at least one light and one dark catalog theme, because app colors come from the theme, not from `styles.css`.
-3. Before adding or updating a primitive, run `bunx --bun shadcn@latest docs <component>`. Preview upstream changes with `add <component> --diff` before editing anything in `src/components/ui`.
+3. Before adding or updating a primitive, run `bunx --bun shadcn@latest docs <component>`. Preview upstream changes with `add <component> --diff` before editing anything in `packages/ui/src/components`.
 4. Update this file in the same change as any change to layout sizes, radii, tokens or a rule above.
 
 ## Known Gaps

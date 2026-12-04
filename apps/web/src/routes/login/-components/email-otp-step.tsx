@@ -1,15 +1,15 @@
 import { IconArrowLeft } from "@tabler/icons-react";
-import { REGEXP_ONLY_DIGITS } from "input-otp";
-import { useEffect, useRef, useState } from "react";
-
-import { TurnstileField } from "#/components/turnstile-field";
-import { Button } from "#/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "#/components/ui/field";
+import { Button } from "@texfolia/ui/components/button";
+import { Field, FieldGroup, FieldLabel } from "@texfolia/ui/components/field";
 import {
   InputOTP,
   InputOTPGroup,
   InputOTPSlot,
-} from "#/components/ui/input-otp";
+} from "@texfolia/ui/components/input-otp";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
+import { useEffect, useRef, useState } from "react";
+
+import { TurnstileField } from "#/components/turnstile-field";
 import { type Captcha, useCaptcha } from "#/hooks/use-captcha";
 import { authClient } from "#/lib/auth-client";
 

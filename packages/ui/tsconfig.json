@@ -1,0 +1,11 @@
+{
+  "extends": "@texfolia/tsconfig/react-library.json",
+  "compilerOptions": {
+    // The shadcn CLI reads these to place files; TypeScript resolves the same
+    // specifiers through the package's own exports.
+    "paths": {
+      "@texfolia/ui/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}

@@ -1,7 +1,7 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { Button } from "@texfolia/ui/components/button";
 import { type ReactNode, useState } from "react";
 
-import { Button } from "#/components/ui/button";
 import { authClient } from "#/lib/auth-client";
 import { ThemeProvider } from "#/providers/theme-provider";
 

@@ -1,5 +1,3 @@
-import { type ComponentProps, type ReactNode, useState } from "react";
-
 import {
   AlertDialog,
   AlertDialogContent,
@@ -7,8 +5,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "#/components/ui/alert-dialog";
-import { Button } from "#/components/ui/button";
+} from "@texfolia/ui/components/alert-dialog";
+import { Button } from "@texfolia/ui/components/button";
+import { type ComponentProps, type ReactNode, useState } from "react";
 
 export type Confirmation = {
   title: string;

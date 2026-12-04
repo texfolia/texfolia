@@ -1,15 +1,15 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
-import { connectGitAccount } from "#/components/git-remote-form";
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "#/components/ui/item";
+} from "@texfolia/ui/components/item";
+import { useState } from "react";
+
+import { ConfirmAlert } from "#/components/confirm-dialog";
+import { connectGitAccount } from "#/components/git-remote-form";
 import { authClient } from "#/lib/auth-client";
 import { hasRepositoryAccess, isGitProvider } from "#/lib/git";
 

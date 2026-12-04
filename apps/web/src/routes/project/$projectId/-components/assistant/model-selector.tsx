@@ -1,13 +1,12 @@
 import { IconChevronDown } from "@tabler/icons-react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
+} from "@texfolia/ui/components/dropdown-menu";
 
 export function ModelSelector({
   models,

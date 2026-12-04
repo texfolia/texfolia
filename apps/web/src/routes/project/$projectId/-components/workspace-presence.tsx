@@ -1,7 +1,5 @@
 import { IconEye, IconEyeOff, IconUsers } from "@tabler/icons-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +8,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
+} from "@texfolia/ui/components/dropdown-menu";
+import { useCallback, useEffect, useRef, useState } from "react";
+
 import { type Person, scratchpadId } from "#/lib/collaboration";
 import { useWorkspace } from "#/providers/workspace-provider";
 

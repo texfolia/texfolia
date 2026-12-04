@@ -14,27 +14,26 @@ import {
   validLabel,
   validLength,
 } from "@texfolia/latex-table";
-import { cn } from "cn";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
+import { Button } from "@texfolia/ui/components/button";
+import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-} from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+} from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "#/components/ui/native-select";
+} from "@texfolia/ui/components/native-select";
 import {
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
-} from "#/components/ui/popover";
+} from "@texfolia/ui/components/popover";
+import { cn } from "cn";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 
 /** What the figure and table forms know about the project. */
 export type FloatInsertContext = {

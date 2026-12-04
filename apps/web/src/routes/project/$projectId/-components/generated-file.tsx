@@ -1,9 +1,9 @@
 import { IconDownload } from "@tabler/icons-react";
+import { Button } from "@texfolia/ui/components/button";
 import CodeMirror from "@uiw/react-codemirror";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
-import { Button } from "#/components/ui/button";
 import { buildFileUrl } from "#/lib/compile";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { downloadFile } from "#/lib/storage/browser";

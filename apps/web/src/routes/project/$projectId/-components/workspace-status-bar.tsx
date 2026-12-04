@@ -14,11 +14,11 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import type { WordCount } from "@texfolia/latex-prose";
+import { Badge } from "@texfolia/ui/components/badge";
+import { Button } from "@texfolia/ui/components/button";
+import { Spinner } from "@texfolia/ui/components/spinner";
 import { useSyncExternalStore } from "react";
 
-import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
-import { Spinner } from "#/components/ui/spinner";
 import type { Store } from "#/lib/external-store";
 import type {
   PanelView,

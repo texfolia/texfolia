@@ -1,14 +1,14 @@
-import { useState } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+import { Button } from "@texfolia/ui/components/button";
+import { Field, FieldLabel } from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "#/components/ui/item";
+} from "@texfolia/ui/components/item";
+import { useState } from "react";
+
 import { authClient } from "#/lib/auth-client";
 import {
   check,

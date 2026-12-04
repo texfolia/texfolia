@@ -1,8 +1,8 @@
 import { IconX } from "@tabler/icons-react";
+import { Button, buttonVariants } from "@texfolia/ui/components/button";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import * as v from "valibot";
 
-import { Button, buttonVariants } from "#/components/ui/button";
 import { responseError } from "#/lib/ai/assistant-client";
 import { getAssistantConfiguration } from "#/lib/ai/assistant.functions";
 import type { AssistantEditor } from "#/lib/ai/editor";

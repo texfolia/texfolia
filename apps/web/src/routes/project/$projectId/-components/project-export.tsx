@@ -1,15 +1,15 @@
 import { IconDownload } from "@tabler/icons-react";
-import { type Ref, useImperativeHandle, useState } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
+import { Button } from "@texfolia/ui/components/button";
+import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog";
+} from "@texfolia/ui/components/dialog";
+import { type Ref, useImperativeHandle, useState } from "react";
+
 import { buildFileUrl } from "#/lib/compile";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import { decodeSource, type SourceFiles } from "#/lib/storage";

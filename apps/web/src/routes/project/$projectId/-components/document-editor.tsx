@@ -23,6 +23,26 @@ import {
   type TableInput,
   tableToLatex,
 } from "@texfolia/latex-table";
+import { Button } from "@texfolia/ui/components/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@texfolia/ui/components/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@texfolia/ui/components/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@texfolia/ui/components/popover";
 import CodeMirror, {
   type EditorState,
   type EditorView,
@@ -41,26 +61,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { Button } from "#/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "#/components/ui/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "#/components/ui/popover";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import type {
   CollaborativeFile,

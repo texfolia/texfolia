@@ -7,13 +7,13 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
+import { Button, buttonVariants } from "@texfolia/ui/components/button";
+import { Toaster } from "@texfolia/ui/components/toast";
+import { TooltipProvider } from "@texfolia/ui/components/tooltip";
 import { useLayoutEffect } from "react";
 
 import { Footer } from "#/components/footer";
 import { Header } from "#/components/header";
-import { Button, buttonVariants } from "#/components/ui/button";
-import { Toaster } from "#/components/ui/toast";
-import { TooltipProvider } from "#/components/ui/tooltip";
 import { clearAppTheme, isAppPath } from "#/lib/theme/theme-bootstrap";
 
 export function RootDocument() {

@@ -2,10 +2,9 @@
 
 import { MessageScroller as MessageScrollerPrimitive } from "@shadcn/react/message-scroller";
 import { IconArrowDown } from "@tabler/icons-react";
+import { Button } from "@texfolia/ui/components/button";
 import { cn } from "cn";
 import * as React from "react";
-
-import { Button } from "#/components/ui/button.tsx";
 
 function MessageScrollerProvider(
   props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>,

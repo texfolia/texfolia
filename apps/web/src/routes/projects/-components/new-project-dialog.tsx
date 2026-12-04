@@ -4,16 +4,16 @@ import {
   IconFileText,
   IconFolderPlus,
 } from "@tabler/icons-react";
-import { useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog";
+} from "@texfolia/ui/components/dialog";
+import { useState } from "react";
+
 import { readSession } from "#/lib/session-storage";
 
 import { FilesProjectForm } from "./files-project-form";

@@ -1,9 +1,9 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { Button } from "@texfolia/ui/components/button";
+import { Input } from "@texfolia/ui/components/input";
 import { useRef, useState } from "react";
 
 import { PaymentIssueBanner } from "#/components/payment-issue-banner";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth-client";
 import { paidPlans } from "#/lib/billing";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";

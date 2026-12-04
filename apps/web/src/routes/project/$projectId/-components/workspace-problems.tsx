@@ -1,8 +1,8 @@
 import { IconSparkles, IconTrash } from "@tabler/icons-react";
 import { unknownCitationKey, unusedImagePath } from "@texfolia/latex-analysis";
+import { Button } from "@texfolia/ui/components/button";
 import { useState } from "react";
 
-import { Button } from "#/components/ui/button";
 import { problemPrompt } from "#/lib/ai/editor";
 import {
   useWorkspace,

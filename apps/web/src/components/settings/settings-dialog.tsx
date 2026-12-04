@@ -4,7 +4,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog";
+} from "@texfolia/ui/components/dialog";
+
 import { useSettings } from "#/providers/settings-provider";
 
 import { SettingsEditor } from "./settings-editor";

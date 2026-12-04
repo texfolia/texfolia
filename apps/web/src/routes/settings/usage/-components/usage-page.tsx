@@ -1,6 +1,6 @@
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { Button } from "@texfolia/ui/components/button";
 
-import { Button } from "#/components/ui/button";
 import { UsageDashboardView } from "#/routes/settings/usage/-components/usage-dashboard";
 
 const route = getRouteApi("/settings/usage");

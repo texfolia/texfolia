@@ -1,4 +1,4 @@
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 
 export function Suggestion({
   children,

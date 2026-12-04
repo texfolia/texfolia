@@ -4,16 +4,16 @@ import {
   useHotkeyRecorder,
 } from "@tanstack/react-hotkeys";
 import { editorKeymapLabels } from "@texfolia/codemirror-keymaps";
-import { useEffect, useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "#/components/ui/item";
-import { Kbd } from "#/components/ui/kbd";
+} from "@texfolia/ui/components/item";
+import { Kbd } from "@texfolia/ui/components/kbd";
+import { useEffect, useState } from "react";
+
 import { draftOf } from "#/lib/settings/settings-store";
 import {
   appHotkeys,

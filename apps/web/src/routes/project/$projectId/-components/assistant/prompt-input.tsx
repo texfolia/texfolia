@@ -1,6 +1,5 @@
+import { InputGroup } from "@texfolia/ui/components/input-group";
 import type { ReactNode } from "react";
-
-import { InputGroup } from "#/components/ui/input-group";
 
 /** The assistant's message box: a rich-text input with controls below it. */
 export function PromptInput({

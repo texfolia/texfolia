@@ -1,8 +1,5 @@
 import { IconArrowBackUp, IconFilePencil } from "@tabler/icons-react";
-import { cn } from "cn";
-import { useMemo, useState } from "react";
-
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -11,7 +8,10 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from "#/components/ui/trace";
+} from "@texfolia/ui/components/trace";
+import { cn } from "cn";
+import { useMemo, useState } from "react";
+
 import { diffCounts, type DiffLine, diffReplacement } from "#/lib/ai/diff";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import type { AssistantChange } from "#/lib/ai/revert";

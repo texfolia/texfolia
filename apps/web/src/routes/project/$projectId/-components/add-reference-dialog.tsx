@@ -6,10 +6,8 @@ import {
   uniqueEntryKey,
   validEntryKey,
 } from "@texfolia/latex-analysis";
-import { useId, useState } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
+import { Button } from "@texfolia/ui/components/button";
+import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -17,18 +15,20 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "#/components/ui/dialog";
+} from "@texfolia/ui/components/dialog";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-} from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+} from "@texfolia/ui/components/field";
+import { Input } from "@texfolia/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "#/components/ui/native-select";
+} from "@texfolia/ui/components/native-select";
+import { useId, useState } from "react";
+
 import { findReference } from "#/lib/references/references.functions";
 import type { ReferenceLookup } from "#/lib/references/references.server";
 

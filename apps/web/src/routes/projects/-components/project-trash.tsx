@@ -1,16 +1,16 @@
 import { IconRestore, IconTrash } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
-import { Button } from "#/components/ui/button";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "#/components/ui/empty";
-import { toast } from "#/components/ui/toast";
+} from "@texfolia/ui/components/empty";
+import { toast } from "@texfolia/ui/components/toast";
+import { useEffect, useState } from "react";
+
+import { ConfirmAlert } from "#/components/confirm-dialog";
 import { trashRetentionDays } from "#/lib/projects";
 import {
   deleteTrashedProject,
