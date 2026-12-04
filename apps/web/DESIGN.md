@@ -161,10 +161,10 @@ components:
 
 `apps/web` has two kinds of surface, and both use the same shadcn primitives:
 
-| Surface  | Routes                                                           | Appearance                                                  |
-| -------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| **App**  | `/project/*`, `/projects`, `/settings/*`, `/accept-invitation/*` | The user's selected editor theme (see Theme Authority).     |
-| **Site** | `/`, `/pricing`, `/privacy`, `/terms`, `/login`, `/share/*`      | The `src/styles.css` palette: neutral, indigo brand accent. |
+| Surface  | Routes                                                                      | Appearance                                                  |
+| -------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| **App**  | `/project/*`, `/projects`, `/settings/*`, `/accept-invitation/*`            | The user's selected editor theme (see Theme Authority).     |
+| **Site** | `/`, `/templates/*`, `/pricing`, `/privacy`, `/terms`, `/login`, `/share/*` | The `src/styles.css` palette: neutral, indigo brand accent. |
 
 `isAppPath` in `src/lib/theme/theme-bootstrap.ts` decides which surface a route belongs to. The editor comes first: it is a dense workspace for LaTeX sources, agents and compiled output. Zed supplies the workspace arrangement, and shadcn Nova supplies the controls and their rounded shapes. The dashboard and settings pages are quieter versions of the same app chrome. Noto Sans is the face for content and headings everywhere. Noto Serif appears only in the landing page's hero and section headings. The default palette is black and white (shadcn neutral) with a subtle, rarely used indigo `brand` accent. It applies on the site and wherever no theme is applied, and a selected theme overrides it, `primary` and `brand` included.
 

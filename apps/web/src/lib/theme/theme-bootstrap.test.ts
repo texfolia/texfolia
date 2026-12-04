@@ -185,6 +185,15 @@ test("only authenticated app paths receive account themes", () => {
     "/accept-invitation/123",
   ])
     expect(isAppPath(path)).toBe(true);
-  for (const path of ["/", "/pricing", "/docs", "/blog", "/privacy", "/login"])
+  for (const path of [
+    "/",
+    "/templates",
+    "/templates/thesis",
+    "/pricing",
+    "/docs",
+    "/blog",
+    "/privacy",
+    "/login",
+  ])
     expect(isAppPath(path)).toBe(false);
 });

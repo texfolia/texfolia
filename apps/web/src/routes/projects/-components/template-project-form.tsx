@@ -12,13 +12,21 @@ import { projectNameSchema } from "#/lib/projects";
 import { createProjectFromTemplate } from "#/lib/projects/project.functions";
 
 export function TemplateProjectForm({
+  initialTemplateId,
   onPendingChange,
 }: {
+  /** The starter to select first, such as one picked on /templates. */
+  initialTemplateId?: string;
   onPendingChange: (pending: boolean) => void;
 }) {
   const navigate = useNavigate();
   const id = useId();
-  const [templateId, setTemplateId] = useState(starterCatalog[0]?.id ?? "");
+  const [templateId, setTemplateId] = useState(
+    () =>
+      starterCatalog.find((starter) => starter.id === initialTemplateId)?.id ??
+      starterCatalog[0]?.id ??
+      "",
+  );
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");

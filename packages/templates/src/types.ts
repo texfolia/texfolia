@@ -9,13 +9,19 @@ export type StarterFile = {
   content: string;
 };
 
-/** What a list of starters shows: no files, so it stays small. */
+/** What a list of starters shows: no file contents, so it stays small. */
 export type StarterSummary = {
   id: string;
   title: string;
   description: string;
   /** The URL of an image of the starter's first page. */
   preview: string;
+  /** The file the starter's texfolia.toml compiles, from `[compile] main`. */
+  main: string;
+  /** The TeX engine, from `[compile] engine`. */
+  engine: string;
+  /** Every file the starter copies, sorted, without contents. */
+  paths: readonly string[];
 };
 
 /** A built-in project starter, read from `starters/<id>/`. */

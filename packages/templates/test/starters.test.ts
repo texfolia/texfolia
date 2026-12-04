@@ -55,6 +55,15 @@ describe("starters", () => {
     for (const entry of starterCatalog) expect("files" in entry).toBe(false);
   });
 
+  test("lists each starter's file paths and compile settings", () => {
+    for (const entry of starterCatalog) {
+      const starter = findStarter(entry.id)!;
+      expect(entry.paths).toEqual(starter.files.map((file) => file.path));
+      expect(entry.paths).toContain(entry.main);
+      expect(entry.engine).toMatch(/^(pdflatex|xelatex|lualatex)$/);
+    }
+  });
+
   test("finds a starter by id", () => {
     expect(findStarter("thesis")?.title).toBe("Thesis");
     expect(findStarter("missing")).toBeUndefined();

@@ -11,7 +11,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { useLiveQuery } from "@tanstack/react-db";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useTable } from "@tanstack/react-table";
 import { Button } from "@texfolia/ui/components/button";
 import {
@@ -81,14 +81,18 @@ import { ProjectTrash } from "./project-trash";
 export function ProjectList({
   user,
   view,
+  template,
   paymentIssues = [],
 }: {
   user: { id: string; name: string; email: string; image?: string | null };
   view?: "trash";
+  /** A starter picked on /templates: the new-project dialog opens on it. */
+  template?: string;
   /** Failed payments this user can fix. */
   paymentIssues?: PaymentIssue[];
 }) {
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(Boolean(template));
+  const navigate = useNavigate();
   const store = useProjects();
   const { data: projects } = useLiveQuery(store.projects);
   const pagination = useProjectsPagination();
@@ -102,6 +106,9 @@ export function ProjectList({
   useEffect(() => {
     if (readSession("texfolia.git.import")) setCreating(true);
   }, []);
+  useEffect(() => {
+    if (template) setCreating(true);
+  }, [template]);
   const table = useTable({
     key: "projects",
     features,
@@ -410,7 +417,22 @@ export function ProjectList({
           )}
         </div>
       </SidebarInset>
-      {creating && <NewProjectDialog open onOpenChange={setCreating} />}
+      {creating && (
+        <NewProjectDialog
+          open
+          template={template}
+          onOpenChange={(open) => {
+            setCreating(open);
+            // Closing the dialog drops the starter, so it doesn't reopen.
+            if (!open && template)
+              void navigate({
+                to: "/projects",
+                search: { view },
+                replace: true,
+              });
+          }}
+        />
+      )}
     </>
   );
 }

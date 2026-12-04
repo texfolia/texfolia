@@ -7,8 +7,16 @@ import { ProjectsPage } from "#/routes/projects/-components/projects-page";
 export const Route = createFileRoute("/projects")({
   ssr: false,
   // Always return the key: the router keeps raw search values a validator omits.
-  validateSearch: (search: Record<string, unknown>): { view?: "trash" } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { view?: "trash"; template?: string } => ({
     view: search.view === "trash" ? "trash" : undefined,
+    // A starter id from a /templates page; the dialog opens on it.
+    template:
+      typeof search.template === "string" &&
+      /^[a-z0-9-]{1,64}$/.test(search.template)
+        ? search.template
+        : undefined,
   }),
   head: () => ({
     meta: [
@@ -22,9 +30,8 @@ export const Route = createFileRoute("/projects")({
     if (!user) {
       throw redirect({
         to: "/login",
-        search: {
-          redirectTo: location.pathname,
-        },
+        // Keep the search, so a template chosen signed out survives sign-in.
+        search: { redirectTo: location.href },
       });
     }
 

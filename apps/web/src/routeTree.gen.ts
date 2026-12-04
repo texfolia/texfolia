@@ -27,6 +27,8 @@ import { Route as SettingsOrganizationsRouteRouteImport } from './routes/setting
 import { Route as SettingsPreferencesRouteRouteImport } from './routes/settings/preferences/route'
 import { Route as SettingsUsageRouteRouteImport } from './routes/settings/usage/route'
 import { Route as ShareTokenRouteImport } from './routes/share/$token'
+import { Route as TemplatesIndexRouteImport } from './routes/templates/index'
+import { Route as TemplatesTemplateIdRouteImport } from './routes/templates/$templateId'
 import { Route as ApiAccountExportRouteImport } from './routes/api/account/export'
 import { Route as ApiAccountSettingsRouteImport } from './routes/api/account/settings'
 import { Route as ApiAiProjectIdRouteImport } from './routes/api/ai/$projectId'
@@ -133,6 +135,16 @@ const ShareTokenRoute = ShareTokenRouteImport.update({
   path: '/share/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TemplatesIndexRoute = TemplatesIndexRouteImport.update({
+  id: '/templates/',
+  path: '/templates/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TemplatesTemplateIdRoute = TemplatesTemplateIdRouteImport.update({
+  id: '/templates/$templateId',
+  path: '/templates/$templateId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAccountExportRoute = ApiAccountExportRouteImport.update({
   id: '/api/account/export',
   path: '/api/account/export',
@@ -211,7 +223,9 @@ export interface FileRoutesByFullPath {
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
   '/share/$token': typeof ShareTokenRoute
+  '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/settings/': typeof SettingsIndexRoute
+  '/templates/': typeof TemplatesIndexRoute
   '/api/account/export': typeof ApiAccountExportRoute
   '/api/account/settings': typeof ApiAccountSettingsRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
@@ -241,7 +255,9 @@ export interface FileRoutesByTo {
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
   '/share/$token': typeof ShareTokenRoute
+  '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/settings': typeof SettingsIndexRoute
+  '/templates': typeof TemplatesIndexRoute
   '/api/account/export': typeof ApiAccountExportRoute
   '/api/account/settings': typeof ApiAccountSettingsRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
@@ -273,7 +289,9 @@ export interface FileRoutesById {
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
   '/share/$token': typeof ShareTokenRoute
+  '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/settings/': typeof SettingsIndexRoute
+  '/templates/': typeof TemplatesIndexRoute
   '/api/account/export': typeof ApiAccountExportRoute
   '/api/account/settings': typeof ApiAccountSettingsRoute
   '/api/ai/$projectId': typeof ApiAiProjectIdRoute
@@ -306,7 +324,9 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/settings/usage'
     | '/share/$token'
+    | '/templates/$templateId'
     | '/settings/'
+    | '/templates/'
     | '/api/account/export'
     | '/api/account/settings'
     | '/api/ai/$projectId'
@@ -336,7 +356,9 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/settings/usage'
     | '/share/$token'
+    | '/templates/$templateId'
     | '/settings'
+    | '/templates'
     | '/api/account/export'
     | '/api/account/settings'
     | '/api/ai/$projectId'
@@ -367,7 +389,9 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/settings/usage'
     | '/share/$token'
+    | '/templates/$templateId'
     | '/settings/'
+    | '/templates/'
     | '/api/account/export'
     | '/api/account/settings'
     | '/api/ai/$projectId'
@@ -392,6 +416,8 @@ export interface RootRouteChildren {
   AcceptInvitationInvitationIdRouteRoute: typeof AcceptInvitationInvitationIdRouteRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRoute
   ShareTokenRoute: typeof ShareTokenRoute
+  TemplatesTemplateIdRoute: typeof TemplatesTemplateIdRoute
+  TemplatesIndexRoute: typeof TemplatesIndexRoute
   ApiAccountExportRoute: typeof ApiAccountExportRoute
   ApiAccountSettingsRoute: typeof ApiAccountSettingsRoute
   ApiAiProjectIdRoute: typeof ApiAiProjectIdRoute
@@ -533,6 +559,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/templates/': {
+      id: '/templates/'
+      path: '/templates'
+      fullPath: '/templates/'
+      preLoaderRoute: typeof TemplatesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/templates/$templateId': {
+      id: '/templates/$templateId'
+      path: '/templates/$templateId'
+      fullPath: '/templates/$templateId'
+      preLoaderRoute: typeof TemplatesTemplateIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/account/export': {
       id: '/api/account/export'
       path: '/api/account/export'
@@ -651,6 +691,8 @@ const rootRouteChildren: RootRouteChildren = {
     AcceptInvitationInvitationIdRouteRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRoute,
   ShareTokenRoute: ShareTokenRoute,
+  TemplatesTemplateIdRoute: TemplatesTemplateIdRoute,
+  TemplatesIndexRoute: TemplatesIndexRoute,
   ApiAccountExportRoute: ApiAccountExportRoute,
   ApiAccountSettingsRoute: ApiAccountSettingsRoute,
   ApiAiProjectIdRoute: ApiAiProjectIdRoute,
