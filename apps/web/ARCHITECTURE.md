@@ -110,8 +110,7 @@ Creation, uploads, and renames check the assembled path before storage. Renaming
 keeps file contents and collaboration documents.
 
 Owners and editor collaborators can write. Viewer collaborators can read and
-export. Binary writes compare the previous object key to reject stale overwrites.
-Text edits merge through the project's collaboration object.
+export. Text edits merge through the project's collaboration object.
 Limits are 10 MiB per file and 50 MiB per active project, using actual UTF-8 or
 binary byte counts.
 
@@ -135,13 +134,8 @@ depends on recent changes, not bucket size. Reads look up keys in a short
 transaction and read the objects afterward; the hour before collection keeps
 replaced versions readable.
 
-On open, sources come from the server. Legacy local-storage drafts are uploaded
-automatically only for text nodes without a server object. Other differing drafts
-are offered for recovery, download, or discard. Recovery applies a diff to the
-shared document. New collaborative edits use the Yjs IndexedDB cache described
-below; the legacy text-draft cache is only used for migration.
-Before clearing storage in an old browser, open each legacy project there once
-and let migration finish.
+On open, sources come from the server. Collaborative edits use the Yjs
+IndexedDB cache described below.
 
 ### Real-time collaboration
 

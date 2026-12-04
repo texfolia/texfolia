@@ -5,10 +5,23 @@ file-tree nodes, source paths, metadata versions, in-project search, and
 composed project access (owners, organizations, collaborators, teams, and share
 links).
 
-| Entry point             | Contents                                                                                                                                                                                                                                                                                                                                            |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `#/lib/projects`        | Client-safe contracts: project and node request schemas, `projectMetadataSchema` and `projectMetadataVersion`, path helpers (`projectPaths`, `projectNodePaths`, `newProjectNodePath`, `renamedProjectNodes`, …), and `searchProject`                                                                                                               |
-| `#/lib/projects/server` | `lockProject`, `lockProjectReaders`, `lockManagedProject`, `isProjectManager`, `requireProjectManager`, `sharePrincipal`, `shareLinkIdOf`; project operations (`createProject`, `getProjects`, `getProject`, `renameProject`, …); `duplicateProject`; trash lifecycle; node operations; `readProjectMetadata` / `getProjectMetadata`; live channels |
+Import each module directly; there is no barrel. Modules without `.server` in
+their name are client-safe.
+
+| Module                                   | Contents                                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `project.schema.ts`                      | Project and node request schemas                                                                                                          |
+| `paths.ts`, `upload.ts`                  | Path helpers (`projectPaths`, `projectNodePaths`, `newProjectNodePath`, `renamedProjectNodes`, …) and upload planning                     |
+| `metadata.ts`, `metadata.server.ts`      | `projectMetadataSchema` and `projectMetadataVersion`; `readProjectMetadata` / `getProjectMetadata`                                        |
+| `main-file.ts`, `project-config.ts`      | `projectMainFile`; the settings `texfolia.toml` gives over the defaults (`projectSettings`, `configValueProblem`)                         |
+| `search.ts`, `roles.ts`                  | `searchProject` and `applyTextEdits`; project roles and permissions                                                                       |
+| `access.ts`                              | `lockProject`, `lockProjectReaders`, `lockManagedProject`, `isProjectManager`, `requireProjectManager`, `sharePrincipal`, `shareLinkIdOf` |
+| `projects.server.ts`, `trash.server.ts`  | Project operations (`createProject`, `getProjects`, `getProject`, `renameProject`, …) and the trash lifecycle                             |
+| `nodes.server.ts`, `duplicate.server.ts` | Node creation and renames; `duplicateProject`                                                                                             |
+| `project-source.server.ts`               | Source reads, node deletion, and `collectProjectSources` (the hourly collection)                                                          |
+| `project-import.server.ts`, `live.ts`    | Template and file imports; live channels                                                                                                  |
+| `project-config.server.ts`               | `savedConfigKey` and `savedProjectSettings` for what's saved                                                                              |
+| `project.functions.ts`                   | The server functions the browser calls                                                                                                    |
 
 ## Access
 
