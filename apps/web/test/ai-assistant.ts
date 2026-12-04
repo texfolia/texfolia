@@ -38,7 +38,6 @@ import { createProject } from "../src/lib/projects/server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
-  oauthFixtureBindings,
   requireTestDb,
   reserveLocalPort,
   signSessionCookieHeader,
@@ -90,7 +89,6 @@ const builtWorker = await builtServerWorkerOptions({
     CLOUDFLARE_ACCOUNT_ID: accountId,
     CLOUDFLARE_AI_GATEWAY_ID: "test",
     CLOUDFLARE_AI_API_TOKEN: "fixture-ai-token",
-    ...oauthFixtureBindings,
   },
 });
 const mf = new Miniflare({

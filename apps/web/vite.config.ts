@@ -10,6 +10,7 @@ import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
 import { configSchema } from "./scripts/vite-config-schema.ts";
 import { dockviewThemes } from "./scripts/vite-dockview-themes.ts";
 import { emacsKeymap } from "./scripts/vite-emacs-keymap.ts";
+import { browserAuthEnvNames, readAuthEnv } from "./src/lib/auth-env.ts";
 
 const localSettings = [
   "COMPILER_TOKEN",
@@ -23,7 +24,11 @@ const localSettings = [
 
 export default defineConfig(({ command, mode }) => {
   const localEnv = command === "serve" ? loadEnv(mode, process.cwd(), "") : {};
-  if (command === "serve") assertLocalEnvironment(localEnv);
+  if (command === "serve") {
+    assertLocalEnvironment(localEnv);
+    // Fail here, not on the first sign-in, when .env lacks sign-in settings.
+    readAuthEnv(localEnv, browserAuthEnvNames);
+  }
   const localBindings = Object.fromEntries(
     localSettings.flatMap((name) =>
       localEnv[name] ? [[name, localEnv[name]]] : [],

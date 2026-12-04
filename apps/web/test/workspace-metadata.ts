@@ -32,7 +32,6 @@ import {
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
-  oauthFixtureBindings,
   requireTestDb,
   signSessionCookieValue,
 } from "./harness";
@@ -80,7 +79,6 @@ const builtWorker = await builtServerWorkerOptions({
     BETTER_AUTH_SECRET: secret,
     BETTER_AUTH_URL: "http://localhost",
     STRIPE_SECRET_KEY: "sk_test_workspace_metadata",
-    ...oauthFixtureBindings,
   },
 });
 const mf = new Miniflare({

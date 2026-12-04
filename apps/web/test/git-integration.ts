@@ -30,8 +30,8 @@ import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
 import { createProject } from "../src/lib/projects/server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
+  authFixtureBindings,
   bundleWorkerdModules,
-  oauthFixtureBindings,
   requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
@@ -68,7 +68,7 @@ const options = {
         BETTER_AUTH_SECRET: secret,
         BETTER_AUTH_URL: "http://localhost",
         STRIPE_SECRET_KEY: "sk_test_git",
-        ...oauthFixtureBindings,
+        ...authFixtureBindings,
       },
       outboundService: async (request: Request) => {
         const url = new URL(request.url);

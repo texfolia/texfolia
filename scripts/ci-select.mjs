@@ -29,6 +29,12 @@ export const suites = {
     browser: true,
     run: ["bun run --cwd apps/web test:pricing:prebuilt"],
   },
+  "sign-in": {
+    inputs: ["sign-in.ts"],
+    db: true,
+    browser: true,
+    run: ["bun run --cwd apps/web test:sign-in"],
+  },
   login: {
     inputs: ["login.ts"],
     browser: true,

@@ -46,6 +46,7 @@ import {
 } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
 import {
+  authFixtureBindings,
   bundleWorkerdModules,
   requireTestDb,
   signSessionCookieHeader,
@@ -120,14 +121,7 @@ const mf = new Miniflare({
       BETTER_AUTH_SECRET: secret,
       BETTER_AUTH_URL: "http://localhost",
       STRIPE_SECRET_KEY: "sk_test_compile_fixture",
-      GITHUB_CLIENT_ID: "fixture",
-      GITHUB_CLIENT_SECRET: "fixture",
-      GOOGLE_CLIENT_ID: "fixture",
-      GOOGLE_CLIENT_SECRET: "fixture",
-      GITLAB_CLIENT_ID: "fixture",
-      GITLAB_CLIENT_SECRET: "fixture",
-      MICROSOFT_CLIENT_ID: "fixture",
-      MICROSOFT_CLIENT_SECRET: "fixture",
+      ...authFixtureBindings,
       ...served.bindings,
     },
     serviceBindings: {
