@@ -5,8 +5,10 @@ import { rateLimit } from "@texfolia/db/schema";
 import { like } from "drizzle-orm";
 
 import { createAuth } from "../../src/lib/auth";
+import { authFixtureBindings } from "../harness";
 
 const env = {
+  ...authFixtureBindings,
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "auth-rate-limit-integration-test-secret-32",
   STRIPE_SECRET_KEY: "sk_test_auth_rate_limit",

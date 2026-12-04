@@ -37,7 +37,6 @@ import {
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
-  oauthFixtureBindings,
   requireTestDb,
   reserveLocalPort,
   signSessionCookieValue,
@@ -67,7 +66,6 @@ const mf = new Miniflare({
         BETTER_AUTH_SECRET: secret,
         BETTER_AUTH_URL: localOrigin,
         STRIPE_SECRET_KEY: "sk_test_ui",
-        ...oauthFixtureBindings,
       },
     }),
     async (request) => {

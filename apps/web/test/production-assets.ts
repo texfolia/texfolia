@@ -7,11 +7,7 @@ import { type Browser, chromium } from "playwright";
 
 import type { FormatResponse } from "#/lib/editor/latex/format";
 
-import {
-  builtServerWorkerOptions,
-  oauthFixtureBindings,
-  reserveLocalPort,
-} from "./harness";
+import { builtServerWorkerOptions, reserveLocalPort } from "./harness";
 import { pdfFixture } from "./pdf-fixture";
 
 const client = new URL("../dist/client/", import.meta.url);
@@ -119,7 +115,6 @@ const runtime = new Miniflare({
         BETTER_AUTH_SECRET:
           "production-assets-test-secret-at-least-32-characters",
         STRIPE_SECRET_KEY: "sk_test_production_assets",
-        ...oauthFixtureBindings,
       },
     }),
   ),

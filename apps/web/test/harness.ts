@@ -8,12 +8,17 @@ import { fileURLToPath } from "node:url";
 import { createDb } from "@texfolia/db";
 import { build } from "esbuild";
 
-export const oauthFixtureBindings: Record<string, string> = Object.fromEntries(
-  ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
-    [`${provider}_CLIENT_ID`, "fixture"],
-    [`${provider}_CLIENT_SECRET`, "fixture"],
-  ]),
-);
+/** Sign-in settings createAuth requires (see src/lib/auth-env.ts). */
+export const authFixtureBindings: Record<string, string> = {
+  // Cloudflare's always-passing Turnstile test secret, allowed on localhost.
+  TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
+  ...Object.fromEntries(
+    ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
+      [`${provider}_CLIENT_ID`, "fixture"],
+      [`${provider}_CLIENT_SECRET`, "fixture"],
+    ]),
+  ),
+};
 
 export function requireTestDb(
   message = "Set INTEGRATION_DATABASE_URL to an isolated Postgres test database",
@@ -94,7 +99,7 @@ export async function builtServerWorkerOptions({
     },
     r2Buckets: ["SOURCES"],
     hyperdrives: { HYPERDRIVE: connectionString },
-    bindings,
+    bindings: { ...authFixtureBindings, ...bindings },
   };
 }
 

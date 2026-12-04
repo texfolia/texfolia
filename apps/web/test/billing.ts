@@ -7,7 +7,6 @@ import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
-import { createOrganizationPlugin } from "#/lib/auth";
 import {
   aiEntitlement,
   compilePlan,
@@ -16,6 +15,7 @@ import {
   isStripeAutomaticTaxEnabled,
   reconcileTeamSeats,
 } from "#/lib/billing/server";
+import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 
 const key = process.env.STRIPE_SECRET_KEY;
 assert(

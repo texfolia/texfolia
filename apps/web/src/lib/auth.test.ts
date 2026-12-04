@@ -7,14 +7,10 @@ import Stripe from "stripe";
 
 import { createBillingPlugin } from "#/lib/billing/server";
 import type { EmailMessage } from "#/lib/email";
+import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 import { authSearch } from "#/routes/login/route";
 
-import {
-  beforeAuth,
-  createAfterAuth,
-  createOrganizationPlugin,
-  sessionOptions,
-} from "./auth";
+import { beforeAuth, createAfterAuth, sessionOptions } from "./auth";
 import { requestPrincipal } from "./request-principal.server";
 
 function createTestAuth() {

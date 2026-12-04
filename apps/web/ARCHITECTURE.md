@@ -5,11 +5,74 @@ code lives, and how to verify it. Start with the [README](README.md) to run the 
 
 ## Authentication
 
-OAuth configuration in `.env.example` covers GitHub, Google, GitLab, and Microsoft.
-Set credentials for the providers you use. Email sign-in sends a 6-digit code
-through the local Cloudflare email binding during development. The login page
-shows which provider or email code was used last, from a cookie only.
-Account creation is a mode of the login page. It collects a name and uses the same email code step.
+Sign-in follows Better Auth's
+[TanStack Start](https://better-auth.com/docs/integrations/tanstack) and
+[Drizzle](https://better-auth.com/docs/adapters/drizzle) setup:
+
+- `src/lib/auth.ts` is the one `betterAuth({...})` configuration.
+- `src/routes/api/auth/$.ts` is the catch-all handler.
+- `src/lib/auth-client.ts` is the React client.
+- `src/lib/auth.functions.ts` reads the session in server functions and route
+  guards. `/projects` and `/settings` redirect to `/login` without one.
+
+People sign in with GitHub, GitLab, Google or Microsoft, or with a 6-digit email
+code. There is no separate sign-up: the first sign-in creates the account. The
+login page shows which method was used last, from a cookie only. Organization
+roles, teams and their audit log are Better Auth hooks in
+`src/lib/organizations/organization-auth.ts`, outside the sign-in path.
+
+### Settings
+
+`bun run dev` and `createAuth` refuse to start without these
+(`src/lib/auth-env.ts`), because the app would otherwise start and fail only
+when someone signs in:
+
+| Variable                                         | Value                                                                                     |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                             | `openssl rand -base64 32`; a different one per environment                                |
+| `BETTER_AUTH_URL`                                | The app origin: `http://localhost:3000` locally, `https://app.texfolia.com` in production |
+| `TURNSTILE_SECRET`, `VITE_TURNSTILE_SITE_KEY`    | Cloudflare Turnstile keys. `.env.example` has the test keys, which only work on localhost |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`       | A GitHub OAuth app                                                                        |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`       | A Google OAuth client                                                                     |
+| `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`       | A GitLab application                                                                      |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | A Microsoft Entra app registration                                                        |
+
+Register each provider's callback URL as `<BETTER_AUTH_URL>/api/auth/callback/<provider>`,
+for example `http://localhost:3000/api/auth/callback/github` and
+`https://app.texfolia.com/api/auth/callback/github`. Sign-in emails go through the
+`EMAIL` binding; locally, Cloudflare writes each one to a file and logs its path.
+
+### Departures from Better Auth's defaults
+
+| Setting                                                                             | Why                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A new auth instance per request (`src/start.ts`) instead of one module-level `auth` | A Worker can't share a Postgres connection between requests; each request opens one through Hyperdrive and closes it after.                                                                                                                                                                                       |
+| Required settings checked at startup                                                | NAT-559: without `apps/web/.env`, the app started and every sign-in returned 500.                                                                                                                                                                                                                                 |
+| `session.cookieCache` for 5 minutes                                                 | Most requests then skip the session query. The `before` hook drops the cached cookie on `/organization/*`, `/subscription/*` and session revocation, so those endpoints read the database. WebSocket upgrades read with `disableCookieCache` and `disableRefresh`, since a 101 response can't carry `Set-Cookie`. |
+| `rateLimit.storage: "database"`, off for `/get-session` and `/stripe/webhook`       | Worker isolates don't share memory, so in-memory counters reset per isolate. Session reads are frequent and cheap; Stripe's deliveries share a few IPs and are verified by signature.                                                                                                                             |
+| `advanced.ipAddress.ipAddressHeaders: ["cf-connecting-ip"]`                         | The client address Cloudflare sets, used by rate limits.                                                                                                                                                                                                                                                          |
+| Turnstile `captcha` on email-sending endpoints                                      | Stops sign-in codes being sent to strangers. Cloudflare's test secrets return no hostname or action, so with them the hostname and action checks are skipped, and `createAuth` throws if `BETTER_AUTH_URL` isn't localhost.                                                                                       |
+| `emailOTP` with `storeOTP: "hashed"`                                                | A leaked database row must not sign anyone in. Codes for other OTP types are never sent.                                                                                                                                                                                                                          |
+| `disabledPaths`                                                                     | Access tokens are only read on the server (Git), and there are no passwords to reset.                                                                                                                                                                                                                             |
+| `account.encryptOAuthTokens`                                                        | Git integrations keep provider tokens.                                                                                                                                                                                                                                                                            |
+| Stripe plugin with `createCustomerOnSignUp: false`                                  | Unverified sign-ups must not create Stripe customers; checkout does.                                                                                                                                                                                                                                              |
+| `Clear-Site-Data: "cache"` on sign-out and account deletion                         | Browsers keep private build files that the next person must not find.                                                                                                                                                                                                                                             |
+| `drizzleAdapter` from `relations-v2` with `advanced.database.joins`                 | The schema uses Drizzle's v2 relations, and Better Auth loads related rows with joins instead of separate queries.                                                                                                                                                                                                |
+
+Better Auth's other defaults apply as documented, including cookie names and
+attributes, state checks on OAuth callbacks, and account linking for verified
+emails. A callback whose state doesn't match the browser's attempt ends on
+Better Auth's `/api/auth/error` page. A provider error returns to `/login`.
+
+### Verification
+
+`bun run --cwd apps/web test:sign-in` signs up with an email code in Chromium
+against `bun run dev` and real Postgres. It refreshes, signs out and signs in
+again, checks that `/projects` and `/settings` redirect while signed out, and
+follows the GitHub button to the provider. It also checks that the dev server
+refuses to start without sign-in settings. Set `INTEGRATION_DATABASE_URL` to a
+test database with the schema pushed. It needs network access for Turnstile's
+test keys. `test:login` covers the page's error states with mocked responses.
 
 See [Public auth abuse protection](../../docs/operations/auth-abuse-protection.md) for the
 enabled routes, CAPTCHA policy, rate limits, and verification commands.

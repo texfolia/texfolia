@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium, type Page, type Route } from "playwright";
 
+import { authFixtureBindings } from "./harness";
+
 // Exercise the actual login route and auth client. Only external authentication
 // and Turnstile responses are fixtures; no email or OAuth provider is contacted.
 const portReservation = Bun.serve({
@@ -36,6 +38,15 @@ const server = process.env.LOGIN_TEST_BASE_URL
       ],
       {
         cwd: fileURLToPath(new URL("../", import.meta.url)),
+        env: {
+          ...process.env,
+          ...authFixtureBindings,
+          BETTER_AUTH_URL: origin,
+          BETTER_AUTH_SECRET: "login-test-secret-at-least-32-characters",
+          VITE_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+          // Wrangler passes .env files, not the process environment, to the Worker.
+          CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
+        },
         stdout: "inherit",
         stderr: "inherit",
       },

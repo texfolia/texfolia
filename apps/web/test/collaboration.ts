@@ -37,6 +37,7 @@ import { checkRooms } from "./collaboration/rooms";
 import { checkScratchpad } from "./collaboration/scratchpad";
 import { checkShareLinks } from "./collaboration/share-links";
 import {
+  authFixtureBindings,
   bundleWorkerdModules,
   requireTestDb,
   signSessionCookieHeader,
@@ -83,14 +84,7 @@ const runtimeOptions = {
       BETTER_AUTH_SECRET: authSecret,
       BETTER_AUTH_URL: "http://localhost",
       STRIPE_SECRET_KEY: "sk_test_collaboration_fixture",
-      GITHUB_CLIENT_ID: "fixture",
-      GITHUB_CLIENT_SECRET: "fixture",
-      GOOGLE_CLIENT_ID: "fixture",
-      GOOGLE_CLIENT_SECRET: "fixture",
-      GITLAB_CLIENT_ID: "fixture",
-      GITLAB_CLIENT_SECRET: "fixture",
-      MICROSOFT_CLIENT_ID: "fixture",
-      MICROSOFT_CLIENT_SECRET: "fixture",
+      ...authFixtureBindings,
     },
     serviceBindings: {
       CLIENT: () =>
