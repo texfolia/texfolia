@@ -325,7 +325,9 @@ func TestEachEngineRunsItsLatexmkMode(t *testing.T) {
 
 func TestNestedMainFilesRunInTheirDirectory(t *testing.T) {
 	handler, _, _ := testEngine(t, 1)
-	request := sources(map[string]string{"paper/main.tex": "nested", "shared.tex": "shared"}).with(func(c *compileRequest) { c.job.MainFile = "paper/main.tex" })
+	// TeX can't create folders, so out/ already mirrors the ones \include
+	// writes .aux files into, relative to the main file.
+	request := sources(map[string]string{"paper/main.tex": "nested", "shared.tex": "shared", "paper/chapters/one.tex": "one", "paper/chapters/deep/two.tex": "two", "notes/x.tex": "x"}).with(func(c *compileRequest) { c.job.MainFile = "paper/main.tex" })
 	response := request.send(t, handler)
 	if response.Code != 200 {
 		t.Fatalf("nested main: %d %s", response.Code, response.Body)
@@ -335,6 +337,7 @@ func TestNestedMainFilesRunInTheirDirectory(t *testing.T) {
 		t.Fatalf("nested main ran elsewhere: %+v %q", parsed.result, parsed.entries["output.pdf"])
 	}
 	parsed.artifact(t, "chapters/one.aux")
+	parsed.artifact(t, "chapters/deep/two.aux")
 }
 
 func TestOutputsCannotPointOutsideTheProject(t *testing.T) {

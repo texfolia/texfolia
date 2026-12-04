@@ -278,6 +278,7 @@ func TestIntegrationEveryEngineBuildsAPaper(t *testing.T) {
 \begin{document}
 \section{Intro}\label{sec:intro}
 See \cref{sec:intro} and \cite{knuth}. \input{chapters/one}
+\include{chapters/two}
 \printbibliography
 \end{document}
 `
@@ -285,7 +286,7 @@ See \cref{sec:intro} and \cite{knuth}. \input{chapters/one}
 		t.Run(engine, func(t *testing.T) {
 			t.Parallel()
 			p := newProject(t)
-			request := p.sources(map[string]string{"paper/main.tex": paper, "paper/refs.bib": bibliography, "paper/chapters/one.tex": "Chapter one."}).
+			request := p.sources(map[string]string{"paper/main.tex": paper, "paper/refs.bib": bibliography, "paper/chapters/one.tex": "Chapter one.", "paper/chapters/two.tex": "Chapter two."}).
 				with(withEngine(engine)).with(func(c *compileRequest) { c.job.MainFile = "paper/main.tex" })
 			live := p.compiled(t, request)
 			if live.timing.Engine != engine {
