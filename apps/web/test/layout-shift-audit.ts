@@ -319,6 +319,9 @@ const runs: Run[] = [
   { name: "pricing", path: "/pricing", signedIn: false },
   { name: "privacy", path: "/privacy", signedIn: false },
   { name: "terms", path: "/terms", signedIn: false },
+  { name: "brand", path: "/brand", signedIn: false },
+  { name: "skills", path: "/skills", signedIn: false },
+  { name: "open-source", path: "/open-source", signedIn: false },
   {
     name: "templates",
     path: "/templates",

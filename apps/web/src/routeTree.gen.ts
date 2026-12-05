@@ -10,13 +10,16 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BrandRouteRouteImport } from './routes/brand/route'
 import { Route as DocsRouteRouteImport } from './routes/docs/route'
 import { Route as LoginRouteRouteImport } from './routes/login/route'
 import { Route as McpRouteImport } from './routes/mcp'
+import { Route as OpenSourceRouteRouteImport } from './routes/open-source/route'
 import { Route as PricingRouteRouteImport } from './routes/pricing/route'
 import { Route as PrivacyRouteRouteImport } from './routes/privacy/route'
 import { Route as ProjectsRouteRouteImport } from './routes/projects/route'
 import { Route as SettingsRouteRouteImport } from './routes/settings/route'
+import { Route as SkillsRouteRouteImport } from './routes/skills/route'
 import { Route as TermsRouteRouteImport } from './routes/terms/route'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AcceptInvitationInvitationIdRouteRouteImport } from './routes/accept-invitation/$invitationId/route'
@@ -56,6 +59,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BrandRouteRoute = BrandRouteRouteImport.update({
+  id: '/brand',
+  path: '/brand',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsRouteRoute = DocsRouteRouteImport.update({
   id: '/docs',
   path: '/docs',
@@ -69,6 +77,11 @@ const LoginRouteRoute = LoginRouteRouteImport.update({
 const McpRoute = McpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OpenSourceRouteRoute = OpenSourceRouteRouteImport.update({
+  id: '/open-source',
+  path: '/open-source',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRouteRoute = PricingRouteRouteImport.update({
@@ -89,6 +102,11 @@ const ProjectsRouteRoute = ProjectsRouteRouteImport.update({
 const SettingsRouteRoute = SettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SkillsRouteRoute = SkillsRouteRouteImport.update({
+  id: '/skills',
+  path: '/skills',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRouteRoute = TermsRouteRouteImport.update({
@@ -267,12 +285,15 @@ const ApiSourcesProjectIdNodeIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/brand': typeof BrandRouteRoute
   '/docs': typeof DocsRouteRouteWithChildren
   '/login': typeof LoginRouteRoute
+  '/open-source': typeof OpenSourceRouteRoute
   '/pricing': typeof PricingRouteRoute
   '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
+  '/skills': typeof SkillsRouteRoute
   '/terms': typeof TermsRouteRoute
   '/mcp': typeof McpRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
@@ -310,11 +331,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/brand': typeof BrandRouteRoute
   '/docs': typeof DocsRouteRouteWithChildren
   '/login': typeof LoginRouteRoute
+  '/open-source': typeof OpenSourceRouteRoute
   '/pricing': typeof PricingRouteRoute
   '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
+  '/skills': typeof SkillsRouteRoute
   '/terms': typeof TermsRouteRoute
   '/mcp': typeof McpRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
@@ -353,12 +377,15 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/brand': typeof BrandRouteRoute
   '/docs': typeof DocsRouteRouteWithChildren
   '/login': typeof LoginRouteRoute
+  '/open-source': typeof OpenSourceRouteRoute
   '/pricing': typeof PricingRouteRoute
   '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
+  '/skills': typeof SkillsRouteRoute
   '/terms': typeof TermsRouteRoute
   '/mcp': typeof McpRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
@@ -398,12 +425,15 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/brand'
     | '/docs'
     | '/login'
+    | '/open-source'
     | '/pricing'
     | '/privacy'
     | '/projects'
     | '/settings'
+    | '/skills'
     | '/terms'
     | '/mcp'
     | '/accept-invitation/$invitationId'
@@ -441,11 +471,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/brand'
     | '/docs'
     | '/login'
+    | '/open-source'
     | '/pricing'
     | '/privacy'
     | '/projects'
+    | '/skills'
     | '/terms'
     | '/mcp'
     | '/accept-invitation/$invitationId'
@@ -483,12 +516,15 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/brand'
     | '/docs'
     | '/login'
+    | '/open-source'
     | '/pricing'
     | '/privacy'
     | '/projects'
     | '/settings'
+    | '/skills'
     | '/terms'
     | '/mcp'
     | '/accept-invitation/$invitationId'
@@ -527,12 +563,15 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BrandRouteRoute: typeof BrandRouteRoute
   DocsRouteRoute: typeof DocsRouteRouteWithChildren
   LoginRouteRoute: typeof LoginRouteRoute
+  OpenSourceRouteRoute: typeof OpenSourceRouteRoute
   PricingRouteRoute: typeof PricingRouteRoute
   PrivacyRouteRoute: typeof PrivacyRouteRoute
   ProjectsRouteRoute: typeof ProjectsRouteRoute
   SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
+  SkillsRouteRoute: typeof SkillsRouteRoute
   TermsRouteRoute: typeof TermsRouteRoute
   McpRoute: typeof McpRoute
   AcceptInvitationInvitationIdRouteRoute: typeof AcceptInvitationInvitationIdRouteRoute
@@ -566,6 +605,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/brand': {
+      id: '/brand'
+      path: '/brand'
+      fullPath: '/brand'
+      preLoaderRoute: typeof BrandRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs': {
       id: '/docs'
       path: '/docs'
@@ -585,6 +631,13 @@ declare module '@tanstack/react-router' {
       path: '/mcp'
       fullPath: '/mcp'
       preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/open-source': {
+      id: '/open-source'
+      path: '/open-source'
+      fullPath: '/open-source'
+      preLoaderRoute: typeof OpenSourceRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -613,6 +666,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/skills': {
+      id: '/skills'
+      path: '/skills'
+      fullPath: '/skills'
+      preLoaderRoute: typeof SkillsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -895,12 +955,15 @@ const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BrandRouteRoute: BrandRouteRoute,
   DocsRouteRoute: DocsRouteRouteWithChildren,
   LoginRouteRoute: LoginRouteRoute,
+  OpenSourceRouteRoute: OpenSourceRouteRoute,
   PricingRouteRoute: PricingRouteRoute,
   PrivacyRouteRoute: PrivacyRouteRoute,
   ProjectsRouteRoute: ProjectsRouteRoute,
   SettingsRouteRoute: SettingsRouteRouteWithChildren,
+  SkillsRouteRoute: SkillsRouteRoute,
   TermsRouteRoute: TermsRouteRoute,
   McpRoute: McpRoute,
   AcceptInvitationInvitationIdRouteRoute:
