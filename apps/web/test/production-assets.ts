@@ -146,12 +146,25 @@ try {
     loginPage,
     /<link rel="preload" href="\/assets\/inter-latin-opsz-normal-[^"]+\.woff2" as="font"/,
   );
-  // Noto Serif is the landing page's display face only.
-  assert.doesNotMatch(loginPage, /noto-serif/);
-  // The landing page links the serif for its PDF preview but doesn't
-  // preload it: nothing above the fold uses it.
+  // Noto Serif sets only the landing page's PDF preview. Look for its real
+  // @font-face in each page's stylesheets (the fallback face is named
+  // "Noto Serif Variable fallback" and has no url()).
+  const notoSerifFace =
+    /@font-face\s*\{[^}]*Noto Serif Variable['"]?;[^}]*url\(/;
+  async function stylesheets(html: string) {
+    const hrefs = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)];
+    const sheets = await Promise.all(
+      hrefs.map(async ([, href]) =>
+        (await fetch(new URL(href!, origin))).text(),
+      ),
+    );
+    return sheets.join("\n");
+  }
+  assert.doesNotMatch(await stylesheets(loginPage), notoSerifFace);
+  // The landing page links it but doesn't preload it: nothing above the
+  // fold uses it.
   const homePage = await (await fetch(new URL("/", origin))).text();
-  assert.match(homePage, /noto-serif/);
+  assert.match(await stylesheets(homePage), notoSerifFace);
   assert.doesNotMatch(homePage, /rel="preload"[^>]+noto-serif/);
   const nonces = new Set<string>();
   for (const path of [

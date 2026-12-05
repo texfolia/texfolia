@@ -450,27 +450,34 @@
 
 /* The hero scene's one moment: the agent's fix lands, then the compile
    finishes. Reduced motion shows the finished state. */
-@keyframes home-scene-out {
-  to {
-    opacity: 0;
-  }
-}
+@theme {
+  --animate-home-scene-out: home-scene-out 200ms cubic-bezier(0.23, 1, 0.32, 1)
+    1.2s both;
+  --animate-home-scene-in: home-scene-in 360ms cubic-bezier(0.23, 1, 0.32, 1)
+    1.3s both;
 
-@keyframes home-scene-in {
-  from {
-    opacity: 0;
-    filter: blur(2px);
+  @keyframes home-scene-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes home-scene-in {
+    from {
+      opacity: 0;
+      filter: blur(2px);
+    }
   }
 }
 
 @utility home-scene {
   @media (prefers-reduced-motion: no-preference) {
     & [data-scene="old"] {
-      animation: home-scene-out 200ms cubic-bezier(0.23, 1, 0.32, 1) 1.2s both;
+      @apply animate-home-scene-out;
     }
 
     & [data-scene="new"] {
-      animation: home-scene-in 360ms cubic-bezier(0.23, 1, 0.32, 1) 1.3s both;
+      @apply animate-home-scene-in;
     }
   }
 
