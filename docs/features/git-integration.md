@@ -137,8 +137,7 @@ ignore rules, commits, push/pull, branches, conflicts, and persisted repository 
 Use an isolated PostgreSQL database for the Worker, R2, and collaboration tests:
 
 ```sh
-DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_git_test bun run --cwd packages/db db:push
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_git_test bun run --cwd apps/web test:git
+bun run --cwd apps/web test:git
 ```
 
 The Worker integration uses real PostgreSQL, R2, Yjs rooms, and git HTTP transport.

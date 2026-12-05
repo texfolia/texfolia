@@ -37,15 +37,13 @@ import {
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
-  requireTestDb,
   reserveLocalPort,
   signSessionCookieValue,
 } from "./harness";
 import { pdfFixture } from "./pdf-fixture";
+import { testDatabase } from "./test-database";
 
-const { connectionString, db } = requireTestDb(
-  "Use an isolated Postgres test database",
-);
+const { connectionString, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-ui-"));
 const screenshots = new URL("../../../.audit/nat-314/", import.meta.url)
   .pathname;
@@ -359,7 +357,7 @@ try {
   await publicPage
     .getByRole("heading", {
       level: 1,
-      name: "Write LaTeX together.",
+      name: "The LaTeX workspace for teams and agents",
       exact: true,
     })
     .waitFor();

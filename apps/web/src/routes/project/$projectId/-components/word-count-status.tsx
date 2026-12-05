@@ -17,6 +17,21 @@ const total = (counts: WordCounts) =>
 const detail = (counts: WordCounts) =>
   `${format.format(counts.text)} text, ${format.format(counts.headers)} headings, ${format.format(counts.captions)} captions and footnotes`;
 
+// Sized for "99,999 words", so the count can grow without moving the
+// buttons after it.
+const labelClass =
+  "inline-block min-w-[12ch] text-left tabular-nums max-sm:hidden";
+
+/** Holds the word count's place while the main file is counted. */
+export function WordCountPlaceholder() {
+  return (
+    <Button variant="ghost" size="xs" disabled aria-label="Counting words">
+      <IconTextCaption />
+      <span className={labelClass} />
+    </Button>
+  );
+}
+
 export function WordCountStatus({
   words,
   onReveal,
@@ -38,7 +53,7 @@ export function WordCountStatus({
         title={detail(words)}
       >
         <IconTextCaption />
-        <span className="tabular-nums max-sm:hidden">{label}</span>
+        <span className={labelClass}>{label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side="top"

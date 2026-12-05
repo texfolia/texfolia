@@ -8,12 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@texfolia/ui/components/dropdown-menu";
 import { cn } from "cn";
-import {
-  type ComponentType,
-  lazy,
-  Suspense,
-  useSyncExternalStore,
-} from "react";
+import { type ComponentType, lazy, Suspense } from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
 import { authClient } from "#/lib/auth-client";
@@ -26,32 +21,6 @@ const NavigationShortcuts = lazy<ComponentType<{ userId: string }>>(() =>
     () => ({ default: () => null }),
   ),
 );
-
-function subscribeToScroll(onChange: () => void) {
-  window.addEventListener("scroll", onChange, { passive: true });
-  return () => window.removeEventListener("scroll", onChange);
-}
-
-/** Clear over the hero until the page scrolls, solid elsewhere. */
-function HeaderSurface({ overHero }: { overHero: boolean }) {
-  const scrolled = useSyncExternalStore(
-    subscribeToScroll,
-    () => window.scrollY > 24,
-    () => false,
-  );
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute inset-0 -z-10 border-b",
-        overHero
-          ? "bg-background/80 backdrop-blur-md transition-opacity duration-200 ease-out motion-reduce:transition-none"
-          : "bg-background",
-        overHero && !scrolled && "opacity-0",
-      )}
-    />
-  );
-}
 
 function SiteNavigation({ signedIn }: { signedIn: boolean }) {
   return (
@@ -69,17 +38,10 @@ function SiteNavigation({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-export function Header({
-  overHero = false,
-  authPage = false,
-}: {
-  overHero?: boolean;
-  authPage?: boolean;
-}) {
+export function Header({ authPage = false }: { authPage?: boolean }) {
   const { data: session } = authClient.useSession();
   return (
-    <header className="[&_:is(a,button):focus-visible]:outline-foreground sticky top-0 isolate z-40 h-[var(--site-header-height,5.5rem)] shrink-0 sm:h-[var(--site-header-height,4.5rem)] [&_:is(a,button):focus-visible]:outline-2 [&_:is(a,button):focus-visible]:outline-offset-2">
-      <HeaderSurface overHero={overHero} />
+    <header className="[&_:is(a,button):focus-visible]:outline-foreground bg-background sticky top-0 isolate z-40 h-[var(--site-header-height,5.5rem)] shrink-0 border-b sm:h-[var(--site-header-height,4.5rem)] [&_:is(a,button):focus-visible]:outline-2 [&_:is(a,button):focus-visible]:outline-offset-2">
       <ClientOnly>
         {session && (
           <Suspense>

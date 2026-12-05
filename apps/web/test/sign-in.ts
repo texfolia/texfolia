@@ -6,11 +6,8 @@ import { jwks, rateLimit } from "@texfolia/db/schema";
 import { type BrowserContext, chromium, type Page } from "playwright";
 import * as v from "valibot";
 
-import {
-  authFixtureBindings,
-  requireTestDb,
-  reserveLocalPort,
-} from "./harness";
+import { authFixtureBindings, reserveLocalPort } from "./harness";
+import { testDatabase } from "./test-database";
 
 // Signs in the way a person does on `bun run dev`: the real dev server, auth
 // handler, Postgres, cookies and redirects, and Cloudflare's always-passing
@@ -21,7 +18,7 @@ import {
 // NAT-559: the dev server used to start without sign-in settings, and every
 // sign-in then failed with a 500. It must now refuse to start instead.
 
-const { connectionString, db } = requireTestDb();
+const { connectionString, db } = await testDatabase();
 try {
   await db.execute('select 1 from "user" limit 1');
   // Earlier runs from this address count toward the sign-in rate limits.

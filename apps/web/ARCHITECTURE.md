@@ -74,8 +74,9 @@ Better Auth's `/api/auth/error` page. A provider error returns to `/login`.
 against `bun run dev` and real Postgres. It refreshes, signs out and signs in
 again, checks that `/projects` and `/settings` redirect while signed out, and
 follows the GitHub button to the provider, with only GitHub configured. It also
-checks that the dev server refuses to start without sign-in settings. Set `INTEGRATION_DATABASE_URL` to a
-test database with the schema pushed. It needs network access for Turnstile's
+checks that the dev server refuses to start without sign-in settings. Like
+every database suite, it needs only the local Postgres (`bun run infra:start`);
+see [Integration test databases](#integration-test-databases). It needs network access for Turnstile's
 test keys. `test:login` covers the page's error states with mocked responses.
 
 See [Public auth abuse protection](../../docs/operations/auth-abuse-protection.md) for the
@@ -195,7 +196,7 @@ Apply the schema with `bun run db:push` locally. For production, follow the
 Run the route's Postgres regression check with:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:compile-route
+bun run --cwd apps/web test:compile-route
 ```
 
 The check runs the production POST and GET handlers with signed sessions,
@@ -320,7 +321,7 @@ prepare and review an upgrade against its actual schema. Follow the
 Run from the repository root against an isolated, schema-initialized database:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run apps/web/test/source-storage.ts
+bun run apps/web/test/source-storage.ts
 ```
 
 This uses the configured R2 binding with isolated temporary local storage and
@@ -349,7 +350,7 @@ Run the collaboration integration suite against the same isolated test database:
 
 ```sh
 bun run --cwd apps/web playwright install chromium
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:collaboration
+bun run --cwd apps/web test:collaboration
 ```
 
 The suite runs the production collaboration object in workerd, with local R2,
@@ -461,6 +462,21 @@ After changing bindings, run `bun run cf:typegen` to refresh their TypeScript ty
 Bindings are configured in `wrangler.jsonc`. See
 [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).
 
+## Integration test databases
+
+Suites that need Postgres call `testDatabase()` from `test/test-database.ts`.
+With nothing set, each test process creates its own database on the local
+development server (`DATABASE_URL`'s server, or the compose `db` service's
+loopback default), pushes the current schema into it, and drops it on exit.
+Databases left by a killed run are dropped after six hours. Nothing to
+configure, and a run never touches the development database.
+
+`INTEGRATION_DATABASE_URL` can still name a prepared database. Either way the
+server must be on loopback and the database name must contain `test`, so a
+production URL can't receive test writes. If the local server rejects the
+compose credentials, its data volume predates them; the error says how to
+recreate it.
+
 ## Routing and verification
 
 File-based routes live in `src/routes`. Generate `src/routeTree.gen.ts` with
@@ -470,7 +486,7 @@ use `/api/auth/$`; unknown paths use the root route's not-found component.
 Run the complete workspace metadata check against an isolated test database:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:workspace-metadata
+bun run --cwd apps/web test:workspace-metadata
 ```
 
 This builds and serves the production app in workerd with real Postgres, local R2,

@@ -5,7 +5,6 @@ import { builtinModules } from "node:module";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createDb } from "@texfolia/db";
 import { build } from "esbuild";
 
 /** Sign-in settings createAuth requires (see src/lib/auth-env.ts). */
@@ -19,17 +18,6 @@ export const authFixtureBindings: Record<string, string> = {
     ]),
   ),
 };
-
-export function requireTestDb(
-  message = "Set INTEGRATION_DATABASE_URL to an isolated Postgres test database",
-) {
-  const connectionString = process.env.INTEGRATION_DATABASE_URL;
-  assert(
-    connectionString && new URL(connectionString).pathname.includes("test"),
-    message,
-  );
-  return { connectionString, db: createDb(connectionString) };
-}
 
 export async function reserveLocalPort() {
   const reservation = Bun.serve({

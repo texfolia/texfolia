@@ -16,7 +16,12 @@ import type { useProjectFiles } from "#/providers/project-files-provider";
 import type { FileState, Workspace } from "#/providers/workspace-provider";
 import type { MarkdownPreviewParams } from "#/routes/project/$projectId/-components/markdown-preview";
 
-export type FilePanelParams = { node: ProjectNode; preview: boolean };
+export type FilePanelParams = {
+  node: ProjectNode;
+  preview: boolean;
+  /** Unsaved changes. The tab shows a dot in its close button's place. */
+  dirty?: boolean;
+};
 export type Cursor = { id: string; line: number; column: number };
 
 export const scratchpadTitle = "Scratchpad";
@@ -100,17 +105,22 @@ export function useDockPanels({
     [cursor],
   );
 
-  const fileTitle = useCallback(
-    (node: ProjectNode) => {
-      const draft = drafts.get(node.id);
-      return `${node.name}${draft && draft.value !== draft.savedValue ? " ●" : ""}`;
+  const isDirty = useCallback(
+    (id: string) => {
+      const draft = drafts.get(id);
+      return Boolean(draft && draft.value !== draft.savedValue);
     },
     [drafts],
   );
-  /** Marks a file's tab when its text differs from the saved copy. */
+  /**
+   * Marks a file's tab when its text differs from the saved copy. The mark
+   * is a parameter, not part of the title, so the tab keeps its width.
+   */
   function refreshTitle(id: string) {
-    const node = files.nodes.get(id);
-    if (node) api.current?.getPanel(id)?.api.setTitle(fileTitle(node));
+    const panel = api.current?.getPanel(id);
+    const dirty = isDirty(id);
+    if (panel && panel.params?.dirty !== dirty)
+      panel.api.updateParameters({ dirty });
   }
   function showMarkdownSource(id: string, source: string) {
     api.current?.getPanel(markdownId(id))?.api.updateParameters({ source });
@@ -126,13 +136,13 @@ export function useDockPanels({
       if (draft) updateAnalysis(path, draft.value);
       const panel = api.current?.getPanel(node.id);
       panel?.api.updateParameters({ node });
-      panel?.api.setTitle(fileTitle(node));
+      panel?.api.setTitle(node.name);
       api.current
         ?.getPanel(markdownId(node.id))
         ?.api.setTitle(`Preview: ${node.name}`);
     }
     previousPaths.current = paths;
-  }, [nodes, paths, ready, updateAnalysis, drafts, fileTitle]);
+  }, [nodes, paths, ready, updateAnalysis, drafts]);
 
   useEffect(
     () => () => {
@@ -219,8 +229,8 @@ export function useDockPanels({
       id: node.id,
       component: "editor",
       tabComponent: "file",
-      title: fileTitle(node),
-      params: { node, preview: !permanent },
+      title: node.name,
+      params: { node, preview: !permanent, dirty: isDirty(node.id) },
       position: reference
         ? { referencePanel: reference.id, direction: "within" }
         : previewPanel

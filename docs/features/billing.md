@@ -180,8 +180,8 @@ Use an isolated database whose name contains `test`. Apply the current schema wi
 `DATABASE_URL=<test connection> bun run --cwd packages/db db:push`, then run:
 
 ```sh
-INTEGRATION_DATABASE_URL=<test connection> bun run --cwd apps/web test:billing
-INTEGRATION_DATABASE_URL=<test connection> bun run --cwd apps/web test:pricing
+bun run --cwd apps/web test:billing
+bun run --cwd apps/web test:pricing
 ```
 
 `test:billing` requires configured sandbox prices and rejects live Stripe keys. It

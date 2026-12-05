@@ -1,6 +1,6 @@
 ---
 name: Texfolia web
-description: Zed-style agentic LaTeX workspace on shadcn base-nova, themed by the user's editor theme; an editorial marketing site in Noto Sans with a Noto Serif landing hero, on a black-and-white palette with a subtle, rare indigo brand accent, using the same primitives.
+description: Zed-style agentic LaTeX workspace on shadcn base-rhea, themed by the user's editor theme; a product-led marketing site in Inter, on a black-and-white palette with a subtle, rare indigo brand accent, using the same primitives.
 colors:
   background: "var(--background)"
   foreground: "var(--foreground)"
@@ -56,28 +56,28 @@ colors:
   pdf-mark-current: "var(--pdf-mark-current)"
 typography:
   body:
-    fontFamily: '"Noto Sans Variable", sans-serif'
+    fontFamily: '"Inter Variable", sans-serif'
     fontSize: "0.875rem"
     lineHeight: "1.25rem"
   label:
-    fontFamily: '"Noto Sans Variable", sans-serif'
+    fontFamily: '"Inter Variable", sans-serif'
     fontSize: "0.75rem"
     lineHeight: "1rem"
     fontWeight: 500
   tab:
-    fontFamily: '"Noto Sans Variable", sans-serif'
+    fontFamily: '"Inter Variable", sans-serif'
     fontSize: "13px"
   file-row:
-    fontFamily: '"Noto Sans Variable", sans-serif'
+    fontFamily: '"Inter Variable", sans-serif'
     fontSize: "0.75rem"
     lineHeight: "1rem"
     fontWeight: 400
   code:
     fontFamily: "var(--font-mono)"
   display:
-    fontFamily: "var(--font-serif)"
-    fontWeight: 400
-    letterSpacing: "-0.035em to tracking-tight"
+    fontFamily: '"Inter Variable", sans-serif'
+    fontWeight: 500
+    letterSpacing: "-0.028em to -0.032em"
     note: "Landing page hero and section headings only."
 rounded:
   base: "0.625rem"
@@ -96,7 +96,7 @@ spacing:
 elevation:
   ring: "Nova ring-1 ring-foreground/10 on cards and dialogs"
   menu: "shadow-md"
-  backdrop: "bg-overlay + backdrop-blur-xs"
+  backdrop: "bg-black/30 + backdrop-blur-sm, as shipped by the primitive"
   dialog: "shadow-lg / shadow-xl as shipped by the primitive"
 motion:
   ease-out: "cubic-bezier(0.23, 1, 0.32, 1)"
@@ -166,7 +166,7 @@ components:
 | **App**  | `/project/*`, `/projects`, `/settings/*`, `/accept-invitation/*`            | The user's selected editor theme (see Theme Authority).     |
 | **Site** | `/`, `/templates/*`, `/pricing`, `/privacy`, `/terms`, `/login`, `/share/*` | The `src/styles.css` palette: neutral, indigo brand accent. |
 
-`isAppPath` in `src/lib/theme/theme-bootstrap.ts` decides which surface a route belongs to. The editor comes first: it is a dense workspace for LaTeX sources, agents and compiled output. Zed supplies the workspace arrangement, and shadcn Nova supplies the controls and their rounded shapes. The dashboard and settings pages are quieter versions of the same app chrome. Noto Sans is the face for content and headings everywhere. Noto Serif appears only in the landing page's hero and section headings. The default palette is black and white (shadcn neutral) with a subtle, rarely used indigo `brand` accent. It applies on the site and wherever no theme is applied, and a selected theme overrides it, `primary` and `brand` included.
+`isAppPath` in `src/lib/theme/theme-bootstrap.ts` decides which surface a route belongs to. The editor comes first: it is a dense workspace for LaTeX sources, agents and compiled output. Zed supplies the workspace arrangement, and shadcn Nova supplies the controls and their rounded shapes. The dashboard and settings pages are quieter versions of the same app chrome. Inter is the face for content and headings everywhere. Noto Serif appears only in the landing page's hero and section headings. The default palette is black and white (shadcn neutral) with a subtle, rarely used indigo `brand` accent. It applies on the site and wherever no theme is applied, and a selected theme overrides it, `primary` and `brand` included.
 
 **Key characteristics:**
 
@@ -174,9 +174,9 @@ components:
 - Small ghost tools, with secondary actions in menus.
 - Theme-driven surfaces, text, selection and focus on every app route.
 - An edge-to-edge file tree, the one scoped exception to rounded Nova.
-- Noto Sans throughout, with Noto Serif display type on the landing page only.
+- Inter throughout, including the landing page's display headings.
 
-**Component authority.** `components.json`: `base-nova` style, Base UI primitives (use `render`, not `asChild`), neutral base color, CSS variables, Tabler icons (`@tabler/icons-react`), and `@texfolia/ui/components/*` imports. The primitives live in the private `@texfolia/ui` package (`packages/ui`); the app and the package each have a `components.json`, so `shadcn add` run in `apps/web` puts primitives in the package. The repo's shadcn skill (`.agents/skills/shadcn`) is the reference for component usage, and its critical rules are adopted below.
+**Component authority.** `components.json`: `base-rhea` style (Luma's soft, rounded geometry at product density), Base UI primitives (use `render`, not `asChild`), neutral base color, CSS variables, Tabler icons (`@tabler/icons-react`), and `@texfolia/ui/components/*` imports. The primitives live in the private `@texfolia/ui` package (`packages/ui`); the app and the package each have a `components.json`, so `shadcn add` run in `apps/web` puts primitives in the package. **The primitives are stock.** Every file in `packages/ui/src/components` is exactly what `shadcn add` writes (apart from `bun fmt`), so upstream updates apply cleanly with `add <component> --overwrite`. Change their look through tokens, variants and composition, or `className` at the call site, never by editing the file. Lint rules the upstream code breaks are off for that folder in `.oxlintrc.json`. The repo's shadcn skill (`.agents/skills/shadcn`) is the reference for component usage, and its critical rules are adopted below.
 
 ## Colors
 
@@ -212,7 +212,7 @@ The curated themes define only background, foreground, caret, selection, line-hi
 | `warning`     | `#9a6700`         | `#d29922` | LaTeX warnings, soft limits.                 |
 | `info`        | `#0969da`         | `#58a6ff` | Neutral notices.                             |
 | `highlight`   | `#f59e0b`         | `#f59e0b` | Commented text, shown behind the text.       |
-| `overlay`     | `rgba(0,0,0,0.1)` | same      | Dialog backdrop (a 10% dim).                 |
+| `overlay`     | `rgba(0,0,0,0.1)` | same      | Unused since the primitives went stock.      |
 
 Compiled PDF pages stay white whatever the theme: `pdf-original-surround`, `pdf-original-background`, `pdf-original-foreground`, `pdf-mark` and `pdf-mark-current` are fixed so search marks read on paper.
 
@@ -225,7 +225,7 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
 - **Brand** (indigo) is subtle and rare. It's a new token, not shadcn's `accent`, which stays the neutral hover wash.
   - **Budget:** at most one brand use per view. Typical uses are one eyebrow label above a landing-page section, one emphasized word in the hero, a small focus or "new" dot, or the single color of an illustration or diagram.
   - **Subtle:** use it as text or a thin stroke, never as a fill. For a tint, keep it at 10% or less (`bg-brand/10`).
-  - **The landing hero** on `/` can use muted natural colors in its full-bleed illustration. Any indigo in the landscape is the hero's one brand use. The sky blends into the page in both themes. Text, controls and the contrast scrim use neutral colors.
+  - **The landing hero** on `/` has no photo or painted art. Its visual is the product: an example project drawn in the app's own chrome. The agent's edited line is the hero's one brand use.
   - **Not for routine UI:** links are `foreground` with an underline, not indigo. Nav, active tabs, buttons, cards, badges and backgrounds stay neutral.
 - **Default palette:** `src/styles.css` (neutral, indigo brand) covers the site routes, plus app routes before a theme is applied. Light mode uses the shadcn indigo theme's primary (8.1:1 on the background). Dark mode uses indigo-400 (6.3:1), because that theme's dark primary is only 2:1 as text. On themed routes, `brand` comes from the theme's caret color when it reaches 4.5:1 on the background, otherwise fg (Solarized's carets are too faint). Don't hard-code indigo anywhere a theme should be able to override it.
 - **Accent** shows hover, selection and pressed state in the workspace. Sidebar rows use the `sidebar-accent` roles.
@@ -234,22 +234,22 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
 
 ## Typography
 
-| Role     | Face                                                                        | Size / weight                                        | Where                                                                             |
-| -------- | --------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| body     | Noto Sans Variable                                                          | 14px / 20px                                          | Controls, dialogs, settings                                                       |
-| label    | Noto Sans Variable                                                          | 12px / 16px, 500                                     | Panel headings, status bar                                                        |
-| tab      | Noto Sans Variable                                                          | 13px                                                 | Dockview tabs                                                                     |
-| file-row | Noto Sans Variable                                                          | 12px / 16px, 400 (500 when active)                   | Files tree                                                                        |
-| code     | `--font-mono` (Tailwind stack)                                              | Set by editor preferences                            | CodeMirror, inline code                                                           |
-| heading  | Noto Sans Variable                                                          | 500–600, `tracking-tight`                            | All app headings, site page headings (pricing, policy, settings), header wordmark |
-| display  | `--font-serif`: Noto Serif Variable, then a metric-matched Georgia fallback | 400–500, `tracking-tight` or tighter, `text-balance` | Landing page (`/`) only: the hero headline and section headings                   |
+| Role     | Face                           | Size / weight                                 | Where                                                                             |
+| -------- | ------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------- |
+| body     | Inter Variable                 | 14px / 20px                                   | Controls, dialogs, settings                                                       |
+| label    | Inter Variable                 | 12px / 16px, 500                              | Panel headings, status bar                                                        |
+| tab      | Inter Variable                 | 13px                                          | Dockview tabs                                                                     |
+| file-row | Inter Variable                 | 12px / 16px, 400 (500 when active)            | Files tree                                                                        |
+| code     | `--font-mono` (Tailwind stack) | Set by editor preferences                     | CodeMirror, inline code                                                           |
+| heading  | Inter Variable                 | 500–600, `tracking-tight`                     | All app headings, site page headings (pricing, policy, settings), header wordmark |
+| display  | Inter Variable                 | 500, `-0.028em` to `-0.032em`, `text-balance` | Landing page (`/`) only: the hero headline and section headings                   |
 
-- **Loading.** Both faces come from Fontsource variable packages (`@fontsource-variable/noto-sans`, `@fontsource-variable/noto-serif`), and both are in the shadcn CLI's font list (`noto-sans`, `noto-serif`).
-  - `src/routes/__root.tsx` preloads only the Latin weight-axis file of Noto Sans (`noto-sans-latin-wght-normal.woff2`).
-  - Noto Serif is imported and preloaded from the landing route only, so the editor never downloads it.
-  - Import only the weight-axis entry, not the width or standard files.
-  - Generate metric-matched fallbacks (Arial for Noto Sans, Georgia for Noto Serif) with the `fontaine` Vite plugin, so swapping fonts doesn't shift the layout. Fontaine doesn't rewrite CSS variables, so the `--font-*` stacks in `src/styles.css` name the `"Noto Sans Variable fallback"` faces themselves, and the plugin runs before Tailwind so it can read the Fontsource imports.
-- `--font-sans` and `--font-heading` are both Noto Sans, so `CardTitle`, `DialogTitle` and `SheetTitle` use it.
+- **Loading.** Both faces come from Fontsource variable packages (`@fontsource-variable/inter`, `@fontsource-variable/noto-serif`). Inter is the shadcn `rhea` preset's face.
+  - `src/routes/__root.tsx` preloads only Inter's Latin optical-size file (`inter-latin-opsz-normal.woff2`, weight and optical-size axes). With `font-optical-sizing: auto`, large headings get Inter's Display cut and small UI text gets the Text cut.
+  - Noto Serif is linked, not preloaded, from the landing route only. It sets the PDF preview inside the hero scene, so the editor never downloads it.
+  - Import only Inter's `opsz.css` entry, not the standard files.
+  - Generate metric-matched fallbacks (Arial for Inter, Georgia for Noto Serif) with the `fontaine` Vite plugin, so swapping fonts doesn't shift the layout. Fontaine doesn't rewrite CSS variables, so the `--font-*` stacks in `src/styles.css` name the `"Inter Variable fallback"` faces themselves, and the plugin runs before Tailwind so it can read the Fontsource imports.
+- `--font-sans` and `--font-heading` are both Inter, so `CardTitle`, `DialogTitle` and `SheetTitle` use it.
 - The editor has no display face. Serif type in the app is limited to LaTeX output previews and the symbol palette.
 - Preview tab titles are italic; pinned titles are upright.
 - Rich text (the visual LaTeX editor, the scratchpad and the agent prompt) uses the `rich-text` utility in `src/styles.css`. Change prose styles there, not per editor.
@@ -287,35 +287,33 @@ Below the medium breakpoint (48rem), opening a sidebar closes the others. Sideba
 
 ### Site
 
-Pages use a centered column up to `max-w-7xl` with generous vertical rhythm. Only the landing page uses serif headings; pricing and policy pages use Noto Sans headings. Policy pages use `src/routes/-components/policy-layout.tsx`.
+Pages use a centered column up to `max-w-7xl` with generous vertical rhythm. Site headings are Inter; the landing page sets its display headings larger and tighter. Policy pages use `src/routes/-components/policy-layout.tsx`.
 
-The site header is sticky. On `/`, it sits over the illustrated hero and fades in its background and bottom border as the page scrolls. On other pages it starts solid. Below the hero, small neutral illustrations isolate individual product features.
+The site header is sticky and solid on every page, with a bottom border. The landing page shares the header's `max-w-7xl` column, so the wordmark, headings and scenes start on one left edge (the Linear model). Order: hero (headline, one-line summary, actions, then `editor-scene.tsx`), a two-tone statement paragraph, three chapters, plans and a closing call to action. Each chapter is a two-tone heading beside a short description, a large scene from `chapter-scenes.tsx`, and a hairline-divided row of three details. Scenes are DOM drawings of an example project built from `scene-kit.tsx` (`Stage`, `Panel`, `Code`…): one `role="img"` with a written description, real-scale panels, a raised panel overlapping the back one, and a bottom fade into the page. The hero scene has the page's one motion moment, where the agent's fix lands. No cards or boxed diagrams as page structure.
 
 ## Elevation & Depth
 
 - Workspace regions are flat: theme surfaces separated by 1px borders. The dock gets no decorative cards, shadows or floating chrome.
 - Cards and dialogs keep Nova's subtle `ring-foreground/10` ring.
 - Menus, popovers and context menus keep the primitive's `shadow-md`. Dialogs and sheets keep their shipped shadow.
-- Dialogs, alert dialogs and sheets dim the page with the 10% `overlay` plus `backdrop-blur-xs` where supported.
+- Dialogs, alert dialogs and sheets dim the page with the stock `bg-black/30` and `backdrop-blur-sm`.
 - On the site, `shadow-sm` is used only for "paper" PDF mockups.
 
 ## Shapes
 
-The base radius (`--radius: 0.625rem`) and the Nova multipliers in `src/styles.css` are authoritative:
+The base radius (`--radius: 0.625rem`) and the multipliers in `@texfolia/ui/globals.css` are authoritative. Rhea sets the scale:
 
-| Class          | Value | Used by                                       |
-| -------------- | ----- | --------------------------------------------- |
-| `rounded-sm`   | 6px   | Small accents, checkbox                       |
-| `rounded-md`   | 8px   | Menu items; compact tools (capped at 10–12px) |
-| `rounded-lg`   | 10px  | Buttons, inputs, selects, tabs, popovers      |
-| `rounded-xl`   | 14px  | Cards, dialogs                                |
-| `rounded-full` | pill  | Avatars, switches, dot indicators             |
-
-`--radius-2xl` through `--radius-4xl` exist but no primitive uses them yet. Use them only if an added primitive ships with them.
+| Class                                   | Value | Used by                                            |
+| --------------------------------------- | ----- | -------------------------------------------------- |
+| `rounded-xl`                            | 14px  | Menu items, small tools, landing scene sub-panels  |
+| `rounded-2xl`                           | 18px  | Buttons, inputs, tabs, menus, landing scene panels |
+| `rounded-3xl`                           | 22px  | Popovers                                           |
+| `rounded-[min(var(--radius-4xl),24px)]` | 24px  | Cards, dialogs                                     |
+| `rounded-full`                          | pill  | Avatars, switches, dot indicators                  |
 
 Rich-text and prose snippets (inline code, `kbd`, mentions) use small fixed radii (0.2–0.375rem) in `src/styles.css`. Don't add values beyond those.
 
-**The Scoped Tree Rule.** Only Files tree rows lose rounding and padding. Keep the existing `SidebarMenu`, `SidebarMenuItem` and `SidebarMenuButton` primitives, with scoped `rounded-none p-0` overrides and the explicit row height. Nova rounding stays everywhere else, including file-action dialogs and context menus.
+**The Scoped Tree Rule.** Only Files tree rows lose rounding and padding. Keep the existing `SidebarMenu`, `SidebarMenuItem` and `SidebarMenuButton` primitives, with scoped `rounded-none p-0` overrides and the explicit row height. Rhea rounding stays everywhere else, including file-action dialogs and context menus.
 
 ## Focus & States
 
@@ -393,7 +391,7 @@ The functional reference is [Editor workspace](../../docs/features/editor-worksp
 - **Do** use one right sidebar switched by the bottom-right icons.
 - **Do** keep Files edge-to-edge with 24px Nova SidebarMenu rows and hierarchy indentation only.
 - **Do** reuse the existing File menu, context menu and dialog flows for file operations.
-- **Do** keep Nova rounding outside the scoped file tree.
+- **Do** keep Rhea rounding outside the scoped file tree.
 - **Do** use `flex` with `gap-*` for spacing, `size-*` for square sizes, `truncate` for ellipsis, and `cn()` for conditional classes.
 - **Do** use `FieldGroup`/`Field`, `Empty`, `Alert`, `Skeleton`, `Badge` and `Separator` instead of styled `div`s.
 - **Do** put `data-icon` on icons in buttons and leave them unsized.
@@ -407,14 +405,15 @@ The functional reference is [Editor workspace](../../docs/features/editor-worksp
 - **Don't** use `space-x-*` or `space-y-*`.
 - **Don't** write manual `dark:` color overrides or Tailwind palette colors. The exception is third-party variables that ship their own light and dark pair, such as Shiki's `--shiki-dark`.
 - **Don't** set `z-index` on overlays, or override a primitive's colors or type through `className`.
-- **Don't** use serif display type anywhere except the landing page, or `primary` as decoration.
+- **Don't** use serif display type on the site or in app chrome, or `primary` as decoration. Serif is for LaTeX output previews and the symbol palette.
 
 ## Iteration Guide
 
 1. Find the role first: an existing semantic variable, then an existing variant, then a new variant. Add a new token only when a role is missing, and add it to `resolveTheme`, the fallback and `@theme inline` (`packages/ui/src/styles/globals.css` for tokens the primitives use, `styles.css` for app-only ones) and this frontmatter together.
 2. Check new UI against at least one light and one dark catalog theme, because app colors come from the theme, not from `styles.css`.
-3. Before adding or updating a primitive, run `bunx --bun shadcn@latest docs <component>`. Preview upstream changes with `add <component> --diff` before editing anything in `packages/ui/src/components`.
-4. Update this file in the same change as any change to layout sizes, radii, tokens or a rule above.
+3. Before adding or updating a primitive, run `bunx --bun shadcn@latest docs <component>`. Install and update primitives only with `bunx --bun shadcn@latest add <component> --overwrite` in `packages/ui`, then `bun fmt`. Don't hand-edit `packages/ui/src/components`.
+4. Landing page motion uses the `motion` package (`motion/react`), not keyframes or utilities in `styles.css`. Animate opacity, transform or filter only, and show the finished state under reduced motion.
+5. Update this file in the same change as any change to layout sizes, radii, tokens or a rule above.
 
 ## Known Gaps
 

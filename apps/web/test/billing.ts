@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import { createDb } from "@texfolia/db";
 import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
@@ -16,16 +15,14 @@ import {
 } from "#/lib/billing/stripe";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 
+import { testDatabase } from "./test-database";
+
 const key = process.env.STRIPE_SECRET_KEY;
 assert(
   key && key.startsWith("sk_test_"),
   "Billing integration requires a Stripe sandbox key",
 );
-const connection = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connection && new URL(connection).pathname.includes("test"),
-  "Use an isolated test database",
-);
+const { db } = await testDatabase();
 const rawProPriceId = process.env.STRIPE_PRO_PRICE_ID;
 const rawTeamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
 assert(
@@ -34,7 +31,6 @@ assert(
 );
 const proPriceId: string = rawProPriceId;
 const teamPriceId: string = rawTeamPriceId;
-const db = createDb(connection);
 const stripe = new Stripe(key, {
   apiVersion: "2026-10-28.endive",
   maxNetworkRetries: 0,

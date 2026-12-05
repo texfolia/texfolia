@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 
-import { createDb } from "@texfolia/db";
 import {
   member,
   organization,
@@ -23,17 +22,9 @@ import { checkMentions } from "./postgres/mentions";
 import { checkPlanLimits } from "./postgres/plan-limits";
 import { checkProjectReaders } from "./postgres/project-readers";
 import { checkSharingNotifications } from "./postgres/sharing-notifications";
+import { testDatabase } from "./test-database";
 
-const connectionString = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connectionString,
-  "Set INTEGRATION_DATABASE_URL to an isolated Postgres test database",
-);
-assert(
-  new URL(connectionString).pathname.includes("test"),
-  "Use a database with 'test' in its name",
-);
-const db = createDb(connectionString);
+const { connectionString, db } = await testDatabase();
 const ownerId = crypto.randomUUID();
 const teammateId = crypto.randomUUID();
 const organizationId = crypto.randomUUID();

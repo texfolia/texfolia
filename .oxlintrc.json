@@ -322,6 +322,24 @@
     {
       "files": ["apps/docs/**"],
       "plugins": ["nextjs"]
+    },
+    {
+      // Stock shadcn components, kept as the CLI writes them so they update
+      // cleanly. Rules their upstream code breaks are off here only.
+      "files": ["packages/ui/src/components/**"],
+      "rules": {
+        "typescript/restrict-template-expressions": "off",
+        "typescript/no-unnecessary-type-assertion": "off",
+        "typescript/no-import-type-side-effects": "off",
+        "eslint/eqeqeq": "off",
+        "react/button-has-type": "off",
+        // chart.tsx writes its color variables with a <style> tag.
+        "react/no-danger": "off",
+        // sidebar.tsx remembers its open state in a cookie.
+        "unicorn/no-document-cookie": "off",
+        // input-group.tsx focuses its input when an addon is clicked.
+        "jsx-a11y/click-events-have-key-events": "off"
+      }
     }
   ],
   "env": {

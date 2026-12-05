@@ -44,11 +44,11 @@ import { buildsBindings } from "./builds/miniflare";
 import {
   authFixtureBindings,
   bundleWorkerdModules,
-  requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
+import { testDatabase } from "./test-database";
 
-const { connectionString, db } = requireTestDb();
+const { connectionString, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-route-"));
 const secret = "compile-route-integration-secret-not-for-production";
 const cookies = new Map<string, string>();

@@ -26,6 +26,10 @@ import { ShortcutMenuItem, useMenuShortcut } from "./menu-shortcut";
 /** Keys of the editor itself, which settings do not change. */
 const editorKeys = { undo: "Mod+Z", redo: "Mod+Shift+Z", find: "Mod+F" };
 
+// The stock trigger hides its outline without a replacement, so the menus
+// add the same keyboard focus ring as buttons.
+const triggerFocus = "focus-visible:ring-3 focus-visible:ring-ring/50";
+
 export function WorkspaceMenu({
   name,
   canWrite,
@@ -106,7 +110,7 @@ export function WorkspaceMenu({
         className="h-8 shrink-0 border-0 bg-transparent p-0"
       >
         <MenubarMenu>
-          <MenubarTrigger>File</MenubarTrigger>
+          <MenubarTrigger className={triggerFocus}>File</MenubarTrigger>
           <MenubarContent className="w-auto min-w-40 whitespace-nowrap">
             <MenubarGroup>
               <MenubarItem render={<Link to="/projects" />}>
@@ -161,7 +165,7 @@ export function WorkspaceMenu({
           </MenubarContent>
         </MenubarMenu>
         <MenubarMenu>
-          <MenubarTrigger>Edit</MenubarTrigger>
+          <MenubarTrigger className={triggerFocus}>Edit</MenubarTrigger>
           <MenubarContent className="w-auto min-w-40 whitespace-nowrap">
             <MenubarGroup>
               {(
@@ -201,7 +205,7 @@ export function WorkspaceMenu({
             if (open) inserting.current = false;
           }}
         >
-          <MenubarTrigger>Insert</MenubarTrigger>
+          <MenubarTrigger className={triggerFocus}>Insert</MenubarTrigger>
           <MenubarContent
             className="w-auto min-w-40 whitespace-nowrap"
             finalFocus={() => !inserting.current}
@@ -236,7 +240,7 @@ export function WorkspaceMenu({
           </MenubarContent>
         </MenubarMenu>
         <MenubarMenu>
-          <MenubarTrigger>View</MenubarTrigger>
+          <MenubarTrigger className={triggerFocus}>View</MenubarTrigger>
           <MenubarContent className="w-auto min-w-40 whitespace-nowrap">
             <MenubarGroup>
               <ShortcutMenuItem

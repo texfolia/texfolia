@@ -122,7 +122,7 @@ export function WorkspacePresence({
         }
       >
         {followed ? <IconEye /> : <IconUsers />}
-        <span className="max-sm:hidden">
+        <span className="tabular-nums max-sm:hidden">
           {followed ? `Following ${followed.name}` : `${people.length} online`}
         </span>
       </DropdownMenuTrigger>

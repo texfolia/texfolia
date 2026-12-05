@@ -34,11 +34,8 @@ import {
   revokeShareLink,
 } from "../src/lib/sharing/project-share-links.server";
 import { withBuildsFixture } from "./builds/miniflare";
-import {
-  builtServerWorkerOptions,
-  requireTestDb,
-  signSessionCookieValue,
-} from "./harness";
+import { builtServerWorkerOptions, signSessionCookieValue } from "./harness";
+import { testDatabase } from "./test-database";
 
 declare global {
   interface Window {
@@ -51,9 +48,7 @@ declare global {
 
 // Run the built app: real route loaders, RPC transport, React workspace, database,
 // R2 and Durable Objects. Only the compiler engine is replaced by a held job.
-const { connectionString, db } = requireTestDb(
-  "Use an isolated Postgres test database",
-);
+const { connectionString, db } = await testDatabase();
 const root = new URL("../dist/server/", import.meta.url).pathname;
 const directory = await mkdtemp(join(tmpdir(), "texfolia-workspace-metadata-"));
 const secret = "workspace-metadata-secret-not-for-production";

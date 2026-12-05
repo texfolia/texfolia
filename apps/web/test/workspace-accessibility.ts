@@ -274,8 +274,8 @@ try {
       of.getByRole("button", { name: "Compile logs" }),
       "transition-property",
     );
-  assert.match(await transition(page), /scale/);
-  assert.doesNotMatch(await transition(page), /\ball\b/);
+  // Buttons are stock shadcn; motion.css strips movement under reduced
+  // motion for every element, so this checks that, not the buttons.
   const still = await open({ reducedMotion: "reduce" });
   assert.doesNotMatch(
     await transition(still),
@@ -294,10 +294,10 @@ try {
     "Dialogs fade without growing",
   );
   const overlay = still.locator('[data-slot="dialog-overlay"]');
-  assert.equal(
+  assert.match(
     await style(overlay, "background-color"),
-    "rgba(0, 0, 0, 0.1)",
-    "The backdrop is the theme's",
+    /^(?:oklab\(0 0 0|rgba\(0, 0, 0,) \/? ?0\.3\)$/,
+    "The backdrop is the stock 30% dim",
   );
   await settings.getByRole("button", { name: "Editor", exact: true }).click();
 

@@ -1,4 +1,4 @@
-import notoSansLatin from "@fontsource-variable/noto-sans/files/noto-sans-latin-wght-normal.woff2?url";
+import interLatin from "@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2?url";
 import { createRootRoute } from "@tanstack/react-router";
 
 import { getSession } from "#/lib/auth.functions";
@@ -40,7 +40,7 @@ export const Route = createRootRoute({
     links: [
       {
         rel: "preload",
-        href: notoSansLatin,
+        href: interLatin,
         as: "font",
         type: "font/woff2",
         crossOrigin: "anonymous",

@@ -144,25 +144,28 @@ try {
   const loginPage = await (await fetch(new URL("/login", origin))).text();
   assert.match(
     loginPage,
-    /<link rel="preload" href="\/assets\/noto-sans-latin-wght-normal-[^"]+\.woff2" as="font"/,
+    /<link rel="preload" href="\/assets\/inter-latin-opsz-normal-[^"]+\.woff2" as="font"/,
   );
-  // Noto Serif is the landing page's display face only.
-  assert.doesNotMatch(loginPage, /noto-serif/);
-  const homePage = await (await fetch(new URL("/", origin))).text();
-  const phoneHero = /data:image\/avif;base64,[A-Za-z0-9+/=]+/.exec(
-    homePage,
-  )?.[0];
-  assert(phoneHero, "The phone hero should arrive in the landing HTML");
-  assert(!loginPage.includes(phoneHero), "Login sends the landing hero");
-  for (const [name, source] of rootScripts)
-    assert(
-      !source.includes(phoneHero),
-      `Every page loads the phone hero in ${name}`,
+  // Noto Serif sets only the landing page's PDF preview. Look for its real
+  // @font-face in each page's stylesheets (the fallback face is named
+  // "Noto Serif Variable fallback" and has no url()).
+  const notoSerifFace =
+    /@font-face\s*\{[^}]*Noto Serif Variable['"]?;[^}]*url\(/;
+  async function stylesheets(html: string) {
+    const hrefs = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)];
+    const sheets = await Promise.all(
+      hrefs.map(async ([, href]) =>
+        (await fetch(new URL(href!, origin))).text(),
+      ),
     );
-  assert.match(
-    homePage,
-    /<link rel="preload" href="\/assets\/noto-serif-latin-wght-normal-[^"]+\.woff2" as="font"/,
-  );
+    return sheets.join("\n");
+  }
+  assert.doesNotMatch(await stylesheets(loginPage), notoSerifFace);
+  // The landing page links it but doesn't preload it: nothing above the
+  // fold uses it.
+  const homePage = await (await fetch(new URL("/", origin))).text();
+  assert.match(await stylesheets(homePage), notoSerifFace);
+  assert.doesNotMatch(homePage, /rel="preload"[^>]+noto-serif/);
   const nonces = new Set<string>();
   for (const path of [
     "/",
@@ -253,7 +256,7 @@ window[new URL(document.currentScript.src).searchParams.get("onload")]?.();`,
   );
   await page.goto(origin);
   const fonts = await page.evaluate(async () => {
-    const loaded = await document.fonts.load('16px "Noto Sans Variable"');
+    const loaded = await document.fonts.load('16px "Inter Variable"');
     const serif = await document.fonts.load('16px "Noto Serif Variable"');
     const code = document.createElement("code");
     code.className = "font-mono";
@@ -269,12 +272,12 @@ window[new URL(document.currentScript.src).searchParams.get("onload")]?.();`,
       mono: getComputedStyle(code).fontFamily,
     };
   });
-  assert(fonts.loaded > 0, "Noto Sans did not load");
+  assert(fonts.loaded > 0, "Inter did not load");
   assert(fonts.serif > 0, "Noto Serif did not load on the landing page");
-  assert.match(fonts.sans, /Noto Sans Variable/);
+  assert.match(fonts.sans, /Inter Variable/);
   // fontaine's metric-matched faces keep the swap from shifting the layout.
   for (const family of [
-    "Noto Sans Variable fallback",
+    "Inter Variable fallback",
     "Noto Serif Variable fallback",
   ])
     assert(fonts.fallbacks.includes(family), `Missing ${family}`);

@@ -257,10 +257,9 @@ costs are estimates, as described in Cloudflare's cost documentation.
 Use an isolated Postgres database whose name contains `test`:
 
 ```sh
-DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run db:push
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:ai-billing
+bun run --cwd apps/web test:ai-billing
 bun run --cwd apps/web build
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run --cwd apps/web test:ai-assistant
+bun run --cwd apps/web test:ai-assistant
 ```
 
 The billing check uses real Postgres transactions and substitutes only external

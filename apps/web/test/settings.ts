@@ -29,13 +29,9 @@ import {
   getAccountUsage,
   saveAccountAiSettings,
 } from "../src/lib/settings/account-settings.server";
+import { testDatabase } from "./test-database";
 
-const connection = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connection && new URL(connection).pathname.includes("test"),
-  "Use an isolated Postgres test database",
-);
-const db = createDb(connection);
+const { connectionString: connection, db } = await testDatabase();
 const ids = Array.from({ length: 4 }, () => crypto.randomUUID());
 const [owner, editor, viewer, outsider] = ids;
 assert(owner && editor && viewer && outsider);
@@ -201,7 +197,7 @@ try {
   async function exported(userId: string) {
     const archive = accountArchive({
       openDb() {
-        const own = createDb(connection!);
+        const own = createDb(connection);
         const end = own.$client.end.bind(own.$client);
         own.$client.end = async () => {
           closed++;

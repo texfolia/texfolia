@@ -30,13 +30,11 @@ import { withBuildsFixture } from "./builds/miniflare";
 import {
   authFixtureBindings,
   bundleWorkerdModules,
-  requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
+import { testDatabase } from "./test-database";
 
-const { connectionString: connection, db } = requireTestDb(
-  "Use an isolated Postgres test database",
-);
+const { connectionString: connection, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-git-worker-"));
 const host = await gitServer();
 const secret = "git-integration-test-secret-not-for-production";
