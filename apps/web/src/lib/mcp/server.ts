@@ -1,13 +1,13 @@
 import { type CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import type { Db } from "@texfolia/db";
-import { projectJob } from "@texfolia/db/schema";
+import { member, organization, projectJob } from "@texfolia/db/schema";
+import { starters } from "@texfolia/templates";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { projectTools } from "#/lib/ai/tools.server";
 import type { Auth } from "#/lib/auth";
-import { buildsFor } from "#/lib/builds/client";
 import {
   commentQuote,
   maxCommentLength,
@@ -17,19 +17,33 @@ import {
   listComments,
   replyToCommentThread,
 } from "#/lib/comments/project-comments.server";
+import { signPdfLink } from "#/lib/compile/pdf-link";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { lockProject } from "#/lib/projects/access";
 import { projectPaths } from "#/lib/projects/paths";
+import {
+  createProjectFromFiles,
+  starterFiles,
+} from "#/lib/projects/project-import.server";
+import { importProjectFilesSchema } from "#/lib/projects/project.schema";
 import { getProjects } from "#/lib/projects/projects.server";
 import type { ProjectAccessLevel } from "#/lib/projects/roles";
-import { encodeSource } from "#/lib/storage";
+import {
+  maxWriteFiles,
+  type ProjectFileWrite,
+  writeProjectFiles,
+} from "#/lib/projects/write-files.server";
+import { decodeSource, encodeSource, sourceFileKind } from "#/lib/storage";
 
 import { writeScope } from "./oauth";
 
-export type McpEnv = Pick<Env, "SOURCES" | "COLLABORATION">;
+export type McpEnv = Pick<
+  Env,
+  "SOURCES" | "COLLABORATION" | "MCP_PROJECT_CREATES" | "MCP_COMPILES"
+>;
 
-/** Larger PDFs are left for the app to download. */
-export const maxPdfBytes = 8 * 1024 * 1024;
+/** Files one create_project call may start a project with. */
+const maxStartingFiles = 400;
 
 const projectId = v.pipe(
   v.string(),
@@ -38,6 +52,32 @@ const projectId = v.pipe(
 const path = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
 const schema = <T extends v.ObjectEntries>(entries: T) =>
   toStandardJsonSchema(v.object(entries));
+const fileInput = v.object({
+  path,
+  content: v.string(),
+  encoding: v.optional(v.picklist(["utf8", "base64"])),
+});
+const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/**
+ * Text arrives as UTF-8 text; anything else as base64, kept as text when its
+ * name says it is (a .tex file sent as base64 is still a text file).
+ */
+function fileBytes(file: v.InferOutput<typeof fileInput>): ProjectFileWrite {
+  if (file.encoding !== "base64")
+    return {
+      path: file.path,
+      kind: "text",
+      bytes: new TextEncoder().encode(file.content),
+    };
+  if (file.content.length % 4 !== 0 || !base64.test(file.content))
+    throw new ToolError(`${file.path}: content is not valid base64.`);
+  return {
+    path: file.path,
+    kind: sourceFileKind({ name: file.path, type: "" }),
+    bytes: decodeSource(file.content),
+  };
+}
 
 const levelNames: Record<ProjectAccessLevel, string> = {
   read: "view",
@@ -71,7 +111,9 @@ export function createMcpServer({
   auth,
   env,
   user,
+  clientId,
   scopes,
+  links,
   email,
   signal,
 }: {
@@ -79,13 +121,31 @@ export function createMcpServer({
   auth: Auth;
   env: McpEnv;
   user: { id: string; name: string };
+  /** The OAuth client the token was issued to. */
+  clientId: string;
   scopes: ReadonlySet<string>;
+  /** Where signed PDF links point, and the key that signs them. */
+  links: { baseURL: string; secret: string };
   email?: EmailDelivery;
   signal: AbortSignal;
 }) {
   const server = new McpServer({ name: "texfolia", version: "1.0.0" });
   const canWriteScope = scopes.has(writeScope);
   const userId = user.id;
+  const agentName = `${user.name} (MCP)`;
+
+  /** Per-token limits: one user's app, counted apart from their other apps. */
+  async function limit(binding: RateLimit, what: string) {
+    const { success } = await binding.limit({ key: `${userId}:${clientId}` });
+    if (!success)
+      throw new ToolError(
+        `Too many ${what} from this app. Wait a minute, then try again.`,
+      );
+  }
+
+  function pdfLink(projectId: string, jobId: string) {
+    return signPdfLink({ ...links, projectId, jobId });
+  }
 
   async function access(id: string, level: ProjectAccessLevel) {
     const found = await db
@@ -126,7 +186,7 @@ export function createMcpServer({
       headers: new Headers(),
       signal,
       principal: { userId, name: user.name, share: false },
-      agentName: `${user.name} (MCP)`,
+      agentName,
     }).find((candidate) => candidate.name === name);
     if (!tool?.execute) throw new Error(`Missing tool ${name}`);
     return tool.execute(input as never);
@@ -190,6 +250,91 @@ export function createMcpServer({
           organizationId: row.organizationId,
         })),
         nextCursor: page.nextCursor,
+      };
+    },
+  );
+
+  register(
+    "list_organizations",
+    {
+      title: "List organizations",
+      description:
+        "List the organizations you belong to, with your role in each. Pass an organization's ID to create_project to create the project there.",
+      input: {},
+      readOnly: true,
+    },
+    async () => ({
+      organizations: await db
+        .select({
+          id: organization.id,
+          name: organization.name,
+          role: member.role,
+        })
+        .from(member)
+        .innerJoin(organization, eq(organization.id, member.organizationId))
+        .where(eq(member.userId, userId))
+        .orderBy(asc(organization.name)),
+    }),
+  );
+
+  register(
+    "create_project",
+    {
+      title: "Create project",
+      description: `Create a new project you own, or one in an organization you belong to (organizationId from list_organizations). Start it from a built-in template (${starters.map((starter) => starter.id).join(", ")}), or from files, or leave both out for a blank main.tex. Text files are UTF-8 text; send other files with encoding "base64". A name you already use gets a number added. Plan storage limits apply. Then add files with write_files and build with compile.`,
+      input: {
+        name: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+        organizationId: v.optional(v.pipe(v.string(), v.minLength(1))),
+        template: v.optional(v.picklist(starters.map((starter) => starter.id))),
+        files: v.optional(
+          v.pipe(v.array(fileInput), v.maxLength(maxStartingFiles)),
+        ),
+      },
+      readOnly: false,
+    },
+    async ({ name, organizationId, template, files }) => {
+      // JSON Schema can't express trimming, so it happens here.
+      const trimmed = name.trim();
+      if (!trimmed) throw new ToolError("Name the project.");
+      if (template && files?.length)
+        throw new ToolError("Pass either a template or files, not both.");
+      await limit(env.MCP_PROJECT_CREATES, "new projects");
+      const starting = template
+        ? starterFiles(template)
+        : files?.length
+          ? files.map((file) => {
+              const { path: filePath, kind, bytes } = fileBytes(file);
+              return { path: filePath, kind, content: encodeSource(bytes) };
+            })
+          : [{ path: "main.tex", kind: "text" as const, content: "" }];
+      const parsed = v.safeParse(importProjectFilesSchema, {
+        name: trimmed,
+        files: starting,
+      });
+      if (!parsed.success)
+        throw new ToolError(
+          parsed.issues
+            .map((issue) => {
+              const at = v.getDotPath(issue);
+              return at ? `${at}: ${issue.message}` : issue.message;
+            })
+            .join("; "),
+        );
+      const created = await createProjectFromFiles({
+        db,
+        bucket: env.SOURCES,
+        owner: organizationId
+          ? { organizationId, memberId: userId }
+          : { ownerId: userId },
+        name: parsed.output.name,
+        files: parsed.output.files,
+        uniqueName: true,
+      });
+      return {
+        projectId: created.id,
+        name: created.name,
+        organizationId: organizationId ?? null,
+        files: parsed.output.files.map((file) => file.path),
       };
     },
   );
@@ -293,6 +438,36 @@ export function createMcpServer({
   );
 
   register(
+    "write_files",
+    {
+      title: "Write files",
+      description: `Create or replace up to ${maxWriteFiles} files in one call, creating missing folders. Text files are UTF-8 text; send other files (images, PDFs) with encoding "base64". Files whose content is unchanged are skipped. Replacing a text file overwrites it whole; use edit_file for small changes to a file collaborators may be editing. Every path is checked first; a later failure stops the batch and lists what was written. Needs the editor role.`,
+      input: {
+        projectId,
+        files: v.pipe(
+          v.array(fileInput),
+          v.minLength(1),
+          v.maxLength(maxWriteFiles),
+        ),
+      },
+      readOnly: false,
+    },
+    async ({ projectId: id, files }) => {
+      await access(id, "write");
+      const written = await writeProjectFiles({
+        db,
+        env,
+        projectId: id,
+        userId,
+        agentName,
+        files: files.map(fileBytes),
+        signal,
+      });
+      return { files: written };
+    },
+  );
+
+  register(
     "rename_file",
     {
       title: "Rename file",
@@ -327,12 +502,13 @@ export function createMcpServer({
     {
       title: "Compile",
       description:
-        "Compile a project's saved sources. Counts toward your plan's compile limits like a compile in the app. Returns a job ID; poll read_compile_logs until the status is succeeded or failed. Leave out mainFile to compile the main document. Needs the editor role.",
+        "Compile a project's saved sources. Counts toward your plan's compile limits like a compile in the app; repeat compiles reuse the project's warm compiler and cache. Returns a job ID; poll read_compile_logs until the status is succeeded or failed. Leave out mainFile to compile the main document. Needs the editor role.",
       input: { projectId, mainFile: v.optional(path) },
       readOnly: false,
     },
     async ({ projectId: id, ...input }) => {
       await access(id, "write");
+      await limit(env.MCP_COMPILES, "compiles");
       return assistantTool(id, "compile", input, true);
     },
   );
@@ -342,13 +518,21 @@ export function createMcpServer({
     {
       title: "Read compile logs",
       description:
-        "Read a compile job's status and its LaTeX, BibTeX and Biber diagnostics: errors first, then warnings, with file, line and a hint for each.",
+        "Read a compile job's status and its LaTeX, BibTeX and Biber diagnostics: errors first, then warnings, with file, line and a hint for each. A succeeded job includes a link to its PDF that works for 15 minutes.",
       input: { projectId, jobId: v.pipe(v.string(), v.uuid()) },
       readOnly: true,
     },
     async ({ projectId: id, jobId }) => {
       await access(id, "read");
-      return assistantTool(id, "read_compile_logs", { jobId }, false);
+      const logs = (await assistantTool(
+        id,
+        "read_compile_logs",
+        { jobId },
+        false,
+      )) as { status: string };
+      return logs.status === "succeeded"
+        ? { ...logs, pdf: await pdfLink(id, jobId) }
+        : logs;
     },
   );
 
@@ -356,7 +540,8 @@ export function createMcpServer({
     "get_pdf",
     {
       title: "Get PDF",
-      description: `Get the PDF of a project's latest successful compile, or of the given job. PDFs over ${maxPdfBytes / 1024 / 1024} MiB can only be downloaded in the app.`,
+      description:
+        "Get a link to the PDF of a project's latest successful compile, or of the given job. Anyone with the link can download that PDF for 15 minutes, without signing in; call get_pdf again for a fresh link.",
       input: { projectId, jobId: v.optional(v.pipe(v.string(), v.uuid())) },
       readOnly: true,
     },
@@ -384,38 +569,14 @@ export function createMcpServer({
             ? "That job has no PDF. Check its status with read_compile_logs."
             : "This project has no successful compile yet.",
         );
-      if (job.sizeBytes > BigInt(maxPdfBytes))
-        throw new ToolError(
-          `The PDF is ${(Number(job.sizeBytes) / 1024 / 1024).toFixed(1)} MiB, over the ${maxPdfBytes / 1024 / 1024} MiB limit. Download it in the app.`,
-        );
-      const body = await (await buildsFor(id)).artifact(id, job.id);
-      if (!body)
-        throw new ToolError(
-          "This build's PDF is no longer stored. Compile again.",
-        );
-      const bytes = new Uint8Array(await new Response(body).arrayBuffer());
-      if (bytes.byteLength > maxPdfBytes)
-        throw new ToolError("The PDF is too large. Download it in the app.");
+      const link = await pdfLink(id, job.id);
       return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify({
-              jobId: job.id,
-              finishedAt: job.finishedAt,
-              bytes: bytes.byteLength,
-            }),
-          },
-          {
-            type: "resource",
-            resource: {
-              uri: `texfolia://projects/${id}/builds/${job.id}/output.pdf`,
-              mimeType: "application/pdf",
-              blob: encodeSource(bytes),
-            },
-          },
-        ],
-      } satisfies CallToolResult;
+        jobId: job.id,
+        finishedAt: job.finishedAt,
+        bytes: Number(job.sizeBytes),
+        url: link.url,
+        expiresAt: link.expiresAt,
+      };
     },
   );
 

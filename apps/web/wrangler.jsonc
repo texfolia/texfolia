@@ -106,6 +106,17 @@
       "namespace_id": "4961",
       "simple": { "limit": 120, "period": 60 },
     },
+    // MCP create_project and compile calls per user and app (src/lib/mcp).
+    {
+      "name": "MCP_PROJECT_CREATES",
+      "namespace_id": "4963",
+      "simple": { "limit": 5, "period": 60 },
+    },
+    {
+      "name": "MCP_COMPILES",
+      "namespace_id": "4965",
+      "simple": { "limit": 20, "period": 60 },
+    },
   ],
   "triggers": { "crons": ["17 * * * *"] },
   "observability": {
@@ -203,6 +214,16 @@
           "name": "MCP_REQUESTS",
           "namespace_id": "4960",
           "simple": { "limit": 120, "period": 60 },
+        },
+        {
+          "name": "MCP_PROJECT_CREATES",
+          "namespace_id": "4962",
+          "simple": { "limit": 5, "period": 60 },
+        },
+        {
+          "name": "MCP_COMPILES",
+          "namespace_id": "4964",
+          "simple": { "limit": 20, "period": 60 },
         },
       ],
       "send_email": [{ "name": "EMAIL" }],

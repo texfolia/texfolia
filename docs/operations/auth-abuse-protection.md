@@ -93,6 +93,15 @@ Texfolia's own Better Auth server issues its tokens through the routes above.
 - Each user gets 120 MCP requests a minute (the `MCP_REQUESTS` rate limit
   binding), counted before any tool runs. Compiles also pass through the same
   plan, fair-use and `COMPILE_LIMIT` checks as compiles in the app.
+- Each user and OAuth client (one MCP token's app) may create 5 projects
+  (`MCP_PROJECT_CREATES`) and start 20 compiles (`MCP_COMPILES`) a minute.
+  Created projects get the same per-file and per-project storage limits as any
+  other project.
+- PDF links from `get_pdf` and `read_compile_logs` are bearer URLs: an
+  HMAC-SHA-256 signature over the project, build and expiry, keyed with
+  `BETTER_AUTH_SECRET`, valid for 15 minutes. Anyone holding one can download
+  that build's PDF until then, even if the user loses access meanwhile;
+  deleting the project ends it at once. Rotating the secret revokes all links.
 - Client metadata documents (CIMD) are fetched by the Worker. Only HTTPS URLs on
   public host names are fetched, never IP addresses, internal names or the
   app's own host, and redirects are not followed. A Worker's fetch leaves from
