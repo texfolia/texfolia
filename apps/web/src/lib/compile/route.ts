@@ -24,7 +24,10 @@ import {
   savedConfigKey,
   savedProjectSettings,
 } from "#/lib/projects/project-config.server";
-import { requestPrincipal } from "#/lib/request-principal.server";
+import {
+  type RequestPrincipal,
+  requestPrincipal,
+} from "#/lib/request-principal.server";
 import { hashSource } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";
 
@@ -40,7 +43,12 @@ import { compileMetadataVersion, sourcesCurrent } from "./sources";
 type CompileArgs = {
   request: Request;
   params: { projectId: string };
-  context: { db: Db; auth: Auth };
+  context: {
+    db: Db;
+    auth: Auth;
+    /** An account the caller already authenticated, such as an MCP token's. */
+    principal?: RequestPrincipal;
+  };
 };
 
 // Saved sources, as the compiler reads them.
@@ -123,7 +131,9 @@ async function resolveAuthorizedPrincipal(
   projectId: string,
   context: CompileArgs["context"],
 ) {
-  const principal = await requestPrincipal({ request, projectId, ...context });
+  const principal =
+    context.principal ??
+    (await requestPrincipal({ request, projectId, ...context }));
   if (!principal) return json({ error: "Unauthorized" }, 401);
   if (!v.safeParse(idSchema, projectId).success)
     return json({ error: "Project not found" }, 404);

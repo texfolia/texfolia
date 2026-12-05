@@ -1,3 +1,4 @@
+import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { stripeClient } from "@better-auth/stripe/client";
 import {
   emailOTPClient,
@@ -12,5 +13,7 @@ export const authClient = createAuthClient({
     emailOTPClient(),
     organizationClient({ teams: { enabled: true } }),
     stripeClient({ subscription: true }),
+    // Carries an MCP client's signed OAuth request through sign-in and consent.
+    oauthProviderClient(),
   ],
 });

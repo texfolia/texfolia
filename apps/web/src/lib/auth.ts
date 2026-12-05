@@ -1,9 +1,11 @@
+import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { mcp } from "@better-auth/mcp";
 import type { Db } from "@texfolia/db";
 import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
-import { captcha, lastLoginMethod } from "better-auth/plugins";
+import { captcha, jwt, lastLoginMethod } from "better-auth/plugins";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import * as v from "valibot";
@@ -24,6 +26,11 @@ import {
   verifyEmailEmail,
 } from "#/lib/email/messages";
 import { lazy } from "#/lib/lazy";
+import {
+  createClientMetadataFetch,
+  mcpResource,
+  mcpScopes,
+} from "#/lib/mcp/oauth";
 import {
   afterOrganizationAuth,
   beforeOrganizationAuth,
@@ -171,6 +178,9 @@ export function createAuth(db: Db, live?: LiveProjects) {
       },
     },
     disabledPaths: [
+      // A session JWT is signed with the MCP access tokens' key, so none is
+      // handed out.
+      "/token",
       "/get-access-token",
       "/refresh-token",
       "/email-otp/request-password-reset",
@@ -263,6 +273,30 @@ export function createAuth(db: Db, live?: LiveProjects) {
         },
       }),
       lastLoginMethod(),
+      // Signs MCP access tokens. Sessions stay cookies: no JWT header is set.
+      jwt({ disableSettingJwtHeader: true }),
+      // Texfolia is the OAuth server for its own MCP endpoint (src/lib/mcp).
+      mcp({
+        resource: mcpResource(baseURL),
+        loginPage: "/login",
+        consentPage: "/oauth/consent",
+        scopes: ["openid", "offline_access", ...mcpScopes],
+        // Clients from before Client ID Metadata Documents still register
+        // themselves. Registration is rate limited and grants nothing until
+        // the user consents.
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        // A replayed refresh token is treated as stolen.
+        refreshTokenReuseInterval: 0,
+        // Each request builds its own instance, so the resource row is seeded
+        // once per isolate rather than read on every request.
+        resourceSeedScope: "process",
+      }),
+      cimd({
+        fetchClientMetadataResource: createClientMetadataFetch(baseURL),
+        metadataProfile: "mcp-2026-07-28",
+      }),
       createBillingPlugin({
         stripeClient,
         // Unverified sign-ups must not create Stripe customers; checkout does.

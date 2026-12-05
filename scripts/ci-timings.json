@@ -143,6 +143,7 @@
     "collaboration": 43000,
     "compile-engine": 17000,
     "compile-route": 22000,
+    "mcp": 15000,
     "database": 2000,
     "editor-features": 20000,
     "editor-keymaps": 2000,

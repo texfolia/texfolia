@@ -11,12 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteRouteImport } from './routes/login/route'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as PricingRouteRouteImport } from './routes/pricing/route'
 import { Route as PrivacyRouteRouteImport } from './routes/privacy/route'
 import { Route as ProjectsRouteRouteImport } from './routes/projects/route'
 import { Route as SettingsRouteRouteImport } from './routes/settings/route'
 import { Route as TermsRouteRouteImport } from './routes/terms/route'
+import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AcceptInvitationInvitationIdRouteRouteImport } from './routes/accept-invitation/$invitationId/route'
+import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as ProjectProjectIdRouteRouteImport } from './routes/project/$projectId/route'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAccountRouteRouteImport } from './routes/settings/account/route'
@@ -51,6 +54,11 @@ const LoginRouteRoute = LoginRouteRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRouteRoute = PricingRouteRouteImport.update({
   id: '/pricing',
   path: '/pricing',
@@ -76,12 +84,22 @@ const TermsRouteRoute = TermsRouteRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
+  id: '/.well-known/$',
+  path: '/.well-known/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AcceptInvitationInvitationIdRouteRoute =
   AcceptInvitationInvitationIdRouteRouteImport.update({
     id: '/accept-invitation/$invitationId',
     path: '/accept-invitation/$invitationId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectProjectIdRouteRoute = ProjectProjectIdRouteRouteImport.update({
   id: '/project/$projectId',
   path: '/project/$projectId',
@@ -213,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/projects': typeof ProjectsRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
   '/terms': typeof TermsRouteRoute
+  '/mcp': typeof McpRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRoute
   '/settings/account': typeof SettingsAccountRouteRoute
@@ -222,6 +241,8 @@ export interface FileRoutesByFullPath {
   '/settings/organizations': typeof SettingsOrganizationsRouteRoute
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/share/$token': typeof ShareTokenRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/settings/': typeof SettingsIndexRoute
@@ -245,6 +266,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRouteRoute
   '/projects': typeof ProjectsRouteRoute
   '/terms': typeof TermsRouteRoute
+  '/mcp': typeof McpRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRoute
   '/settings/account': typeof SettingsAccountRouteRoute
@@ -254,6 +276,8 @@ export interface FileRoutesByTo {
   '/settings/organizations': typeof SettingsOrganizationsRouteRoute
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/share/$token': typeof ShareTokenRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/settings': typeof SettingsIndexRoute
@@ -279,6 +303,7 @@ export interface FileRoutesById {
   '/projects': typeof ProjectsRouteRoute
   '/settings': typeof SettingsRouteRouteWithChildren
   '/terms': typeof TermsRouteRoute
+  '/mcp': typeof McpRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRouteRoute
   '/project/$projectId': typeof ProjectProjectIdRouteRoute
   '/settings/account': typeof SettingsAccountRouteRoute
@@ -288,6 +313,8 @@ export interface FileRoutesById {
   '/settings/organizations': typeof SettingsOrganizationsRouteRoute
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
+  '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/share/$token': typeof ShareTokenRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
   '/settings/': typeof SettingsIndexRoute
@@ -314,6 +341,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/settings'
     | '/terms'
+    | '/mcp'
     | '/accept-invitation/$invitationId'
     | '/project/$projectId'
     | '/settings/account'
@@ -323,6 +351,8 @@ export interface FileRouteTypes {
     | '/settings/organizations'
     | '/settings/preferences'
     | '/settings/usage'
+    | '/.well-known/$'
+    | '/oauth/consent'
     | '/share/$token'
     | '/templates/$templateId'
     | '/settings/'
@@ -346,6 +376,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/projects'
     | '/terms'
+    | '/mcp'
     | '/accept-invitation/$invitationId'
     | '/project/$projectId'
     | '/settings/account'
@@ -355,6 +386,8 @@ export interface FileRouteTypes {
     | '/settings/organizations'
     | '/settings/preferences'
     | '/settings/usage'
+    | '/.well-known/$'
+    | '/oauth/consent'
     | '/share/$token'
     | '/templates/$templateId'
     | '/settings'
@@ -379,6 +412,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/settings'
     | '/terms'
+    | '/mcp'
     | '/accept-invitation/$invitationId'
     | '/project/$projectId'
     | '/settings/account'
@@ -388,6 +422,8 @@ export interface FileRouteTypes {
     | '/settings/organizations'
     | '/settings/preferences'
     | '/settings/usage'
+    | '/.well-known/$'
+    | '/oauth/consent'
     | '/share/$token'
     | '/templates/$templateId'
     | '/settings/'
@@ -413,8 +449,11 @@ export interface RootRouteChildren {
   ProjectsRouteRoute: typeof ProjectsRouteRoute
   SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
   TermsRouteRoute: typeof TermsRouteRoute
+  McpRoute: typeof McpRoute
   AcceptInvitationInvitationIdRouteRoute: typeof AcceptInvitationInvitationIdRouteRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRoute
+  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
+  OauthConsentRoute: typeof OauthConsentRoute
   ShareTokenRoute: typeof ShareTokenRoute
   TemplatesTemplateIdRoute: typeof TemplatesTemplateIdRoute
   TemplatesIndexRoute: typeof TemplatesIndexRoute
@@ -445,6 +484,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -482,11 +528,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/$': {
+      id: '/.well-known/$'
+      path: '/.well-known/$'
+      fullPath: '/.well-known/$'
+      preLoaderRoute: typeof DotwellKnownSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/accept-invitation/$invitationId': {
       id: '/accept-invitation/$invitationId'
       path: '/accept-invitation/$invitationId'
       fullPath: '/accept-invitation/$invitationId'
       preLoaderRoute: typeof AcceptInvitationInvitationIdRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/project/$projectId': {
@@ -687,9 +747,12 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsRouteRoute: ProjectsRouteRoute,
   SettingsRouteRoute: SettingsRouteRouteWithChildren,
   TermsRouteRoute: TermsRouteRoute,
+  McpRoute: McpRoute,
   AcceptInvitationInvitationIdRouteRoute:
     AcceptInvitationInvitationIdRouteRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRoute,
+  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
+  OauthConsentRoute: OauthConsentRoute,
   ShareTokenRoute: ShareTokenRoute,
   TemplatesTemplateIdRoute: TemplatesTemplateIdRoute,
   TemplatesIndexRoute: TemplatesIndexRoute,
