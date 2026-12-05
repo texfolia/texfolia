@@ -43,6 +43,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@texfolia/ui/components/popover";
+import { toast } from "@texfolia/ui/components/toast";
 import CodeMirror, {
   type EditorState,
   type EditorView,
@@ -81,9 +82,11 @@ import {
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { formatImageSnippet } from "#/lib/projects/upload";
 import { hasVisualMode } from "#/lib/rich-text/formats";
+import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
 import { useSettings } from "#/providers/settings-provider";
+import { useShortcuts } from "#/providers/shortcuts-provider";
 import { useTheme } from "#/providers/theme-provider";
 import {
   useWorkspaceActions,
@@ -383,6 +386,8 @@ function Editor({
     projectSpelling: projectConfig?.settings.spelling,
   }));
   const [error, setError] = useState("");
+  const shortcuts = useShortcuts();
+  const [mac] = useState(isMac);
   const [uploadingImages, setUploadingImages] = useState(0);
   const [suggestedPackages, setSuggestedPackages] = useState<string[]>([]);
   const [showSymbols, setShowSymbols] = useState(false);
@@ -455,6 +460,21 @@ function Editor({
     spelling: projectSpelling,
     addWord,
   });
+
+  const editorNotice = error || formatError || spellingError;
+  const lastEditorNotice = useRef("");
+  useEffect(() => {
+    if (!editorNotice) {
+      lastEditorNotice.current = "";
+      return;
+    }
+    if (lastEditorNotice.current === editorNotice) return;
+    lastEditorNotice.current = editorNotice;
+    toast.add({
+      title: editorNotice,
+      type: "error",
+    });
+  }, [editorNotice]);
 
   // Without a main file, packages load in this one.
   const ownPreamble = useMemo<SymbolPreambleSource>(
@@ -736,7 +756,7 @@ function Editor({
             )}
             {onOpenPreview && previewLabel && (
               <PanelAction
-                label={`${previewLabel} (⌘/Ctrl+Shift+V)`}
+                label={`${previewLabel} (${bindingLabel(shortcuts.markdown || "Mod+Shift+V", mac)})`}
                 onClick={onOpenPreview}
               >
                 <IconEye />
@@ -867,14 +887,6 @@ function Editor({
               editor.current?.view?.focus();
             }}
           />
-        )}
-        {(error || formatError || spellingError) && (
-          <p
-            role="alert"
-            className="text-destructive border-b px-3 py-2 text-xs"
-          >
-            {error || formatError || spellingError}
-          </p>
         )}
         {uploadingImages > 0 && (
           <p

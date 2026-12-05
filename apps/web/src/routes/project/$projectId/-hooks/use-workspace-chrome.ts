@@ -11,7 +11,7 @@ import { useStableCallback } from "#/hooks/use-stable-callback";
 import { documentCachingStopped } from "#/lib/collaboration/cache";
 import { debounce } from "#/lib/workspace/debounce";
 import {
-  defaultWorkspaceChrome,
+  initialWorkspaceChrome,
   type PanelView,
   readWorkspaceLayout,
   type WorkspaceChrome,
@@ -51,16 +51,22 @@ export function useWorkspaceChrome({
   layoutKey,
   dock,
   ready,
+  assistantAvailable,
 }: {
   layoutKey: string;
   dock: RefObject<DockviewApi | null>;
   ready: boolean;
+  assistantAvailable: boolean;
 }) {
   const [initialLayout] = useState(() => {
+    const fallback = initialWorkspaceChrome({
+      assistantAvailable,
+      width: typeof window !== "undefined" ? window.innerWidth : 1440,
+    });
     try {
-      return readWorkspaceLayout(localStorage.getItem(layoutKey));
+      return readWorkspaceLayout(localStorage.getItem(layoutKey), fallback);
     } catch {
-      return { chrome: defaultWorkspaceChrome, dock: undefined };
+      return { chrome: fallback, dock: undefined };
     }
   });
   const [chrome, setChrome] = useState(initialLayout.chrome);

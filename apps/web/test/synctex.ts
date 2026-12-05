@@ -73,6 +73,7 @@ const project: ProjectDetails = {
   sourceContents: {},
   commentsVersion: "0:0",
   gitVersion: "",
+  assistantAvailable: false,
   sourceVersions: {},
 };
 const documents = new Map<string, Y.Doc>();
@@ -352,12 +353,15 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(vite.resolvedUrls?.local[0] ?? "");
   const modifier = process.platform === "darwin" ? "Meta" : "Control";
-  const hint = page.getByText("Cmd/Ctrl-click the PDF", { exact: false });
+  const syncReady = page.locator(
+    '[aria-label="PDF pages"][data-synctex="ready"]',
+  );
   const editor = page.locator('.cm-content[contenteditable="true"]:visible');
   await editor.waitFor();
   console.info("Saved artifact: source click opens the right PDF page");
+  await page.getByRole("treeitem", { name: "out", exact: true }).click();
   await page.getByRole("treeitem", { name: "main.pdf", exact: true }).click();
-  await hint.waitFor();
+  await syncReady.waitFor();
   await page.getByRole("tab", { name: "main.tex", exact: true }).click();
   await editor
     .locator(".cm-line")
@@ -374,9 +378,9 @@ try {
   await text.waitFor();
   await text.click();
   assert.equal(
-    await editor.count(),
+    await editor.filter({ hasText: "Chapter two belongs" }).count(),
     0,
-    "Ordinary PDF clicks must preserve the preview",
+    "Ordinary PDF clicks must not navigate the source",
   );
   await text.click({ modifiers: [modifier] });
   await editor.filter({ hasText: "Chapter two belongs" }).waitFor();
@@ -390,7 +394,7 @@ try {
       .locator(".cm-line")
       .filter({ hasText: "Chapter two belongs" })
       .click({ modifiers: [modifier] });
-    await hint.waitFor();
+    await syncReady.waitFor();
     if (turn) {
       await page.getByRole("button", { name: "More PDF actions" }).click();
       await page.getByRole("menuitem", { name: "Rotate clockwise" }).click();
@@ -407,10 +411,10 @@ try {
     .locator(".cm-line")
     .filter({ hasText: "Chapter two belongs" })
     .click({ modifiers: [modifier] });
-  await hint.waitFor();
+  await syncReady.waitFor();
   await page.screenshot({ path: "/tmp/texfolia-nat321-preview.png" });
   await page.reload();
-  await hint.waitFor();
+  await syncReady.waitFor();
   await page.getByRole("spinbutton", { name: "Page number" }).fill("2");
   await page.getByRole("spinbutton", { name: "Page number" }).press("Enter");
   await text.waitFor();
@@ -423,19 +427,23 @@ try {
     .click();
   await page.keyboard.press("End");
   await page.keyboard.type(" ");
+  await syncReady.waitFor({ state: "detached" });
   await editor
     .locator(".cm-line")
     .filter({ hasText: "Chapter two belongs" })
     .click({ modifiers: [modifier] });
   assert.equal(
-    await editor.count(),
-    1,
+    await page.getByLabel("Source location in PDF").count(),
+    0,
     "Stale source must not navigate to the PDF",
   );
-  await page.getByRole("tab", { name: "main.pdf", exact: true }).click();
-  await hint.waitFor({ state: "hidden" });
+  await page.getByRole("tab", { name: "main.tex", exact: true }).click();
   await text.click({ modifiers: [modifier] });
-  assert.equal(await editor.count(), 0);
+  assert.equal(
+    await editor.filter({ hasText: "Chapter two belongs" }).count(),
+    0,
+    "Stale PDF must not navigate to the source",
+  );
   console.info(
     "Streamed PDF waits for its own sidecar, then enables navigation",
   );
@@ -451,11 +459,11 @@ try {
     "Saving sends one payload-free request for the one edited file",
   );
   assert(previewRequested);
-  await hint.waitFor({ state: "hidden" });
+  await syncReady.waitFor({ state: "detached" });
   running = false;
   savedId = buildId;
   publish();
-  await hint.waitFor();
+  await syncReady.waitFor();
   await page.getByRole("spinbutton", { name: "Page number" }).fill("2");
   await page.getByRole("spinbutton", { name: "Page number" }).press("Enter");
   await text.click({ modifiers: [modifier] });
@@ -467,9 +475,9 @@ try {
   );
   nextBuild("plain");
   await page.getByRole("tab", { name: "main.pdf", exact: true }).click();
-  await hint.waitFor();
+  await syncReady.waitFor();
   await plainResponse;
-  await hint.waitFor();
+  await syncReady.waitFor();
   await page.getByRole("spinbutton", { name: "Page number" }).fill("2");
   await page.getByRole("spinbutton", { name: "Page number" }).press("Enter");
   await text.waitFor();
@@ -483,7 +491,7 @@ try {
     .locator(".cm-line")
     .filter({ hasText: "Chapter two belongs" })
     .click({ modifiers: [modifier] });
-  await hint.waitFor();
+  await syncReady.waitFor();
   for (const mode of [
     "missing",
     "corrupt",
@@ -495,7 +503,7 @@ try {
       .elementHandle();
     assert(previousCanvas);
     nextBuild(mode);
-    await hint.waitFor({ state: "hidden" });
+    await syncReady.waitFor({ state: "detached" });
     await page.waitForFunction((canvas) => !canvas.isConnected, previousCanvas);
     await page.locator(".react-pdf__Page__canvas").first().waitFor();
     const input = page.getByRole("spinbutton", { name: "Page number" });

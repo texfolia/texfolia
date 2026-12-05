@@ -996,6 +996,16 @@ try {
     await owner.locator('[aria-label="Workspace navigation"]').count(),
     0,
   );
+  // Free plans start with Agents closed and open the compact upsell on demand.
+  assert.equal(
+    await owner
+      .getByRole("button", { name: "Toggle agents sidebar", exact: true })
+      .getAttribute("aria-pressed"),
+    "false",
+  );
+  await owner
+    .getByRole("button", { name: "Toggle agents sidebar", exact: true })
+    .click();
   await owner.getByRole("complementary", { name: "AI assistant" }).waitFor();
   assert.equal(
     await owner
@@ -1386,7 +1396,7 @@ try {
     "Collaborator removed",
   );
   await reader
-    .getByRole("alert")
+    .locator('[data-slot="toast"]')
     .filter({ hasText: "access is no longer available" })
     .waitFor();
   await assert.rejects(
@@ -1500,6 +1510,7 @@ try {
     0,
     "A PDF existing does not open a tab automatically",
   );
+  await owner.getByRole("treeitem", { name: "out", exact: true }).click();
   await owner
     .getByRole("treeitem", { name: "output.pdf", exact: true })
     .click();

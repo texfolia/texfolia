@@ -1,7 +1,6 @@
 import {
   type Icon,
   IconBooks,
-  IconChevronRight,
   IconFile,
   IconFileCode,
   IconFileSettings,
@@ -21,24 +20,17 @@ import {
   IconStarFilled,
   IconTex,
 } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@texfolia/ui/components/collapsible";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@texfolia/ui/components/dialog";
-import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@texfolia/ui/components/sidebar";
+import { toast } from "@texfolia/ui/components/toast";
 import {
   type DragEvent,
   type KeyboardEvent,
@@ -174,7 +166,11 @@ function navigateTree(event: KeyboardEvent<HTMLElement>) {
       break;
     case "ArrowRight":
       // Files handle Right themselves: it opens them.
-      if (expanded === null) return;
+      if (expanded === null) {
+        if (row.dataset.folder === "root") next = rows[index + 1];
+        else return;
+        break;
+      }
       if (expanded === "false") row.click();
       else next = rows[index + 1];
       break;
@@ -255,7 +251,6 @@ export function ProjectFileTree({
   const dragged = useRef<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
-  const [error, setError] = useState("");
   // The row that takes Tab: the last one focused, else the open file.
   const [focusedId, setFocusedId] = useState<string>();
   const paths = useMemo(() => projectPaths(nodes), [nodes]);
@@ -331,7 +326,6 @@ export function ProjectFileTree({
   }
 
   async function move(node: ProjectNode, parentId: string) {
-    setError("");
     setMoving(node.id);
     try {
       renamedProjectNodes(
@@ -342,11 +336,14 @@ export function ProjectFileTree({
       );
       await files.rename(node.id, node.name, parentId);
     } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : "The file could not be moved. Try again.",
-      );
+      toast.add({
+        title: `Could not move “${node.name}”`,
+        description:
+          failure instanceof Error
+            ? failure.message
+            : "The file could not be moved. Try again.",
+        type: "error",
+      });
     } finally {
       setMoving(null);
     }
@@ -412,8 +409,38 @@ export function ProjectFileTree({
               onUpload={() => onUpload(node.id)}
               onSetMain={mainAction(node)}
             >
-              {node.kind === "folder" ? (
-                <Collapsible defaultOpen className="group/folder">
+              {node.kind === "folder" && depth === 0 ? (
+                <div>
+                  <SidebarMenuButton
+                    size="sm"
+                    data-folder="root"
+                    className="h-6 rounded-none p-0 pr-2"
+                    disabled={isPending(node.id) || moving === node.id}
+                    {...rowProps(node, depth)}
+                    style={{ paddingLeft: 8 }}
+                  >
+                    <IconFolderOpen
+                      aria-hidden="true"
+                      className="text-muted-foreground"
+                    />
+                    <span className="min-w-0 truncate font-medium">
+                      {node.name}
+                    </span>
+                  </SidebarMenuButton>
+                  <div className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="bg-sidebar-border pointer-events-none absolute top-0 bottom-0 w-px"
+                      style={{ left: 15 }}
+                    />
+                    {branch(node.id, depth + 1)}
+                  </div>
+                </div>
+              ) : node.kind === "folder" ? (
+                <Collapsible
+                  defaultOpen={node.id !== "out:"}
+                  className="group/folder"
+                >
                   <CollapsibleTrigger
                     disabled={isPending(node.id) || moving === node.id}
                     {...dragProps(node)}
@@ -421,29 +448,39 @@ export function ProjectFileTree({
                     render={
                       <SidebarMenuButton
                         size="sm"
-                        className="h-6 rounded-none p-0"
+                        className="h-6 rounded-none p-0 pr-2"
                       />
                     }
-                    style={{ paddingLeft: depth * 14 }}
+                    style={{ paddingLeft: 8 + depth * 16 }}
                   >
-                    <IconChevronRight className="transition-transform in-aria-expanded:rotate-90" />
-                    <IconFolder className="in-aria-expanded:hidden" />
-                    <IconFolderOpen className="hidden in-aria-expanded:block" />
-                    <span>{node.name}</span>
+                    <IconFolder
+                      aria-hidden="true"
+                      className="text-muted-foreground in-aria-expanded:hidden"
+                    />
+                    <IconFolderOpen
+                      aria-hidden="true"
+                      className="text-muted-foreground hidden in-aria-expanded:block"
+                    />
+                    <span className="min-w-0 truncate">{node.name}</span>
                   </CollapsibleTrigger>
-                  <CollapsibleContent>
+                  <CollapsibleContent className="relative">
+                    <span
+                      aria-hidden="true"
+                      className="bg-sidebar-border pointer-events-none absolute top-0 bottom-0 w-px"
+                      style={{ left: 15 + depth * 16 }}
+                    />
                     {branch(node.id, depth + 1)}
                   </CollapsibleContent>
                 </Collapsible>
               ) : (
                 <SidebarMenuButton
                   size="sm"
-                  className="h-6 rounded-none p-0"
+                  className="h-6 rounded-none p-0 pr-2"
                   disabled={isPending(node.id) || moving === node.id}
                   {...dragProps(node)}
                   {...rowProps(node, depth)}
                   aria-selected={activeId === node.id}
-                  style={{ paddingLeft: 14 + depth * 14 }}
+                  style={{ paddingLeft: 8 + depth * 16 }}
                   isActive={activeId === node.id}
                   aria-current={activeId === node.id ? "true" : undefined}
                   title={
@@ -465,7 +502,7 @@ export function ProjectFileTree({
                   {node.id === mainId && (
                     <IconStarFilled
                       aria-hidden="true"
-                      className="text-muted-foreground mr-2 ml-auto size-3!"
+                      className="text-muted-foreground ml-auto size-3!"
                     />
                   )}
                 </SidebarMenuButton>
@@ -489,24 +526,10 @@ export function ProjectFileTree({
       }}
     >
       {branch(null)}
-      <Dialog
-        open={!!error}
-        onOpenChange={(open) => {
-          if (!open) setError("");
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Move failed</DialogTitle>
-            <DialogDescription role="alert">{error}</DialogDescription>
-          </DialogHeader>
-          <Button variant="ghost" onClick={() => setError("")}>
-            Close
-          </Button>
-        </DialogContent>
-      </Dialog>
     </div>
   ) : (
-    <p className="text-muted-foreground text-xs">No files in this project.</p>
+    <p className="text-muted-foreground p-3 text-xs">
+      No files in this project.
+    </p>
   );
 }

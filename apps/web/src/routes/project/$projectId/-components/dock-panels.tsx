@@ -7,6 +7,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@texfolia/ui/components/context-menu";
+import { toast } from "@texfolia/ui/components/toast";
 import { cn } from "cn";
 import {
   DockviewDefaultTab,
@@ -187,17 +188,19 @@ function BinaryFile({ node }: { node: ProjectNode }) {
     files.subscribe,
     () => files.sourceVersions[node.id]?.objectKey,
   );
-  const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
   const url = sourceUrl(projectId, node.id);
   async function download() {
-    setError("");
     setDownloading(true);
     try {
       const response = await fetchSource(projectId, node.id, node.name);
       downloadFile(await response.blob(), node.name);
     } catch {
-      setError("The file could not be downloaded. Try again when online.");
+      toast.add({
+        title: `Could not download “${node.name}”`,
+        description: "The file could not be downloaded. Try again when online.",
+        type: "error",
+      });
     } finally {
       setDownloading(false);
     }
@@ -220,11 +223,6 @@ function BinaryFile({ node }: { node: ProjectNode }) {
           >
             {downloading ? "Downloading…" : "Download file"}
           </Button>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
         </div>
       }
     />

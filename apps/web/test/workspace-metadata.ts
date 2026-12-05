@@ -673,7 +673,7 @@ try {
       method: "POST",
     });
   await editor
-    .getByRole("alert")
+    .locator('[data-slot="toast"]')
     .filter({ hasText: "Project access is no longer available" })
     .waitFor();
   assert.equal(

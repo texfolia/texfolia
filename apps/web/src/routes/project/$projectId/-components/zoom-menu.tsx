@@ -9,7 +9,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@texfolia/ui/components/dropdown-menu";
+import { useState } from "react";
 
+import { isMac } from "#/lib/shortcuts/shortcuts";
 import { zoomPercent, zoomPresets } from "#/lib/workspace/zoom";
 
 /** The current zoom, with a menu of steps, fits, and fixed scales. */
@@ -35,6 +37,7 @@ export function ZoomMenu<Fit extends string>({
   onFit: (fit: Fit) => void;
   onScale: (scale: number) => void;
 }) {
+  const [mac] = useState(isMac);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -46,7 +49,7 @@ export function ZoomMenu<Fit extends string>({
           />
         }
         aria-label={`Zoom, ${zoomPercent(scale)}`}
-        title="Zoom (Ctrl/⌘ + scroll)"
+        title={`Zoom (${mac ? "⌘" : "Ctrl"} + scroll)`}
         disabled={disabled}
       >
         {zoomPercent(scale)}

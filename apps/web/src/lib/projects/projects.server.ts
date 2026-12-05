@@ -16,6 +16,7 @@ import { parseConfig } from "@texfolia/lint";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
+import { hasAiEntitlement } from "#/lib/billing/entitlements";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
 import { isOrgAdmin } from "#/lib/roles";
 import type { SourceBucket } from "#/lib/storage/server";
@@ -357,6 +358,11 @@ export async function getProject({
     const extras = {
       commentsVersion: await commentsVersion(tx, projectId, canComment),
       gitVersion: await gitVersion(tx, projectId),
+      assistantAvailable: await hasAiEntitlement(
+        tx,
+        ownerId,
+        result.organizationId,
+      ),
     };
     return { result, permissions, extras };
   });

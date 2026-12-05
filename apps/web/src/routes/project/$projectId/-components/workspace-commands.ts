@@ -35,6 +35,9 @@ export function workspaceCommands({
   save,
   saveOnly,
   compile,
+  pdfAvailable,
+  pdfOpen,
+  togglePdf,
   openSearch,
   openSettings,
   addReference,
@@ -71,6 +74,9 @@ export function workspaceCommands({
   save: () => void;
   saveOnly: () => void;
   compile: (clean?: boolean) => void;
+  pdfAvailable: boolean;
+  pdfOpen: boolean;
+  togglePdf: () => void;
   openSearch: () => void;
   openSettings: () => void;
   addReference: () => void;
@@ -111,6 +117,11 @@ export function workspaceCommands({
       shortcut: "cleanBuild",
       disabled: !idle || !main || compiling,
       run: () => compile(true),
+    },
+    {
+      label: pdfOpen ? "Hide PDF" : "Open PDF",
+      disabled: !pdfAvailable,
+      run: togglePdf,
     },
     {
       label: "New file",

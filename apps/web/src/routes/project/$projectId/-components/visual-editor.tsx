@@ -36,6 +36,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@texfolia/ui/components/popover";
+import { toast } from "@texfolia/ui/components/toast";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -76,7 +77,9 @@ import {
   type SourceRange,
 } from "#/lib/rich-text/decorations";
 import { latexFormat } from "#/lib/rich-text/formats";
+import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
 import { downloadFile } from "#/lib/storage/browser";
+import { useShortcuts } from "#/providers/shortcuts-provider";
 
 import type { EditorProps } from "./document-editor";
 import {
@@ -167,6 +170,17 @@ export function VisualEditor({
   onSnapshot,
 }: EditorProps) {
   const [error, setError] = useState("");
+  const [mac] = useState(isMac);
+  const lastVisualError = useRef("");
+  useEffect(() => {
+    if (!error) {
+      lastVisualError.current = "";
+      return;
+    }
+    if (lastVisualError.current === error) return;
+    lastVisualError.current = error;
+    toast.add({ title: error, type: "error" });
+  }, [error]);
   const [uploadingImages, setUploadingImages] = useState(0);
   const [suggestedPackages, setSuggestedPackages] = useState<string[]>([]);
   const [showSymbols, setShowSymbols] = useState(false);
@@ -518,7 +532,7 @@ export function VisualEditor({
             if (latexLike.test(text)) insertSource(text);
             else editor.commands.insertContent(text);
           })
-          .catch(() => setError("Paste with ⌘/Ctrl+V."));
+          .catch(() => setError(`Paste with ${bindingLabel("Mod+V", mac)}.`));
         break;
     }
   });
@@ -786,11 +800,6 @@ export function VisualEditor({
           }}
         />
       )}
-      {error && (
-        <p role="alert" className="text-destructive border-b px-3 py-2 text-xs">
-          {error}
-        </p>
-      )}
       {uploadingImages > 0 && (
         <p
           role="status"
@@ -850,6 +859,8 @@ function FormatBar({
   onLink: (url: string) => void;
 }) {
   const [linkOpen, setLinkOpen] = useState(false);
+  const shortcuts = useShortcuts();
+  const [mac] = useState(isMac);
   const onHeading = (command: string) =>
     command === "paragraph"
       ? editor.chain().focus().setNode("paragraph").run()
@@ -901,21 +912,21 @@ function FormatBar({
           </DropdownMenuContent>
         </DropdownMenu>
         <PanelAction
-          label="Bold (⌘/Ctrl+B)"
+          label={`Bold (${bindingLabel(shortcuts.bold || "Mod+B", mac)})`}
           aria-pressed={active("bold")}
           onClick={() => editor.chain().focus().toggleMark("bold").run()}
         >
           <IconBold />
         </PanelAction>
         <PanelAction
-          label="Italic (⌘/Ctrl+I)"
+          label={`Italic (${bindingLabel(shortcuts.italic || "Mod+I", mac)})`}
           aria-pressed={active("italic")}
           onClick={() => editor.chain().focus().toggleMark("italic").run()}
         >
           <IconItalic />
         </PanelAction>
         <PanelAction
-          label="Monospace (⌘/Ctrl+E)"
+          label={`Monospace (${bindingLabel("Mod+E", mac)})`}
           aria-pressed={active("code")}
           onClick={() => editor.chain().focus().toggleMark("code").run()}
         >

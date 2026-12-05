@@ -1,11 +1,7 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { ClientOnly } from "@tanstack/react-router";
-
-import { PlanLimitNotice } from "#/components/plan-limit-notice";
-import { planUpgradePrompt } from "#/lib/billing/plan-limit-messages";
-
-import "dockview-react/dist/styles/dockview.css";
+import { ClientOnly, useNavigate } from "@tanstack/react-router";
 import { SidebarProvider } from "@texfolia/ui/components/sidebar";
+import { toast } from "@texfolia/ui/components/toast";
 import { cn } from "cn";
 import { DockviewReact, type DockviewReadyEvent } from "dockview-react";
 import {
@@ -18,11 +14,14 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import "dockview-react/dist/styles/dockview.css";
+
 import { useStableActions } from "#/hooks/use-stable-callback";
+import { planUpgradePrompt } from "#/lib/billing/plan-limit-messages";
 import { CollaborationConnection } from "#/lib/collaboration/connection";
 import { scratchpadId } from "#/lib/collaboration/protocol";
 import { withFmtConfig } from "#/lib/editor/latex/format";
-import { projectPaths } from "#/lib/projects/paths";
+import { invalidProjectPaths, projectPaths } from "#/lib/projects/paths";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import { uploadProjectAssets } from "#/lib/projects/upload";
 import { FileDrafts } from "#/lib/workspace/file-drafts";
@@ -94,16 +93,49 @@ function tabLocation(
   return paths.get(id) ?? "";
 }
 
-function WorkspaceAlert({ children }: { children: string | null | undefined }) {
-  if (!children) return null;
-  return (
-    <p
-      role="alert"
-      className="text-destructive border-b px-3 py-2 text-sm wrap-anywhere"
-    >
-      <PlanLimitNotice message={children} />
-    </p>
-  );
+/** Shows a toast once per distinct error message; resets when cleared. */
+function useErrorToast(
+  title: string,
+  message: string | null | undefined,
+  options?: {
+    onUpgrade?: () => void;
+    action?: { label: string; onClick: () => void };
+  },
+) {
+  const shown = useRef<string | null>(null);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  useEffect(() => {
+    if (!message) {
+      shown.current = null;
+      return;
+    }
+    if (shown.current === message) return;
+    shown.current = message;
+    const isUpgrade = message.endsWith(planUpgradePrompt);
+    const description = isUpgrade
+      ? message.slice(0, -planUpgradePrompt.length).trim()
+      : message;
+    const action = isUpgrade
+      ? optionsRef.current?.onUpgrade
+        ? { label: "View plans", onClick: optionsRef.current.onUpgrade }
+        : undefined
+      : optionsRef.current?.action;
+    const id = toast.add({
+      title,
+      description,
+      type: "error",
+      actionProps: action
+        ? {
+            children: action.label,
+            onClick: () => {
+              toast.close(id);
+              action.onClick();
+            },
+          }
+        : undefined,
+    });
+  }, [title, message]);
 }
 
 export function ProjectWorkspace({
@@ -117,6 +149,7 @@ export function ProjectWorkspace({
   initialThread?: string;
   initialView?: "scratchpad";
 }) {
+  const navigate = useNavigate();
   const files = useProjectFiles();
   const fileStatus = useSyncExternalStore(
     files.subscribe,
@@ -124,7 +157,7 @@ export function ProjectWorkspace({
     files.getStatus,
   );
   const canWrite = fileStatus.canWrite ?? project.canWrite;
-  const { id: projectId, name } = project;
+  const { id: projectId, name, assistantAvailable } = project;
   const { data: nodes } = useLiveQuery(files.nodes);
   const container = useRef<HTMLDivElement>(null);
   const createRef = useRef<CreateNodeHandle | null>(null);
@@ -163,6 +196,8 @@ export function ProjectWorkspace({
   const main = mainFile?.path;
   const mainId = mainFile?.id;
 
+  const userClosedPdf = useRef(false);
+  const compiledPdfPathRef = useRef<string | undefined>(undefined);
   const panels = useDockPanels({
     files,
     nodes,
@@ -171,11 +206,20 @@ export function ProjectWorkspace({
     ready,
     mainId,
     updateAnalysis: update,
+    onCloseGenerated: (closedPath) => {
+      if (closedPath === compiledPdfPathRef.current)
+        userClosedPdf.current = true;
+    },
   });
   // The route remounts per project, so this marks when this editor opened.
   const [openedAt] = useState(() => performance.now());
   const { chrome, updateChrome, togglePanel, persistLayout, initialDock } =
-    useWorkspaceChrome({ layoutKey, dock: panels.api, ready });
+    useWorkspaceChrome({
+      layoutKey,
+      dock: panels.api,
+      ready,
+      assistantAvailable,
+    });
   // One multiplexed collaboration WebSocket shared by open files and scratchpad.
   const [collaborationConnection] = useState(
     () => new CollaborationConnection(projectId),
@@ -346,10 +390,97 @@ export function ProjectWorkspace({
     floats: editing && /\.(?:tex|ltx)$/i.test(activePath ?? ""),
     symbols: editing && /\.(?:tex|ltx|sty|cls)$/i.test(activePath ?? ""),
   };
-  const compile = (clean = false) => void compilation.compile(clean);
+  const compile = (clean = false) => {
+    userClosedPdf.current = false;
+    void compilation.compile(clean);
+  };
   const saveOnly = () => void sources.saveSources();
   const save = () => (compileSettings.onSave ? compile() : saveOnly());
   const openSettings = () => setSettingsOpen(true);
+
+  const compiledPdfPath = compilation.build?.artifacts?.pdf ?? undefined;
+  compiledPdfPathRef.current = compiledPdfPath;
+  const pdfOpen =
+    !!compiledPdfPath && panels.openGeneratedPaths.has(compiledPdfPath);
+  const togglePdf = () => {
+    if (!compiledPdfPath) return;
+    if (pdfOpen) {
+      userClosedPdf.current = true;
+      panels.closeGenerated(compiledPdfPath);
+    } else {
+      userClosedPdf.current = false;
+      panels.openGenerated(compiledPdfPath, true);
+    }
+  };
+
+  // Auto-compile once on first open when a compilable project has no build yet.
+  const didInitialCompile = useRef(false);
+  const compileRef = useRef(compilation.compile);
+  compileRef.current = compilation.compile;
+  useEffect(() => {
+    if (
+      didInitialCompile.current ||
+      !ready ||
+      !writable ||
+      !main ||
+      !mainId ||
+      !compilation.build ||
+      compilation.compiling
+    )
+      return;
+    didInitialCompile.current = true;
+    if (compilation.build.current || compilation.build.artifacts) return;
+    if (!files.sourceVersions[mainId]?.objectKey) return;
+    const text = drafts.get(mainId)?.value ?? "";
+    if (
+      !text.includes("\\begin{document}") ||
+      invalidProjectPaths(nodes).length
+    )
+      return;
+    void compileRef.current(false, true);
+  }, [
+    ready,
+    writable,
+    main,
+    mainId,
+    files,
+    compilation.build,
+    compilation.compiling,
+    drafts,
+    nodes,
+  ]);
+
+  // Open the compiled PDF beside the source once a build produces it,
+  // unless the user closed it or the viewport is phone-sized.
+  const openGeneratedRef = useRef(panels.openGenerated);
+  openGeneratedRef.current = panels.openGenerated;
+  const lastOpenedPdfBuild = useRef<string | null>(null);
+  useEffect(() => {
+    const buildId = compilation.build?.artifacts?.id;
+    if (!ready || !compiledPdfPath || !buildId) return;
+    if (lastOpenedPdfBuild.current === buildId) return;
+    lastOpenedPdfBuild.current = buildId;
+    if (userClosedPdf.current || window.innerWidth < 768) return;
+    openGeneratedRef.current(compiledPdfPath, true, { inactive: true });
+  }, [ready, compiledPdfPath, compilation.build?.artifacts?.id]);
+
+  // Transient workspace errors appear as toasts instead of banners above the dock.
+  const openPricing = () => void navigate({ to: "/pricing" });
+  const openLogs = () => updateChrome({ panelOpen: true, panelView: "logs" });
+  const compileAlert =
+    compilation.compileError ||
+    (compilation.build?.current?.status === "failed" &&
+    compilation.build.current.error?.endsWith(planUpgradePrompt)
+      ? compilation.build.current.error
+      : undefined);
+  useErrorToast("Could not save", sources.sourceError || fileStatus.error, {
+    onUpgrade: openPricing,
+  });
+  useErrorToast("Main document error", mainDocument.error);
+  useErrorToast("Compile failed", compileAlert, {
+    onUpgrade: openPricing,
+    action: { label: "View logs", onClick: openLogs },
+  });
   const commands = () =>
     workspaceCommands({
       writable,
@@ -370,6 +501,9 @@ export function ProjectWorkspace({
       save,
       saveOnly,
       compile,
+      pdfAvailable: !!compiledPdfPath,
+      pdfOpen,
+      togglePdf,
       openSearch,
       openSettings,
       addReference,
@@ -524,6 +658,9 @@ export function ProjectWorkspace({
             saving={sources.saving}
             compiling={compilation.compiling}
             compileAvailable={!!main}
+            pdfAvailable={!!compiledPdfPath}
+            pdfOpen={pdfOpen}
+            onTogglePdf={togglePdf}
             editorAvailable={editing}
             insertAvailable={insertAvailable}
             scratchpadDisabled={!ready}
@@ -566,17 +703,6 @@ export function ProjectWorkspace({
                   Loading server sources…
                 </p>
               )}
-              <WorkspaceAlert>
-                {sources.sourceError || fileStatus.error}
-              </WorkspaceAlert>
-              <WorkspaceAlert>{mainDocument.error}</WorkspaceAlert>
-              <WorkspaceAlert>
-                {compilation.compileError ||
-                  (compilation.build?.current?.status === "failed" &&
-                  compilation.build.current.error?.endsWith(planUpgradePrompt)
-                    ? compilation.build.current.error
-                    : undefined)}
-              </WorkspaceAlert>
               <div className="min-h-0 flex-1">
                 <ClientOnly>
                   <DockviewReact
@@ -635,6 +761,7 @@ export function ProjectWorkspace({
             chrome={chrome}
             onChrome={updateChrome}
             onTogglePanel={togglePanel}
+            assistantAvailable={assistantAvailable}
             problemCount={allProblems.length}
             unresolvedCommentCount={
               comments.data?.threads.filter((thread) => !thread.resolvedAt)

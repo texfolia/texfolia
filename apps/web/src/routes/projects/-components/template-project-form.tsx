@@ -21,13 +21,12 @@ export function TemplateProjectForm({
 }) {
   const navigate = useNavigate();
   const id = useId();
-  const [templateId, setTemplateId] = useState(
-    () =>
-      starterCatalog.find((starter) => starter.id === initialTemplateId)?.id ??
-      starterCatalog[0]?.id ??
-      "",
-  );
-  const [name, setName] = useState("");
+  const initialStarter =
+    starterCatalog.find((starter) => starter.id === initialTemplateId) ??
+    starterCatalog[0];
+  const [templateId, setTemplateId] = useState(initialStarter?.id ?? "");
+  const [name, setName] = useState(initialStarter?.title ?? "");
+  const [nameEdited, setNameEdited] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -64,7 +63,7 @@ export function TemplateProjectForm({
         }
       }}
     >
-      <fieldset className="grid grid-cols-2 gap-3" disabled={pending}>
+      <fieldset className="grid grid-cols-2 gap-2.5" disabled={pending}>
         <legend className="sr-only">Template</legend>
         {starterCatalog.map((starter) => {
           const checked = starter.id === templateId;
@@ -72,7 +71,7 @@ export function TemplateProjectForm({
             <label
               key={starter.id}
               className={cn(
-                "has-focus-visible:ring-ring flex cursor-pointer flex-col gap-2 rounded-xl border p-3 transition-colors has-focus-visible:ring-2",
+                "has-focus-visible:ring-ring flex cursor-pointer flex-col gap-1.5 rounded-xl border p-2.5 transition-colors has-focus-visible:ring-2",
                 checked ? "border-foreground bg-accent" : "hover:bg-accent",
               )}
             >
@@ -81,10 +80,13 @@ export function TemplateProjectForm({
                 name="template"
                 value={starter.id}
                 checked={checked}
-                onChange={() => setTemplateId(starter.id)}
+                onChange={() => {
+                  setTemplateId(starter.id);
+                  if (!nameEdited) setName(starter.title);
+                }}
                 className="sr-only"
               />
-              <span className="aspect-[4/3] overflow-hidden rounded-md border bg-white">
+              <span className="aspect-[16/10] overflow-hidden rounded-md border bg-white">
                 <img
                   src={starter.preview}
                   alt=""
@@ -93,7 +95,7 @@ export function TemplateProjectForm({
                 />
               </span>
               <span className="text-sm font-medium">{starter.title}</span>
-              <span className="text-muted-foreground text-xs leading-relaxed">
+              <span className="text-muted-foreground line-clamp-2 text-xs leading-relaxed">
                 {starter.description}
               </span>
             </label>
@@ -105,7 +107,10 @@ export function TemplateProjectForm({
         <Input
           id={id}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            setNameEdited(true);
+          }}
           placeholder="My project"
           required
           disabled={pending}

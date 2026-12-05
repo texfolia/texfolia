@@ -43,6 +43,7 @@ const project: ProjectDetails = {
   sourceContents: { [mainId]: source },
   commentsVersion: "0:0",
   gitVersion: "",
+  assistantAvailable: false,
   sourceVersions: { [mainId]: { objectKey: null, updatedAt: 0 } },
 };
 const doc = new Y.Doc();

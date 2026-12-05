@@ -1,5 +1,6 @@
 import { Button } from "@texfolia/ui/components/button";
 import { Input } from "@texfolia/ui/components/input";
+import { toast } from "@texfolia/ui/components/toast";
 import { useState } from "react";
 import * as v from "valibot";
 
@@ -30,12 +31,8 @@ export function AssistantUsage({
 }) {
   const [cap, setCap] = useState(String(config.monthlyCapDollars));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
   async function save() {
     setSaving(true);
-    setError("");
-    setSaved(false);
     try {
       const response = await saveAssistantPreferences({
         data: {
@@ -51,9 +48,16 @@ export function AssistantUsage({
         "Could not save AI settings.",
       );
       onConfiguration(v.parse(aiConfigurationSchema, body));
-      setSaved(true);
+      toast.add({ title: "AI preferences saved.", type: "success" });
     } catch (failure) {
-      setError(failureMessage(failure, "Could not save settings. Try again."));
+      toast.add({
+        title: "Could not save AI preferences",
+        description: failureMessage(
+          failure,
+          "Could not save settings. Try again.",
+        ),
+        type: "error",
+      });
     } finally {
       setSaving(false);
     }
@@ -98,10 +102,7 @@ export function AssistantUsage({
             max="10000"
             step="0.01"
             value={cap}
-            onChange={(event) => {
-              setCap(event.target.value);
-              setSaved(false);
-            }}
+            onChange={(event) => setCap(event.target.value)}
           />
         </label>
         <p>
@@ -117,8 +118,6 @@ export function AssistantUsage({
         >
           {saving ? "Saving…" : "Save AI preferences"}
         </Button>
-        {error && <p role="alert">{error}</p>}
-        {saved && <p role="status">AI preferences saved.</p>}
       </div>
     </details>
   );

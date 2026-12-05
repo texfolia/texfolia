@@ -215,7 +215,7 @@ try {
   await clipboardRead.evaluate(({ release }) => release());
   await clipboardRead.dispose();
   await page
-    .getByRole("alert")
+    .locator('[data-slot="toast"]')
     .filter({ hasText: "The selection changed before the text was pasted" })
     .waitFor();
   assert.equal(await text(page), before, "A late paste replaces nothing else");
@@ -302,6 +302,7 @@ try {
     "The layout is written after a drag",
   );
   assert.equal(pdfRequests, 1, "The shared PDF loads once");
+  await page.getByRole("treeitem", { name: "out", exact: true }).click();
   await page.getByRole("treeitem", { name: "output.pdf", exact: true }).click();
   await page.locator(".react-pdf__Page__canvas").waitFor();
   assert.equal(pdfRequests, 1, "Its tab does not load it again");

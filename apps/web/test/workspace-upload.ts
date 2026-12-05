@@ -62,6 +62,7 @@ const project: ProjectDetails = {
   sourceContents: { [mainId]: main },
   commentsVersion: "0:0",
   gitVersion: "",
+  assistantAvailable: false,
   sourceVersions: { [mainId]: { objectKey: null, updatedAt: 0 } },
 };
 const documents = new Map<string, Y.Doc>();
@@ -496,23 +497,22 @@ try {
   );
   await page.getByRole("button", { name: /^Compile status:/ }).click();
   console.info("Checking compile submission");
-  await page
-    .getByRole("alert")
-    .filter({ hasText: /compiler/i })
-    .waitFor();
+  const compileToast = page
+    .locator('[data-slot="toast"]')
+    .filter({ hasText: /compiler/i });
+  await compileToast.waitFor();
   assert.deepEqual(
     submissions,
     [{ mainFile: "main.tex" }],
     "The compile request names only the main file",
   );
   assert.equal(
-    await page
-      .getByRole("alert")
-      .filter({ hasText: /compiler/i })
-      .innerText(),
+    await compileToast.locator('[data-slot="toast-description"]').innerText(),
     "Compiler unavailable",
   );
+  await compileToast.locator('[data-slot="toast-close"]').click();
   await page.getByRole("button", { name: /^Compile status:/ }).click();
+  await page.getByRole("treeitem", { name: "out", exact: true }).click();
   await page.getByRole("treeitem", { name: "output.pdf", exact: true }).click();
   await page
     .locator(".react-pdf__Page__canvas")
@@ -610,13 +610,12 @@ try {
   // Folders sort first, so the root copy is the last one in the tree.
   await treeItem("empty.tex").nth(1).waitFor();
   await treeItem("empty.tex").last().dragTo(treeItem("figures"));
-  await page
-    .getByRole("dialog", { name: "Move failed" })
-    .getByRole("alert")
-    .filter({ hasText: "already exists" })
-    .waitFor();
-  await page.keyboard.press("Escape");
-  await page.getByRole("dialog").waitFor({ state: "detached" });
+  const moveToast = page
+    .locator('[data-slot="toast"]')
+    .filter({ hasText: "already exists" });
+  await moveToast.waitFor();
+  await moveToast.locator('[data-slot="toast-close"]').click();
+  await moveToast.waitFor({ state: "detached" });
   async function dropFiles(
     target: string,
     files: Array<{ name: string; size?: number }>,
@@ -651,7 +650,9 @@ try {
     "A rejected drop must not store any file",
   );
   await page.keyboard.press("Escape");
-  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page
+    .getByRole("dialog", { name: "Upload failed" })
+    .waitFor({ state: "detached" });
   assert.deepEqual(errors, []);
   console.info(
     "Binary upload failure → retry → compile failure → retry → the saved project compiled on the real compiler, PDF rendered without navigation; the compile request names only the main file.",

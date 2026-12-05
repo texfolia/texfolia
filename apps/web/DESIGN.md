@@ -92,7 +92,7 @@ spacing:
   sm: "0.5rem"
   control-x: "0.625rem"
   md: "1rem"
-  tree-level: "14px"
+  tree-level: "16px"
 elevation:
   ring: "Nova ring-1 ring-foreground/10 on cards and dialogs"
   menu: "shadow-md"
@@ -258,7 +258,7 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
 
 ### Editor
 
-From left to right: separate chat history, Agents, central Dockview, and one right sidebar. Chat history starts hidden and opens from the bottom-left status button. Agents starts visible. File, Edit and View menus sit above the workspace, and the status bar sits below it.
+From left to right: separate chat history, Agents, central Dockview, and one right sidebar. Chat history starts hidden and opens from the bottom-left status button (hidden on plans without assistant access). On first open, Agents starts visible on wide screens (`>= 1280px`) when the user's plan includes it, and closed for Free plans or narrower viewports; opening it on a Free plan shows a compact, headerless `Empty` upsell. File, Edit, Insert and View menus sit above the workspace alongside Compile, PDF and notifications actions, and the status bar sits below it.
 
 The right sidebar switches among Files, Outline, Search, Git, Comments and Collaboration, using the bottom-right status icons or the View menu. It is one region, not parallel panels or an added activity rail. Git actions remain in the Git view.
 
@@ -277,9 +277,9 @@ Problems, Logs and Terminal share one bottom panel below the dock. It starts clo
 
 Source authority: `src/lib/workspace/workspace-layout.ts` and `src/routes/project/$projectId/-components/project-workspace.tsx`.
 
-Below the medium breakpoint (48rem), opening a sidebar closes the others. Sidebars overlay the dock and are capped at 85% of its width. Layout preferences are scoped to each user and project.
+Below the medium breakpoint (48rem), sidebars start closed and opening one closes the others. Sidebars overlay the dock and are capped at 85% of its width. Below 1280px, Agents starts closed so the dock keeps room for source and PDF. Layout preferences are scoped to each user and project.
 
-**The Files Only Rule.** Files contains only the folder and file tree. It has no Files heading, toolbar, export footer, outer padding or row margins. Rows are 24px high. Indentation shows hierarchy in 14px steps, with the existing file-icon alignment offset.
+**The Files Only Rule.** Files contains only the folder and file tree. It has no Files heading, toolbar, export footer, outer padding or row margins. Rows are 24px high. Indentation shows hierarchy in 16px steps with 1px vertical indent guides (`sidebar-border`). The project root stays open without a collapse chevron; nested folders toggle on open/closed folder icons without redundant chevrons, and `out` starts collapsed.
 
 ### Dashboard and settings
 
@@ -353,7 +353,8 @@ Lay out forms with `FieldGroup` and `Field` (`FieldLabel`, `FieldDescription`, `
 
 - Cards use the full composition: `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` and `CardFooter`. Cards never wrap dock panels.
 - Empty states use `Empty`. Dividers use `Separator`. Status labels and counts use `Badge`, and busy states use `Spinner`. Callouts use `Alert` and loading placeholders use `Skeleton`. `Alert`, `Skeleton`, `Select` and `Switch` aren't installed because nothing needs them yet: add each with `bunx --bun shadcn@latest add <name>` when it's first needed instead of building a styled `div`. Plain dropdowns use the installed `NativeSelect`.
-- Toasts use `toast` from `src/components/ui/toast.tsx` (Base UI), not `sonner`.
+- Toasts use `toast` from `@texfolia/ui/components/toast` (Base UI), not `sonner`. Transient workspace, compile, editor and file-action errors appear as toasts rather than banners above the dock or modal error dialogs.
+- Keyboard shortcut hints always adapt to the platform: `⌘` on macOS and `Ctrl` on Windows/Linux (`bindingLabel` + `isMac`). Never write `Cmd/Ctrl` or `⌘/Ctrl`.
 - `Dialog`, `Sheet` and `AlertDialog` always have a title (`sr-only` when hidden). Confirm destructive or dirty-state exits with `AlertDialog`.
 
 ### Navigation
@@ -362,11 +363,11 @@ File, Edit and View use the existing `Menubar`. Sidebar switches live in the bot
 
 ### File tree
 
-`src/routes/project/$projectId/-components/project-file-tree.tsx` composes Nova `SidebarMenu` primitives. Folder chevrons, type icons, truncation, selection, hover, focus and disabled states stay available. Generated files appear read-only under an ordinary `out` folder. Keep permission-aware context actions and the existing dialogs.
+`src/routes/project/$projectId/-components/project-file-tree.tsx` composes Nova `SidebarMenu` primitives. Vertical indent guide lines (`sidebar-border`), open/closed folder icons (without redundant chevrons), non-collapsible project root, type icons, truncation, selection, hover, focus and disabled states stay available. Generated files appear read-only under an `out` folder that starts collapsed. Keep permission-aware context actions and the existing dialogs.
 
 ### Dock tabs and PDF
 
-Source files and generated files share preview and pin semantics. A single click opens an italic preview, and the next preview replaces it. Double-clicking, editing a source or choosing **Keep open** pins the tab. PDF viewers open on demand as ordinary file tabs. There is no permanent PDF split or empty PDF panel. Problems lives in the bottom panel, not the dock.
+Source files and generated files share preview and pin semantics. A single click opens an italic preview, and the next preview replaces it. Double-clicking, editing a source or choosing **Keep open** pins the tab. PDF viewers open on demand in a right split beside the source (and follow a compile on non-phone screens unless closed), collapsing cleanly when closed. There is no permanent PDF split or empty PDF panel. Problems lives in the bottom panel, not the dock.
 
 ### Settings dialog
 
