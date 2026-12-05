@@ -118,6 +118,7 @@ export function WorkspaceStatusBar({
 }) {
   return (
     <footer
+      data-workspace-status=""
       aria-label="Workspace status"
       className="z-20 flex h-8 shrink-0 items-center gap-1 border-t bg-(--status-background) px-1 text-xs text-(--status-foreground)"
     >

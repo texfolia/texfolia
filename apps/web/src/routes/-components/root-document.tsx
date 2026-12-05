@@ -26,7 +26,7 @@ export function RootDocument() {
       <head>
         <HeadContent />
       </head>
-      <body className="bg-background text-foreground antialiased">
+      <body className="bg-background text-foreground antialiased has-[[data-workspace-status]]:[&_[data-slot=toast-viewport]]:bottom-11">
         <BrandThemeReset />
         <TooltipProvider>
           <Outlet />

@@ -438,7 +438,7 @@ export function ProjectFileTree({
                 </div>
               ) : node.kind === "folder" ? (
                 <Collapsible
-                  defaultOpen={node.projectId !== "out"}
+                  defaultOpen={node.id !== "out:"}
                   className="group/folder"
                 >
                   <CollapsibleTrigger

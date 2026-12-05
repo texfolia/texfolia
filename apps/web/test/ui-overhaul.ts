@@ -1510,6 +1510,7 @@ try {
     0,
     "A PDF existing does not open a tab automatically",
   );
+  await owner.getByRole("treeitem", { name: "out", exact: true }).click();
   await owner
     .getByRole("treeitem", { name: "output.pdf", exact: true })
     .click();

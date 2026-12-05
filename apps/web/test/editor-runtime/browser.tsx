@@ -61,6 +61,9 @@ const router = createRouter({
 });
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing root");
+document.body.classList.add(
+  "has-[[data-workspace-status]]:[&_[data-slot=toast-viewport]]:bottom-11",
+);
 createRoot(root).render(<RouterProvider router={router} />);
 
 function view() {
