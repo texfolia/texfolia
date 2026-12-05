@@ -302,6 +302,7 @@ try {
     "The layout is written after a drag",
   );
   assert.equal(pdfRequests, 1, "The shared PDF loads once");
+  await page.getByRole("treeitem", { name: "out", exact: true }).click();
   await page.getByRole("treeitem", { name: "output.pdf", exact: true }).click();
   await page.locator(".react-pdf__Page__canvas").waitFor();
   assert.equal(pdfRequests, 1, "Its tab does not load it again");

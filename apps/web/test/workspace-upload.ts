@@ -510,7 +510,7 @@ try {
     await compileToast.locator('[data-slot="toast-description"]').innerText(),
     "Compiler unavailable",
   );
-  await compileToast.getByRole("button", { name: "Close toast" }).click();
+  await compileToast.locator('[data-slot="toast-close"]').click();
   await page.getByRole("button", { name: /^Compile status:/ }).click();
   await page.getByRole("treeitem", { name: "out", exact: true }).click();
   await page.getByRole("treeitem", { name: "output.pdf", exact: true }).click();
@@ -614,7 +614,7 @@ try {
     .locator('[data-slot="toast"]')
     .filter({ hasText: "already exists" });
   await moveToast.waitFor();
-  await moveToast.getByRole("button", { name: "Close toast" }).click();
+  await moveToast.locator('[data-slot="toast-close"]').click();
   await moveToast.waitFor({ state: "detached" });
   async function dropFiles(
     target: string,

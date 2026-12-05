@@ -35,12 +35,10 @@ export function GeneratedFile({
   const file = build?.artifacts?.files.find(
     (file) => file.path === params.path,
   );
-  // The workspace already holds the project's PDF, so it needs no second copy.
-  const held =
-    !!compiledPdf && !!file && build?.artifacts?.pdf === file.path
-      ? compiledPdf
-      : null;
-  const url = file && !held ? buildFileUrl(projectId, file) : null;
+  // The workspace already loads and holds the project's PDF, so it needs no second copy.
+  const isCompiledPdf = !!file && build?.artifacts?.pdf === file.path;
+  const held = isCompiledPdf ? compiledPdf : null;
+  const url = file && !isCompiledPdf ? buildFileUrl(projectId, file) : null;
   const [loaded, setLoaded] = useState<{
     url: string;
     blob: Blob;
