@@ -5,13 +5,14 @@
 // is filtered out. On a CI runner that installs the pinned Rust toolchain and
 // downloads every crate. CI jobs that run no Rust task point
 // TURBO_ROOT_TURBO_JSON at this file instead (see .github/actions/setup-ci).
-// Task hashes stay the same.
+// Task hashes stay the same. Runs under Bun, whose JSONC parser reads the
+// comments turbo.json allows.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const config = JSON.parse(readFileSync(join(root, "turbo.json"), "utf8"));
+const config = Bun.JSONC.parse(readFileSync(join(root, "turbo.json"), "utf8"));
 delete config.futureFlags.experimentalCargoWorkspaces;
 const out = join(root, ".turbo/without-cargo.json");
 mkdirSync(join(root, ".turbo"), { recursive: true });
