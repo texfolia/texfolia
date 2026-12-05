@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-import { rateLimit } from "@texfolia/db/schema";
+import { jwks, rateLimit } from "@texfolia/db/schema";
 import { type BrowserContext, chromium, type Page } from "playwright";
+import * as v from "valibot";
 
 import {
   authFixtureBindings,
@@ -25,6 +26,8 @@ try {
   await db.execute('select 1 from "user" limit 1');
   // Earlier runs from this address count toward the sign-in rate limits.
   await db.delete(rateLimit);
+  // Signing keys are encrypted with the secret of the suite that made them.
+  await db.delete(jwks);
 } catch (cause) {
   throw new Error("Push the schema first: bun run db:push", { cause });
 } finally {
@@ -300,6 +303,154 @@ try {
     .waitFor();
   assert(!(await signedIn()));
   await social.close();
+
+  // NAT-496: the MCP routes and discovery documents are served at the root.
+  const challenge = await fetch(`${origin}/mcp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  assert.equal(challenge.status, 401);
+  assert(
+    challenge.headers
+      .get("WWW-Authenticate")
+      ?.includes(
+        `resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
+      ),
+  );
+  const resourceMetadata = v.parse(
+    v.looseObject({ resource: v.string() }),
+    await (
+      await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)
+    ).json(),
+  );
+  assert.equal(resourceMetadata.resource, `${origin}/mcp`);
+  const serverMetadata = v.parse(
+    v.looseObject({ issuer: v.string() }),
+    await (
+      await fetch(`${origin}/.well-known/oauth-authorization-server/api/auth`)
+    ).json(),
+  );
+  assert.equal(serverMetadata.issuer, `${origin}/api/auth`);
+
+  // An MCP client: a signed-out person signs in, approves the client without
+  // write access, and the client gets only what was granted.
+  const redirectUri = "http://127.0.0.1:43211/callback";
+  const registered = await fetch(`${origin}/api/auth/oauth2/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Smoke test client",
+      redirect_uris: [redirectUri],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    }),
+  });
+  assert(registered.ok, await registered.clone().text());
+  const { client_id: clientId } = v.parse(
+    v.looseObject({ client_id: v.string() }),
+    await registered.json(),
+  );
+  const base64url = (bytes: ArrayBuffer | Uint8Array) =>
+    Buffer.from(new Uint8Array(bytes)).toString("base64url");
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const authorizeUrl = new URL(`${origin}/api/auth/oauth2/authorize`);
+  for (const [name, value] of Object.entries({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    scope: "projects:read projects:write offline_access",
+    state: "smoke-state",
+    code_challenge: base64url(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
+    ),
+    code_challenge_method: "S256",
+    resource: `${origin}/mcp`,
+  }))
+    authorizeUrl.searchParams.set(name, value);
+  const mcpContext = await browser.newContext();
+  const mcpPage = await mcpContext.newPage();
+  mcpPage.on("pageerror", (error) => errors.push(error.message));
+  await mcpPage.route(`${redirectUri}**`, (route) =>
+    route.fulfill({ status: 200, body: "Callback" }),
+  );
+  await mcpPage.goto(authorizeUrl.href);
+  await mcpPage.waitForURL((next) => next.pathname === "/login");
+  await signInWithEmail(mcpPage, `mcp-${crypto.randomUUID()}@example.com`);
+  await mcpPage
+    .getByRole("heading", { name: "Connect Smoke test client to Texfolia?" })
+    .waitFor({ timeout: 30_000 });
+  await mcpPage.getByText("127.0.0.1:43211", { exact: true }).waitFor();
+  await mcpPage.getByRole("checkbox", { name: /Make changes/ }).click();
+  const callbackRequest = mcpPage.waitForRequest((request) =>
+    request.url().startsWith(redirectUri),
+  );
+  await mcpPage.getByRole("button", { name: "Allow", exact: true }).click();
+  const callback = new URL((await callbackRequest).url());
+  assert.equal(callback.searchParams.get("state"), "smoke-state");
+  const code = callback.searchParams.get("code");
+  assert(code);
+  const tokens = v.parse(
+    v.looseObject({
+      scope: v.string(),
+      access_token: v.string(),
+      refresh_token: v.string(),
+    }),
+    await (
+      await fetch(`${origin}/api/auth/oauth2/token`, {
+        method: "POST",
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: redirectUri,
+          client_id: clientId,
+          code_verifier: verifier,
+          resource: `${origin}/mcp`,
+        }),
+      })
+    ).json(),
+  );
+  assert.deepEqual(
+    new Set(tokens.scope.split(" ")),
+    new Set(["projects:read", "offline_access"]),
+  );
+  const initialize = () =>
+    fetch(`${origin}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.access_token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "smoke", version: "1" },
+        },
+      }),
+    });
+  assert.equal((await initialize()).status, 200);
+
+  // Settings lists the app, and disconnecting it ends its access at once.
+  await mcpPage.goto(`${origin}/settings/connections`);
+  await mcpPage.getByText("Smoke test client", { exact: true }).waitFor();
+  await mcpPage.getByText(/Can view your projects/).waitFor();
+  await mcpPage
+    .getByRole("button", { name: "Disconnect Smoke test client" })
+    .click();
+  await mcpPage
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Disconnect", exact: true })
+    .click();
+  await mcpPage.getByText("Smoke test client disconnected.").waitFor();
+  await mcpPage.getByText("No apps connected.").waitFor();
+  assert.equal((await initialize()).status, 401);
+  await mcpContext.close();
 
   assert.deepEqual(errors, []);
   console.log("Sign-in smoke test passed");

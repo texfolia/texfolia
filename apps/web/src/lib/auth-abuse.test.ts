@@ -98,6 +98,11 @@ function createTestAuth(
   });
   const auth = betterAuth({
     ...options,
+    // The MCP OAuth plugins attach to one instance only, and these tests use
+    // none of their tables.
+    plugins: options.plugins.filter(
+      (plugin) => !["jwt", "oauth-provider", "cimd"].includes(plugin.id),
+    ),
     secret: "auth-abuse-integration-test-secret-at-least-32-characters",
     database: memoryAdapter(database),
     logger: { disabled: true },

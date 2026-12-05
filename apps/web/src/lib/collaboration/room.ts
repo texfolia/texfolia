@@ -13,6 +13,7 @@ import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
+import { createCommentAnchor } from "#/lib/comments/anchor";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { formatChanges } from "#/lib/editor/latex/format";
 import { runGit } from "#/lib/git/actions";
@@ -1649,6 +1650,36 @@ export class ProjectCollaboration extends DurableObject<Env> {
     const saved = await this.save(nodeId);
     if (!saved) throw new Error("File not found");
     return { objectKey: saved.objectKey, updatedAt: saved.updatedAt };
+  }
+
+  /**
+   * Anchors a new comment to the one place `quote` appears in a file's live
+   * text, as the editor anchors a selection. Callers check comment access.
+   */
+  async commentAnchor(options: {
+    projectId: string;
+    nodeId: string;
+    userId: string;
+    quote: string;
+  }) {
+    const { projectId, nodeId, userId, quote } = options;
+    const info = { projectId, nodeId };
+    const seen = this.version(nodeId);
+    const { node } = await this.withDb((db) =>
+      collaborationAccess(db, projectId, nodeId, userId),
+    );
+    return this.edit(nodeId, async () => {
+      const text = (await this.document(info, { source: node, seen })).getText(
+        "source",
+      );
+      const value = text.toString();
+      const from = value.indexOf(quote);
+      if (from === -1 || value.includes(quote, from + 1))
+        throw new Error(
+          "The quoted text must appear exactly once in the file. Quote a longer passage.",
+        );
+      return createCommentAnchor(text, from, from + quote.length);
+    });
   }
 
   async readScratchpad(options: { projectId: string; userId: string }) {

@@ -101,6 +101,11 @@ export const suites = {
     db: true,
     run: ["bun run --cwd apps/web test:compile-route"],
   },
+  mcp: {
+    inputs: ["mcp.ts", "mcp/"],
+    db: true,
+    run: ["bun run --cwd apps/web test:mcp"],
+  },
   "ai-billing": {
     inputs: ["ai-billing.ts"],
     db: true,

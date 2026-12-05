@@ -152,6 +152,9 @@ export function useEmailOtp<Extra extends string = never>({
         setError(otpErrorMessage(result.error ?? {}));
         return;
       }
+      // Signing in for an MCP client continues its OAuth request instead;
+      // the auth client already follows that redirect.
+      if ("redirect" in result.data && result.data.redirect) return;
       window.location.assign(redirectTo);
     });
   }

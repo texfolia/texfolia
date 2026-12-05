@@ -22,6 +22,7 @@ import {
 import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { deleteProjectNode } from "#/lib/projects/project-source.server";
+import type { RequestPrincipal } from "#/lib/request-principal.server";
 import { encodeSource } from "#/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
@@ -59,6 +60,8 @@ export function projectTools({
   canWrite,
   headers,
   signal,
+  principal,
+  agentName = "Texfolia assistant",
 }: {
   db: Db;
   auth: Auth;
@@ -68,6 +71,10 @@ export function projectTools({
   canWrite: boolean;
   headers: Headers;
   signal: AbortSignal;
+  /** Compiles as this account instead of the session in `headers`. */
+  principal?: RequestPrincipal;
+  /** Who collaborators see making edits. */
+  agentName?: string;
 }) {
   // Access and AI entitlement were verified once when starting the run;
   // mutating workspace operations still check write access themselves.
@@ -422,7 +429,7 @@ export function projectTools({
       signal.throwIfAborted();
       const version = await env.COLLABORATION.getByName(projectId).saveSource({
         userId,
-        name: "Texfolia assistant",
+        name: agentName,
         data: {
           projectId,
           nodeId: node.id,
@@ -552,7 +559,7 @@ export function projectTools({
           }),
         }),
         params: { projectId },
-        context: { db, auth },
+        context: { db, auth, principal },
       });
       const result: unknown = await response.json();
       if (!response.ok)
@@ -573,7 +580,7 @@ export function projectTools({
           { headers, signal },
         ),
         params: { projectId },
-        context: { db, auth },
+        context: { db, auth, principal },
       });
       if (!response.ok) throw new Error("Compile job not found");
       const result = v.parse(

@@ -139,6 +139,7 @@ try {
     ["/collaboration/", "Collaboration"],
     ["/git-integration/", "Git integration"],
     ["/ai-assistant/", "AI assistant"],
+    ["/mcp/", "MCP clients"],
     ["/settings/", "Settings"],
     ["/keyboard-shortcuts/", "Keyboard shortcuts"],
     ["/themes/", "Themes"],

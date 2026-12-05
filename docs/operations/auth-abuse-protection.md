@@ -11,7 +11,7 @@ a **Last used** badge on the matching provider or on **Continue with email**.
 The cookie is not copied into the database.
 
 All paths below are relative to `/api/auth`. This inventory covers the
-unauthenticated HTTP routes in Better Auth 1.7.15 and the configured plugins.
+unauthenticated HTTP routes in Better Auth 1.7.29 and the configured plugins.
 
 | Method and path                                    | Side effects and controls                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,6 +24,12 @@ unauthenticated HTTP routes in Better Auth 1.7.15 and the configured plugins.
 | GET `/get-session`, POST `/sign-out`, GET `/error` | Session lookup/refresh, session removal, or error redirect. No email or customer creation. Uses the default rate limit, except that `/get-session` has none.                                                                                                                                          |
 | GET `/delete-user/callback`                        | Completes an account deletion from its confirmation email. Requires a session and that user's stored token. Redirects to Account settings without deleting while the account is the only owner of an organization. Uses the default rate limit.                                                       |
 | POST `/stripe/webhook`                             | Requires a valid Stripe webhook signature. Has no rate limit.                                                                                                                                                                                                                                         |
+| GET/POST `/oauth2/authorize`                       | Starts an MCP client's authorization. Needs PKCE (S256), a registered client and an allowed redirect URI. Without a session it redirects to `/login` with the signed request; it never grants anything without consent. 30 requests per IP in 60 seconds.                                             |
+| POST `/oauth2/register`                            | Dynamic client registration, open without a session for MCP clients that predate metadata documents. Creates a public client row and grants nothing until a user consents. 5 requests per IP in 60 seconds.                                                                                           |
+| POST `/oauth2/token`                               | Exchanges a one-time authorization code (with its PKCE verifier) or a refresh token. Reusing a code revokes what it issued, and a rotated refresh token is refused. 20 requests per IP in 60 seconds.                                                                                                 |
+| POST `/oauth2/revoke`, `/oauth2/introspect`        | Require client authentication. 30 and 100 requests per IP in 60 seconds.                                                                                                                                                                                                                              |
+| GET `/oauth2/userinfo`                             | Requires an access token with `openid`. 60 requests per IP in 60 seconds.                                                                                                                                                                                                                             |
+| GET `/jwks`                                        | The public keys that sign MCP access tokens. Uses the default rate limit.                                                                                                                                                                                                                             |
 
 The default rate limit is 100 requests per IP and path in 10 seconds. The email
 OTP plugin tightens code send and code sign-in to 3 requests per IP and path in
@@ -65,7 +71,35 @@ where only the cookie is checked. These always read the database:
 ## Disabled routes
 
 `disabledPaths` keeps OAuth tokens on the server by disabling
-`/get-access-token` and `/refresh-token`.
+`/get-access-token` and `/refresh-token`. It also disables the JWT plugin's
+`/token`, and the plugin sets no `set-auth-jwt` header: a session JWT is
+signed with the same key as MCP access tokens, so none is ever handed out.
+
+## MCP endpoint
+
+`POST /mcp` (`apps/web/src/lib/mcp`) serves Texfolia's remote MCP server.
+Texfolia's own Better Auth server issues its tokens through the routes above.
+
+- Every request needs an access token signed by `/jwks`, issued by
+  `/api/auth`, unexpired, and bound to the `/mcp` resource. Anything else gets
+  a 401 whose `WWW-Authenticate` header names the resource metadata. A token
+  without `projects:read` gets a 403 `insufficient_scope`.
+- A token acts as its user and never more. Every tool call reads the user's
+  current project role from Postgres, as the app does. Without
+  `projects:write`, no tool that changes anything is offered. A deleted
+  account's tokens stop working at once. So do an app's after the user
+  disconnects it in **Settings → Connections**, which deletes its consent and
+  refresh tokens: every request checks the consent still exists.
+- Each user gets 120 MCP requests a minute (the `MCP_REQUESTS` rate limit
+  binding), counted before any tool runs. Compiles also pass through the same
+  plan, fair-use and `COMPILE_LIMIT` checks as compiles in the app.
+- Client metadata documents (CIMD) are fetched by the Worker. Only HTTPS URLs on
+  public host names are fetched, never IP addresses, internal names or the
+  app's own host, and redirects are not followed. A Worker's fetch leaves from
+  Cloudflare's network, which has no route to private addresses, so DNS that
+  points elsewhere can't reach an internal service. The CIMD plugin also caps
+  fetch size, time and rate.
+- The discovery documents under `/.well-known/` are public and read-only.
 
 ## Turnstile configuration
 
@@ -99,6 +133,7 @@ From the repository root:
 
 ```sh
 bun test apps/web/src/lib/auth.test.ts apps/web/src/lib/auth-abuse.test.ts
+INTEGRATION_DATABASE_URL=... bun run --cwd apps/web test:mcp
 ```
 
 `auth-abuse.test.ts` uses the production auth options, Better Auth's HTTP
@@ -108,3 +143,8 @@ and action enforcement, provider failures, generic responses, rate limits,
 path normalization, one-time sign-in codes, attempt limits, and that creating
 an account from a code never reaches Stripe. No external provider requests are
 made.
+
+`test:mcp` runs the MCP endpoint against Postgres: discovery, registration
+(and its rate limit), consent, the token exchange, missing, foreign and
+wrong-resource tokens, missing scopes, deleted accounts, and every tool for
+editors, commenters, viewers, organization members and outsiders.
