@@ -459,12 +459,7 @@ script passes `--env production`, and the web build selects
 defaults to `http://localhost:8080` and the token to `local_compiler_token`.
 After changing bindings, run `bun run cf:typegen` to refresh their TypeScript types.
 
-The documentation is served by this Worker under `/docs`. The old docs site,
-`docs.texfolia.com`, needs to be a custom domain of this Worker too: the Worker
-redirects it permanently to the same page under `texfolia.com/docs`
-(`src/lib/docs/old-host.ts`). Move the domain from the retired `texfolia-docs`
-Worker in the Cloudflare dashboard (Workers & Pages → `texfolia-web` →
-Settings → Domains & Routes), then delete `texfolia-docs`.
+The documentation is served by this Worker under `/docs`.
 
 Bindings are configured in `wrangler.jsonc`. See
 [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).

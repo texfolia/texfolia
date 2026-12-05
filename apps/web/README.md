@@ -107,8 +107,7 @@ verifies them, including heading fragments.
 The code is `src/lib/docs` and `src/routes/docs`. Fumadocs' provider and
 stylesheet (`src/docs.css`) load under `/docs` only. Search is `/api/search`,
 and agents can read `/docs/llms.txt`, `/docs/llms-full.txt` and each page's
-Markdown under `/docs/llms.mdx/`. The Worker redirects the old
-`docs.texfolia.com` permanently to the same page under `/docs`.
+Markdown under `/docs/llms.mdx/`.
 `bun run build && bun run test:docs` checks all of it against the built Worker.
 
 ## More

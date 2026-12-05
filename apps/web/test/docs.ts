@@ -5,7 +5,7 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { builtServerWorkerOptions, reserveLocalPort } from "./harness";
 
 // Runs the built Worker (`bun run build` first) and checks the documentation
-// under /docs: pages, search, Markdown for agents, and the old docs host.
+// under /docs: pages, search and Markdown for agents.
 const { port, origin: localOrigin } = await reserveLocalPort();
 const runtime = new Miniflare({
   ...convertV4MiniflareOptions(
@@ -134,27 +134,8 @@ try {
   assert.ok(full.includes("Getting started"));
   assert.ok(full.includes("@texfolia/synctex"));
 
-  // 6. The old docs site redirects permanently, keeping the query string.
-  for (const [from, to] of [
-    ["/", "/docs"],
-    ["/sharing/?ref=readme", "/docs/sharing?ref=readme"],
-    ["/developers/packages/lint/", "/docs/developers/packages/lint"],
-    ["/llms.txt", "/docs/llms.txt"],
-  ] as const) {
-    // The Worker sees the Host header; dispatchFetch would replace it.
-    const response = await get(from, {
-      headers: { Host: "docs.texfolia.com" },
-    });
-    assert.equal(response.status, 301, `${from} should redirect`);
-    assert.equal(
-      response.headers.get("Location"),
-      `http://texfolia.com${to}`,
-      `${from} should redirect to ${to}`,
-    );
-  }
-
   console.info(
-    `Docs check passed: ${pages.length} pages, search, ${markdown.length} Markdown pages, and old-host redirects.`,
+    `Docs check passed: ${pages.length} pages, search, ${markdown.length} Markdown pages.`,
   );
 } finally {
   await runtime.dispose();

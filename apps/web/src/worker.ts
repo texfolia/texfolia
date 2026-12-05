@@ -11,7 +11,6 @@ import { handleBuildQueue } from "#/lib/builds/project-builds.server";
 import { collectGitObjects } from "#/lib/git/actions";
 import { withBuckets } from "#/lib/storage/buckets";
 
-import { oldDocsRedirect } from "./lib/docs/old-host";
 import { collectProjectSources } from "./lib/projects/project-source.server";
 import { deleteExpiredProjects } from "./lib/projects/trash.server";
 import { cspNonceHeader, withSecurityHeaders } from "./lib/security-headers";
@@ -46,8 +45,6 @@ async function runScheduled(jobs: (() => Promise<unknown>)[]) {
 
 export default {
   async fetch(request, env) {
-    const docsRedirect = oldDocsRedirect(request.url);
-    if (docsRedirect) return docsRedirect;
     const nonce = btoa(
       String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
     );

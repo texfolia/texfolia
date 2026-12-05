@@ -6,4 +6,4 @@
 "@texfolia/lint": patch
 ---
 
-Documentation moved from docs.texfolia.com to texfolia.com/docs. The package homepages, READMEs and the `texfolia.toml` schema's documentation links point there.
+The package homepages, READMEs and the `texfolia.toml` schema's documentation links point to texfolia.com/docs.
