@@ -29,7 +29,10 @@ runs:
     - name: Leave Cargo out of Turbo's package graph
       if: inputs.cargo != 'true'
       shell: bash
-      run: echo "TURBO_ROOT_TURBO_JSON=$(bun scripts/turbo-without-cargo.mjs)" >> "$GITHUB_ENV"
+      # A separate assignment, so the step fails when the script does.
+      run: |
+        config="$(bun scripts/turbo-without-cargo.mjs)"
+        echo "TURBO_ROOT_TURBO_JSON=$config" >> "$GITHUB_ENV"
     - name: Select Turbo cache scope
       id: turbo
       shell: bash
