@@ -6,7 +6,7 @@ by the `[fmt]` table of `texfolia.toml`. `texfolia lint` finds and fixes
 problems across all cores with `.gitignore` support, `\input`/`\include`
 tracking, and file caching, configured by the `[lint]` table.
 
-**Documentation:** [docs.texfolia.com/developers/packages/cli](https://docs.texfolia.com/developers/packages/cli/)
+**Documentation:** [texfolia.com/docs/developers/packages/cli](https://texfolia.com/docs/developers/packages/cli)
 
 ## Install
 

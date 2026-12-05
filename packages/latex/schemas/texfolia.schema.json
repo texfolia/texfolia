@@ -13,7 +13,7 @@
       "description": "What Texfolia compiles, and with which engine.",
       "x-taplo": {
         "links": {
-          "key": "https://docs.texfolia.com/developers/packages/latex/#compile"
+          "key": "https://texfolia.com/docs/developers/packages/latex#compile"
         }
       },
       "type": "object",
@@ -46,7 +46,7 @@
       "description": "How LaTeX is formatted, with upstream tex-fmt's keys and defaults, so a tex-fmt.toml copies over unchanged.",
       "x-taplo": {
         "links": {
-          "key": "https://docs.texfolia.com/developers/packages/latex/#fmt"
+          "key": "https://texfolia.com/docs/developers/packages/latex#fmt"
         }
       },
       "type": "object",
@@ -131,7 +131,7 @@
       "description": "Which lint rules run, and how serious their problems are.",
       "x-taplo": {
         "links": {
-          "key": "https://docs.texfolia.com/developers/packages/lint/#rules"
+          "key": "https://texfolia.com/docs/developers/packages/lint#rules"
         }
       },
       "type": "object",
@@ -468,7 +468,7 @@
       "description": "How the editor checks spelling and grammar.",
       "x-taplo": {
         "links": {
-          "key": "https://docs.texfolia.com/spelling/"
+          "key": "https://texfolia.com/docs/spelling"
         }
       },
       "type": "object",

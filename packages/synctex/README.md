@@ -11,7 +11,7 @@ reference C parser, and the tests check every answer against the official
 node, so a 3,000-page document takes about 15 to 30 MB. It has no
 dependencies and runs in browsers, Node, Bun, Deno and Cloudflare Workers.
 
-**Documentation:** [docs.texfolia.com/developers/packages/synctex](https://docs.texfolia.com/developers/packages/synctex/)
+**Documentation:** [texfolia.com/docs/developers/packages/synctex](https://texfolia.com/docs/developers/packages/synctex)
 
 ## Install
 
@@ -38,7 +38,7 @@ const [box] = synctex.forward("chapters/intro.tex", 42);
 const found = synctex.inverse(3, 200, 418, { maxDistance: 24 });
 ```
 
-See the [documentation](https://docs.texfolia.com/developers/packages/synctex/)
+See the [documentation](https://texfolia.com/docs/developers/packages/synctex)
 for coordinates, PDF.js, Node and command line use, path mapping, limits,
 performance, and the API reference.
 

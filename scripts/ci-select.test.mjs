@@ -37,7 +37,6 @@ const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
 
 test("documentation runs only lint", () => {
   const result = plan([
-    "apps/docs/content/docs/(guide)/projects.md",
     "docs/features/projects.md",
     "apps/web/src/lib/builds/README.md",
     "packages/latex/README.md",
@@ -45,7 +44,6 @@ test("documentation runs only lint", () => {
   for (const key of [
     "full",
     "compiler",
-    "docs",
     "typecheck",
     "build",
     "has-unit",
@@ -66,7 +64,6 @@ test("Rust changes leave Bun and Go checks to the Rust workflow", () => {
   for (const key of [
     "full",
     "compiler",
-    "docs",
     "typecheck",
     "build",
     "has-unit",
@@ -76,12 +73,12 @@ test("Rust changes leave Bun and Go checks to the Rust workflow", () => {
     assert.equal(result[key], false, key);
 });
 
-test("docs app code runs docs checks without web, compiler, or suites", () => {
-  const result = plan(["apps/docs/src/app/layout.tsx"]);
-  assert.equal(result.docs, true);
+test("docs pages run the build and the docs suite only", () => {
+  const result = plan(["apps/web/content/docs/(guide)/projects.md"]);
+  assert.deepEqual(selectedSuites(result), ["docs"]);
   assert.equal(result.typecheck, true);
   assert.equal(result.build, true);
-  for (const key of ["full", "compiler", "has-suites", "engine"])
+  for (const key of ["full", "compiler", "has-unit", "engine"])
     assert.equal(result[key], false, key);
 });
 
@@ -393,8 +390,6 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
       "apps/compiler/go.mod",
       "apps/compiler/go.sum",
       "apps/compiler/turbo.json",
-      "apps/docs/package.json",
-      "apps/docs/turbo.json",
       "packages/contracts/package.json",
       "packages/db/package.json",
       "packages/tsconfig/package.json",
@@ -422,10 +417,7 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
     );
     // No type check or test waits for a build.
     for (const task of turbo().tasks)
-      if (
-        /#(test|typecheck)$/.test(task.taskId) &&
-        !task.taskId.startsWith("docs#")
-      )
+      if (/#(test|typecheck)$/.test(task.taskId))
         assert.ok(
           !task.dependencies.some((dependency) =>
             dependency.endsWith("#build"),
@@ -451,11 +443,7 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
       },
       {
         path: "packages/tsconfig/base.json",
-        invalidated: [
-          "@texfolia/db#typecheck",
-          "web#typecheck",
-          "docs#typecheck",
-        ],
+        invalidated: ["@texfolia/db#typecheck", "web#typecheck"],
         unchanged: ["compiler#test"],
       },
       {

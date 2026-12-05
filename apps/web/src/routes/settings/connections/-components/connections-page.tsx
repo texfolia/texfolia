@@ -202,10 +202,7 @@ export function ConnectionsPage() {
         <h3 className="font-semibold">MCP apps</h3>
         <p className="text-muted-foreground mt-1 text-sm">
           AI apps you connected to Texfolia. They act as you on your projects.{" "}
-          <a
-            href="https://docs.texfolia.com/mcp/"
-            className="underline underline-offset-4"
-          >
+          <a href="/docs/mcp" className="underline underline-offset-4">
             Connect an app
           </a>
         </p>
