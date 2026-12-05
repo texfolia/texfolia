@@ -41,6 +41,7 @@ import { Route as ApiHealthIndexRouteImport } from './routes/api/health/index'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage/export'
 import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration/$projectId/index'
 import { Route as ApiCollaborationProjectIdNodeIdRouteImport } from './routes/api/collaboration/$projectId/$nodeId'
+import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api/pdf/$projectId/$jobId'
 import { Route as ApiProjectsProjectIdMetadataRouteImport } from './routes/api/projects/$projectId/metadata'
 import { Route as ApiSourcesProjectIdNodeIdRouteImport } from './routes/api/sources/$projectId/$nodeId'
 
@@ -210,6 +211,11 @@ const ApiCollaborationProjectIdNodeIdRoute =
     path: '/api/collaboration/$projectId/$nodeId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPdfProjectIdJobIdRoute = ApiPdfProjectIdJobIdRouteImport.update({
+  id: '/api/pdf/$projectId/$jobId',
+  path: '/api/pdf/$projectId/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiProjectsProjectIdMetadataRoute =
   ApiProjectsProjectIdMetadataRouteImport.update({
     id: '/api/projects/$projectId/metadata',
@@ -255,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
+  '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
   '/api/collaboration/$projectId/': typeof ApiCollaborationProjectIdIndexRoute
@@ -290,6 +297,7 @@ export interface FileRoutesByTo {
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/health': typeof ApiHealthIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
+  '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
   '/api/collaboration/$projectId': typeof ApiCollaborationProjectIdIndexRoute
@@ -327,6 +335,7 @@ export interface FileRoutesById {
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
+  '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
   '/api/collaboration/$projectId/': typeof ApiCollaborationProjectIdIndexRoute
@@ -365,6 +374,7 @@ export interface FileRouteTypes {
     | '/api/usage/export'
     | '/api/health/'
     | '/api/collaboration/$projectId/$nodeId'
+    | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
     | '/api/collaboration/$projectId/'
@@ -400,6 +410,7 @@ export interface FileRouteTypes {
     | '/api/usage/export'
     | '/api/health'
     | '/api/collaboration/$projectId/$nodeId'
+    | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
     | '/api/collaboration/$projectId'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '/api/usage/export'
     | '/api/health/'
     | '/api/collaboration/$projectId/$nodeId'
+    | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
     | '/api/collaboration/$projectId/'
@@ -465,6 +477,7 @@ export interface RootRouteChildren {
   ApiUsageExportRoute: typeof ApiUsageExportRoute
   ApiHealthIndexRoute: typeof ApiHealthIndexRoute
   ApiCollaborationProjectIdNodeIdRoute: typeof ApiCollaborationProjectIdNodeIdRoute
+  ApiPdfProjectIdJobIdRoute: typeof ApiPdfProjectIdJobIdRoute
   ApiProjectsProjectIdMetadataRoute: typeof ApiProjectsProjectIdMetadataRoute
   ApiSourcesProjectIdNodeIdRoute: typeof ApiSourcesProjectIdNodeIdRoute
   ApiCollaborationProjectIdIndexRoute: typeof ApiCollaborationProjectIdIndexRoute
@@ -696,6 +709,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCollaborationProjectIdNodeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pdf/$projectId/$jobId': {
+      id: '/api/pdf/$projectId/$jobId'
+      path: '/api/pdf/$projectId/$jobId'
+      fullPath: '/api/pdf/$projectId/$jobId'
+      preLoaderRoute: typeof ApiPdfProjectIdJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/projects/$projectId/metadata': {
       id: '/api/projects/$projectId/metadata'
       path: '/api/projects/$projectId/metadata'
@@ -764,6 +784,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiUsageExportRoute: ApiUsageExportRoute,
   ApiHealthIndexRoute: ApiHealthIndexRoute,
   ApiCollaborationProjectIdNodeIdRoute: ApiCollaborationProjectIdNodeIdRoute,
+  ApiPdfProjectIdJobIdRoute: ApiPdfProjectIdJobIdRoute,
   ApiProjectsProjectIdMetadataRoute: ApiProjectsProjectIdMetadataRoute,
   ApiSourcesProjectIdNodeIdRoute: ApiSourcesProjectIdNodeIdRoute,
   ApiCollaborationProjectIdIndexRoute: ApiCollaborationProjectIdIndexRoute,
@@ -771,13 +792,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

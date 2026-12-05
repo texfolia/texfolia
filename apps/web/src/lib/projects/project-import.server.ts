@@ -1,6 +1,7 @@
 import type { Db } from "@texfolia/db";
-import { project, projectNode } from "@texfolia/db/schema";
+import { member, project, projectNode, user } from "@texfolia/db/schema";
 import { findStarter } from "@texfolia/templates";
+import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
@@ -17,6 +18,8 @@ import {
   type SourceBucket,
 } from "#/lib/storage/server";
 
+import { availableProjectName } from "./access";
+
 export async function importProjectFiles({
   db,
   bucket,
@@ -29,7 +32,7 @@ export async function importProjectFiles({
   data: v.InferOutput<typeof importProjectFilesSchema>;
 }) {
   data = v.parse(importProjectFilesSchema, data);
-  return createProjectFromFiles({ db, bucket, ownerId, ...data });
+  return createProjectFromFiles({ db, bucket, owner: { ownerId }, ...data });
 }
 
 /**
@@ -48,40 +51,61 @@ export async function createProjectFromTemplate({
   data: v.InferOutput<typeof createProjectFromTemplateSchema>;
 }) {
   data = v.parse(createProjectFromTemplateSchema, data);
-  const starter = findStarter(data.templateId);
-  if (!starter) throw new Error("That template no longer exists.");
-  const encoder = new TextEncoder();
   return createProjectFromFiles({
     db,
     bucket,
-    ownerId,
+    owner: { ownerId },
     name: data.name,
-    files: starter.files.map((file) => ({
-      path: file.path,
-      kind: file.kind,
-      content:
-        file.kind === "text"
-          ? encodeSource(encoder.encode(file.content))
-          : file.content,
-    })),
+    files: starterFiles(data.templateId),
   });
 }
 
-async function createProjectFromFiles({
+/** A built-in starter's files, with base64 content as `importProjectFiles` takes it. */
+export function starterFiles(templateId: string) {
+  const starter = findStarter(templateId);
+  if (!starter) throw new Error("That template no longer exists.");
+  const encoder = new TextEncoder();
+  return starter.files.map((file) => ({
+    path: file.path,
+    kind: file.kind,
+    content:
+      file.kind === "text"
+        ? encodeSource(encoder.encode(file.content))
+        : file.content,
+  }));
+}
+
+/** Who owns a new project: a person, or an organization one of its members creates it in. */
+export type NewProjectOwner =
+  { ownerId: string } | { organizationId: string; memberId: string };
+
+/**
+ * Creates a project holding `files`, checked against the owner's plan limits.
+ * With `uniqueName`, a name the owner already uses gets a " (2)" suffix
+ * instead of failing.
+ */
+export async function createProjectFromFiles({
   db,
   bucket,
-  ownerId,
+  owner,
   name,
   files,
+  uniqueName = false,
 }: {
   db: Db;
   bucket: SourceBucket;
-  ownerId: string;
+  owner: NewProjectOwner;
   name: string;
   files: v.InferOutput<typeof importProjectFilesSchema>["files"];
+  uniqueName?: boolean;
 }) {
   const paths = new Map<string, "folder" | "text" | "binary">();
-  const plan = await projectPlan(db, { ownerId, organizationId: null });
+  const plan = await projectPlan(
+    db,
+    "ownerId" in owner
+      ? { ownerId: owner.ownerId, organizationId: null }
+      : { ownerId: null, organizationId: owner.organizationId },
+  );
   let total = 0n;
   for (const file of files) {
     const bytes = decodeSource(file.content);
@@ -155,9 +179,47 @@ async function createProjectFromFiles({
     projectId,
     uploads,
     run: async (tx) => {
-      await tx.insert(project).values({ id: projectId, ownerId, name });
+      let projectName = name;
+      if ("ownerId" in owner) {
+        // Every name allocation locks the owner's row first.
+        if (uniqueName) {
+          await tx
+            .select({ id: user.id })
+            .from(user)
+            .where(eq(user.id, owner.ownerId))
+            .for("update");
+          projectName = await availableProjectName(tx, owner, name);
+        }
+        await tx
+          .insert(project)
+          .values({ id: projectId, ownerId: owner.ownerId, name: projectName });
+      } else {
+        const [membership] = await tx
+          .select({ id: member.id })
+          .from(member)
+          .where(
+            and(
+              eq(member.organizationId, owner.organizationId),
+              eq(member.userId, owner.memberId),
+            ),
+          )
+          .for("share");
+        if (!membership)
+          throw new Error("You aren't a member of that organization.");
+        if (uniqueName)
+          projectName = await availableProjectName(
+            tx,
+            { organizationId: owner.organizationId },
+            name,
+          );
+        await tx.insert(project).values({
+          id: projectId,
+          organizationId: owner.organizationId,
+          name: projectName,
+        });
+      }
       await tx.insert(projectNode).values(nodes);
-      return { id: projectId };
+      return { id: projectId, name: projectName };
     },
   });
 }

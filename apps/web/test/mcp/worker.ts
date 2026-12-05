@@ -1,6 +1,7 @@
 import { createDb } from "@texfolia/db";
 
 import { createAuth } from "../../src/lib/auth";
+import { servePdfLink } from "../../src/lib/compile/pdf-link";
 import { handleMcpRequest } from "../../src/lib/mcp/handler.server";
 import { serveOAuthMetadata } from "../../src/lib/mcp/metadata.server";
 
@@ -16,6 +17,15 @@ export default {
       if (pathname.startsWith("/api/auth/")) return await auth.handler(request);
       if (pathname.startsWith("/.well-known/"))
         return await serveOAuthMetadata(request, auth);
+      const pdf = /^\/api\/pdf\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (pdf)
+        return await servePdfLink({
+          request,
+          db,
+          secret: process.env.BETTER_AUTH_SECRET!,
+          projectId: pdf[1]!,
+          jobId: pdf[2]!,
+        });
       if (pathname === "/mcp")
         return await handleMcpRequest({
           request,
@@ -23,6 +33,7 @@ export default {
           auth,
           env,
           baseURL: process.env.BETTER_AUTH_URL!,
+          secret: process.env.BETTER_AUTH_SECRET!,
         });
       return new Response("Not found", { status: 404 });
     } finally {

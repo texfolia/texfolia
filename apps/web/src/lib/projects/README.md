@@ -19,7 +19,8 @@ their name are client-safe.
 | `projects.server.ts`, `trash.server.ts`  | Project operations (`createProject`, `getProjects`, `getProject`, `renameProject`, …) and the trash lifecycle                             |
 | `nodes.server.ts`, `duplicate.server.ts` | Node creation and renames; `duplicateProject`                                                                                             |
 | `project-source.server.ts`               | Source reads, node deletion, and `collectProjectSources` (the hourly collection)                                                          |
-| `project-import.server.ts`, `live.ts`    | Template and file imports; live channels                                                                                                  |
+| `project-import.server.ts`, `live.ts`    | Template and file imports (`createProjectFromFiles`, personal or organization-owned); live channels                                       |
+| `write-files.server.ts`                  | `writeProjectFiles`: batch create-or-replace for MCP `write_files`, skipping unchanged content                                            |
 | `project-config.server.ts`               | `savedConfigKey` and `savedProjectSettings` for what's saved                                                                              |
 | `project.functions.ts`                   | The server functions the browser calls                                                                                                    |
 

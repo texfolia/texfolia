@@ -48,7 +48,7 @@ issuer `<BETTER_AUTH_URL>/api/auth`, audience `<BETTER_AUTH_URL>/mcp`, expiry an
 
 ## Tools
 
-Tools take a `projectId` from `list_projects`. Each call locks the project for
+Tools take a `projectId` from `list_projects` or `create_project`. Each call locks the project for
 read and checks the user's role, as the app does: editors edit and compile,
 commenters comment, viewers read. A token without `projects:write` is offered
 no tool that changes anything. File and compile tools run the in-app
@@ -56,6 +56,33 @@ assistant's `projectTools` (`#/lib/ai/tools.server`) for the token's user, so
 paths, size limits, conflict checks and compile admission are the same.
 `add_comment` anchors a new thread in the file's live text through the
 collaboration room's `commentAnchor`.
+
+- **`create_project`** builds the project with `createProjectFromFiles`
+  (`#/lib/projects/project-import.server`), the same path as importing files
+  in the app, from a built-in starter, the given files, or a blank `main.tex`.
+  It checks the owner's plan storage limits, gives a repeated name a
+  `(2)` suffix, and, with an `organizationId`, creates the project in an
+  organization the user is a member of.
+- **`write_files`** runs `writeProjectFiles`
+  (`#/lib/projects/write-files.server`): every path is checked first, files
+  whose SHA-256 matches their saved object key are skipped, existing text files
+  are saved through the collaboration room's `saveSource`, and binary files
+  are replaced in storage under the project lock with the usual quota check.
+  Skipping unchanged files keeps the compiler's warm slot from fetching them
+  again: it fetches only hashes it doesn't hold.
+- **PDF links.** `get_pdf` and a succeeded `read_compile_logs` return a URL
+  from `signPdfLink` (`#/lib/compile/pdf-link`): `/api/pdf/<project>/<job>`
+  with an expiry 15 minutes out and an HMAC-SHA-256 signature keyed with
+  `BETTER_AUTH_SECRET`. The URL is the credential; the route needs no session.
+  It refuses expired or altered links, links that would outlive one issued
+  now, and builds whose project was deleted. Rotating the secret ends every
+  link.
+- **Rate limits.** Besides `MCP_REQUESTS` (per user), `MCP_PROJECT_CREATES`
+  (5 a minute) and `MCP_COMPILES` (20 a minute) count `create_project` and
+  `compile` calls per user and OAuth client, so one app can't use up another's
+  share. Compiles also pass the app's plan and fair-use checks.
+- **Request size.** `createMcpHandler` accepts bodies up to 16 MiB
+  (`maxMcpRequestBytes`), room for one largest source file as base64.
 
 A response may still be streaming after the request's database connection
 closes, so tools get their own connection, closed when the response body ends.

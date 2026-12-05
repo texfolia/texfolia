@@ -52,6 +52,15 @@ const mcpUrl = new URL("/mcp", base);
 const redirectUri = "http://127.0.0.1:43210/callback";
 const pdf = new TextEncoder().encode("%PDF-1.7\nfixture\n%%EOF\n");
 const compiled = new Set<string>();
+const warning = {
+  severity: "warning",
+  kind: "undefined-reference",
+  source: "tex",
+  message: "Reference `fig:plot' on page 1 undefined",
+  path: "main.tex",
+  line: 3,
+};
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const mf = new Miniflare({
   ...withBuildsFixture(
@@ -71,6 +80,15 @@ const mf = new Miniflare({
         MCP_REQUESTS: {
           namespace_id: "4961",
           simple: { limit: 1000, period: 60 },
+        },
+        MCP_PROJECT_CREATES: {
+          namespace_id: "4963",
+          simple: { limit: 5, period: 60 },
+        },
+        // Lower than production's 20, so the suite can reach it.
+        MCP_COMPILES: {
+          namespace_id: "4965",
+          simple: { limit: 3, period: 60 },
         },
       },
       bindings: {
@@ -98,7 +116,7 @@ const mf = new Miniflare({
               createdAt: new Date().toISOString(),
               status: "succeeded",
               log: "Output written on output.pdf (1 page).",
-              diagnostics: [],
+              diagnostics: [warning],
               objectKey: `artifacts/${id}.pdf`,
               sizeBytes: pdf.byteLength,
             })
@@ -296,6 +314,17 @@ async function denied(
   assert.match(body, message);
 }
 
+/** A signed PDF link downloads the build's PDF without a session. */
+async function assertPdf(url: string) {
+  const response = await fetchFn(url);
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(response.headers.get("Content-Type"), "application/pdf");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), pdf);
+}
+
+const base64 = (value: Uint8Array | string) =>
+  Buffer.from(value).toString("base64");
+
 async function postMcp(headers: Record<string, string>) {
   return fetchFn(mcpUrl, {
     method: "POST",
@@ -453,18 +482,10 @@ try {
   assert(compiled.has(jobId));
   const logs = await ok(editor, "read_compile_logs", { projectId, jobId });
   assert.equal(logs.status, "succeeded");
-  const pdfResult = await editor.callTool({
-    name: "get_pdf",
-    arguments: { projectId },
-  });
-  assert(!pdfResult.isError, text(pdfResult));
-  const resource = pdfResult.content[1];
-  assert(resource?.type === "resource" && "blob" in resource.resource);
-  assert.equal(resource.resource.mimeType, "application/pdf");
-  assert.deepEqual(
-    new Uint8Array(Buffer.from(resource.resource.blob, "base64")),
-    pdf,
-  );
+  assert.deepEqual(logs.diagnostics, [warning]);
+  const pdfLink = await ok(editor, "get_pdf", { projectId });
+  assert.equal(pdfLink.jobId, jobId);
+  await assertPdf(String(pdfLink.url));
 
   // The commenter can comment but not edit.
   const commenting = await mcp((await connect(commenter)).access_token);
@@ -608,6 +629,270 @@ try {
     { projectId: orgProject.id },
     /not found/,
   );
+
+  // An agent starts with no project: it creates one, writes files in one
+  // batch, compiles, and reads diagnostics and a signed PDF link.
+  const agentAccount = await account("Agent");
+  const agent = await mcp((await connect(agentAccount)).access_token);
+  const agentTools = new Set(
+    (await agent.listTools()).tools.map((tool) => tool.name),
+  );
+  for (const name of ["create_project", "write_files", "list_organizations"])
+    assert(agentTools.has(name), `missing ${name}`);
+  assert(!readOnlyTools.has("create_project"));
+  assert(!readOnlyTools.has("write_files"));
+  const blank = await ok(agent, "create_project", { name: "  Agent paper " });
+  assert.equal(blank.name, "Agent paper");
+  assert.equal(blank.organizationId, null);
+  assert.deepEqual(blank.files, ["main.tex"]);
+  const agentProject = String(blank.projectId);
+  const written = await ok(agent, "write_files", {
+    projectId: agentProject,
+    files: [
+      {
+        path: "main.tex",
+        content:
+          "\\documentclass{article}\n\\begin{document}\nSee \\ref{fig:plot}.\n\\input{sections/intro}\n\\end{document}\n",
+      },
+      { path: "sections/intro.tex", content: "Hello.\n" },
+      { path: "figures/plot.png", content: base64(png), encoding: "base64" },
+      // A text file sent as base64 stays a text file.
+      {
+        path: "refs.bib",
+        content: base64("@misc{a, title={A}}\n"),
+        encoding: "base64",
+      },
+    ],
+  });
+  assert.deepEqual(written.files, [
+    { path: "main.tex", status: "updated" },
+    { path: "sections/intro.tex", status: "created" },
+    { path: "figures/plot.png", status: "created" },
+    { path: "refs.bib", status: "created" },
+  ]);
+  const agentFiles = (await ok(agent, "list_files", {
+    projectId: agentProject,
+  })) as unknown as { path: string; kind?: string }[];
+  for (const expected of ["sections/intro.tex", "figures/plot.png", "refs.bib"])
+    assert(
+      agentFiles.some((file) => file.path === expected),
+      `missing ${expected}`,
+    );
+  assert.match(
+    String(
+      (
+        await ok(agent, "read_file", {
+          projectId: agentProject,
+          path: "refs.bib",
+        })
+      ).content,
+    ),
+    /@misc/,
+  );
+  // Writing the same content again stores nothing.
+  const rewritten = await ok(agent, "write_files", {
+    projectId: agentProject,
+    files: [
+      { path: "sections/intro.tex", content: "Hello.\n" },
+      { path: "figures/plot.png", content: base64(png), encoding: "base64" },
+    ],
+  });
+  assert.deepEqual(
+    (rewritten.files as { status: string }[]).map((file) => file.status),
+    ["unchanged", "unchanged"],
+  );
+  // Binary files are replaced in place.
+  const replaced = await ok(agent, "write_files", {
+    projectId: agentProject,
+    files: [
+      {
+        path: "figures/plot.png",
+        content: base64(new Uint8Array([...png, 0])),
+        encoding: "base64",
+      },
+    ],
+  });
+  assert.deepEqual(replaced.files, [
+    { path: "figures/plot.png", status: "updated" },
+  ]);
+  // Every path is checked before anything is written.
+  await denied(
+    agent,
+    "write_files",
+    {
+      projectId: agentProject,
+      files: [
+        { path: "fresh.tex", content: "x" },
+        { path: "main.tex/inner.tex", content: "x" },
+      ],
+    },
+    /main\.tex is a file, not a folder/,
+  );
+  await denied(
+    agent,
+    "write_files",
+    {
+      projectId: agentProject,
+      files: [{ path: "figures/plot.png", content: "text now" }],
+    },
+    /binary file exists/,
+  );
+  await denied(
+    agent,
+    "write_files",
+    {
+      projectId: agentProject,
+      files: [{ path: "notes.tex", content: "!!", encoding: "base64" }],
+    },
+    /not valid base64/,
+  );
+  // Free plan storage limits apply: 5 MiB per file.
+  await denied(
+    agent,
+    "write_files",
+    {
+      projectId: agentProject,
+      files: [
+        {
+          path: "figures/huge.png",
+          content: base64(new Uint8Array(5 * 1024 * 1024 + 1)),
+          encoding: "base64",
+        },
+      ],
+    },
+    /MiB/,
+  );
+  assert(
+    !(
+      (await ok(agent, "list_files", {
+        projectId: agentProject,
+      })) as unknown as {
+        path: string;
+      }[]
+    ).some(
+      (file) => file.path === "fresh.tex" || file.path === "figures/huge.png",
+    ),
+  );
+  // Others can't write to it.
+  await denied(
+    stranger,
+    "write_files",
+    { projectId: agentProject, files: [{ path: "x.tex", content: "x" }] },
+    /Project not found/,
+  );
+
+  const agentCompile = await ok(agent, "compile", { projectId: agentProject });
+  const agentJob = String(agentCompile.id);
+  const agentLogs = await ok(agent, "read_compile_logs", {
+    projectId: agentProject,
+    jobId: agentJob,
+  });
+  assert.equal(agentLogs.status, "succeeded");
+  assert.deepEqual(agentLogs.diagnostics, [warning]);
+  const link = agentLogs.pdf as { url: string; expiresAt: string };
+  assert(Date.parse(link.expiresAt) > Date.now());
+  await assertPdf(link.url);
+  // A tampered link, or one for another build, is refused.
+  const tampered = new URL(link.url);
+  const signature = tampered.searchParams.get("signature") ?? "";
+  tampered.searchParams.set(
+    "signature",
+    `${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`,
+  );
+  assert.equal((await fetchFn(tampered.href)).status, 404);
+  const otherJob = new URL(link.url.replace(agentJob, jobId));
+  assert.equal((await fetchFn(otherJob.href)).status, 404);
+  // Compiles are rate limited per user and app (3 a minute in this suite).
+  await ok(agent, "compile", { projectId: agentProject });
+  await ok(agent, "compile", { projectId: agentProject });
+  await denied(
+    agent,
+    "compile",
+    { projectId: agentProject },
+    /Too many compiles/,
+  );
+
+  // Templates, starting files and repeated names.
+  const fromTemplate = await ok(agent, "create_project", {
+    name: "Agent paper",
+    template: "article",
+  });
+  assert.equal(fromTemplate.name, "Agent paper (2)");
+  assert((fromTemplate.files as string[]).includes("main.tex"));
+  const fromFiles = await ok(agent, "create_project", {
+    name: "From files",
+    files: [
+      { path: "paper.tex", content: "\\documentclass{article}" },
+      { path: "img/a.png", content: base64(png), encoding: "base64" },
+    ],
+  });
+  assert.deepEqual(fromFiles.files, ["paper.tex", "img/a.png"]);
+  await denied(
+    agent,
+    "create_project",
+    {
+      name: "Both",
+      template: "article",
+      files: [{ path: "a.tex", content: "" }],
+    },
+    /either a template or files/,
+  );
+  await denied(
+    agent,
+    "create_project",
+    { name: "Bad path", files: [{ path: "../escape.tex", content: "" }] },
+    /files/,
+  );
+  // Not a member: refused, and nothing is created.
+  await denied(
+    agent,
+    "create_project",
+    { name: "Not mine", organizationId },
+    /aren't a member/,
+  );
+  // Project creation is rate limited per user and app: 5 a minute.
+  await denied(
+    agent,
+    "create_project",
+    { name: "One too many" },
+    /Too many new projects/,
+  );
+  const agentProjects = (
+    (await ok(agent, "list_projects", {})).projects as { name: string }[]
+  )
+    .map((row) => row.name)
+    .sort();
+  assert.deepEqual(agentProjects, [
+    "Agent paper",
+    "Agent paper (2)",
+    "From files",
+  ]);
+
+  // An organization member creates a project in the organization.
+  assert.deepEqual(
+    (
+      (await ok(orgViewing, "list_organizations", {})).organizations as {
+        id: string;
+      }[]
+    ).map((row) => row.id),
+    [organizationId],
+  );
+  const orgCreated = await ok(orgViewing, "create_project", {
+    name: "Organization project",
+    organizationId,
+  });
+  assert.equal(orgCreated.organizationId, organizationId);
+  // Organization names are unique within the organization, too.
+  assert.equal(orgCreated.name, "Organization project (2)");
+  const [orgRow] = await db
+    .select({
+      ownerId: project.ownerId,
+      organizationId: project.organizationId,
+    })
+    .from(project)
+    .where(eq(project.id, String(orgCreated.projectId)));
+  assert.deepEqual(orgRow, { ownerId: null, organizationId });
+  await agent.close();
 
   // Disconnecting an app in Settings ends its access at once: the unexpired
   // access token and the refresh token both stop working.

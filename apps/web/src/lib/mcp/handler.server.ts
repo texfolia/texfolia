@@ -12,6 +12,12 @@ import { isConnected } from "./connected-apps.server";
 import { mcpResource, mcpScopes, readScope } from "./oauth";
 import { createMcpServer, type McpEnv } from "./server";
 
+/**
+ * Room for one largest source file (10 MiB, about 13.4 MiB as base64) in a
+ * write_files or create_project call. The SDK's default is 4 MiB.
+ */
+export const maxMcpRequestBytes = 16 * 1024 * 1024;
+
 export type McpHandlerEnv = McpEnv &
   Pick<Env, "BACKGROUND" | "MCP_REQUESTS" | "HYPERDRIVE">;
 
@@ -72,12 +78,15 @@ export function handleMcpRequest({
   auth,
   env,
   baseURL,
+  secret,
 }: {
   request: Request;
   db: Db;
   auth: Auth;
   env: McpHandlerEnv;
   baseURL: string;
+  /** Signs PDF links: BETTER_AUTH_SECRET. */
+  secret: string;
 }) {
   return requireMcpAuth(
     auth,
@@ -114,12 +123,14 @@ export function handleMcpRequest({
             auth: lazy(() => createAuth(toolDb)),
             env,
             user,
+            clientId,
             scopes: new Set(scopes),
+            links: { baseURL, secret },
             email: createEmailDelivery(env.BACKGROUND, baseURL),
             signal: verified.signal,
           }),
         // Clients still on the 2025 protocol revisions are served too.
-        { legacy: "stateless" },
+        { legacy: "stateless", maxRequestBodySize: maxMcpRequestBytes },
       );
       const close = () => toolDb.$client.end();
       try {

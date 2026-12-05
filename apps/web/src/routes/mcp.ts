@@ -18,6 +18,7 @@ export const Route = createFileRoute("/mcp")({
           auth: context.auth,
           env,
           baseURL: process.env.BETTER_AUTH_URL!,
+          secret: process.env.BETTER_AUTH_SECRET!,
         }),
       GET: notAllowed,
       DELETE: notAllowed,
