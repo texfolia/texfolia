@@ -6,14 +6,15 @@ token from Texfolia's own Better Auth server. User guide:
 [MCP clients](../../../../docs/content/docs/%28guide%29/mcp.md). Abuse controls:
 [Public auth abuse protection](../../../../../docs/operations/auth-abuse-protection.md#mcp-endpoint).
 
-| Module                 | Contents                                                                                                                                                    |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `oauth.ts`             | The scopes (`projects:read`, `projects:write`), `mcpResource`, and `createClientMetadataFetch`, the Worker's transport for client metadata documents (CIMD) |
-| `handler.server.ts`    | `handleMcpRequest`: verifies the token, applies the per-user rate limit, and serves the request with the MCP SDK's `createMcpHandler`                       |
-| `server.ts`            | `createMcpServer`: the tools, each checking the user's current project role                                                                                 |
-| `metadata.server.ts`   | `serveOAuthMetadata`: the discovery documents under `/.well-known/`                                                                                         |
-| `consent.ts`           | What the consent page shows, and the scopes it grants                                                                                                       |
-| `consent.functions.ts` | `getConsentRequest`, which verifies the signed authorization request for the consent page at `/oauth/consent`                                               |
+| Module                                                    | Contents                                                                                                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `oauth.ts`                                                | The scopes (`projects:read`, `projects:write`), `mcpResource`, and `createClientMetadataFetch`, the Worker's transport for client metadata documents (CIMD)   |
+| `handler.server.ts`                                       | `handleMcpRequest`: verifies the token, applies the per-user rate limit, and serves the request with the MCP SDK's `createMcpHandler`                         |
+| `server.ts`                                               | `createMcpServer`: the tools, each checking the user's current project role                                                                                   |
+| `metadata.server.ts`                                      | `serveOAuthMetadata`: the discovery documents under `/.well-known/`                                                                                           |
+| `consent.ts`                                              | What the consent page shows, and the scopes it grants                                                                                                         |
+| `connected-apps.server.ts`, `connected-apps.functions.ts` | The **Settings → Connections** list: `listConnectedApps`, `disconnectApp` (deletes the consent and tokens), and `isConnected`, which every MCP request checks |
+| `consent.functions.ts`                                    | `getConsentRequest`, which verifies the signed authorization request for the consent page at `/oauth/consent`                                                 |
 
 ## Authorization
 
@@ -39,6 +40,9 @@ issuer `<BETTER_AUTH_URL>/api/auth`, audience `<BETTER_AUTH_URL>/mcp`, expiry an
 - **Signing keys** live in the `jwks` table, encrypted with
   `BETTER_AUTH_SECRET`. After changing the secret, delete the table's rows:
   Better Auth makes a new key, and every MCP client signs in again.
+- **Disconnecting** an app deletes its consent and tokens. Access tokens are
+  JWTs nothing can recall, so `handleMcpRequest` refuses any whose consent is
+  gone, with an `invalid_token` challenge that sends the client to sign in.
 - **Refresh tokens** rotate, and a rotated one is never accepted again
   (`refreshTokenReuseInterval: 0`).
 

@@ -9,6 +9,7 @@ import {
   discoverOAuthServerInfo,
   exchangeAuthorization,
   type FetchLike,
+  refreshAuthorization,
   registerClient,
   startAuthorization,
   StreamableHTTPClientTransport,
@@ -27,6 +28,10 @@ import { eq } from "drizzle-orm";
 import { Miniflare } from "miniflare";
 import * as v from "valibot";
 
+import {
+  disconnectApp,
+  listConnectedApps,
+} from "../src/lib/mcp/connected-apps.server";
 import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
@@ -603,6 +608,48 @@ try {
     { projectId: orgProject.id },
     /not found/,
   );
+
+  // Disconnecting an app in Settings ends its access at once: the unexpired
+  // access token and the refresh token both stop working.
+  const disconnecting = await account("Disconnecting");
+  const tokens = await connect(disconnecting);
+  assert(tokens.refresh_token);
+  const { info, metadata, client } = await (registration ??= register());
+  const refreshed = await refreshAuthorization(info.authorizationServerUrl, {
+    metadata,
+    clientInformation: client,
+    refreshToken: tokens.refresh_token,
+    resource: mcpUrl,
+    fetchFn,
+  });
+  assert(refreshed.refresh_token);
+  const [app] = await listConnectedApps(db, disconnecting.id);
+  assert.deepEqual(
+    app && { name: app.name, canWrite: app.canWrite, clientId: app.clientId },
+    { name: "MCP test client", canWrite: true, clientId: client.client_id },
+  );
+  await disconnectApp(db, disconnecting.id, client.client_id);
+  assert.deepEqual(await listConnectedApps(db, disconnecting.id), []);
+  const disconnected = await postMcp({
+    Authorization: `Bearer ${refreshed.access_token}`,
+  });
+  assert.equal(disconnected.status, 401);
+  assert.match(
+    disconnected.headers.get("WWW-Authenticate") ?? "",
+    /invalid_token.*resource_metadata=/,
+  );
+  await assert.rejects(
+    refreshAuthorization(info.authorizationServerUrl, {
+      metadata,
+      clientInformation: client,
+      refreshToken: refreshed.refresh_token,
+      resource: mcpUrl,
+      fetchFn,
+    }),
+  );
+  // Connecting again works, and other users of the same app are unaffected.
+  await (await mcp((await connect(disconnecting)).access_token)).close();
+  await ok(editor, "list_projects", {});
 
   // A deleted account's tokens stop working before they expire.
   const leaving = await account("Leaving");

@@ -87,8 +87,13 @@ The tools are:
 | `list_comments`     | Lists comment threads with their quoted text.                              |
 | `add_comment`       | Replies to a thread, or starts one on a passage of a file, quoted exactly. |
 
+## Disconnect a client
+
+**Settings → Connections** lists the MCP apps you connected, what each can do,
+and when you connected it. **Disconnect** ends an app's access right away. To use
+it again, connect it again from the app.
+
 ## Limits
 
-Each account can make 120 MCP requests a minute. A client's access lasts until
-its sign-in expires: the access token after an hour, the refresh token 30 days
-after its last use. Signing in again renews it.
+Each account can make 120 MCP requests a minute. A client you don't use for 30
+days has to sign in again.

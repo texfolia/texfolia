@@ -87,8 +87,9 @@ Texfolia's own Better Auth server issues its tokens through the routes above.
 - A token acts as its user and never more. Every tool call reads the user's
   current project role from Postgres, as the app does. Without
   `projects:write`, no tool that changes anything is offered. A deleted
-  account's tokens stop working at once, though a revoked consent's access
-  token lasts until it expires (one hour).
+  account's tokens stop working at once. So do an app's after the user
+  disconnects it in **Settings → Connections**, which deletes its consent and
+  refresh tokens: every request checks the consent still exists.
 - Each user gets 120 MCP requests a minute (the `MCP_REQUESTS` rate limit
   binding), counted before any tool runs. Compiles also pass through the same
   plan, fair-use and `COMPILE_LIMIT` checks as compiles in the app.

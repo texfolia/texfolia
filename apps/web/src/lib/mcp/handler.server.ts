@@ -8,6 +8,7 @@ import { type Auth, createAuth } from "#/lib/auth";
 import { createEmailDelivery } from "#/lib/email/delivery";
 import { lazy } from "#/lib/lazy";
 
+import { isConnected } from "./connected-apps.server";
 import { mcpResource, mcpScopes, readScope } from "./oauth";
 import { createMcpServer, type McpEnv } from "./server";
 
@@ -51,6 +52,15 @@ function rpcError(status: number, message: string, headers?: HeadersInit) {
   );
 }
 
+/** A 401 that sends the client back through sign-in (RFC 6750, RFC 9728). */
+function invalidToken(baseURL: string, message: string) {
+  const metadata = new URL("/.well-known/oauth-protected-resource/mcp", baseURL)
+    .href;
+  return rpcError(401, message, {
+    "WWW-Authenticate": `Bearer error="invalid_token", error_description="${message}", resource_metadata="${metadata}"`,
+  });
+}
+
 /**
  * Serves one MCP request (Streamable HTTP) for the account an OAuth access
  * token belongs to. A missing, expired or foreign token gets a 401 whose
@@ -73,7 +83,7 @@ export function handleMcpRequest({
     auth,
     async (verified, claims) => {
       const userId = typeof claims.sub === "string" ? claims.sub : null;
-      if (!userId) return rpcError(401, "The token names no user.");
+      if (!userId) return invalidToken(baseURL, "The token names no user.");
       const { success } = await env.MCP_REQUESTS.limit({ key: userId });
       if (!success)
         return rpcError(429, "Too many requests. Wait a minute.", {
@@ -84,7 +94,14 @@ export function handleMcpRequest({
         .select({ id: userTable.id, name: userTable.name })
         .from(userTable)
         .where(eq(userTable.id, userId));
-      if (!user) return rpcError(401, "This account no longer exists.");
+      if (!user) return invalidToken(baseURL, "This account no longer exists.");
+      // Disconnecting in Settings ends access now, not when the token expires.
+      const clientId = typeof claims.azp === "string" ? claims.azp : null;
+      if (!clientId || !(await isConnected(db, userId, clientId)))
+        return invalidToken(
+          baseURL,
+          "This app was disconnected. Connect it again.",
+        );
       const scopes =
         typeof claims.scope === "string" ? claims.scope.split(" ") : [];
       // A tool can still be running while the response streams, after the
@@ -109,7 +126,7 @@ export function handleMcpRequest({
         const response = await handler.fetch(verified, {
           authInfo: {
             token: "",
-            clientId: typeof claims.azp === "string" ? claims.azp : "",
+            clientId,
             scopes,
             expiresAt: claims.exp,
           },

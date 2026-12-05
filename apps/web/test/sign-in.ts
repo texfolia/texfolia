@@ -415,6 +415,41 @@ try {
     new Set(tokens.scope.split(" ")),
     new Set(["projects:read", "offline_access"]),
   );
+  const initialize = () =>
+    fetch(`${origin}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokens.access_token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "smoke", version: "1" },
+        },
+      }),
+    });
+  assert.equal((await initialize()).status, 200);
+
+  // Settings lists the app, and disconnecting it ends its access at once.
+  await mcpPage.goto(`${origin}/settings/connections`);
+  await mcpPage.getByText("Smoke test client", { exact: true }).waitFor();
+  await mcpPage.getByText(/Can view your projects/).waitFor();
+  await mcpPage
+    .getByRole("button", { name: "Disconnect Smoke test client" })
+    .click();
+  await mcpPage
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Disconnect", exact: true })
+    .click();
+  await mcpPage.getByText("Smoke test client disconnected.").waitFor();
+  await mcpPage.getByText("No apps connected.").waitFor();
+  assert.equal((await initialize()).status, 401);
   await mcpContext.close();
 
   assert.deepEqual(errors, []);

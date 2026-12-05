@@ -12,6 +12,7 @@ import { ConfirmAlert } from "#/components/confirm-dialog";
 import { connectGitAccount } from "#/components/git-remote-form";
 import { authClient } from "#/lib/auth-client";
 import { hasRepositoryAccess, isGitProvider } from "#/lib/git/providers";
+import { disconnectConnectedApp } from "#/lib/mcp/connected-apps.functions";
 
 const route = getRouteApi("/settings/connections");
 
@@ -36,13 +37,16 @@ const callbackErrors: Record<string, string> = {
 };
 
 export function ConnectionsPage() {
-  const accounts = route.useLoaderData();
+  const { accounts, apps } = route.useLoaderData();
   const { error: callbackError } = route.useSearch();
   const { user } = route.useRouteContext();
   const navigate = route.useNavigate();
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<Provider | null>(null);
+  const [disconnectingApp, setDisconnectingApp] = useState<
+    (typeof apps)[number] | null
+  >(null);
   const [error, setError] = useState(
     callbackError
       ? (callbackErrors[callbackError] ??
@@ -103,6 +107,16 @@ export function ConnectionsPage() {
       setStatus(`${label} disconnected.`);
     });
 
+  const appName = (app: (typeof apps)[number]) => app.name ?? "Unnamed app";
+
+  const disconnectApp = (app: (typeof apps)[number]) =>
+    void run(app.clientId, async () => {
+      await disconnectConnectedApp({ data: { clientId: app.clientId } });
+      setDisconnectingApp(null);
+      await router.invalidate();
+      setStatus(`${appName(app)} disconnected.`);
+    });
+
   const alert = error && (
     <p role="alert" className="text-destructive text-sm">
       {error}{" "}
@@ -127,7 +141,7 @@ export function ConnectionsPage() {
           Reconnect an account if its access was revoked elsewhere.
         </p>
       </div>
-      {!disconnecting && alert}
+      {!disconnecting && !disconnectingApp && alert}
       <p role="status" className="text-muted-foreground text-sm empty:sr-only">
         {status}
       </p>
@@ -184,6 +198,62 @@ export function ConnectionsPage() {
           </Item>
         );
       })}
+      <div className="mt-4">
+        <h3 className="font-semibold">MCP apps</h3>
+        <p className="text-muted-foreground mt-1 text-sm">
+          AI apps you connected to Texfolia. They act as you on your projects.{" "}
+          <a
+            href="https://docs.texfolia.com/mcp/"
+            className="underline underline-offset-4"
+          >
+            Connect an app
+          </a>
+        </p>
+      </div>
+      {apps.length === 0 && (
+        <p className="text-muted-foreground text-sm">No apps connected.</p>
+      )}
+      {apps.map((app) => (
+        <Item key={app.clientId} variant="outline">
+          <ItemContent>
+            <ItemTitle>{appName(app)}</ItemTitle>
+            <ItemDescription>
+              {app.canWrite ? "Can view and change" : "Can view"} your projects
+              {app.publisher ? ` · From ${app.publisher}` : ""}
+              {app.connectedAt
+                ? ` · Connected ${new Date(app.connectedAt).toLocaleDateString()}`
+                : ""}
+            </ItemDescription>
+          </ItemContent>
+          <Button
+            variant="outline"
+            disabled={pending !== null}
+            aria-label={`Disconnect ${appName(app)}`}
+            onClick={() => {
+              setError("");
+              setDisconnectingApp(app);
+            }}
+          >
+            Disconnect
+          </Button>
+        </Item>
+      ))}
+      <ConfirmAlert
+        open={!!disconnectingApp}
+        onOpenChange={(open) => {
+          if (!open) setDisconnectingApp(null);
+        }}
+        title={`Disconnect ${disconnectingApp ? appName(disconnectingApp) : "app"}?`}
+        description="It loses access to your projects right away. To use it again, connect it again from the app."
+        alert={alert}
+        pending={pending !== null}
+        cancelLabel="Keep connected"
+        action="Disconnect"
+        pendingAction="Disconnecting…"
+        onConfirm={() => {
+          if (disconnectingApp) disconnectApp(disconnectingApp);
+        }}
+      />
       <ConfirmAlert
         open={!!disconnecting}
         onOpenChange={(open) => {
