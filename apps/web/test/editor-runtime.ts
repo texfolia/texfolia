@@ -215,7 +215,7 @@ try {
   await clipboardRead.evaluate(({ release }) => release());
   await clipboardRead.dispose();
   await page
-    .getByRole("alert")
+    .locator('[data-slot="toast"]')
     .filter({ hasText: "The selection changed before the text was pasted" })
     .waitFor();
   assert.equal(await text(page), before, "A late paste replaces nothing else");

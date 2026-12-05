@@ -4,6 +4,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { Toaster } from "@texfolia/ui/components/toast";
 import { EditorView } from "@uiw/react-codemirror";
 import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,19 +36,21 @@ const route = createRootRoute({
   component: () => (
     <WorkspaceQueries>
       <ThemeProvider userId={userId}>
-        <SettingsProvider userId={userId} project={settings}>
-          <ProjectFilesProvider store={files}>
-            <Profiler
-              id="workspace"
-              onRender={(_id, _phase, actualDuration) => {
-                rendered.commits++;
-                rendered.ms += actualDuration;
-              }}
-            >
-              <ProjectWorkspace project={project} userId={userId} />
-            </Profiler>
-          </ProjectFilesProvider>
-        </SettingsProvider>
+        <Toaster>
+          <SettingsProvider userId={userId} project={settings}>
+            <ProjectFilesProvider store={files}>
+              <Profiler
+                id="workspace"
+                onRender={(_id, _phase, actualDuration) => {
+                  rendered.commits++;
+                  rendered.ms += actualDuration;
+                }}
+              >
+                <ProjectWorkspace project={project} userId={userId} />
+              </Profiler>
+            </ProjectFilesProvider>
+          </SettingsProvider>
+        </Toaster>
       </ThemeProvider>
     </WorkspaceQueries>
   ),

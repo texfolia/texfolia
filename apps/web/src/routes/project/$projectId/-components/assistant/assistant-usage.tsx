@@ -48,7 +48,7 @@ export function AssistantUsage({
         "Could not save AI settings.",
       );
       onConfiguration(v.parse(aiConfigurationSchema, body));
-      toast.add({ title: "AI preferences saved", type: "success" });
+      toast.add({ title: "AI preferences saved.", type: "success" });
     } catch (failure) {
       toast.add({
         title: "Could not save AI preferences",

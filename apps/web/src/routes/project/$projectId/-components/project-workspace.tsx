@@ -430,6 +430,7 @@ export function ProjectWorkspace({
       return;
     didInitialCompile.current = true;
     if (compilation.build.current || compilation.build.artifacts) return;
+    if (!files.sourceVersions[mainId]?.objectKey) return;
     const text = drafts.get(mainId)?.value ?? "";
     if (
       !text.includes("\\begin{document}") ||
@@ -442,6 +443,7 @@ export function ProjectWorkspace({
     writable,
     main,
     mainId,
+    files,
     compilation.build,
     compilation.compiling,
     drafts,
