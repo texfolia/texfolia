@@ -7,7 +7,7 @@ plain text and still point back at the right place in the `.tex` file, which
 
 It has no dependencies and runs in browsers, Node, Bun and Workers.
 
-**Documentation:** [docs.texfolia.com/developers/packages/latex-prose](https://docs.texfolia.com/developers/packages/latex-prose/)
+**Documentation:** [texfolia.com/docs/developers/packages/latex-prose](https://texfolia.com/docs/developers/packages/latex-prose)
 
 ## Install
 
@@ -41,7 +41,7 @@ for (const item of extractProse(text, { mode: "check" })) {
 To keep a file's prose up to date as it is edited, keep a `ProseDocument` and
 call `setText`: it parses again only what the change can affect.
 
-See the [documentation](https://docs.texfolia.com/developers/packages/latex-prose/)
+See the [documentation](https://texfolia.com/docs/developers/packages/latex-prose)
 for `ProseDocument`, the `count` and `check` modes, texcount-compatible word
 counts, macro signatures, and the API reference.
 

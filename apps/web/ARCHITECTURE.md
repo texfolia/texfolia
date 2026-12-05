@@ -450,14 +450,16 @@ Deployment remains deferred until the first production launch. Follow
 resources, review and apply migrations, configure secrets, and build for the
 intended environment. Use the repository's installed Wrangler version.
 
-Run `bun run deploy` from the repository root to deploy production. Both Worker
-deploy scripts pass `--env production`, and the web build selects
+Run `bun run deploy` from the repository root to deploy production. The deploy
+script passes `--env production`, and the web build selects
 `CLOUDFLARE_ENV=production`. The compiler is not a Worker: deploy its image from
 `apps/compiler` wherever it runs, then set the web app's `COMPILER_URL` in
 `wrangler.jsonc` to its https address and its token with
 `wrangler secret put COMPILER_TOKEN --env production`. Locally, `COMPILER_URL`
 defaults to `http://localhost:8080` and the token to `local_compiler_token`.
 After changing bindings, run `bun run cf:typegen` to refresh their TypeScript types.
+
+The documentation is served by this Worker under `/docs`.
 
 Bindings are configured in `wrangler.jsonc`. See
 [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).

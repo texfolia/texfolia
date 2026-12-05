@@ -320,10 +320,6 @@
   },
   "overrides": [
     {
-      "files": ["apps/docs/**"],
-      "plugins": ["nextjs"]
-    },
-    {
       // Stock shadcn components, kept as the CLI writes them so they update
       // cleanly. Rules their upstream code breaks are off here only.
       "files": ["packages/ui/src/components/**"],

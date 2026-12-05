@@ -19,7 +19,7 @@ starts `texfolia lsp --stdio`, so there is nothing else to install on:
 - Linux x64 and arm64, glibc or musl (Alpine)
 
 On other platforms the Marketplace installs a universal build without a
-binary. Install the [texfolia CLI](https://docs.texfolia.com/developers/packages/cli/)
+binary. Install the [texfolia CLI](https://texfolia.com/docs/developers/packages/cli)
 or set `texfolia.path`.
 
 The extension uses the first `texfolia` it finds:
@@ -49,7 +49,7 @@ The extension uses the first `texfolia` it finds:
 
 ## Other editors
 
-`texfolia lsp` works with any LSP client. See [Language server & editors](https://docs.texfolia.com/developers/lsp/) for Neovim, Helix, and others.
+`texfolia lsp` works with any LSP client. See [Language server & editors](https://texfolia.com/docs/developers/lsp) for Neovim, Helix, and others.
 
 ## Building from source
 

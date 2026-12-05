@@ -97,14 +97,14 @@ Start every app:
 bun dev
 ```
 
-This waits for Postgres, MinIO, and the compiler, then starts the web app and
-docs through Turbo.
+This waits for Postgres, MinIO, and the compiler, then starts the web app
+through Turbo. The documentation is part of the web app, at
+[localhost:3000/docs](http://localhost:3000/docs).
 
-| App           | Command            | URL                                     |
-| ------------- | ------------------ | --------------------------------------- |
-| Product app   | `bun run dev:web`  | [localhost:3000](http://localhost:3000) |
-| Documentation | `bun run dev:docs` | [localhost:4322](http://localhost:4322) |
-| Compiler      | `bun dev:compiler` | `http://localhost:8080`                 |
+| App         | Command            | URL                                     |
+| ----------- | ------------------ | --------------------------------------- |
+| Product app | `bun run dev:web`  | [localhost:3000](http://localhost:3000) |
+| Compiler    | `bun dev:compiler` | `http://localhost:8080`                 |
 
 The first run pulls `texlive/texlive:latest-medium` and builds the Go compiler
 in Docker. To rebuild the image after changing compiler code, run

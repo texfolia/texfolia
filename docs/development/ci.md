@@ -19,15 +19,15 @@ record test durations (see [Shards](#shards)).
 
 ## Jobs
 
-| Job                  | Runs                                                                                     | When                                             |
-| -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Lint                 | `bun run check:repo`, `bun run lint:js`, `bun fmt --check`, and Go lint and formatting   | Always; Go only for compiler changes             |
-| Typecheck            | `turbo run typecheck`, which is `bun check` in every workspace                           | Changes in `apps/web`, `apps/docs`, or a package |
-| Build                | `turbo run build`, and the docs smoke test                                               | Same as Typecheck                                |
-| Unit tests           | The unit test files the change can reach, in shards, plus `go test` for compiler changes | When any test is reachable                       |
-| Integration          | The selected browser and database suites, in shards                                      | When any suite is selected                       |
-| LaTeX engine suites  | The suites that need the real compiler                                                   | Compiler changes or engine suites                |
-| Compiler integration | `go test -tags integration` against the compiler image                                   | Same as LaTeX engine suites                      |
+| Job                  | Runs                                                                                     | When                                 |
+| -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------ |
+| Lint                 | `bun run check:repo`, `bun run lint:js`, `bun fmt --check`, and Go lint and formatting   | Always; Go only for compiler changes |
+| Typecheck            | `turbo run typecheck`, which is `bun check` in every workspace                           | Changes in `apps/web` or a package   |
+| Build                | `turbo run build`                                                                        | Same as Typecheck                    |
+| Unit tests           | The unit test files the change can reach, in shards, plus `go test` for compiler changes | When any test is reachable           |
+| Integration          | The selected browser and database suites, in shards                                      | When any suite is selected           |
+| LaTeX engine suites  | The suites that need the real compiler                                                   | Compiler changes or engine suites    |
+| Compiler integration | `go test -tags integration` against the compiler image                                   | Same as LaTeX engine suites          |
 
 Type checks and unit tests read workspace packages from source. Each package
 that builds to `dist` also exports its `src` under the `@texfolia/source`
@@ -63,7 +63,8 @@ workspace packages.
 ## Integration suite selection
 
 Runtime web changes select every suite and production-assets, because browser
-suites exercise the whole app. So does a change to a package `web` depends on,
+suites exercise the whole app. Changes to the docs pages in `apps/web/content/`
+select only the docs suite. So does a change to a package `web` depends on,
 outside the package's tests, `test/`, `bench/`, and `scripts/`. Changes confined to a
 mapped integration test select only its owners in the table below. Unknown web
 test helpers select every suite. Any change to the compiler selects the engine
@@ -74,13 +75,10 @@ Changes to the lockfile, root configuration, CI configuration, root scripts,
 binding types, or schema files select the full run. Unknown root inputs also
 select everything. Changes confined to Rust (`crates/`, `Cargo.toml`,
 `Cargo.lock`, `rust-toolchain.toml`) run only Lint here; the
-[Rust workflow](#rust) checks them. Changes confined to documentation (`apps/docs/content/docs/`,
-`docs/`, `README.md`, `.agents/`, `.zed/`, `LICENSE`) run only Lint. Changes to
-`apps/docs` app code or tooling select the docs type check, static build
-(`./out`), and smoke check (which verifies routes, trailing-slash redirects,
-static search, and `llms.txt` against Wrangler's static assets server) without
-web, compiler, or browser suites. Production deploys export `./out` and deploy
-the `texfolia-docs` Worker with `bun run --cwd apps/docs deploy`.
+[Rust workflow](#rust) checks them. Changes confined to documentation (`docs/`,
+`README.md`, `.agents/`, `.zed/`, `LICENSE`) run only Lint. The published docs
+pages in `apps/web/content/` are part of the web app: they select the type
+check, the build, and the docs suite, but no unit tests or other suites.
 
 `scripts/ci-select.mjs` defines each suite's inputs, the commands that run it,
 and what its shard must set up: Postgres (`db`), the production build
@@ -112,6 +110,7 @@ and what its shard must set up: Postgres (`db`), the production build
 | source-storage          | `source-storage.ts`, `source-storage/`, `worker-integration.ts`                        | Integration  | Yes      | No               | No       |
 | projects                | `projects.ts`, `projects/`, `worker-integration.ts`                                    | Integration  | Yes      | No               | No       |
 | production-assets       | `production-assets.ts`, `login.ts`, `pdf-fixture.ts`                                   | Integration  | No       | Yes              | Yes      |
+| docs                    | `docs.ts`, and the pages in `apps/web/content/`                                        | Integration  | No       | Yes              | No       |
 
 The selection job logs its plan. `scripts/ci-select.test.mjs` covers the
 selection rules; `bun run test:unit` runs it with every other unit test.
@@ -216,8 +215,7 @@ cache and runs `bun install --frozen-lockfile`.
 GitHub Actions restores Turbo artifacts from `.turbo/cache`. Each job keeps its
 own archive. Integration and engine jobs share one keyed by the workspace
 packages, Bun version, lockfile, and build configuration. Turbo still checks
-each task's hash after restoration. The docs build caches its static export,
-which is what the smoke test and deployment consume.
+each task's hash after restoration.
 
 Turbo uses strict environment mode for cacheable tasks. Web builds hash their
 Cloudflare, Wrangler, Vite, and public environment variables. Development and
