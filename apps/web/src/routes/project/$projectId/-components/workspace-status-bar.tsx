@@ -28,7 +28,7 @@ import type { CompileStatus } from "#/routes/project/$projectId/-hooks/use-compi
 import type { Cursor } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { GitBranchState } from "#/routes/project/$projectId/-hooks/use-workspace-session";
 
-import { WordCountStatus } from "./word-count-status";
+import { WordCountPlaceholder, WordCountStatus } from "./word-count-status";
 import { WorkspacePresence } from "./workspace-presence";
 
 const sidebarViews = [
@@ -44,17 +44,29 @@ const sidebarViews = [
   icon: typeof IconFiles;
 }[];
 
-/** Subscribes by itself, so a moving cursor renders nothing else. */
+const compileStatuses: CompileStatus[] = [
+  "Compiling…",
+  "Compile failed",
+  "Out of date",
+  "Up to date",
+  "Not compiled",
+];
+
+/**
+ * Subscribes by itself, so a moving cursor renders nothing else. Its box is
+ * always there and sized for "Ln 9999, Col 999", so the status bar doesn't
+ * move when the cursor leaves an editor or the numbers gain a digit. The
+ * text starts at the box's left edge and grows into the reserved space.
+ */
 function CursorPosition({ cursor }: { cursor: Store<Cursor | undefined> }) {
   const position = useSyncExternalStore(cursor.subscribe, cursor.get);
-  if (!position) return null;
   return (
     <span className="shrink-0 px-2 tabular-nums">
-      <span className="max-sm:hidden">
-        Ln {position.line}, Col {position.column}
+      <span className="inline-block min-w-[16ch] max-sm:hidden">
+        {position && `Ln ${position.line}, Col ${position.column}`}
       </span>
-      <span className="sm:hidden">
-        {position.line}:{position.column}
+      <span className="inline-block min-w-[8ch] sm:hidden">
+        {position && `${position.line}:${position.column}`}
       </span>
     </span>
   );
@@ -70,6 +82,7 @@ export function WorkspaceStatusBar({
   compileDisabled,
   onCompile,
   words,
+  wordsExpected,
   onRevealWords,
   git,
   scratchpadDisabled,
@@ -87,8 +100,10 @@ export function WorkspaceStatusBar({
   compileStatus: CompileStatus;
   compileDisabled: boolean;
   onCompile: () => void;
-  /** Omitted when the project has no main file. */
+  /** Omitted when the project has no main file, or while it's counted. */
   words: WordCount | undefined;
+  /** The project has a main file, so a count is coming. */
+  wordsExpected: boolean;
   onRevealWords: (path: string, line: number) => void;
   git: GitBranchState;
   scratchpadDisabled: boolean;
@@ -166,9 +181,29 @@ export function WorkspaceStatusBar({
         ) : (
           <IconPlayerPlay />
         )}
-        <span className="max-sm:hidden">{compileStatus}</span>
+        {/* Every status shares one grid cell, so the button keeps the width
+            of the longest and the buttons after it never move. */}
+        <span className="grid text-left max-sm:hidden">
+          {compileStatuses.map((status) => (
+            <span
+              key={status}
+              aria-hidden={status !== compileStatus}
+              className={
+                status === compileStatus
+                  ? "[grid-area:1/1]"
+                  : "invisible [grid-area:1/1]"
+              }
+            >
+              {status}
+            </span>
+          ))}
+        </span>
       </Button>
-      {words && <WordCountStatus words={words} onReveal={onRevealWords} />}
+      {words ? (
+        <WordCountStatus words={words} onReveal={onRevealWords} />
+      ) : (
+        wordsExpected && <WordCountPlaceholder />
+      )}
       <WorkspacePresence
         paths={paths}
         onOpenFile={onOpenFile}

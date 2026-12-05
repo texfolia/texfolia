@@ -54,21 +54,17 @@ The optional PDF cover preview is not part of this implementation.
 
 ## Verification
 
-Apply the schema to an isolated local database whose name includes `test`:
-
-```sh
-DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run db:push
-```
+Start the local Postgres with `bun run infra:start`. Each suite creates and drops its own test database there.
 
 Run the upload, permission, trash, duplication, and transfer regression checks:
 
 ```sh
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run apps/web/test/projects.ts
+bun run apps/web/test/projects.ts
 ```
 
 Build the app and run the rendered dashboard and workspace suite:
 
 ```sh
 bun run --cwd apps/web build
-INTEGRATION_DATABASE_URL=postgres://user:password@127.0.0.1:5432/texfolia_test bun run apps/web/test/ui-overhaul.ts
+bun run apps/web/test/ui-overhaul.ts
 ```

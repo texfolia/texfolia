@@ -142,7 +142,7 @@ From the repository root:
 
 ```sh
 bun test apps/web/src/lib/auth.test.ts apps/web/src/lib/auth-abuse.test.ts
-INTEGRATION_DATABASE_URL=... bun run --cwd apps/web test:mcp
+bun run --cwd apps/web test:mcp
 ```
 
 `auth-abuse.test.ts` uses the production auth options, Better Auth's HTTP

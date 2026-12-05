@@ -644,6 +644,7 @@ export function ProjectWorkspace({
             compileDisabled={!main || !writable || !ready || sources.saving}
             onCompile={() => compile()}
             words={main ? result.words : undefined}
+            wordsExpected={Boolean(main)}
             onRevealWords={(path, line) => panels.reveal(path, line)}
             git={git.state}
             scratchpadDisabled={!ready}

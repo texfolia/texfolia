@@ -1,72 +1,41 @@
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
-import phoneAvif from "#/assets/hero/landscape-mobile-640.avif?url&inline";
 import { linkButton } from "#/lib/link-button";
 
-import { heroFallback, heroSources } from "./hero-art";
-
-function HeroLandscape() {
-  return (
-    <picture className="home-landscape pointer-events-none absolute inset-x-0 bottom-0">
-      <source media="(width < 32rem)" type="image/avif" srcSet={phoneAvif} />
-      {heroSources.map(({ media, type, srcSet }) => (
-        <source
-          key={`${media}-${type}`}
-          media={media}
-          type={type}
-          srcSet={srcSet}
-          sizes="100vw"
-        />
-      ))}
-      <img
-        className="home-landscape-image"
-        alt=""
-        src={heroFallback}
-        width={2560}
-        height={1440}
-        fetchPriority="high"
-      />
-    </picture>
-  );
-}
+import { EditorScene } from "./editor-scene";
 
 export function Hero() {
   return (
     <section
       aria-labelledby="hero-heading"
-      className="home-hero bg-background relative isolate -mt-(--site-header-height) grid justify-items-center overflow-hidden px-5 text-center sm:px-8"
+      className="mx-auto flex w-full max-w-7xl flex-col gap-14 px-5 pt-16 pb-6 sm:gap-20 sm:px-8 sm:pt-28 lg:pt-36"
     >
-      <HeroLandscape />
-      <div
-        className="home-hero-scrim pointer-events-none absolute inset-0"
-        aria-hidden="true"
-      />
-      <div className="relative flex flex-col items-center gap-5 sm:gap-6">
+      <div className="flex flex-col items-start gap-6 sm:gap-7">
         <h1
           id="hero-heading"
-          className="font-serif text-[clamp(2.75rem,7.8vw,5.5rem)] leading-[1.03] font-normal tracking-[-0.04em]"
+          className="max-w-[13em] text-[clamp(2.5rem,6vw,4.5rem)] leading-[1.02] font-medium tracking-[-0.032em] text-balance"
         >
-          Write LaTeX
-          <br />
-          together.
+          The LaTeX workspace for teams and agents
         </h1>
-        <p className="max-w-[36rem] text-base leading-7 text-balance sm:text-lg">
-          The collaborative LaTeX workspace with an AI agent and Git.
+        <p className="text-muted-foreground max-w-[36rem] text-lg leading-7 text-pretty">
+          Write with coauthors in real time, hand routine fixes to an AI agent,
+          and review every edit it makes.
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
           <Link to="/login" className={linkButton()}>
-            Start writing{" "}
-            <IconArrowRight aria-hidden="true" data-icon="inline-end" />
+            Start for free
           </Link>
           <Link
             to="/pricing"
-            className="rounded-sm px-1 py-2 text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-sm text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
           >
             View pricing
+            <IconArrowRight aria-hidden="true" className="size-4" />
           </Link>
         </div>
       </div>
+      <EditorScene />
     </section>
   );
 }

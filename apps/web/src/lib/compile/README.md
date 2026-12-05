@@ -30,4 +30,4 @@ bun test apps/web/src/lib/compile
 
 The route's end-to-end behavior is covered by
 `bun run --cwd apps/web test:compile-route`, which needs
-`INTEGRATION_DATABASE_URL`.
+the local Postgres (`bun run infra:start`).

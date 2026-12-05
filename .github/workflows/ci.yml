@@ -163,18 +163,20 @@ jobs:
       postgres:
         # An empty image skips the service in shards without database suites.
         image: ${{ matrix.db && 'postgres:19-alpine' || '' }}
+        # The same local-only credentials as compose.yaml's db service. Each
+        # suite creates, migrates and drops its own database here
+        # (apps/web/test/test-database.ts).
         env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: texfolia_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U user -d texfolia_test"
+          --health-cmd "pg_isready -U postgres -d postgres"
           --health-interval 2s --health-timeout 5s --health-retries 30
     env:
-      DATABASE_URL: postgres://user:password@127.0.0.1:5432/texfolia_test
-      INTEGRATION_DATABASE_URL: postgres://user:password@127.0.0.1:5432/texfolia_test
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-ci
@@ -187,9 +189,6 @@ jobs:
       - name: Build web workspace dependencies
         if: ${{ !matrix.build }}
         run: bun run build --filter=web^...
-      - name: Apply database schema
-        if: matrix.db
-        run: bun run db:push
       - name: Run suites
         env:
           SUITES: ${{ matrix.suites }}

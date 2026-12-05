@@ -49,13 +49,14 @@ export default defineConfig(({ command, mode }) => {
       }),
       dockviewThemes(),
       configSchema(),
-      // Metric-matched fallback faces ("Noto Sans Variable fallback", ...),
-      // named in the --font-* stacks in src/styles.css. It must run before
+      // Metric-matched fallback face for Noto Serif, named in --font-serif
+      // in src/styles.css. Inter's fallbacks are written there by hand,
+      // because fontaine emits one local() list per face and Arial isn't a
+      // local face name on Linux, ChromeOS or Android. It must run before
       // Tailwind, which inlines the Fontsource @imports it reads. It emits one
       // face per Unicode subset; the Latin one comes last, so it wins.
       FontaineTransform.vite({
         fallbacks: {
-          "Noto Sans Variable": ["Arial"],
           "Noto Serif Variable": ["Georgia"],
         },
         // KaTeX ships its own fonts; leave its faces alone.

@@ -29,7 +29,7 @@ export function SettingsLayout() {
               {user.email}
             </span>
           </header>
-          <div className="grid min-h-[calc(100svh-4rem)] md:grid-cols-[14rem_minmax(0,1fr)]">
+          <div className="grid min-h-[calc(100svh-4rem)] grid-rows-[auto_1fr] md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-1">
             <SettingsSidebar className="px-4 py-5 sm:px-6 md:px-4 md:py-8">
               <div className="md:sticky md:top-8">
                 <h1 className="mb-4 px-3 text-xl font-semibold tracking-tight">

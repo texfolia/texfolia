@@ -32,4 +32,4 @@ bun test apps/web/src/lib/git
 
 `test` needs `git` with `git-http-backend` on `PATH`. The Worker, R2 and
 collaboration path is covered by `bun run --cwd apps/web test:git`, which needs
-`INTEGRATION_DATABASE_URL`.
+the local Postgres (`bun run infra:start`).

@@ -90,5 +90,5 @@ closes, so tools get their own connection, closed when the response body ends.
 ## Verification
 
 `bun run --cwd apps/web test:mcp` connects with the MCP SDK's client and runs
-the OAuth flow and every tool against Postgres. Set `INTEGRATION_DATABASE_URL`
-to a test database with the schema pushed.
+the OAuth flow and every tool against a throwaway database on the local
+Postgres (`bun run infra:start`).

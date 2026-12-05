@@ -38,16 +38,16 @@ import { checkShareLinks } from "./collaboration/share-links";
 import {
   authFixtureBindings,
   bundleWorkerdModules,
-  requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
+import { testDatabase } from "./test-database";
 
 declare global {
   interface Window {
     collaborationTest: BrowserApi;
   }
 }
-const { connectionString, db } = requireTestDb();
+const { connectionString, db } = await testDatabase();
 const authSecret = "collaboration-integration-secret-not-for-production";
 const cookies = new Map<string, string>();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-collaboration-"));

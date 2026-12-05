@@ -244,7 +244,7 @@ a time. Archives of more than 65,535 files or 4 GiB use ZIP64.
 ## Verification
 
 `bun run --cwd apps/web test:settings` checks the project access gate, the account export, and Usage
-queries against an isolated database named by `INTEGRATION_DATABASE_URL`.
+queries against a throwaway database on the local Postgres.
 `bun run --cwd apps/web test:editor-keymaps` checks Vim and Emacs in a browser:
 switching without a reload, undo through Yjs, and shortcut yielding.
 `bun run --cwd apps/web test:themes` checks drafts, theme preview, shortcut

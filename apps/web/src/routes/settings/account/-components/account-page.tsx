@@ -318,7 +318,22 @@ export function AccountPage() {
             </p>
           )}
           {sessionsLoading ? (
-            <p className="text-muted-foreground text-sm">Loading sessions…</p>
+            // The current session always exists, so the placeholder is one
+            // row with the same box as a loaded row: a 20px name line and a
+            // 16px detail line.
+            <ul className="divide-y rounded-md border" aria-busy="true">
+              <li className="flex flex-col gap-0.5 px-3 py-2.5 text-sm">
+                <span className="sr-only">Loading sessions…</span>
+                <span
+                  aria-hidden="true"
+                  className="bg-muted block h-5 w-40 animate-pulse rounded-sm motion-reduce:animate-none"
+                />
+                <span
+                  aria-hidden="true"
+                  className="bg-muted block h-4 w-72 max-w-full animate-pulse rounded-sm motion-reduce:animate-none"
+                />
+              </li>
+            </ul>
           ) : sessions.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               No active sessions found.

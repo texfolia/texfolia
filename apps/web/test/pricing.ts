@@ -19,14 +19,12 @@ import { chromium, type Page } from "playwright";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
-  requireTestDb,
   reserveLocalPort,
   signSessionCookieValue,
 } from "./harness";
+import { testDatabase } from "./test-database";
 
-const { connectionString: connection, db } = requireTestDb(
-  "Use an isolated test database",
-);
+const { connectionString: connection, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-pricing-"));
 const screenshots = new URL("../../../.audit/nat-283/", import.meta.url)
   .pathname;

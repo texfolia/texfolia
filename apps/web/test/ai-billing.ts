@@ -1,7 +1,6 @@
 import { setSystemTime, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
-import { createDb } from "@texfolia/db";
 import {
   aiOrganizationSettings,
   aiRequest,
@@ -38,12 +37,9 @@ import {
 import { reconcileTeamSeats } from "#/lib/billing/seats";
 import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing/usage";
 
-const connection = process.env.INTEGRATION_DATABASE_URL;
-assert(
-  connection && new URL(connection).pathname.includes("test"),
-  "Use an isolated test database",
-);
-const db = createDb(connection);
+import { testDatabase } from "./test-database";
+
+const { db } = await testDatabase();
 const rejectApiCall = () => {
   throw new Error("AI billing tests must not make external API calls");
 };

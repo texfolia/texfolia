@@ -41,14 +41,12 @@ import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   builtServerWorkerOptions,
-  requireTestDb,
   reserveLocalPort,
   signSessionCookieHeader,
 } from "./harness";
+import { testDatabase } from "./test-database";
 
-const { connectionString: connection, db } = requireTestDb(
-  "Use an isolated test database",
-);
+const { connectionString: connection, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-ai-"));
 const userId = crypto.randomUUID();
 const freeId = crypto.randomUUID();

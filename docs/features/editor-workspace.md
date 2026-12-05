@@ -280,6 +280,6 @@ failure does not prevent editing. Chat history is stored on the server; see
 [the assistant guide](ai-assistant.md). Git is optional; see
 [Git integration](git-integration.md).
 
-The app uses shadcn’s `base-nova` component style. Panel headers use small ghost
+The app uses shadcn’s `base-rhea` component style. Panel headers use small ghost
 buttons. Editor and PDF secondary tools live in an overflow menu to keep the
 working area clear.

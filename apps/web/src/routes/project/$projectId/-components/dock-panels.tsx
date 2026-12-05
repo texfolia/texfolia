@@ -232,19 +232,26 @@ function BinaryFile({ node }: { node: ProjectNode }) {
 }
 
 export function FileTab(
-  props: IDockviewPanelHeaderProps<{ preview?: boolean }>,
+  props: IDockviewPanelHeaderProps<{ preview?: boolean; dirty?: boolean }>,
 ) {
   const { keepOpen, closeTabs } = useWorkspaceActions();
   return (
     <ContextMenu>
       <ContextMenuTrigger
         render={<div />}
-        className={cn("h-full", props.params.preview ? "italic" : "not-italic")}
+        className={cn(
+          "file-tab h-full",
+          props.params.preview ? "italic" : "not-italic",
+        )}
+        data-dirty={props.params.dirty || undefined}
       >
         <DockviewDefaultTab
           {...props}
           onDoubleClick={() => keepOpen(props.api.id)}
         />
+        {props.params.dirty && (
+          <span className="sr-only">, unsaved changes</span>
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent>
         {props.params.preview && (

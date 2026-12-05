@@ -37,14 +37,14 @@ import { withBuildsFixture } from "./builds/miniflare";
 import {
   authFixtureBindings,
   bundleWorkerdModules,
-  requireTestDb,
   signSessionCookieHeader,
 } from "./harness";
+import { testDatabase } from "./test-database";
 
 // A client discovers, registers, signs in, consents and calls tools the way an
 // MCP client does, against the app's real auth, access checks, Postgres, R2 and
 // collaboration rooms. Only the build coordinator is a fixture.
-const { connectionString, db } = requireTestDb();
+const { connectionString, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-mcp-"));
 const secret = "mcp-integration-secret-not-for-production";
 const base = "http://localhost";

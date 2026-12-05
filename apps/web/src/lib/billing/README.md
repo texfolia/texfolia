@@ -47,5 +47,5 @@ bun test apps/web/src/lib/billing
 ```
 
 The database and Stripe paths are covered by the app's integration scripts:
-`bun run --cwd apps/web test:ai-billing` (needs `INTEGRATION_DATABASE_URL`) and
+`bun run --cwd apps/web test:ai-billing` (needs the local Postgres) and
 `test:billing` (also needs a Stripe sandbox key and prices).

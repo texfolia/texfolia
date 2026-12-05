@@ -1,5 +1,6 @@
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { Button } from "@texfolia/ui/components/button";
+import { cn } from "cn";
 
 import { AUTH_EMAIL_CAPTCHA_ACTION } from "#/lib/roles";
 
@@ -30,8 +31,11 @@ export function TurnstileField({
       messages?.unavailable ??
         "The security check is unavailable. Try again later.",
     );
+  // The widget is 65px tall ("flexible" size) and renders only once
+  // Cloudflare's script arrives, so its slot is reserved up front. A failure
+  // replaces the widget in the same slot instead of adding rows below it.
   return (
-    <>
+    <div className="grid min-h-[65px] w-full">
       <Turnstile
         ref={ref}
         siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY ?? ""}
@@ -41,7 +45,7 @@ export function TurnstileField({
           size: "flexible",
         }}
         scriptOptions={{ onError: unavailable }}
-        className="w-full"
+        className={cn("w-full [grid-area:1/1]", error && "invisible")}
         onSuccess={onVerify}
         onError={unavailable}
         onExpire={() =>
@@ -63,23 +67,27 @@ export function TurnstileField({
           )
         }
       />
-      <div
-        role="alert"
-        aria-atomic="true"
-        className="text-destructive text-sm empty:sr-only"
-      >
-        {error}
-      </div>
-      {error && (
-        <Button
-          variant="outline"
-          type="button"
-          disabled={retryDisabled}
-          onClick={onRetry}
+      <div className="flex items-center gap-3 [grid-area:1/1] empty:hidden has-[[role=alert]:empty]:pointer-events-none">
+        <div
+          role="alert"
+          aria-atomic="true"
+          className="text-destructive min-w-0 flex-1 text-sm leading-5 empty:sr-only"
         >
-          Retry security check
-        </Button>
-      )}
-    </>
+          {error}
+        </div>
+        {error && (
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            disabled={retryDisabled}
+            onClick={onRetry}
+            aria-label="Retry security check"
+          >
+            Retry
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
