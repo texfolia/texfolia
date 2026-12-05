@@ -4,6 +4,7 @@ import type { DockviewApi } from "dockview-react";
 
 import {
   defaultWorkspaceChrome,
+  initialWorkspaceChrome,
   readWorkspaceLayout,
   restoreWorkspaceDock,
   type WorkspaceChrome,
@@ -39,6 +40,26 @@ test("layout memory restores chrome and the opaque dock; corrupt or invalid chro
     JSON.stringify({ chrome: { ...chrome, rightView: "unknown" } }),
   ])
     expect(readWorkspaceLayout(raw).chrome).toEqual(defaultWorkspaceChrome);
+});
+
+test("first-open sidebar defaults adapt to viewport width and assistant access", () => {
+  expect(
+    initialWorkspaceChrome({ assistantAvailable: true, width: 1440 }),
+  ).toMatchObject({ agentsOpen: true, rightOpen: true });
+  expect(
+    initialWorkspaceChrome({ assistantAvailable: false, width: 1440 }),
+  ).toMatchObject({ agentsOpen: false, rightOpen: true });
+  expect(
+    initialWorkspaceChrome({ assistantAvailable: true, width: 1024 }),
+  ).toMatchObject({ agentsOpen: false, rightOpen: true });
+  expect(
+    initialWorkspaceChrome({ assistantAvailable: true, width: 390 }),
+  ).toMatchObject({ agentsOpen: false, rightOpen: false });
+  const fallback = initialWorkspaceChrome({
+    assistantAvailable: false,
+    width: 390,
+  });
+  expect(readWorkspaceLayout(null, fallback).chrome).toEqual(fallback);
 });
 
 test("the bottom panel is closed by default, including for layouts saved before it existed", () => {

@@ -1,13 +1,7 @@
 import { IconX } from "@tabler/icons-react";
 import type { BuildSnapshot } from "@texfolia/contracts";
 import { Button } from "@texfolia/ui/components/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@texfolia/ui/components/dialog";
+import { toast } from "@texfolia/ui/components/toast";
 import { type RefObject, useMemo, useState } from "react";
 
 import { useHasBeen } from "#/hooks/use-has-been";
@@ -122,12 +116,10 @@ export function ProjectSidebar({
     () => [...nodes, ...generatedTreeNodes(build, root?.id)],
     [nodes, build, root?.id],
   );
-  const [error, setError] = useState("");
   const searching = open && view === "search";
   const [searchRestored] = useState(searching);
   const searchUsed = useHasBeen(searching);
   async function download(node: ProjectNode) {
-    setError("");
     try {
       const draft = drafts.get(node.id);
       if (node.kind === "text" && draft) {
@@ -148,7 +140,12 @@ export function ProjectSidebar({
         throw new Error("Could not download this file. Try again.");
       downloadFile(await response.blob(), node.name);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Download failed.");
+      toast.add({
+        title: `Could not download “${node.name}”`,
+        description:
+          failure instanceof Error ? failure.message : "Download failed.",
+        type: "error",
+      });
     }
   }
   return (
@@ -226,19 +223,6 @@ export function ProjectSidebar({
         </>
       )}
       <ProjectExport ref={exportRef} name={name} sources={sources} />
-      <Dialog
-        open={!!error}
-        onOpenChange={(open) => {
-          if (!open) setError("");
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Download failed</DialogTitle>
-            <DialogDescription role="alert">{error}</DialogDescription>
-          </DialogHeader>
-        </DialogContent>
-      </Dialog>
       {view === "outline" && (
         <div className="min-h-0 flex-1 overflow-auto">
           <ProjectOutline open={open} />

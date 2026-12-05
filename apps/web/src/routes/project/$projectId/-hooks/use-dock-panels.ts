@@ -27,6 +27,10 @@ export type Cursor = { id: string; line: number; column: number };
 export const scratchpadTitle = "Scratchpad";
 
 const markdownId = (id: string) => `markdown:${id}`;
+const isPdfPath = (path: string) => /\.pdf$/i.test(path);
+const isPreviewGroupComponent = (component: string, id: string) =>
+  component === "markdown" ||
+  (component === "generated" && isPdfPath(id.slice(4)));
 
 /**
  * The dock of editor, generated-file and preview tabs. One unpinned tab at a
@@ -40,6 +44,7 @@ export function useDockPanels({
   ready,
   mainId,
   updateAnalysis,
+  onCloseGenerated,
 }: {
   files: ReturnType<typeof useProjectFiles>;
   nodes: ProjectNode[];
@@ -50,6 +55,8 @@ export function useDockPanels({
   mainId: string | undefined;
   /** Reports a file's text to the LaTeX analysis. */
   updateAnalysis: (path: string, value: string) => void;
+  /** Called when a generated file tab is closed. */
+  onCloseGenerated?: (path: string) => void;
 }) {
   const api = useRef<DockviewApi | null>(null);
   const previewId = useRef<string | null>(null);
@@ -60,9 +67,14 @@ export function useDockPanels({
   const recent = useRef<string[]>([]);
   const positions = useRef(new Map<string, { line: number; column: number }>());
   const previousPaths = useRef(paths);
+  const onCloseGeneratedRef = useRef(onCloseGenerated);
+  onCloseGeneratedRef.current = onCloseGenerated;
   // Kept apart from the drafts, which search, analysis and saving cover.
   const scratchpadSource = useRef("");
   const [activeId, setActiveId] = useState<string>();
+  const [openGeneratedPaths, setOpenGeneratedPaths] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   // The active tab's cursor. Not state: only the status bar shows it, and it
   // moves with every keystroke.
   const [cursor] = useState(() => createStore<Cursor | undefined>(undefined));
@@ -181,8 +193,8 @@ export function useDockPanels({
       existing.api.setActive();
       return;
     }
-    const reference = dock.panels.find(
-      (panel) => !isEditorComponent(panel.api.component),
+    const reference = dock.panels.find((panel) =>
+      isPreviewGroupComponent(panel.api.component, panel.id),
     );
     dock.addPanel<MarkdownPreviewParams>({
       id: markdownId(id),
@@ -216,14 +228,22 @@ export function useDockPanels({
       existing.api.setActive();
       return;
     }
-    const preview = previewId.current
+    const previewCandidate = previewId.current
       ? dock.getPanel(previewId.current)
       : undefined;
+    const preview =
+      previewCandidate &&
+      !isPreviewGroupComponent(
+        previewCandidate.api.component,
+        previewCandidate.id,
+      )
+        ? previewCandidate
+        : undefined;
     const reference =
       preview ??
       dock.panels.find((panel) => isEditorComponent(panel.api.component));
-    const previewPanel = dock.panels.find(
-      (panel) => !isEditorComponent(panel.api.component),
+    const previewPanel = dock.panels.find((panel) =>
+      isPreviewGroupComponent(panel.api.component, panel.id),
     );
     dock.addPanel<FilePanelParams>({
       id: node.id,
@@ -269,25 +289,62 @@ export function useDockPanels({
     });
   }
 
-  function openGenerated(path: string, permanent = false) {
+  function openGenerated(
+    path: string,
+    permanent = false,
+    options?: { inactive?: boolean },
+  ) {
     const dock = api.current;
     if (!dock) return;
     const id = `out:${path}`;
     const existing = dock.getPanel(id);
     if (existing) {
       if (permanent) keepOpen(id);
-      existing.api.setActive();
+      if (!options?.inactive) existing.api.setActive();
       return;
     }
-    const preview = previewId.current
+    if (isPdfPath(path)) {
+      const previewGroup = dock.panels.find((panel) =>
+        isPreviewGroupComponent(panel.api.component, panel.id),
+      );
+      const editorPanel =
+        (dock.activePanel && isEditorComponent(dock.activePanel.api.component)
+          ? dock.activePanel
+          : undefined) ??
+        dock.panels.find((panel) => isEditorComponent(panel.api.component));
+      dock.addPanel({
+        id,
+        component: "generated",
+        tabComponent: "file",
+        title: path.split("/").at(-1) ?? path,
+        params: { path, preview: false },
+        inactive: options?.inactive,
+        position: previewGroup
+          ? { referencePanel: previewGroup.id, direction: "within" }
+          : editorPanel
+            ? { referencePanel: editorPanel.id, direction: "right" }
+            : undefined,
+      });
+      return;
+    }
+    const previewCandidate = previewId.current
       ? dock.getPanel(previewId.current)
       : undefined;
+    const preview =
+      previewCandidate &&
+      !isPreviewGroupComponent(
+        previewCandidate.api.component,
+        previewCandidate.id,
+      )
+        ? previewCandidate
+        : undefined;
     const reference =
       preview ??
       dock.panels.find(
         (panel) =>
           isEditorComponent(panel.api.component) ||
-          panel.api.component === "generated",
+          (panel.api.component === "generated" &&
+            !isPreviewGroupComponent(panel.api.component, panel.id)),
       );
     dock.addPanel({
       id,
@@ -295,6 +352,7 @@ export function useDockPanels({
       tabComponent: "file",
       title: path.split("/").at(-1) ?? path,
       params: { path, preview: !permanent },
+      inactive: options?.inactive,
       position: reference
         ? { referencePanel: reference.id, direction: "within" }
         : undefined,
@@ -303,6 +361,12 @@ export function useDockPanels({
       previewId.current = id;
       if (preview) dock.removePanel(preview);
     }
+  }
+
+  function closeGenerated(path: string) {
+    const dock = api.current;
+    const panel = dock?.getPanel(`out:${path}`);
+    if (dock && panel) dock.removePanel(panel);
   }
 
   function reveal(path: string, line = 1, column?: number, length?: number) {
@@ -381,8 +445,28 @@ export function useDockPanels({
         }
       }),
       dock.onDidLayoutChange(onLayoutChange),
+      dock.onDidAddPanel((panel) => {
+        if (panel.id.startsWith("out:"))
+          setOpenGeneratedPaths((previous) => {
+            const path = panel.id.slice(4);
+            if (previous.has(path)) return previous;
+            const next = new Set(previous);
+            next.add(path);
+            return next;
+          });
+      }),
       dock.onDidRemovePanel((panel) => {
         if (previewId.current === panel.id) previewId.current = null;
+        if (panel.id.startsWith("out:")) {
+          const path = panel.id.slice(4);
+          setOpenGeneratedPaths((previous) => {
+            if (!previous.has(path)) return previous;
+            const next = new Set(previous);
+            next.delete(path);
+            return next;
+          });
+          onCloseGeneratedRef.current?.(path);
+        }
         setActiveId((previous) =>
           previous === panel.id ? undefined : previous,
         );
@@ -395,7 +479,9 @@ export function useDockPanels({
       openFile(first, true);
       dock.getPanel(first.id)?.api.setActive();
     }
+    const restoredGenerated = new Set<string>();
     for (const panel of dock.panels) {
+      if (panel.id.startsWith("out:")) restoredGenerated.add(panel.id.slice(4));
       if (panel.api.component === "markdown")
         panel.api.updateParameters({
           source: sourceOf(panel.id.slice("markdown:".length)),
@@ -408,6 +494,7 @@ export function useDockPanels({
         previewId.current = panel.id;
       }
     }
+    setOpenGeneratedPaths(restoredGenerated);
   }
 
   return {
@@ -416,6 +503,7 @@ export function useDockPanels({
       api.current = dock;
     },
     activeId,
+    openGeneratedPaths,
     recentIds: () => recent.current,
     cursor,
     jump,
@@ -433,6 +521,7 @@ export function useDockPanels({
     keepOpen,
     openFile,
     openGenerated,
+    closeGenerated,
     openScratchpad,
     openMarkdownPreview,
     reveal,

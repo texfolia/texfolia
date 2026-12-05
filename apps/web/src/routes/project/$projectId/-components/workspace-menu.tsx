@@ -1,4 +1,6 @@
+import { IconFileTypePdf, IconPlayerPlay } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
+import { Button } from "@texfolia/ui/components/button";
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -9,17 +11,23 @@ import {
   MenubarSeparator,
   MenubarTrigger,
 } from "@texfolia/ui/components/menubar";
-import { useRef } from "react";
+import { Spinner } from "@texfolia/ui/components/spinner";
+import { useRef, useState } from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
 import type { EditorCommand } from "#/lib/editor/position";
-import type { ShortcutAction } from "#/lib/shortcuts/shortcuts";
+import {
+  bindingLabel,
+  isMac,
+  type ShortcutAction,
+} from "#/lib/shortcuts/shortcuts";
 import type {
   PanelView,
   SidebarView,
   WorkspaceChrome,
 } from "#/lib/workspace/workspace-layout";
 import { useSettings } from "#/providers/settings-provider";
+import { useShortcuts } from "#/providers/shortcuts-provider";
 
 import { ShortcutMenuItem, useMenuShortcut } from "./menu-shortcut";
 
@@ -36,6 +44,9 @@ export function WorkspaceMenu({
   saving,
   compiling,
   compileAvailable,
+  pdfAvailable,
+  pdfOpen,
+  onTogglePdf,
   editorAvailable,
   insertAvailable,
   scratchpadDisabled,
@@ -63,6 +74,9 @@ export function WorkspaceMenu({
   saving: boolean;
   compiling: boolean;
   compileAvailable: boolean;
+  pdfAvailable: boolean;
+  pdfOpen: boolean;
+  onTogglePdf: () => void;
   editorAvailable: boolean;
   /** What the active editor can insert: figures and tables, or symbols. */
   insertAvailable: { floats: boolean; symbols: boolean };
@@ -87,10 +101,16 @@ export function WorkspaceMenu({
   onPanel: (view: PanelView) => void;
 }) {
   const keymap = useSettings(({ preferences }) => preferences.editor.keymap);
+  const shortcuts = useShortcuts();
+  const [mac] = useState(isMac);
   // Vim and Emacs have their own keys for these.
   const standardKeys = keymap === "default" ? editorKeys : undefined;
   const sidebarKeys = useMenuShortcut({ action: "sidebar" });
   const panelKeys = useMenuShortcut({ action: "panel" });
+  const compileShortcut = compileOnSave ? shortcuts.save : shortcuts.compile;
+  const compileTitle = compileShortcut
+    ? `Compile (${bindingLabel(compileShortcut, mac)})`
+    : "Compile";
   // An inserted form or dialog takes focus; the menu must not take it back.
   const inserting = useRef(false);
   const insert = (run: () => void) => () => {
@@ -318,7 +338,40 @@ export function WorkspaceMenu({
       >
         {name}
       </h1>
-      <div className="flex w-24 shrink-0 items-center justify-end">
+      <div className="flex shrink-0 items-center justify-end gap-1">
+        {compileAvailable && (
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={!canWrite || saving || compiling}
+            aria-label={compiling ? "Compiling…" : compileTitle}
+            title={compileTitle}
+            onClick={onCompile}
+          >
+            {compiling ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <IconPlayerPlay data-icon="inline-start" aria-hidden="true" />
+            )}
+            <span className="max-sm:hidden">
+              {compiling ? "Compiling…" : "Compile"}
+            </span>
+          </Button>
+        )}
+        {pdfAvailable && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="aria-pressed:bg-muted"
+            aria-pressed={pdfOpen}
+            aria-label={pdfOpen ? "Hide PDF" : "Open PDF"}
+            title={pdfOpen ? "Hide PDF" : "Open PDF"}
+            onClick={onTogglePdf}
+          >
+            <IconFileTypePdf data-icon="inline-start" aria-hidden="true" />
+            <span className="max-sm:hidden">PDF</span>
+          </Button>
+        )}
         <NotificationsMenu size="icon-xs" />
       </div>
     </header>

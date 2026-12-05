@@ -22,6 +22,8 @@ import {
 import { Input } from "@texfolia/ui/components/input";
 import { useState } from "react";
 
+import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
+import { useShortcuts } from "#/providers/shortcuts-provider";
 import { useTheme } from "#/providers/theme-provider";
 import type { PdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
 import {
@@ -55,6 +57,9 @@ export function PdfToolbar({
     pdfMode: appearance.pdfMode,
     setPdfMode,
   }));
+  const shortcuts = useShortcuts();
+  const [mac] = useState(isMac);
+  const findBinding = shortcuts.pdfSearch || "Mod+F";
   const matchTheme = pdfMode === "match";
   return (
     <PanelHeader title={title}>
@@ -80,7 +85,7 @@ export function PdfToolbar({
           <IconMaximize />
         </PanelAction>
         <PanelAction
-          label="Find in PDF (⌘/Ctrl+F)"
+          label={`Find in PDF (${bindingLabel(findBinding, mac)})`}
           disabled={!ready}
           aria-pressed={searching}
           onClick={onSearch}

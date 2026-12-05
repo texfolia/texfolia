@@ -1,5 +1,13 @@
-import { IconX } from "@tabler/icons-react";
+import { IconSparkles, IconX } from "@tabler/icons-react";
 import { Button, buttonVariants } from "@texfolia/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@texfolia/ui/components/empty";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import * as v from "valibot";
 
@@ -119,44 +127,57 @@ export function AssistantSidebar({
             aria-label="AI assistant"
             hidden={!open}
             style={{ width: agentsWidth }}
-            className="bg-sidebar text-sidebar-foreground flex h-full min-w-0 flex-col max-md:w-full! [&[hidden]]:hidden"
+            className="bg-sidebar text-sidebar-foreground relative flex h-full min-w-0 flex-col max-md:w-full! [&[hidden]]:hidden"
           >
-            <header className="flex min-h-9 items-center gap-2 border-b px-3">
-              <h2 className="flex-1 text-xs font-medium">Agents</h2>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label="Close assistant"
-                onClick={onClose}
-              >
-                <IconX />
-              </Button>
-            </header>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Close assistant"
+              title="Close assistant"
+              className="absolute top-2 right-2 z-10"
+              onClick={onClose}
+            >
+              <IconX />
+            </Button>
             {availability.kind === "loading" && (
-              <p role="status" className="p-4 text-sm">
-                Loading assistant…
-              </p>
+              <div className="flex flex-1 items-center justify-center p-6">
+                <p role="status" className="text-muted-foreground text-xs">
+                  Loading assistant…
+                </p>
+              </div>
             )}
             {availability.kind === "unavailable" && (
-              <div className="flex flex-col gap-4 p-4 text-sm">
-                <p role="status">{availability.message}</p>
-                {availability.upgrade ? (
-                  <a
-                    href={plansUrl}
-                    className={buttonVariants({ className: "self-start" })}
-                  >
-                    View Pro plans
-                  </a>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    className="self-start"
-                    onClick={() => void load()}
-                  >
-                    Try again
-                  </Button>
-                )}
-              </div>
+              <Empty className="gap-3 p-6">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <IconSparkles aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle className="text-sm font-medium">
+                    AI assistant
+                  </EmptyTitle>
+                  <EmptyDescription className="text-xs">
+                    {availability.message}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  {availability.upgrade ? (
+                    <a
+                      href={plansUrl}
+                      className={buttonVariants({ size: "sm" })}
+                    >
+                      View Pro plans
+                    </a>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void load()}
+                    >
+                      Try again
+                    </Button>
+                  )}
+                </EmptyContent>
+              </Empty>
             )}
           </aside>
         </>

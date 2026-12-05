@@ -73,6 +73,7 @@ const project: ProjectDetails = {
   sourceContents: {},
   commentsVersion: "0:0",
   gitVersion: "",
+  assistantAvailable: false,
   sourceVersions: {},
 };
 const documents = new Map<string, Y.Doc>();

@@ -55,10 +55,46 @@ export const defaultWorkspaceChrome: WorkspaceChrome = {
   panelHeight: 240,
   panelView: "problems",
 };
+
+/**
+ * First-open sidebar defaults for a project with no saved layout yet.
+ * - Below 768px (phone): both sidebars start closed so the editor is visible.
+ * - Below 1280px (compact laptop/tablet): Agents starts closed to leave room for editor + PDF.
+ * - Desktop (>= 1280px): Agents opens only when the user's plan includes it.
+ */
+export function initialWorkspaceChrome({
+  assistantAvailable,
+  width,
+}: {
+  assistantAvailable: boolean;
+  width: number;
+}): WorkspaceChrome {
+  if (width < 768)
+    return {
+      ...defaultWorkspaceChrome,
+      agentsOpen: false,
+      rightOpen: false,
+    };
+  if (width < 1280)
+    return {
+      ...defaultWorkspaceChrome,
+      agentsOpen: false,
+      rightOpen: true,
+    };
+  return {
+    ...defaultWorkspaceChrome,
+    agentsOpen: assistantAvailable,
+    rightOpen: true,
+  };
+}
+
 export const workspaceLayoutKey = (userId: string, projectId: string) =>
   `texfolia.workspace.layout.v1:${userId}:${projectId}`;
 
-export function readWorkspaceLayout(raw: string | null): {
+export function readWorkspaceLayout(
+  raw: string | null,
+  fallback: WorkspaceChrome = defaultWorkspaceChrome,
+): {
   chrome: WorkspaceChrome;
   dock: unknown;
 } {
@@ -69,7 +105,7 @@ export function readWorkspaceLayout(raw: string | null): {
     );
     return { chrome: value.chrome, dock: value.dock };
   } catch {
-    return { chrome: defaultWorkspaceChrome, dock: undefined };
+    return { chrome: fallback, dock: undefined };
   }
 }
 

@@ -62,6 +62,7 @@ const project: ProjectDetails = {
   sourceContents: { [mainId]: main },
   commentsVersion: "0:0",
   gitVersion: "",
+  assistantAvailable: false,
   sourceVersions: { [mainId]: { objectKey: null, updatedAt: 0 } },
 };
 const documents = new Map<string, Y.Doc>();

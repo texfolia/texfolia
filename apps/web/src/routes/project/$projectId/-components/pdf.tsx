@@ -1,4 +1,5 @@
 import { Button } from "@texfolia/ui/components/button";
+import { toast } from "@texfolia/ui/components/toast";
 import { useEffect, useRef, useState } from "react";
 import { pdfjs } from "react-pdf";
 
@@ -74,6 +75,20 @@ function PdfPanel({
   const { pages, goToPoint } = view;
   const actions = usePdfActions({ file, filename, pdf: shown?.pdf });
   const { printing } = actions;
+  const lastActionError = useRef("");
+  useEffect(() => {
+    if (!actions.error) {
+      lastActionError.current = "";
+      return;
+    }
+    if (lastActionError.current === actions.error) return;
+    lastActionError.current = actions.error;
+    toast.add({
+      title: "PDF action failed",
+      description: actions.error,
+      type: "error",
+    });
+  }, [actions.error]);
 
   const target = sync && current ? sync.target : null;
   const revealTarget = useStableCallback(() => {
@@ -134,11 +149,6 @@ function PdfPanel({
           }}
         />
       )}
-      {actions.error && (
-        <p role="alert" className="text-destructive px-3 py-2 text-xs">
-          {actions.error}
-        </p>
-      )}
       {printing && (
         <div className="text-muted-foreground flex items-center gap-2 border-b px-3 py-1 text-xs">
           <p role="status" className="min-w-0 flex-1 tabular-nums">
@@ -148,12 +158,6 @@ function PdfPanel({
             Cancel
           </Button>
         </div>
-      )}
-      {sync && current && (
-        <p className="text-muted-foreground border-b px-3 py-1 text-xs">
-          Cmd/Ctrl-click the PDF to reveal its source. Cmd/Ctrl-click source to
-          reveal it here.
-        </p>
       )}
       <div
         ref={viewport}

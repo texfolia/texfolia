@@ -118,7 +118,7 @@ export function AssistantHistory({
             className="min-w-0 flex-1 truncate text-xs font-medium"
             title={selected?.thread.title}
           >
-            {selected?.thread.title ?? "Agents"}
+            {selected?.thread.title ?? "New chat"}
           </h2>
           <Button
             variant="ghost"

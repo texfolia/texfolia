@@ -76,6 +76,7 @@ export function WorkspaceStatusBar({
   chrome,
   onChrome,
   onTogglePanel,
+  assistantAvailable,
   problemCount,
   unresolvedCommentCount,
   compileStatus,
@@ -95,6 +96,7 @@ export function WorkspaceStatusBar({
   chrome: WorkspaceChrome;
   onChrome: (patch: Partial<WorkspaceChrome>) => void;
   onTogglePanel: (view: PanelView) => void;
+  assistantAvailable: boolean;
   problemCount: number;
   unresolvedCommentCount: number;
   compileStatus: CompileStatus;
@@ -119,22 +121,25 @@ export function WorkspaceStatusBar({
       aria-label="Workspace status"
       className="z-20 flex h-8 shrink-0 items-center gap-1 border-t bg-(--status-background) px-1 text-xs text-(--status-foreground)"
     >
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="aria-pressed:bg-muted"
-        aria-label="Toggle chat history"
-        title="Chat history"
-        aria-pressed={chrome.historyOpen}
-        onClick={() => onChrome({ historyOpen: !chrome.historyOpen })}
-      >
-        <IconHistory />
-      </Button>
+      {assistantAvailable && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="aria-pressed:bg-muted"
+          aria-label="Toggle chat history"
+          title="Chat history"
+          aria-pressed={chrome.historyOpen}
+          onClick={() => onChrome({ historyOpen: !chrome.historyOpen })}
+        >
+          <IconHistory />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon-xs"
         className="aria-pressed:bg-muted"
         aria-label="Toggle agents sidebar"
+        title="AI assistant"
         aria-pressed={chrome.agentsOpen}
         onClick={() => onChrome({ agentsOpen: !chrome.agentsOpen })}
       >
@@ -170,7 +175,11 @@ export function WorkspaceStatusBar({
         disabled={compileDisabled}
         onClick={onCompile}
         aria-label={`Compile status: ${compileStatus}`}
-        title={compileStatus}
+        title={
+          compileStatus === "Compiling…"
+            ? "Compiling…"
+            : `${compileStatus} — click to compile`
+        }
       >
         {compileStatus === "Compiling…" ? (
           <Spinner aria-hidden />

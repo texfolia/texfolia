@@ -70,7 +70,7 @@ export async function projectPlan(
  * organizations' projects, the user's own subscription pays.
  */
 export async function aiEntitlement(
-  db: Db,
+  db: Pick<Db, "query">,
   userId: string,
   organizationId: string | null,
 ) {
@@ -111,3 +111,18 @@ export async function aiEntitlement(
   };
 }
 export type AiPayer = Awaited<ReturnType<typeof aiEntitlement>>;
+
+/** Whether the user can use the AI assistant in a project. */
+export async function hasAiEntitlement(
+  db: Pick<Db, "query">,
+  userId: string,
+  organizationId: string | null,
+) {
+  try {
+    await aiEntitlement(db, userId, organizationId);
+    return true;
+  } catch (error) {
+    if (error instanceof BillingError) return false;
+    throw error;
+  }
+}

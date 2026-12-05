@@ -24,6 +24,7 @@ import {
   type ProjectSearchMatch,
   searchProject,
 } from "#/lib/projects/search";
+import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
 import { draftSources } from "#/lib/workspace/file-drafts";
 import {
   useWorkspace,
@@ -57,6 +58,7 @@ export function ProjectSearch({
   const [showReplace, setShowReplace] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [replaceError, setReplaceError] = useState("");
+  const [mac] = useState(isMac);
   const [replaceNotice, setReplaceNotice] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const searchId = useId();
@@ -355,7 +357,7 @@ export function ProjectSearch({
               variant="ghost"
               size="icon-sm"
               aria-label="Replace all"
-              title="Replace all (Ctrl/Cmd+Enter)"
+              title={`Replace all (${bindingLabel("Mod+Enter", mac)})`}
               disabled={!canReplace}
               onClick={() => void replaceAll()}
             >
