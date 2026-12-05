@@ -46,6 +46,15 @@ export function Footer() {
               <a href="/docs/mcp">MCP server</a>
             </li>
             <li>
+              <Link to="/skills">Agent skills</Link>
+            </li>
+            <li>
+              <Link to="/open-source">Open source</Link>
+            </li>
+            <li>
+              <Link to="/brand">Brand</Link>
+            </li>
+            <li>
               <a href="https://github.com/texfolia/texfolia">GitHub</a>
             </li>
           </Column>
