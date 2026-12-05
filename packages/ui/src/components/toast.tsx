@@ -156,9 +156,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
   }
 
   if (type === "loading") {
-    icon = (
-      <IconLoader className="motion-safe:animate-spin" aria-hidden="true" />
-    );
+    icon = <IconLoader className="animate-spin" aria-hidden="true" />;
   }
 
   if (!icon) {
@@ -210,4 +208,21 @@ function Toaster({
   );
 }
 
-export { Toaster, toast };
+const createToastManager = ToastPrimitive.createToastManager;
+const useToastManager = ToastPrimitive.useToastManager;
+
+export {
+  Toaster,
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastContent,
+  ToastDescription,
+  ToastPortal,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+  createToastManager,
+  toast,
+  useToastManager,
+};

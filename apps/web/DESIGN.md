@@ -96,7 +96,7 @@ spacing:
 elevation:
   ring: "Nova ring-1 ring-foreground/10 on cards and dialogs"
   menu: "shadow-md"
-  backdrop: "bg-overlay + backdrop-blur-xs"
+  backdrop: "bg-black/30 + backdrop-blur-sm, as shipped by the primitive"
   dialog: "shadow-lg / shadow-xl as shipped by the primitive"
 motion:
   ease-out: "cubic-bezier(0.23, 1, 0.32, 1)"
@@ -176,7 +176,7 @@ components:
 - An edge-to-edge file tree, the one scoped exception to rounded Nova.
 - Inter throughout, including the landing page's display headings.
 
-**Component authority.** `components.json`: `base-rhea` style (Luma's soft, rounded geometry at product density), Base UI primitives (use `render`, not `asChild`), neutral base color, CSS variables, Tabler icons (`@tabler/icons-react`), and `@texfolia/ui/components/*` imports. The primitives live in the private `@texfolia/ui` package (`packages/ui`); the app and the package each have a `components.json`, so `shadcn add` run in `apps/web` puts primitives in the package. The repo's shadcn skill (`.agents/skills/shadcn`) is the reference for component usage, and its critical rules are adopted below.
+**Component authority.** `components.json`: `base-rhea` style (Luma's soft, rounded geometry at product density), Base UI primitives (use `render`, not `asChild`), neutral base color, CSS variables, Tabler icons (`@tabler/icons-react`), and `@texfolia/ui/components/*` imports. The primitives live in the private `@texfolia/ui` package (`packages/ui`); the app and the package each have a `components.json`, so `shadcn add` run in `apps/web` puts primitives in the package. **The primitives are stock.** Every file in `packages/ui/src/components` is exactly what `shadcn add` writes (apart from `bun fmt`), so upstream updates apply cleanly with `add <component> --overwrite`. Change their look through tokens, variants and composition, or `className` at the call site, never by editing the file. Lint rules the upstream code breaks are off for that folder in `.oxlintrc.json`. The repo's shadcn skill (`.agents/skills/shadcn`) is the reference for component usage, and its critical rules are adopted below.
 
 ## Colors
 
@@ -212,7 +212,7 @@ The curated themes define only background, foreground, caret, selection, line-hi
 | `warning`     | `#9a6700`         | `#d29922` | LaTeX warnings, soft limits.                 |
 | `info`        | `#0969da`         | `#58a6ff` | Neutral notices.                             |
 | `highlight`   | `#f59e0b`         | `#f59e0b` | Commented text, shown behind the text.       |
-| `overlay`     | `rgba(0,0,0,0.1)` | same      | Dialog backdrop (a 10% dim).                 |
+| `overlay`     | `rgba(0,0,0,0.1)` | same      | Unused since the primitives went stock.      |
 
 Compiled PDF pages stay white whatever the theme: `pdf-original-surround`, `pdf-original-background`, `pdf-original-foreground`, `pdf-mark` and `pdf-mark-current` are fixed so search marks read on paper.
 
@@ -296,7 +296,7 @@ The site header is sticky and solid on every page, with a bottom border. The lan
 - Workspace regions are flat: theme surfaces separated by 1px borders. The dock gets no decorative cards, shadows or floating chrome.
 - Cards and dialogs keep Nova's subtle `ring-foreground/10` ring.
 - Menus, popovers and context menus keep the primitive's `shadow-md`. Dialogs and sheets keep their shipped shadow.
-- Dialogs, alert dialogs and sheets dim the page with the 10% `overlay` plus `backdrop-blur-xs` where supported.
+- Dialogs, alert dialogs and sheets dim the page with the stock `bg-black/30` and `backdrop-blur-sm`.
 - On the site, `shadow-sm` is used only for "paper" PDF mockups.
 
 ## Shapes
@@ -411,8 +411,9 @@ The functional reference is [Editor workspace](../../docs/features/editor-worksp
 
 1. Find the role first: an existing semantic variable, then an existing variant, then a new variant. Add a new token only when a role is missing, and add it to `resolveTheme`, the fallback and `@theme inline` (`packages/ui/src/styles/globals.css` for tokens the primitives use, `styles.css` for app-only ones) and this frontmatter together.
 2. Check new UI against at least one light and one dark catalog theme, because app colors come from the theme, not from `styles.css`.
-3. Before adding or updating a primitive, run `bunx --bun shadcn@latest docs <component>`. Preview upstream changes with `add <component> --diff` before editing anything in `packages/ui/src/components`.
-4. Update this file in the same change as any change to layout sizes, radii, tokens or a rule above.
+3. Before adding or updating a primitive, run `bunx --bun shadcn@latest docs <component>`. Install and update primitives only with `bunx --bun shadcn@latest add <component> --overwrite` in `packages/ui`, then `bun fmt`. Don't hand-edit `packages/ui/src/components`.
+4. Landing page motion uses the `motion` package (`motion/react`), not keyframes or utilities in `styles.css`. Animate opacity, transform or filter only, and show the finished state under reduced motion.
+5. Update this file in the same change as any change to layout sizes, radii, tokens or a rule above.
 
 ## Known Gaps
 

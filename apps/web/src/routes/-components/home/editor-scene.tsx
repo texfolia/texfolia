@@ -5,6 +5,8 @@ import {
   IconGitBranch,
   IconSparkles,
 } from "@tabler/icons-react";
+import { motion, useReducedMotion } from "motion/react";
+import type { ReactNode } from "react";
 
 import {
   Avatar,
@@ -17,6 +19,58 @@ import {
   Stage,
   Tabs,
 } from "./scene-kit";
+
+// The scene's one moment: the agent's fix lands, then the compile finishes.
+// Opacity only, so nothing around it moves. With reduced motion the finished
+// state shows as soon as the page hydrates.
+const ease = [0.23, 1, 0.32, 1] as const;
+
+function useMoment(delay: number, duration: number) {
+  return useReducedMotion() ? { duration: 0 } : { delay, duration, ease };
+}
+
+function Before({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  const transition = useMoment(1.2, 0.2);
+  return (
+    <motion.span
+      className={className}
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 0 }}
+      transition={transition}
+    >
+      {children}
+    </motion.span>
+  );
+}
+
+function After({
+  block,
+  className,
+  children,
+}: {
+  /** Renders a div, for block content such as the PDF table. */
+  block?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const Element = block ? motion.div : motion.span;
+  return (
+    <Element
+      className={className}
+      initial={{ opacity: 0, filter: "blur(2px)" }}
+      animate={{ opacity: 1, filter: "blur(0px)" }}
+      transition={useMoment(1.3, 0.36)}
+    >
+      {children}
+    </Element>
+  );
+}
 
 const lines: Parameters<typeof Code>[0]["lines"] = [
   {
@@ -46,16 +100,16 @@ const lines: Parameters<typeof Code>[0]["lines"] = [
     mark: "agent",
     content: (
       <span className="grid">
-        <span data-scene="old" className="[grid-area:1/1]">
+        <Before className="[grid-area:1/1]">
           <Cmd>\begin</Cmd>
           {"{tabel}"}
           <Muted>[htbp]</Muted>
-        </span>
-        <span data-scene="new" className="[grid-area:1/1]">
+        </Before>
+        <After className="[grid-area:1/1]">
           <Cmd>\begin</Cmd>
           {"{table}"}
           <Muted>[htbp]</Muted>
-        </span>
+        </After>
       </span>
     ),
   },
@@ -225,18 +279,12 @@ function AgentPanel() {
         </div>
       </div>
       <div className="grid">
-        <span
-          data-scene="old"
-          className="text-muted-foreground [grid-area:1/1]"
-        >
+        <Before className="text-muted-foreground [grid-area:1/1]">
           Compiling…
-        </span>
-        <span
-          data-scene="new"
-          className="flex items-center gap-1.5 [grid-area:1/1]"
-        >
+        </Before>
+        <After className="flex items-center gap-1.5 [grid-area:1/1]">
           <IconCheck className="size-3.5" /> Compiled, 6 pages
-        </span>
+        </After>
       </div>
     </div>
   );
@@ -255,11 +303,8 @@ function PdfPane() {
           Gains were largest on the fen site, where the water table stayed high
           through each summer.
         </p>
-        <figure
-          data-scene="new"
-          className="mt-1 flex flex-col items-center gap-1.5"
-        >
-          <figcaption>Table 2: Soil carbon (Mg C ha⁻¹).</figcaption>
+        <After block className="mt-1 flex flex-col items-center gap-1.5">
+          <span>Table 2: Soil carbon (Mg C ha⁻¹).</span>
           <table className="w-4/5 border-y border-current tabular-nums">
             <thead>
               <tr className="border-b border-current/60">
@@ -282,7 +327,7 @@ function PdfPane() {
               ))}
             </tbody>
           </table>
-        </figure>
+        </After>
         <p>
           Grazed and ungrazed plots differed most in the upper 10 cm, which we
           discuss in Section 3.
@@ -295,7 +340,7 @@ function PdfPane() {
 export function EditorScene() {
   return (
     <Stage
-      className="home-scene h-[30rem] sm:h-[38rem] lg:h-[42rem]"
+      className="h-[30rem] sm:h-[38rem] lg:h-[42rem]"
       label="Example Texfolia project: an AI agent fixes a misspelled table environment in results.tex while two coauthors edit, and the compiled PDF shows the table."
     >
       <Panel className="h-full">

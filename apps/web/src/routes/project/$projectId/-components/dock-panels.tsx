@@ -231,6 +231,17 @@ function BinaryFile({ node }: { node: ProjectNode }) {
   );
 }
 
+// Unsaved files show a dot in the close button's place, so marking a tab
+// never changes its width or moves the button. Hovering the tab or focusing
+// it from the keyboard brings the close button back.
+const unsavedTab = cn(
+  "[&_.dv-default-tab-action]:visible [&_.dv-default-tab-action]:relative",
+  "[&_.dv-default-tab-action>*]:invisible",
+  "[&_.dv-default-tab-action]:after:absolute [&_.dv-default-tab-action]:after:inset-0 [&_.dv-default-tab-action]:after:m-auto [&_.dv-default-tab-action]:after:size-2 [&_.dv-default-tab-action]:after:rounded-full [&_.dv-default-tab-action]:after:bg-current",
+  "hover:[&_.dv-default-tab-action]:after:hidden hover:[&_.dv-default-tab-action>*]:visible",
+  "in-[.dv-tab:focus-visible]:[&_.dv-default-tab-action]:after:hidden in-[.dv-tab:focus-visible]:[&_.dv-default-tab-action>*]:visible",
+);
+
 export function FileTab(
   props: IDockviewPanelHeaderProps<{ preview?: boolean; dirty?: boolean }>,
 ) {
@@ -240,10 +251,10 @@ export function FileTab(
       <ContextMenuTrigger
         render={<div />}
         className={cn(
-          "file-tab h-full",
+          "h-full",
           props.params.preview ? "italic" : "not-italic",
+          props.params.dirty && unsavedTab,
         )}
-        data-dirty={props.params.dirty || undefined}
       >
         <DockviewDefaultTab
           {...props}

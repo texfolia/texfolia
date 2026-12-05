@@ -1,5 +1,3 @@
-"use client";
-
 import { cn } from "cn";
 import * as React from "react";
 import * as RechartsPrimitive from "recharts";
@@ -91,7 +89,6 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
 
   return (
     <style
-      // oxlint-disable-next-line react/no-danger -- CSS variables built from the chart config.
       dangerouslySetInnerHTML={{
         __html: Object.entries(THEMES)
           .map(
@@ -152,7 +149,7 @@ function ChartTooltipContent({
     }
 
     const [item] = payload;
-    const key = String(labelKey ?? item?.dataKey ?? item?.name ?? "value");
+    const key = `${labelKey ?? item?.dataKey ?? item?.name ?? "value"}`;
     const itemConfig = getPayloadConfigFromPayload(config, item, key);
     const value =
       !labelKey && typeof label === "string"
@@ -200,7 +197,7 @@ function ChartTooltipContent({
         {payload
           .filter((item) => item.type !== "none")
           .map((item, index) => {
-            const key = String(nameKey ?? item.name ?? item.dataKey ?? "value");
+            const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`;
             const itemConfig = getPayloadConfigFromPayload(config, item, key);
             const indicatorColor = color ?? item.payload?.fill ?? item.color;
 
@@ -299,7 +296,7 @@ function ChartLegendContent({
       {payload
         .filter((item) => item.type !== "none")
         .map((item, index) => {
-          const key = String(nameKey ?? item.dataKey ?? "value");
+          const key = `${nameKey ?? item.dataKey ?? "value"}`;
           const itemConfig = getPayloadConfigFromPayload(config, item, key);
 
           return (
@@ -349,13 +346,15 @@ function getPayloadConfigFromPayload(
     key in payload &&
     typeof payload[key as keyof typeof payload] === "string"
   ) {
-    configLabelKey = payload[key as keyof typeof payload];
+    configLabelKey = payload[key as keyof typeof payload] as string;
   } else if (
     payloadPayload &&
     key in payloadPayload &&
     typeof payloadPayload[key as keyof typeof payloadPayload] === "string"
   ) {
-    configLabelKey = payloadPayload[key as keyof typeof payloadPayload];
+    configLabelKey = payloadPayload[
+      key as keyof typeof payloadPayload
+    ] as string;
   }
 
   return configLabelKey in config ? config[configLabelKey] : config[key];
@@ -367,4 +366,5 @@ export {
   ChartTooltipContent,
   ChartLegend,
   ChartLegendContent,
+  ChartStyle,
 };
