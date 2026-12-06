@@ -256,6 +256,36 @@ export function createProjectFilesStore({
         });
       return true;
     },
+    /**
+     * Applies a single-file save notification pushed over the events socket.
+     * Returns true when handled in memory without needing a `/metadata` fetch.
+     */
+    applySourceVersion(id: string, version: SourceVersion) {
+      if (!knownNodeIds.has(id)) return false;
+      const previous = sourceVersions[id];
+      if (
+        previous &&
+        previous.objectKey === version.objectKey &&
+        previous.updatedAt === version.updatedAt
+      )
+        return true;
+      if (previous && previous.updatedAt > version.updatedAt) return true;
+      sourceVersions[id] = {
+        objectKey: version.objectKey,
+        updatedAt: version.updatedAt,
+      };
+      applied = null;
+      if (previous?.objectKey !== version.objectKey)
+        setStatus({
+          ...status,
+          sourcesVersion: projectSourcesFingerprint({
+            nodes: nodes.toArray,
+            sourceVersions,
+          }),
+        });
+      for (const listener of refreshListeners) listener();
+      return true;
+    },
     createdTextSources,
     getStatus: () => status,
     subscribe: (listener: () => void) => {
@@ -443,6 +473,11 @@ export function ProjectFilesProvider({
         }
         if (event.version > seenVersion) {
           seenVersion = event.version;
+          if (
+            event.source &&
+            store.applySourceVersion(event.source.nodeId, event.source)
+          )
+            return;
           void refresh();
         }
         return;

@@ -142,4 +142,28 @@ describe("ProjectBuildEvents", () => {
 
     events.close();
   });
+
+  test("preserves single-file source metadata updates on metadata events", () => {
+    const sockets: FakeSocket[] = [];
+    const received: BuildEvent[] = [];
+    const events = new ProjectBuildEvents("project-4", undefined, () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as WebSocket;
+    });
+    events.subscribe((event) => received.push(event));
+
+    const socket = sockets[0];
+    socket?.open();
+    const source = {
+      nodeId: "node-1",
+      objectKey: "projects/project-4/sources/abc",
+      updatedAt: 1_700_000_000_000,
+    };
+    socket?.receive(JSON.stringify({ type: "metadata", version: 5, source }));
+
+    expect(received).toEqual([{ kind: "metadata", version: 5, source }]);
+
+    events.close();
+  });
 });

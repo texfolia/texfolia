@@ -3,29 +3,39 @@
  * object with no duty planned has no alarm, so it can stay asleep.
  */
 export class DutyAlarm<Duty extends string> {
+  private cache: Map<Duty, number> | null = null;
+
   constructor(private storage: DurableObjectStorage) {
     storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS alarms (duty TEXT PRIMARY KEY, at INTEGER NOT NULL)",
     );
   }
 
-  private duties() {
-    return this.storage.sql
-      .exec<{ duty: Duty; at: number }>("SELECT * FROM alarms")
+  private load() {
+    if (this.cache) return this.cache;
+    const rows = this.storage.sql
+      .exec<{ duty: Duty; at: number }>("SELECT duty, at FROM alarms")
       .toArray();
+    this.cache = new Map(rows.map((entry) => [entry.duty, entry.at]));
+    return this.cache;
   }
 
   planned(duty: Duty) {
-    return this.duties().find((entry) => entry.duty === duty)?.at ?? null;
+    return this.load().get(duty) ?? null;
   }
 
   /** Schedules a duty, replacing its earlier time. */
   async plan(duty: Duty, at: number) {
-    this.storage.sql.exec(
-      "INSERT OR REPLACE INTO alarms VALUES (?, ?)",
-      duty,
-      Math.ceil(at),
-    );
+    const scheduled = Math.ceil(at);
+    const duties = this.load();
+    if (duties.get(duty) !== scheduled) {
+      this.storage.sql.exec(
+        "INSERT OR REPLACE INTO alarms VALUES (?, ?)",
+        duty,
+        scheduled,
+      );
+      duties.set(duty, scheduled);
+    }
     await this.setNext();
   }
 
@@ -42,19 +52,23 @@ export class DutyAlarm<Duty extends string> {
 
   /** Forgets a duty that ran, unless it was planned again meanwhile. */
   done(duty: Duty, now: number) {
+    const duties = this.load();
+    const planned = duties.get(duty);
+    if (planned === undefined || planned > now) return;
     this.storage.sql.exec(
       "DELETE FROM alarms WHERE duty = ? AND at <= ?",
       duty,
       now,
     );
+    duties.delete(duty);
   }
 
   idle() {
-    return this.duties().length === 0;
+    return this.load().size === 0;
   }
 
   async setNext() {
-    const at = Math.min(...this.duties().map((entry) => entry.at));
+    const at = Math.min(...this.load().values());
     if (Number.isFinite(at)) await this.storage.setAlarm(at);
   }
 }

@@ -38,6 +38,7 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
   }
 
   private access: LiveAccess | undefined;
+  private viewersCache = new WeakMap<WebSocket, Viewer>();
   private streams = new Map<string, Set<() => void>>();
   private catchingUp = new Set<string>();
   private alarms: DutyAlarm<Duty>;
@@ -58,7 +59,11 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
   }
 
   private viewer(ws: WebSocket): Viewer {
-    return v.parse(viewerSchema, ws.deserializeAttachment());
+    const cached = this.viewersCache.get(ws);
+    if (cached) return cached;
+    const parsed = v.parse(viewerSchema, ws.deserializeAttachment());
+    this.viewersCache.set(ws, parsed);
+    return parsed;
   }
 
   /** Accepts a viewer's socket. The caller has already authenticated them. */
@@ -74,7 +79,9 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
         return new Response("Project not found", { status: 404 });
       }
     const { 0: client, 1: server } = new WebSocketPair();
-    server.serializeAttachment({ projectId, userId } satisfies Viewer);
+    const viewer = { projectId, userId } satisfies Viewer;
+    server.serializeAttachment(viewer);
+    this.viewersCache.set(server, viewer);
     this.ctx.acceptWebSocket(server, userId === null ? [] : [userId]);
     server.send(this.liveFrame(projectId));
     for (const extra of this.extraLiveFrames(projectId)) server.send(extra);
@@ -99,8 +106,8 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
   }
 
   /** Sends the current frame to every viewer, checking only unverified ones. */
-  protected publish(projectId: string) {
-    this.broadcastFrame(projectId, this.liveFrame(projectId));
+  protected publish(projectId: string, frame = this.liveFrame(projectId)) {
+    this.broadcastFrame(projectId, frame);
   }
 
   /**

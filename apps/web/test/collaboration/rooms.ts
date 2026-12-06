@@ -268,14 +268,14 @@ export async function checkRooms({
       "The check never ran",
     );
     await eventually(
-      async () => (await usage()).databaseUses - before.databaseUses >= 2,
+      async () => (await usage()).databaseUses - before.databaseUses >= 1,
       "The check did not reach Postgres",
     );
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.equal(
       (await usage()).databaseUses - before.databaseUses,
-      2,
-      "The check connects once for access and once for files",
+      1,
+      "The check reuses one connection for access and files",
     );
     assert.equal(viewer.closeCode(), 0);
     const planned = await storage.exec<{ at: number }>(

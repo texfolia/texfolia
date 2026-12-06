@@ -18,6 +18,11 @@ import {
   readUpdates,
   writeSnapshot,
 } from "#/lib/collaboration/storage";
+import {
+  checkUpdate,
+  measureUsage,
+  type Usage,
+} from "#/lib/collaboration/usage";
 
 import {
   type AccountDocumentId,
@@ -27,6 +32,8 @@ import {
   maxAccountDocumentBytes,
   savedDocument,
 } from "./account-documents";
+
+type AccountSession = v.InferOutput<typeof accountSessionSchema>;
 
 const flushDelayMs = 2000;
 // Updates kept before the document is folded into one snapshot.
@@ -42,6 +49,10 @@ const userColor = "#2563eb";
 export class AccountSettings extends DurableObject<Env> {
   private documents = new Map<AccountDocumentId, Y.Doc>();
   private loading = new Map<AccountDocumentId, Promise<Y.Doc>>();
+  private sessions = new WeakMap<WebSocket, AccountSession>();
+  private sizes = new WeakMap<Y.Doc, Usage>();
+  private updateCounts = new Map<AccountDocumentId, number>();
+  private alarmScheduled = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -96,8 +107,17 @@ export class AccountSettings extends DurableObject<Env> {
       return new Response("Forbidden", { status: 403 });
     const pair = new WebSocketPair();
     pair[1].serializeAttachment(info);
+    this.sessions.set(pair[1], info);
     this.ctx.acceptWebSocket(pair[1]);
     return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  private session(ws: WebSocket): AccountSession {
+    const cached = this.sessions.get(ws);
+    if (cached) return cached;
+    const parsed = v.parse(accountSessionSchema, ws.deserializeAttachment());
+    this.sessions.set(ws, parsed);
+    return parsed;
   }
 
   private send(ws: WebSocket, message: MultiplexServerMessage) {
@@ -131,7 +151,12 @@ export class AccountSettings extends DurableObject<Env> {
       .toArray()[0];
     if (row) {
       Y.applyUpdate(doc, readSnapshot(sql, id, row.snapshot));
-      for (const update of readUpdates(sql, id)) Y.applyUpdate(doc, update);
+      let count = 0;
+      for (const update of readUpdates(sql, id)) {
+        Y.applyUpdate(doc, update);
+        count++;
+      }
+      this.updateCounts.set(id, count);
     } else {
       const owner = this.owner();
       const saved = owner
@@ -156,6 +181,7 @@ export class AccountSettings extends DurableObject<Env> {
         new Uint8Array(),
       );
       writeSnapshot(sql, id, Y.encodeStateAsUpdate(doc));
+      this.updateCounts.set(id, 0);
     }
     this.documents.set(id, doc);
     return doc;
@@ -165,7 +191,7 @@ export class AccountSettings extends DurableObject<Env> {
     ws: WebSocket,
     message: string | ArrayBuffer,
   ) {
-    const info = v.parse(accountSessionSchema, ws.deserializeAttachment());
+    const info = this.session(ws);
     let nodeId: string | undefined;
     try {
       const data = decodeMultiplexClientMessage(message);
@@ -190,7 +216,7 @@ export class AccountSettings extends DurableObject<Env> {
           await this.apply(ws, id, doc, data.update);
           break;
         case "save":
-          await this.flush(id);
+          await this.flushDocuments([id]);
           this.send(ws, {
             type: "saved",
             nodeId: id,
@@ -217,68 +243,99 @@ export class AccountSettings extends DurableObject<Env> {
     doc: Y.Doc,
     update: Uint8Array,
   ) {
-    // Checks the size on a copy, so a refused update leaves no trace.
-    const probe = new Y.Doc();
-    Y.applyUpdate(probe, Y.encodeStateAsUpdate(doc));
-    Y.applyUpdate(probe, update);
-    const size = Y.encodeStateAsUpdate(probe).byteLength;
-    probe.destroy();
-    if (size > maxAccountDocumentBytes)
-      throw new Error(`${id}.json is too large.`);
+    const usage = checkUpdate(
+      doc,
+      this.sizes.get(doc) ?? measureUsage(doc),
+      update,
+      {
+        maxTextBytes: maxAccountDocumentBytes,
+        maxHistoryBytes: maxAccountDocumentBytes,
+        errorMessage: `${id}.json is too large.`,
+      },
+    );
     Y.applyUpdate(doc, update);
+    this.sizes.set(doc, usage);
     const { sql } = this.ctx.storage;
     this.ctx.storage.transactionSync(() => {
       appendUpdate(sql, id, update);
       sql.exec("UPDATE documents SET dirty = 1 WHERE node_id = ?", id);
     });
+    this.updateCounts.set(id, (this.updateCounts.get(id) ?? 0) + 1);
     for (const ws of this.ctx.getWebSockets())
       if (ws !== from && ws.readyState === WebSocket.OPEN)
         this.send(ws, { type: "update", nodeId: id, update });
-    if ((await this.ctx.storage.getAlarm()) === null)
-      await this.ctx.storage.setAlarm(Date.now() + flushDelayMs);
+    if (!this.alarmScheduled) {
+      if ((await this.ctx.storage.getAlarm()) === null)
+        await this.ctx.storage.setAlarm(Date.now() + flushDelayMs);
+      this.alarmScheduled = true;
+    }
   }
 
-  // Copies a valid document to Postgres and folds its updates into a snapshot.
-  private async flush(id: AccountDocumentId) {
+  // Copies dirty valid documents to Postgres in one shared DB connection and
+  // folds long update journals into snapshots.
+  private async flushDocuments(ids: readonly AccountDocumentId[]) {
     const { sql } = this.ctx.storage;
-    const doc = await this.document(id);
-    const row = sql
-      .exec<{ dirty: number }>(
-        "SELECT dirty FROM documents WHERE node_id = ?",
-        id,
+    const dirtyRows = sql
+      .exec<{ node_id: string }>(
+        "SELECT node_id FROM documents WHERE dirty <> 0",
       )
-      .toArray()[0];
-    const updates = sql
-      .exec<{ count: number }>(
-        "SELECT count(*) AS count FROM updates WHERE node_id = ?",
-        id,
-      )
-      .one().count;
-    if (updates >= compactAfter)
-      this.ctx.storage.transactionSync(() => {
-        writeSnapshot(sql, id, Y.encodeStateAsUpdate(doc));
-        deleteUpdates(sql, id);
-      });
-    if (!row?.dirty) return;
+      .toArray();
+    const dirtySet = new Set(dirtyRows.map((row) => row.node_id));
+    const pending = ids.filter(
+      (id) =>
+        dirtySet.has(id) || (this.updateCounts.get(id) ?? 0) >= compactAfter,
+    );
+    if (!pending.length) return;
+
+    const toPersist: Partial<
+      Record<AccountDocumentId, Record<string, unknown>>
+    > = {};
+    const toClear: AccountDocumentId[] = [];
+
+    for (const id of pending) {
+      const doc = await this.document(id);
+      const count = this.updateCounts.get(id) ?? 0;
+      if (count >= compactAfter) {
+        const snapshot = Y.encodeStateAsUpdate(doc);
+        this.ctx.storage.transactionSync(() => {
+          writeSnapshot(sql, id, snapshot);
+          deleteUpdates(sql, id);
+        });
+        const usage = this.sizes.get(doc);
+        if (usage) usage.historyBytes = snapshot.byteLength;
+        this.updateCounts.set(id, 0);
+      }
+      if (!dirtySet.has(id)) continue;
+      // An invalid document stays here until it is fixed; Postgres keeps the
+      // last valid one.
+      const value = savedDocument(id, doc.getText("source").toString());
+      if (value) toPersist[id] = value;
+      toClear.push(id);
+    }
+
+    if (!toClear.length) return;
     const owner = this.owner();
-    const value = savedDocument(id, doc.getText("source").toString());
-    // An invalid document stays here until it is fixed; Postgres keeps the
-    // last valid one.
-    if (owner && value)
+    if (owner && Object.keys(toPersist).length > 0) {
+      const updatedAt = new Date();
       await this.withDb((db) =>
         db
           .insert(userSettings)
-          .values({ userId: owner, [id]: value, updatedAt: new Date() })
+          .values({ userId: owner, ...toPersist, updatedAt })
           .onConflictDoUpdate({
             target: userSettings.userId,
-            set: { [id]: value, updatedAt: new Date() },
+            set: { ...toPersist, updatedAt },
           }),
       );
-    sql.exec("UPDATE documents SET dirty = 0 WHERE node_id = ?", id);
+    }
+    this.ctx.storage.transactionSync(() => {
+      for (const id of toClear)
+        sql.exec("UPDATE documents SET dirty = 0 WHERE node_id = ?", id);
+    });
   }
 
   override async alarm() {
-    for (const id of accountDocumentIds) await this.flush(id);
+    this.alarmScheduled = false;
+    await this.flushDocuments(accountDocumentIds);
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string) {

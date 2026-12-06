@@ -55,14 +55,21 @@ async function optionalBuilds(projectId: string, namespace?: BuildsNamespace) {
   return buildsFor(projectId, namespace).catch(() => null);
 }
 
+export type MetadataSourceUpdate = {
+  nodeId: string;
+  objectKey: string | null;
+  updatedAt: number;
+};
+
 export async function notifyProjectMetadataChanged(
   projectId: string,
   namespace?: BuildsNamespace,
+  source?: MetadataSourceUpdate,
 ) {
   try {
     await (
       await optionalBuilds(projectId, namespace)
-    )?.notifyMetadata(projectId);
+    )?.notifyMetadata(projectId, undefined, source);
   } catch (error) {
     console.error("Project change committed but metadata notification failed", {
       projectId,

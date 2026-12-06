@@ -5,9 +5,15 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
+import {
+  compactWireSnapshot,
+  type CoordinatorBuild,
+  ProjectCoordinatorCore,
+  type RecentJobStore,
+} from "./coordinator";
 import type { TestEngine } from "./engine.testing";
 import { createBuildsRuntime } from "./runtime.testing";
-import { buildText } from "./stores.testing";
+import { buildText, memoryStore } from "./stores.testing";
 
 const output = (source: string) => ({
   pdf: new TextEncoder().encode(`%PDF-${source}`),
@@ -419,5 +425,109 @@ test("fast preview skips background convergence on prose-only edits and clean bu
   } finally {
     await runtime.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("normalized recentJobs stay out of saved state blobs and wire broadcasts stay compact", async () => {
+  const projectId = crypto.randomUUID();
+  const savedBlobs: string[] = [];
+  const published: {
+    frame: ReturnType<typeof compactWireSnapshot>;
+    currentTerminal: boolean;
+  }[] = [];
+  const recentMap = new Map<string, CoordinatorBuild>();
+  const recentJobs: RecentJobStore = {
+    get: (id) => recentMap.get(id) ?? null,
+    put: (job) => {
+      recentMap.set(job.id, job);
+    },
+    clear: () => {
+      recentMap.clear();
+    },
+  };
+  const bigLog = "L".repeat(32 * 1024);
+  const store = memoryStore();
+  const core = new ProjectCoordinatorCore({
+    projectId,
+    saved: null,
+    save: (value) => savedBlobs.push(value),
+    recentJobs,
+    publish: (snapshot, detail) =>
+      published.push({
+        frame: compactWireSnapshot(snapshot, {
+          includeCurrentOutput: detail.currentTerminal,
+        }),
+        currentTerminal: detail.currentTerminal,
+      }),
+    schedule: async () => {},
+    overflow: async () => {},
+    store,
+    engine: async (_project, context) => {
+      const key = `projects/${projectId}/builds/${context.jobId}/main.pdf`;
+      const pdf = new TextEncoder().encode("%PDF-test");
+      await store.create(key, pdf);
+      return {
+        files: [{ path: "main.pdf", key, sizeBytes: pdf.byteLength }],
+        sizeBytes: pdf.byteLength,
+        log: bigLog,
+        diagnostics: [
+          {
+            severity: "warning",
+            message: "Overfull hbox",
+            path: "main.tex",
+            line: 1,
+          },
+        ],
+        timing: unknownEngineTiming,
+      };
+    },
+  });
+
+  try {
+    const firstId = crypto.randomUUID();
+    const secondId = crypto.randomUUID();
+    await core.submit(
+      firstId,
+      { mainFile: "main.tex", version: "v1" },
+      "sub-1",
+      "pro",
+      undefined,
+      { clean: false, builtBy: "Alice", immediate: true },
+    );
+    await core.wake();
+
+    // Terminal publish includes current's log/diagnostics once, never on latestBuild.
+    const terminalEvent = published.find((e) => e.currentTerminal);
+    expect(terminalEvent).toBeDefined();
+    expect(terminalEvent?.frame.current?.log).toBe(bigLog);
+    expect(terminalEvent?.frame.current?.diagnostics?.length).toBe(1);
+    expect(terminalEvent?.frame.latestBuild?.log).toBeUndefined();
+    expect(terminalEvent?.frame.latestBuild?.diagnostics).toBeUndefined();
+
+    // Non-terminal change broadcasts compact frames without repeating logs/diagnostics.
+    await core.changed();
+    const afterChanged = published.at(-1);
+    expect(afterChanged?.currentTerminal).toBe(false);
+    expect(afterChanged?.frame.stale).toBe(true);
+    expect(afterChanged?.frame.current?.log).toBeUndefined();
+    expect(afterChanged?.frame.latestBuild?.log).toBeUndefined();
+
+    // Submitting a second build moves the first into normalized recentJobs, not state_chunks.
+    await core.submit(
+      secondId,
+      { mainFile: "main.tex", version: "v2" },
+      "sub-2",
+      "pro",
+      undefined,
+      { clean: false, builtBy: "Alice", immediate: true },
+    );
+    expect(recentMap.has(firstId)).toBe(true);
+    expect((await core.get(firstId))?.id).toBe(firstId);
+    const lastBlob = JSON.parse(savedBlobs.at(-1) ?? "{}") as {
+      recentJobs?: unknown[];
+    };
+    expect(lastBlob.recentJobs).toEqual([]);
+  } finally {
+    await core.close();
   }
 });

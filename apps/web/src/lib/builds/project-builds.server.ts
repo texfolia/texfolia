@@ -9,10 +9,12 @@ import { sendEmail } from "#/lib/email/delivery";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 import { withBuckets } from "#/lib/storage/buckets";
 
-import { liveUserHeader } from "./client";
+import { liveUserHeader, type MetadataSourceUpdate } from "./client";
 import { createCompilerEngine, fetchCompiler } from "./compiler";
 import {
+  compactWireSnapshot,
   type editorVersionSchema,
+  parseCoordinatorBuild,
   ProjectCoordinatorCore,
 } from "./coordinator";
 import { reconcileProjectJob } from "./job-persistence.server";
@@ -69,6 +71,7 @@ export class CompileUsage extends DurableObject<Env> {
 /** One project's builds: admission, debounce, history, artifacts, and push. */
 export class ProjectBuilds extends LiveProject {
   private core: ProjectCoordinatorCore | undefined;
+  private cachedMetadataVersion: number | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
@@ -79,16 +82,24 @@ export class ProjectBuilds extends LiveProject {
       "CREATE TABLE IF NOT EXISTS state_chunks (part INTEGER PRIMARY KEY, value TEXT NOT NULL)",
     );
     ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS recent_jobs (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, data TEXT NOT NULL)",
+    );
+    ctx.storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS recent_jobs_by_seq ON recent_jobs (seq)",
+    );
+    ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
     );
   }
 
   private metadataVersion(): number {
-    return (
+    if (this.cachedMetadataVersion !== null) return this.cachedMetadataVersion;
+    const version =
       this.ctx.storage.sql
         .exec<{ version: number }>("SELECT version FROM metadata WHERE id = 1")
-        .toArray()[0]?.version ?? 0
-    );
+        .toArray()[0]?.version ?? 0;
+    this.cachedMetadataVersion = version;
+    return version;
   }
 
   private bumpMetadataVersion(): number {
@@ -97,11 +108,19 @@ export class ProjectBuilds extends LiveProject {
       "INSERT OR REPLACE INTO metadata (id, version) VALUES (1, ?)",
       next,
     );
+    this.cachedMetadataVersion = next;
     return next;
   }
 
-  private metadataFrame(version = this.metadataVersion()): string {
-    return JSON.stringify({ type: "metadata", version });
+  private metadataFrame(
+    version = this.metadataVersion(),
+    source?: MetadataSourceUpdate,
+  ): string {
+    return JSON.stringify(
+      source
+        ? { type: "metadata", version, source }
+        : { type: "metadata", version },
+    );
   }
 
   /** The version the next connecting workspace tab would be sent. */
@@ -110,9 +129,17 @@ export class ProjectBuilds extends LiveProject {
   }
 
   /** Broadcasts a metadata invalidation event to connected workspace tabs. */
-  notifyMetadata(projectId: string, userIds?: readonly string[]) {
+  notifyMetadata(
+    projectId: string,
+    userIds?: readonly string[],
+    source?: MetadataSourceUpdate,
+  ) {
     const version = this.bumpMetadataVersion();
-    this.broadcastFrame(projectId, this.metadataFrame(version), userIds);
+    this.broadcastFrame(
+      projectId,
+      this.metadataFrame(version, source),
+      userIds,
+    );
   }
 
   /** Broadcasts a single-thread comment update to signed-in workspace tabs. */
@@ -136,6 +163,12 @@ export class ProjectBuilds extends LiveProject {
     );
     let lastSaved = rows.map((row) => row.value).join("");
     let identitySaved = rows.length > 0;
+    let recentJobSeq =
+      sql
+        .exec<{ maxSeq: number }>(
+          "SELECT coalesce(max(seq), 0) AS maxSeq FROM recent_jobs",
+        )
+        .toArray()[0]?.maxSeq ?? 0;
     const store = artifactStore(this.env.BUILD_ARTIFACTS);
     const compile = createCompilerEngine({
       projectId,
@@ -144,6 +177,35 @@ export class ProjectBuilds extends LiveProject {
     this.core = new ProjectCoordinatorCore({
       projectId,
       saved: lastSaved || null,
+      recentJobs: {
+        get: (id) => {
+          const row = sql
+            .exec<{ data: string }>(
+              "SELECT data FROM recent_jobs WHERE id = ?",
+              id,
+            )
+            .toArray()[0];
+          return row ? parseCoordinatorBuild(row.data) : null;
+        },
+        put: (job, maxCount) => {
+          const seq = ++recentJobSeq;
+          this.ctx.storage.transactionSync(() => {
+            sql.exec(
+              "INSERT OR REPLACE INTO recent_jobs (id, seq, data) VALUES (?, ?, ?)",
+              job.id,
+              seq,
+              JSON.stringify(job),
+            );
+            sql.exec(
+              "DELETE FROM recent_jobs WHERE id NOT IN (SELECT id FROM recent_jobs ORDER BY seq DESC LIMIT ?)",
+              maxCount,
+            );
+          });
+        },
+        clear: () => {
+          sql.exec("DELETE FROM recent_jobs");
+        },
+      },
       save: (value) => {
         if (value === lastSaved) return;
         const nextChunks = new Map<number, string>();
@@ -177,7 +239,15 @@ export class ProjectBuilds extends LiveProject {
         for (const [part, chunk] of nextChunks) savedChunks.set(part, chunk);
         lastSaved = value;
       },
-      publish: () => this.publish(projectId),
+      publish: (snapshot, detail) =>
+        this.publish(
+          projectId,
+          JSON.stringify(
+            compactWireSnapshot(snapshot, {
+              includeCurrentOutput: detail.currentTerminal,
+            }),
+          ),
+        ),
       reconcileJob: async (job) => {
         const connectionString = this.env.HYPERDRIVE?.connectionString;
         if (!connectionString) return;
@@ -281,7 +351,11 @@ export class ProjectBuilds extends LiveProject {
   }
 
   protected override liveFrame(projectId: string) {
-    return JSON.stringify(this.coordinator(projectId).snapshot());
+    return JSON.stringify(
+      compactWireSnapshot(this.coordinator(projectId).snapshot(), {
+        includeCurrentOutput: false,
+      }),
+    );
   }
 
   protected override extraLiveFrames() {

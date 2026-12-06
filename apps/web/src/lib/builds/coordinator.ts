@@ -1,5 +1,6 @@
 import {
   type ArtifactManifest,
+  type BuildSnapshot,
   buildSnapshotSchema,
   engineSchema,
   failedJobSchema,
@@ -46,6 +47,70 @@ export type CoordinatorSnapshot = v.InferOutput<
   typeof coordinatorSnapshotSchema
 >;
 type Build = v.InferOutput<typeof buildSchema>;
+export type CoordinatorBuild = Build;
+export type RecentJobStore = {
+  get: (id: string) => CoordinatorBuild | null;
+  put: (job: CoordinatorBuild, maxCount: number) => void;
+  clear: () => void;
+};
+
+export function parseCoordinatorBuild(raw: string): CoordinatorBuild {
+  return v.parse(buildSchema, JSON.parse(raw));
+}
+
+function compactBuildState(
+  build: Build | null,
+  includeOutput: boolean,
+): BuildSnapshot["current"] {
+  if (!build) return null;
+  return {
+    id: build.id,
+    revision: build.revision,
+    status: build.status,
+    ...(build.passMode !== undefined ? { passMode: build.passMode } : {}),
+    ...(build.needsConvergence !== undefined
+      ? { needsConvergence: build.needsConvergence }
+      : {}),
+    ...(build.convergenceOf !== undefined
+      ? { convergenceOf: build.convergenceOf }
+      : {}),
+    ...(build.status === "failed" ? { error: build.error } : {}),
+    ...(includeOutput
+      ? {
+          log: build.log,
+          ...(build.diagnostics !== undefined
+            ? { diagnostics: build.diagnostics }
+            : {}),
+          ...(build.omittedDiagnostics !== undefined
+            ? { omittedDiagnostics: build.omittedDiagnostics }
+            : {}),
+        }
+      : {}),
+  };
+}
+
+/**
+ * Produces a compact WebSocket frame without internal fields or repeated logs.
+ * Only terminal `current` transitions include `log` and `diagnostics`.
+ */
+export function compactWireSnapshot(
+  snapshot: Pick<
+    CoordinatorSnapshot,
+    "revision" | "current" | "latestBuild" | "artifacts" | "stale"
+  >,
+  options: { includeCurrentOutput?: boolean } = {},
+): BuildSnapshot {
+  return {
+    revision: snapshot.revision,
+    current: compactBuildState(
+      snapshot.current,
+      Boolean(options.includeCurrentOutput),
+    ),
+    latestBuild: compactBuildState(snapshot.latestBuild, false),
+    stale: snapshot.stale,
+    artifacts: snapshot.artifacts,
+  };
+}
 export const editorVersionSchema = v.object({
   editorId: jobIdSchema,
   sequence: v.pipe(
@@ -183,8 +248,16 @@ export class ProjectCoordinatorCore {
       projectId: string;
       saved: string | null;
       save: (value: string) => void;
-      // Hears about every state change.
-      publish?: (snapshot: CoordinatorSnapshot) => void;
+      // Normalized storage for replaced/superseded jobs so they are not re-serialized on every transition.
+      recentJobs?: RecentJobStore;
+      // Hears about every public state change.
+      publish?: (
+        snapshot: Pick<
+          CoordinatorSnapshot,
+          "revision" | "current" | "latestBuild" | "artifacts" | "stale"
+        >,
+        detail: { currentTerminal: boolean },
+      ) => void;
       // Persists terminal job results to the app database directly.
       reconcileJob?: (job: ReconcilableJob) => Promise<void>;
       // Keeps non-critical post-compile bookkeeping alive off the completion path.
@@ -213,13 +286,23 @@ export class ProjectCoordinatorCore {
           maintenanceAt: null,
           recentJobs: [],
         };
+    if (options.recentJobs && this.state.recentJobs.length > 0) {
+      for (const job of this.state.recentJobs)
+        options.recentJobs.put(withoutDiagnostics(job), maxRecentJobs);
+      this.state.recentJobs = [];
+    }
     this.trimEditors();
   }
 
   private rememberJob(job: Build) {
+    const trimmed = withoutDiagnostics(job);
+    if (this.options.recentJobs) {
+      this.options.recentJobs.put(trimmed, maxRecentJobs);
+      return;
+    }
     this.state.recentJobs = [
       ...this.state.recentJobs.filter((entry) => entry.id !== job.id),
-      withoutDiagnostics(job),
+      trimmed,
     ].slice(-maxRecentJobs);
   }
 
@@ -259,11 +342,16 @@ export class ProjectCoordinatorCore {
     return next;
   }
 
-  private persist() {
+  private persist(
+    options: { publish?: boolean; currentTerminal?: boolean } = {},
+  ) {
     this.options.save(JSON.stringify(this.state));
-    if (this.options.publish || this.listeners.size > 0) {
+    if (options.publish !== false && this.options.publish)
+      this.options.publish(this.state, {
+        currentTerminal: Boolean(options.currentTerminal),
+      });
+    if (this.listeners.size > 0) {
       const snapshot = this.snapshot();
-      this.options.publish?.(snapshot);
       for (const listener of this.listeners) listener(snapshot);
     }
   }
@@ -414,7 +502,7 @@ export class ProjectCoordinatorCore {
           },
           pending: null,
         };
-        this.persist();
+        this.persist({ currentTerminal: true });
         this.runInBackground(this.reconcile(current));
         return { ...current, supersededId };
       }
@@ -480,6 +568,7 @@ export class ProjectCoordinatorCore {
       this.state.current = null;
       this.state.pending = null;
       this.state.recentJobs = [];
+      this.options.recentJobs?.clear();
       this.persist();
       for await (const key of this.options.store.keys(
         `projects/${this.options.projectId}/`,
@@ -506,7 +595,7 @@ export class ProjectCoordinatorCore {
       this.state.maintenanceAt < Date.now()
     ) {
       this.state.maintenanceAt = at;
-      this.persist();
+      this.persist({ publish: false });
     }
     if (!this.state.pending && !this.active)
       await this.options.schedule(this.state.maintenanceAt);
@@ -521,7 +610,7 @@ export class ProjectCoordinatorCore {
       if (this.state.pending || this.active) {
         // The build schedules maintenance again when it finishes.
         this.state.maintenanceAt = null;
-        this.persist();
+        this.persist({ publish: false });
         return null;
       }
       if (at > Date.now()) {
@@ -535,6 +624,7 @@ export class ProjectCoordinatorCore {
         this.state.latestBuild = null;
         this.state.current = null;
         this.state.recentJobs = [];
+        this.options.recentJobs?.clear();
         this.persist();
       }
       return { at, before, expired, revision: this.state.revision };
@@ -555,7 +645,7 @@ export class ProjectCoordinatorCore {
     await this.exclusive(async () => {
       if (this.state.maintenanceAt !== at) return;
       this.state.maintenanceAt = null;
-      this.persist();
+      this.persist({ publish: false });
       if (this.state.current || this.state.artifacts)
         await this.scheduleMaintenance(this.state.lastActivity + retentionMs);
     });
@@ -576,7 +666,7 @@ export class ProjectCoordinatorCore {
       await this.reconcile(result);
       this.state.current = result;
       this.state.pending = null;
-      this.persist();
+      this.persist({ currentTerminal: true });
       await this.scheduleMaintenance();
     });
   }
@@ -608,6 +698,7 @@ export class ProjectCoordinatorCore {
       return structuredClone(this.state.current);
     if (this.state.latestBuild?.id === id)
       return structuredClone(this.state.latestBuild);
+    if (this.options.recentJobs) return this.options.recentJobs.get(id);
     const recent = this.state.recentJobs.find((job) => job.id === id);
     return recent ? structuredClone(recent) : null;
   }
@@ -696,14 +787,14 @@ export class ProjectCoordinatorCore {
     const { pending, current } = this.state;
     if (!pending || !current || pending.delivery === "sent") return;
     pending.delivery = "queued";
-    this.persist();
+    this.persist({ publish: false });
     await this.options.schedule(Date.now() + 5000);
     await this.options.overflow(
       { projectId: this.options.projectId, revision: current.revision },
       current.plan,
     );
     pending.delivery = "sent";
-    this.persist();
+    this.persist({ publish: false });
   }
 
   private async start(revision?: number): Promise<boolean> {
@@ -874,7 +965,7 @@ export class ProjectCoordinatorCore {
         cleanRetried = true;
         await this.exclusive(async () => {
           this.state.cacheValid = false;
-          this.persist();
+          this.persist({ publish: false });
         });
         output = await this.options.engine(project, {
           ...context,
@@ -1045,7 +1136,7 @@ export class ProjectCoordinatorCore {
       this.state.pending = null;
       // Publish the terminal snapshot before awaiting Postgres log persistence
       // and timeline pruning so viewers complete without waiting on DB I/O.
-      this.persist();
+      this.persist({ currentTerminal: true });
       this.runInBackground(this.reconcile(result));
       emitCompileEvent({
         event: "compile_backend",
