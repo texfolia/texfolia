@@ -3,7 +3,7 @@ import { project, projectJob } from "@texfolia/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
-import { buildsFor } from "#/lib/builds/client";
+import { readBuildFile } from "#/lib/builds/storage";
 
 /**
  * Short-lived signed links to one build's PDF, for MCP clients. The link is a
@@ -145,7 +145,7 @@ export async function servePdfLink({
   )
     return refused();
   const [job] = await db
-    .select({ id: projectJob.id })
+    .select({ objectKey: projectJob.objectKey })
     .from(projectJob)
     .innerJoin(project, eq(project.id, projectJob.projectId))
     .where(
@@ -156,8 +156,9 @@ export async function servePdfLink({
         isNull(project.deletedAt),
       ),
     );
-  if (!job) return refused();
-  const body = await (await buildsFor(projectId)).artifact(projectId, jobId);
+  // A finished build's PDF never changes, so storage serves it directly.
+  const body =
+    job?.objectKey && (await readBuildFile(projectId, job.objectKey));
   if (!body) return refused();
   const maxAge = Math.max(0, Number(expires) - Math.floor(Date.now() / 1000));
   return new Response(body, {

@@ -19,7 +19,7 @@ import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
 import { pdfPath } from "./artifacts";
 import { compilePolicy } from "./limits";
 import { LivePdf } from "./live-pdf";
-import { type Engine, EngineError, HttpError, type ObjectStore } from "./types";
+import { type Engine, EngineError, HttpError } from "./types";
 
 export function parseEngineTiming(
   value: string | null | undefined,
@@ -101,7 +101,6 @@ const cancelTimeoutMs = 10_000;
  */
 export function createCompilerEngine(options: {
   projectId: string;
-  store: Pick<ObjectStore, "open">;
   fetch: FetchCompiler;
   pause?: (ms: number) => Promise<void>;
 }): Engine {
@@ -226,34 +225,20 @@ export function createCompilerEngine(options: {
           );
         }
         let sizeBytes = 0;
-        const saved = Promise.withResolvers<void>();
-        // Only a PDF that arrived waits on this.
-        saved.promise.catch(() => {});
         const pdfKey = `projects/${options.projectId}/builds/${id}/${pdfPath(input.mainFile)}`;
-        let result;
-        try {
-          result = await readCompileResponse(response.body, (size) => {
-            sizeBytes = size;
-            timing = { ...timing, firstPdfByteMs: performance.now() - started };
-            // A viewer that falls behind reads the copy the compiler saves.
-            const pdf = new LivePdf(
-              async (offset) =>
-                (await options.store.open(pdfKey, offset))?.body ?? null,
-            );
-            context.onPdf?.(pdf);
-            return {
-              write: (bytes) => pdf.write(bytes),
-              close: () => pdf.complete(saved.promise),
-              abort: (cause) => pdf.fail(cause),
-            };
-          });
-        } catch (error) {
-          saved.reject(error);
-          throw error;
-        }
+        const result = await readCompileResponse(response.body, (size) => {
+          sizeBytes = size;
+          timing = { ...timing, firstPdfByteMs: performance.now() - started };
+          const pdf = new LivePdf();
+          context.onPdf?.(pdf);
+          return {
+            write: (bytes) => pdf.write(bytes),
+            close: () => pdf.complete(),
+            abort: (cause) => pdf.fail(cause),
+          };
+        });
         context.signal?.throwIfAborted();
         if (result.pdf === undefined) {
-          saved.reject(new Error("The build has no PDF"));
           throw new HttpError(
             response.status,
             response.status === 408
@@ -277,10 +262,8 @@ export function createCompilerEngine(options: {
           result.pdf !== pdfPath(input.mainFile) ||
           !result.files.some((file) => file.key === pdfKey)
         ) {
-          saved.reject(new Error("Compiler returned an unexpected PDF"));
           throw new Error("Compiler returned an unexpected PDF");
         }
-        saved.resolve();
         const passMode = result.passMode ?? timing.passMode;
         const needsConvergence =
           result.needsConvergence ?? timing.needsConvergence ?? false;

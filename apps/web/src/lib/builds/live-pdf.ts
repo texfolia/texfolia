@@ -1,109 +1,84 @@
-// How far a viewer may fall behind before it reads the saved copy instead.
-const maxLagBytes = 1024 * 1024;
+import { maxPdfBytes } from "@texfolia/contracts";
 
 /**
- * A PDF on its way to storage. A viewer that keeps up from the start receives
- * it as it arrives. Any other viewer continues from the saved copy, so no PDF
- * is ever held in memory for someone who may not read it.
+ * A PDF on its way to storage. It keeps every byte that has arrived, so a
+ * viewer that joins after the first bytes, or reads slowly, still gets the
+ * whole PDF from memory and never waits for storage. All viewers share one
+ * copy, which the size limit bounds, held only while something refers to it.
  */
 export class LivePdf {
+  private chunks: Uint8Array[] = [];
   private written = 0;
   private state: "open" | "complete" | "failed" = "open";
-  private saved = Promise.withResolvers<void>();
-  private viewers = new Set<{
-    write: (bytes: Uint8Array) => void;
-    wake: () => void;
-  }>();
-
-  /** `open` reads the saved copy from an offset. */
-  constructor(
-    private open: (
-      offset: number,
-    ) => Promise<ReadableStream<Uint8Array> | null>,
-  ) {
-    this.saved.promise.catch(() => {});
-  }
+  private failure: unknown;
+  private waiting = new Set<() => void>();
 
   write(bytes: Uint8Array) {
+    if (this.state !== "open") return;
+    if (this.written + bytes.byteLength > maxPdfBytes) {
+      this.fail(new Error("The PDF exceeds 20 MiB"));
+      return;
+    }
     this.written += bytes.byteLength;
-    for (const viewer of this.viewers) viewer.write(bytes);
+    // The archive reuses its buffers.
+    this.chunks.push(bytes.slice());
+    this.wake();
   }
 
-  /** The whole PDF arrived. `saved` settles when storage has it, or never will. */
-  complete(saved: Promise<unknown>) {
+  /** The whole PDF arrived. */
+  complete() {
+    if (this.state !== "open") return;
     this.state = "complete";
-    saved.then(() => this.saved.resolve(), this.saved.reject);
-    for (const viewer of this.viewers) viewer.wake();
+    this.wake();
   }
 
   fail(cause: unknown) {
+    if (this.state !== "open") return;
     this.state = "failed";
-    this.saved.reject(cause);
-    for (const viewer of this.viewers) viewer.wake();
+    this.failure = cause;
+    this.chunks = [];
+    this.wake();
   }
 
+  private wake() {
+    const waiting = this.waiting;
+    this.waiting = new Set();
+    for (const resolve of waiting) resolve();
+  }
+
+  /** The PDF from its first byte, then each byte as it arrives. */
   read(): ReadableStream<Uint8Array> {
-    const queue: Uint8Array[] = [];
-    let queued = 0;
-    let sent = 0;
+    let next = 0;
     let cancelled = false;
-    // False once this viewer needs bytes that are no longer in memory.
-    let live = this.written === 0;
-    let saved: ReadableStreamDefaultReader<Uint8Array> | undefined;
-    let wake = () => {};
-    const viewer = {
-      write: (bytes: Uint8Array) => {
-        if (!live) return;
-        if (queued + bytes.byteLength > maxLagBytes) live = false;
-        else {
-          queued += bytes.byteLength;
-          queue.push(bytes.slice());
-        }
-        wake();
-      },
-      wake: () => wake(),
-    };
-    this.viewers.add(viewer);
+    let waiting: (() => void) | undefined;
     return new ReadableStream<Uint8Array>(
       {
         pull: async (controller) => {
           while (!cancelled) {
-            const chunk = queue.shift();
+            // A PDF cut short errors its viewers instead of ending.
+            if (this.state === "failed") throw this.failure;
+            const chunk = this.chunks[next];
             if (chunk) {
-              queued -= chunk.byteLength;
-              sent += chunk.byteLength;
+              next++;
               controller.enqueue(chunk);
               return;
             }
-            if (live && this.state === "open") {
-              await new Promise<void>((resolve) => {
-                wake = resolve;
-              });
-              continue;
-            }
-            // Rejects when the PDF never completed or could not be saved.
-            if (!live || this.state === "failed") await this.saved.promise;
-            if (sent < this.written && !saved) {
-              const body = await this.open(sent);
-              if (!body) throw new Error("The saved PDF is missing");
-              saved = body.getReader();
-              if (cancelled) await saved.cancel().catch(() => {});
-            }
-            const next = cancelled ? undefined : await saved?.read();
-            if (cancelled) return;
-            if (next?.value) controller.enqueue(next.value);
-            else {
-              this.viewers.delete(viewer);
+            if (this.state === "complete") {
               controller.close();
+              return;
             }
-            return;
+            await new Promise<void>((resolve) => {
+              waiting = resolve;
+              this.waiting.add(resolve);
+            });
+            waiting = undefined;
           }
         },
-        cancel: async () => {
+        cancel: () => {
           cancelled = true;
-          this.viewers.delete(viewer);
-          wake();
-          await saved?.cancel();
+          if (!waiting) return;
+          this.waiting.delete(waiting);
+          waiting();
         },
       },
       { highWaterMark: 0 },

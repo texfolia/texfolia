@@ -16,8 +16,18 @@ type TestEnv = Env & { SUBMISSIONS: Fetcher };
 
 export { CompileUsage };
 
-// The real coordinator, reporting each submission to the test.
+// The real coordinator, reporting each submission and output read to the test.
 export class ProjectBuilds extends Builds {
+  override async file(projectId: string, path: string) {
+    await (this.env as TestEnv).SUBMISSIONS.fetch("http://submissions/read");
+    return super.file(projectId, path);
+  }
+
+  override async artifact(projectId: string, id: string) {
+    await (this.env as TestEnv).SUBMISSIONS.fetch("http://submissions/read");
+    return super.artifact(projectId, id);
+  }
+
   override async submit(projectId: string, submission: BuildSubmission) {
     const { SUBMISSIONS } = this.env as TestEnv;
     await SUBMISSIONS.fetch("http://submissions/before");

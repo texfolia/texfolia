@@ -12,12 +12,14 @@ import { createCompilerEngine } from "./compiler";
 import { createBuildsRuntime } from "./runtime.testing";
 import type { ObjectStore } from "./types";
 
-for (const scenario of ["none", "disconnected"] as const) {
-  test(`PDF reaches its viewer before the result; ${scenario} keeps publication atomic`, async () => {
+// A viewer that waits for the PDF, leaves, or asks after its first bytes arrived.
+for (const scenario of ["waiting", "disconnected", "late"] as const) {
+  test(`PDF reaches a ${scenario} viewer before the result, and publication stays atomic`, async () => {
     const root = await mkdtemp(join(tmpdir(), "streaming-"));
     const path = join(root, "store.sqlite");
     const projectId = crypto.randomUUID();
     const release = Promise.withResolvers<void>();
+    const firstRead = Promise.withResolvers<void>();
     let tailArrived = false;
     const pdf = "%PDF-streamed";
     let store: ObjectStore | undefined;
@@ -39,17 +41,25 @@ for (const scenario of ["none", "disconnected"] as const) {
       const bytes = new Uint8Array(await response.arrayBuffer());
       // The PDF entry: its header block and one padded content block.
       const split = 1024;
+      let pulls = 0;
       return new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(bytes.slice(0, split));
-            void release.promise.then(() => {
+        new ReadableStream<Uint8Array>(
+          {
+            async pull(controller) {
+              if (pulls++ === 0) {
+                controller.enqueue(bytes.slice(0, split));
+                return;
+              }
+              // The engine has taken the whole PDF entry.
+              firstRead.resolve();
+              await release.promise;
               tailArrived = true;
               controller.enqueue(bytes.slice(split));
               controller.close();
-            });
+            },
           },
-        }),
+          { highWaterMark: 0 },
+        ),
         { headers: response.headers },
       );
     }, save);
@@ -59,7 +69,6 @@ for (const scenario of ["none", "disconnected"] as const) {
         store = coordinatorStore;
         return createCompilerEngine({
           projectId: owner,
-          store: coordinatorStore,
           fetch: compiler.fetch,
         });
       },
@@ -89,6 +98,7 @@ for (const scenario of ["none", "disconnected"] as const) {
       await submit("baseline.tex");
       const baseline = await terminal();
       const id = await submit("main.tex");
+      if (scenario === "late") await firstRead.promise;
       const preview = await coordinator.preview(
         id,
         new AbortController().signal,

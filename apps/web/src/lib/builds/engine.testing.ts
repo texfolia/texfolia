@@ -20,7 +20,7 @@ export type TestEngine = (
 /** Saves what a test engine returns, as the compiler saves its outputs. */
 export function savedOutputs(
   engine: TestEngine,
-  store: Pick<ObjectStore, "create" | "open">,
+  store: Pick<ObjectStore, "create">,
   projectId: string,
 ): Engine {
   return async (input, context) => {
@@ -32,15 +32,11 @@ export function savedOutputs(
       await store.create(folder + path, bytes);
       files.push({ path, key: folder + path, sizeBytes: bytes.byteLength });
     };
-    const pdf = new LivePdf(
-      async (offset) =>
-        (await store.open(folder + pdfPath(input.mainFile), offset))?.body ??
-        null,
-    );
+    const pdf = new LivePdf();
     context.onPdf?.(pdf);
     pdf.write(output.pdf);
     await save(pdfPath(input.mainFile), output.pdf);
-    pdf.complete(Promise.resolve());
+    pdf.complete();
     for (const [path, content] of Object.entries(output.files ?? {}))
       if (path !== pdfPath(input.mainFile)) await save(path, content);
     if (!output.files?.[logPath(input.mainFile)])

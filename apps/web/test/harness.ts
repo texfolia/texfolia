@@ -85,7 +85,7 @@ export async function builtServerWorkerOptions({
       COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
       ACCOUNT_SETTINGS: { className: "AccountSettings", useSQLite: true },
     },
-    r2Buckets: ["SOURCES"],
+    r2Buckets: ["SOURCES", "BUILD_ARTIFACTS"],
     hyperdrives: { HYPERDRIVE: connectionString },
     bindings: { ...authFixtureBindings, ...bindings },
   };
