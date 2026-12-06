@@ -18,7 +18,7 @@ import {
 } from "@texfolia/ui/components/input-otp";
 import { toast } from "@texfolia/ui/components/toast";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
 import { AuthShell } from "#/components/auth-shell";
@@ -68,12 +68,6 @@ const loginMethods = new Set<string>([
   ...socialProviders.map((provider) => provider.id),
   "email-otp",
 ]);
-
-const emailSchema = v.pipe(
-  v.string(),
-  v.trim(),
-  v.email("Enter a valid email address."),
-);
 
 function otpErrorMessage(error: { code?: string; status?: number }) {
   if (error.status === 429) {
@@ -223,8 +217,19 @@ function useLogin({
     });
   }
 
+  const schema = useMemo(
+    () =>
+      v.object({
+        email: v.pipe(
+          v.string(),
+          v.trim(),
+          v.email("Enter a valid email address."),
+        ),
+      }),
+    [],
+  );
   const form = useForm({
-    schema: v.object({ email: emailSchema }),
+    schema,
     initialInput: { email: "" },
   });
   const submitEmail = handleSubmit(form, ({ email }) =>
