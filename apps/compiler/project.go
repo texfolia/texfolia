@@ -11,13 +11,15 @@ const maxSourceFiles = 200
 
 // A project is a set of source paths, each hard-linked from a file on disk.
 type project struct {
-	engine    string
-	mainFile  string
-	files     map[string]string
-	cache     map[string][]byte
-	clean     bool
-	fast      bool
-	bibDigest string
+	engine         string
+	mainFile       string
+	files          map[string]string
+	cache          map[string][]byte
+	clean          bool
+	fast           bool
+	bibDigest      string
+	texLiveRelease string
+	artifacts      objects
 }
 
 func validPath(path string) bool {

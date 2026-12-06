@@ -72,6 +72,7 @@ type result struct {
 	buildLog
 	source    *os.Root
 	artifacts []string
+	builtFmt  *builtPreambleFmt
 }
 
 // buildLog is what a build's log says: the log itself, cut to the size the
@@ -388,25 +389,88 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	defer cancel()
 	output := filepath.Join(s.source(), "out")
 	fastPass := p.fast && hasAuxCache(p.cache)
-	// TeX runs where the main file is, as it resolves inputs from there.
-	var cmd *exec.Cmd
 	if fastPass {
 		timing.PassMode = "fast"
-		cmd = limitedCommand(ctx, s.box, p.engine, "-interaction=nonstopmode", "-file-line-error",
-			"-synctex=1", "-no-shell-escape", "-output-directory="+output, "./"+path.Base(p.mainFile))
 	} else {
 		timing.PassMode = "full"
-		cmd = limitedCommand(ctx, s.box, "latexmk", "-norc", engines[p.engine], "-silent", "-interaction=nonstopmode", "-file-line-error",
-			"-synctex=1", "-no-shell-escape", "-outdir="+output, "./"+path.Base(p.mainFile))
 	}
-	cmd.Dir = filepath.Join(s.source(), filepath.FromSlash(path.Dir(p.mainFile)))
-	cmd.Env = texEnvironment(s.home(), filepath.Join(s.runDir(), "tmp"))
+
+	pf := s.preparePreambleFmt(ctx, p, timeout, timing)
+	restoredMain := true
+	var restoreMainFn func()
+	restoreMain := func() {
+		if !restoredMain {
+			restoredMain = true
+			restoreMainFn()
+		}
+	}
+	if pf != nil {
+		if fn, writeErr := s.writeStrippedMain(p, pf); writeErr == nil {
+			restoreMainFn = fn
+			restoredMain = false
+			defer restoreMain()
+		} else {
+			pf = nil
+		}
+	}
+
+	buildCmd := func(fmtHash, fmtDir string) *exec.Cmd {
+		var cmd *exec.Cmd
+		if fastPass {
+			args := []string{"-interaction=nonstopmode", "-file-line-error", "-synctex=1", "-no-shell-escape"}
+			if fmtHash != "" {
+				args = append(args, "-fmt="+fmtHash)
+			}
+			args = append(args, "-output-directory="+output, "./"+path.Base(p.mainFile))
+			cmd = limitedCommand(ctx, s.box, p.engine, args...)
+		} else {
+			args := []string{"-norc", engines[p.engine], "-silent", "-interaction=nonstopmode", "-file-line-error", "-synctex=1", "-no-shell-escape"}
+			if fmtHash != "" {
+				args = append(args, "-latexoption=-fmt="+fmtHash)
+			}
+			args = append(args, "-outdir="+output, "./"+path.Base(p.mainFile))
+			cmd = limitedCommand(ctx, s.box, "latexmk", args...)
+		}
+		// TeX runs where the main file is, as it resolves inputs from there.
+		cmd.Dir = filepath.Join(s.source(), filepath.FromSlash(path.Dir(p.mainFile)))
+		cmd.Env = texEnvironment(s.home(), filepath.Join(s.runDir(), "tmp"), fmtDir)
+		return cmd
+	}
+
+	var fmtHash, fmtDir string
+	if pf != nil {
+		fmtHash, fmtDir = pf.hash, pf.fmtDir
+	}
+	cmd := buildCmd(fmtHash, fmtDir)
 	stdout, stderr := &limitedLog{max: maxConsoleBytes}, &limitedLog{max: maxConsoleBytes}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	timing.InputPrepMs = elapsedMs(prepStart)
 	compileStart := time.Now()
 	runErr := runLimited(cmd, s.box)
+	// If TeX rejected the cached .fmt binary itself, drop it and transparently
+	// retry with standard compilation so the user never sees a format failure.
+	if pf != nil && runErr != nil && ctx.Err() == nil {
+		name := strings.TrimSuffix(path.Base(p.mainFile), ".tex")
+		var quickLog string
+		if root, openErr := os.OpenRoot(s.source()); openErr == nil {
+			quickLog, _ = transcript(root, "out/"+name+".log")
+			_ = root.Close()
+		}
+		if isFormatError(string(stdout.data), string(stderr.data), quickLog) {
+			s.dropSlotFmt(p.engine+":"+pf.hash, pf.hash)
+			restoreMain()
+			pf = nil
+			miss := false
+			timing.PreambleCacheHit = &miss
+			stdout, stderr = &limitedLog{max: maxConsoleBytes}, &limitedLog{max: maxConsoleBytes}
+			cmd = buildCmd("", "")
+			cmd.Stdout, cmd.Stderr = stdout, stderr
+			compileStart = time.Now()
+			runErr = runLimited(cmd, s.box)
+		}
+	}
 	timing.CompileMs = elapsedMs(compileStart)
+	restoreMain()
 	outputStart := time.Now()
 	defer func() { timing.OutputMs = elapsedMs(outputStart) }()
 	source, err := os.OpenRoot(s.source())
@@ -508,6 +572,10 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	s.workspaceEngine = p.engine
 	s.workspaceFiles = maps.Clone(p.files)
 	s.workspaceCleanOut = cleanOut
+	var builtFmt *builtPreambleFmt
+	if pf != nil {
+		builtFmt = pf.built
+	}
 	return &result{
 		pdf:              pdf,
 		pdfName:          name + ".pdf",
@@ -519,6 +587,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		buildLog:         built,
 		source:           source,
 		artifacts:        artifacts,
+		builtFmt:         builtFmt,
 	}, nil
 }
 
@@ -597,7 +666,7 @@ func detectNeedsConvergence(prevCache map[string][]byte, source *os.Root, artifa
 // texEnvironment is all TeX sees of the service's environment. kpathsea reads
 // these over texmf.cnf, so documents cannot run commands or write outside the
 // project, and per-user caches stay in the slot.
-func texEnvironment(home, temporary string) []string {
+func texEnvironment(home, temporary, fmtDir string) []string {
 	env := []string{
 		"HOME=" + home,
 		"TMPDIR=" + temporary,
@@ -611,6 +680,10 @@ func texEnvironment(home, temporary string) []string {
 		"openin_any=a",
 		// Unwrapped logs keep paths and messages on one line for the log parser.
 		"max_print_line=10000",
+	}
+	if fmtDir != "" {
+		// Trailing colon keeps kpathsea's default system format search paths.
+		env = append(env, "TEXFORMATS="+fmtDir+":")
 	}
 	for _, key := range []string{"PATH", "LANG"} {
 		if value, ok := os.LookupEnv(key); ok {

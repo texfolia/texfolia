@@ -146,7 +146,7 @@ func writeFailure(w http.ResponseWriter, err error) {
 
 // writeResult sends the PDF first and flushes it, so a viewer can render while
 // every output is still being saved. result.json follows once they all are.
-func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path string) (artifactFile, error), saveCache func([]byte) error) {
+func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path string) (artifactFile, error), saveCache func([]byte) error, saveFmt func(engine, hash string, compressed []byte) error) {
 	stat, err := result.pdf.Stat()
 	if err != nil {
 		writeFailure(w, err)
@@ -192,6 +192,13 @@ func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path
 	}
 	if err != nil {
 		log.Printf("Saving the build cache failed: %v", err)
+	}
+	if result.builtFmt != nil && saveFmt != nil {
+		if compressed, compErr := compressFmt(result.builtFmt.data); compErr != nil {
+			log.Printf("Compressing the preamble format failed: %v", compErr)
+		} else if putErr := saveFmt(result.builtFmt.engine, result.builtFmt.hash, compressed); putErr != nil {
+			log.Printf("Saving the preamble format failed: %v", putErr)
+		}
 	}
 }
 

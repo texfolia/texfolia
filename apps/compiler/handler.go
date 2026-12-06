@@ -40,9 +40,10 @@ type service struct {
 	sources   objects
 	artifacts objects
 
-	mu        sync.Mutex
-	runs      map[string]*activeRun
-	cancelled *cancellations
+	mu             sync.Mutex
+	runs           map[string]*activeRun
+	cancelled      *cancellations
+	engineReleases map[string]string
 }
 
 type activeRun struct {
@@ -98,14 +99,15 @@ func newService(c config, store storage) (*service, error) {
 		return nil, err
 	}
 	s := &service{
-		config:    c,
-		projects:  store.projects,
-		sources:   store.sources,
-		artifacts: store.artifacts,
-		bootID:    fmt.Sprintf("%x", identity),
-		bootMs:    elapsedMs(processStarted),
-		runs:      map[string]*activeRun{},
-		cancelled: &cancellations{ids: map[string]bool{}},
+		config:         c,
+		projects:       store.projects,
+		sources:        store.sources,
+		artifacts:      store.artifacts,
+		bootID:         fmt.Sprintf("%x", identity),
+		bootMs:         elapsedMs(processStarted),
+		runs:           map[string]*activeRun{},
+		cancelled:      &cancellations{ids: map[string]bool{}},
+		engineReleases: map[string]string{},
 	}
 	for index := range c.slots {
 		s.slots = append(s.slots, newSlot(c.workDir, index, c.uidBase))
@@ -341,6 +343,10 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
 		defer cancel()
 		return s.artifacts.put(cacheCtx, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(cache), int64(len(cache)))
+	}, func(engine, hash string, compressed []byte) error {
+		fmtCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
+		defer cancel()
+		return s.artifacts.put(fmtCtx, fmtCacheKey(engine, hash), bytes.NewReader(compressed), int64(len(compressed)))
 	})
 }
 
@@ -359,13 +365,15 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 	}
 	timing.CacheUsed = hasAuxCache(slot.cache)
 	p := project{
-		engine:    request.Engine,
-		mainFile:  request.MainFile,
-		files:     paths,
-		cache:     slot.cache,
-		clean:     request.Clean,
-		fast:      request.Fast && !request.Clean,
-		bibDigest: bibDigest(files),
+		engine:         request.Engine,
+		mainFile:       request.MainFile,
+		files:          paths,
+		cache:          slot.cache,
+		clean:          request.Clean,
+		fast:           request.Fast && !request.Clean,
+		bibDigest:      bibDigest(files),
+		texLiveRelease: s.engineRelease(request.Engine),
+		artifacts:      s.artifacts,
 	}
 	result, err := slot.compile(ctx, p, timeout, timing)
 	if timing.InputPrepMs != nil && timing.CompileMs != nil {
@@ -377,6 +385,24 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 		timing.InputPrepMs = &prepared
 	}
 	return result, err
+}
+
+func (s *service) engineRelease(engine string) string {
+	s.mu.Lock()
+	release, ok := s.engineReleases[engine]
+	s.mu.Unlock()
+	if ok {
+		return release
+	}
+	release = detectTeXLiveRelease(engine)
+	s.mu.Lock()
+	if existing, exists := s.engineReleases[engine]; exists {
+		release = existing
+	} else {
+		s.engineReleases[engine] = release
+	}
+	s.mu.Unlock()
+	return release
 }
 
 // prewarm handles best-effort slot hydration on workspace open. It never queues
