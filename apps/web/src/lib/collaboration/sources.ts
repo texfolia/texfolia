@@ -9,10 +9,10 @@ import { and, eq, isNull } from "drizzle-orm";
 import { lockProject, type ProjectTransaction } from "#/lib/projects/access";
 import {
   checkProjectQuota,
-  commitSources,
   retireSources,
   type SourceBucket,
   type SourceUpload,
+  storeSource,
 } from "#/lib/storage/server";
 
 async function withCollaborationAccess<T>(
@@ -127,69 +127,78 @@ export async function sourceNode(
 }
 
 export async function persistMergedSource(options: {
-  db: Db;
+  withDb: <T>(operation: (db: Db) => Promise<T>) => Promise<T>;
   bucket: SourceBucket;
   projectId: string;
   nodeId: string;
   expectedObjectKeys: readonly (string | null)[];
   upload: SourceUpload;
 }) {
-  const { db, bucket, projectId, nodeId, expectedObjectKeys, upload } = options;
+  const { withDb, bucket, projectId, nodeId, expectedObjectKeys, upload } =
+    options;
   const { objectKey, sizeBytes } = upload;
-  const readNode = (tx: Pick<Db, "query">) =>
-    tx.query.projectNode.findFirst({
-      where: {
-        id: nodeId,
+  const cleanupUpload = () =>
+    bucket.delete([objectKey]).catch((deleteError: unknown) => {
+      console.error("Failed to clean up uncommitted source uploads", {
         projectId,
-        kind: "text",
-        deletedAt: { isNull: true },
-      },
-    });
-  const found = await readNode(db);
-  if (!found) return null;
-  await checkProjectQuota(db, projectId, {
-    previousSize: found.sizeBytes,
-    sizeBytes,
-  });
-  return commitSources({
-    db,
-    bucket,
-    projectId,
-    uploads: [upload],
-    run: async (tx) => {
-      const [live] = await tx
-        .select({ id: project.id })
-        .from(project)
-        .where(eq(project.id, projectId))
-        .for("update");
-      const node = live && (await readNode(tx));
-      if (!node) {
-        await retireSources(tx, projectId, [objectKey]);
-        return null;
-      }
-      await checkProjectQuota(tx, projectId, {
-        previousSize: node.sizeBytes,
-        sizeBytes,
+        count: 1,
+        error: deleteError,
       });
-      if (
-        node.objectKey !== objectKey &&
-        !expectedObjectKeys.includes(node.objectKey)
-      )
-        throw new Error(
-          "Source changed outside collaboration. Reopen the project before saving.",
-        );
-      if (node.objectKey !== objectKey)
-        await retireSources(tx, projectId, [node.objectKey]);
-      const updatedAt = new Date();
-      await tx
-        .update(projectNode)
-        .set({ objectKey, sizeBytes, updatedAt })
-        .where(eq(projectNode.id, nodeId));
-      await tx
-        .update(project)
-        .set({ updatedAt })
-        .where(eq(project.id, projectId));
-      return { objectKey, updatedAt: updatedAt.getTime() };
-    },
-  });
+    });
+  if (!upload.stored) {
+    const bytes =
+      typeof upload.bytes === "function" ? await upload.bytes() : upload.bytes;
+    await storeSource(bucket, { objectKey, bytes });
+  }
+  let committed: { objectKey: string; updatedAt: number } | null;
+  try {
+    committed = await withDb((db) =>
+      db.transaction(async (tx) => {
+        const [live] = await tx
+          .select({ id: project.id })
+          .from(project)
+          .where(eq(project.id, projectId))
+          .for("update");
+        const node =
+          live &&
+          (await tx.query.projectNode.findFirst({
+            where: {
+              id: nodeId,
+              projectId,
+              kind: "text",
+              deletedAt: { isNull: true },
+            },
+          }));
+        if (!node) return null;
+        await checkProjectQuota(tx, projectId, {
+          previousSize: node.sizeBytes,
+          sizeBytes,
+        });
+        if (
+          node.objectKey !== objectKey &&
+          !expectedObjectKeys.includes(node.objectKey)
+        )
+          throw new Error(
+            "Source changed outside collaboration. Reopen the project before saving.",
+          );
+        if (node.objectKey !== objectKey)
+          await retireSources(tx, projectId, [node.objectKey]);
+        const updatedAt = new Date();
+        await tx
+          .update(projectNode)
+          .set({ objectKey, sizeBytes, updatedAt })
+          .where(eq(projectNode.id, nodeId));
+        await tx
+          .update(project)
+          .set({ updatedAt })
+          .where(eq(project.id, projectId));
+        return { objectKey, updatedAt: updatedAt.getTime() };
+      }),
+    );
+  } catch (error) {
+    await cleanupUpload();
+    throw error;
+  }
+  if (!committed) await cleanupUpload();
+  return committed;
 }

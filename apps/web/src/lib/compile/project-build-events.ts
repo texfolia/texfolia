@@ -1,9 +1,16 @@
 import { type BuildSnapshot, buildSnapshotSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+const metadataSourceSchema = v.object({
+  nodeId: v.pipe(v.string(), v.minLength(1)),
+  objectKey: v.nullable(v.string()),
+  updatedAt: v.number(),
+});
+
 const metadataEventSchema = v.object({
   type: v.literal("metadata"),
   version: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  source: v.optional(metadataSourceSchema),
 });
 
 const commentEventSchema = v.object({
@@ -11,9 +18,11 @@ const commentEventSchema = v.object({
   threadId: v.pipe(v.string(), v.minLength(1)),
 });
 
+export type MetadataSourceUpdate = v.InferOutput<typeof metadataSourceSchema>;
+
 export type BuildEvent =
   | { kind: "snapshot"; snapshot: BuildSnapshot }
-  | { kind: "metadata"; version: number }
+  | { kind: "metadata"; version: number; source?: MetadataSourceUpdate }
   | { kind: "comment"; threadId: string }
   | { kind: "reconnected" }
   | { kind: "access-revoked" }
@@ -112,7 +121,11 @@ export class ProjectBuildEvents {
       )
         return;
       this.metadataVersion = metadata.output.version;
-      this.emit({ kind: "metadata", version: metadata.output.version });
+      this.emit({
+        kind: "metadata",
+        version: metadata.output.version,
+        ...(metadata.output.source ? { source: metadata.output.source } : {}),
+      });
       return;
     }
     const comment = v.safeParse(commentEventSchema, parsed);
