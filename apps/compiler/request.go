@@ -91,24 +91,32 @@ func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sourc
 		}
 		expected[file.hash] = true
 	}
-	if err := s.download(ctx, missing, sources); err != nil {
-		return nil, err
-	}
-	s.keepBlobs(expected)
-	paths := make(map[string]string, len(files))
-	for _, file := range files {
-		paths[file.path] = s.blobs[file.hash].path
-	}
 	if request.Clean || s.cacheEngine != request.Engine {
 		s.cache, s.cacheEngine = nil, ""
 	}
+	cacheCtx, cancelCache := context.WithCancel(ctx)
+	defer cancelCache()
+	var cacheWait sync.WaitGroup
 	switch {
 	case s.cacheEngine != "":
 		timing.ArchiveStatus = "warm"
 	case request.Clean:
 		timing.ArchiveStatus = "missing"
 	default:
-		s.restoreCache(ctx, cacheKey(request.ProjectID, request.Engine), request.Engine, artifacts, timing)
+		cacheWait.Go(func() {
+			s.restoreCache(cacheCtx, cacheKey(request.ProjectID, request.Engine), request.Engine, artifacts, timing)
+		})
+	}
+	if err := s.download(ctx, missing, sources); err != nil {
+		cancelCache()
+		cacheWait.Wait()
+		return nil, err
+	}
+	cacheWait.Wait()
+	s.keepBlobs(expected)
+	paths := make(map[string]string, len(files))
+	for _, file := range files {
+		paths[file.path] = s.blobs[file.hash].path
 	}
 	return paths, nil
 }

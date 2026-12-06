@@ -1,6 +1,12 @@
-import { previewTimingSchema } from "@texfolia/contracts";
+import {
+  type CompileEngine,
+  compileEngineSchema,
+  defaultCompileEngine,
+  previewTimingSchema,
+} from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
-import { projectJob } from "@texfolia/db/schema";
+import { project, projectJob } from "@texfolia/db/schema";
+import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -10,7 +16,6 @@ import {
   buildsFor,
   connectBuilds,
   immutableArtifact,
-  invalidateSourceBuild,
   previewBuild,
 } from "#/lib/builds/client";
 import { editorVersionSchema } from "#/lib/builds/coordinator";
@@ -20,10 +25,12 @@ import {
   reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
 import { lockProject } from "#/lib/projects/access";
+import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
-  savedConfigKey,
-  savedProjectSettings,
-} from "#/lib/projects/project-config.server";
+  assertProjectSourcePaths,
+  projectNodePaths,
+} from "#/lib/projects/paths";
+import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import {
   type RequestPrincipal,
   requestPrincipal,
@@ -38,7 +45,6 @@ import {
   sessionHistoryLimit,
   sessionHistoryParam,
 } from "./compile-history";
-import { compileMetadataVersion, sourcesCurrent } from "./sources";
 
 type CompileArgs = {
   request: Request;
@@ -163,6 +169,7 @@ async function checkProject(
           request.method === "GET" || request.method === "PATCH"
             ? "read"
             : "write",
+        lock: "share",
       }),
     );
   } catch (error) {
@@ -254,7 +261,7 @@ export const compileHandlers = {
       | {
           kind: "reserved";
           row: Awaited<ReturnType<typeof lockProject>>;
-          configKey: string | null | undefined;
+          configKey: string | null;
           version: string;
         };
     try {
@@ -264,9 +271,8 @@ export const compileHandlers = {
           projectId: params.projectId,
           userId: denied.userId,
           access: "write",
+          lock: "share",
         });
-        // The engine the saved texfolia.toml chooses, read with the sources.
-        const configKey = await savedConfigKey(tx, params.projectId);
         const kind = await reserveProjectJob(tx, {
           id,
           projectId: params.projectId,
@@ -274,10 +280,44 @@ export const compileHandlers = {
           receivedAt,
         });
         if (kind !== "reserved") return { kind };
-        const version = await compileMetadataVersion({
-          tx,
-          projectId: params.projectId,
-          userId: denied.userId,
+        const rows = await tx.query.projectNode.findMany({
+          columns: {
+            id: true,
+            projectId: true,
+            parentId: true,
+            name: true,
+            kind: true,
+            objectKey: true,
+            updatedAt: true,
+          },
+          where: { projectId: params.projectId, deletedAt: { isNull: true } },
+        });
+        assertProjectSourcePaths(rows);
+        const paths = projectNodePaths(rows);
+        const configKey =
+          rows.find(
+            (node) =>
+              node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
+          )?.objectKey ?? null;
+        const version = await projectMetadataVersion({
+          nodes: rows.map(({ id, projectId, parentId, name, kind }) => ({
+            id,
+            projectId,
+            parentId,
+            name,
+            kind,
+          })),
+          sourceVersions: Object.fromEntries(
+            rows
+              .filter((node) => node.kind !== "folder")
+              .map((node) => [
+                node.id,
+                {
+                  objectKey: node.objectKey,
+                  updatedAt: node.updatedAt.getTime(),
+                },
+              ]),
+          ),
         });
         return { kind, row, configKey, version };
       });
@@ -293,11 +333,33 @@ export const compileHandlers = {
       // uncertain. Reconcile through GET without resubmitting newer sources.
       return submissionResponse({ id, projectId: params.projectId });
     }
-    const plan = await compilePlan(db, denied.userId);
-    const { engine } = await savedProjectSettings(
-      await sourceBucket(),
-      prep.configKey,
-    );
+    const resolveEngine = async (): Promise<CompileEngine> => {
+      if (!prep.configKey) return defaultCompileEngine;
+      if (
+        prep.row.engineConfigKey === prep.configKey &&
+        v.is(compileEngineSchema, prep.row.engine)
+      )
+        return prep.row.engine;
+      const { engine } = await savedProjectSettings(
+        await sourceBucket(),
+        prep.configKey,
+      );
+      await db
+        .update(project)
+        .set({ engine, engineConfigKey: prep.configKey })
+        .where(eq(project.id, params.projectId))
+        .catch((error: unknown) => {
+          console.error("Failed to cache project engine", {
+            projectId: params.projectId,
+            error,
+          });
+        });
+      return engine;
+    };
+    const [plan, engine] = await Promise.all([
+      compilePlan(db, denied.userId),
+      resolveEngine(),
+    ]);
 
     let revision: number | undefined;
     try {
@@ -334,18 +396,11 @@ export const compileHandlers = {
               userId: denied.userId,
               builtBy: denied.name,
               clean: request.headers.get("X-Clean-Build") === "1",
+              immediate: request.headers.get("X-Auto-Compile") !== "1",
               editor: editor?.output,
             });
       if (result.ok) {
         revision = result.revision;
-        // An edit may have invalidated the project before this build existed.
-        const current = await sourcesCurrent({
-          db,
-          projectId,
-          userId: denied.userId,
-          version: prep.version,
-        }).catch(() => false);
-        if (!current) await invalidateSourceBuild(projectId);
       } else {
         const { status, error, log, retryAfter } = result;
         await reconcileProjectJob(db, projectId, {
@@ -400,8 +455,16 @@ export const compileHandlers = {
       columns: { id: true, status: true, timing: true },
       where: { id: id.output, projectId: params.projectId },
     });
-    if (!job || !["succeeded", "failed"].includes(job.status))
-      return json({ error: "Job not found" }, 404);
+    if (!job) return json({ error: "Job not found" }, 404);
+    if (!["succeeded", "failed"].includes(job.status)) {
+      const live = await (
+        await buildsFor(params.projectId)
+      )
+        .get(params.projectId, id.output)
+        .catch(() => null);
+      if (!live || !["succeeded", "failed"].includes(live.status))
+        return json({ error: "Job not found" }, 404);
+    }
     const parsedBody = await readJsonBody(request, previewTimingSchema);
     if (!parsedBody.ok) return json({ error: "Invalid preview timing" }, 400);
     const body = parsedBody.data;
@@ -571,7 +634,7 @@ async function readJob(
     if (url.searchParams.get("preview") === "pdf")
       return await readPreview(request, projectId, id, userId);
     if (url.searchParams.get("artifact") === "pdf")
-      return job.status === "succeeded"
+      return job.status !== "failed"
         ? await readArtifact(projectId, id)
         : json({ error: "PDF not found" }, 404);
     return await readJobStatus(db, projectId, job);

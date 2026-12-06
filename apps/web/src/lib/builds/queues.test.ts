@@ -567,8 +567,8 @@ test("maintenance is delayed, capped to daily hops, and a paused sweep does not 
     await listing.promise;
     const submit = fixture.core.submit(
       crypto.randomUUID(),
-      v.parse(buildInputSchema, project),
-      "digest",
+      v.parse(buildInputSchema, { ...project, version: "updated" }),
+      "digest-updated",
       "free",
     );
     const accepted = await Promise.race([

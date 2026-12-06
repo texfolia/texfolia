@@ -261,3 +261,41 @@ test("Free fair-use admission prompts for an upgrade without exposing the budget
     f.close();
   }
 });
+
+test("withCompileUsage defers usage.finish off the completion critical path when waitUntil is provided", async () => {
+  const releaseFinish = Promise.withResolvers<void>();
+  let finishCompleted = false;
+  const deferred: Promise<unknown>[] = [];
+  const usage: CompileUsage = {
+    check: async () => ({ allowed: true }),
+    start: async () => ({ allowed: true, id: "run-1", timeoutMs: 30_000 }),
+    finish: async () => {
+      await releaseFinish.promise;
+      finishCompleted = true;
+    },
+  };
+  const engine = withCompileUsage(
+    async () => ({
+      sizeBytes: 10,
+      log: "ok",
+      diagnostics: [],
+      omittedDiagnostics: {},
+      timing: { ...unknownEngineTiming, compileMs: 42 },
+      files: [],
+    }),
+    () => usage,
+    (task) => deferred.push(task),
+  );
+  const result = await engine(emptyProject, {
+    jobId: crypto.randomUUID(),
+    userId: "user-1",
+    plan: "pro",
+    attempt: 1,
+  });
+  expect(result.sizeBytes).toBe(10);
+  expect(finishCompleted).toBe(false);
+  expect(deferred).toHaveLength(1);
+  releaseFinish.resolve();
+  await Promise.all(deferred);
+  expect(finishCompleted).toBe(true);
+});

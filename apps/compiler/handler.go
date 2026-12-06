@@ -335,7 +335,11 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 		}
 		return save(path, file, stat.Size())
 	}, func(cache []byte) error {
-		return s.artifacts.put(ctx, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(cache), int64(len(cache)))
+		// The client may close the HTTP stream as soon as it reads TAR EOF;
+		// detach from request cancellation so the cache upload still completes.
+		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
+		defer cancel()
+		return s.artifacts.put(cacheCtx, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(cache), int64(len(cache)))
 	})
 }
 

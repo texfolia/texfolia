@@ -12,7 +12,7 @@ import {
   subscription,
   user,
 } from "@texfolia/db/schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
@@ -568,7 +568,11 @@ try {
     204,
   );
   await assistantCompile("assistant compile after build wipe", version);
-  assert.equal(engineCalls, 6, "Each assistant submission compiles once");
+  assert.equal(
+    engineCalls,
+    5,
+    "Unchanged sources short-circuit on matching digest; build wipe compiles again",
+  );
 
   // Share links: anonymous guests read builds with a view link's token in the
   // share cookie, never compile, and lose access when the link is revoked.
@@ -848,23 +852,30 @@ try {
     401,
     "Retry still requires a valid session",
   );
-  // Nothing locks the project during submission, so a change meanwhile marks the
-  // build it missed as stale.
+  // A source-change notification after a build marks it stale, while an
+  // untouched build stays up to date.
   const changed = { ...(await fixture()), id: crypto.randomUUID() };
-  beforeSubmit = async () => {
-    await db
-      .update(projectNode)
-      .set({ name: "renamed.tex" })
-      .where(
-        and(
-          eq(projectNode.projectId, changed.projectId),
-          eq(projectNode.kind, "text"),
-        ),
-      );
-  };
   assert.equal((await submit(changed)).status, 202);
-  beforeSubmit = async () => {};
   await completed(changed.projectId, changed.userId, changed.id);
+  assert.equal(
+    (
+      await mf.dispatchFetch(
+        `${(await mf.ready).origin}/api/compile/${changed.projectId}?changed=1`,
+        {
+          method: "POST",
+          headers: {
+            Cookie: cookies.get(changed.userId) ?? "",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            editorId: crypto.randomUUID(),
+            sequence: 1,
+          }),
+        },
+      )
+    ).status,
+    200,
+  );
   const unchanged = { ...(await fixture()), id: crypto.randomUUID() };
   assert.equal((await submit(unchanged)).status, 202);
   await completed(unchanged.projectId, unchanged.userId, unchanged.id);
@@ -927,6 +938,40 @@ try {
     compiler.requests.at(-1)?.job.engine,
     "xelatex",
     "The saved texfolia.toml chooses the engine",
+  );
+  // The engine is cached in Postgres keyed by config objectKey, so subsequent
+  // builds do not need a serial R2 GET of texfolia.toml.
+  const cachedProject = await db.query.project.findFirst({
+    columns: { engine: true, engineConfigKey: true },
+    where: { id: lua.projectId },
+  });
+  assert.deepEqual(cachedProject, {
+    engine: "xelatex",
+    engineConfigKey: configKey,
+  });
+  await (await mf.getR2Bucket("SOURCES")).delete(configKey);
+  await db.insert(subscription).values({
+    id: crypto.randomUUID(),
+    plan: "pro",
+    referenceId: lua.userId,
+    status: "active",
+  });
+  const cachedRun = { ...lua, id: crypto.randomUUID() };
+  const cachedSubmission = await submit({
+    ...cachedRun,
+    headers: { "X-Clean-Build": "1" },
+    body: { ...compileRequest, engine: "pdflatex" },
+  });
+  assert.equal(
+    cachedSubmission.status,
+    202,
+    await cachedSubmission.clone().text(),
+  );
+  await completed(cachedRun.projectId, cachedRun.userId, cachedRun.id);
+  assert.equal(
+    compiler.requests.at(-1)?.job.engine,
+    "xelatex",
+    "Subsequent compiles reuse the Postgres-cached engine without reading R2",
   );
   console.info(
     "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml chooses",

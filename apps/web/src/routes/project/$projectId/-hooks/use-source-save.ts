@@ -122,9 +122,11 @@ export function useSourceSave({
   async function sourceFiles(
     mode?: "compile",
   ): Promise<SourceFiles | { metadataVersion: string }> {
-    await files.refresh();
-    const nodes = files.nodes.toArray;
     const saved = mode === "compile";
+    // Compile always runs right after saveSources(), which already refreshed
+    // project metadata and recorded every saved source version in memory.
+    if (!saved) await files.refresh();
+    const nodes = files.nodes.toArray;
     if (saved) assertProjectSourcePaths(nodes);
     const paths = projectPaths(nodes);
     const versions = files.snapshotSourceVersions();
@@ -133,7 +135,6 @@ export function useSourceSave({
       sourceVersions: versions,
       textSource: saved ? "saved" : "live",
     });
-    const live = await collaboration.synchronize();
     if (saved) {
       // The compiler reads the saved project, so every upload must be in.
       for (const node of nodes) {
@@ -144,6 +145,7 @@ export function useSourceSave({
       }
       return { metadataVersion };
     }
+    const live = await collaboration.synchronize();
     await refreshSaved();
     const sources: Record<string, string | { base64: string }> = {};
     for (const node of nodes) {

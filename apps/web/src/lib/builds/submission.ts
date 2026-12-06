@@ -18,6 +18,8 @@ export type BuildSubmission = {
   clean: boolean;
   builtBy: string;
   userId?: string;
+  /** Skip the auto-compile debounce floor for explicit user-triggered builds. */
+  immediate?: boolean;
 };
 
 export type RejectedBuild = {
