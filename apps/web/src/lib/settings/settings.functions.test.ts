@@ -130,6 +130,7 @@ test("settings.json round-trips every setting", () => {
       "editor.equationPreview": false,
       "editor.lintDelay": 300,
       "compile.onSave": false,
+      "compile.fastPreview": false,
       "compile.afterIdle": 5,
       "spelling.words": ["a"],
     }),
@@ -142,6 +143,10 @@ test("settings.json round-trips every setting", () => {
     equationPreview: false,
     lintDelay: 300,
   });
-  expect(settings.compile).toEqual({ onSave: false, afterIdle: 5 });
+  expect(settings.compile).toEqual({
+    onSave: false,
+    fastPreview: false,
+    afterIdle: 5,
+  });
   expect(settings.spelling.words).toEqual(["a"]);
 });

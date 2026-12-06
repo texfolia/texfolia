@@ -268,3 +268,156 @@ test("a build keeps its diagnostics, and a cut of its log, for the snapshot", as
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("fast preview publishes immediately and runs background full convergence when references changed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "coordinator-"));
+  const calls: { fast?: boolean; clean?: boolean; version: string }[] = [];
+  const projectId = crypto.randomUUID();
+  const fastId = crypto.randomUUID();
+  const snapshots: ReturnType<
+    ReturnType<typeof createBuildsRuntime>["coordinator"]
+  >["snapshot"] extends () => infer S
+    ? S[]
+    : never = [];
+  const engine: TestEngine = async (project, context) => {
+    calls.push({
+      fast: context.fast,
+      clean: context.clean,
+      version: project.version,
+    });
+    if (context.fast) {
+      return {
+        ...output(`${project.version}-fast`),
+        passMode: "fast",
+        needsConvergence: true,
+        timing: {
+          ...unknownEngineTiming,
+          passMode: "fast",
+          needsConvergence: true,
+        },
+      };
+    }
+    snapshots.push(runtime.coordinator(projectId).snapshot());
+    return {
+      ...output(`${project.version}-full`),
+      passMode: "full",
+      needsConvergence: false,
+      timing: {
+        ...unknownEngineTiming,
+        passMode: "full",
+      },
+    };
+  };
+  const runtime = createBuildsRuntime({
+    path: join(root, "state.sqlite"),
+    projectEngine: () => engine,
+  });
+  try {
+    await runtime.submit(projectId, source("with-citation"), {
+      id: fastId,
+      userId: "coordinator-user",
+      plan: "pro",
+      fast: true,
+      immediate: true,
+    });
+
+    // Wait for background full convergence to finish.
+    const converged = await eventually(
+      () => runtime.coordinator(projectId).snapshot(),
+      (value) =>
+        value.current?.convergenceOf === fastId &&
+        value.current.status === "succeeded",
+    );
+
+    expect(calls).toEqual([
+      { fast: true, clean: false, version: "with-citation" },
+      { fast: false, clean: false, version: "with-citation" },
+    ]);
+    // The fast preview was published immediately before convergence finished.
+    const snapshotDuringConvergence = snapshots[0];
+    expect(snapshotDuringConvergence?.artifacts?.id).toBe(fastId);
+    expect(snapshotDuringConvergence?.artifacts?.passMode).toBe("fast");
+    expect(snapshotDuringConvergence?.artifacts?.converged).toBe(false);
+    expect(snapshotDuringConvergence?.current?.convergenceOf).toBe(fastId);
+    expect(snapshotDuringConvergence?.current?.status).toBe("running");
+    // The converged build replaced the artifacts with converged: true.
+    expect(converged.artifacts?.id).toBe(converged.current?.id);
+    expect(converged.artifacts?.passMode).toBe("full");
+    expect(converged.artifacts?.converged).toBe(true);
+  } finally {
+    await runtime.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("fast preview skips background convergence on prose-only edits and clean build always runs full", async () => {
+  const root = await mkdtemp(join(tmpdir(), "coordinator-"));
+  const calls: { fast?: boolean; clean?: boolean; version: string }[] = [];
+  const engine: TestEngine = async (project, context) => {
+    calls.push({
+      fast: context.fast,
+      clean: context.clean,
+      version: project.version,
+    });
+    return {
+      ...output(project.version),
+      passMode: context.fast ? "fast" : "full",
+      needsConvergence: false,
+      timing: {
+        ...unknownEngineTiming,
+        passMode: context.fast ? "fast" : "full",
+      },
+    };
+  };
+  const runtime = createBuildsRuntime({
+    path: join(root, "state.sqlite"),
+    projectEngine: () => engine,
+  });
+  const projectId = crypto.randomUUID();
+  const proseId = crypto.randomUUID();
+  const cleanId = crypto.randomUUID();
+  try {
+    await runtime.submit(projectId, source("prose-edit"), {
+      id: proseId,
+      userId: "coordinator-user",
+      plan: "pro",
+      fast: true,
+      immediate: true,
+    });
+    const afterProse = await eventually(
+      () => runtime.coordinator(projectId).snapshot(),
+      (value) =>
+        value.current?.id === proseId && value.current.status === "succeeded",
+    );
+    await Bun.sleep(50);
+    expect(calls).toEqual([
+      { fast: true, clean: false, version: "prose-edit" },
+    ]);
+    expect(afterProse.artifacts?.passMode).toBe("fast");
+    expect(afterProse.artifacts?.converged).toBe(true);
+
+    // Clean build always forces clean: true, fast: false even if fast: true is passed.
+    await runtime.submit(projectId, source("prose-edit"), {
+      id: cleanId,
+      userId: "coordinator-user",
+      plan: "pro",
+      clean: true,
+      fast: true,
+      immediate: true,
+    });
+    const afterClean = await eventually(
+      () => runtime.coordinator(projectId).snapshot(),
+      (value) =>
+        value.current?.id === cleanId && value.current.status === "succeeded",
+    );
+    expect(calls).toEqual([
+      { fast: true, clean: false, version: "prose-edit" },
+      { fast: false, clean: true, version: "prose-edit" },
+    ]);
+    expect(afterClean.artifacts?.passMode).toBe("full");
+    expect(afterClean.artifacts?.converged).toBe(true);
+  } finally {
+    await runtime.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

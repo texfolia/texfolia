@@ -694,3 +694,68 @@ test("terminal WS snapshots with log/error complete without an extra status GET"
   expect(statusReads).toBe(0);
   expect(pdfDownloads).toBe(1);
 });
+
+test("fast preview sends X-Fast-Preview header and reports passMode and converged in compile_preview", async () => {
+  const { events, source } = openEvents();
+  const reportReady = Promise.withResolvers<unknown>();
+  let jobId = "";
+  let fastHeader = "";
+  globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        const headers = new Headers(init.headers);
+        jobId = headers.get("X-Compilation-Id")!;
+        fastHeader = headers.get("X-Fast-Preview") ?? "";
+        return Response.json({
+          id: jobId,
+          revision: 1,
+          statusUrl: "/status",
+          previewUrl: "/preview",
+        });
+      }
+      if (init?.method === "PATCH") {
+        reportReady.resolve(JSON.parse(String(init.body)));
+        return new Response(null, { status: 204 });
+      }
+      if (url === "/preview") {
+        return new Response("%PDF-fast", {
+          headers: { "Content-Type": "application/pdf" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const running = requestCompilation({
+    projectId: "project",
+    events,
+    mainFile: "main.tex",
+    fast: true,
+    signal: new AbortController().signal,
+  });
+  await Bun.sleep(0);
+  const build = {
+    id: jobId,
+    revision: 1,
+    status: "succeeded" as const,
+    log: "fast log",
+    passMode: "fast" as const,
+    needsConvergence: true,
+    diagnostics: [],
+  };
+  source.message({
+    revision: 1,
+    current: build,
+    latestBuild: build,
+    stale: false,
+    artifacts: null,
+  });
+  const final = await running;
+  expect(fastHeader).toBe("1");
+  expect("pdf" in final).toBe(true);
+  if ("pdf" in final) reportCompilePreview(final.pdf, "rendered");
+  const telemetry = v.parse(previewTimingSchema, await reportReady.promise);
+  expect(telemetry.passMode).toBe("fast");
+  expect(telemetry.converged).toBe(false);
+});

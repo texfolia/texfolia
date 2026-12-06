@@ -1,4 +1,5 @@
 import {
+  type CompilePassMode,
   type Diagnostic,
   type EngineTiming,
   type OmittedDiagnostics,
@@ -67,6 +68,7 @@ export type Engine = (
     plan: v.InferOutput<typeof planSchema>;
     signal?: AbortSignal;
     clean?: boolean;
+    fast?: boolean;
     // Hears about the PDF as soon as it starts to arrive.
     onPdf?: (pdf: LivePdf) => void;
   },
@@ -76,6 +78,8 @@ export type Engine = (
   diagnostics: Diagnostic[];
   omittedDiagnostics: OmittedDiagnostics;
   timing: EngineTiming;
+  passMode?: CompilePassMode;
+  needsConvergence?: boolean;
   // Every output, already saved by the compiler.
   files: SavedOutput[];
 }>;

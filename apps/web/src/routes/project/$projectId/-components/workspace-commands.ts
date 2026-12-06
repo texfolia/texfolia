@@ -6,6 +6,7 @@ import type {
   SidebarView,
   WorkspaceChrome,
 } from "#/lib/workspace/workspace-layout";
+import type { CompileOptions } from "#/routes/project/$projectId/-hooks/use-compilation";
 import type { useDockPanels } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { useMainDocument } from "#/routes/project/$projectId/-hooks/use-main-document";
 import type { usePalette } from "#/routes/project/$projectId/-hooks/use-palette";
@@ -73,7 +74,7 @@ export function workspaceCommands({
   };
   save: () => void;
   saveOnly: () => void;
-  compile: (clean?: boolean) => void;
+  compile: (cleanOrOptions?: boolean | CompileOptions) => void;
   pdfAvailable: boolean;
   pdfOpen: boolean;
   togglePdf: () => void;
@@ -111,6 +112,11 @@ export function workspaceCommands({
       shortcut: "compile",
       disabled: !idle || !main,
       run: () => compile(),
+    },
+    {
+      label: "Save & compile (full)",
+      disabled: !idle || !main || compiling,
+      run: () => compile({ full: true }),
     },
     {
       label: "Clean build",

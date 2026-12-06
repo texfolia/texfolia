@@ -38,6 +38,8 @@ const editorSettingsSchema = v.object({
 });
 const compileSettingsSchema = v.object({
   onSave: v.boolean(),
+  /** Stream a fast single-pass preview PDF and finalize references in the background. */
+  fastPreview: v.optional(v.boolean(), true),
   /** Seconds of editing inactivity before saving and compiling; 0 is off. */
   afterIdle: v.optional(v.picklist(autoCompileDelays), 0),
 });
@@ -80,7 +82,7 @@ export const defaultSettings: Settings = {
     equationPreview: true,
     lintDelay: 0,
   },
-  compile: { onSave: true, afterIdle: 0 },
+  compile: { onSave: true, fastPreview: true, afterIdle: 0 },
   shortcuts: {},
   spelling: { words: [] },
   appearance: defaultAppearance,
@@ -118,6 +120,7 @@ function settingsPath(settings: Settings, key: SettingsKey): unknown {
     case "editor.lintDelay":
       return settings.editor[key.slice(7) as keyof Settings["editor"]];
     case "compile.onSave":
+    case "compile.fastPreview":
     case "compile.afterIdle":
       return settings.compile[key.slice(8) as keyof Settings["compile"]];
     case "spelling.words":
@@ -147,6 +150,7 @@ function withPath(settings: Settings, key: SettingsKey, value: never) {
       settings.editor = { ...settings.editor, [key.slice(7)]: value };
       break;
     case "compile.onSave":
+    case "compile.fastPreview":
     case "compile.afterIdle":
       settings.compile = { ...settings.compile, [key.slice(8)]: value };
       break;

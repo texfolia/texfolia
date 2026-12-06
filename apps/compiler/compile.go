@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -60,9 +61,13 @@ func (l *limitedLog) Write(p []byte) (int, error) {
 // result is a finished compile. Every read goes through source, which TeX can
 // no longer change and cannot point outside of.
 type result struct {
-	pdf     *os.File
-	pdfName string
-	engine  string
+	pdf              *os.File
+	pdfName          string
+	engine           string
+	passMode         string
+	needsConvergence bool
+	bibDigest        string
+	prevBibDigest    string
 	buildLog
 	source    *os.Root
 	artifacts []string
@@ -169,6 +174,9 @@ func (s *slot) prepare(p project) error {
 		}
 	}
 	for name, content := range p.cache {
+		if isCacheMeta(name) {
+			continue
+		}
 		target := filepath.Join(s.source(), "out", name)
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			return err
@@ -234,9 +242,18 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	output := filepath.Join(s.source(), "out")
-	// latexmk runs where the main file is, as TeX resolves inputs from there.
-	cmd := limitedCommand(ctx, s.box, "latexmk", "-norc", engines[p.engine], "-silent", "-interaction=nonstopmode", "-file-line-error",
-		"-synctex=1", "-no-shell-escape", "-outdir="+output, "./"+path.Base(p.mainFile))
+	fastPass := p.fast && hasAuxCache(p.cache)
+	// TeX runs where the main file is, as it resolves inputs from there.
+	var cmd *exec.Cmd
+	if fastPass {
+		timing.PassMode = "fast"
+		cmd = limitedCommand(ctx, s.box, p.engine, "-interaction=nonstopmode", "-file-line-error",
+			"-synctex=1", "-no-shell-escape", "-output-directory="+output, "./"+path.Base(p.mainFile))
+	} else {
+		timing.PassMode = "full"
+		cmd = limitedCommand(ctx, s.box, "latexmk", "-norc", engines[p.engine], "-silent", "-interaction=nonstopmode", "-file-line-error",
+			"-synctex=1", "-no-shell-escape", "-outdir="+output, "./"+path.Base(p.mainFile))
+	}
 	cmd.Dir = filepath.Join(s.source(), filepath.FromSlash(path.Dir(p.mainFile)))
 	cmd.Env = texEnvironment(s.home(), filepath.Join(s.runDir(), "tmp"))
 	stdout, stderr := &limitedLog{max: maxConsoleBytes}, &limitedLog{max: maxConsoleBytes}
@@ -333,7 +350,95 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		_ = pdf.Close()
 		return nil, err
 	}
-	return &result{pdf: pdf, pdfName: name + ".pdf", engine: p.engine, buildLog: built, source: source, artifacts: artifacts}, nil
+	needsConvergence := false
+	if fastPass {
+		needsConvergence = detectNeedsConvergence(p.cache, source, artifacts, p.bibDigest, texLog)
+		timing.NeedsConvergence = needsConvergence
+	}
+	return &result{
+		pdf:              pdf,
+		pdfName:          name + ".pdf",
+		engine:           p.engine,
+		passMode:         timing.PassMode,
+		needsConvergence: needsConvergence,
+		bibDigest:        p.bibDigest,
+		prevBibDigest:    string(p.cache[cacheBibDigestEntry]),
+		buildLog:         built,
+		source:           source,
+		artifacts:        artifacts,
+	}, nil
+}
+
+// isConvergenceAux reports whether a generated output file carries cross-reference,
+// citation, bibliography, TOC, or index state that requires a follow-up pass when changed.
+func isConvergenceAux(path string) bool {
+	lower := strings.ToLower(path)
+	for _, suffix := range []string{".aux", ".bcf", ".bbl", ".toc", ".lof", ".lot", ".out", ".nav", ".idx", ".glo", ".acn"} {
+		if strings.HasSuffix(lower, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// logIndicatesRerun checks TeX's log for standard warnings that another pass
+// (or biber/bibtex) is needed to converge references, citations, or layouts.
+func logIndicatesRerun(texLog string) bool {
+	if texLog == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"Label(s) may have changed",
+		"Rerun to get",
+		"Please (re)run Biber",
+		"Please (re)run BibTeX",
+		"Please rerun BibTeX",
+		"There were undefined references",
+		"There were undefined citations",
+		"Table widths have changed",
+		"Rerun LaTeX",
+	} {
+		if strings.Contains(texLog, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// detectNeedsConvergence compares the pre-pass cache and bibliography digest
+// against the post-pass outputs and TeX log to decide whether a background full
+// latexmk convergence pass is needed.
+func detectNeedsConvergence(prevCache map[string][]byte, source *os.Root, artifacts []string, currentBibDigest, texLog string) bool {
+	if len(prevCache[cacheUnconvergedEntry]) > 0 {
+		return true
+	}
+	if string(prevCache[cacheBibDigestEntry]) != currentBibDigest {
+		return true
+	}
+	if logIndicatesRerun(texLog) {
+		return true
+	}
+	seen := make(map[string]bool)
+	for _, artifact := range artifacts {
+		if !isConvergenceAux(artifact) {
+			continue
+		}
+		seen[artifact] = true
+		prev, existed := prevCache[artifact]
+		if !existed {
+			return true
+		}
+		next, err := source.ReadFile("out/" + artifact)
+		if err != nil || !bytes.Equal(prev, next) {
+			return true
+		}
+	}
+	for name := range prevCache {
+		if isConvergenceAux(name) && !seen[name] {
+			return true
+		}
+	}
+	return false
 }
 
 // texEnvironment is all TeX sees of the service's environment. kpathsea reads

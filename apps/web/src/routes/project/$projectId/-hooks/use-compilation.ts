@@ -37,10 +37,18 @@ function structureKey(nodes: readonly ProjectNode[]) {
 
 export type CompileStatus =
   | "Compiling…"
+  | "Finalizing…"
   | "Compile failed"
   | "Out of date"
   | "Up to date"
   | "Not compiled";
+
+export type CompileOptions = {
+  clean?: boolean;
+  auto?: boolean;
+  /** Force full multi-pass convergence even when fast preview is enabled. */
+  full?: boolean;
+};
 
 /**
  * Tells the server this editor changed the sources, so peers see the shared
@@ -112,6 +120,7 @@ export function useCompilation({
   nodes,
   revision,
   afterIdle,
+  fastPreview,
   saveSources,
   saveInProgress,
   sourceFiles,
@@ -123,6 +132,7 @@ export function useCompilation({
   /** The analysis revision, bumped on every source change. */
   revision: RefObject<number>;
   afterIdle: number;
+  fastPreview: boolean;
   saveSources: () => Promise<boolean>;
   saveInProgress: () => boolean;
   sourceFiles: () => Promise<{ metadataVersion: string }>;
@@ -188,7 +198,18 @@ export function useCompilation({
     structureChanged();
   }, [structure]);
 
-  async function compile(clean = false, auto = false) {
+  async function compile(
+    cleanOrOptions: boolean | CompileOptions = false,
+    autoArg = false,
+  ): Promise<File | null> {
+    const {
+      clean = false,
+      auto = false,
+      full = false,
+    }: CompileOptions = typeof cleanOrOptions === "boolean"
+      ? { clean: cleanOrOptions, auto: autoArg }
+      : cleanOrOptions;
+    const fast = fastPreview && !clean && !full;
     if (!auto) {
       clearTimeout(autoCompileTimer.current);
       autoCompilePaused.current = false;
@@ -196,7 +217,7 @@ export function useCompilation({
     const snapshot = revision.current;
     const events = buildEvents.current;
     // Save first so the default save path persists even when compiling isn't possible.
-    if (!canWrite || !(await saveSources()) || !main || !events) return;
+    if (!canWrite || !(await saveSources()) || !main || !events) return null;
     compilation.current?.abort();
     const startedAt = performance.now();
     const editedAt = lastEditAt.current;
@@ -212,6 +233,7 @@ export function useCompilation({
         projectId,
         events,
         clean,
+        fast,
         auto,
         editorVersion: { editorId: edits.editorId, sequence },
         startedAt,
@@ -231,7 +253,7 @@ export function useCompilation({
             shared.showPreview(build, pdf);
         },
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return null;
       if ("pdf" in result) {
         const build = { id: result.jobId, revision: result.revision };
         if (isCurrentBuild(latestBuild.current, build))
@@ -252,8 +274,9 @@ export function useCompilation({
             return diagnostic ? [diagnostic] : [];
           }),
         );
+      return "pdf" in result ? result.pdf : null;
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return null;
       setCompileError(
         error instanceof DOMException && error.name === "TimeoutError"
           ? "The compile job is taking longer than expected. Try again in a few minutes."
@@ -261,6 +284,7 @@ export function useCompilation({
             ? error.message
             : "The compiler could not be reached. Try again.",
       );
+      return null;
     } finally {
       if (compilation.current === controller) {
         compilation.current = null;
@@ -306,26 +330,52 @@ export function useCompilation({
   }
 
   const stale = sourceChanged || (build?.stale ?? false);
+  const converging = Boolean(
+    build?.current?.convergenceOf &&
+    (build.current.status === "queued" || build.current.status === "running"),
+  );
+  const activeNonConvergence =
+    (build?.current?.status === "queued" ||
+      build?.current?.status === "running") &&
+    !converging;
   const status: CompileStatus =
-    compiling ||
-    build?.current?.status === "queued" ||
-    build?.current?.status === "running"
+    compiling || activeNonConvergence
       ? "Compiling…"
-      : compileError || build?.current?.status === "failed"
-        ? "Compile failed"
-        : stale
-          ? "Out of date"
-          : shared.pdf
-            ? "Up to date"
-            : "Not compiled";
+      : converging
+        ? "Finalizing…"
+        : compileError || build?.current?.status === "failed"
+          ? "Compile failed"
+          : stale
+            ? "Out of date"
+            : shared.pdf
+              ? "Up to date"
+              : "Not compiled";
+  /**
+   * Ensures the latest PDF is fully converged (e.g. before final PDF export).
+   * If the current artifact is an unconverged fast preview, runs a full build.
+   */
+  const ensureConverged = useStableCallback(async (): Promise<File | null> => {
+    const currentBuild = latestBuild.current;
+    const unconverged =
+      currentBuild?.artifacts?.converged === false ||
+      Boolean(
+        currentBuild?.current?.convergenceOf &&
+        (currentBuild.current.status === "queued" ||
+          currentBuild.current.status === "running"),
+      );
+    if (!unconverged || !canWrite || !main) return shared.pdf;
+    return compile({ full: true });
+  });
   return {
     build,
     stale,
     status,
     compiling,
+    converging,
     compileError,
     compileProblems,
     compile,
+    ensureConverged,
     recordEdit,
     pdf: shared.pdf,
     pdfBuildId: shared.pdfBuildId,

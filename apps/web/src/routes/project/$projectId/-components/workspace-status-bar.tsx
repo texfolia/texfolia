@@ -46,6 +46,7 @@ const sidebarViews = [
 
 const compileStatuses: CompileStatus[] = [
   "Compiling…",
+  "Finalizing…",
   "Compile failed",
   "Out of date",
   "Up to date",
@@ -179,10 +180,12 @@ export function WorkspaceStatusBar({
         title={
           compileStatus === "Compiling…"
             ? "Compiling…"
-            : `${compileStatus} — click to compile`
+            : compileStatus === "Finalizing…"
+              ? "Fast preview shown — finalizing cross-references and bibliography…"
+              : `${compileStatus} — click to compile`
         }
       >
-        {compileStatus === "Compiling…" ? (
+        {compileStatus === "Compiling…" || compileStatus === "Finalizing…" ? (
           <Spinner aria-hidden />
         ) : compileStatus === "Up to date" ? (
           <IconCircleCheck />

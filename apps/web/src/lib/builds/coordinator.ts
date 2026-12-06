@@ -28,6 +28,7 @@ const stored = {
   userId: v.optional(compileUserSchema),
   builtBy: v.optional(v.string(), "Unknown"),
   clean: v.optional(v.boolean(), false),
+  fast: v.optional(v.boolean(), false),
   submissionDigest: v.optional(v.string()),
 };
 const buildSchema = v.variant("status", [
@@ -296,6 +297,7 @@ export class ProjectCoordinatorCore {
     version?: v.InferOutput<typeof editorVersionSchema>,
     buildOptions: {
       clean: boolean;
+      fast?: boolean;
       builtBy: string;
       userId?: string;
       immediate?: boolean;
@@ -341,12 +343,17 @@ export class ProjectCoordinatorCore {
       this.livePdf = null;
       const now = Date.now();
       const nowIso = new Date(now).toISOString();
-      const { immediate, ...storedOptions } = buildOptions;
+      const { immediate, ...restOptions } = buildOptions;
+      const storedOptions = {
+        ...restOptions,
+        fast: Boolean(restOptions.fast) && !restOptions.clean,
+      };
       // Short-circuit unchanged sources by reusing the existing build artifacts.
       const reusableArtifacts = this.state.artifacts;
       const reusableBuild = this.state.latestBuild;
       if (
         !storedOptions.clean &&
+        (storedOptions.fast || reusableArtifacts?.converged !== false) &&
         !this.state.stale &&
         !supersededId &&
         !this.active &&
@@ -847,6 +854,7 @@ export class ProjectCoordinatorCore {
         userId: build.userId,
         signal,
         clean: !cacheUsed,
+        fast: Boolean(build.fast) && !build.clean && cacheUsed,
         onPdf,
       };
       try {
@@ -870,17 +878,27 @@ export class ProjectCoordinatorCore {
         output = await this.options.engine(project, {
           ...context,
           clean: true,
+          fast: false,
         });
       }
       engineTiming = output.timing;
       cacheUsed = output.timing.cacheUsed ?? cacheUsed;
       compileMs += output.timing.compileMs ?? 0;
+      const passMode =
+        output.passMode ??
+        output.timing.passMode ??
+        (context.fast && !cleanRetried ? "fast" : "full");
+      const needsConvergence =
+        !cleanRetried &&
+        Boolean(output.needsConvergence ?? output.timing.needsConvergence);
       result = {
         ...build,
         status: "succeeded",
         log: output.log,
         diagnostics: output.diagnostics,
         omittedDiagnostics: omittedOf(output.omittedDiagnostics),
+        passMode,
+        ...(needsConvergence ? { needsConvergence: true } : {}),
         sizeBytes: output.sizeBytes,
       };
     } catch (error) {
@@ -949,6 +967,8 @@ export class ProjectCoordinatorCore {
             builtAt: new Date().toISOString(),
             engine: output.timing.engine,
             pdf,
+            ...(result.passMode ? { passMode: result.passMode } : {}),
+            converged: !result.needsConvergence,
           };
           result = {
             ...result,
@@ -1034,12 +1054,52 @@ export class ProjectCoordinatorCore {
         status: result.status,
         cacheUsed,
         cleanRetried,
+        ...(result.passMode ? { passMode: result.passMode } : {}),
+        ...(result.needsConvergence ? { needsConvergence: true } : {}),
+        ...(build.convergenceOf ? { convergenceOf: build.convergenceOf } : {}),
         weightedCompileSeconds:
           engineTiming.compileMs === null
             ? null
             : (compileMs + (output ? 0 : engineTiming.compileMs)) / 1000,
         ...result.timing,
       });
+      // When a fast preview detected reference/citation/bibliography changes,
+      // automatically enqueue a background full convergence pass.
+      if (
+        result.status === "succeeded" &&
+        result.needsConvergence &&
+        this.state.revision === build.revision
+      ) {
+        const convergenceNow = Date.now();
+        const convergenceBuild: Build = {
+          id: crypto.randomUUID(),
+          revision: this.state.revision + 1,
+          digest: build.digest,
+          submissionDigest: build.submissionDigest,
+          status: "queued",
+          createdAt: new Date(convergenceNow).toISOString(),
+          plan: build.plan,
+          log: "",
+          clean: false,
+          fast: false,
+          builtBy: build.builtBy,
+          userId: build.userId,
+          convergenceOf: build.id,
+        };
+        this.rememberJob(kept);
+        this.state = {
+          ...this.state,
+          revision: convergenceBuild.revision,
+          current: convergenceBuild,
+          pending: {
+            project,
+            due: convergenceNow,
+            attempt: 0,
+            delivery: "direct",
+          },
+        };
+        this.persist();
+      }
     });
     return true;
   }

@@ -1,4 +1,9 @@
-import { type Diagnostic, diagnosticSchema } from "@texfolia/contracts";
+import {
+  type CompilePassMode,
+  compilePassModeSchema,
+  type Diagnostic,
+  diagnosticSchema,
+} from "@texfolia/contracts";
 import * as v from "valibot";
 
 import { trackCompilePreview } from "./compile-telemetry";
@@ -23,6 +28,8 @@ const status = v.variant("status", [
     artifactUrl: v.string(),
     log: v.string(),
     diagnostics: v.optional(v.array(diagnosticSchema)),
+    passMode: v.optional(compilePassModeSchema),
+    needsConvergence: v.optional(v.boolean()),
   }),
   v.object({
     id: v.pipe(v.string(), v.uuid()),
@@ -163,6 +170,8 @@ function waitForCompletion(options: {
             revision: matching.revision,
             log: matching.log,
             diagnostics: matching.diagnostics,
+            passMode: matching.passMode,
+            needsConvergence: matching.needsConvergence,
             artifactUrl: `${statusUrl}&artifact=pdf`,
           });
           return;
@@ -199,6 +208,7 @@ export async function requestCompilation(options: {
   startedAt?: number;
   lastEditAt?: number | null;
   clean?: boolean;
+  fast?: boolean;
   auto?: boolean;
   editorVersion?: { editorId: string; sequence: number };
   onPreview?: (preview: {
@@ -219,6 +229,7 @@ export async function requestCompilation(options: {
         "Content-Type": "application/json",
         "X-Compilation-Id": jobId,
         "X-Clean-Build": options.clean ? "1" : "0",
+        ...(options.fast && !options.clean ? { "X-Fast-Preview": "1" } : {}),
         "X-Auto-Compile": options.auto ? "1" : "0",
         ...(options.metadataVersion
           ? { "X-Source-Metadata": options.metadataVersion }
@@ -244,6 +255,8 @@ export async function requestCompilation(options: {
   signal.throwIfAborted();
   const submittedAt = performance.now();
   let notifiedAt: number | undefined;
+  let completedPassMode: CompilePassMode | undefined;
+  let completedConverged: boolean | undefined;
   const completion = waitForCompletion({
     events: options.events,
     jobId,
@@ -253,6 +266,15 @@ export async function requestCompilation(options: {
     onNotified: () => {
       notifiedAt = performance.now();
     },
+  }).then((terminal) => {
+    if (terminal.status === "succeeded") {
+      completedPassMode = terminal.passMode;
+      completedConverged =
+        terminal.needsConvergence === undefined
+          ? undefined
+          : !terminal.needsConvergence;
+    }
+    return terminal;
   });
   const readPdf = async (response: Response, downloadAt: number) => {
     if (!response.ok || !response.body) return null;
@@ -288,6 +310,8 @@ export async function requestCompilation(options: {
       requestSentMs,
       serverMs,
       notifiedAt: () => notifiedAt,
+      passMode: () => completedPassMode,
+      converged: () => completedConverged,
     });
     return file;
   };

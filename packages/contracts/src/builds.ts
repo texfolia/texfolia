@@ -2,7 +2,7 @@ import * as v from "valibot";
 
 import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { artifactPathSchema } from "./paths";
-import { jobTimingSchema } from "./telemetry";
+import { compilePassModeSchema, jobTimingSchema } from "./telemetry";
 
 export const maxPdfBytes = 20 * 1024 * 1024;
 export const jobIdSchema = v.pipe(
@@ -29,6 +29,9 @@ const jobFields = {
   // get that far, and for builds from before the compiler parsed logs.
   diagnostics: v.optional(v.array(diagnosticSchema)),
   omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
+  passMode: v.optional(compilePassModeSchema),
+  needsConvergence: v.optional(v.boolean()),
+  convergenceOf: v.optional(jobIdSchema),
   timing: v.optional(jobTimingSchema),
 };
 export const queuedJobSchema = v.object({
@@ -72,6 +75,8 @@ export const artifactManifestSchema = v.object({
   builtBy: v.string(),
   engine: v.string(),
   pdf: v.nullable(artifactPathSchema),
+  passMode: v.optional(compilePassModeSchema),
+  converged: v.optional(v.boolean()),
   files: v.array(
     v.object({
       path: artifactPathSchema,
@@ -89,6 +94,9 @@ const buildStateSchema = v.object({
   log: v.optional(v.string()),
   diagnostics: v.optional(v.array(diagnosticSchema)),
   omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
+  passMode: v.optional(compilePassModeSchema),
+  needsConvergence: v.optional(v.boolean()),
+  convergenceOf: v.optional(jobIdSchema),
   error: v.optional(v.string()),
 });
 // The project build state the compiler publishes on GET and over its event socket.

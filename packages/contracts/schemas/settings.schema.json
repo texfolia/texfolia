@@ -57,6 +57,10 @@
       "type": "boolean",
       "description": "Compile when a file is saved."
     },
+    "compile.fastPreview": {
+      "type": "boolean",
+      "description": "Stream a fast single-pass preview PDF and finalize cross-references and bibliographies in the background."
+    },
     "compile.afterIdle": {
       "enum": [0, 1, 2, 5],
       "type": "number",

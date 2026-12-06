@@ -1,4 +1,5 @@
 import { IconDownload } from "@tabler/icons-react";
+import { buildSnapshotSchema } from "@texfolia/contracts";
 import { Button } from "@texfolia/ui/components/button";
 import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
@@ -9,6 +10,7 @@ import {
   DialogTitle,
 } from "@texfolia/ui/components/dialog";
 import { type Ref, useImperativeHandle, useState } from "react";
+import * as v from "valibot";
 
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
@@ -31,7 +33,7 @@ export function ProjectExport({
   name: string;
   sources: () => Promise<SourceFiles>;
 }) {
-  const { projectId } = useWorkspaceActions();
+  const { projectId, ensureConverged } = useWorkspaceActions();
   const build = useWorkspace((state) => state.build);
   const [open, setOpen] = useState(false);
   useImperativeHandle(ref, () => ({ open: () => setOpen(true) }));
@@ -48,21 +50,33 @@ export function ProjectExport({
           typeof content === "string" ? content : decodeSource(content.base64),
         ]),
       }));
-      if (includeBuild)
+      if (includeBuild) {
+        let artifactFiles = build?.artifacts?.files ?? [];
+        if (build?.artifacts?.converged === false) {
+          await ensureConverged();
+          const snapshotResponse = await fetch(
+            `/api/compile/${encodeURIComponent(projectId)}`,
+          );
+          if (snapshotResponse.ok) {
+            const parsed = v.safeParse(
+              buildSnapshotSchema,
+              await snapshotResponse.json(),
+            );
+            if (parsed.success)
+              artifactFiles = parsed.output.artifacts?.files ?? artifactFiles;
+          }
+        }
         files.push(
-          ...(await mapLimit(
-            build?.artifacts?.files ?? [],
-            binaryFetchLimit,
-            async (file) => {
-              const response = await fetch(buildFileUrl(projectId, file));
-              if (!response.ok)
-                throw new Error(
-                  "Build changed during export. Try downloading again.",
-                );
-              return { path: `out/${file.path}`, blob: await response.blob() };
-            },
-          )),
+          ...(await mapLimit(artifactFiles, binaryFetchLimit, async (file) => {
+            const response = await fetch(buildFileUrl(projectId, file));
+            if (!response.ok)
+              throw new Error(
+                "Build changed during export. Try downloading again.",
+              );
+            return { path: `out/${file.path}`, blob: await response.blob() };
+          })),
         );
+      }
       downloadFile(await createZip(files), `${name}.zip`);
     } catch (error) {
       setError(

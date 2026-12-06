@@ -23,6 +23,8 @@ export const archiveStatusSchema = v.picklist([
   "unavailable",
 ]);
 export const deliverySchema = v.picklist(["direct", "overflow"]);
+export const compilePassModeSchema = v.picklist(["fast", "full"]);
+export type CompilePassMode = v.InferOutput<typeof compilePassModeSchema>;
 
 // Reported by the TeX host for one engine request.
 export const engineTimingSchema = v.object({
@@ -33,6 +35,8 @@ export const engineTimingSchema = v.object({
   outputMs: v.nullable(duration),
   firstPdfByteMs: v.optional(v.nullable(duration)),
   cacheUsed: v.optional(v.boolean()),
+  passMode: v.optional(compilePassModeSchema),
+  needsConvergence: v.optional(v.boolean()),
   containerStartMs: v.optional(duration),
   containerBootId: v.optional(v.string()),
   bootMs: v.optional(v.nullable(duration)),
@@ -94,5 +98,7 @@ export const previewTimingSchema = v.object({
   serverMs: v.optional(duration),
   // Arrival of the terminal build event over SSE.
   notifiedMs: v.optional(duration),
+  passMode: v.optional(compilePassModeSchema),
+  converged: v.optional(v.boolean()),
 });
 export type PreviewTiming = v.InferOutput<typeof previewTimingSchema>;

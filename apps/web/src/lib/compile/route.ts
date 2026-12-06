@@ -123,6 +123,9 @@ function compileRequestDigest({
         projectId,
         userId,
         clean: request.headers.get("X-Clean-Build") === "1",
+        fast:
+          request.headers.get("X-Fast-Preview") === "1" &&
+          request.headers.get("X-Clean-Build") !== "1",
         metadata: request.headers.get("X-Source-Metadata") ?? "",
         editorId: request.headers.get("X-Editor-Id"),
         editorSequence: request.headers.get("X-Editor-Sequence"),
@@ -396,6 +399,9 @@ export const compileHandlers = {
               userId: denied.userId,
               builtBy: denied.name,
               clean: request.headers.get("X-Clean-Build") === "1",
+              fast:
+                request.headers.get("X-Fast-Preview") === "1" &&
+                request.headers.get("X-Clean-Build") !== "1",
               immediate: request.headers.get("X-Auto-Compile") !== "1",
               editor: editor?.output,
             });
