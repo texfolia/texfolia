@@ -73,9 +73,10 @@ test("Rust changes leave Bun and Go checks to the Rust workflow", () => {
     assert.equal(result[key], false, key);
 });
 
-test("docs pages run the build and the docs suite only", () => {
-  const result = plan(["apps/web/content/docs/(guide)/projects.md"]);
-  assert.deepEqual(selectedSuites(result), ["docs"]);
+test("docs pages select the standalone build and smoke test", () => {
+  const result = plan(["apps/docs/content/docs/(guide)/projects.md"]);
+  assert.deepEqual(selectedSuites(result), []);
+  assert.equal(result.docs, true);
   assert.equal(result.typecheck, true);
   assert.equal(result.build, true);
   for (const key of ["full", "compiler", "has-unit", "engine"])

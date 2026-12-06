@@ -13,7 +13,7 @@
     "parser",
     "texfolia"
   ],
-  "homepage": "https://texfolia.com/docs/developers/packages/codemirror-lang-latex",
+  "homepage": "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
   "bugs": {
     "url": "https://github.com/texfolia/texfolia/issues"
   },

@@ -31,7 +31,7 @@ const noProblems: FileDiagnostic[] = [];
 
 /** What a new texfolia.toml starts with, before its first key. */
 export const newConfigText = `# Texfolia project settings, shared by everyone in this project and read by
-# the texfolia command. See https://texfolia.com/docs/settings#texfoliatoml
+# the texfolia command. See https://docs.texfolia.com/settings/#texfoliatoml
 `;
 
 /**

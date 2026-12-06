@@ -40,10 +40,10 @@ export function Footer() {
           </Column>
           <Column title="Resources">
             <li>
-              <a href="/docs">Documentation</a>
+              <a href="https://docs.texfolia.com">Documentation</a>
             </li>
             <li>
-              <a href="/docs/mcp">MCP server</a>
+              <a href="https://docs.texfolia.com/mcp/">MCP server</a>
             </li>
             <li>
               <Link to="/skills">Agent skills</Link>

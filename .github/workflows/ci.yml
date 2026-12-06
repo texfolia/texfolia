@@ -102,6 +102,9 @@ jobs:
           flags=(--filter='!go-workspace')
           if [[ "$FULL_RUN" == false ]]; then flags+=(--affected); fi
           bun run --silent turbo run build "${flags[@]}"
+      - name: Smoke-test the docs build
+        if: fromJSON(needs.select.outputs.plan).docs
+        run: bun run --silent turbo run test --filter=docs
 
   unit:
     name: Unit tests (${{ matrix.name }})

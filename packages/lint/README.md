@@ -10,7 +10,7 @@ format, and its fixes are marked safe or unsafe.
 The Texfolia editor and `texfolia lint`, from the `texfolia` package, run it. A
 language server is planned after v1.
 
-**Documentation:** [texfolia.com/docs/developers/packages/lint](https://texfolia.com/docs/developers/packages/lint)
+**Documentation:** [docs.texfolia.com/developers/packages/lint](https://docs.texfolia.com/developers/packages/lint/)
 
 ## Install
 

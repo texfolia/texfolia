@@ -14,7 +14,7 @@
     "tex",
     "xelatex"
   ],
-  "homepage": "https://texfolia.com/docs/developers/packages/synctex",
+  "homepage": "https://docs.texfolia.com/developers/packages/synctex/",
   "bugs": {
     "url": "https://github.com/texfolia/texfolia/issues"
   },

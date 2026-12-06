@@ -8,7 +8,7 @@ import postcss from "postcss";
 import { headingIds, withoutFences } from "./markdown-headings.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const docsContentRoot = resolve(root, "apps/web/content/docs");
+const docsContentRoot = resolve(root, "apps/docs/content/docs");
 const files = execFileSync(
   "git",
   ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -25,10 +25,9 @@ const errors = [];
 // to their URL.
 const docsRoots = [docsContentRoot, resolve(docsContentRoot, "(guide)")];
 
-/** The page that a site path such as `/docs/projects` shows, if there is one. */
+/** The page that a site path such as `/projects` shows, if there is one. */
 function docsPage(target) {
-  if (!/^\/docs(?:\/|$)/.test(target)) return undefined;
-  const slug = target.replace(/^\/docs\/?|\/+$/g, "");
+  const slug = target.replace(/^\/+|\/+$/g, "");
   const candidates = docsRoots.flatMap((docsRoot) =>
     slug
       ? [
@@ -53,7 +52,7 @@ function hasFragment(path, fragment) {
 }
 
 for (const file of files) {
-  const isDocsContent = file.startsWith("apps/web/content/docs/");
+  const isDocsContent = file.startsWith("apps/docs/content/docs/");
   if (
     !(file.endsWith(".md") || (isDocsContent && file.endsWith(".mdx"))) ||
     file.startsWith(".agents/") ||
@@ -83,10 +82,12 @@ for (const file of files) {
 }
 
 for (const file of files.filter(
-  (file) => file.startsWith("apps/web/src/") && file.endsWith(".css"),
+  (file) =>
+    file.startsWith("apps/web/src/") &&
+    file.endsWith(".css") &&
+    existsSync(resolve(root, file)),
 )) {
-  // docs.css holds Fumadocs' styles for /docs, under the same rules.
-  if (!["apps/web/src/styles.css", "apps/web/src/docs.css"].includes(file)) {
+  if (file !== "apps/web/src/styles.css") {
     errors.push(
       `${file}: put styles in Tailwind classes, theme tokens, or @utility in styles.css`,
     );

@@ -459,7 +459,7 @@ script passes `--env production`, and the web build selects
 defaults to `http://localhost:8080` and the token to `local_compiler_token`.
 After changing bindings, run `bun run cf:typegen` to refresh their TypeScript types.
 
-The documentation is served by this Worker under `/docs`.
+The [standalone docs app](../docs/README.md) deploys separately to `docs.texfolia.com`.
 
 Bindings are configured in `wrangler.jsonc`. See
 [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).

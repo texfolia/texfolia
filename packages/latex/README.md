@@ -11,7 +11,7 @@ fmt, lint and prose read one config and report problems the same way. Parsing
 and linting run in the Rust core, through `@texfolia/lint`. The Lezer grammars
 for CodeMirror are in `@texfolia/codemirror-lang-latex`.
 
-**Documentation:** [texfolia.com/docs/developers/packages/latex](https://texfolia.com/docs/developers/packages/latex)
+**Documentation:** [docs.texfolia.com/developers/packages/latex](https://docs.texfolia.com/developers/packages/latex/)
 
 ## Install
 

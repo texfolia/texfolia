@@ -13,7 +13,7 @@ import {
   resolveTexfoliaBinary,
 } from "./resolve";
 
-const DOCS_URL = "https://texfolia.com/docs/developers/lsp";
+const DOCS_URL = "https://docs.texfolia.com/developers/lsp/";
 
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel | undefined;

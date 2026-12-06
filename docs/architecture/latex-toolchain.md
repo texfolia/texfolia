@@ -5,7 +5,7 @@ NAT-523) share one core: the Rust parser in
 [`texfolia_core`](../../crates/texfolia_core/), and, for JavaScript,
 [`@texfolia/latex`](../../packages/latex/README.md) with the config file and
 diagnostics format. The user-facing reference
-is on [texfolia.com/docs/developers/packages/latex](../../apps/web/content/docs/developers/packages/latex.md).
+is on [docs.texfolia.com/developers/packages/latex](../../apps/docs/content/docs/developers/packages/latex.md).
 This page records why it is shaped this way (NAT-524, decided by Nate on
 2026-12-02).
 
@@ -140,7 +140,7 @@ The linter is its own package, [`@texfolia/lint`](../../packages/lint/README.md)
 depending on `@texfolia/latex`; `texfolia lint` in the `texfolia` package
 (`packages/cli`) and the editor run it, and the language server will after v1
 (NAT-526 and NAT-527, decided by Nate on 2026-12-02). The user-facing reference, with every rule, is on
-[texfolia.com/docs/developers/packages/lint](../../apps/web/content/docs/developers/packages/lint.md).
+[docs.texfolia.com/developers/packages/lint](../../apps/docs/content/docs/developers/packages/lint.md).
 
 - **Syntax checks are lint rules.** The Rust core reports
   `unmatched-environment`, `unmatched-brace` and `unmatched-math` with source

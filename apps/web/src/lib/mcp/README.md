@@ -3,7 +3,7 @@
 Texfolia's remote [Model Context Protocol](https://modelcontextprotocol.io)
 server. MCP clients reach a user's projects at `POST /mcp` with an OAuth access
 token from Texfolia's own Better Auth server. User guide:
-[MCP clients](../../../content/docs/%28guide%29/mcp.md). Abuse controls:
+[MCP clients](../../../../docs/content/docs/%28guide%29/mcp.md). Abuse controls:
 [Public auth abuse protection](../../../../../docs/operations/auth-abuse-protection.md#mcp-endpoint).
 
 | Module                                                    | Contents                                                                                                                                                      |

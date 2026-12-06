@@ -4,7 +4,6 @@ import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { FontaineTransform } from "fontaine";
-import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig, loadEnv } from "vite";
 
 import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
@@ -43,8 +42,6 @@ export default defineConfig(({ command, mode }) => {
     resolve: { tsconfigPaths: true },
     plugins: [
       devtools(),
-      // Documentation under /docs, from content/docs (src/lib/docs/source.ts).
-      fumadocsMdx(),
       cloudflare({
         viteEnvironment: { name: "ssr" },
         remoteBindings: false,

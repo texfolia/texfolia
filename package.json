@@ -20,6 +20,7 @@
     "deploy": "turbo run deploy",
     "dev": "bun run infra:start && turbo run dev --filter=!rust-workspace --filter=!./crates/*",
     "dev:compiler": "bun run infra:start",
+    "dev:docs": "turbo run dev --filter=docs",
     "dev:web": "bun run infra:start && turbo run dev --filter=web",
     "format": "bun fmt && turbo run format --filter=compiler --filter=rust-workspace",
     "format:check": "bun fmt --check && turbo run format:check --filter=compiler --filter=rust-workspace",
