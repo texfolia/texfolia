@@ -310,6 +310,7 @@ const backend = Bun.serve({
     if (
       url.pathname === `/api/compile/${projectId}` &&
       !url.searchParams.has("changed") &&
+      !url.searchParams.has("prewarm") &&
       request.method === "POST"
     ) {
       buildId = request.headers.get("X-Compilation-Id") ?? crypto.randomUUID();
@@ -339,7 +340,11 @@ const backend = Bun.serve({
             : Bun.gzipSync(map),
       );
     }
-    if (request.method === "PATCH" || url.searchParams.has("changed"))
+    if (
+      request.method === "PATCH" ||
+      url.searchParams.has("changed") ||
+      url.searchParams.has("prewarm")
+    )
       return new Response(null, { status: 204 });
     return new Response(null, { status: 404 });
   },

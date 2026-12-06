@@ -136,7 +136,7 @@ const backend = Bun.serve({
       })
         ? undefined
         : new Response(null, { status: 426 });
-    if (url.searchParams.has("changed"))
+    if (url.searchParams.has("changed") || url.searchParams.has("prewarm"))
       return new Response(null, { status: 204 });
     return new Response(null, { status: 404 });
   },

@@ -434,10 +434,10 @@ test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from p
       });
       if (failNext) {
         failNext = false;
-        return new Response(JSON.stringify({ error: "busy", code: "unavailable" }), {
-          status: 503,
-          headers: { "Content-Type": "application/json" },
-        });
+        return Response.json(
+          { error: "busy", code: "unavailable" },
+          { status: 503 },
+        );
       }
       return new Response(null, {
         status: 204,
