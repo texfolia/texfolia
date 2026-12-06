@@ -55,6 +55,22 @@ const workspace = await startWorkspace({
   project,
   pdf: () => pdfFixture({ pages: ["Page"], width: 400, height: 500 }),
   async handle(request, url) {
+    if (url.pathname === "/fixture/projects")
+      return Response.json({
+        projects: [
+          {
+            id: project.id,
+            name: project.name,
+            updatedAt: new Date("2026-01-01T00:00:00Z"),
+          },
+          {
+            id: "00000000-0000-0000-0000-000000000002",
+            name: "Project Beta",
+            updatedAt: new Date("2026-01-03T00:00:00Z"),
+          },
+        ],
+        nextCursor: null,
+      });
     if (url.pathname === "/fixture/comments")
       return Response.json({
         threads,
@@ -170,6 +186,34 @@ try {
   await eventually(() => markers.count(), 1, "Its marker goes");
 
   console.info("Checking names and focus");
+  const switcher = page.getByRole("button", {
+    name: `Switch project: ${project.name}`,
+    exact: true,
+  });
+  await switcher.focus();
+  await page.keyboard.press("Enter");
+  const projectSearch = page.getByRole("combobox", {
+    name: "Search projects",
+    exact: true,
+  });
+  await projectSearch.waitFor();
+  await eventually(
+    () => projectSearch.evaluate((el) => el === document.activeElement),
+    true,
+    "Project switcher focuses search on open",
+  );
+  assert.equal(
+    await page.getByRole("option").first().getAttribute("aria-current"),
+    "page",
+    "Current project is marked",
+  );
+  await page.keyboard.type("Beta");
+  await page
+    .getByRole("option", { name: "Project Beta", exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await projectSearch.waitFor({ state: "detached" });
+
   const compile = page.getByRole("button", { name: /^Compile status:/ });
   assert.equal(
     await compile.getAttribute("aria-label"),

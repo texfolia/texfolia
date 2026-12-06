@@ -3,10 +3,13 @@ title: Editor workspace
 description: Panels, tabs, files, search, the visual editor, inserting figures and tables, previews, and the command palette.
 ---
 
-Opening a project opens its workspace. The **File**, **Edit**, **Insert**, and
-**View** menus are at the top, with editor tabs and previews below them. The **Agents**
-sidebar is on the left, one switchable sidebar is on the right, and the status
-bar is at the bottom.
+Opening a project opens its workspace. The project switcher and the **File**,
+**Edit**, **Insert**, and **View** menus are at the top, with editor tabs and
+previews below them. Select the current project name at the top left to search
+and switch between projects you can access without returning to the dashboard;
+recently opened projects appear first, and pending edits are saved before
+switching. The **Agents** sidebar is on the left, one switchable sidebar is on
+the right, and the status bar is at the bottom.
 
 In the shortcuts below, **Mod** is **Cmd** on macOS and **Ctrl** everywhere
 else. You can change most of them; see [Keyboard shortcuts](/docs/keyboard-shortcuts).

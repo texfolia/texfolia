@@ -120,6 +120,14 @@ export async function syncScratchpadMentions() {
 export async function resolveScratchpadMentions() {
   return { mentions: {} };
 }
+export async function getProjects() {
+  const response = await fetch("/fixture/projects");
+  if (!response.ok) return { projects: [], nextCursor: null };
+  return JSON.parse(await response.text(), (key, value: unknown) =>
+    key === "updatedAt" ? new Date(String(value)) : value,
+  ) as unknown;
+}
+
 export async function listNotifications() {
   return { items: [], unreadCount: 0 };
 }
@@ -169,7 +177,6 @@ export {
   unavailable as importGitProject,
   unavailable as updateComment,
   unavailable as listShareLinks,
-  unavailable as getProjects,
   unavailable as getProject,
   unavailable as replyToCommentThread,
   unavailable as resolveCommentThread,

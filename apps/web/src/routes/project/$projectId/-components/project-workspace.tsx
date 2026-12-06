@@ -25,6 +25,7 @@ import { invalidProjectPaths, projectPaths } from "#/lib/projects/paths";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import { uploadProjectAssets } from "#/lib/projects/upload";
 import { FileDrafts } from "#/lib/workspace/file-drafts";
+import { recordRecentProject } from "#/lib/workspace/recent-projects";
 import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
@@ -166,8 +167,12 @@ export function ProjectWorkspace({
   // Each file's live and saved text, shared with the editors by reference.
   const [drafts] = useState(() => new FileDrafts());
   const [ready, setReady] = useState(false);
+  const [switchingProject, setSwitchingProject] = useState(false);
   const layoutKey = workspaceLayoutKey(userId, projectId);
   useExitWhenStorageCleared([layoutKey]);
+  useEffect(() => {
+    recordRecentProject(userId, projectId);
+  }, [userId, projectId]);
   const git = useGitBranch(projectId, ready);
   const {
     compile: compileSettings,
@@ -397,6 +402,40 @@ export function ProjectWorkspace({
   const saveOnly = () => void sources.saveSources();
   const save = () => (compileSettings.onSave ? compile() : saveOnly());
   const openSettings = () => setSettingsOpen(true);
+
+  async function switchProject(targetProjectId: string) {
+    if (targetProjectId === projectId || switchingProject) return;
+    setSwitchingProject(true);
+    try {
+      if (writable && ready) {
+        const dirtySources =
+          [...drafts.values()].some((d) => d.value !== d.savedValue) ||
+          [...collaboration.snapshot.values()].some((f) => f.hasPendingEdits());
+        if (dirtySources && !(await sources.saveSources())) return;
+        if (scratchpad.file?.hasPendingEdits()) {
+          try {
+            await scratchpad.file.save();
+          } catch (error) {
+            toast.add({
+              title: "Could not save scratchpad",
+              description:
+                error instanceof Error
+                  ? error.message
+                  : "Wait to reconnect before switching projects.",
+              type: "error",
+            });
+            return;
+          }
+        }
+      }
+      void navigate({
+        to: "/project/$projectId",
+        params: { projectId: targetProjectId },
+      });
+    } finally {
+      setSwitchingProject(false);
+    }
+  }
 
   const compiledPdfPath = compilation.build?.artifacts?.pdf ?? undefined;
   compiledPdfPathRef.current = compiledPdfPath;
@@ -653,7 +692,11 @@ export function ProjectWorkspace({
             commands={commands}
           />
           <WorkspaceMenu
+            projectId={projectId}
+            userId={userId}
             name={name}
+            switchingProject={switchingProject}
+            onSwitchProject={(targetId) => void switchProject(targetId)}
             canWrite={writable && ready}
             saving={sources.saving}
             compiling={compilation.compiling}
