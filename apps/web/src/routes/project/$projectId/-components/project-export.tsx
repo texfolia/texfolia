@@ -67,18 +67,14 @@ export function ProjectExport({
           }
         }
         files.push(
-          ...(await mapLimit(
-            artifactFiles,
-            binaryFetchLimit,
-            async (file) => {
-              const response = await fetch(buildFileUrl(projectId, file));
-              if (!response.ok)
-                throw new Error(
-                  "Build changed during export. Try downloading again.",
-                );
-              return { path: `out/${file.path}`, blob: await response.blob() };
-            },
-          )),
+          ...(await mapLimit(artifactFiles, binaryFetchLimit, async (file) => {
+            const response = await fetch(buildFileUrl(projectId, file));
+            if (!response.ok)
+              throw new Error(
+                "Build changed during export. Try downloading again.",
+              );
+            return { path: `out/${file.path}`, blob: await response.blob() };
+          })),
         );
       }
       downloadFile(await createZip(files), `${name}.zip`);

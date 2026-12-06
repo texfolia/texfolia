@@ -206,10 +206,9 @@ export function useCompilation({
       clean = false,
       auto = false,
       full = false,
-    }: CompileOptions =
-      typeof cleanOrOptions === "boolean"
-        ? { clean: cleanOrOptions, auto: autoArg }
-        : cleanOrOptions;
+    }: CompileOptions = typeof cleanOrOptions === "boolean"
+      ? { clean: cleanOrOptions, auto: autoArg }
+      : cleanOrOptions;
     const fast = fastPreview && !clean && !full;
     if (!auto) {
       clearTimeout(autoCompileTimer.current);
@@ -333,7 +332,7 @@ export function useCompilation({
   const stale = sourceChanged || (build?.stale ?? false);
   const converging = Boolean(
     build?.current?.convergenceOf &&
-      (build.current.status === "queued" || build.current.status === "running"),
+    (build.current.status === "queued" || build.current.status === "running"),
   );
   const activeNonConvergence =
     (build?.current?.status === "queued" ||
@@ -361,8 +360,8 @@ export function useCompilation({
       currentBuild?.artifacts?.converged === false ||
       Boolean(
         currentBuild?.current?.convergenceOf &&
-          (currentBuild.current.status === "queued" ||
-            currentBuild.current.status === "running"),
+        (currentBuild.current.status === "queued" ||
+          currentBuild.current.status === "running"),
       );
     if (!unconverged || !canWrite || !main) return shared.pdf;
     return compile({ full: true });

@@ -396,7 +396,9 @@ export function ProjectWorkspace({
     floats: editing && /\.(?:tex|ltx)$/i.test(activePath ?? ""),
     symbols: editing && /\.(?:tex|ltx|sty|cls)$/i.test(activePath ?? ""),
   };
-  const compile = (cleanOrOptions?: Parameters<typeof compilation.compile>[0]) => {
+  const compile = (
+    cleanOrOptions?: Parameters<typeof compilation.compile>[0],
+  ) => {
     userClosedPdf.current = false;
     void compilation.compile(cleanOrOptions);
   };
