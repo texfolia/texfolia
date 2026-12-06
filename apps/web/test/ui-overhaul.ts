@@ -662,8 +662,16 @@ try {
     .getByRole("button", { name: "Save changes", exact: true })
     .click();
   await owner.getByRole("dialog").waitFor({ state: "detached" });
+  // Wait for the header's deferred idle notifications fetch before asserting
+  // that filtering and sorting trigger no requests.
+  const notificationsReady = owner.waitForResponse(
+    (response) =>
+      response.url().includes("/_serverFn/") &&
+      decodeURIComponent(response.url()).includes('"limit"'),
+  );
   await owner.reload();
   await dashboardRow.getByText("research", { exact: true }).waitFor();
+  await notificationsReady;
   const noRefetch: string[] = [];
   const recordFetch = (request: import("playwright").Request) => {
     if (request.resourceType() === "fetch") noRefetch.push(request.url());
