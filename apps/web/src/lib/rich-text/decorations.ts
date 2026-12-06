@@ -10,7 +10,12 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 
-import { type SourceFormat, sourceMapFor } from "./binding";
+import {
+  type SourceBinding,
+  type SourceFormat,
+  sourceMapFor,
+  sourceSyncMeta,
+} from "./binding";
 
 /** A comment's range in the source text. */
 export type SourceRange = { id: string; from: number; to: number };
@@ -20,6 +25,8 @@ export type SourceDecorationOptions = {
   doc: Y.Doc;
   text: Y.Text;
   awareness?: Awareness;
+  /** Optional binding for O(block) position mapping without full-doc serialization. */
+  binding?: () => SourceBinding | null;
   /** Comment ranges in the source, and the open one. */
   comments: () => { ranges: readonly SourceRange[]; activeId?: string };
   onSelectComment?: (id: string) => void;
@@ -55,11 +62,46 @@ function build(
   options: SourceDecorationOptions,
   doc: ProseMirrorNode,
 ): DecorationSet {
-  const map = sourceMapFor(options.format, doc);
-  const size = doc.content.size;
-  const toPos = (offset: number) => Math.min(size, map.toPosition(offset));
-  const decorations: Decoration[] = [];
   const { ranges, activeId } = options.comments();
+  const remoteCursors: {
+    client: number;
+    anchor: number;
+    head: number;
+    color: string;
+    name: string;
+  }[] = [];
+  const awareness = options.awareness;
+  if (awareness) {
+    for (const [client, raw] of awareness.getStates()) {
+      if (client === awareness.clientID) continue;
+      const state = raw as CursorState;
+      const cursor = state.cursor;
+      if (!cursor?.anchor || !cursor.head) continue;
+      const anchor = absolute(options.doc, options.text, cursor.anchor);
+      const head = absolute(options.doc, options.text, cursor.head);
+      if (anchor === null || head === null) continue;
+      remoteCursors.push({
+        client,
+        anchor,
+        head,
+        color: state.user?.color ?? "#2563eb",
+        name: state.user?.name ?? "Collaborator",
+      });
+    }
+  }
+  if (!ranges.length && !remoteCursors.length) return DecorationSet.empty;
+
+  const size = doc.content.size;
+  const binding = options.binding?.();
+  const useBinding = !!binding && binding.editor.state.doc === doc;
+  let fallbackMap: ReturnType<typeof sourceMapFor> | undefined;
+  const toPos = (offset: number) => {
+    if (useBinding) return Math.min(size, binding.toPosition(offset));
+    fallbackMap ??= sourceMapFor(options.format, doc);
+    return Math.min(size, fallbackMap.toPosition(offset));
+  };
+
+  const decorations: Decoration[] = [];
   for (const range of ranges) {
     const from = toPos(range.from);
     const to = toPos(range.to);
@@ -72,46 +114,35 @@ function build(
       }),
     );
   }
-  const awareness = options.awareness;
-  if (awareness)
-    for (const [client, raw] of awareness.getStates()) {
-      if (client === awareness.clientID) continue;
-      const state = raw as CursorState;
-      const cursor = state.cursor;
-      if (!cursor?.anchor || !cursor.head) continue;
-      const anchor = absolute(options.doc, options.text, cursor.anchor);
-      const head = absolute(options.doc, options.text, cursor.head);
-      if (anchor === null || head === null) continue;
-      const color = state.user?.color ?? "#2563eb";
-      const name = state.user?.name ?? "Collaborator";
-      const from = toPos(Math.min(anchor, head));
-      const to = toPos(Math.max(anchor, head));
-      if (to > from)
-        decorations.push(
-          Decoration.inline(from, to, {
-            class: "rt-remote-selection",
-            style: `background-color: ${color}33`,
-          }),
-        );
+  for (const { client, anchor, head, color, name } of remoteCursors) {
+    const from = toPos(Math.min(anchor, head));
+    const to = toPos(Math.max(anchor, head));
+    if (to > from)
       decorations.push(
-        Decoration.widget(
-          toPos(head),
-          () => {
-            const caret = document.createElement("span");
-            caret.className = "rt-remote-caret";
-            caret.style.borderColor = color;
-            caret.setAttribute("aria-hidden", "true");
-            const label = document.createElement("span");
-            label.className = "rt-remote-name";
-            label.style.backgroundColor = color;
-            label.textContent = name;
-            caret.appendChild(label);
-            return caret;
-          },
-          { key: `${client}:${color}:${name}`, side: 1 },
-        ),
+        Decoration.inline(from, to, {
+          class: "rt-remote-selection",
+          style: `background-color: ${color}33`,
+        }),
       );
-    }
+    decorations.push(
+      Decoration.widget(
+        toPos(head),
+        () => {
+          const caret = document.createElement("span");
+          caret.className = "rt-remote-caret";
+          caret.style.borderColor = color;
+          caret.setAttribute("aria-hidden", "true");
+          const label = document.createElement("span");
+          label.className = "rt-remote-name";
+          label.style.backgroundColor = color;
+          label.textContent = name;
+          caret.appendChild(label);
+          return caret;
+        },
+        { key: `${client}:${color}:${name}`, side: 1 },
+      ),
+    );
+  }
   return DecorationSet.create(doc, decorations);
 }
 
@@ -130,10 +161,14 @@ export const SourceDecorations = Extension.create<SourceDecorationOptions>({
         key,
         state: {
           init: (_config, state) => build(options, state.doc),
-          apply: (tr, value, _old, state) =>
-            tr.docChanged || tr.getMeta(key)
-              ? build(options, state.doc)
-              : value,
+          apply: (tr, value, _old, state) => {
+            if (tr.getMeta(key) || tr.getMeta(sourceSyncMeta))
+              return build(options, state.doc);
+            if (tr.docChanged)
+              // oxlint-disable-next-line unicorn/no-array-method-this-argument -- DecorationSet.map takes (mapping, doc)
+              return value.map(tr.mapping, state.doc);
+            return value;
+          },
         },
         props: {
           decorations: (state) => key.getState(state),
@@ -152,27 +187,45 @@ export const SourceDecorations = Extension.create<SourceDecorationOptions>({
         },
         view: (view) => {
           const awareness = options.awareness;
+          let shareFrame = 0;
           const refresh = () => {
             if (!view.isDestroyed)
               refreshDecorations(view.dispatch, view.state);
           };
           const share = () => {
+            if (view.isDestroyed) return;
             if (!awareness?.getLocalState()) return;
             if (!view.hasFocus()) return;
-            const map = sourceMapFor(options.format, view.state.doc);
+            const binding = options.binding?.();
             const { anchor, head } = view.state.selection;
+            let anchorOffset: number;
+            let headOffset: number;
+            if (binding) {
+              anchorOffset = binding.toSource(anchor);
+              headOffset =
+                head === anchor ? anchorOffset : binding.toSource(head);
+            } else {
+              const map = sourceMapFor(options.format, view.state.doc);
+              anchorOffset = map.toSource(anchor);
+              headOffset = head === anchor ? anchorOffset : map.toSource(head);
+            }
             awareness.setLocalStateField("cursor", {
               anchor: Y.createRelativePositionFromTypeIndex(
                 options.text,
-                map.toSource(anchor),
+                anchorOffset,
               ),
               head: Y.createRelativePositionFromTypeIndex(
                 options.text,
-                map.toSource(head),
+                headOffset,
               ),
             });
           };
+          const scheduleShare = () => {
+            cancelAnimationFrame(shareFrame);
+            shareFrame = requestAnimationFrame(share);
+          };
           const blur = () => {
+            cancelAnimationFrame(shareFrame);
             if (awareness?.getLocalState()?.cursor)
               awareness.setLocalStateField("cursor", null);
           };
@@ -187,7 +240,7 @@ export const SourceDecorations = Extension.create<SourceDecorationOptions>({
             if (others) refresh();
           };
           awareness?.on("change", changed);
-          view.dom.addEventListener("focus", share);
+          view.dom.addEventListener("focus", scheduleShare);
           view.dom.addEventListener("blur", blur);
           return {
             update: (_view, previous) => {
@@ -195,11 +248,11 @@ export const SourceDecorations = Extension.create<SourceDecorationOptions>({
                 !previous.selection.eq(view.state.selection) ||
                 !previous.doc.eq(view.state.doc)
               )
-                share();
+                scheduleShare();
             },
             destroy: () => {
               awareness?.off("change", changed);
-              view.dom.removeEventListener("focus", share);
+              view.dom.removeEventListener("focus", scheduleShare);
               view.dom.removeEventListener("blur", blur);
               blur();
             },

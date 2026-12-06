@@ -301,6 +301,7 @@ function ScratchpadNotes({
         doc: file.doc,
         text: file.text,
         awareness: file.awareness,
+        binding: () => bindingRef.current,
         comments: () => noComments,
       }),
     ];

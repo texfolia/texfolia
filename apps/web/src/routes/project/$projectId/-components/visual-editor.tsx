@@ -40,7 +40,7 @@ import { toast } from "@texfolia/ui/components/toast";
 import type { Editor as TiptapEditor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
-import { EditorContent } from "@tiptap/react";
+import { EditorContent, useEditorState } from "@tiptap/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { latexEditorExtensions } from "#/components/rich-text/extensions";
@@ -86,7 +86,6 @@ import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
 
 const noLabels: readonly string[] = [];
 const noFloats: FloatInsertContext = { images: [], labels: () => noLabels };
-const emptyRanges: readonly SourceRange[] = [];
 const noPackages: readonly string[] = [];
 
 /** Source that reads as LaTeX, pasted as source rather than as text. */
@@ -189,12 +188,25 @@ export function VisualEditor({
   readOnlyRef.current = readOnly;
   const bindingRef =
     useRef<ReturnType<typeof useSourceEditor>["binding"]>(null);
-  const commentsRef = useRef<{
-    ranges: readonly SourceRange[];
-    activeId?: string;
-  }>({ ranges: emptyRanges });
+  const threads = comments?.threads;
+  const activeId = comments?.activeId;
+  const commentStateRef = useRef({ threads, activeId });
+  commentStateRef.current = { threads, activeId };
   const selectCommentRef = useRef(comments?.onSelect);
   selectCommentRef.current = comments?.onSelect;
+
+  const resolveComments = useStableCallback(() => {
+    const { threads: currentThreads, activeId: currentActiveId } =
+      commentStateRef.current;
+    const ranges: SourceRange[] = [];
+    let unresolved = false;
+    for (const thread of currentThreads ?? []) {
+      const range = resolveCommentAnchor(file.text, thread);
+      if (range) ranges.push({ id: thread.id, ...range });
+      else unresolved = true;
+    }
+    return { ranges, activeId: currentActiveId, unresolved };
+  });
 
   const extensions = useMemo(() => {
     const editing: SourceEditing = {
@@ -218,10 +230,12 @@ export function VisualEditor({
         doc: file.doc,
         text: file.text,
         awareness: file.awareness,
-        comments: () => commentsRef.current,
+        binding: () => bindingRef.current,
+        comments: () => resolveComments(),
         onSelectComment: (id) => selectCommentRef.current?.(id),
       }),
     ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resolveComments is stable
   }, [file]);
 
   /** Inserts source at the cursor, or after the cursor's block. */
@@ -320,34 +334,42 @@ export function VisualEditor({
   });
   bindingRef.current = binding;
 
-  // Comments: their anchors live in the source text.
-  const threads = comments?.threads;
-  const activeId = comments?.activeId;
+  // Comments: their anchors live in the source text. An anchor stays
+  // unresolved until its author's edits arrive, so retry on document updates
+  // only while at least one anchor is unresolved.
   useEffect(() => {
     if (!editor || !binding) return;
-    const update = () => {
-      const ranges: SourceRange[] = [];
-      for (const thread of threads ?? []) {
-        const range = resolveCommentAnchor(file.text, thread);
-        if (range) ranges.push({ id: thread.id, ...range });
-      }
-      commentsRef.current = { ranges, activeId };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      const { unresolved } = resolveComments();
       if (!editor.isDestroyed)
         refreshDecorations(editor.view.dispatch, editor.state);
+      return unresolved;
     };
-    update();
-    // Anchors resolve once their author's edits arrive.
-    file.doc.on("update", update);
-    return () => file.doc.off("update", update);
-  }, [editor, binding, file, threads, activeId]);
+    if (!apply()) return;
+    const retry = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!apply()) file.doc.off("update", retry);
+      }, 250);
+    };
+    file.doc.on("update", retry);
+    return () => {
+      clearTimeout(timer);
+      file.doc.off("update", retry);
+    };
+  }, [editor, binding, file, threads, activeId, resolveComments]);
 
   const [history, setHistory] = useState({ undo: false, redo: false });
   useEffect(() => {
     const { undoManager } = file;
     const update = () =>
-      setHistory({
-        undo: undoManager.undoStack.length > 0,
-        redo: undoManager.redoStack.length > 0,
+      setHistory((previous) => {
+        const undo = undoManager.undoStack.length > 0;
+        const redo = undoManager.redoStack.length > 0;
+        return previous.undo === undo && previous.redo === redo
+          ? previous
+          : { undo, redo };
       });
     update();
     undoManager.on("stack-item-added", update);
@@ -522,17 +544,7 @@ export function VisualEditor({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (editor.isDestroyed) return;
-        const offset = binding.toSource(editor.state.selection.head);
-        const source = file.text.toString();
-        const lineStart = source.lastIndexOf("\n", offset - 1) + 1;
-        let line = 1;
-        for (
-          let at = source.indexOf("\n");
-          at >= 0 && at < offset;
-          at = source.indexOf("\n", at + 1)
-        )
-          line++;
-        onCursorPosition({ line, column: offset - lineStart + 1 });
+        onCursorPosition(binding.cursorPosition(editor.state.selection.head));
       });
     };
     report();
@@ -541,7 +553,7 @@ export function VisualEditor({
       cancelAnimationFrame(frame);
       editor.off("selectionUpdate", report);
     };
-  }, [editor, binding, file, onCursorPosition]);
+  }, [editor, binding, onCursorPosition]);
 
   useEffect(() => {
     if (!editor || !binding || !jump) return;
@@ -565,22 +577,6 @@ export function VisualEditor({
     onRevealPdf?.(selectionLines().from);
   }
 
-  const active = (name: string, attrs?: Record<string, unknown>) =>
-    !!editor && editor.isActive(name, attrs);
-  // Toolbar state follows the selection.
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!editor) return;
-    const tick = () => setTick((count) => count + 1);
-    editor.on("transaction", tick);
-    return () => {
-      editor.off("transaction", tick);
-    };
-  }, [editor]);
-
-  const headingCommand = editor?.isActive("heading")
-    ? String(editor.getAttributes("heading").command ?? "section")
-    : "paragraph";
   const listEnvironment = (name: string) => ({
     environment: name,
     open: `\\begin{${name}}\n${indent}`,
@@ -725,8 +721,6 @@ export function VisualEditor({
       {canWrite && editor && (
         <FormatBar
           editor={editor}
-          headingCommand={headingCommand}
-          active={active}
           labelKeys={labelKeys}
           onList={toggleList}
           onInlineMath={() => insertAtom("math", "$x$")}
@@ -785,8 +779,6 @@ export function VisualEditor({
 
 function FormatBar({
   editor,
-  headingCommand,
-  active,
   labelKeys,
   onList,
   onInlineMath,
@@ -796,8 +788,6 @@ function FormatBar({
   onLink,
 }: {
   editor: TiptapEditor;
-  headingCommand: string;
-  active: (name: string, attrs?: Record<string, unknown>) => boolean;
   labelKeys: readonly string[];
   onList: (environment: "itemize" | "enumerate") => void;
   onInlineMath: () => void;
@@ -806,6 +796,21 @@ function FormatBar({
   onRef: (key: string) => void;
   onLink: (url: string) => void;
 }) {
+  const formatState = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      headingCommand: current.isActive("heading")
+        ? String(current.getAttributes("heading").command ?? "section")
+        : "paragraph",
+      bold: current.isActive("bold"),
+      italic: current.isActive("italic"),
+      code: current.isActive("code"),
+      link: current.isActive("link"),
+      bulletList: current.isActive("list", { environment: "itemize" }),
+      orderedList: current.isActive("list", { environment: "enumerate" }),
+      quote: current.isActive("environment"),
+    }),
+  });
   const [linkOpen, setLinkOpen] = useState(false);
   const shortcuts = useShortcuts();
   const [mac] = useState(isMac);
@@ -814,7 +819,7 @@ function FormatBar({
       ? editor.chain().focus().setNode("paragraph").run()
       : editor.chain().focus().setNode("heading", { command }).run();
   const onQuote = () =>
-    active("environment")
+    formatState.quote
       ? editor.chain().focus().lift("environment").run()
       : editor
           .chain()
@@ -827,8 +832,12 @@ function FormatBar({
           .run();
   const [url, setUrl] = useState("");
   const headingLabel =
-    headingCommands.find(([command]) => command === headingCommand)?.[1] ??
-    (headingCommand === "paragraph" ? "Text" : headingCommand);
+    headingCommands.find(
+      ([command]) => command === formatState.headingCommand,
+    )?.[1] ??
+    (formatState.headingCommand === "paragraph"
+      ? "Text"
+      : formatState.headingCommand);
   return (
     <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-0.5">
       <PanelActions label="Formatting">
@@ -861,21 +870,21 @@ function FormatBar({
         </DropdownMenu>
         <PanelAction
           label={`Bold (${bindingLabel(shortcuts.bold || "Mod+B", mac)})`}
-          aria-pressed={active("bold")}
+          aria-pressed={formatState.bold}
           onClick={() => editor.chain().focus().toggleMark("bold").run()}
         >
           <IconBold />
         </PanelAction>
         <PanelAction
           label={`Italic (${bindingLabel(shortcuts.italic || "Mod+I", mac)})`}
-          aria-pressed={active("italic")}
+          aria-pressed={formatState.italic}
           onClick={() => editor.chain().focus().toggleMark("italic").run()}
         >
           <IconItalic />
         </PanelAction>
         <PanelAction
           label={`Monospace (${bindingLabel("Mod+E", mac)})`}
-          aria-pressed={active("code")}
+          aria-pressed={formatState.code}
           onClick={() => editor.chain().focus().toggleMark("code").run()}
         >
           <IconCode />
@@ -888,7 +897,9 @@ function FormatBar({
           }}
         >
           <PopoverTrigger
-            render={<PanelAction label="Link" aria-pressed={active("link")} />}
+            render={
+              <PanelAction label="Link" aria-pressed={formatState.link} />
+            }
           >
             <IconLink />
           </PopoverTrigger>
@@ -915,21 +926,21 @@ function FormatBar({
         </Popover>
         <PanelAction
           label="Bulleted list"
-          aria-pressed={active("list", { environment: "itemize" })}
+          aria-pressed={formatState.bulletList}
           onClick={() => onList("itemize")}
         >
           <IconList />
         </PanelAction>
         <PanelAction
           label="Numbered list"
-          aria-pressed={active("list", { environment: "enumerate" })}
+          aria-pressed={formatState.orderedList}
           onClick={() => onList("enumerate")}
         >
           <IconListNumbers />
         </PanelAction>
         <PanelAction
           label="Quote"
-          aria-pressed={active("environment")}
+          aria-pressed={formatState.quote}
           onClick={onQuote}
         >
           <IconQuote />

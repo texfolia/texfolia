@@ -21,6 +21,19 @@ export type SourceFormat = {
   /** Parses with the editor's schema, which its node views extend. */
   parse: (source: string, schema: Schema) => ProseMirrorNode;
   serialize: (doc: ProseMirrorNode, map?: SourceMap) => string;
+  /** Serializes one top-level block without its trailing separator. */
+  serializeBlock?: (
+    node: ProseMirrorNode,
+    pos?: number,
+    map?: SourceMap,
+  ) => string;
+  /** The separator written after `previous`, before `next` (or end of doc). */
+  blockSeparator?: (
+    previous: ProseMirrorNode,
+    next: ProseMirrorNode | null,
+  ) => string;
+  /** Whether local edits can introduce syntax that needs re-parsing on pause. */
+  reparseLocalBlocks?: boolean;
 };
 
 /** The shared text a visual editor edits, as `CollaborativeFile` has it. */
@@ -175,9 +188,148 @@ export function sourceMapFor(format: SourceFormat, doc: ProseMirrorNode) {
   return map;
 }
 
+type BlockEntry = {
+  node: ProseMirrorNode;
+  body: string;
+  sep: string;
+  srcLength: number;
+  newlines: number;
+  lastNewline: number;
+  map?: SourceMap;
+  dirty?: boolean;
+};
+
+function newlineStats(body: string, sep: string) {
+  let newlines = 0;
+  let lastNewline = -1;
+  for (let at = body.indexOf("\n"); at >= 0; at = body.indexOf("\n", at + 1)) {
+    newlines++;
+    lastNewline = at;
+  }
+  for (let at = sep.indexOf("\n"); at >= 0; at = sep.indexOf("\n", at + 1)) {
+    newlines++;
+    lastNewline = body.length + at;
+  }
+  return { newlines, lastNewline };
+}
+
+function makeBlockEntry(
+  node: ProseMirrorNode,
+  next: ProseMirrorNode | null,
+  format: SourceFormat,
+  cachedBody?: string,
+  cachedMap?: SourceMap,
+): BlockEntry {
+  const body = cachedBody ?? format.serializeBlock!(node, 0);
+  const sep = format.blockSeparator!(node, next);
+  const { newlines, lastNewline } = newlineStats(body, sep);
+  return {
+    node,
+    body,
+    sep,
+    srcLength: body.length + sep.length,
+    newlines,
+    lastNewline,
+    map: cachedMap,
+  };
+}
+
+function blockMap(entry: BlockEntry, format: SourceFormat) {
+  if (!entry.map) {
+    const map = new SourceMap();
+    format.serializeBlock!(entry.node, 0, map);
+    entry.map = map;
+  }
+  return entry.map;
+}
+
+function blocksToSource(
+  blocks: readonly BlockEntry[],
+  pos: number,
+  bias: -1 | 1,
+  format: SourceFormat,
+) {
+  if (!blocks.length) return 0;
+  let docPos = 0;
+  let srcPos = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const entry = blocks[i]!;
+    const blockEnd = docPos + entry.node.nodeSize;
+    if (pos < blockEnd) {
+      if (pos === docPos && i > 0 && bias < 0)
+        return srcPos - blocks[i - 1]!.sep.length;
+      return srcPos + blockMap(entry, format).toSource(pos - docPos, bias);
+    }
+    docPos = blockEnd;
+    srcPos += entry.srcLength;
+  }
+  return srcPos - blocks.at(-1)!.sep.length;
+}
+
+function blocksToPosition(
+  blocks: readonly BlockEntry[],
+  src: number,
+  format: SourceFormat,
+) {
+  if (!blocks.length) return 0;
+  let docPos = 0;
+  let srcPos = 0;
+  for (let i = 0; i < blocks.length; i++) {
+    const entry = blocks[i]!;
+    const blockSrcEnd = srcPos + entry.srcLength;
+    if (src < blockSrcEnd || i === blocks.length - 1)
+      return docPos + blockMap(entry, format).toPosition(src - srcPos);
+    docPos += entry.node.nodeSize;
+    srcPos = blockSrcEnd;
+  }
+  return docPos;
+}
+
+function blocksLineColumn(blocks: readonly BlockEntry[], offset: number) {
+  let line = 1;
+  let srcPos = 0;
+  let lastNewlineGlobal = -1;
+  for (let i = 0; i < blocks.length; i++) {
+    const entry = blocks[i]!;
+    const blockEnd = srcPos + entry.srcLength;
+    if (offset < blockEnd || i === blocks.length - 1) {
+      const localOffset = Math.min(offset - srcPos, entry.srcLength);
+      const bodyLimit = Math.min(localOffset, entry.body.length);
+      for (
+        let at = entry.body.indexOf("\n");
+        at >= 0 && at < bodyLimit;
+        at = entry.body.indexOf("\n", at + 1)
+      ) {
+        line++;
+        lastNewlineGlobal = srcPos + at;
+      }
+      if (localOffset > entry.body.length) {
+        const sepLimit = localOffset - entry.body.length;
+        for (
+          let at = entry.sep.indexOf("\n");
+          at >= 0 && at < sepLimit;
+          at = entry.sep.indexOf("\n", at + 1)
+        ) {
+          line++;
+          lastNewlineGlobal = srcPos + entry.body.length + at;
+        }
+      }
+      return { line, column: offset - lastNewlineGlobal };
+    }
+    line += entry.newlines;
+    if (entry.lastNewline >= 0) lastNewlineGlobal = srcPos + entry.lastNewline;
+    srcPos = blockEnd;
+  }
+  return { line: 1, column: 1 };
+}
+
+const markdownFenceLine = /^[ ]{0,3}(?:`{3,}|~{3,})/m;
+
 export class SourceBinding {
   private settle: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
+  private blocks: BlockEntry[] | null = null;
+  private blocksDoc: ProseMirrorNode | null = null;
 
   constructor(
     readonly editor: Editor,
@@ -200,15 +352,41 @@ export class SourceBinding {
 
   /** The source offset of an editor position. */
   toSource(pos: number, bias: -1 | 1 = 1) {
+    const doc = this.editor.state.doc;
+    if (this.blocks && this.blocksDoc === doc)
+      return blocksToSource(this.blocks, pos, bias, this.format);
     return this.currentMap().toSource(pos, bias);
   }
 
   /** The editor position of a source offset. */
   toPosition(offset: number) {
-    return Math.min(
-      this.currentMap().toPosition(offset),
-      this.editor.state.doc.content.size,
-    );
+    const doc = this.editor.state.doc;
+    if (this.blocks && this.blocksDoc === doc)
+      return Math.min(
+        blocksToPosition(this.blocks, offset, this.format),
+        doc.content.size,
+      );
+    return Math.min(this.currentMap().toPosition(offset), doc.content.size);
+  }
+
+  /** 1-based line and column in the source for an editor position. */
+  cursorPosition(pos: number): { line: number; column: number } {
+    const offset = this.toSource(pos);
+    const doc = this.editor.state.doc;
+    if (this.blocks && this.blocksDoc === doc)
+      return blocksLineColumn(this.blocks, offset);
+    const source = this.source.text.toString();
+    let line = 1;
+    let lastNewline = -1;
+    for (
+      let at = source.indexOf("\n");
+      at >= 0 && at < offset;
+      at = source.indexOf("\n", at + 1)
+    ) {
+      line++;
+      lastNewline = at;
+    }
+    return { line, column: offset - lastNewline };
   }
 
   /** The source of `from`–`to` in the editor, without the space around it. */
@@ -256,25 +434,239 @@ export class SourceBinding {
     if (select && !this.destroyed) this.selectSource(from + insert.length);
   }
 
+  private rebuildBlockIndex(doc: ProseMirrorNode) {
+    if (!this.format.serializeBlock || !this.format.blockSeparator) {
+      this.blocks = null;
+      this.blocksDoc = null;
+      return;
+    }
+    const prevByNode = new Map<ProseMirrorNode, BlockEntry>();
+    if (this.blocks) {
+      for (const entry of this.blocks) prevByNode.set(entry.node, entry);
+    }
+    const count = doc.childCount;
+    const next: BlockEntry[] = [];
+    let totalLength = 0;
+    for (let i = 0; i < count; i++) {
+      const node = doc.child(i);
+      const following = i + 1 < count ? doc.child(i + 1) : null;
+      const prev = prevByNode.get(node);
+      const entry = makeBlockEntry(
+        node,
+        following,
+        this.format,
+        prev?.body,
+        prev?.map,
+      );
+      next.push(entry);
+      totalLength += entry.srcLength;
+    }
+    if (totalLength === this.source.text.length) {
+      this.blocks = next;
+      this.blocksDoc = doc;
+    } else {
+      this.blocks = null;
+      this.blocksDoc = null;
+    }
+  }
+
   private textChanged = (_event: Y.YTextEvent, transaction: Y.Transaction) => {
     if (transaction.origin === this || this.destroyed) return;
+    clearTimeout(this.settle);
     this.reconcile();
   };
 
   private editorChanged = ({ transaction }: { transaction: Transaction }) => {
     if (this.destroyed || transaction.getMeta(sourceSyncMeta)) return;
+    const nextDoc = this.editor.state.doc;
+    if (
+      this.blocks &&
+      this.format.serializeBlock &&
+      this.format.blockSeparator
+    ) {
+      this.syncIncremental(nextDoc);
+      if (this.format.reparseLocalBlocks) {
+        clearTimeout(this.settle);
+        this.settle = setTimeout(() => this.reconcileDirtyBlocks(), 800);
+      }
+      return;
+    }
     const { doc, text } = this.source;
-    const next = this.format.serialize(this.editor.state.doc);
+    const next = this.format.serialize(nextDoc);
     const current = text.toString();
     if (next !== current) {
       const changes = textChanges(current, next);
       doc.transact(() => applyTextChanges(text, changes), this);
     }
-    // Shows what the source now means once typing pauses, such as two
-    // paragraphs a deleted blank line has joined.
-    clearTimeout(this.settle);
-    this.settle = setTimeout(() => this.reconcile(), 800);
+    if (this.format.reparseLocalBlocks) {
+      clearTimeout(this.settle);
+      this.settle = setTimeout(() => this.reconcile(), 800);
+    }
   };
+
+  private syncIncremental(nextDoc: ProseMirrorNode) {
+    const blocks = this.blocks!;
+    const prevCount = blocks.length;
+    const nextCount = nextDoc.childCount;
+    const minCount = Math.min(prevCount, nextCount);
+    let start = 0;
+    while (start < minCount && blocks[start]!.node === nextDoc.child(start))
+      start++;
+    let endPrev = prevCount;
+    let endNext = nextCount;
+    while (
+      endPrev > start &&
+      endNext > start &&
+      blocks[endPrev - 1]!.node === nextDoc.child(endNext - 1)
+    ) {
+      endPrev--;
+      endNext--;
+    }
+    if (start === endPrev && start === endNext) {
+      this.blocksDoc = nextDoc;
+      return;
+    }
+    let dirtyStart = start;
+    if (start > 0) {
+      const prevEntry = blocks[start - 1]!;
+      const nextSibling = start < nextCount ? nextDoc.child(start) : null;
+      const nextSep = this.format.blockSeparator!(prevEntry.node, nextSibling);
+      if (nextSep !== prevEntry.sep) dirtyStart = start - 1;
+    }
+    let srcStart = 0;
+    for (let i = 0; i < dirtyStart; i++) srcStart += blocks[i]!.srcLength;
+
+    let oldSlice = "";
+    for (let i = dirtyStart; i < endPrev; i++) {
+      const entry = blocks[i]!;
+      oldSlice += entry.body + entry.sep;
+    }
+
+    const added: BlockEntry[] = [];
+    let newSlice = "";
+    for (let i = dirtyStart; i < endNext; i++) {
+      const node = nextDoc.child(i);
+      const nextSibling = i + 1 < nextCount ? nextDoc.child(i + 1) : null;
+      const reuse =
+        i === dirtyStart && dirtyStart < start ? blocks[i] : undefined;
+      const entry = makeBlockEntry(
+        node,
+        nextSibling,
+        this.format,
+        reuse?.body,
+        reuse?.map,
+      );
+      if (!reuse) entry.dirty = true;
+      added.push(entry);
+      newSlice += entry.body + entry.sep;
+    }
+
+    if (oldSlice !== newSlice) {
+      const changes = textChanges(oldSlice, newSlice);
+      for (const change of changes) {
+        change.from += srcStart;
+        change.to += srcStart;
+      }
+      this.source.doc.transact(
+        () => applyTextChanges(this.source.text, changes),
+        this,
+      );
+    }
+
+    blocks.splice(dirtyStart, endPrev - dirtyStart, ...added);
+    this.blocksDoc = nextDoc;
+  }
+
+  /** Re-parses only locally modified blocks once typing pauses. */
+  private reconcileDirtyBlocks() {
+    if (this.destroyed || this.editor.isDestroyed) return;
+    const view = this.editor.view;
+    if (view.composing) {
+      clearTimeout(this.settle);
+      this.settle = setTimeout(() => this.reconcileDirtyBlocks(), 300);
+      return;
+    }
+    const blocks = this.blocks;
+    if (!blocks || this.blocksDoc !== this.editor.state.doc) {
+      this.reconcile();
+      return;
+    }
+    const runs: { start: number; end: number }[] = [];
+    let index = 0;
+    while (index < blocks.length) {
+      if (!blocks[index]!.dirty) {
+        index++;
+        continue;
+      }
+      const start = index;
+      while (index < blocks.length && blocks[index]!.dirty) index++;
+      runs.push({ start, end: index });
+    }
+    if (!runs.length) return;
+
+    for (const run of runs) {
+      for (let j = run.start; j < run.end; j++) blocks[j]!.dirty = false;
+    }
+    for (const run of runs) {
+      for (let j = run.start; j < run.end; j++) {
+        if (markdownFenceLine.test(blocks[j]!.body)) {
+          this.reconcile();
+          return;
+        }
+      }
+    }
+
+    const state = this.editor.state;
+    const kept = cursorParagraph(state);
+    const docStarts: number[] = [];
+    let docPos = 0;
+    for (const entry of blocks) {
+      docStarts.push(docPos);
+      docPos += entry.node.nodeSize;
+    }
+
+    const tr = state.tr;
+    let changed = false;
+    for (let r = runs.length - 1; r >= 0; r--) {
+      const { start, end } = runs[r]!;
+      let sliceSource = "";
+      for (let j = start; j < end; j++)
+        sliceSource += blocks[j]!.body + blocks[j]!.sep;
+      const from = docStarts[start]!;
+      const to = docStarts[end - 1]! + blocks[end - 1]!.node.nodeSize;
+      if (!sliceSource && kept && kept.pos >= from && kept.pos < to) continue;
+      const parsed = this.format.parse(sliceSource, this.editor.schema);
+      const oldFrag = Fragment.from(
+        blocks.slice(start, end).map((entry) => entry.node),
+      );
+      const diffStart = oldFrag.findDiffStart(parsed.content);
+      if (diffStart === null) continue;
+      const ends = oldFrag.findDiffEnd(parsed.content);
+      let endA = ends?.a ?? oldFrag.size;
+      let endB = ends?.b ?? parsed.content.size;
+      const overlap = diffStart - Math.min(endA, endB);
+      if (overlap > 0) {
+        endA += overlap;
+        endB += overlap;
+      }
+      try {
+        tr.replace(
+          from + diffStart,
+          from + endA,
+          parsed.slice(diffStart, endB),
+        );
+      } catch {
+        tr.replaceWith(from, to, parsed.content);
+      }
+      changed = true;
+    }
+
+    if (changed) {
+      tr.setMeta(sourceSyncMeta, true).setMeta("addToHistory", false);
+      view.dispatch(tr);
+      this.rebuildBlockIndex(this.editor.state.doc);
+    }
+  }
 
   /** Brings the editor in line with the source text. */
   reconcile() {
@@ -299,5 +691,6 @@ export class SourceBinding {
     }
     const tr = patchDocument(state, next);
     if (tr) view.dispatch(tr);
+    this.rebuildBlockIndex(this.editor.state.doc);
   }
 }
