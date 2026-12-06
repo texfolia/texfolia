@@ -378,7 +378,11 @@ test("sticky consistent-hash routing retains affinity across multi-instance scal
       fetch: stickyFetch,
       pause: async () => {},
     });
-    const ctx = { jobId: crypto.randomUUID(), plan: "pro" as const, attempt: 1 };
+    const ctx = {
+      jobId: crypto.randomUUID(),
+      plan: "pro" as const,
+      attempt: 1,
+    };
     const first = await engine(input, ctx);
     expect(first.timing.prewarmed).toBe(true); // spare on first build
     const second = await engine(input, ctx);
@@ -387,7 +391,9 @@ test("sticky consistent-hash routing retains affinity across multi-instance scal
   }
   expect(repeatAffinity).toBe(repeatTotal);
   // Projects should distribute across more than one instance.
-  expect(instances.filter((i) => i.fixture.requests.length > 0).length).toBeGreaterThan(1);
+  expect(
+    instances.filter((i) => i.fixture.requests.length > 0).length,
+  ).toBeGreaterThan(1);
 
   // Take down the primary instance for projects[0] and verify clean fallback.
   const pid = projects[0]!;
@@ -405,8 +411,9 @@ test("sticky consistent-hash routing retains affinity across multi-instance scal
     fetch: fallbackFetch,
     pause: async () => {},
   });
-  const fallbackBefore = instances.find((i) => i.origin === secondary.url.origin)!
-    .fixture.requests.length;
+  const fallbackBefore = instances.find(
+    (i) => i.origin === secondary.url.origin,
+  )!.fixture.requests.length;
   const fallbackResult = await fallbackEngine(input, {
     jobId: crypto.randomUUID(),
     plan: "pro",
@@ -414,12 +421,17 @@ test("sticky consistent-hash routing retains affinity across multi-instance scal
   });
   expect(fallbackResult.sizeBytes).toBe(4);
   expect(
-    instances.find((i) => i.origin === secondary.url.origin)!.fixture.requests.length,
+    instances.find((i) => i.origin === secondary.url.origin)!.fixture.requests
+      .length,
   ).toBe(fallbackBefore + 1);
 });
 
 test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from prewarm to compile and clears stale cookies on 503", async () => {
-  const seenHeaders: Array<{ path: string; affinity: string | null; cookie: string | null }> = [];
+  const seenHeaders: Array<{
+    path: string;
+    affinity: string | null;
+    cookie: string | null;
+  }> = [];
   let failNext = false;
   const target = { url: new URL("https://compiler.run.app"), token: "secret" };
   const stickyFetch = createStickyCompilerFetch({
@@ -449,7 +461,13 @@ test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from p
   });
 
   // 1. Prewarm captures the GAESA cookie and sends X-Compile-Affinity.
-  expect(await prewarmCompiler({ projectId, engine: "pdflatex", fetch: stickyFetch })).toBe(true);
+  expect(
+    await prewarmCompiler({
+      projectId,
+      engine: "pdflatex",
+      fetch: stickyFetch,
+    }),
+  ).toBe(true);
   // 2. Subsequent request replays GAESA cookie.
   await stickyFetch("/compile", { method: "POST" });
   // 3. 503 clears the stale cookie so the next request gets a fresh instance.

@@ -127,18 +127,15 @@ export function rankCompilerTargets<T extends { url: URL }>(
       target,
       weight: rendezvousWeight(projectId, target.url.origin),
     }))
-    .sort((a, b) =>
-      a.weight > b.weight ? -1 : a.weight < b.weight ? 1 : 0,
-    )
+    .sort((a, b) => (a.weight > b.weight ? -1 : a.weight < b.weight ? 1 : 0))
     .map(({ target }) => target);
 }
 
 // Extract cookie name=value pairs from Set-Cookie headers (e.g. Cloud Run's GAESA).
 function extractAffinityCookies(headers: Headers): Map<string, string> {
   const cookies = new Map<string, string>();
-  const getSetCookie = (
-    headers as Headers & { getSetCookie?: () => string[] }
-  ).getSetCookie;
+  const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] })
+    .getSetCookie;
   const values =
     typeof getSetCookie === "function"
       ? getSetCookie.call(headers)
@@ -200,10 +197,7 @@ export function createStickyCompilerFetch(options: {
   const cookiesByOrigin = new Map<string, Map<string, string>>();
   const activeTargetByCompileId = new Map<string, CompilerTarget>();
 
-  function withStickyHeaders(
-    init: RequestInit,
-    origin: string,
-  ): RequestInit {
+  function withStickyHeaders(init: RequestInit, origin: string): RequestInit {
     const headers = new Headers(init.headers);
     headers.set(compileHeaders.affinity, options.projectId);
     const jar = cookiesByOrigin.get(origin);
@@ -232,7 +226,11 @@ export function createStickyCompilerFetch(options: {
       const pinned = activeTargetByCompileId.get(compileId);
       activeTargetByCompileId.delete(compileId);
       if (pinned) {
-        return transport(path, withStickyHeaders(init, pinned.url.origin), pinned);
+        return transport(
+          path,
+          withStickyHeaders(init, pinned.url.origin),
+          pinned,
+        );
       }
     }
 
