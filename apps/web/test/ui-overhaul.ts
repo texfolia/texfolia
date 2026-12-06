@@ -54,6 +54,14 @@ const readerId = crypto.randomUUID();
 const organizationId = crypto.randomUUID();
 const invitationId = crypto.randomUUID();
 let showArtifacts = false;
+// A fixture build's outputs, which the Worker reads from storage by key.
+const fixtureBuildFiles = {
+  "output.pdf": 500,
+  "main.log": 25,
+  "nested/main.aux": 25,
+};
+const fixtureBuildKey = (projectId: string, path: string) =>
+  `projects/${projectId}/builds/fixture-build/${path}`;
 const { port, origin: localOrigin } = await reserveLocalPort();
 const mf = new Miniflare({
   ...withBuildsFixture(
@@ -68,6 +76,7 @@ const mf = new Miniflare({
     }),
     async (request) => {
       const path = new URL(request.url).pathname;
+      const projectId = path.split("/")[2] ?? "";
       if (path.endsWith("/build/files"))
         return new Response(
           new URL(request.url).searchParams.get("path")?.endsWith(".pdf")
@@ -93,11 +102,13 @@ const mf = new Miniflare({
               builtBy: "UI fixture",
               engine: "tectonic",
               pdf: null,
-              files: [
-                { path: "output.pdf", key: "pdf-v1", sizeBytes: 500 },
-                { path: "main.log", key: "log-v1", sizeBytes: 25 },
-                { path: "nested/main.aux", key: "aux-v1", sizeBytes: 25 },
-              ],
+              files: Object.entries(fixtureBuildFiles).map(
+                ([file, sizeBytes]) => ({
+                  path: file,
+                  key: fixtureBuildKey(projectId, file),
+                  sizeBytes,
+                }),
+              ),
             }
           : null,
       };
@@ -1502,6 +1513,12 @@ try {
     mainSource.stdout.toString().includes(exportMarker),
     "Export contains current editor content",
   );
+  const buildArtifacts = await mf.getR2Bucket("BUILD_ARTIFACTS");
+  for (const file of Object.keys(fixtureBuildFiles))
+    await buildArtifacts.put(
+      fixtureBuildKey(project.id, file),
+      file.endsWith(".pdf") ? pdfFixture() : "Generated output fixture\n",
+    );
   showArtifacts = true;
   await owner.reload();
   await owner.getByRole("treeitem", { name: "out", exact: true }).waitFor();

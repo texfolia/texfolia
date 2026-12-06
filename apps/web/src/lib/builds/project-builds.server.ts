@@ -134,7 +134,6 @@ export class ProjectBuilds extends LiveProject {
     const store = artifactStore(this.env.BUILD_ARTIFACTS);
     const compile = createCompilerEngine({
       projectId,
-      store,
       fetch: (path, init) => fetchCompiler(path, init),
     });
     this.core = new ProjectCoordinatorCore({
@@ -232,8 +231,8 @@ export class ProjectBuilds extends LiveProject {
     return job && v.parse(compileJobSchema, job);
   }
 
-  file(projectId: string, path: string, version?: string) {
-    return this.coordinator(projectId).file(path, version);
+  file(projectId: string, path: string) {
+    return this.coordinator(projectId).file(path);
   }
 
   artifact(projectId: string, id: string) {

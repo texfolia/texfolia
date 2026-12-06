@@ -100,10 +100,14 @@ const mf = new Miniflare({
     },
     async (request) => {
       const path = new URL(request.url).pathname;
+      // Finished PDFs are read from storage by the key the job names.
+      const pdfKey = (id: string) =>
+        `projects/${path.split("/")[2]}/builds/${id}/main.pdf`;
       if (path.endsWith("/changed")) return new Response(null, { status: 204 });
       if (path.endsWith("/compile")) {
         const id = request.headers.get("X-Compilation-Id");
         assert(id);
+        await (await mf.getR2Bucket("BUILD_ARTIFACTS")).put(pdfKey(id), pdf);
         compiled.add(id);
         return Response.json({ revision: 1 }, { status: 202 });
       }
@@ -117,7 +121,7 @@ const mf = new Miniflare({
               status: "succeeded",
               log: "Output written on output.pdf (1 page).",
               diagnostics: [warning],
-              objectKey: `artifacts/${id}.pdf`,
+              objectKey: pdfKey(id),
               sizeBytes: pdf.byteLength,
             })
           : new Response(null, { status: 404 });

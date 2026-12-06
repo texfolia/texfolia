@@ -595,9 +595,10 @@ export class ProjectCoordinatorCore {
     return [...files, { path, key, sizeBytes: data.length }];
   }
 
-  async file(path: string, version?: string) {
+  /** The latest build's output at `path`. */
+  async file(path: string) {
     const file = this.state.artifacts?.files.find((file) => file.path === path);
-    return file && (!version || file.key === version)
+    return file
       ? ((await this.options.store.open(file.key))?.body ?? null)
       : null;
   }

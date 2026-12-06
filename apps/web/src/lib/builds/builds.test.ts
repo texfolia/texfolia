@@ -154,7 +154,6 @@ test("shared build and archive survive a failed compile and restart", async () =
       calls.filter((call) => call.text === "broken").map((call) => call.clean),
     ).toEqual([false]);
     expect(await coordinator().file("../../other-project/main.pdf")).toBeNull();
-    expect(await coordinator().file("main.pdf", "old")).toBeNull();
     await fixture.restart();
     expect(await (await file("main.pdf")).text()).toBe("%PDF-first");
     await compile("recovered");

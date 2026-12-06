@@ -16,12 +16,12 @@ project's engine in the manifest.
 | `coordinator.ts`            | `ProjectCoordinatorCore`: revisions, 300 ms debounce, cancellation, retries, publication, and retention                   |
 | `compiler.ts`               | Runs a build on the compiler: requests, cache archives, cancellation, and per-plan priority                               |
 | `artifacts.ts`              | The names a build's PDF and log have, from its main file                                                                  |
-| `live-pdf.ts`               | The PDF of a running build, for viewers that keep up and those that do not                                                |
+| `live-pdf.ts`               | The PDF of a running build, replayed from its first byte to every viewer, however late it joins                           |
 | `live-object.server.ts`     | `LiveProject`: hibernatable viewer sockets, guarded streams, and access revocation                                        |
 | `live-access.ts`            | Cached viewer access, and the check before each delivery                                                                  |
 | `limits.ts`                 | Plan timeouts, rolling fair use, and submission admission                                                                 |
 | `queues.ts`                 | The Pro and Free overflow lanes, the dead-letter queue, and background work (queued email and AI usage reconciliation)    |
-| `storage.ts`                | Build artifacts in `BUILD_ARTIFACTS`                                                                                      |
+| `storage.ts`                | Build artifacts in `BUILD_ARTIFACTS`, and `readBuildFile` for finished outputs the Worker serves itself                   |
 
 ## Sources
 
@@ -44,10 +44,21 @@ diagnostics. Other builds keep neither.
 
 ## Memory
 
-A Durable Object has 128 MB for everything it does. No build artifact is held
-whole: each one is piped to R2 while the compiler sends it, and only
-`result.json` is buffered. A viewer waiting when the PDF starts receives it live,
-and may lag by 1 MiB. Any other viewer reads the saved copy from R2.
+A Durable Object has 128 MB for everything it does. The compiler saves every
+output to R2 itself, and only `result.json` and the running build's PDF are
+buffered. The PDF (20 MiB at most) is kept once for all its viewers until the
+build finishes, so a viewer whose request arrives after the first bytes, or who
+reads slowly, still receives it from its first byte and then live.
+
+## Finished outputs
+
+Saved outputs never change. Once Postgres names a finished build's PDF
+(`project_job.object_key`), `?job=<id>&artifact=pdf` and signed PDF links read it
+from `BUILD_ARTIFACTS` in the Worker, after the usual access checks, without
+waking the coordinator. So do `?file=<path>&version=<key>` reads, whose version
+is the output's key. Only a build that Postgres has not recorded yet, and a
+`?file=` read without a version, which means the latest build's output, ask the
+coordinator.
 
 ## Live channel
 

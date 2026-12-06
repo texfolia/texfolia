@@ -1,23 +1,17 @@
 import { expect, test } from "bun:test";
 
+import { maxPdfBytes } from "@texfolia/contracts";
+
 import { LivePdf } from "./live-pdf";
 
 const chunk = (size: number, value: number) => new Uint8Array(size).fill(value);
-const pdf = (chunks: Uint8Array[]) => {
-  const bytes = new Uint8Array(Buffer.concat(chunks));
-  const opened: number[] = [];
-  const live = new LivePdf(async (offset) => {
-    opened.push(offset);
-    return new Blob([bytes.slice(offset)]).stream();
-  });
-  return { live, bytes, opened };
-};
+const join = (chunks: Uint8Array[]) => new Uint8Array(Buffer.concat(chunks));
 const collect = async (body: ReadableStream<Uint8Array>) =>
   new Uint8Array(await new Response(body).arrayBuffer());
 
-test("viewers that keep up never touch storage, even when saving fails", async () => {
+test("viewers that keep up receive each chunk as it arrives", async () => {
   const chunks = [chunk(100, 1), chunk(200, 2), chunk(300, 3)];
-  const { live, bytes, opened } = pdf(chunks);
+  const live = new LivePdf();
   const views = [collect(live.read()), collect(live.read())];
   for (const part of chunks) {
     const reused = part.slice();
@@ -26,73 +20,84 @@ test("viewers that keep up never touch storage, even when saving fails", async (
     reused.fill(0);
     await Bun.sleep(0);
   }
-  live.complete(Promise.reject(new Error("storage down")));
-  for (const view of views) expect(await view).toEqual(bytes);
-  expect(opened).toEqual([]);
+  live.complete();
+  for (const view of views) expect(await view).toEqual(join(chunks));
 });
 
-test("a late viewer waits for the saved copy and reads all of it", async () => {
-  const { live, bytes, opened } = pdf([chunk(500, 7)]);
-  live.write(bytes);
-  const view = collect(live.read());
-  const saved = Promise.withResolvers<void>();
-  live.complete(saved.promise);
-  await Bun.sleep(1);
-  expect(opened).toEqual([]);
-  saved.resolve();
-  expect(await view).toEqual(bytes);
-  expect(opened).toEqual([0]);
+test("a viewer that joins mid-stream gets the bytes it missed, then the rest live", async () => {
+  const live = new LivePdf();
+  live.write(chunk(500, 1));
+  live.write(chunk(500, 2));
+  const reader = live.read().getReader();
+  const received: Uint8Array[] = [];
+  for (let index = 0; index < 2; index++)
+    received.push((await reader.read()).value!);
+  expect(join(received)).toEqual(join([chunk(500, 1), chunk(500, 2)]));
+  // The tail has not arrived, so the viewer waits for it.
+  const tail = reader.read();
+  live.write(chunk(500, 3));
+  received.push((await tail).value!);
+  live.complete();
+  expect((await reader.read()).done).toBe(true);
+  expect(join(received)).toEqual(
+    join([chunk(500, 1), chunk(500, 2), chunk(500, 3)]),
+  );
 });
 
-test("a slow viewer is dropped from memory and resumes from the saved copy", async () => {
+test("a viewer that joins after the PDF completed reads it all from memory", async () => {
+  const live = new LivePdf();
+  live.write(chunk(500, 7));
+  live.complete();
+  expect(await collect(live.read())).toEqual(chunk(500, 7));
+});
+
+test("a slow viewer still gets the whole PDF", async () => {
   const chunks = Array.from({ length: 80 }, (_, index) =>
     chunk(64 * 1024, index),
   );
-  const { live, bytes, opened } = pdf(chunks);
+  const live = new LivePdf();
   const reader = live.read().getReader();
   const first = reader.read();
   for (const part of chunks) live.write(part);
-  live.complete(Promise.resolve());
+  live.complete();
   const received = [(await first).value!];
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     received.push(value);
   }
-  expect(new Uint8Array(Buffer.concat(received))).toEqual(bytes);
-  // Only a bounded prefix was held for this viewer.
-  expect(opened).toHaveLength(1);
-  expect(opened[0]).toBeLessThanOrEqual(1024 * 1024 + 64 * 1024);
+  expect(join(received)).toEqual(join(chunks));
 });
 
-test("a PDF cut short or never saved errors its viewers instead of ending", async () => {
-  const cut = pdf([chunk(10, 1)]).live;
-  const live = collect(cut.read());
+test("a PDF cut short or over the size limit errors its viewers instead of ending", async () => {
+  const cut = new LivePdf();
+  const early = collect(cut.read());
   cut.write(chunk(10, 1));
-  const viewers = Promise.allSettled([live, collect(cut.read())]);
+  const viewers = Promise.allSettled([early, collect(cut.read())]);
   cut.fail(new Error("Truncated archive"));
   expect((await viewers).map(({ status }) => status)).toEqual([
     "rejected",
     "rejected",
   ]);
+  await expect(collect(cut.read())).rejects.toThrow("Truncated archive");
 
-  const unsaved = pdf([chunk(10, 1)]).live;
-  unsaved.write(chunk(10, 1));
-  const viewer = collect(unsaved.read());
-  unsaved.complete(Promise.reject(new Error("storage down")));
-  await expect(viewer).rejects.toThrow();
+  const large = new LivePdf();
+  const viewer = collect(large.read());
+  large.write(new Uint8Array(maxPdfBytes));
+  large.write(chunk(1, 1));
+  large.complete();
+  await expect(viewer).rejects.toThrow("exceeds");
 });
 
-test("a viewer that leaves neither blocks the others nor opens storage", async () => {
-  const { live, bytes, opened } = pdf([chunk(10, 1), chunk(10, 2)]);
+test("a viewer that leaves does not block the others", async () => {
+  const live = new LivePdf();
   const leaving = live.read().getReader();
   const pending = leaving.read();
   const staying = collect(live.read());
   await leaving.cancel();
   expect((await pending).done).toBe(true);
-  live.write(bytes.slice(0, 10));
-  live.write(bytes.slice(10));
-  live.complete(Promise.resolve());
-  expect(await staying).toEqual(bytes);
-  expect(opened).toEqual([]);
+  live.write(chunk(10, 1));
+  live.write(chunk(10, 2));
+  live.complete();
+  expect(await staying).toEqual(join([chunk(10, 1), chunk(10, 2)]));
 });

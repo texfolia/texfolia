@@ -100,6 +100,8 @@ const served = serveCompiler(async (request) =>
   }),
 );
 let loseResponse = false;
+// Output reads the coordinator served.
+let coordinatorReads = 0;
 let beforeSubmit = async () => {};
 const modules = await bundleWorkerdModules(
   new URL("./compile-route/worker.ts", import.meta.url),
@@ -125,6 +127,10 @@ const mf = new Miniflare({
       SUBMISSIONS: async (request) => {
         if (new URL(request.url).pathname === "/before") {
           await beforeSubmit();
+          return new Response(null, { status: 204 });
+        }
+        if (new URL(request.url).pathname === "/read") {
+          coordinatorReads++;
           return new Response(null, { status: 204 });
         }
         const submission = v.parse(submissionSchema, await request.json());
@@ -632,6 +638,7 @@ try {
     (file) => file.path === sharedSnapshot.artifacts?.pdf,
   );
   assert(sharedPdf, "The latest build has a PDF");
+  const readsBefore = coordinatorReads;
   const pdf = await anonymous(
     viewLink.token,
     `file=${encodeURIComponent(sharedPdf.path)}&version=${encodeURIComponent(sharedPdf.key)}`,
@@ -649,6 +656,11 @@ try {
   );
   assert.equal(unversioned.headers.get("Cache-Control"), "no-store");
   await unversioned.body?.cancel();
+  assert.equal(
+    coordinatorReads,
+    readsBefore + 1,
+    "Only the unversioned read asks the coordinator",
+  );
   const artifact = await anonymous(
     viewLink.token,
     `job=${original.id}&artifact=pdf`,
@@ -659,6 +671,23 @@ try {
     "private, max-age=31536000, immutable",
   );
   assert.equal(await artifact.text(), "%PDF-compile-route-test");
+  assert.equal(
+    coordinatorReads,
+    readsBefore + 1,
+    "A finished build's PDF is read from storage, not the coordinator",
+  );
+  // Another project's saved output, even one that exists, or no output at all.
+  const otherKey = sharedPdf.key.replace(original.projectId, otherProject.id);
+  await (await mf.getR2Bucket("BUILD_ARTIFACTS")).put(otherKey, "%PDF-other");
+  for (const query of [
+    `file=${encodeURIComponent(sharedPdf.path)}&version=${encodeURIComponent(otherKey)}`,
+    `file=other.pdf&version=${encodeURIComponent(sharedPdf.key)}`,
+    `file=main.pdf&version=${encodeURIComponent(`projects/${original.projectId}/sources/x`)}`,
+  ]) {
+    const response = await anonymous(viewLink.token, query);
+    assert.equal(response.status, 404, query);
+    await response.body?.cancel();
+  }
   assert.equal(
     (await anonymous(viewLink.token, `job=${original.id}`)).status,
     200,

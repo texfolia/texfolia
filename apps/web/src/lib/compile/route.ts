@@ -24,6 +24,7 @@ import {
   recordPreviewTiming,
   reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
+import { readBuildFile } from "#/lib/builds/storage";
 import { lockProject } from "#/lib/projects/access";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
@@ -547,9 +548,13 @@ async function readProjectBuild(
     const file = url.searchParams.get("file");
     if (file !== null) {
       const version = url.searchParams.get("version") ?? undefined;
+      // A version names a saved output, which storage serves directly. Without
+      // one, the coordinator knows which output is the latest.
       const body =
         file &&
-        (await (await buildsFor(projectId)).file(projectId, file, version));
+        (version === undefined
+          ? await (await buildsFor(projectId)).file(projectId, file)
+          : await readBuildFile(projectId, version, { path: file }));
       return body
         ? new Response(body, {
             headers: {
@@ -600,8 +605,16 @@ async function readPreview(
   });
 }
 
-async function readArtifact(projectId: string, id: string) {
-  const body = await (await buildsFor(projectId)).artifact(projectId, id);
+async function readArtifact(
+  projectId: string,
+  job: Pick<typeof projectJob.$inferSelect, "id" | "status" | "objectKey">,
+) {
+  // Postgres names a finished build's PDF, so storage serves it directly. Until
+  // the coordinator's result reaches Postgres, the coordinator serves it.
+  const body =
+    job.status === "succeeded"
+      ? job.objectKey && (await readBuildFile(projectId, job.objectKey))
+      : await (await buildsFor(projectId)).artifact(projectId, job.id);
   return body
     ? new Response(body, {
         headers: {
@@ -630,6 +643,7 @@ async function readJob(
       omittedDiagnostics: true,
       error: true,
       sizeBytes: true,
+      objectKey: true,
     },
     where: { id, projectId },
   });
@@ -641,7 +655,7 @@ async function readJob(
       return await readPreview(request, projectId, id, userId);
     if (url.searchParams.get("artifact") === "pdf")
       return job.status !== "failed"
-        ? await readArtifact(projectId, id)
+        ? await readArtifact(projectId, job)
         : json({ error: "PDF not found" }, 404);
     return await readJobStatus(db, projectId, job);
   } catch (error) {

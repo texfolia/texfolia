@@ -44,8 +44,8 @@ export class ProjectBuilds extends DurableObject {
     const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/jobs/" + id);
     return response.ok ? response.json() : null;
   }
-  async file(projectId, path, version) {
-    const query = new URLSearchParams({ path, version: version ?? "" });
+  async file(projectId, path) {
+    const query = new URLSearchParams({ path });
     const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/build/files?" + query);
     return response.ok ? response.body : null;
   }

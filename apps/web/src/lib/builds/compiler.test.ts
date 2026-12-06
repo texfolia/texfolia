@@ -41,7 +41,6 @@ function harness(
   const pauses: number[] = [];
   const engine = createCompilerEngine({
     projectId,
-    store,
     fetch: (path, init) => compiler.fetch(path, init),
     pause: async (ms) => void pauses.push(ms),
   });
