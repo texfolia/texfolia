@@ -12,3 +12,9 @@ export function createFormatWorker() {
     type: "module",
   });
 }
+
+export function createSyncTexWorker() {
+  return new Worker(new URL("./synctex.worker.ts", import.meta.url), {
+    type: "module",
+  });
+}

@@ -3,6 +3,35 @@ import { readSyncTex, type SyncTex, type SyncTexBox } from "@texfolia/synctex";
 
 export type { SyncTex, SyncTexBox };
 
+/** Async SyncTeX interface backed by the SyncTeX Web Worker. */
+export type SyncTexHandle = {
+  /** Stable identity for the build artifact URL. */
+  readonly key: string;
+  /** Whether the worker has finished loading and validating this artifact. */
+  readonly ready: boolean;
+  forward: (path: string, line: number) => Promise<SyncTexBox | null>;
+  inverse: (page: number, x: number, y: number) => Promise<SyncTexBox | null>;
+};
+
+export type SyncTexWorkerRequest =
+  | { id: number; type: "load"; url: string; paths: string[] }
+  | { id: number; type: "clear" }
+  | { id: number; type: "forward"; url: string; path: string; line: number }
+  | {
+      id: number;
+      type: "inverse";
+      url: string;
+      page: number;
+      x: number;
+      y: number;
+    };
+
+export type SyncTexWorkerResponse =
+  | { id: number; type: "load"; ok: boolean; aborted?: boolean }
+  | { id: number; type: "clear" }
+  | { id: number; type: "forward"; box: SyncTexBox | null }
+  | { id: number; type: "inverse"; box: SyncTexBox | null };
+
 // The compiler runs in <temporary root>/source; never resolve by basename.
 // Paths outside the project, such as installed packages, resolve to nothing.
 export function projectInput(projectPaths: Iterable<string>) {

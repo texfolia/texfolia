@@ -148,12 +148,12 @@ export function GeneratedFile({
               filename={file.path}
               onBeforeDownload={isCompiledPdf ? ensureConverged : undefined}
               sync={
-                shown === compiledPdf && synctex
+                shown === compiledPdf && synctex?.ready
                   ? {
                       index: synctex,
                       reveal,
                       target:
-                        pdfJump?.index === synctex ? pdfJump.location : null,
+                        pdfJump?.key === synctex.key ? pdfJump.location : null,
                     }
                   : undefined
               }

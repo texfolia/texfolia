@@ -36,7 +36,7 @@ export function PdfVersion({
   onFail: PdfVersions["fail"];
   onPassword: PdfVersions["askPassword"];
   onLink: NonNullable<ComponentProps<typeof Document>["onItemClick"]>;
-  onRetry: () => void;
+  onRetry: (version: Version) => void;
   /** Set while the document waits for a password that was not entered. */
   onEnterPassword?: () => void;
   onRendered: (id: number, page: number) => void;
@@ -52,6 +52,22 @@ export function PdfVersion({
     [frontLayout, ready?.sizes, scale, rotation],
   );
   const rendered = useStableCallback((page: number) => onRendered(id, page));
+  const handleLoad = useStableCallback(
+    (pdf: Parameters<PdfVersions["load"]>[1]) => onLoad(id, pdf),
+  );
+  const handleLoadError = useStableCallback(() =>
+    onFail(id, "Could not load this PDF. It may be damaged or unavailable."),
+  );
+  const handleSourceError = useStableCallback(() =>
+    onFail(id, "Could not read this PDF. Try another file."),
+  );
+  const handlePassword = useStableCallback(
+    (
+      respond: Parameters<PdfVersions["askPassword"]>[1],
+      reason: Parameters<PdfVersions["askPassword"]>[2],
+    ) => onPassword(id, respond, reason),
+  );
+  const handleRetry = useStableCallback(() => onRetry(version));
   // A shorter version shows its last pages instead.
   const end = Math.max(0, (ready?.sizes.length ?? 1) - 1);
   return (
@@ -64,17 +80,10 @@ export function PdfVersion({
         file={version.file}
         suspense={false}
         className="min-h-full min-w-full"
-        onLoadSuccess={(pdf) => onLoad(id, pdf)}
-        onLoadError={() =>
-          onFail(
-            id,
-            "Could not load this PDF. It may be damaged or unavailable.",
-          )
-        }
-        onSourceError={() =>
-          onFail(id, "Could not read this PDF. Try another file.")
-        }
-        onPassword={(respond, reason) => onPassword(id, respond, reason)}
+        onLoadSuccess={handleLoad}
+        onLoadError={handleLoadError}
+        onSourceError={handleSourceError}
+        onPassword={handlePassword}
         onItemClick={onLink}
         loading={
           onEnterPassword ? (
@@ -108,7 +117,7 @@ export function PdfVersion({
               className="self-start"
               variant="ghost"
               size="sm"
-              onClick={onRetry}
+              onClick={handleRetry}
             >
               Try again
             </Button>

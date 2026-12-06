@@ -1,9 +1,21 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, useCallback, useMemo, useRef } from "react";
 import { Page } from "react-pdf";
 
 import { rotatePdfPoint, type SyncTexBox } from "#/lib/editor/latex/synctex";
 import type { PageBox, PageSize, PagesLayout } from "#/lib/pdf/layout";
 import { markItem } from "#/lib/pdf/search";
+
+const pageLoading = (
+  <p role="status" className="p-8 text-sm text-(--pdf-original-foreground)">
+    Loading page…
+  </p>
+);
+
+const pageError = (
+  <p role="alert" className="text-destructive p-8 text-sm">
+    Could not render this page. Try another page or reopen the PDF.
+  </p>
+);
 
 type ItemMarks = ReadonlyMap<
   number,
@@ -60,6 +72,10 @@ const PdfPage = memo(function PdfPage({
         )),
     [marks, currentMatch],
   );
+  const handleRenderSuccess = useCallback(
+    () => onRendered(number),
+    [onRendered, number],
+  );
   const corners = target && [
     rotatePdfPoint(
       target.x / size.width,
@@ -111,21 +127,10 @@ const PdfPage = memo(function PdfPage({
           rotate={totalRotation}
           suspense={false}
           customTextRenderer={textRenderer}
-          onRenderSuccess={() => onRendered(number)}
+          onRenderSuccess={handleRenderSuccess}
           onRenderError={onFailed}
-          loading={
-            <p
-              role="status"
-              className="p-8 text-sm text-(--pdf-original-foreground)"
-            >
-              Loading page…
-            </p>
-          }
-          error={
-            <p role="alert" className="text-destructive p-8 text-sm">
-              Could not render this page. Try another page or reopen the PDF.
-            </p>
-          }
+          loading={pageLoading}
+          error={pageError}
         />
       </div>
       {corners?.[0] && corners[1] && (
