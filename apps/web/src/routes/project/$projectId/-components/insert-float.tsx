@@ -33,7 +33,14 @@ import {
   PopoverTitle,
 } from "@texfolia/ui/components/popover";
 import { cn } from "cn";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 /** What the figure and table forms know about the project. */
 export type FloatInsertContext = {
@@ -41,11 +48,15 @@ export type FloatInsertContext = {
   images: readonly string[];
   /** Every `\label` defined in the project, read when the form renders. */
   labels: () => readonly string[];
+  /** Calls the listener when `labels` may have changed. */
+  subscribeLabels?: (listener: () => void) => () => void;
   /** The main file, whose folder graphics paths are relative to. */
   mainPath?: string;
   /** Uploads image files into the project and returns their paths. */
   upload?: (files: File[]) => Promise<string[]>;
 };
+
+const noSubscribe = () => () => {};
 
 type FormProps = {
   context: FloatInsertContext;
@@ -71,7 +82,12 @@ function useFloatFields(prefix: "fig" | "tab", context: FloatInsertContext) {
   const [typedLabel, setTypedLabel] = useState<string | null>(null);
   const [placement, setPlacement] = useState(defaultFloatPlacement);
   const [starred, setStarred] = useState(false);
-  const taken = new Set(context.labels());
+  // Follows the analysis, which may still be reading a just-inserted label.
+  const labels = useSyncExternalStore(
+    context.subscribeLabels ?? noSubscribe,
+    context.labels,
+  );
+  const taken = new Set(labels);
   const suggested = labelFromCaption(prefix, caption);
   const label =
     typedLabel ?? (suggested ? uniqueLabel(suggested, taken) : `${prefix}:`);

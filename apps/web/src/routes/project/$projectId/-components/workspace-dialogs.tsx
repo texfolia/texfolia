@@ -32,7 +32,8 @@ export function WorkspaceDialogs({
 }: {
   settingsOpen: boolean;
   references: ReturnType<typeof useReferences>;
-  knownKeys: ComponentProps<typeof AddReference>["knownKeys"];
+  /** The citation keys the latest analysis found, read when the dialog renders. */
+  knownKeys: () => ComponentProps<typeof AddReference>["knownKeys"];
   palette: ReturnType<typeof usePalette>;
   commands: () => WorkspaceCommand[];
 }) {
@@ -48,7 +49,7 @@ export function WorkspaceDialogs({
           request={references.request}
           onClose={references.close}
           bibFiles={references.bibFiles}
-          knownKeys={knownKeys}
+          knownKeys={knownKeys()}
           readBib={references.readBib}
           appendBib={references.appendBib}
           createBib={references.createBib}

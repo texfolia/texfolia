@@ -1,5 +1,5 @@
 import type { FileDiagnostic } from "@texfolia/latex";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { useStableValue } from "#/hooks/use-stable-value";
 
@@ -8,7 +8,7 @@ function sameProblem(a: FileDiagnostic, b: FileDiagnostic) {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-function sameProblems(
+export function sameProblems(
   a: readonly FileDiagnostic[],
   b: readonly FileDiagnostic[],
 ) {
@@ -60,7 +60,7 @@ export function useWorkspaceProblems({
     [analysis, compile, config, syntax, filenameSet],
   );
   // Editors show their own syntax problems; these are the rest, by file.
-  const problems = useMemo(() => {
+  const latestProblems = useMemo(() => {
     const byPath = new Map<string, FileDiagnostic[]>();
     for (const problem of [...analysis, ...compile, ...config]) {
       const list = byPath.get(problem.path) ?? [];
@@ -69,5 +69,26 @@ export function useWorkspaceProblems({
     }
     return byPath;
   }, [analysis, compile, config]);
+  // Files whose problems are unchanged keep their list, so their editors,
+  // which select only their own, don't render.
+  const problems = useStableEntries(latestProblems, sameProblems);
   return { problems, allProblems, reportSyntax };
+}
+
+/** The map, with each value that equals the previous one for its key kept. */
+function useStableEntries<K, V>(
+  map: ReadonlyMap<K, V>,
+  equal: (a: V, b: V) => boolean,
+): ReadonlyMap<K, V> {
+  const previous = useRef({ input: map, output: map });
+  if (previous.current.input !== map) {
+    const before = previous.current.output;
+    const output = new Map(map);
+    for (const [key, value] of output) {
+      const old = before.get(key);
+      if (old !== undefined && equal(old, value)) output.set(key, old);
+    }
+    previous.current = { input: map, output };
+  }
+  return previous.current.output;
 }

@@ -41,14 +41,7 @@ import type { Editor as TiptapEditor } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent } from "@tiptap/react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { latexEditorExtensions } from "#/components/rich-text/extensions";
 import {
@@ -130,8 +123,10 @@ export function useEditorMode(
   return [available ? mode : null, choose];
 }
 
-const noFloats: FloatInsertContext = { images: [], labels: () => [] };
+const noLabels: readonly string[] = [];
+const noFloats: FloatInsertContext = { images: [], labels: () => noLabels };
 const emptyRanges: readonly SourceRange[] = [];
+const noPackages: readonly string[] = [];
 
 /** Source that reads as LaTeX, pasted as source rather than as text. */
 const latexLike = /\\[A-Za-z]+|\$[^$\n]+\$|(?:^|\n)\s*%/;
@@ -213,18 +208,10 @@ export function VisualEditor({
     [file, filename],
   );
   const activePreamble = preamble ?? ownPreamble;
-  const preambleSource = useSyncExternalStore(
-    activePreamble.subscribe,
-    activePreamble.getSource,
-    activePreamble.getSource,
-  );
-  const preambleRef = useRef(preambleSource);
-  preambleRef.current = preambleSource;
-  const neededPackages = readOnly
-    ? []
-    : suggestedPackages.filter(
-        (name) => packageInsertion(preambleSource, name) !== null,
-      );
+  // Read when needed, not followed: following the main file's text would
+  // render this editor on every keystroke.
+  const preambleRef = useRef(activePreamble);
+  preambleRef.current = activePreamble;
   const suggestPackages = useStableCallback((packages: readonly string[]) => {
     const source = activePreamble.getSource();
     const missing = packages.filter(
@@ -251,7 +238,7 @@ export function VisualEditor({
   const extensions = useMemo(() => {
     const editing: SourceEditing = {
       readOnly: () => readOnlyRef.current,
-      macros: cachedLatexMacros(() => preambleRef.current),
+      macros: cachedLatexMacros(() => preambleRef.current.getSource()),
       edit: (pos, node: ProseMirrorNode, raw) => {
         const binding = bindingRef.current;
         if (!binding) return;
@@ -811,8 +798,8 @@ export function VisualEditor({
         </p>
       )}
       <PackageSuggestions
-        packages={neededPackages}
-        preambleFile={activePreamble.filename}
+        packages={readOnly ? noPackages : suggestedPackages}
+        preamble={activePreamble}
         onAdd={(name) => {
           activePreamble.addPackage(name);
           setSuggestedPackages((previous) =>

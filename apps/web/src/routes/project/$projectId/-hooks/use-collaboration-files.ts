@@ -86,5 +86,6 @@ export function useCollaborationFiles({
       [documents],
     ),
     synchronize: useCallback(() => documents.synchronize(), [documents]),
+    flush: useCallback(() => documents.flush(), [documents]),
   };
 }

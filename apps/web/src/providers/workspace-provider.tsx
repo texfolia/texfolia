@@ -68,6 +68,8 @@ export type WorkspaceActions = {
     position: { line: number; column: number },
   ) => void;
   reportSyntax: (path: string, problems: FileDiagnostic[]) => void;
+  /** Calls the listener after each analysis, which may change `labels`. */
+  subscribeAnalysis: (listener: () => void) => () => void;
   reportGitBranch: (branch: string | null) => void;
   /** Logs the failure and shows "Git unavailable" in the status bar. */
   reportGitFailure: (error: unknown) => void;

@@ -191,11 +191,13 @@ export function ProjectWorkspace({
     paths,
     filenames,
     mainFile,
-    result,
+    problems: analysisProblems,
+    words,
     update,
     revision,
     completion,
     readAnalysis,
+    subscribeAnalysis,
   } = useProjectDocuments(nodes, toolchain.settings.mainFile);
   const labels = useCallback(() => readAnalysis().labels, [readAnalysis]);
   const main = mainFile?.path;
@@ -296,7 +298,7 @@ export function ProjectWorkspace({
     sourceFiles: () => sources.sourceFiles("compile"),
   });
   const { problems, allProblems, reportSyntax } = useWorkspaceProblems({
-    analysis: result.analysis.problems,
+    analysis: analysisProblems,
     compile: compilation.compileProblems,
     config: toolchain.problems,
     filenames,
@@ -619,6 +621,7 @@ export function ProjectWorkspace({
     registerCommands: panels.registerCommands,
     reportCursor: panels.reportCursor,
     reportSyntax,
+    subscribeAnalysis,
     reportGitBranch: git.reportBranch,
     reportGitFailure: git.reportFailure,
     ensureConverged: compilation.ensureConverged,
@@ -635,39 +638,63 @@ export function ProjectWorkspace({
   );
 
   const { build, stale, converging, pdf, pdfSaveState } = compilation;
-  const state: WorkspaceState = {
-    collaboration: collaboration.snapshot,
-    scratchpad: scratchpad.file,
-    canWrite: writable,
-    paths,
-    main: mainFile,
-    completion,
-    labels,
-    jump: panels.jump,
-    comments,
-    mentionCandidates,
-    formatSettings,
-    lintRules: toolchain.config?.lint?.rules,
-    build,
-    stale,
-    converging,
-    pdf,
-    pdfSaveState,
-    synctex,
-    pdfJump,
-    problems,
-    allProblems,
-  };
+  const collaborationSnapshot = collaboration.snapshot;
+  const scratchpadFile = scratchpad.file;
+  const jump = panels.jump;
+  const lintRules = toolchain.config?.lint?.rules;
+  // Fields keep their identity until they change, so the state is new only
+  // when one does, and the store then notifies only the components whose
+  // selected slice changed.
+  const state = useMemo<WorkspaceState>(
+    () => ({
+      collaboration: collaborationSnapshot,
+      scratchpad: scratchpadFile,
+      canWrite: writable,
+      paths,
+      main: mainFile,
+      completion,
+      labels,
+      jump,
+      comments,
+      mentionCandidates,
+      formatSettings,
+      lintRules,
+      build,
+      stale,
+      converging,
+      pdf,
+      pdfSaveState,
+      synctex,
+      pdfJump,
+      problems,
+      allProblems,
+    }),
+    [
+      collaborationSnapshot,
+      scratchpadFile,
+      writable,
+      paths,
+      mainFile,
+      completion,
+      labels,
+      jump,
+      comments,
+      mentionCandidates,
+      formatSettings,
+      lintRules,
+      build,
+      stale,
+      converging,
+      pdf,
+      pdfSaveState,
+      synctex,
+      pdfJump,
+      problems,
+      allProblems,
+    ],
+  );
   const [store] = useState(() => createWorkspaceStore(state));
-  // Fields keep their identity until they change, so a merge notifies only the
-  // components whose selected slice changed.
-  useLayoutEffect(() => {
-    const current = store.getState();
-    const changed = (Object.keys(state) as (keyof WorkspaceState)[]).some(
-      (key) => !Object.is(current[key], state[key]),
-    );
-    if (changed) store.setState(state);
-  });
+  useLayoutEffect(() => store.setState(state), [store, state]);
 
   function onReady({ api: dock }: DockviewReadyEvent) {
     panels.connect(dock);
@@ -692,7 +719,7 @@ export function ProjectWorkspace({
           <WorkspaceDialogs
             settingsOpen={settingsOpen}
             references={references}
-            knownKeys={result.analysis.citations}
+            knownKeys={() => readAnalysis().citations}
             palette={palette}
             commands={commands}
           />
@@ -819,7 +846,7 @@ export function ProjectWorkspace({
             compileStatus={compilation.status}
             compileDisabled={!main || !writable || !ready || sources.saving}
             onCompile={() => compile()}
-            words={main ? result.words : undefined}
+            words={main ? words : undefined}
             wordsExpected={Boolean(main)}
             onRevealWords={(path, line) => panels.reveal(path, line)}
             git={git.state}

@@ -167,7 +167,9 @@ export type EditorProps = EditorOptions & {
 
 const emptySubscribe = () => () => {};
 const noStatus = () => undefined;
-const noFloats: FloatInsertContext = { images: [], labels: () => [] };
+const noLabels: readonly string[] = [];
+const noFloats: FloatInsertContext = { images: [], labels: () => noLabels };
+const noPackages: readonly string[] = [];
 
 /**
  * The editor of one collaborative document, in a dock tab. The document stays
@@ -495,29 +497,22 @@ function Editor({
     [filename],
   );
   const activePreamble = preamble ?? ownPreamble;
-  const preambleSource = useSyncExternalStore(
-    activePreamble.subscribe,
-    activePreamble.getSource,
-    activePreamble.getSource,
-  );
+  // Read when needed, not followed: following the main file's text would
+  // render this editor on every keystroke.
+  const activePreambleRef = useRef(activePreamble);
+  activePreambleRef.current = activePreamble;
   const showMathPreview = isLatex && preferences.equationPreview;
-  const preambleSourceRef = useRef(preambleSource);
-  preambleSourceRef.current = preambleSource;
   const mathPreviewExtension = useMemo(
     () =>
       showMathPreview
         ? mathPreview({
-            getMacros: cachedLatexMacros(() => preambleSourceRef.current),
+            getMacros: cachedLatexMacros(() =>
+              activePreambleRef.current.getSource(),
+            ),
           })
         : [],
     [showMathPreview],
   );
-  const neededPackages =
-    isLatex && !readOnly
-      ? suggestedPackages.filter(
-          (pkg) => packageInsertion(preambleSource, pkg) !== null,
-        )
-      : [];
 
   const suggestPackages = useStableCallback((packages: string[]) => {
     const source = activePreamble.getSource();
@@ -899,8 +894,8 @@ function Editor({
           </p>
         )}
         <PackageSuggestions
-          packages={neededPackages}
-          preambleFile={activePreamble.filename}
+          packages={isLatex && !readOnly ? suggestedPackages : noPackages}
+          preamble={activePreamble}
           onAdd={(packageName) => {
             activePreamble.addPackage(packageName);
             setSuggestedPackages((previous) =>

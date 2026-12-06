@@ -14,7 +14,78 @@ declare global {
   interface Window {
     runtimeTest: RuntimeTest;
     startedWorkers: { url: string; terminated: boolean }[];
+    /** How often each component rendered, counted by `componentRenders`. */
+    componentRenders: Record<string, number>;
   }
+}
+
+/**
+ * Counts each component's renders, as React DevTools does: React reports
+ * every commit to this hook, and a component rendered when its fiber
+ * performed work. Subtrees that bailed out keep their child fibers, so the
+ * walk skips them.
+ */
+function componentRenders() {
+  type Fiber = {
+    tag: number;
+    type: unknown;
+    flags: number;
+    child: Fiber | null;
+    sibling: Fiber | null;
+    alternate: Fiber | null;
+  };
+  const performedWork = 1;
+  // Function, class, forwardRef, memo and simple memo components.
+  const components = new Set([0, 1, 11, 14, 15]);
+  const counts: Record<string, number> = {};
+  window.componentRenders = counts;
+  const name = (type: unknown): string | undefined => {
+    if (!type) return undefined;
+    if (typeof type === "function")
+      return (
+        (type as { displayName?: string }).displayName ??
+        (type as { name?: string }).name
+      );
+    const inner = type as { type?: unknown; render?: unknown };
+    return name(inner.type ?? inner.render);
+  };
+  const count = (fiber: Fiber) => {
+    const key = name(fiber.type);
+    if (key) counts[key] = (counts[key] ?? 0) + 1;
+  };
+  const mounted = (fiber: Fiber | null) => {
+    for (let node = fiber; node; node = node.sibling) {
+      if (components.has(node.tag)) count(node);
+      mounted(node.child);
+    }
+  };
+  const updated = (next: Fiber, previous: Fiber) => {
+    if (components.has(next.tag) && next.flags & performedWork) count(next);
+    if (next.child === previous.child) return;
+    for (let child = next.child; child; child = child.sibling)
+      if (child.alternate) updated(child, child.alternate);
+      else {
+        if (components.has(child.tag)) count(child);
+        mounted(child.child);
+      }
+  };
+  const noop = () => {};
+  Object.assign(window, {
+    __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+      supportsFiber: true,
+      renderers: new Map(),
+      inject: () => 1,
+      checkDCE: noop,
+      onScheduleFiberRoot: noop,
+      onCommitFiberUnmount: noop,
+      onPostCommitFiberRoot: noop,
+      onCommitFiberRoot(_id: number, root: { current: Fiber }) {
+        const current = root.current;
+        if (current.alternate) updated(current, current.alternate);
+        else mounted(current.child);
+      },
+    },
+  });
 }
 
 // Runs the real workspace in a browser, against a fixture of its network.
@@ -38,11 +109,17 @@ const { project, rootId, node } = fixtureProject("Editor runtime", [
 const projectId = project.id;
 const mainNode = node("main.tex");
 let pdfRequests = 0;
+let changeReports = 0;
 const workspace = await startWorkspace({
   project,
   pdf: () => {
     pdfRequests++;
     return pdfFixture();
+  },
+  handle: (request, url) => {
+    if (request.method === "POST" && url.searchParams.get("changed") === "1")
+      changeReports++;
+    return undefined;
   },
 });
 const { documents } = workspace;
@@ -73,6 +150,7 @@ try {
     errors.push(error.message);
     console.error(error);
   });
+  await page.addInitScript(componentRenders);
   await page.addInitScript(() => {
     window.startedWorkers = [];
     const Native = Worker;
@@ -118,6 +196,23 @@ try {
     await page.keyboard.press("Enter");
   };
 
+  console.info("Checking the file tree's one context menu");
+  const tree = page.getByRole("tree", { name: "Project files" });
+  await tree.waitFor({ state: "attached" });
+  assert.equal(
+    await tree.locator("[data-slot=context-menu-trigger]").count(),
+    0,
+    "File rows share the tree's context menu",
+  );
+  assert.equal(
+    await page
+      .locator("[data-slot=context-menu-trigger]")
+      .filter({ has: tree })
+      .count(),
+    1,
+    "One context menu serves the file tree",
+  );
+
   console.info("Checking that typing only renders what shows it");
   await page.evaluate(() => window.runtimeTest.select(0));
   await page.waitForTimeout(1500);
@@ -132,13 +227,50 @@ try {
   // Rendering the workspace for each move takes several times this.
   assert(moved.ms < 100, "A moving cursor must not render the workspace");
   await page.evaluate(() => window.runtimeTest.select(0));
-  await page.keyboard.type("% forty characters of ordinary typing xx", {
-    delay: 10,
-  });
+  // The first edit makes the PDF out of date, which the workspace shows.
+  await page.keyboard.type("%");
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.runtimeTest.takeRendered());
+  const reportsBefore = changeReports;
+  const takeRenders = () =>
+    page.evaluate(() => {
+      const taken = { ...window.componentRenders };
+      for (const key of Object.keys(window.componentRenders))
+        delete window.componentRenders[key];
+      return taken;
+    });
+  await takeRenders();
+  // Pauses longer than the text and report delays, as a person types.
+  for (const words of [" forty characters", " of ordinary", " typing xx"]) {
+    await page.keyboard.type(words, { delay: 10 });
+    await page.waitForTimeout(400);
+  }
+  // Long enough for the analysis to report the new text.
+  await page.waitForTimeout(1000);
   const typed = await page.evaluate(() => window.runtimeTest.takeRendered());
+  const renders = await takeRenders();
   console.info(
-    `40 keystrokes: ${typed.commits} commits, ${typed.ms.toFixed(1)} ms`,
+    `39 keystrokes: ${typed.commits} commits, ${typed.ms.toFixed(1)} ms`,
   );
+  for (const component of [
+    "ProjectWorkspace",
+    "FileEditor",
+    "DocumentEditor",
+    "Editor",
+    "ProjectSidebar",
+    "ProjectFileTree",
+  ])
+    assert.equal(
+      renders[component] ?? 0,
+      0,
+      `Typing renders ${component}: ${JSON.stringify(renders)}`,
+    );
+  assert.equal(
+    changeReports - reportsBefore,
+    0,
+    "Edits after the first don't report the out-of-date PDF again",
+  );
+  assert(changeReports > 0, "The first edit reports the out-of-date PDF");
   await page.keyboard.press("Enter");
 
   console.info("Checking undo across settings and access changes");

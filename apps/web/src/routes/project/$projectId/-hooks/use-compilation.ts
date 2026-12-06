@@ -50,15 +50,28 @@ export type CompileOptions = {
   full?: boolean;
 };
 
+// Edits this recent when another build appears may be missing from it.
+const missedEditMs = 1000;
+
 /**
  * Tells the server this editor changed the sources, so peers see the shared
- * PDF as out of date. Each report carries a sequence; a compile claims the
- * next one so the build it starts covers every edit reported before it.
+ * PDF as out of date. Each edit takes a sequence; a compile claims the next
+ * one so the build it starts covers every edit before it.
+ *
+ * One report marks the shared build stale until another build starts, so
+ * edits after the first are reported again only once a new build appears.
  */
 function useEditNotifications(projectId: string) {
   const editorId = useRef(crypto.randomUUID());
   const sequence = useRef(0);
   const notified = useRef(0);
+  // False from a report until a compile or another build supersedes it.
+  const armed = useRef(true);
+  // When the last edit that wasn't reported was made.
+  const unreportedAt = useRef<number | undefined>(undefined);
+  // Identifies the report being sent, so a superseded one stops retrying.
+  const attempt = useRef(0);
+  const lastBuild = useRef<string | null | undefined>(undefined);
   const closed = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -68,6 +81,36 @@ function useEditNotifications(projectId: string) {
       clearTimeout(timer.current);
     };
   }, [projectId]);
+  function send() {
+    armed.current = false;
+    unreportedAt.current = undefined;
+    const current = ++attempt.current;
+    clearTimeout(timer.current);
+    const post = async () => {
+      // The newest edit, which also covers the ones before it.
+      const value = sequence.current;
+      try {
+        const response = await fetch(
+          `/api/compile/${encodeURIComponent(projectId)}?changed=1`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              editorId: editorId.current,
+              sequence: value,
+            }),
+            keepalive: true,
+          },
+        );
+        if (!response.ok) throw new Error("Could not report source changes");
+        notified.current = Math.max(notified.current, value);
+      } catch {
+        if (!closed.current && current === attempt.current)
+          timer.current = setTimeout(() => void post(), 2000);
+      }
+    };
+    timer.current = setTimeout(() => void post(), 150);
+  }
   return {
     editorId: editorId.current,
     /** Whether every edit so far has been reported or compiled. */
@@ -75,36 +118,34 @@ function useEditNotifications(projectId: string) {
     /** Takes the next sequence for a compile and cancels the pending report. */
     claim() {
       clearTimeout(timer.current);
+      attempt.current++;
+      armed.current = true;
+      unreportedAt.current = undefined;
       return ++sequence.current;
     },
     acknowledge(value: number) {
       notified.current = Math.max(notified.current, value);
     },
     report() {
-      const value = ++sequence.current;
-      clearTimeout(timer.current);
-      const send = async () => {
-        try {
-          const response = await fetch(
-            `/api/compile/${encodeURIComponent(projectId)}?changed=1`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                editorId: editorId.current,
-                sequence: value,
-              }),
-              keepalive: true,
-            },
-          );
-          if (!response.ok) throw new Error("Could not report source changes");
-          notified.current = Math.max(notified.current, value);
-        } catch {
-          if (!closed.current && value === sequence.current)
-            timer.current = setTimeout(() => void send(), 2000);
-        }
-      };
-      timer.current = setTimeout(() => void send(), 150);
+      ++sequence.current;
+      if (armed.current) send();
+      else unreportedAt.current = performance.now();
+    },
+    /**
+     * Follows the shared build. Once another build starts, the next edit is
+     * reported, and so are edits made just before it, which it may lack.
+     */
+    observe(snapshot: BuildSnapshot) {
+      const build = snapshot.current?.id ?? null;
+      const started =
+        lastBuild.current !== undefined && lastBuild.current !== build;
+      lastBuild.current = build;
+      if (!started) return;
+      armed.current = true;
+      const missed = unreportedAt.current;
+      if (missed !== undefined && performance.now() - missed < missedEditMs)
+        send();
+      else unreportedAt.current = undefined;
     },
   };
 }
@@ -141,7 +182,15 @@ export function useCompilation({
   const [compiling, setCompiling] = useState(false);
   const [compileError, setCompileError] = useState("");
   const [compileProblems, setCompileProblems] = useState<FileDiagnostic[]>([]);
-  const [sourceChanged, setSourceChanged] = useState(false);
+  const [sourceChanged, setSourceChangedState] = useState(false);
+  // Read by edits, which must not render the workspace once it is stale.
+  const sourceChangedRef = useRef(sourceChanged);
+  const setSourceChanged = (changed: boolean) => {
+    sourceChangedRef.current = changed;
+    setSourceChangedState(changed);
+  };
+  const compileProblemsRef = useRef(compileProblems);
+  compileProblemsRef.current = compileProblems;
   const compilation = useRef<AbortController | null>(null);
   const buildEvents = useRef<ProjectBuildEvents | null>(null);
   // The newest snapshot, read by compiles that finish after it arrives.
@@ -163,6 +212,7 @@ export function useCompilation({
   const sharedEvents = useProjectBuildEvents();
   const snapshotArrived = useEffectEvent((snapshot: BuildSnapshot) => {
     latestBuild.current = snapshot;
+    edits.observe(snapshot);
     setBuild(snapshot);
     if (!snapshot.stale && edits.caughtUp()) setSourceChanged(false);
   });
@@ -322,11 +372,15 @@ export function useCompilation({
   /** Records an edit to a source; `local` edits schedule an auto-compile. */
   function recordEdit(local: boolean | undefined) {
     lastEditAt.current = performance.now();
-    setSourceChanged(true);
+    // Only the first edit after a build changes state; the rest render nothing.
+    if (!sourceChangedRef.current) setSourceChanged(true);
     if (canWrite) edits.report();
     // Only this tab's edits schedule a build; peers compile their own.
     if (local) scheduleAutoCompile();
-    setCompileProblems((current) => (current.length ? [] : current));
+    if (compileProblemsRef.current.length) {
+      compileProblemsRef.current = [];
+      setCompileProblems([]);
+    }
   }
 
   const stale = sourceChanged || (build?.stale ?? false);
