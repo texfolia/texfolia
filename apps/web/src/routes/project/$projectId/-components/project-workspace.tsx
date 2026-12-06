@@ -290,6 +290,7 @@ export function ProjectWorkspace({
     nodes,
     revision,
     afterIdle: compileSettings.afterIdle,
+    fastPreview: compileSettings.fastPreview,
     saveSources: sources.saveSources,
     saveInProgress: sources.saveInProgress,
     sourceFiles: () => sources.sourceFiles("compile"),
@@ -395,9 +396,9 @@ export function ProjectWorkspace({
     floats: editing && /\.(?:tex|ltx)$/i.test(activePath ?? ""),
     symbols: editing && /\.(?:tex|ltx|sty|cls)$/i.test(activePath ?? ""),
   };
-  const compile = (clean = false) => {
+  const compile = (cleanOrOptions?: Parameters<typeof compilation.compile>[0]) => {
     userClosedPdf.current = false;
-    void compilation.compile(clean);
+    void compilation.compile(cleanOrOptions);
   };
   const saveOnly = () => void sources.saveSources();
   const save = () => (compileSettings.onSave ? compile() : saveOnly());
@@ -618,6 +619,7 @@ export function ProjectWorkspace({
     reportSyntax,
     reportGitBranch: git.reportBranch,
     reportGitFailure: git.reportFailure,
+    ensureConverged: compilation.ensureConverged,
   } satisfies Omit<WorkspaceActions, "projectId" | "drafts">);
   const workspaceActions = useMemo<WorkspaceActions>(
     () => ({ projectId, drafts, ...actions }),
@@ -630,7 +632,7 @@ export function ProjectWorkspace({
     [formatting],
   );
 
-  const { build, stale, pdf, pdfSaveState } = compilation;
+  const { build, stale, converging, pdf, pdfSaveState } = compilation;
   const state: WorkspaceState = {
     collaboration: collaboration.snapshot,
     scratchpad: scratchpad.file,
@@ -646,6 +648,7 @@ export function ProjectWorkspace({
     lintRules: toolchain.config?.lint?.rules,
     build,
     stale,
+    converging,
     pdf,
     pdfSaveState,
     synctex,
@@ -712,6 +715,7 @@ export function ProjectWorkspace({
             onSave={save}
             onSaveOnly={saveOnly}
             onCompile={() => compile()}
+            onCompileFull={() => compile({ full: true })}
             onClean={() => compile(true)}
             onCreate={(kind) => createRef.current?.start(kind)}
             onUpload={() => uploadRef.current?.open()}

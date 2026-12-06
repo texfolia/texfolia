@@ -11,10 +11,13 @@ export function usePdfActions({
   file,
   filename,
   pdf,
+  onBeforeDownload,
 }: {
   file: PdfFile;
   filename: string;
   pdf: PDFDocumentProxy | undefined;
+  /** Runs before downloading (e.g. to ensure full convergence of a fast preview). */
+  onBeforeDownload?: () => Promise<File | null>;
 }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
@@ -25,9 +28,10 @@ export function usePdfActions({
     setDownloading(true);
     setError("");
     try {
-      if (file instanceof File) downloadFile(file, filename);
+      const target = (await onBeforeDownload?.()) ?? file;
+      if (target instanceof File) downloadFile(target, filename);
       else {
-        const response = await fetch(file);
+        const response = await fetch(target);
         if (!response.ok) throw new Error("Download failed");
         downloadFile(await response.blob(), filename);
       }

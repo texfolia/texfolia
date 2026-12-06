@@ -31,7 +31,7 @@ export function ProjectExport({
   name: string;
   sources: () => Promise<SourceFiles>;
 }) {
-  const { projectId } = useWorkspaceActions();
+  const { projectId, ensureConverged } = useWorkspaceActions();
   const build = useWorkspace((state) => state.build);
   const [open, setOpen] = useState(false);
   useImperativeHandle(ref, () => ({ open: () => setOpen(true) }));
@@ -48,10 +48,23 @@ export function ProjectExport({
           typeof content === "string" ? content : decodeSource(content.base64),
         ]),
       }));
-      if (includeBuild)
+      if (includeBuild) {
+        let artifactFiles = build?.artifacts?.files ?? [];
+        if (build?.artifacts?.converged === false) {
+          await ensureConverged();
+          const snapshotResponse = await fetch(
+            `/api/compile/${encodeURIComponent(projectId)}`,
+          );
+          if (snapshotResponse.ok) {
+            const snapshot = (await snapshotResponse.json()) as {
+              artifacts?: { files?: typeof artifactFiles } | null;
+            };
+            artifactFiles = snapshot.artifacts?.files ?? artifactFiles;
+          }
+        }
         files.push(
           ...(await mapLimit(
-            build?.artifacts?.files ?? [],
+            artifactFiles,
             binaryFetchLimit,
             async (file) => {
               const response = await fetch(buildFileUrl(projectId, file));
@@ -63,6 +76,7 @@ export function ProjectExport({
             },
           )),
         );
+      }
       downloadFile(await createZip(files), `${name}.zip`);
     } catch (error) {
       setError(

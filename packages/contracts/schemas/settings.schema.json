@@ -25,7 +25,10 @@
       "description": "The workspace theme. `system` follows the system's light or dark appearance."
     },
     "appearance.pdfMode": {
-      "enum": ["original", "match"],
+      "enum": [
+        "original",
+        "match"
+      ],
       "type": "string",
       "description": "`match` recolors the PDF preview to the theme; `original` keeps its colors."
     },
@@ -40,7 +43,11 @@
       "description": "Wrap long lines in the editor."
     },
     "editor.keymap": {
-      "enum": ["default", "vim", "emacs"],
+      "enum": [
+        "default",
+        "vim",
+        "emacs"
+      ],
       "type": "string",
       "description": "The editor's key bindings: default, Vim, or Emacs."
     },
@@ -49,7 +56,13 @@
       "description": "Show a rendered preview of the equation at the cursor."
     },
     "editor.lintDelay": {
-      "enum": [0, 150, 300, 500, 750],
+      "enum": [
+        0,
+        150,
+        300,
+        500,
+        750
+      ],
       "type": "number",
       "description": "Milliseconds to wait after typing before updating lint diagnostics; 0 lints on every keystroke."
     },
@@ -57,8 +70,17 @@
       "type": "boolean",
       "description": "Compile when a file is saved."
     },
+    "compile.fastPreview": {
+      "type": "boolean",
+      "description": "Stream a fast single-pass preview PDF and finalize cross-references and bibliographies in the background."
+    },
     "compile.afterIdle": {
-      "enum": [0, 1, 2, 5],
+      "enum": [
+        0,
+        1,
+        2,
+        5
+      ],
       "type": "number",
       "description": "Seconds of editing inactivity before saving and compiling; 0 is off."
     },

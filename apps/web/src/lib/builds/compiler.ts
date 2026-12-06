@@ -172,6 +172,7 @@ export function createCompilerEngine(options: {
       engine: input.engine,
       mainFile: input.mainFile,
       ...(context.clean ? { clean: true } : {}),
+      ...(context.fast && !context.clean ? { fast: true } : {}),
     };
     try {
       context.signal?.throwIfAborted();
@@ -280,12 +281,21 @@ export function createCompilerEngine(options: {
           throw new Error("Compiler returned an unexpected PDF");
         }
         saved.resolve();
+        const passMode = result.passMode ?? timing.passMode;
+        const needsConvergence =
+          result.needsConvergence ?? timing.needsConvergence ?? false;
         return {
           sizeBytes,
           log: result.log,
           diagnostics: result.diagnostics,
           omittedDiagnostics: result.omittedDiagnostics,
-          timing,
+          timing: {
+            ...timing,
+            ...(passMode ? { passMode } : {}),
+            ...(needsConvergence ? { needsConvergence } : {}),
+          },
+          passMode,
+          needsConvergence,
           files: result.files,
         };
       } finally {

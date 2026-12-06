@@ -356,8 +356,15 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 	if err != nil {
 		return nil, err
 	}
-	timing.CacheUsed = len(slot.cache) > 0
-	p := project{engine: request.Engine, mainFile: request.MainFile, files: paths, cache: slot.cache}
+	timing.CacheUsed = hasAuxCache(slot.cache)
+	p := project{
+		engine:    request.Engine,
+		mainFile:  request.MainFile,
+		files:     paths,
+		cache:     slot.cache,
+		fast:      request.Fast && !request.Clean,
+		bibDigest: bibDigest(files),
+	}
 	result, err := slot.compile(ctx, p, timeout, timing)
 	if timing.InputPrepMs != nil && timing.CompileMs != nil {
 		// Input preparation includes reading the project from storage.

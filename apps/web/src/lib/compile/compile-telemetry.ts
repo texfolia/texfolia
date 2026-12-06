@@ -1,4 +1,4 @@
-import type { PreviewTiming } from "@texfolia/contracts";
+import type { CompilePassMode, PreviewTiming } from "@texfolia/contracts";
 
 // The File identity keeps renders of older PDFs attached to their own job.
 const previews = new WeakMap<
@@ -18,6 +18,8 @@ export function trackCompilePreview(options: {
   requestSentMs?: number;
   serverMs?: number;
   notifiedAt?: () => number | undefined;
+  passMode?: () => CompilePassMode | undefined;
+  converged?: () => boolean | undefined;
   completion?: Promise<unknown>;
 }) {
   const readyAt = performance.now();
@@ -43,6 +45,10 @@ export function trackCompilePreview(options: {
         const notifiedAt = options.notifiedAt?.();
         if (notifiedAt !== undefined)
           report.notifiedMs = Math.max(0, notifiedAt - options.startedAt);
+        const passMode = options.passMode?.();
+        if (passMode !== undefined) report.passMode = passMode;
+        const converged = options.converged?.();
+        if (converged !== undefined) report.converged = converged;
         return fetch(options.statusUrl, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },

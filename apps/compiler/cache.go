@@ -18,6 +18,28 @@ const maxCacheFiles = 1024
 // The first entry of every cache archive names the engine that wrote it.
 const cacheEngineEntry = ".texfolia-engine"
 
+// Internal cache metadata entries stored alongside TeX's auxiliary files.
+// prepare() never writes these into TeX's out/ directory.
+const (
+	cacheBibDigestEntry   = ".texfolia-bib-digest"
+	cacheUnconvergedEntry = ".texfolia-unconverged"
+)
+
+func isCacheMeta(path string) bool {
+	return path == cacheBibDigestEntry || path == cacheUnconvergedEntry
+}
+
+// hasAuxCache reports whether the cache has at least one TeX auxiliary file
+// from a previous build (as opposed to being empty or metadata-only).
+func hasAuxCache(cache map[string][]byte) bool {
+	for name := range cache {
+		if !isCacheMeta(name) {
+			return true
+		}
+	}
+	return false
+}
+
 func unpackCache(input io.Reader, engine string) (map[string][]byte, error) {
 	decoder, err := zstd.NewReader(input, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(64*1024*1024))
 	if err != nil {
@@ -139,6 +161,14 @@ func resultCache(result *result) (map[string][]byte, error) {
 			return nil, err
 		}
 		files[path] = content
+	}
+	if result.passMode == "fast" && result.needsConvergence {
+		if result.prevBibDigest != "" {
+			files[cacheBibDigestEntry] = []byte(result.prevBibDigest)
+		}
+		files[cacheUnconvergedEntry] = []byte("1")
+	} else if result.bibDigest != "" {
+		files[cacheBibDigestEntry] = []byte(result.bibDigest)
 	}
 	return files, nil
 }

@@ -71,6 +71,8 @@ export type WorkspaceActions = {
   reportGitBranch: (branch: string | null) => void;
   /** Logs the failure and shows "Git unavailable" in the status bar. */
   reportGitFailure: (error: unknown) => void;
+  /** Runs full convergence if the current PDF is an unconverged fast preview. */
+  ensureConverged: () => Promise<File | null>;
 };
 
 /** The project's files and the editors' state. */
@@ -106,6 +108,7 @@ export type Workspace = {
 export type WorkspaceBuild = {
   build: BuildSnapshot | null;
   stale: boolean;
+  converging: boolean;
   pdf: File | null;
   pdfSaveState: "saved" | "saving" | "not-saved";
   synctex: SyncTex | null;

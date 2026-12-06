@@ -4,6 +4,7 @@ import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
 import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { compileEngineSchema } from "./engines";
+import { compilePassModeSchema } from "./telemetry";
 
 export const maxCompileTimeoutMs = 300_000;
 export const compileArchiveType = "application/x-tar";
@@ -52,6 +53,8 @@ export const compileJobSchema = v.object({
   mainFile: v.string(),
   /** Ignore the build cache. */
   clean: v.optional(v.boolean()),
+  /** Run a single TeX pass reusing cached auxiliary files when available. */
+  fast: v.optional(v.boolean()),
 });
 export type CompileJob = v.InferOutput<typeof compileJobSchema>;
 
@@ -70,6 +73,10 @@ export const compileResultSchema = v.object({
   diagnostics: v.optional(v.array(diagnosticSchema), []),
   omittedDiagnostics: v.optional(omittedDiagnosticsSchema, {}),
   pdf: v.optional(v.string()),
+  /** Whether the compiler ran a single-pass preview or full multi-pass convergence. */
+  passMode: v.optional(compilePassModeSchema),
+  /** True when a fast pass detected changes that need full convergence. */
+  needsConvergence: v.optional(v.boolean()),
   /** Every output, saved to the artifacts bucket before this result was sent. */
   files: v.array(savedOutputSchema),
 });

@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +23,8 @@ type job struct {
 	MainFile  string `json:"mainFile"`
 	// Ignore the build cache, as after a build that the cache may have broken.
 	Clean bool `json:"clean"`
+	// Run a single TeX pass reusing cached auxiliary files when available.
+	Fast bool `json:"fast"`
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)
@@ -44,6 +49,35 @@ func parseJob(body io.Reader) (*job, error) {
 // cacheKey is where one engine's build cache for a project lives.
 func cacheKey(projectID, engine string) string {
 	return "projects/" + projectID + "/caches/" + engine + ".tar.zst"
+}
+
+// bibDigest summarizes every bibliography-related source file in the project so
+// a single-pass preview can tell when biber/bibtex inputs changed.
+func bibDigest(files []savedFile) string {
+	var bib []savedFile
+	for _, file := range files {
+		lower := strings.ToLower(file.path)
+		for _, suffix := range []string{".bib", ".bst", ".bbx", ".cbx", ".dbx"} {
+			if strings.HasSuffix(lower, suffix) {
+				bib = append(bib, file)
+				break
+			}
+		}
+	}
+	if len(bib) == 0 {
+		return ""
+	}
+	slices.SortFunc(bib, func(a, b savedFile) int {
+		return strings.Compare(a.path, b.path)
+	})
+	sum := sha256.New()
+	for _, file := range bib {
+		_, _ = sum.Write([]byte(file.path))
+		_, _ = sum.Write([]byte{0})
+		_, _ = sum.Write([]byte(file.hash))
+		_, _ = sum.Write([]byte{'\n'})
+	}
+	return hex.EncodeToString(sum.Sum(nil))
 }
 
 // buildKey is where a compile's outputs live.

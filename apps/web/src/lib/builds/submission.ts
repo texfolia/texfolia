@@ -16,6 +16,8 @@ export type BuildSubmission = {
   plan: Plan;
   editor?: v.InferOutput<typeof editorVersionSchema>;
   clean: boolean;
+  /** Run a single TeX pass reusing cached auxiliary files, then converge in the background if needed. */
+  fast?: boolean;
   builtBy: string;
   userId?: string;
   /** Skip the auto-compile debounce floor for explicit user-triggered builds. */

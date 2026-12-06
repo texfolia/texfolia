@@ -1,6 +1,7 @@
 import type { BuildSnapshot } from "@texfolia/contracts";
 import { useCallback, useEffect, useEffectEvent, useReducer } from "react";
 
+import { trackCompilePreview } from "#/lib/compile/compile-telemetry";
 import {
   buildFileUrl,
   type BuildRef,
@@ -34,6 +35,12 @@ export function useSharedPdf({
   const stepUrl =
     step.kind === "keep" || step.kind === "clear" ? null : step.url;
   const reportError = useEffectEvent(onError);
+  const convergedJobId =
+    build?.current?.convergenceOf &&
+    build.current.status === "succeeded" &&
+    build.artifacts?.id === build.current.id
+      ? build.current.id
+      : null;
   useEffect(() => {
     if (step.kind === "clear") dispatch({ type: "cleared" });
     if (!stepUrl) return;
@@ -41,6 +48,7 @@ export function useSharedPdf({
     if (step.kind !== "load") return;
     const url = stepUrl;
     const controller = new AbortController();
+    const startedAt = performance.now();
     void (async () => {
       try {
         const response = await fetch(url, { signal: controller.signal });
@@ -51,7 +59,22 @@ export function useSharedPdf({
         const pdf = new File([await response.blob()], "output.pdf", {
           type: "application/pdf",
         });
-        if (!controller.signal.aborted) dispatch({ type: "loaded", url, pdf });
+        if (!controller.signal.aborted) {
+          if (convergedJobId) {
+            trackCompilePreview({
+              file: pdf,
+              statusUrl: `/api/compile/${encodeURIComponent(projectId)}?job=${encodeURIComponent(convergedJobId)}`,
+              startedAt,
+              lastEditAt: null,
+              submissionMs: 0,
+              pollingMs: 0,
+              downloadMs: performance.now() - startedAt,
+              passMode: () => "full",
+              converged: () => true,
+            });
+          }
+          dispatch({ type: "loaded", url, pdf });
+        }
       } catch (error) {
         if (!controller.signal.aborted)
           reportError(
@@ -62,7 +85,7 @@ export function useSharedPdf({
       }
     })();
     return () => controller.abort();
-  }, [step.kind, stepUrl]);
+  }, [step.kind, stepUrl, convergedJobId, projectId]);
 
   const showPreview = useCallback(
     (build: BuildRef, pdf: File) => dispatch({ type: "preview", build, pdf }),

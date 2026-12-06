@@ -40,13 +40,24 @@ type PdfSync = {
   reveal: (path: string, line: number) => void;
   target: SyncTexBox | null;
 };
-type PdfViewerProps = { file: PdfFile; filename?: string; sync?: PdfSync };
+type PdfViewerProps = {
+  file: PdfFile;
+  filename?: string;
+  sync?: PdfSync;
+  onBeforeDownload?: () => Promise<File | null>;
+};
 
-export default function PdfViewer({ file, filename, sync }: PdfViewerProps) {
+export default function PdfViewer({
+  file,
+  filename,
+  sync,
+  onBeforeDownload,
+}: PdfViewerProps) {
   return (
     <PdfPanel
       file={file}
       sync={sync}
+      onBeforeDownload={onBeforeDownload}
       filename={filename ?? (file instanceof File ? file.name : "document.pdf")}
     />
   );
@@ -56,6 +67,7 @@ function PdfPanel({
   file,
   filename,
   sync,
+  onBeforeDownload,
 }: PdfViewerProps & { filename: string }) {
   const { pdfMode, mode } = useTheme(({ appearance, theme }) => ({
     pdfMode: appearance.pdfMode,
@@ -73,7 +85,12 @@ function PdfPanel({
   const { versions, front, shown, current, password } = documents;
   const view = usePdfView({ viewport, front, setVisible });
   const { pages, goToPoint } = view;
-  const actions = usePdfActions({ file, filename, pdf: shown?.pdf });
+  const actions = usePdfActions({
+    file,
+    filename,
+    pdf: shown?.pdf,
+    onBeforeDownload,
+  });
   const { printing } = actions;
   const lastActionError = useRef("");
   useEffect(() => {

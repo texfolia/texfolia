@@ -335,6 +335,25 @@ export const userEntries: SettingEntry[] = [
     ),
   },
   {
+    id: "compile.fastPreview",
+    section: "Editor",
+    title: "Fast single-pass preview",
+    settingKey: "compile.fastPreview",
+    keywords: "fast preview single pass biber bibtex references convergence",
+    description:
+      "Stream a single-pass preview PDF immediately using cached auxiliary files, then finalize cross-references and bibliographies in the background when needed.",
+    Row: () => (
+      <CheckboxRow
+        group="compile"
+        settingKey="fastPreview"
+        category="Editor"
+        title="Fast single-pass preview"
+        label="Fast single-pass preview"
+        description="Stream a single-pass preview PDF immediately using cached auxiliary files, then finalize cross-references and bibliographies in the background when needed."
+      />
+    ),
+  },
+  {
     id: "compile.afterIdle",
     section: "Editor",
     title: "Compile after editing stops",

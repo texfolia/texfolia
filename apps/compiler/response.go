@@ -28,6 +28,8 @@ type resultEntry struct {
 	// What the diagnostics limit left out, counted by kind.
 	OmittedDiagnostics map[string]int `json:"omittedDiagnostics,omitempty"`
 	PDF                string         `json:"pdf,omitempty"`
+	PassMode           string         `json:"passMode,omitempty"`
+	NeedsConvergence   bool           `json:"needsConvergence,omitempty"`
 	Files              []artifactFile `json:"files"`
 }
 
@@ -173,6 +175,7 @@ func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path
 	}
 	entry := result.entry()
 	entry.PDF, entry.Files = result.pdfName, files
+	entry.PassMode, entry.NeedsConvergence = result.passMode, result.needsConvergence
 	archive.result(entry)
 	// Close and flush the TAR EOF blocks immediately so the client's
 	// readCompileResponse finishes without waiting for cache compression or

@@ -126,6 +126,14 @@ export const settingsDocumentSchema = v.pipe(
     "compile.onSave": v.optional(
       v.pipe(v.boolean(), v.description("Compile when a file is saved.")),
     ),
+    "compile.fastPreview": v.optional(
+      v.pipe(
+        v.boolean(),
+        v.description(
+          "Stream a fast single-pass preview PDF and finalize cross-references and bibliographies in the background.",
+        ),
+      ),
+    ),
     "compile.afterIdle": v.optional(
       v.pipe(
         v.picklist(autoCompileDelays),

@@ -7,6 +7,8 @@ type Outputs = {
   log: string;
   diagnostics?: Awaited<ReturnType<Engine>>["diagnostics"];
   timing: Awaited<ReturnType<Engine>>["timing"];
+  passMode?: Awaited<ReturnType<Engine>>["passMode"];
+  needsConvergence?: boolean;
   files?: Record<string, Uint8Array>;
 };
 
@@ -49,6 +51,8 @@ export function savedOutputs(
       diagnostics: output.diagnostics ?? [],
       omittedDiagnostics: {},
       timing: output.timing,
+      passMode: output.passMode,
+      needsConvergence: output.needsConvergence,
       files,
     };
   };

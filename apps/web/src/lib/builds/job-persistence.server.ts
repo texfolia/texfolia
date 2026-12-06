@@ -186,7 +186,38 @@ export async function reconcileProjectJob(
         }
       : { error: job.error }),
   }).returning({ id: projectJob.id });
-  if (updated.length)
+  let recorded = updated.length > 0;
+  // Background convergence jobs are spawned by the coordinator without a prior
+  // POST /api/compile reservation, so insert their terminal row directly.
+  if (!recorded && job.convergenceOf) {
+    const inserted = await db
+      .insert(projectJob)
+      .values({
+        id: job.id,
+        projectId,
+        status: job.status,
+        log: job.log,
+        diagnostics: job.diagnostics ?? null,
+        omittedDiagnostics: job.omittedDiagnostics ?? null,
+        createdAt: new Date(job.createdAt),
+        startedAt,
+        finishedAt,
+        durationMs,
+        timing: job.timing
+          ? { compiler: { ...job.timing, acceptedAt: job.createdAt } }
+          : null,
+        ...(job.status === "succeeded"
+          ? {
+              objectKey: job.objectKey ?? null,
+              sizeBytes: job.objectKey ? BigInt(job.sizeBytes) : 0n,
+            }
+          : { error: job.error, sizeBytes: 0n }),
+      })
+      .onConflictDoNothing({ target: projectJob.id })
+      .returning({ id: projectJob.id });
+    recorded = inserted.length > 0;
+  }
+  if (recorded)
     await pruneTimelines(db, projectId).catch((error: unknown) => {
       console.error("Compile timeline pruning failed", { projectId, error });
     });

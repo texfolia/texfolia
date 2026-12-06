@@ -60,6 +60,7 @@ export function WorkspaceMenu({
   onSave,
   onSaveOnly,
   onCompile,
+  onCompileFull,
   onClean,
   onCreate,
   onUpload,
@@ -95,6 +96,7 @@ export function WorkspaceMenu({
   onSave: () => void;
   onSaveOnly: () => void;
   onCompile: () => void;
+  onCompileFull: () => void;
   onClean: () => void;
   onCreate: (kind: "text" | "folder") => void;
   onUpload: () => void;
@@ -186,6 +188,14 @@ export function WorkspaceMenu({
                 >
                   {compileOnSave ? "Save without compiling" : "Save & compile"}
                 </ShortcutMenuItem>
+              )}
+              {compileAvailable && (
+                <MenubarItem
+                  disabled={!canWrite || saving || compiling}
+                  onClick={onCompileFull}
+                >
+                  Save & compile (full)
+                </MenubarItem>
               )}
               <ShortcutMenuItem
                 action="cleanBuild"

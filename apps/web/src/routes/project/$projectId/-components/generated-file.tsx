@@ -1,5 +1,6 @@
 import { IconDownload } from "@tabler/icons-react";
 import { Button } from "@texfolia/ui/components/button";
+import { Spinner } from "@texfolia/ui/components/spinner";
 import CodeMirror from "@uiw/react-codemirror";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
@@ -17,16 +18,18 @@ const PdfViewer = lazy(() => import("./pdf"));
 export function GeneratedFile({
   params,
 }: IDockviewPanelProps<{ path: string }>) {
-  const { projectId, reveal } = useWorkspaceActions();
+  const { projectId, reveal, ensureConverged } = useWorkspaceActions();
   const {
     build,
     stale,
+    converging,
     pdf: compiledPdf,
     synctex,
     pdfJump,
-  } = useWorkspace(({ build, stale, pdf, synctex, pdfJump }) => ({
+  } = useWorkspace(({ build, stale, converging, pdf, synctex, pdfJump }) => ({
     build,
     stale,
+    converging,
     pdf,
     synctex,
     pdfJump,
@@ -105,6 +108,8 @@ export function GeneratedFile({
           {error || "Loading PDF…"}
         </p>
       );
+    const fastPreviewPending =
+      isCompiledPdf && (converging || build?.artifacts?.converged === false);
     return (
       <div className="flex h-full min-h-0 flex-col">
         {stale && (
@@ -113,6 +118,17 @@ export function GeneratedFile({
             className="text-muted-foreground border-b px-2 py-1 text-xs"
           >
             Out of date, recompile
+          </p>
+        )}
+        {!stale && fastPreviewPending && (
+          <p
+            role="status"
+            className="text-muted-foreground flex items-center gap-1.5 border-b px-2 py-1 text-xs"
+          >
+            {converging && <Spinner className="size-3" aria-hidden="true" />}
+            {converging
+              ? "Fast preview · updating references…"
+              : "Fast preview · references pending full build"}
           </p>
         )}
         {error && !output && (
@@ -130,6 +146,7 @@ export function GeneratedFile({
             <PdfViewer
               file={shown}
               filename={file.path}
+              onBeforeDownload={isCompiledPdf ? ensureConverged : undefined}
               sync={
                 shown === compiledPdf && synctex
                   ? {
