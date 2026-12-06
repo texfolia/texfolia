@@ -2,8 +2,8 @@
 
 How Texfolia is built and run. These pages are for people and agents working on
 the code. They are not published: user guides and package docs live on
-[texfolia.com/docs](https://texfolia.com/docs), from
-[`apps/web/content/docs`](../apps/web/README.md#documentation).
+[docs.texfolia.com](https://docs.texfolia.com), from
+[`apps/docs/content/docs`](../apps/docs/README.md).
 
 Code-level docs sit next to the code they describe: each app's README and
 `ARCHITECTURE.md`, the READMEs under `apps/web/src/lib/*`, and each package's
@@ -33,7 +33,7 @@ README.
 
 How each feature behaves and is implemented: data, limits, permissions, and how
 to verify it. The user-facing description of the same features is in
-[`apps/web/content/docs/(guide)`](../apps/web/content/docs/%28guide%29); keep
+[`apps/docs/content/docs/(guide)`](../apps/docs/content/docs/%28guide%29); keep
 both in step when behavior changes.
 
 - [Editor workspace](features/editor-workspace.md)

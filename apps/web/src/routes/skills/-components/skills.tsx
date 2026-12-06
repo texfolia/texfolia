@@ -111,7 +111,7 @@ export function Skills() {
           into your agent’s skills folder, such as <code>.agents/skills/</code>{" "}
           or <code>.claude/skills/</code>. In a Texfolia project, the{" "}
           <a
-            href="/docs/ai-assistant#project-instructions-and-skills"
+            href="https://docs.texfolia.com/ai-assistant/#project-instructions-and-skills"
             className={textLink}
           >
             built-in assistant

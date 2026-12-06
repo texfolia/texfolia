@@ -63,8 +63,8 @@ workspace packages.
 ## Integration suite selection
 
 Runtime web changes select every suite and production-assets, because browser
-suites exercise the whole app. Changes to the docs pages in `apps/web/content/`
-select only the docs suite. So does a change to a package `web` depends on,
+suites exercise the whole app. Changes to a package `web` depends on also select every suite
+when they fall
 outside the package's tests, `test/`, `bench/`, and `scripts/`. Changes confined to a
 mapped integration test select only its owners in the table below. Unknown web
 test helpers select every suite. Any change to the compiler selects the engine
@@ -76,9 +76,7 @@ binding types, or schema files select the full run. Unknown root inputs also
 select everything. Changes confined to Rust (`crates/`, `Cargo.toml`,
 `Cargo.lock`, `rust-toolchain.toml`) run only Lint here; the
 [Rust workflow](#rust) checks them. Changes confined to documentation (`docs/`,
-`README.md`, `.agents/`, `.zed/`, `LICENSE`) run only Lint. The published docs
-pages in `apps/web/content/` are part of the web app: they select the type
-check, the build, and the docs suite, but no unit tests or other suites.
+`README.md`, `.agents/`, `.zed/`, `LICENSE`) run only Lint. Changes to `apps/docs` select the standalone docs build, type check, and smoke test.
 
 `scripts/ci-select.mjs` defines each suite's inputs, the commands that run it,
 and what its shard must set up: Postgres (`db`), the production build
@@ -110,7 +108,6 @@ and what its shard must set up: Postgres (`db`), the production build
 | source-storage          | `source-storage.ts`, `source-storage/`, `worker-integration.ts`                        | Integration  | Yes      | No               | No       |
 | projects                | `projects.ts`, `projects/`, `worker-integration.ts`                                    | Integration  | Yes      | No               | No       |
 | production-assets       | `production-assets.ts`, `login.ts`, `pdf-fixture.ts`                                   | Integration  | No       | Yes              | Yes      |
-| docs                    | `docs.ts`, and the pages in `apps/web/content/`                                        | Integration  | No       | Yes              | No       |
 
 The selection job logs its plan. `scripts/ci-select.test.mjs` covers the
 selection rules; `bun run test:unit` runs it with every other unit test.

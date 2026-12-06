@@ -4,7 +4,7 @@ LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6: Lezer
 parsers with highlighting, indentation, folding and completions. The parsers
 alone, without CodeMirror, are at `@texfolia/codemirror-lang-latex/syntax`.
 
-**Documentation:** [texfolia.com/docs/developers/packages/codemirror-lang-latex](https://texfolia.com/docs/developers/packages/codemirror-lang-latex)
+**Documentation:** [docs.texfolia.com/developers/packages/codemirror-lang-latex](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/)
 
 ## Install
 
@@ -30,7 +30,7 @@ const view = new EditorView({
 const bibSupport = languageForFilename("references.bib");
 ```
 
-See the [documentation](https://texfolia.com/docs/developers/packages/codemirror-lang-latex)
+See the [documentation](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/)
 for highlighting, completion, linting with `@texfolia/lint`, code in `minted` and `lstlisting`, and the
 API reference.
 

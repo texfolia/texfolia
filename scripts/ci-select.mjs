@@ -9,8 +9,7 @@ import { Repository } from "./ci-graph.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const web = "apps/web/";
 const test = `${web}test/`;
-// Documentation pages, served under /docs. They change only the docs suite.
-const docsContent = `${web}content/`;
+const docsApp = "apps/docs/";
 
 // Integration suites. Each loads the whole app, so any runtime web change
 // selects all of them; a change confined to a suite's inputs selects only that
@@ -179,13 +178,6 @@ export const suites = {
     browser: true,
     run: ["bun run --cwd apps/web test:production-assets"],
   },
-  // `content`: changes to the pages in apps/web/content select it too.
-  docs: {
-    inputs: ["docs.ts"],
-    content: true,
-    build: true,
-    run: ["bun run --cwd apps/web test:docs:prebuilt"],
-  },
 };
 
 // A shard pays about a minute of setup, so it should hold at least that much
@@ -332,9 +324,7 @@ export function selectChecks(
   const runtime = code.some((path) => {
     if (path.startsWith(web))
       return (
-        !path.startsWith(test) &&
-        !path.startsWith(docsContent) &&
-        !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path)
+        !path.startsWith(test) && !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path)
       );
     const workspace = repo.workspaceOf(path);
     return Boolean(
@@ -359,15 +349,14 @@ export function selectChecks(
         unknownTest ||
         // The engine's image holds everything in the compiler.
         (compiler && suite.job === "engine") ||
-        changed(suite.inputs) ||
-        (suite.content && code.some((path) => path.startsWith(docsContent))),
+        changed(suite.inputs),
     ]),
   );
 
   // Unit tests never read the docs pages.
   const unitFiles = full
     ? repo.allTests()
-    : repo.testsReaching(code.filter((path) => !path.startsWith(docsContent)));
+    : repo.testsReaching(code.filter((path) => !path.startsWith(docsApp)));
   const unit = pack(
     unitFiles,
     (file) => timings.files[file],
@@ -406,6 +395,7 @@ export function selectChecks(
   const engineSuites = Object.keys(suites).filter(
     (name) => selected[name] && suites[name].job === "engine",
   );
+  const docs = full || code.some((path) => path.startsWith(docsApp));
   const workspaces = code.some(
     (path) => path.startsWith("apps/web/") || path.startsWith("packages/"),
   );
@@ -413,8 +403,9 @@ export function selectChecks(
   return {
     full,
     compiler,
-    typecheck: full || workspaces,
-    build: full || workspaces,
+    docs,
+    typecheck: docs || workspaces,
+    build: docs || workspaces,
     unit,
     "has-unit": unit.length > 0,
     "suite-shards": suiteShards,

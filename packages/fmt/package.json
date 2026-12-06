@@ -10,7 +10,7 @@
     "wasm",
     "webassembly"
   ],
-  "homepage": "https://texfolia.com/docs/developers/packages/fmt",
+  "homepage": "https://docs.texfolia.com/developers/packages/fmt/",
   "bugs": {
     "url": "https://github.com/texfolia/texfolia/issues"
   },

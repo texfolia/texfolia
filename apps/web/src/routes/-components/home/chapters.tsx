@@ -42,7 +42,7 @@ const chapters: {
     description:
       "The built-in agent fixes compile errors and revises passages inside your project, with your permissions. Agents you already use can connect through MCP.",
     link: {
-      href: "/docs/mcp",
+      href: "https://docs.texfolia.com/mcp/",
       label: "Read the MCP guide",
     },
     Scene: AgentScene,

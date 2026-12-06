@@ -4,7 +4,7 @@ The [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt) LaTeX formatter, compiled
 to WebAssembly, with a TypeScript wrapper. A clean-room build of upstream MIT
 tex-fmt.
 
-**Documentation:** [texfolia.com/docs/developers/packages/fmt](https://texfolia.com/docs/developers/packages/fmt)
+**Documentation:** [docs.texfolia.com/developers/packages/fmt](https://docs.texfolia.com/developers/packages/fmt/)
 
 ## Install
 
@@ -45,7 +45,7 @@ defaults:
 
 Upstream's `check`, `print`, `fail-on-change` and `stdin` only apply to the
 command-line tool, and the WebAssembly ignores them. See the
-[documentation](https://texfolia.com/docs/developers/packages/fmt) for
+[documentation](https://docs.texfolia.com/developers/packages/fmt/) for
 what each option does and for loading the WebAssembly from your own URL.
 
 ## Development

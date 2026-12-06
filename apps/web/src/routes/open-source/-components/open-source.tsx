@@ -33,7 +33,7 @@ const parts = [
   },
 ];
 
-// Keep in step with the alpha note in content/docs/developers/index.mdx.
+// Keep in step with the alpha note in apps/docs/content/docs/developers/index.mdx.
 const tools: {
   name: string;
   description: string;
@@ -45,47 +45,47 @@ const tools: {
     name: "texfolia",
     description:
       "The command-line tool: format and lint LaTeX, and start a project from a template.",
-    docs: "/docs/developers/packages/cli",
+    docs: "https://docs.texfolia.com/developers/packages/cli/",
     source: `${tree}/packages/cli`,
   },
   {
     name: "texfolia lsp",
     description:
       "Formatting, lint diagnostics, and quick fixes in VS Code, Neovim, Helix, and any other LSP client.",
-    docs: "/docs/developers/lsp",
+    docs: "https://docs.texfolia.com/developers/lsp/",
     source: `${tree}/crates/texfolia_lsp`,
   },
   {
     name: "@texfolia/lint",
     description:
       "A LaTeX linter with fixable rules, in place of ChkTeX and lacheck.",
-    docs: "/docs/developers/packages/lint",
+    docs: "https://docs.texfolia.com/developers/packages/lint/",
     source: `${tree}/packages/lint`,
   },
   {
     name: "@texfolia/fmt",
     description: "The tex-fmt LaTeX formatter, compiled to WebAssembly.",
-    docs: "/docs/developers/packages/fmt",
+    docs: "https://docs.texfolia.com/developers/packages/fmt/",
     source: `${tree}/packages/fmt`,
   },
   {
     name: "@texfolia/latex",
     description:
       "The toolchain’s shared parser, texfolia.toml config, and diagnostics format.",
-    docs: "/docs/developers/packages/latex",
+    docs: "https://docs.texfolia.com/developers/packages/latex/",
     source: `${tree}/packages/latex`,
   },
   {
     name: "@texfolia/codemirror-lang-latex",
     description: "LaTeX, BibTeX, and BibTeX style support for CodeMirror 6.",
-    docs: "/docs/developers/packages/codemirror-lang-latex",
+    docs: "https://docs.texfolia.com/developers/packages/codemirror-lang-latex/",
     source: `${tree}/packages/codemirror-lang-latex`,
   },
   {
     name: "@texfolia/synctex",
     description:
       "Reads SyncTeX files and searches from source to PDF and back.",
-    docs: "/docs/developers/packages/synctex",
+    docs: "https://docs.texfolia.com/developers/packages/synctex/",
     source: `${tree}/packages/synctex`,
     status: "Not on npm yet",
   },
@@ -93,7 +93,7 @@ const tools: {
     name: "@texfolia/latex-prose",
     description:
       "Extracts a document’s prose with source ranges, for word counts and spell checking.",
-    docs: "/docs/developers/packages/latex-prose",
+    docs: "https://docs.texfolia.com/developers/packages/latex-prose/",
     source: `${tree}/packages/latex-prose`,
     status: "Not on npm yet",
   },

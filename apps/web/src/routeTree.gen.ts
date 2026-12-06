@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrandRouteRouteImport } from './routes/brand/route'
-import { Route as DocsRouteRouteImport } from './routes/docs/route'
 import { Route as LoginRouteRouteImport } from './routes/login/route'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as OpenSourceRouteRouteImport } from './routes/open-source/route'
@@ -23,10 +22,6 @@ import { Route as SkillsRouteRouteImport } from './routes/skills/route'
 import { Route as TermsRouteRouteImport } from './routes/terms/route'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known/$'
 import { Route as AcceptInvitationInvitationIdRouteRouteImport } from './routes/accept-invitation/$invitationId/route'
-import { Route as ApiSearchRouteImport } from './routes/api/search'
-import { Route as DocsSplatRouteImport } from './routes/docs/$'
-import { Route as DocsLlmsFullDottxtRouteImport } from './routes/docs/llms-full[.]txt'
-import { Route as DocsLlmsDottxtRouteImport } from './routes/docs/llms[.]txt'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as ProjectProjectIdRouteRouteImport } from './routes/project/$projectId/route'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
@@ -47,7 +42,6 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCompileProjectIdRouteImport } from './routes/api/compile/$projectId'
 import { Route as ApiHealthIndexRouteImport } from './routes/api/health/index'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage/export'
-import { Route as DocsLlmsDotmdxSplatRouteImport } from './routes/docs/llms[.]mdx/$'
 import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration/$projectId/index'
 import { Route as ApiCollaborationProjectIdNodeIdRouteImport } from './routes/api/collaboration/$projectId/$nodeId'
 import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api/pdf/$projectId/$jobId'
@@ -62,11 +56,6 @@ const IndexRoute = IndexRouteImport.update({
 const BrandRouteRoute = BrandRouteRouteImport.update({
   id: '/brand',
   path: '/brand',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocsRouteRoute = DocsRouteRouteImport.update({
-  id: '/docs',
-  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRouteRoute = LoginRouteRouteImport.update({
@@ -125,26 +114,6 @@ const AcceptInvitationInvitationIdRouteRoute =
     path: '/accept-invitation/$invitationId',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiSearchRoute = ApiSearchRouteImport.update({
-  id: '/api/search',
-  path: '/api/search',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DocsSplatRoute = DocsSplatRouteImport.update({
-  id: '/$',
-  path: '/$',
-  getParentRoute: () => DocsRouteRoute,
-} as any)
-const DocsLlmsFullDottxtRoute = DocsLlmsFullDottxtRouteImport.update({
-  id: '/llms-full.txt',
-  path: '/llms-full.txt',
-  getParentRoute: () => DocsRouteRoute,
-} as any)
-const DocsLlmsDottxtRoute = DocsLlmsDottxtRouteImport.update({
-  id: '/llms.txt',
-  path: '/llms.txt',
-  getParentRoute: () => DocsRouteRoute,
-} as any)
 const OauthConsentRoute = OauthConsentRouteImport.update({
   id: '/oauth/consent',
   path: '/oauth/consent',
@@ -248,11 +217,6 @@ const ApiUsageExportRoute = ApiUsageExportRouteImport.update({
   path: '/api/usage/export',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DocsLlmsDotmdxSplatRoute = DocsLlmsDotmdxSplatRouteImport.update({
-  id: '/llms.mdx/$',
-  path: '/llms.mdx/$',
-  getParentRoute: () => DocsRouteRoute,
-} as any)
 const ApiCollaborationProjectIdIndexRoute =
   ApiCollaborationProjectIdIndexRouteImport.update({
     id: '/api/collaboration/$projectId/',
@@ -286,7 +250,6 @@ const ApiSourcesProjectIdNodeIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/brand': typeof BrandRouteRoute
-  '/docs': typeof DocsRouteRouteWithChildren
   '/login': typeof LoginRouteRoute
   '/open-source': typeof OpenSourceRouteRoute
   '/pricing': typeof PricingRouteRoute
@@ -306,10 +269,6 @@ export interface FileRoutesByFullPath {
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
-  '/api/search': typeof ApiSearchRoute
-  '/docs/$': typeof DocsSplatRoute
-  '/docs/llms-full.txt': typeof DocsLlmsFullDottxtRoute
-  '/docs/llms.txt': typeof DocsLlmsDottxtRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/share/$token': typeof ShareTokenRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
@@ -321,7 +280,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
-  '/docs/llms.mdx/$': typeof DocsLlmsDotmdxSplatRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
@@ -332,7 +290,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/brand': typeof BrandRouteRoute
-  '/docs': typeof DocsRouteRouteWithChildren
   '/login': typeof LoginRouteRoute
   '/open-source': typeof OpenSourceRouteRoute
   '/pricing': typeof PricingRouteRoute
@@ -351,10 +308,6 @@ export interface FileRoutesByTo {
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
-  '/api/search': typeof ApiSearchRoute
-  '/docs/$': typeof DocsSplatRoute
-  '/docs/llms-full.txt': typeof DocsLlmsFullDottxtRoute
-  '/docs/llms.txt': typeof DocsLlmsDottxtRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/share/$token': typeof ShareTokenRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
@@ -366,7 +319,6 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
-  '/docs/llms.mdx/$': typeof DocsLlmsDotmdxSplatRoute
   '/api/health': typeof ApiHealthIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
@@ -378,7 +330,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/brand': typeof BrandRouteRoute
-  '/docs': typeof DocsRouteRouteWithChildren
   '/login': typeof LoginRouteRoute
   '/open-source': typeof OpenSourceRouteRoute
   '/pricing': typeof PricingRouteRoute
@@ -398,10 +349,6 @@ export interface FileRoutesById {
   '/settings/preferences': typeof SettingsPreferencesRouteRoute
   '/settings/usage': typeof SettingsUsageRouteRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
-  '/api/search': typeof ApiSearchRoute
-  '/docs/$': typeof DocsSplatRoute
-  '/docs/llms-full.txt': typeof DocsLlmsFullDottxtRoute
-  '/docs/llms.txt': typeof DocsLlmsDottxtRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/share/$token': typeof ShareTokenRoute
   '/templates/$templateId': typeof TemplatesTemplateIdRoute
@@ -413,7 +360,6 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
-  '/docs/llms.mdx/$': typeof DocsLlmsDotmdxSplatRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/collaboration/$projectId/$nodeId': typeof ApiCollaborationProjectIdNodeIdRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
@@ -426,7 +372,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/brand'
-    | '/docs'
     | '/login'
     | '/open-source'
     | '/pricing'
@@ -446,10 +391,6 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/settings/usage'
     | '/.well-known/$'
-    | '/api/search'
-    | '/docs/$'
-    | '/docs/llms-full.txt'
-    | '/docs/llms.txt'
     | '/oauth/consent'
     | '/share/$token'
     | '/templates/$templateId'
@@ -461,7 +402,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
-    | '/docs/llms.mdx/$'
     | '/api/health/'
     | '/api/collaboration/$projectId/$nodeId'
     | '/api/pdf/$projectId/$jobId'
@@ -472,7 +412,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/brand'
-    | '/docs'
     | '/login'
     | '/open-source'
     | '/pricing'
@@ -491,10 +430,6 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/settings/usage'
     | '/.well-known/$'
-    | '/api/search'
-    | '/docs/$'
-    | '/docs/llms-full.txt'
-    | '/docs/llms.txt'
     | '/oauth/consent'
     | '/share/$token'
     | '/templates/$templateId'
@@ -506,7 +441,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
-    | '/docs/llms.mdx/$'
     | '/api/health'
     | '/api/collaboration/$projectId/$nodeId'
     | '/api/pdf/$projectId/$jobId'
@@ -517,7 +451,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/brand'
-    | '/docs'
     | '/login'
     | '/open-source'
     | '/pricing'
@@ -537,10 +470,6 @@ export interface FileRouteTypes {
     | '/settings/preferences'
     | '/settings/usage'
     | '/.well-known/$'
-    | '/api/search'
-    | '/docs/$'
-    | '/docs/llms-full.txt'
-    | '/docs/llms.txt'
     | '/oauth/consent'
     | '/share/$token'
     | '/templates/$templateId'
@@ -552,7 +481,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
-    | '/docs/llms.mdx/$'
     | '/api/health/'
     | '/api/collaboration/$projectId/$nodeId'
     | '/api/pdf/$projectId/$jobId'
@@ -564,7 +492,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrandRouteRoute: typeof BrandRouteRoute
-  DocsRouteRoute: typeof DocsRouteRouteWithChildren
   LoginRouteRoute: typeof LoginRouteRoute
   OpenSourceRouteRoute: typeof OpenSourceRouteRoute
   PricingRouteRoute: typeof PricingRouteRoute
@@ -577,7 +504,6 @@ export interface RootRouteChildren {
   AcceptInvitationInvitationIdRouteRoute: typeof AcceptInvitationInvitationIdRouteRoute
   ProjectProjectIdRouteRoute: typeof ProjectProjectIdRouteRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
-  ApiSearchRoute: typeof ApiSearchRoute
   OauthConsentRoute: typeof OauthConsentRoute
   ShareTokenRoute: typeof ShareTokenRoute
   TemplatesTemplateIdRoute: typeof TemplatesTemplateIdRoute
@@ -610,13 +536,6 @@ declare module '@tanstack/react-router' {
       path: '/brand'
       fullPath: '/brand'
       preLoaderRoute: typeof BrandRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/docs': {
-      id: '/docs'
-      path: '/docs'
-      fullPath: '/docs'
-      preLoaderRoute: typeof DocsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -695,34 +614,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/accept-invitation/$invitationId'
       preLoaderRoute: typeof AcceptInvitationInvitationIdRouteRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/api/search': {
-      id: '/api/search'
-      path: '/api/search'
-      fullPath: '/api/search'
-      preLoaderRoute: typeof ApiSearchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/docs/$': {
-      id: '/docs/$'
-      path: '/$'
-      fullPath: '/docs/$'
-      preLoaderRoute: typeof DocsSplatRouteImport
-      parentRoute: typeof DocsRouteRoute
-    }
-    '/docs/llms-full.txt': {
-      id: '/docs/llms-full.txt'
-      path: '/llms-full.txt'
-      fullPath: '/docs/llms-full.txt'
-      preLoaderRoute: typeof DocsLlmsFullDottxtRouteImport
-      parentRoute: typeof DocsRouteRoute
-    }
-    '/docs/llms.txt': {
-      id: '/docs/llms.txt'
-      path: '/llms.txt'
-      fullPath: '/docs/llms.txt'
-      preLoaderRoute: typeof DocsLlmsDottxtRouteImport
-      parentRoute: typeof DocsRouteRoute
     }
     '/oauth/consent': {
       id: '/oauth/consent'
@@ -864,13 +755,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUsageExportRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/docs/llms.mdx/$': {
-      id: '/docs/llms.mdx/$'
-      path: '/llms.mdx/$'
-      fullPath: '/docs/llms.mdx/$'
-      preLoaderRoute: typeof DocsLlmsDotmdxSplatRouteImport
-      parentRoute: typeof DocsRouteRoute
-    }
     '/api/collaboration/$projectId/': {
       id: '/api/collaboration/$projectId/'
       path: '/api/collaboration/$projectId'
@@ -909,24 +793,6 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface DocsRouteRouteChildren {
-  DocsSplatRoute: typeof DocsSplatRoute
-  DocsLlmsFullDottxtRoute: typeof DocsLlmsFullDottxtRoute
-  DocsLlmsDottxtRoute: typeof DocsLlmsDottxtRoute
-  DocsLlmsDotmdxSplatRoute: typeof DocsLlmsDotmdxSplatRoute
-}
-
-const DocsRouteRouteChildren: DocsRouteRouteChildren = {
-  DocsSplatRoute: DocsSplatRoute,
-  DocsLlmsFullDottxtRoute: DocsLlmsFullDottxtRoute,
-  DocsLlmsDottxtRoute: DocsLlmsDottxtRoute,
-  DocsLlmsDotmdxSplatRoute: DocsLlmsDotmdxSplatRoute,
-}
-
-const DocsRouteRouteWithChildren = DocsRouteRoute._addFileChildren(
-  DocsRouteRouteChildren,
-)
-
 interface SettingsRouteRouteChildren {
   SettingsAccountRouteRoute: typeof SettingsAccountRouteRoute
   SettingsAiRouteRoute: typeof SettingsAiRouteRoute
@@ -956,7 +822,6 @@ const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrandRouteRoute: BrandRouteRoute,
-  DocsRouteRoute: DocsRouteRouteWithChildren,
   LoginRouteRoute: LoginRouteRoute,
   OpenSourceRouteRoute: OpenSourceRouteRoute,
   PricingRouteRoute: PricingRouteRoute,
@@ -970,7 +835,6 @@ const rootRouteChildren: RootRouteChildren = {
     AcceptInvitationInvitationIdRouteRoute,
   ProjectProjectIdRouteRoute: ProjectProjectIdRouteRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
-  ApiSearchRoute: ApiSearchRoute,
   OauthConsentRoute: OauthConsentRoute,
   ShareTokenRoute: ShareTokenRoute,
   TemplatesTemplateIdRoute: TemplatesTemplateIdRoute,

@@ -77,38 +77,7 @@ scripts/            Asset copying, route generation and billing setup
 
 ## Documentation
 
-The user and developer docs at [texfolia.com/docs](https://texfolia.com/docs)
-are Markdown and MDX in `content/docs/`, rendered by
-[Fumadocs](https://fumadocs.dev) under `/docs`. The site has two parts, shown
-as sidebar tabs:
-
-| Part       | URL                | Content                                                          | Source                     |
-| ---------- | ------------------ | ---------------------------------------------------------------- | -------------------------- |
-| Docs       | `/docs`            | How to use Texfolia, task by task                                | `content/docs/(guide)/`    |
-| Developers | `/docs/developers` | Docs for the public packages, and later integrations such as MCP | `content/docs/developers/` |
-
-Contributor docs (architecture, CI, operations) are not published. They live
-in the repository's [`docs/`](../../docs/README.md) folder.
-
-- **Docs** pages are for people using the app. Describe what they see and do:
-  menus, settings, limits, and who can do what. Leave out file paths, tables,
-  and internals; those belong in the contributor docs.
-- **Developers** pages are for people building with Texfolia's packages. Each
-  package has an overview with install and a quick start, guides where needed,
-  and an API reference. Each package's README and `homepage` link here, so keep
-  the URL `/docs/developers/packages/<name>`.
-
-Pages take Fumadocs frontmatter (`title` and `description`). Each part's
-`meta.json` sets its sidebar order; `"root": true` makes it a tab. The
-`(guide)` folder name is a group, so its pages have no URL prefix. Link between
-pages with site paths, such as `/docs/sharing#share-links`; `bun run check:repo`
-verifies them, including heading fragments.
-
-The code is `src/lib/docs` and `src/routes/docs`. Fumadocs' provider and
-stylesheet (`src/docs.css`) load under `/docs` only. Search is `/api/search`,
-and agents can read `/docs/llms.txt`, `/docs/llms-full.txt` and each page's
-Markdown under `/docs/llms.mdx/`.
-`bun run build && bun run test:docs` checks all of it against the built Worker.
+The user guides and package references live in the [standalone docs app](../docs/README.md).
 
 ## More
 
