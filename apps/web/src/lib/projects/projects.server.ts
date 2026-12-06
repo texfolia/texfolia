@@ -120,7 +120,8 @@ export function accessibleProjects(userId: string): ProjectFilter {
         where ${member.organizationId} = ${t.organizationId} and ${member.userId} = ${userId}
         and (
           ${t.organizationRole} is not null
-          or ${member.role} ~ '(^|,)\\s*(owner|admin)\\s*(,|$)'
+          -- Better Auth stores roles comma-separated, e.g. "admin,member".
+          or string_to_array(replace(${member.role}, ' ', ''), ',') && array['owner', 'admin']
           or exists (select 1 from ${projectCollaborator} where ${projectCollaborator.projectId} = ${t.id} and ${projectCollaborator.userId} = ${userId})
           or exists (
             select 1 from ${projectTeam}
@@ -145,7 +146,7 @@ function viewerRole(
     shareGrants: { link: { role: ProjectRole } | null }[];
     teams: { role: ProjectRole }[];
   },
-  members: { userId: string; role: string }[] | undefined,
+  organization: { viewerRole: string | undefined } | undefined,
   userId: string,
 ): ProjectRole {
   let role: ProjectRole | null = null;
@@ -154,9 +155,9 @@ function viewerRole(
   if (!row.organizationId) {
     if (row.ownerId === userId) return "editor";
   } else {
-    const membership = members?.find((person) => person.userId === userId);
+    const membership = organization?.viewerRole;
     if (!membership) return role ?? "viewer";
-    if (isOrgAdmin(membership.role)) return "editor";
+    if (isOrgAdmin(membership)) return "editor";
     role = strongerRole(role, row.organizationRole);
     for (const team of row.teams) role = strongerRole(role, team.role);
   }
@@ -165,10 +166,44 @@ function viewerRole(
   return role ?? "viewer";
 }
 
-// One relational query: access, tags, people, and the viewer's organization
-// role all load together. Most recently updated first. The cursor is the last
-// project ID of the previous page; comparing against that row's stored
-// timestamp keeps the microsecond precision a JS Date would lose.
+type Person = { id: string; name: string; image: string | null; role: string };
+
+// Each organization's members, loaded once for the page. Every project row of
+// an organization shares the same `people` array, so the response serializer
+// (seroval, which writes a repeated object as a reference) sends each member
+// once per page instead of once per project.
+async function organizationPeople(
+  db: Db,
+  organizationIds: readonly string[],
+  userId: string,
+) {
+  const byOrganization = new Map<
+    string,
+    { people: Person[]; viewerRole: string | undefined }
+  >();
+  if (!organizationIds.length) return byOrganization;
+  const members = await db.query.member.findMany({
+    columns: { organizationId: true, userId: true, role: true },
+    with: { user: { columns: { id: true, name: true, image: true } } },
+    where: { organizationId: { in: [...organizationIds] } },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const id of organizationIds)
+    byOrganization.set(id, { people: [], viewerRole: undefined });
+  for (const person of members) {
+    const entry = byOrganization.get(person.organizationId);
+    if (!entry) continue;
+    if (person.userId === userId) entry.viewerRole = person.role;
+    if (person.user) entry.people.push({ ...person.user, role: person.role });
+  }
+  return byOrganization;
+}
+
+// One relational query loads access, tags and people per project; members of
+// the page's organizations load once after it. Most recently updated first.
+// The cursor is the last project ID of the previous page; comparing against
+// that row's stored timestamp keeps the microsecond precision a JS Date would
+// lose.
 export async function getProjects({
   db,
   userId,
@@ -201,15 +236,6 @@ export async function getProjects({
       },
       // Tags are private to each user, so only the viewer's catalog applies.
       tags: { columns: { name: true }, where: { userId } },
-      organization: {
-        columns: { id: true },
-        with: {
-          members: {
-            columns: { userId: true, role: true },
-            with: { user: { columns: { id: true, name: true, image: true } } },
-          },
-        },
-      },
     },
     where: {
       AND: [
@@ -230,35 +256,36 @@ export async function getProjects({
   });
 
   const page = rows.slice(0, take);
+  const organizations = await organizationPeople(
+    db,
+    [...new Set(page.flatMap((row) => row.organizationId ?? []))],
+    userId,
+  );
   return {
-    projects: page.map(
-      ({ tags, organization, shareGrants, teams, ...row }) => ({
+    projects: page.map(({ tags, shareGrants, teams, ...row }) => {
+      const organization = row.organizationId
+        ? organizations.get(row.organizationId)
+        : undefined;
+      return {
         ...row,
         tags: tags.map((item) => item.name).sort(),
-        people: organization
-          ? organization.members.flatMap((person) =>
+        people:
+          organization?.people ??
+          ([
+            ...(row.owner ? [{ ...row.owner, role: "owner" }] : []),
+            ...row.collaborators.flatMap((person) =>
               person.user ? [{ ...person.user, role: person.role }] : [],
-            )
-          : [
-              ...(row.owner ? [{ ...row.owner, role: "owner" }] : []),
-              ...row.collaborators.flatMap((person) =>
-                person.user ? [{ ...person.user, role: person.role }] : [],
-              ),
-            ],
+            ),
+          ] satisfies Person[]),
         ...projectPermissions(
-          viewerRole(
-            { ...row, shareGrants, teams },
-            organization?.members,
-            userId,
-          ),
+          viewerRole({ ...row, shareGrants, teams }, organization, userId),
         ),
         canManage:
           row.ownerId === userId ||
-          !!organization?.members.some(
-            (person) => person.userId === userId && isOrgAdmin(person.role),
-          ),
-      }),
-    ),
+          (organization?.viewerRole !== undefined &&
+            isOrgAdmin(organization.viewerRole)),
+      };
+    }),
     nextCursor: rows.length > take ? (page.at(-1)?.id ?? null) : null,
   };
 }

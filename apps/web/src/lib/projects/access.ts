@@ -8,7 +8,7 @@ import {
   projectTeam,
   teamMember,
 } from "@texfolia/db/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, getColumns, inArray, isNull, sql } from "drizzle-orm";
 
 import { isOrgAdmin } from "#/lib/roles";
 
@@ -26,14 +26,26 @@ export type ProjectTransaction = Parameters<
 
 export type ProjectRow = typeof project.$inferSelect;
 
+/**
+ * Row lock strength on `project`; the grants that decide access are share
+ * locked unless this is `"none"`. `"none"` reads without locks, for read-only
+ * requests that must not wait for a save holding the project lock.
+ */
+export type ProjectLock = "update" | "share" | "none";
+
 export type ProjectAccessRequest = {
-  tx: ProjectTransaction;
   projectId: string;
   userId: string;
   access?: ProjectAccessLevel;
-  /** Row lock strength on `project`. Defaults to `"update"` for write access and `"share"` for read. */
-  lock?: "update" | "share";
-};
+} & (
+  | {
+      tx: ProjectTransaction;
+      /** Defaults to `"update"` for write access and `"share"` for read. */
+      lock?: ProjectLock;
+    }
+  // Locks last only as long as a transaction.
+  | { tx: Db; lock: "none" }
+);
 
 const sharePrefix = "share:";
 
@@ -47,160 +59,220 @@ export function shareLinkIdOf(principal: string) {
     : null;
 }
 
+type Grant = {
+  kind: "member" | "collaborator" | "team" | "share" | "link";
+  principal: string;
+  // An organization role string for "member", else a project role.
+  role: string;
+};
+
 type Granted = Map<string, { role: ProjectRole; guest: boolean }>;
 
 function recordGrant(
   granted: Granted,
-  userId: string,
-  role: ProjectRole,
+  principal: string,
+  role: ProjectRole | null,
   guest = false,
 ) {
-  const current = granted.get(userId);
+  if (!role) return;
+  const current = granted.get(principal);
   if (!current || strongerRole(current.role, role) !== current.role)
-    granted.set(userId, { role, guest });
+    granted.set(principal, { role, guest });
 }
 
-async function sharedRoles(
-  tx: ProjectTransaction,
-  found: Pick<ProjectRow, "id" | "organizationId">,
-  userIds: readonly string[],
+/**
+ * Reads the live project and every grant that gives one of `principals`
+ * access to it, in one statement. The project row is locked first and each
+ * grant is read through it, in the same order as the separate queries this
+ * replaces, so a revocation that holds the project lock cannot deadlock with
+ * it. A grant deleted while this waited for that lock is skipped.
+ */
+async function projectGrants(
+  tx: ProjectTransaction | Db,
+  projectId: string,
+  principals: readonly string[],
+  lock: ProjectLock,
 ) {
-  const granted: Granted = new Map();
-  const links = new Map<string, string>();
   const accounts: string[] = [];
-  for (const userId of userIds) {
-    const linkId = shareLinkIdOf(userId);
-    if (linkId === null) accounts.push(userId);
-    else links.set(linkId, userId);
+  const links = new Map<string, string>();
+  for (const principal of principals) {
+    const linkId = shareLinkIdOf(principal);
+    if (linkId === null) accounts.push(principal);
+    else links.set(linkId, principal);
   }
-  if (accounts.length) {
-    const collaborators = tx
-      .select({
-        userId: projectCollaborator.userId,
-        role: projectCollaborator.role,
-      })
-      .from(projectCollaborator);
-    for (const { userId, role } of await (
-      found.organizationId
-        ? collaborators.innerJoin(
-            member,
-            and(
-              eq(member.userId, projectCollaborator.userId),
-              eq(member.organizationId, found.organizationId),
-            ),
-          )
-        : collaborators
+  const locked = lock !== "none";
+  // `$dynamic()` returns the same builder, so `.for()` on it adds the locking
+  // clause without changing the static type the CTE below infers its row from.
+  const live = tx
+    .select()
+    .from(project)
+    .where(and(eq(project.id, projectId), isNull(project.deletedAt)));
+  if (locked) live.$dynamic().for(lock);
+  const p = tx.$with("p").as(live);
+  const projectIdOfP = sql`(select ${p.id} from ${p})`;
+
+  const members = tx
+    .select({ principal: member.userId, role: member.role })
+    .from(member)
+    .where(
+      and(
+        eq(member.organizationId, sql`(select ${p.organizationId} from ${p})`),
+        inArray(member.userId, accounts),
+      ),
+    );
+  const collaborators = tx
+    .select({
+      principal: projectCollaborator.userId,
+      role: projectCollaborator.role,
+    })
+    .from(projectCollaborator)
+    .where(
+      and(
+        eq(projectCollaborator.projectId, projectIdOfP),
+        inArray(projectCollaborator.userId, accounts),
+      ),
+    );
+  const teams = tx
+    .select({ principal: teamMember.userId, role: projectTeam.role })
+    .from(projectTeam)
+    .innerJoin(teamMember, eq(teamMember.teamId, projectTeam.teamId))
+    .where(
+      and(
+        eq(projectTeam.projectId, projectIdOfP),
+        inArray(teamMember.userId, accounts),
+      ),
+    );
+  const shares = tx
+    .select({
+      principal: projectShareGrant.userId,
+      role: projectShareLink.role,
+    })
+    .from(projectShareGrant)
+    .innerJoin(
+      projectShareLink,
+      eq(projectShareLink.id, projectShareGrant.linkId),
     )
-      .where(
-        and(
-          eq(projectCollaborator.projectId, found.id),
-          inArray(projectCollaborator.userId, accounts),
-        ),
-      )
-      .for("share", { of: projectCollaborator }))
-      recordGrant(granted, userId, role);
-    if (found.organizationId)
-      for (const { userId, role } of await tx
-        .select({ userId: teamMember.userId, role: projectTeam.role })
-        .from(projectTeam)
-        .innerJoin(teamMember, eq(teamMember.teamId, projectTeam.teamId))
-        .innerJoin(
-          member,
-          and(
-            eq(member.userId, teamMember.userId),
-            eq(member.organizationId, found.organizationId),
-          ),
-        )
-        .where(
-          and(
-            eq(projectTeam.projectId, found.id),
-            inArray(teamMember.userId, accounts),
-          ),
-        )
-        .for("share", { of: [projectTeam, teamMember] }))
-        recordGrant(granted, userId, role);
-    for (const { userId, role } of await tx
-      .select({ userId: projectShareGrant.userId, role: projectShareLink.role })
-      .from(projectShareGrant)
-      .innerJoin(
-        projectShareLink,
-        eq(projectShareLink.id, projectShareGrant.linkId),
-      )
-      .where(
-        and(
-          eq(projectShareGrant.projectId, found.id),
-          eq(projectShareLink.projectId, found.id),
-          inArray(projectShareGrant.userId, accounts),
-        ),
-      )
-      .for("share", { of: projectShareLink }))
-      recordGrant(granted, userId, role);
+    .where(
+      and(
+        eq(projectShareGrant.projectId, projectIdOfP),
+        eq(projectShareLink.projectId, projectIdOfP),
+        inArray(projectShareGrant.userId, accounts),
+      ),
+    );
+  // A guest opens view links only.
+  const guestLinks = tx
+    .select({ principal: projectShareLink.id, role: projectShareLink.role })
+    .from(projectShareLink)
+    .where(
+      and(
+        eq(projectShareLink.projectId, projectIdOfP),
+        eq(projectShareLink.role, "viewer"),
+        inArray(projectShareLink.id, [...links.keys()]),
+      ),
+    );
+  if (locked) {
+    members.$dynamic().for("share");
+    collaborators.$dynamic().for("share", { of: projectCollaborator });
+    teams.$dynamic().for("share", { of: [projectTeam, teamMember] });
+    shares.$dynamic().for("share", { of: projectShareLink });
+    guestLinks.$dynamic().for("share");
   }
-  if (links.size)
-    for (const { id } of await tx
-      .select({ id: projectShareLink.id })
-      .from(projectShareLink)
-      .where(
-        and(
-          eq(projectShareLink.projectId, found.id),
-          eq(projectShareLink.role, "viewer"),
-          inArray(projectShareLink.id, [...links.keys()]),
-        ),
-      )
-      .for("share")) {
-      const principal = links.get(id);
-      if (principal) recordGrant(granted, principal, "viewer", true);
+  const m = tx.$with("m").as(members);
+  const c = tx.$with("c").as(collaborators);
+  const t = tx.$with("t").as(teams);
+  const s = tx.$with("s").as(shares);
+  const k = tx.$with("k").as(guestLinks);
+
+  // The grants run only for a found project: the subquery reads `p`'s row.
+  const [row] = await tx
+    .with(p, m, c, t, s, k)
+    .select({
+      ...getColumns(p),
+      grants: sql<Grant[]>`(
+        select coalesce(json_agg(g), '[]'::json) from (
+          select 'member' as kind, ${m.principal} as principal, ${m.role} as role from ${m}
+          union all select 'collaborator', ${c.principal}, ${c.role}::text from ${c}
+          union all select 'team', ${t.principal}, ${t.role}::text from ${t}
+          union all select 'share', ${s.principal}, ${s.role}::text from ${s}
+          union all select 'link', ${k.principal}::text, ${k.role}::text from ${k}
+        ) g
+      )`,
+    })
+    .from(p);
+  if (!row) return null;
+  const { grants, ...found } = row;
+
+  const granted: Granted = new Map();
+  const memberships = new Set<string>();
+  for (const grant of grants) {
+    if (grant.kind !== "member") continue;
+    memberships.add(grant.principal);
+    recordGrant(
+      granted,
+      grant.principal,
+      isOrgAdmin(grant.role) ? "editor" : found.organizationRole,
+    );
+  }
+  if (
+    !found.organizationId &&
+    found.ownerId &&
+    accounts.includes(found.ownerId)
+  )
+    recordGrant(granted, found.ownerId, "editor");
+  for (const grant of grants) {
+    const role = grant.role as ProjectRole;
+    if (grant.kind === "link") {
+      const principal = links.get(grant.principal);
+      if (principal) recordGrant(granted, principal, role, true);
+    } else if (grant.kind === "share") {
+      recordGrant(granted, grant.principal, role);
+    } else if (
+      grant.kind !== "member" &&
+      // People and teams count in an organization only while members.
+      (!found.organizationId || memberships.has(grant.principal))
+    ) {
+      recordGrant(granted, grant.principal, role);
     }
-  return granted;
-}
-
-async function ownerAccess(
-  tx: ProjectTransaction,
-  found: ProjectRow,
-  userId: string,
-): Promise<{ role: ProjectRole; guest?: boolean } | null> {
-  if (found.organizationId) {
-    const [membership] = await tx
-      .select({ role: member.role })
-      .from(member)
-      .where(
-        and(
-          eq(member.organizationId, found.organizationId),
-          eq(member.userId, userId),
-        ),
-      )
-      .for("share");
-    if (!membership) return null;
-    if (isOrgAdmin(membership.role)) return { role: "editor" };
-    return found.organizationRole ? { role: found.organizationRole } : null;
   }
-  return found.ownerId === userId ? { role: "editor" } : null;
+  return { found, granted, grants };
 }
 
-export async function lockProject({
+async function resolveProject({
   tx,
   projectId,
   userId,
   access = "write",
   lock,
 }: ProjectAccessRequest) {
-  const [found] = await tx
-    .select()
-    .from(project)
-    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
-    .for(lock ?? (access === "write" ? "update" : "share"));
-  if (!found) throw new Error("Project not found");
-  let granted = await ownerAccess(tx, found, userId);
-  if (granted?.role !== "editor") {
-    const shared = (await sharedRoles(tx, found, [userId])).get(userId);
-    if (shared && strongerRole(granted?.role, shared.role) === shared.role)
-      granted = shared;
-  }
-  if (!granted || !roleAllows(granted.role, access))
+  const result = await projectGrants(
+    tx,
+    projectId,
+    [userId],
+    lock ?? (access === "write" ? "update" : "share"),
+  );
+  const granted = result?.granted.get(userId);
+  if (!result || !granted || !roleAllows(granted.role, access))
     throw new Error("Project not found");
+  const manager = result.found.organizationId
+    ? result.grants.some(
+        (grant) =>
+          grant.kind === "member" &&
+          grant.principal === userId &&
+          isOrgAdmin(grant.role),
+      )
+    : result.found.ownerId === userId;
+  return { found: result.found, granted, manager };
+}
+
+/**
+ * Checks that `userId` (an account or a share principal) has `access` to the
+ * live project, locking it as `lock` says, in one round trip.
+ */
+export async function lockProject(request: ProjectAccessRequest) {
+  const { found, granted } = await resolveProject(request);
   return {
     ...found,
-    ...projectPermissions(granted.role, granted.guest ?? false),
+    ...projectPermissions(granted.role, granted.guest),
   };
 }
 
@@ -214,38 +286,8 @@ export async function lockProjectReaders({
   userIds: readonly string[];
 }) {
   const readers = new Map<string, { canWrite: boolean }>();
-  const [found] = await tx
-    .select({
-      id: project.id,
-      ownerId: project.ownerId,
-      organizationId: project.organizationId,
-      organizationRole: project.organizationRole,
-    })
-    .from(project)
-    .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
-    .for("share");
-  if (!found) return readers;
-  const granted = await sharedRoles(tx, found, userIds);
-  const accounts = userIds.filter((userId) => shareLinkIdOf(userId) === null);
-  if (accounts.length && found.organizationId) {
-    for (const { userId, role } of await tx
-      .select({ userId: member.userId, role: member.role })
-      .from(member)
-      .where(
-        and(
-          eq(member.organizationId, found.organizationId),
-          inArray(member.userId, accounts),
-        ),
-      )
-      .for("share")) {
-      const organizationRole = isOrgAdmin(role)
-        ? "editor"
-        : found.organizationRole;
-      if (organizationRole) recordGrant(granted, userId, organizationRole);
-    }
-  } else if (found.ownerId && accounts.includes(found.ownerId))
-    recordGrant(granted, found.ownerId, "editor");
-  for (const [userId, { role }] of granted)
+  const result = await projectGrants(tx, projectId, userIds, "share");
+  for (const [userId, { role }] of result?.granted ?? [])
     readers.set(userId, { canWrite: role === "editor" });
   return readers;
 }
@@ -299,11 +341,16 @@ export async function lockManagedProject(
   userId: string,
   deniedMessage: string,
 ) {
-  const found = await lockProject({ tx, projectId, userId });
-  await requireProjectManager(tx, found, userId).catch(() => {
-    throw new Error(deniedMessage);
+  const { found, granted, manager } = await resolveProject({
+    tx,
+    projectId,
+    userId,
   });
-  return found;
+  if (!manager) throw new Error(deniedMessage);
+  return {
+    ...found,
+    ...projectPermissions(granted.role, granted.guest),
+  };
 }
 
 export async function availableProjectName(

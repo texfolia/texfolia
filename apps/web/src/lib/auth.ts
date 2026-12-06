@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
@@ -124,12 +126,77 @@ export function createAfterAuth(
 const turnstileTestSecret = /^[123]x0{31}AA$/;
 const localHostnames = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** The database and live projects one request's auth calls use. */
+export type AuthRequest = { db: Db; live?: LiveProjects };
+
+// Hooks that run before and after one change keep what they found here, so
+// concurrent requests on a shared instance don't see each other's.
+type AuthRequestState = AuthRequest & {
+  deleting: ReturnType<typeof deletionNotice>;
+  teams: ReturnType<typeof teamAccessNotice>;
+  // The organizations of an account being deleted.
+  leaving: string[];
+};
+
+function requestState(request: AuthRequest): AuthRequestState {
+  return {
+    ...request,
+    deleting: deletionNotice({ db: request.db, live: request.live }),
+    teams: teamAccessNotice({ db: request.db, live: request.live }),
+    leaving: [],
+  };
+}
+
+// Forwards every property read to the object `current` returns at that moment.
+function forward<T extends object>(current: () => T): T {
+  return new Proxy({} as T, {
+    get(_, key) {
+      const target = current();
+      const property: unknown = Reflect.get(target, key);
+      return typeof property === "function" ? property.bind(target) : property;
+    },
+    has: (_, key) => Reflect.has(current(), key),
+  });
+}
+
+const requests = new AsyncLocalStorage<AuthRequestState>();
+
+/**
+ * Runs `run` with `request` as the database and live projects of the shared
+ * instance from `sharedAuth`. Work that `run` starts, including a streamed
+ * response body, keeps them.
+ */
+export function withAuthRequest<T>(request: AuthRequest, run: () => T) {
+  return requests.run(requestState(request), run);
+}
+
+let shared: Auth | undefined;
+
+/**
+ * One instance per isolate, as in the Better Auth docs: building one per
+ * request costs a few milliseconds of CPU for its plugins and endpoints. A
+ * Worker can't share a database connection between requests, so the instance
+ * uses the one `withAuthRequest` sets (src/start.ts) and throws outside it.
+ */
+export function sharedAuth(): Auth {
+  return (shared ??= configureAuth(() => {
+    const state = requests.getStore();
+    if (!state) throw new Error("Auth used outside withAuthRequest");
+    return state;
+  }));
+}
+
+/** An instance bound to one database, for work outside a request's scope. */
+export function createAuth(db: Db, live?: LiveProjects) {
+  const state = requestState({ db, live });
+  return configureAuth(() => state);
+}
+
 // Reads its secrets from process.env and throws if sign-in can't work.
 // BETTER_AUTH_URL is the app origin (https://app.texfolia.com in production),
-// where OAuth callbacks land. A Worker can't share a database connection
-// between requests, so each request makes its own instance (src/start.ts)
-// instead of the single module-level `auth` in the docs.
-export function createAuth(db: Db, live?: LiveProjects) {
+// where OAuth callbacks land.
+function configureAuth(current: () => AuthRequestState) {
+  const db = forward(() => current().db);
   const env = readAuthEnv(process.env);
   const baseURL = env.BETTER_AUTH_URL;
   const allowedHostnames = v.parse(
@@ -159,10 +226,9 @@ export function createAuth(db: Db, live?: LiveProjects) {
   const stripeKey = process.env.STRIPE_SECRET_KEY!;
   const stripeClient = lazy(() => getStripeClient(stripeKey));
 
-  const deleting = deletionNotice({ db, live });
+  const deleting = forward(() => current().deleting);
+  const teams = forward(() => current().teams);
   const audit = createDbAuditWriter(db);
-  // The organizations of an account being deleted. An instance serves one request.
-  let leaving: string[] = [];
 
   return betterAuth({
     appName: "Texfolia",
@@ -201,7 +267,13 @@ export function createAuth(db: Db, live?: LiveProjects) {
     },
     hooks: {
       before: beforeAuth,
-      after: createAfterAuth({ db, live, audit }),
+      after: createAfterAuth({
+        db,
+        audit,
+        get live() {
+          return current().live;
+        },
+      }),
     },
     account: {
       // Git integrations keep provider access tokens; store them encrypted.
@@ -211,10 +283,11 @@ export function createAuth(db: Db, live?: LiveProjects) {
       user: {
         delete: {
           async before(user, ctx) {
-            if (ctx) leaving = await memberOrganizations(ctx, user.id);
+            if (ctx)
+              current().leaving = await memberOrganizations(ctx, user.id);
           },
           async after(user, ctx) {
-            if (ctx) await syncSeats(ctx, user, leaving);
+            if (ctx) await syncSeats(ctx, user, current().leaving);
           },
         },
       },
@@ -247,7 +320,7 @@ export function createAuth(db: Db, live?: LiveProjects) {
         baseURL,
         sendInvitationEmail: deliver,
         deleting,
-        teams: teamAccessNotice({ db, live }),
+        teams,
         audit,
       }),
       captcha({
@@ -289,8 +362,8 @@ export function createAuth(db: Db, live?: LiveProjects) {
         clientRegistrationDefaultApplicationType: "infer",
         // A replayed refresh token is treated as stolen.
         refreshTokenReuseInterval: 0,
-        // Each request builds its own instance, so the resource row is seeded
-        // once per isolate rather than read on every request.
+        // Seeds the resource row once per isolate, even for the instances
+        // createAuth builds, rather than reading it on every request.
         resourceSeedScope: "process",
       }),
       cimd({
@@ -326,4 +399,4 @@ export function createAuth(db: Db, live?: LiveProjects) {
   });
 }
 
-export type Auth = ReturnType<typeof createAuth>;
+export type Auth = ReturnType<typeof configureAuth>;

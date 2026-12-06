@@ -576,9 +576,38 @@ test("org project share-link create and revoke write audit events without storin
   const adminId = "admin-share-1";
 
   const makeMockDb = (organizationId: string | null) => {
+    const projectRow = {
+      id: projectId,
+      name: "Org Paper",
+      ownerId: organizationId ? null : adminId,
+      organizationId,
+      organizationRole: "editor",
+      deletedAt: null,
+    };
+    // lockProject reads the project and the grants in one statement built
+    // from CTEs; only that final statement's rows matter here.
+    const grantQuery = {
+      innerJoin: () => grantQuery,
+      where: () => grantQuery,
+      $dynamic: () => ({ for: () => undefined }),
+    };
     const tx = {
+      $with: () => ({ as: () => ({ _: { selectedFields: {} } }) }),
+      with: () => ({
+        select: () => ({
+          from: async () => [
+            {
+              ...projectRow,
+              grants: organizationId
+                ? [{ kind: "member", principal: adminId, role: "admin" }]
+                : [],
+            },
+          ],
+        }),
+      }),
       select: () => ({
         from: (table: unknown) => ({
+          ...grantQuery,
           where: () => {
             const isProject =
               table && typeof table === "object" && "organizationRole" in table;
@@ -610,6 +639,7 @@ test("org project share-link create and revoke write audit events without storin
             return Object.assign(Promise.resolve(rows), {
               for: async () => rows,
               limit: async () => rows,
+              $dynamic: () => ({ for: () => undefined }),
             });
           },
         }),

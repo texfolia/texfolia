@@ -44,7 +44,11 @@ export const projectCommentThread = pgTable(
       .defaultNow(),
   },
   (t) => [
-    index("project_comment_thread_project_id_idx").on(t.projectId),
+    // commentsVersion reads MAX(updated_at) from the index alone.
+    index("project_comment_thread_project_id_updated_at_idx").on(
+      t.projectId,
+      t.updatedAt,
+    ),
     index("project_comment_thread_node_id_idx").on(t.nodeId),
     index("project_comment_thread_created_by_idx").on(t.createdBy),
     index("project_comment_thread_resolved_by_idx").on(t.resolvedBy),
