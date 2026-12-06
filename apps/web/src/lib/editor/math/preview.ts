@@ -196,20 +196,9 @@ export function mathPreview(options: MathPreviewOptions = {}): Extension {
           return;
         }
 
-        const range = this.currentCursorRange();
-        if (!range) {
-          this.dismissedRangeKey = null;
-          this.cancelPending();
-          if (this.view.state.field(cursorPreviewField)) {
-            this.dispatchState(null);
-          }
-          return;
-        }
-
-        const key = `${range.from}:${range.to}`;
-        if (this.dismissedRangeKey === key && !update.docChanged) {
-          return;
-        }
+        // The formula under the cursor is found once typing or moving pauses,
+        // not on every keystroke. The preview field already hides itself when
+        // the cursor leaves the formula it shows.
         if (update.docChanged) {
           this.dismissedRangeKey = null;
         }
@@ -253,11 +242,14 @@ export function mathPreview(options: MathPreviewOptions = {}): Extension {
           if (!this.view.dom.isConnected || !this.view.hasFocus) return;
           const range = this.currentCursorRange();
           if (!range) {
+            this.dismissedRangeKey = null;
             if (this.view.state.field(cursorPreviewField)) {
               this.view.dispatch({ effects: setCursorPreview.of(null) });
             }
             return;
           }
+          // Escape hid this formula's preview until the text changes.
+          if (this.dismissedRangeKey === `${range.from}:${range.to}`) return;
 
           const macros = getMacros?.();
           const loaded = getLoadedMathRenderer();

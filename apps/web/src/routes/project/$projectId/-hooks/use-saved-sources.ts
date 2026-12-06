@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
@@ -43,7 +43,6 @@ export function useSavedSources({
     ),
   );
   const queue = useRef(Promise.resolve());
-  const [, setRevision] = useState(0);
 
   async function load() {
     const changed = files.nodes.toArray.flatMap(({ id, kind }) => {
@@ -72,7 +71,6 @@ export function useSavedSources({
       drafts.set(id, { value, savedValue: value });
       if (previous?.value === value) return;
       onLoaded(id, value);
-      setRevision((revision) => revision + 1);
     });
   }
 

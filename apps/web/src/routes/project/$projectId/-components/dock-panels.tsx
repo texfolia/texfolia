@@ -123,9 +123,10 @@ function FileEditor({
         isIncludePath("includegraphics", projectPath),
       ),
       labels,
+      subscribeLabels: actions.subscribeAnalysis,
       mainPath: main?.path,
     }),
-    [paths, labels, main?.path],
+    [paths, labels, actions, main?.path],
   );
   const threads = comments.data?.threads;
   const openThreads = useMemo(

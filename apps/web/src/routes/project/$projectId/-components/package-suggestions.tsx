@@ -1,4 +1,8 @@
+import { packageInsertion } from "@texfolia/latex-symbols";
 import { Button } from "@texfolia/ui/components/button";
+import { useSyncExternalStore } from "react";
+
+import type { SymbolPreambleSource } from "./symbol-palette";
 
 const packageReasons: Record<string, string> = {
   graphicx: "\\includegraphics",
@@ -7,27 +11,40 @@ const packageReasons: Record<string, string> = {
   float: "[H]",
 };
 
-/** Offers to load packages that inserted LaTeX needs. */
-export function PackageSuggestions({
-  packages,
-  preambleFile,
-  onAdd,
-  onDismiss,
-}: {
+type Props = {
+  /** Packages that inserted LaTeX needs, loaded or not. */
   packages: readonly string[];
   /** The file whose preamble loads them. */
-  preambleFile: string;
+  preamble: SymbolPreambleSource;
   onAdd: (packageName: string) => void;
   onDismiss: (packageName: string) => void;
-}) {
-  return packages.map((packageName) => (
+};
+
+/**
+ * Offers to load packages that inserted LaTeX needs. It follows the preamble
+ * only while it has something to offer, so typing renders nothing otherwise.
+ */
+export function PackageSuggestions(props: Props) {
+  return props.packages.length ? <NeededPackages {...props} /> : null;
+}
+
+function NeededPackages({ packages, preamble, onAdd, onDismiss }: Props) {
+  // A string, so edits that load none of them render nothing.
+  const needed = useSyncExternalStore(preamble.subscribe, () => {
+    const source = preamble.getSource();
+    return packages
+      .filter((packageName) => packageInsertion(source, packageName) !== null)
+      .join("\n");
+  });
+  if (!needed) return null;
+  return needed.split("\n").map((packageName) => (
     <div
       key={packageName}
       role="status"
       className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-xs"
     >
       <span>
-        Load <code>{packageName}</code> in {preambleFile} so{" "}
+        Load <code>{packageName}</code> in {preamble.filename} so{" "}
         <code>{packageReasons[packageName] ?? packageName}</code> compiles.
       </span>
       <div className="flex items-center gap-1">

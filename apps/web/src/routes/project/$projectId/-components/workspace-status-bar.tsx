@@ -53,6 +53,18 @@ const compileStatuses: CompileStatus[] = [
   "Not compiled",
 ];
 
+/** Subscribes by itself, so a changing count renders nothing else. */
+function LiveWordCount({
+  words,
+  onReveal,
+}: {
+  words: Store<WordCount>;
+  onReveal: (path: string, line: number) => void;
+}) {
+  const count = useSyncExternalStore(words.subscribe, words.get);
+  return <WordCountStatus words={count} onReveal={onReveal} />;
+}
+
 /**
  * Subscribes by itself, so a moving cursor renders nothing else. Its box is
  * always there and sized for "Ln 9999, Col 999", so the status bar doesn't
@@ -104,7 +116,7 @@ export function WorkspaceStatusBar({
   compileDisabled: boolean;
   onCompile: () => void;
   /** Omitted when the project has no main file, or while it's counted. */
-  words: WordCount | undefined;
+  words: Store<WordCount> | undefined;
   /** The project has a main file, so a count is coming. */
   wordsExpected: boolean;
   onRevealWords: (path: string, line: number) => void;
@@ -213,7 +225,7 @@ export function WorkspaceStatusBar({
         </span>
       </Button>
       {words ? (
-        <WordCountStatus words={words} onReveal={onRevealWords} />
+        <LiveWordCount words={words} onReveal={onRevealWords} />
       ) : (
         wordsExpected && <WordCountPlaceholder />
       )}

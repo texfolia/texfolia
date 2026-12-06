@@ -26,6 +26,11 @@ import {
   CollapsibleTrigger,
 } from "@texfolia/ui/components/collapsible";
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@texfolia/ui/components/context-menu";
+import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -34,19 +39,24 @@ import { toast } from "@texfolia/ui/components/toast";
 import {
   type DragEvent,
   type KeyboardEvent,
+  type SyntheticEvent,
   useMemo,
   useRef,
   useState,
 } from "react";
 
 import { isMainFileCandidate } from "#/lib/projects/main-file";
-import { projectPaths, renamedProjectNodes } from "#/lib/projects/paths";
+import { projectNodePaths, renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { droppedEntries } from "#/lib/storage/browser";
 import { useProjectFiles } from "#/providers/project-files-provider";
 import { useSettings } from "#/providers/settings-provider";
 
-import { ProjectNodeActions } from "./project-node-actions";
+import {
+  type ProjectNodeDialog,
+  ProjectNodeDialogs,
+  ProjectNodeMenuItems,
+} from "./project-node-actions";
 
 const fileIcons = new Map<string, Icon>(
   [
@@ -253,9 +263,45 @@ export function ProjectFileTree({
   const [moving, setMoving] = useState<string | null>(null);
   // The row that takes Tab: the last one focused, else the open file.
   const [focusedId, setFocusedId] = useState<string>();
-  const paths = useMemo(() => projectPaths(nodes), [nodes]);
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  // Every node's path, folders included, once per tree change.
+  const paths = useMemo(() => projectNodePaths(nodes), [nodes]);
+  const byId = useMemo(
+    () => new Map(nodes.map((node) => [node.id, node])),
+    [nodes],
+  );
+  // One context menu and one dialog serve every row.
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<ProjectNodeDialog | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const menuNode = menuId === null ? undefined : byId.get(menuId);
   const root = children.get(null)?.find((node) => node.kind === "folder");
+
+  function showDialog(next: ProjectNodeDialog) {
+    setDialog(next);
+    setDialogOpen(true);
+  }
+
+  function manageable(node: ProjectNode) {
+    return (
+      canManage &&
+      node.projectId !== "out" &&
+      !isPending(node.id) &&
+      moving !== node.id
+    );
+  }
+
+  // The row under a right-click or long press gets the menu. Below the last
+  // row, as with drops, the project root does.
+  function pickMenuNode(
+    event: SyntheticEvent<HTMLElement> & { preventBaseUIHandler?: () => void },
+  ) {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-node-id]",
+    )?.dataset.nodeId;
+    const id = row && byId.has(row) ? row : root?.id;
+    if (id) setMenuId(id);
+    else event.preventBaseUIHandler?.();
+  }
 
   function movable(node: ProjectNode) {
     return (
@@ -389,125 +435,110 @@ export function ProjectFileTree({
           <SidebarMenuItem
             key={node.id}
             role="none"
+            data-node-id={node.id}
             className="group/node data-drop-target:bg-sidebar-accent/60 relative"
             data-drop-target={dropTarget === node.id ? "" : undefined}
             onDragOver={(event) => dragOver(event, node)}
             onDrop={(event) => drop(event, node)}
           >
-            <ProjectNodeActions
-              node={node}
-              nodes={nodes}
-              canManage={
-                canManage &&
-                node.projectId !== "out" &&
-                !isPending(node.id) &&
-                moving !== node.id
-              }
-              onOpen={() => onOpen(node, true)}
-              onDownload={() => onDownload(node)}
-              onCreate={(kind) => onCreate(kind, node.id)}
-              onUpload={() => onUpload(node.id)}
-              onSetMain={mainAction(node)}
-            >
-              {node.kind === "folder" && depth === 0 ? (
-                <div>
-                  <SidebarMenuButton
-                    size="sm"
-                    data-folder="root"
-                    className="h-6 rounded-none p-0 pr-2"
-                    disabled={isPending(node.id) || moving === node.id}
-                    {...rowProps(node, depth)}
-                    style={{ paddingLeft: 8 }}
-                  >
-                    <IconFolderOpen
-                      aria-hidden="true"
-                      className="text-muted-foreground"
-                    />
-                    <span className="min-w-0 truncate font-medium">
-                      {node.name}
-                    </span>
-                  </SidebarMenuButton>
-                  <div className="relative">
-                    <span
-                      aria-hidden="true"
-                      className="bg-sidebar-border pointer-events-none absolute top-0 bottom-0 w-px"
-                      style={{ left: 15 }}
-                    />
-                    {branch(node.id, depth + 1)}
-                  </div>
-                </div>
-              ) : node.kind === "folder" ? (
-                <Collapsible
-                  defaultOpen={node.id !== "out:"}
-                  className="group/folder"
-                >
-                  <CollapsibleTrigger
-                    disabled={isPending(node.id) || moving === node.id}
-                    {...dragProps(node)}
-                    {...rowProps(node, depth)}
-                    render={
-                      <SidebarMenuButton
-                        size="sm"
-                        className="h-6 rounded-none p-0 pr-2"
-                      />
-                    }
-                    style={{ paddingLeft: 8 + depth * 16 }}
-                  >
-                    <IconFolder
-                      aria-hidden="true"
-                      className="text-muted-foreground in-aria-expanded:hidden"
-                    />
-                    <IconFolderOpen
-                      aria-hidden="true"
-                      className="text-muted-foreground hidden in-aria-expanded:block"
-                    />
-                    <span className="min-w-0 truncate">{node.name}</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="relative">
-                    <span
-                      aria-hidden="true"
-                      className="bg-sidebar-border pointer-events-none absolute top-0 bottom-0 w-px"
-                      style={{ left: 15 + depth * 16 }}
-                    />
-                    {branch(node.id, depth + 1)}
-                  </CollapsibleContent>
-                </Collapsible>
-              ) : (
+            {node.kind === "folder" && depth === 0 ? (
+              <div>
                 <SidebarMenuButton
                   size="sm"
+                  data-folder="root"
                   className="h-6 rounded-none p-0 pr-2"
+                  disabled={isPending(node.id) || moving === node.id}
+                  {...rowProps(node, depth)}
+                  style={{ paddingLeft: 8 }}
+                >
+                  <IconFolderOpen
+                    aria-hidden="true"
+                    className="text-muted-foreground"
+                  />
+                  <span className="min-w-0 truncate font-medium">
+                    {node.name}
+                  </span>
+                </SidebarMenuButton>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="bg-sidebar-border pointer-events-none absolute top-0 bottom-0 w-px"
+                    style={{ left: 15 }}
+                  />
+                  {branch(node.id, depth + 1)}
+                </div>
+              </div>
+            ) : node.kind === "folder" ? (
+              <Collapsible
+                defaultOpen={node.id !== "out:"}
+                className="group/folder"
+              >
+                <CollapsibleTrigger
                   disabled={isPending(node.id) || moving === node.id}
                   {...dragProps(node)}
                   {...rowProps(node, depth)}
-                  aria-selected={activeId === node.id}
-                  style={{ paddingLeft: 8 + depth * 16 }}
-                  isActive={activeId === node.id}
-                  aria-current={activeId === node.id ? "true" : undefined}
-                  title={
-                    node.id === mainId
-                      ? `${node.name} (main document)`
-                      : node.name
-                  }
-                  onClick={(event) => onOpen(node, event.detail === 0)}
-                  onDoubleClick={() => onOpen(node, true)}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowRight") {
-                      event.preventDefault();
-                      onOpen(node, true);
-                    }
-                  }}
-                >
-                  <ProjectFileIcon name={node.name} kind={node.kind} />
-                  <span className="min-w-0 truncate">{node.name}</span>
-                  {node.id === mainId && (
-                    <IconStarFilled
-                      aria-hidden="true"
-                      className="text-muted-foreground ml-auto size-3!"
+                  render={
+                    <SidebarMenuButton
+                      size="sm"
+                      className="h-6 rounded-none p-0 pr-2"
                     />
-                  )}
-                </SidebarMenuButton>
-              )}
-            </ProjectNodeActions>
+                  }
+                  style={{ paddingLeft: 8 + depth * 16 }}
+                >
+                  <IconFolder
+                    aria-hidden="true"
+                    className="text-muted-foreground in-aria-expanded:hidden"
+                  />
+                  <IconFolderOpen
+                    aria-hidden="true"
+                    className="text-muted-foreground hidden in-aria-expanded:block"
+                  />
+                  <span className="min-w-0 truncate">{node.name}</span>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="bg-sidebar-border pointer-events-none absolute top-0 bottom-0 w-px"
+                    style={{ left: 15 + depth * 16 }}
+                  />
+                  {branch(node.id, depth + 1)}
+                </CollapsibleContent>
+              </Collapsible>
+            ) : (
+              <SidebarMenuButton
+                size="sm"
+                className="h-6 rounded-none p-0 pr-2"
+                disabled={isPending(node.id) || moving === node.id}
+                {...dragProps(node)}
+                {...rowProps(node, depth)}
+                aria-selected={activeId === node.id}
+                style={{ paddingLeft: 8 + depth * 16 }}
+                isActive={activeId === node.id}
+                aria-current={activeId === node.id ? "true" : undefined}
+                title={
+                  node.id === mainId
+                    ? `${node.name} (main document)`
+                    : node.name
+                }
+                onClick={(event) => onOpen(node, event.detail === 0)}
+                onDoubleClick={() => onOpen(node, true)}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    onOpen(node, true);
+                  }
+                }}
+              >
+                <ProjectFileIcon name={node.name} kind={node.kind} />
+                <span className="min-w-0 truncate">{node.name}</span>
+                {node.id === mainId && (
+                  <IconStarFilled
+                    aria-hidden="true"
+                    className="text-muted-foreground ml-auto size-3!"
+                  />
+                )}
+              </SidebarMenuButton>
+            )}
           </SidebarMenuItem>
         ))}
       </SidebarMenu>
@@ -515,18 +546,49 @@ export function ProjectFileTree({
   }
 
   return nodes.length ? (
-    // Drops below the last item land in the project root.
-    <div
-      className="min-h-full"
-      onDragOver={(event) => dragOver(event, root)}
-      onDrop={(event) => drop(event, root)}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          setDropTarget(null);
-      }}
-    >
-      {branch(null)}
-    </div>
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger
+          // Drops below the last item land in the project root.
+          className="min-h-full"
+          onContextMenu={pickMenuNode}
+          onTouchStart={pickMenuNode}
+          onDragOver={(event) => dragOver(event, root)}
+          onDrop={(event) => drop(event, root)}
+          onDragLeave={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            )
+              setDropTarget(null);
+          }}
+        >
+          {branch(null)}
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {menuNode && (
+            <ProjectNodeMenuItems
+              node={menuNode}
+              path={paths.get(menuNode.id)}
+              canManage={manageable(menuNode)}
+              onOpen={() => onOpen(menuNode, true)}
+              onDownload={() => onDownload(menuNode)}
+              onCreate={(kind) => onCreate(kind, menuNode.id)}
+              onUpload={() => onUpload(menuNode.id)}
+              onSetMain={mainAction(menuNode)}
+              onDialog={showDialog}
+            />
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+      <ProjectNodeDialogs
+        dialog={dialog}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onDialog={showDialog}
+        nodes={nodes}
+        paths={paths}
+      />
+    </>
   ) : (
     <p className="text-muted-foreground p-3 text-xs">
       No files in this project.

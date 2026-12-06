@@ -31,6 +31,11 @@ import {
 } from "./protocol";
 
 type Saved = Extract<ServerMessage, { type: "saved" }>;
+/** How long the text waits for typing to pause before it is reported. */
+const textDelayMs = 150;
+/** The longest continuous typing waits before its text is reported. */
+const textMaxWaitMs = 1000;
+
 /** A place in the text that moves with the edits made around it. */
 export type TextPosition = Y.RelativePosition;
 type FileStatus = {
@@ -86,6 +91,9 @@ export class CollaborativeFile {
   private acknowledgedRevision = 0;
   // Markers for unsynced edits that this document's cache includes.
   private markers = new Set<string>();
+  // Changes not yet reported to `onChange`, while typing continues.
+  private pendingText: { local: boolean; since: number } | undefined;
+  private textTimer: ReturnType<typeof setTimeout> | undefined;
   private status: FileStatus;
   // Callers of `whenReady` and `whenConnected` still waiting.
   private waiting = new Set<(error: Error) => void>();
@@ -111,8 +119,16 @@ export class CollaborativeFile {
       // Anonymous share-link guests have no presence. Their HttpOnly share
       // cookie authenticates the socket.
       anonymous?: boolean;
-      /** `local` is true when this tab made the edit, not a peer or the cache. */
+      /**
+       * Reports the whole text after it changes. `local` is true when this tab
+       * made one of the edits, not a peer or the cache.
+       */
       onChange: (value: string, local?: boolean) => void;
+      /**
+       * Waits for typing to pause before reporting edits, since reading the
+       * whole text on every keystroke costs time in long files. Off when unset.
+       */
+      debounceText?: boolean;
       onSaved?: (saved: Saved) => void;
     },
   ) {
@@ -198,9 +214,36 @@ export class CollaborativeFile {
       if (this.persistence && !documentCachingStopped())
         this.markers.add(markUnsynced(this.options, this.doc.clientID));
     }
-    if (this.status.ready) this.options.onChange(this.text.toString(), local);
+    if (this.status.ready) this.textChanged(local);
     if (local && this.synchronized && this.status.canWrite)
       this.send({ type: "update", update });
+  };
+
+  private textChanged(local: boolean) {
+    if (!this.options.debounceText) {
+      this.options.onChange(this.text.toString(), local);
+      return;
+    }
+    const now = performance.now();
+    this.pendingText ??= { local: false, since: now };
+    this.pendingText.local ||= local;
+    clearTimeout(this.textTimer);
+    this.textTimer = setTimeout(
+      this.flushText,
+      Math.max(
+        0,
+        Math.min(textDelayMs, this.pendingText.since + textMaxWaitMs - now),
+      ),
+    );
+  }
+
+  /** Reports edits still waiting for typing to pause, if there are any. */
+  flushText = () => {
+    clearTimeout(this.textTimer);
+    const pending = this.pendingText;
+    this.pendingText = undefined;
+    if (pending && !this.destroyed)
+      this.options.onChange(this.text.toString(), pending.local);
   };
 
   private awarenessChanged = (
@@ -343,6 +386,8 @@ export class CollaborativeFile {
         } else this.acknowledge(this.localRevision);
         this.savedRevision = dirty ? -1 : this.revision;
         this.savedObjectKey = data.objectKey;
+        // Edits from before the sync keep their own report.
+        this.flushText();
         this.options.onChange(this.text.toString());
         if (this.persistence)
           void this.persistence.set("initialized", 1).catch(() => {
@@ -658,6 +703,8 @@ export class CollaborativeFile {
     }
     clearTimeout(this.reconnect);
     clearInterval(this.heartbeat);
+    clearTimeout(this.textTimer);
+    this.pendingText = undefined;
     this.detach();
     this.synchronized = false;
     this.status = {

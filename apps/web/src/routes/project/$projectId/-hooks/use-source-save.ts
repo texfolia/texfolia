@@ -36,6 +36,8 @@ export function useSourceSave({
   files: ReturnType<typeof useProjectFiles>;
   collaboration: {
     synchronize: () => Promise<ReadonlyMap<string, CollaborativeFile>>;
+    /** Reports edits that still wait for typing to pause to the drafts. */
+    flush: () => void;
   };
   drafts: Map<string, FileState>;
   /** Loads files without a live document at their saved version. */
@@ -50,6 +52,7 @@ export function useSourceSave({
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (documentCachingStopped()) return;
+      collaboration.flush();
       if (
         [...drafts.values()].some((draft) => draft.value !== draft.savedValue)
       )
@@ -57,7 +60,7 @@ export function useSourceSave({
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [drafts]);
+  }, [drafts, collaboration]);
 
   /** Records a save the server acknowledged and returns the live value. */
   function recordSaved(id: string, saved: Saved, value: string) {

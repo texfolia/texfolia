@@ -52,6 +52,8 @@ import { markdownSupport } from "#/lib/editor/markdown";
 import type { ScrollAnchor } from "#/lib/editor/position";
 
 const none: Extension = [];
+// The pending scroll-anchor read of each view.
+const scrollFrames = new WeakMap<EditorView, number>();
 
 // Blocks edits from this editor; collaborators' edits still arrive.
 const blockEdits = [
@@ -306,12 +308,23 @@ export function useEditorExtensions({
     },
     () => [
       EditorView.domEventHandlers({
-        // Read while attached: a detached scroller reports a scrollTop of 0.
+        // Once a frame, read while attached: a detached scroller reports a
+        // scrollTop of 0.
         scroll(_event, view) {
-          if (!view.dom.isConnected) return false;
-          const top = view.scrollDOM.scrollTop - view.documentPadding.top;
-          const block = view.lineBlockAtHeight(Math.max(0, top));
-          scrollAnchor.current = { pos: block.from, margin: block.top - top };
+          if (scrollFrames.has(view)) return false;
+          scrollFrames.set(
+            view,
+            requestAnimationFrame(() => {
+              scrollFrames.delete(view);
+              if (!view.dom.isConnected) return;
+              const top = view.scrollDOM.scrollTop - view.documentPadding.top;
+              const block = view.lineBlockAtHeight(Math.max(0, top));
+              scrollAnchor.current = {
+                pos: block.from,
+                margin: block.top - top,
+              };
+            }),
+          );
           return false;
         },
         mousedown(event, view) {

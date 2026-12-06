@@ -108,6 +108,8 @@ export class CollaborativeDocuments {
       if (!file) throw new Error("This file is not available for editing.");
       await (latest ? file.whenConnected() : file.whenReady());
       run(file);
+      // Not typing: callers read the new text right away.
+      file.flushText();
     } finally {
       release();
     }
@@ -125,6 +127,11 @@ export class CollaborativeDocuments {
     );
     await Promise.all(current.map(([, file]) => file.whenConnected()));
     return new Map(current);
+  }
+
+  /** Reports every document's edits that still wait for typing to pause. */
+  flush() {
+    for (const file of this.files.values()) file.flushText();
   }
 
   destroy() {
@@ -159,6 +166,7 @@ export class CollaborativeDocuments {
       userId: this.options.userId,
       canWrite: this.project.canWrite,
       connection: this.connection,
+      debounceText: true,
       onSaved: (saved) => {
         this.options.onSaved(id, saved, file);
         this.scheduleClose(id);
@@ -192,6 +200,7 @@ export class CollaborativeDocuments {
   private close(id: string) {
     const file = this.files.get(id);
     if (!file || this.held(id) || this.saving.has(id)) return;
+    file.flushText();
     if (!file.hasPendingEdits()) {
       this.files.delete(id);
       this.options.onClose(id, file);
