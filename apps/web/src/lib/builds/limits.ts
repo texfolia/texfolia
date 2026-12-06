@@ -155,6 +155,7 @@ function fairUseError(userId: string, plan: Plan, retryAfter: number) {
 export function withCompileUsage(
   engine: Engine,
   usageFor: (userId: string) => CompileUsage,
+  waitUntil?: (task: Promise<unknown>) => void,
 ): Engine {
   return async (project, context) => {
     if (!context.userId) throw new HttpError(400, "Compile user is required");
@@ -184,7 +185,17 @@ export function withCompileUsage(
       chargedMs = compileMs ?? (used ? performance.now() - started : 0);
       throw error;
     } finally {
-      await usage.finish(reservation.id, chargedMs);
+      const finished = usage
+        .finish(reservation.id, chargedMs)
+        .catch((error: unknown) => {
+          console.error("Compile usage finish failed", {
+            userId: context.userId,
+            reservationId: reservation.id,
+            error,
+          });
+        });
+      if (waitUntil) waitUntil(finished);
+      else await finished;
     }
   };
 }

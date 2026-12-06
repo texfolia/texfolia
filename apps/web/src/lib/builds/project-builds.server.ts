@@ -185,6 +185,7 @@ export class ProjectBuilds extends LiveProject {
         }
       },
       schedule: (at) => this.plan("work", at),
+      waitUntil: (task) => this.ctx.waitUntil(task),
       overflow: async (message, plan) => {
         await (
           compileQueue(plan) === "compile-pro"
@@ -193,7 +194,9 @@ export class ProjectBuilds extends LiveProject {
         ).send(message);
       },
       store,
-      engine: withCompileUsage(compile, usageFor(this.env)),
+      engine: withCompileUsage(compile, usageFor(this.env), (task) =>
+        this.ctx.waitUntil(task),
+      ),
     });
     return this.core;
   }

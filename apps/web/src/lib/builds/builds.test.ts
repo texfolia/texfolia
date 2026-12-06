@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
-import { ProjectCoordinatorCore } from "./coordinator";
+import { isCacheCorruptionError, ProjectCoordinatorCore } from "./coordinator";
 import { savedOutputs, type TestEngine } from "./engine.testing";
 import { createBuildsRuntime } from "./runtime.testing";
 import { buildText, memoryStore, type StoredObject } from "./stores.testing";
@@ -41,9 +41,19 @@ async function createBuildFixture() {
     if (project.engine !== "pdflatex")
       return { ...output(text), timing: { ...timing, engine: project.engine } };
     if (text === "broken")
-      throw new HttpError(422, "Bad TeX", "new failure log", timing);
+      throw new HttpError(
+        422,
+        "Bad TeX",
+        "(./out/main.aux)\n./main.tex:5: Undefined control sequence.\nl.5 \\foo",
+        timing,
+      );
     if (text === "cache fails" && !context.clean)
-      throw new HttpError(422, "Bad cache", "bad cache", timing);
+      throw new HttpError(
+        422,
+        "Bad cache",
+        "./out/main.aux:12: Undefined control sequence.\nl.12 \\select@language{french}",
+        timing,
+      );
     return output(text);
   };
   let runtime = createBuildsRuntime({
@@ -136,16 +146,19 @@ test("shared build and archive survive a failed compile and restart", async () =
     expect(failed.stale).toBe(true);
     expect(await (await file("main.pdf")).text()).toBe("%PDF-first");
     expect(await (await file("main.aux")).text()).toBe("aux-first");
-    expect(await (await file("main.log")).text()).toBe("new failure log");
+    expect(await (await file("main.log")).text()).toBe(
+      "(./out/main.aux)\n./main.tex:5: Undefined control sequence.\nl.5 \\foo",
+    );
+    // Ordinary LaTeX syntax errors on a cached project compile once (no clean retry).
     expect(
       calls.filter((call) => call.text === "broken").map((call) => call.clean),
-    ).toEqual([false, true]);
+    ).toEqual([false]);
     expect(await coordinator().file("../../other-project/main.pdf")).toBeNull();
     expect(await coordinator().file("main.pdf", "old")).toBeNull();
     await fixture.restart();
     expect(await (await file("main.pdf")).text()).toBe("%PDF-first");
     await compile("recovered");
-    expect(calls.at(-1)?.clean).toBe(true);
+    expect(calls.at(-1)?.clean).toBe(false);
   } finally {
     await fixture.close();
   }
@@ -168,6 +181,142 @@ test("cache failures retry cleanly and explicit clean builds bypass a populated 
     expect(calls.at(-1)).toEqual({ text: "clean", clean: true });
   } finally {
     await fixture.close();
+  }
+});
+
+test("recompiling unchanged sources short-circuits on matching digest and explicit compiles skip debounce", async () => {
+  const fixture = await createBuildFixture();
+  const { calls, coordinator } = fixture;
+  try {
+    const firstId = crypto.randomUUID();
+    const started = performance.now();
+    const firstSubmit = await coordinator().submit(
+      firstId,
+      { engine: "pdflatex", mainFile: "main.tex", version: "same" },
+      "digest-same",
+      "pro",
+      undefined,
+      { clean: false, builtBy: "Ada", immediate: true },
+    );
+    expect(firstSubmit.status).toBe("queued");
+    for (let i = 0; i < 100; i++) {
+      if (coordinator().snapshot().current?.status === "succeeded") break;
+      await Bun.sleep(5);
+    }
+    const elapsed = performance.now() - started;
+    expect(coordinator().snapshot().current?.status).toBe("succeeded");
+    expect(elapsed).toBeLessThan(250);
+    expect(calls).toEqual([{ text: "same", clean: false }]);
+
+    // Recompiling unchanged sources without clean short-circuits immediately.
+    const secondId = crypto.randomUUID();
+    const secondSubmit = await coordinator().submit(
+      secondId,
+      { engine: "pdflatex", mainFile: "main.tex", version: "same" },
+      "digest-same-2",
+      "pro",
+      undefined,
+      { clean: false, builtBy: "Ada", immediate: true },
+    );
+    expect(secondSubmit.status).toBe("succeeded");
+    expect(calls).toEqual([{ text: "same", clean: false }]);
+    expect(
+      await new Response(await coordinator().artifact(secondId)).text(),
+    ).toBe("%PDF-same");
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("isCacheCorruptionError distinguishes syntax errors from stale auxiliary file errors", () => {
+  expect(
+    isCacheCorruptionError(
+      new HttpError(
+        422,
+        "LaTeX compilation failed",
+        "(./out/main.aux)\n./main.tex:10: Undefined control sequence.\nl.10 \\bogus",
+      ),
+    ),
+  ).toBe(false);
+  expect(
+    isCacheCorruptionError(
+      new HttpError(
+        422,
+        "LaTeX compilation failed",
+        "./out/main.aux:14: Undefined control sequence.",
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    isCacheCorruptionError(
+      new HttpError(
+        422,
+        "LaTeX compilation failed",
+        "(./out/main.toc\n! Argument of \\contentsline has an extra }.",
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    isCacheCorruptionError(
+      new HttpError(
+        422,
+        "LaTeX compilation failed",
+        "Package biblatex Error: Incompatible 'main.bbl' version.",
+      ),
+    ),
+  ).toBe(true);
+  expect(
+    isCacheCorruptionError(
+      new HttpError(
+        422,
+        "LaTeX compilation failed",
+        "Package babel Error: You haven't loaded the option 'french' yet.",
+      ),
+    ),
+  ).toBe(true);
+});
+
+test("succeeded snapshot is published before slow reconcileJob finishes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "builds-publish-"));
+  const reconcileStarted = Promise.withResolvers<void>();
+  const releaseReconcile = Promise.withResolvers<void>();
+  let reconcileCompleted = false;
+  const runtime = createBuildsRuntime({
+    path: join(root, "store.sqlite"),
+    projectEngine: () => async (project) => output(buildText(project)),
+    reconcileJob: async () => {
+      reconcileStarted.resolve();
+      await releaseReconcile.promise;
+      reconcileCompleted = true;
+    },
+  });
+  const projectId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  try {
+    await runtime.submit(
+      projectId,
+      { engine: "pdflatex", mainFile: "main.tex", version: "fast" },
+      { id, builtBy: "Ada", immediate: true },
+    );
+    for (let i = 0; i < 100; i++) {
+      if (
+        runtime.coordinator(projectId).snapshot().current?.status ===
+        "succeeded"
+      )
+        break;
+      await Bun.sleep(5);
+    }
+    expect(runtime.coordinator(projectId).snapshot().current?.status).toBe(
+      "succeeded",
+    );
+    await reconcileStarted.promise;
+    expect(reconcileCompleted).toBe(false);
+    releaseReconcile.resolve();
+    await runtime.close();
+    expect(reconcileCompleted).toBe(true);
+  } finally {
+    releaseReconcile.resolve();
+    await rm(root, { recursive: true, force: true });
   }
 });
 

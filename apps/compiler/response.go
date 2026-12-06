@@ -95,6 +95,9 @@ func (a *responseArchive) close() {
 	if a.err == nil {
 		a.err = a.tar.Close()
 	}
+	if flusher, ok := a.http.(http.Flusher); ok {
+		flusher.Flush()
+	}
 	if a.err != nil {
 		log.Printf("Sending compilation result failed: %v", a.err)
 	}
@@ -171,7 +174,11 @@ func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path
 	entry := result.entry()
 	entry.PDF, entry.Files = result.pdfName, files
 	archive.result(entry)
-	archive.flush()
+	// Close and flush the TAR EOF blocks immediately so the client's
+	// readCompileResponse finishes without waiting for cache compression or
+	// upload. Keep the handler alive afterward so Cloud Run retains CPU while
+	// packing and uploading the build cache, then release the slot cleanly.
+	archive.close()
 	cache, err := resultCache(result)
 	if err == nil {
 		s.cache, s.cacheEngine = cache, result.engine
@@ -183,7 +190,6 @@ func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path
 	if err != nil {
 		log.Printf("Saving the build cache failed: %v", err)
 	}
-	archive.close()
 }
 
 // saveAll saves outputs a few at a time, in the order they are listed.

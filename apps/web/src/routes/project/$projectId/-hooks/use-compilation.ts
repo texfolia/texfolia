@@ -212,6 +212,7 @@ export function useCompilation({
         projectId,
         events,
         clean,
+        auto,
         editorVersion: { editorId: edits.editorId, sequence },
         startedAt,
         lastEditAt: editedAt,

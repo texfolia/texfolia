@@ -1,6 +1,7 @@
 import {
   type ArtifactManifest,
   buildSnapshotSchema,
+  engineSchema,
   failedJobSchema,
   jobIdSchema,
   planSchema,
@@ -113,10 +114,59 @@ type RunContext = {
   debounceMs: number;
 };
 
+const cacheAuxExtensions =
+  "(?:aux|bbl|bcf|toc|lof|lot|out|nav|snm|vrb|idx|ind|ilg|glo|gls|glg|acn|acr|alg|loa|tdo|run\\.xml|fls|fdb_latexmk|brf|mtc\\d*|ptc\\d*|stc\\d*|xdy|thm|lol)";
+const cacheAuxPathPattern = new RegExp(`\\.${cacheAuxExtensions}$`, "i");
+const cacheAuxFileLineErrorPattern = new RegExp(
+  `(?:^|[\\r\\n])[^\\r\\n:()]*\\.${cacheAuxExtensions}:\\d+:`,
+  "im",
+);
+// TeX opens `(.../main.aux` and hits an error before closing `)`.
+const cacheAuxUnclosedErrorPattern = new RegExp(
+  `\\([^()\\r\\n]*\\.${cacheAuxExtensions}\\b[^()]*[\\r\\n]+(?:! |Runaway argument\\?|File ended while scanning)`,
+  "i",
+);
+const cacheCorruptionMessagePatterns = [
+  /Package biblatex Error:.*(?:Incompatible|version|bcf|bbl)/i,
+  /Data file ['"`][^'"`\r\n]*\.bcf['"`] cannot be read/i,
+  /ERROR - .*\.bcf.*(?:malformed|corrupt|invalid|version|incompatible)/i,
+  /Biber.*format version.*incompatible/i,
+  /Package babel Error:.*(?:You haven't loaded the option .* yet|aux)/i,
+  /File ended while scanning .* of \\(?:@writefile|newlabel|bibcite|@newl@bel|contentsline|Hy@|abx@)/i,
+  /Runaway argument\?[\s\S]{0,200}\\(?:@writefile|newlabel|bibcite|contentsline|Hy@|abx@)/i,
+  /Undefined control sequence\.[\s\S]{0,200}\\(?:select@language|babel@aux|Hy@|abx@|bibcite|@newl@bel|@writefile)/i,
+];
+
+/**
+ * Returns true when a failed cached compile shows signatures of stale or
+ * corrupt auxiliary files (`.aux`, `.bbl`, `.toc`, etc.) rather than an
+ * ordinary syntax error in the user's `.tex` sources.
+ */
+export function isCacheCorruptionError(error: HttpError): boolean {
+  if (
+    error.parsed?.diagnostics?.some(
+      (diagnostic) =>
+        diagnostic.severity === "error" &&
+        diagnostic.path !== undefined &&
+        cacheAuxPathPattern.test(diagnostic.path),
+    )
+  )
+    return true;
+  const log = error.log;
+  if (!log) return false;
+  if (
+    cacheAuxFileLineErrorPattern.test(log) ||
+    cacheAuxUnclosedErrorPattern.test(log)
+  )
+    return true;
+  return cacheCorruptionMessagePatterns.some((pattern) => pattern.test(log));
+}
+
 // Every state transition of a project's builds. Engine I/O runs outside the writer so a newer edit can cancel it immediately.
 export class ProjectCoordinatorCore {
   private state: v.InferOutput<typeof savedSchema>;
   private writer = Promise.resolve();
+  private background = new Set<Promise<void>>();
   private active: {
     id: string;
     queued: boolean;
@@ -136,6 +186,8 @@ export class ProjectCoordinatorCore {
       publish?: (snapshot: CoordinatorSnapshot) => void;
       // Persists terminal job results to the app database directly.
       reconcileJob?: (job: ReconcilableJob) => Promise<void>;
+      // Keeps non-critical post-compile bookkeeping alive off the completion path.
+      waitUntil?: (task: Promise<unknown>) => void;
       schedule: (at: number) => Promise<void>;
       overflow: (
         message: CompileMessage,
@@ -215,6 +267,14 @@ export class ProjectCoordinatorCore {
     }
   }
 
+  private runInBackground(task: Promise<void>) {
+    const tracked = task.finally(() => {
+      this.background.delete(tracked);
+    });
+    this.background.add(tracked);
+    this.options.waitUntil?.(tracked);
+  }
+
   private async reconcile(job: ReconcilableJob) {
     if (!this.options.reconcileJob) return;
     try {
@@ -234,7 +294,12 @@ export class ProjectCoordinatorCore {
     submissionDigest: string,
     plan: v.InferOutput<typeof planSchema>,
     version?: v.InferOutput<typeof editorVersionSchema>,
-    buildOptions: { clean: boolean; builtBy: string; userId?: string } = {
+    buildOptions: {
+      clean: boolean;
+      builtBy: string;
+      userId?: string;
+      immediate?: boolean;
+    } = {
       clean: false,
       builtBy: "Unknown",
     },
@@ -269,11 +334,83 @@ export class ProjectCoordinatorCore {
           error: "Compilation superseded by a newer revision",
         };
         this.rememberJob(superseded);
-        await this.reconcile(superseded);
+        this.runInBackground(this.reconcile(superseded));
       } else if (previous) {
         this.rememberJob(previous);
       }
       this.livePdf = null;
+      const now = Date.now();
+      const nowIso = new Date(now).toISOString();
+      const { immediate, ...storedOptions } = buildOptions;
+      // Short-circuit unchanged sources by reusing the existing build artifacts.
+      const reusableArtifacts = this.state.artifacts;
+      const reusableBuild = this.state.latestBuild;
+      if (
+        !storedOptions.clean &&
+        !this.state.stale &&
+        !supersededId &&
+        !this.active &&
+        !this.state.pending &&
+        reusableArtifacts?.digest === digest &&
+        reusableArtifacts.pdf &&
+        reusableBuild?.status === "succeeded" &&
+        reusableBuild.digest === digest
+      ) {
+        const engine = v.is(engineSchema, reusableArtifacts.engine)
+          ? reusableArtifacts.engine
+          : "unknown";
+        const current: Extract<Build, { status: "succeeded" }> = {
+          id,
+          revision: this.state.revision + 1,
+          digest,
+          submissionDigest,
+          status: "succeeded",
+          createdAt: nowIso,
+          plan,
+          log: reusableBuild.log,
+          diagnostics: reusableBuild.diagnostics,
+          omittedDiagnostics: reusableBuild.omittedDiagnostics,
+          sizeBytes: reusableBuild.sizeBytes,
+          objectKey: reusableBuild.objectKey,
+          timing: {
+            ...unknownEngineTiming,
+            engine,
+            inputPrepMs: 0,
+            compileMs: 0,
+            outputMs: 0,
+            cacheUsed: true,
+            plan,
+            attempt: 1,
+            queueWaitMs: 0,
+            engineRequestMs: 0,
+            publishMs: 0,
+            backendMs: 0,
+            debounceMs: 0,
+            delivery: "direct",
+            startedAt: nowIso,
+            engineFinishedAt: nowIso,
+            publishedAt: nowIso,
+          },
+          ...storedOptions,
+        };
+        this.state = {
+          ...this.state,
+          revision: current.revision,
+          stale: false,
+          lastActivity: now,
+          current,
+          latestBuild: current,
+          artifacts: {
+            ...reusableArtifacts,
+            id,
+            revision: current.revision,
+          },
+          pending: null,
+        };
+        this.persist();
+        this.runInBackground(this.reconcile(current));
+        return { ...current, supersededId };
+      }
       // Persist the new revision and its wake-up before returning acceptance.
       const current: Build = {
         id,
@@ -281,28 +418,29 @@ export class ProjectCoordinatorCore {
         digest,
         submissionDigest,
         status: "queued",
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
         plan,
         log: "",
-        ...buildOptions,
+        ...storedOptions,
       };
+      const due = now + (immediate ? 0 : 300);
       this.state = {
         ...this.state,
         revision: current.revision,
         stale: this.state.stale || this.state.artifacts?.digest !== digest,
-        cacheValid: buildOptions.clean ? false : this.state.cacheValid,
-        lastActivity: Date.now(),
+        cacheValid: storedOptions.clean ? false : this.state.cacheValid,
+        lastActivity: now,
         current,
         pending: {
           project: input,
-          due: Date.now() + 300,
+          due,
           attempt: 0,
           delivery: "direct",
         },
       };
       this.persist();
       this.active?.controller.abort();
-      await this.options.schedule(Date.now() + 300);
+      await this.options.schedule(due);
       return { ...current, supersededId };
     });
   }
@@ -719,7 +857,8 @@ export class ProjectCoordinatorCore {
           signal.aborted ||
           !(error instanceof HttpError) ||
           error.timing.cacheUsed === false ||
-          ![408, 422].includes(error.status)
+          ![408, 422].includes(error.status) ||
+          !isCacheCorruptionError(error)
         )
           throw error;
         compileMs += error.timing.compileMs ?? 0;
@@ -870,7 +1009,23 @@ export class ProjectCoordinatorCore {
         engineFinishedAt,
         publishedAt: new Date().toISOString(),
       };
-      await this.reconcile(result);
+      // The job record has the log; the state keeps a cut of it.
+      const kept = { ...result, log: keepLog(result.log) };
+      this.state.current = kept;
+      if (result.status === "succeeded") {
+        this.state.latestBuild = kept;
+        this.state.cacheValid = true;
+      }
+      this.livePdf = null;
+      this.state.artifacts = manifest;
+      if (result.status === "succeeded")
+        this.state.stale = this.state.revision !== build.revision;
+      this.state.lastActivity = Date.now();
+      this.state.pending = null;
+      // Publish the terminal snapshot before awaiting Postgres log persistence
+      // and timeline pruning so viewers complete without waiting on DB I/O.
+      this.persist();
+      this.runInBackground(this.reconcile(result));
       emitCompileEvent({
         event: "compile_backend",
         jobId: build.id,
@@ -885,20 +1040,6 @@ export class ProjectCoordinatorCore {
             : (compileMs + (output ? 0 : engineTiming.compileMs)) / 1000,
         ...result.timing,
       });
-      // The job record has the log; the state keeps a cut of it.
-      const kept = { ...result, log: keepLog(result.log) };
-      this.state.current = kept;
-      if (result.status === "succeeded") {
-        this.state.latestBuild = kept;
-        this.state.cacheValid = true;
-      }
-      this.livePdf = null;
-      this.state.artifacts = manifest;
-      if (result.status === "succeeded")
-        this.state.stale = this.state.revision !== build.revision;
-      this.state.lastActivity = Date.now();
-      this.state.pending = null;
-      this.persist();
     });
     return true;
   }
@@ -908,5 +1049,6 @@ export class ProjectCoordinatorCore {
     await this.active?.done;
     this.livePdf = null;
     await this.writer;
+    await Promise.allSettled(this.background);
   }
 }

@@ -33,6 +33,8 @@ const project: ProjectDetails = {
   updatedAt: new Date(),
   deletedAt: null,
   organizationRole: null,
+  engine: null,
+  engineConfigKey: null,
   role: "editor",
   canWrite: true,
   canComment: true,

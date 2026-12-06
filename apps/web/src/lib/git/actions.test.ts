@@ -126,6 +126,8 @@ function createHarness({
     organizationId: null,
     name: "Paper",
     organizationRole: null,
+    engine: null,
+    engineConfigKey: null,
     createdAt: new Date(1),
     updatedAt: new Date(1),
     deletedAt: null,

@@ -31,6 +31,8 @@ export type ProjectAccessRequest = {
   projectId: string;
   userId: string;
   access?: ProjectAccessLevel;
+  /** Row lock strength on `project`. Defaults to `"update"` for write access and `"share"` for read. */
+  lock?: "update" | "share";
 };
 
 const sharePrefix = "share:";
@@ -180,12 +182,13 @@ export async function lockProject({
   projectId,
   userId,
   access = "write",
+  lock,
 }: ProjectAccessRequest) {
   const [found] = await tx
     .select()
     .from(project)
     .where(and(eq(project.id, projectId), isNull(project.deletedAt)))
-    .for(access === "write" ? "update" : "share");
+    .for(lock ?? (access === "write" ? "update" : "share"));
   if (!found) throw new Error("Project not found");
   let granted = await ownerAccess(tx, found, userId);
   if (granted?.role !== "editor") {

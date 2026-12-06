@@ -199,6 +199,7 @@ export async function requestCompilation(options: {
   startedAt?: number;
   lastEditAt?: number | null;
   clean?: boolean;
+  auto?: boolean;
   editorVersion?: { editorId: string; sequence: number };
   onPreview?: (preview: {
     pdf: File;
@@ -218,6 +219,7 @@ export async function requestCompilation(options: {
         "Content-Type": "application/json",
         "X-Compilation-Id": jobId,
         "X-Clean-Build": options.clean ? "1" : "0",
+        "X-Auto-Compile": options.auto ? "1" : "0",
         ...(options.metadataVersion
           ? { "X-Source-Metadata": options.metadataVersion }
           : {}),
