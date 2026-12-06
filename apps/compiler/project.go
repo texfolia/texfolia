@@ -15,6 +15,7 @@ type project struct {
 	mainFile  string
 	files     map[string]string
 	cache     map[string][]byte
+	clean     bool
 	fast      bool
 	bibDigest string
 }

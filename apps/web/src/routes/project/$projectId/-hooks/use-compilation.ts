@@ -209,6 +209,18 @@ export function useCompilation({
     onError: setCompileError,
   });
 
+  useEffect(() => {
+    if (!canWrite) return;
+    const controller = new AbortController();
+    // Single best-effort slot pre-warm on workspace open to overlap cold start
+    // and cache hydration with editing. No timers or keepalives.
+    void fetch(`/api/compile/${encodeURIComponent(projectId)}?prewarm=1`, {
+      method: "POST",
+      signal: controller.signal,
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [projectId, canWrite]);
+
   const sharedEvents = useProjectBuildEvents();
   const snapshotArrived = useEffectEvent((snapshot: BuildSnapshot) => {
     latestBuild.current = snapshot;

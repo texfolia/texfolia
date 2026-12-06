@@ -112,13 +112,22 @@ They save each project to Postgres and MinIO. Start those services with
    streams the PDF, then `result.json`, which lists each saved output by key and
    comes only once all of them are saved.
 
-`DELETE /compilations/{id}` stops a compile, waiting or running. `GET /health`
-needs no token and fails when the disk is nearly full.
+`DELETE /compilations/{id}` stops a compile, waiting or running. `POST /prewarm`
+accepts `{ "projectId", "engine" }` and performs best-effort slot hydration
+(downloading missing blobs and unpacking the engine cache without running TeX,
+queuing, or evicting another project's warm slot). `GET /health` needs no token
+and fails when the disk is nearly full.
 
-A slot keeps one project's sources and cache between compiles and wipes them
-before it serves another. Storage holds everything a compile needs, so a load
-balancer in front of several instances needs no sticky sessions; landing on the
-slot of the last build only saves downloads.
+A slot keeps one project's sources, cache, and run directory between compiles
+and wipes them before it serves another. On warm affinity hits with the same
+engine, `prepare` diffs only changed/deleted source hard-links in place and
+preserves `out/` directly instead of tearing down and re-chowning the workspace.
+Storage holds everything a compile needs, so fallback to a cold instance always
+succeeds; [`cloud-run.yaml`](cloud-run.yaml) enables
+`run.googleapis.com/sessionAffinity: "true"` and the web app sends
+`X-Compile-Affinity` (plus Cloud Run's `GAESA` cookie and consistent-hash
+routing across comma-separated `COMPILER_URL`s) so repeat builds land on the
+same warm instance.
 
 ## Deploy to Cloud Run
 

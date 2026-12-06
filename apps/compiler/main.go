@@ -62,6 +62,14 @@ func main() {
 		log.Fatalf("DATABASE_URL: %v", err)
 	}
 	defer pool.Close()
+	// Warm the Postgres connection pool in the background during container
+	// startup so the first compile avoids TCP/TLS/auth handshake latency
+	// without delaying /health readiness or bootMs.
+	go func() {
+		pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = pool.Ping(pingCtx)
+	}()
 	buckets, err := newBuckets(settings.s3Endpoint, settings.s3AccessKey, settings.s3SecretKey, settings.s3Region, settings.sourcesBucket, settings.artifactsBucket)
 	if err != nil {
 		log.Fatal(err)

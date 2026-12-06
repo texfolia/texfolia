@@ -227,7 +227,40 @@ export const compileHandlers = {
     const started = performance.now();
     const receivedAt = new Date().toISOString();
     const { db } = context;
-    if (new URL(request.url).searchParams.get("changed") === "1") {
+    const url = new URL(request.url);
+    if (url.searchParams.get("prewarm") === "1") {
+      const principal = await resolveAuthorizedPrincipal(
+        request,
+        params.projectId,
+        context,
+      );
+      if (principal instanceof Response) return principal;
+      let engine: CompileEngine = defaultCompileEngine;
+      try {
+        const row = await db.transaction((tx) =>
+          lockProject({
+            tx,
+            projectId: params.projectId,
+            userId: principal.userId,
+            access: "write",
+            lock: "share",
+          }),
+        );
+        if (v.is(compileEngineSchema, row.engine)) engine = row.engine;
+      } catch (error) {
+        if (error instanceof Error && error.message === "Project not found")
+          return json({ error: "Project not found" }, 404);
+        throw error;
+      }
+      try {
+        const builds = await buildsFor(params.projectId);
+        await builds.prewarm(params.projectId, engine);
+      } catch {
+        // Pre-warming is best-effort; compilation works without it.
+      }
+      return new Response(null, { status: 202, headers: noStore });
+    }
+    if (url.searchParams.get("changed") === "1") {
       const denied = await checkProject(request, params.projectId, context);
       if (denied instanceof Response) return denied;
       const body = await readJsonBody(request, editorVersionSchema);

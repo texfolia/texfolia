@@ -38,6 +38,12 @@ type slot struct {
 	blobs       map[string]blob
 	cache       map[string][]byte
 	cacheEngine string
+
+	// Warm workspace state for in-place diffing on affinity hits.
+	workspaceEngine   string
+	workspaceFiles    map[string]string
+	workspaceOutDirs  map[string]bool
+	workspaceCleanOut []string
 }
 
 func newSlot(workDir string, index, uidBase int) *slot {
@@ -74,9 +80,17 @@ func (s *slot) assign(affinity string) error {
 	return nil
 }
 
+func (s *slot) resetWorkspace() {
+	s.workspaceEngine = ""
+	s.workspaceFiles = nil
+	s.workspaceOutDirs = nil
+	s.workspaceCleanOut = nil
+}
+
 func (s *slot) wipe() error {
 	s.box.reap()
 	s.affinity, s.blobs, s.cache, s.cacheEngine = "", map[string]blob{}, nil, ""
+	s.resetWorkspace()
 	return os.RemoveAll(s.dir)
 }
 

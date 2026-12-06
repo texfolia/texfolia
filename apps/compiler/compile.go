@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -159,9 +160,158 @@ func openRegular(root *os.Root, name string) (*os.File, error) {
 	return root.Open(name)
 }
 
-// prepare lays out the project for TeX: sources linked from the slot's blobs,
-// the cache restored into the output directory, and empty scratch space.
+func (s *slot) canReuseWorkspace(p project) bool {
+	return !p.clean && s.workspaceEngine != "" && s.workspaceEngine == p.engine && s.cacheEngine == p.engine
+}
+
+// mkdirOwned creates any missing directories under base for slash-separated rel,
+// verifying with Lstat so symlinks left by a prior run are never followed.
+func (s *slot) mkdirOwned(base, rel string) error {
+	if rel == "" || rel == "." {
+		return nil
+	}
+	cur := base
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err == nil {
+			if !info.IsDir() {
+				return errors.New("workspace path is not a directory")
+			}
+			continue
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := os.Mkdir(cur, 0700); err != nil {
+			return err
+		}
+		if err := s.box.own(cur); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// pruneEmptyParents removes empty directories between removed and stop (exclusive).
+func pruneEmptyParents(removed, stop string) {
+	dir := filepath.Dir(removed)
+	for dir != stop && dir != "." && dir != string(filepath.Separator) && strings.HasPrefix(dir, stop+string(filepath.Separator)) {
+		if err := os.Remove(dir); err != nil {
+			return
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+func outSubdirs(p project) []string {
+	mainDir := path.Dir(p.mainFile)
+	seen := make(map[string]bool)
+	var dirs []string
+	for name := range p.files {
+		dir := path.Dir(name)
+		if mainDir != "." {
+			if !strings.HasPrefix(dir+"/", mainDir+"/") {
+				continue
+			}
+			dir = strings.TrimPrefix(strings.TrimPrefix(dir, mainDir), "/")
+		}
+		if dir == "." || dir == "" || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		dirs = append(dirs, dir)
+	}
+	return dirs
+}
+
+// prepare lays out the project for TeX: on warm affinity hits it diffs source
+// hard-links in place and keeps out/ intact; otherwise it rebuilds the run
+// directory from scratch.
 func (s *slot) prepare(p project) error {
+	if s.canReuseWorkspace(p) {
+		if err := s.prepareWarm(p); err == nil {
+			return nil
+		}
+		s.resetWorkspace()
+	}
+	return s.prepareFull(p)
+}
+
+func (s *slot) prepareWarm(p project) error {
+	tmpDir := filepath.Join(s.runDir(), "tmp")
+	if err := os.RemoveAll(tmpDir); err != nil {
+		return err
+	}
+	if err := s.box.mkdir(tmpDir); err != nil {
+		return err
+	}
+	// Remove non-cacheable outputs from the previous run so a build that fails
+	// early never sees a stale log, PDF, SyncTeX, or XDV file.
+	outDir := filepath.Join(s.source(), "out")
+	for _, rel := range s.workspaceCleanOut {
+		if err := os.Remove(filepath.Join(outDir, filepath.FromSlash(rel))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	// Remove deleted source files and prune empty parent directories.
+	for name := range s.workspaceFiles {
+		if _, kept := p.files[name]; kept {
+			continue
+		}
+		target := filepath.Join(s.source(), filepath.FromSlash(name))
+		if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		pruneEmptyParents(target, s.source())
+	}
+	// Update changed or added source hard-links; verify unchanged ones are intact.
+	for name, blobPath := range p.files {
+		target := filepath.Join(s.source(), filepath.FromSlash(name))
+		if prevBlob, existed := s.workspaceFiles[name]; existed && prevBlob == blobPath {
+			targetInfo, err := os.Lstat(target)
+			if err != nil {
+				return err
+			}
+			blobInfo, err := os.Stat(blobPath)
+			if err != nil {
+				return err
+			}
+			if os.SameFile(targetInfo, blobInfo) {
+				continue
+			}
+			// The sandbox replaced or unlinked a source file; rebuild cleanly.
+			return errors.New("warm source link was modified")
+		}
+		if err := s.mkdirOwned(s.source(), path.Dir(name)); err != nil {
+			return err
+		}
+		if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err := os.Link(blobPath, target); err != nil {
+			return err
+		}
+	}
+	if s.workspaceOutDirs == nil {
+		s.workspaceOutDirs = make(map[string]bool)
+	}
+	for _, dir := range outSubdirs(p) {
+		if s.workspaceOutDirs[dir] {
+			continue
+		}
+		if err := s.mkdirOwned(outDir, dir); err != nil {
+			return err
+		}
+		s.workspaceOutDirs[dir] = true
+	}
+	return nil
+}
+
+func (s *slot) prepareFull(p project) error {
 	if err := os.RemoveAll(s.runDir()); err != nil {
 		return err
 	}
@@ -197,22 +347,14 @@ func (s *slot) prepare(p project) error {
 	// \include{chapters/one} writes chapters/one.aux into the output directory,
 	// and TeX can't create folders. So out/ mirrors every source folder below
 	// the main file's, which is where TeX resolves those names from.
-	mainDir := path.Dir(p.mainFile)
-	for name := range p.files {
-		dir := path.Dir(name)
-		if mainDir != "." {
-			if !strings.HasPrefix(dir+"/", mainDir+"/") {
-				continue
-			}
-			dir = strings.TrimPrefix(strings.TrimPrefix(dir, mainDir), "/")
-		}
-		if dir == "." || dir == "" {
-			continue
-		}
+	outDirs := make(map[string]bool)
+	for _, dir := range outSubdirs(p) {
 		if err := os.MkdirAll(filepath.Join(s.source(), "out", filepath.FromSlash(dir)), 0700); err != nil {
 			return err
 		}
+		outDirs[dir] = true
 	}
+	s.workspaceOutDirs = outDirs
 	// The links stay the service's: the walk changes only what it created.
 	return filepath.WalkDir(s.source(), func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -239,6 +381,9 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	if err = s.prepare(p); err != nil {
 		return nil, err
 	}
+	// Invalidate warm workspace reuse until this compile succeeds and its
+	// outputs pass validation, so failed or timed-out runs always rebuild cleanly.
+	s.workspaceEngine = ""
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	output := filepath.Join(s.source(), "out")
@@ -316,6 +461,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		return nil, &httpError{status: 413, message: "PDF exceeds 20 MiB"}
 	}
 	artifacts := []string{}
+	var cleanOut []string
 	var artifactBytes int64
 	err = fs.WalkDir(source.FS(), "out", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -333,7 +479,11 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		}
 		// XeLaTeX's intermediate output is of no use to anyone.
 		if strings.HasSuffix(relative, ".xdv") {
+			cleanOut = append(cleanOut, relative)
 			return nil
+		}
+		if !cacheable(relative) {
+			cleanOut = append(cleanOut, relative)
 		}
 		info, err := entry.Info()
 		if err != nil {
@@ -355,6 +505,9 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		needsConvergence = detectNeedsConvergence(p.cache, source, artifacts, p.bibDigest, texLog)
 		timing.NeedsConvergence = needsConvergence
 	}
+	s.workspaceEngine = p.engine
+	s.workspaceFiles = maps.Clone(p.files)
+	s.workspaceCleanOut = cleanOut
 	return &result{
 		pdf:              pdf,
 		pdfName:          name + ".pdf",

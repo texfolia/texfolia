@@ -46,6 +46,29 @@ func parseJob(body io.Reader) (*job, error) {
 	return &parsed, nil
 }
 
+// The body of POST /prewarm. Hydrates a slot's blobs and build cache without
+// running TeX.
+type prewarmJob struct {
+	ProjectID string `json:"projectId"`
+	Engine    string `json:"engine,omitempty"`
+}
+
+func parsePrewarmJob(body io.Reader) (*prewarmJob, error) {
+	invalid := &httpError{status: 400, message: "Invalid prewarm job"}
+	decoder := json.NewDecoder(io.LimitReader(body, maxJobBytes))
+	decoder.DisallowUnknownFields()
+	var parsed prewarmJob
+	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) {
+		return nil, invalid
+	}
+	if parsed.Engine != "" {
+		if _, known := engines[parsed.Engine]; !known {
+			return nil, &httpError{status: 400, message: "Unknown engine"}
+		}
+	}
+	return &parsed, nil
+}
+
 // cacheKey is where one engine's build cache for a project lives.
 func cacheKey(projectID, engine string) string {
 	return "projects/" + projectID + "/caches/" + engine + ".tar.zst"
@@ -127,6 +150,7 @@ func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sourc
 	}
 	if request.Clean || s.cacheEngine != request.Engine {
 		s.cache, s.cacheEngine = nil, ""
+		s.resetWorkspace()
 	}
 	cacheCtx, cancelCache := context.WithCancel(ctx)
 	defer cancelCache()
@@ -153,6 +177,54 @@ func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sourc
 		paths[file.path] = s.blobs[file.hash].path
 	}
 	return paths, nil
+}
+
+// hydrate downloads missing source blobs and restores the engine's build cache
+// for a best-effort pre-warm request without touching the run directory.
+func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []savedFile, sources, artifacts objects) error {
+	if len(files) > maxSourceFiles {
+		return nil
+	}
+	var size int64
+	for _, file := range files {
+		if !sourcePath(file.path) {
+			return nil
+		}
+		size += file.size
+	}
+	if size >= maxProjectBytes {
+		return nil
+	}
+	s.dropChangedBlobs()
+	expected := make(map[string]bool, len(files))
+	var missing []savedFile
+	for _, file := range files {
+		if !expected[file.hash] {
+			if _, held := s.blobs[file.hash]; !held {
+				missing = append(missing, file)
+			}
+		}
+		expected[file.hash] = true
+	}
+	cacheCtx, cancelCache := context.WithCancel(ctx)
+	defer cancelCache()
+	var cacheWait sync.WaitGroup
+	if engine != "" && s.cacheEngine != engine {
+		s.cache, s.cacheEngine = nil, ""
+		s.resetWorkspace()
+		var timing engineTiming
+		cacheWait.Go(func() {
+			s.restoreCache(cacheCtx, cacheKey(projectID, engine), engine, artifacts, &timing)
+		})
+	}
+	if err := s.download(ctx, missing, sources); err != nil {
+		cancelCache()
+		cacheWait.Wait()
+		return err
+	}
+	cacheWait.Wait()
+	s.keepBlobs(expected)
+	return nil
 }
 
 // R2 allows six simultaneous connections per request; the compiler keeps to it.

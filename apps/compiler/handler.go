@@ -114,6 +114,7 @@ func newService(c config, store storage) (*service, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /compile", s.authorized(s.compile))
+	mux.HandleFunc("POST /prewarm", s.authorized(s.prewarm))
 	mux.HandleFunc("DELETE /compilations/{id}", s.authorized(s.cancel))
 	s.Handler = mux
 	return s, nil
@@ -362,6 +363,7 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 		mainFile:  request.MainFile,
 		files:     paths,
 		cache:     slot.cache,
+		clean:     request.Clean,
 		fast:      request.Fast && !request.Clean,
 		bibDigest: bibDigest(files),
 	}
@@ -375,4 +377,46 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 		timing.InputPrepMs = &prepared
 	}
 	return result, err
+}
+
+// prewarm handles best-effort slot hydration on workspace open. It never queues
+// or evicts another project's warm slot, and compilation works without it.
+func (s *service) prewarm(w http.ResponseWriter, r *http.Request) {
+	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || contentType != "application/json" {
+		writeFailure(w, &httpError{status: 415, message: "Expected application/json"})
+		return
+	}
+	request, err := parsePrewarmJob(r.Body)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	slot, outcome, ok := s.scheduler.tryAcquireForPrewarm(request.ProjectID)
+	if !ok {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	defer s.scheduler.release(slot)
+	if encoded, err := json.Marshal(placement{Container: s.bootID + "." + strconv.Itoa(slot.index), Outcome: outcome, WaitMs: 0}); err == nil {
+		w.Header().Set("X-Compile-Placement", string(encoded))
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := slot.assign(request.ProjectID); err != nil {
+		log.Printf("Prewarm slot assign failed: %v", err)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	files, err := s.projects.files(ctx, request.ProjectID)
+	if err != nil {
+		log.Printf("Prewarm project lookup failed: %v", err)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := slot.hydrate(ctx, request.ProjectID, request.Engine, files, s.sources, s.artifacts); err != nil {
+		log.Printf("Prewarm hydration failed: %v", err)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

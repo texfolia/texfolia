@@ -1,4 +1,8 @@
-import { compileJobSchema, jobIdSchema } from "@texfolia/contracts";
+import {
+  type CompileEngine,
+  compileJobSchema,
+  jobIdSchema,
+} from "@texfolia/contracts";
 import { createDb } from "@texfolia/db";
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
@@ -10,7 +14,12 @@ import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import { liveUserHeader, type MetadataSourceUpdate } from "./client";
-import { createCompilerEngine, fetchCompiler } from "./compiler";
+import {
+  createCompilerEngine,
+  createStickyCompilerFetch,
+  type FetchCompiler,
+  prewarmCompiler,
+} from "./compiler";
 import {
   compactWireSnapshot,
   type editorVersionSchema,
@@ -68,10 +77,14 @@ export class CompileUsage extends DurableObject<Env> {
   }
 }
 
+const prewarmCooldownMs = 5 * 60_000;
+
 /** One project's builds: admission, debounce, history, artifacts, and push. */
 export class ProjectBuilds extends LiveProject {
   private core: ProjectCoordinatorCore | undefined;
   private cachedMetadataVersion: number | null = null;
+  private compilerFetch: FetchCompiler | undefined;
+  private lastWarmAt = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
@@ -150,6 +163,13 @@ export class ProjectBuilds extends LiveProject {
     );
   }
 
+  private stickyCompiler(projectId: string): FetchCompiler {
+    if (!this.compilerFetch) {
+      this.compilerFetch = createStickyCompilerFetch({ projectId });
+    }
+    return this.compilerFetch;
+  }
+
   private coordinator(projectId: string) {
     if (this.core) return this.core;
     const { sql } = this.ctx.storage;
@@ -170,9 +190,13 @@ export class ProjectBuilds extends LiveProject {
         )
         .toArray()[0]?.maxSeq ?? 0;
     const store = artifactStore(this.env.BUILD_ARTIFACTS);
+    const stickyFetch = this.stickyCompiler(projectId);
     const compile = createCompilerEngine({
       projectId,
-      fetch: (path, init) => fetchCompiler(path, init),
+      fetch: (path, init) => {
+        this.lastWarmAt = Date.now();
+        return stickyFetch(path, init);
+      },
     });
     this.core = new ProjectCoordinatorCore({
       projectId,
@@ -276,12 +300,28 @@ export class ProjectBuilds extends LiveProject {
   }
 
   submit(projectId: string, submission: BuildSubmission) {
+    this.lastWarmAt = Date.now();
     return submitBuild(this.coordinator(projectId), submission, () =>
       checkCompileAdmission(
         submission,
         this.env.COMPILE_LIMIT,
         usageFor(this.env),
       ),
+    );
+  }
+
+  /**
+   * Single best-effort slot pre-warm on workspace open. Throttled per project
+   * DO instance so refreshes or multiple tabs do not spam the compiler, and
+   * never schedules timers or keepalives so Cloud Run scales back to zero.
+   */
+  prewarm(projectId: string, engine?: CompileEngine) {
+    const now = Date.now();
+    if (now - this.lastWarmAt < prewarmCooldownMs) return;
+    this.lastWarmAt = now;
+    const stickyFetch = this.stickyCompiler(projectId);
+    this.ctx.waitUntil(
+      prewarmCompiler({ projectId, engine, fetch: stickyFetch }),
     );
   }
 
