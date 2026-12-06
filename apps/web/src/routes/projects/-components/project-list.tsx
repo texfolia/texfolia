@@ -58,24 +58,32 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@texfolia/ui/components/tooltip";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
 import {
   type PaymentIssue,
   PaymentIssueBanner,
 } from "#/components/payment-issue-banner";
+import { whenIdle } from "#/lib/idle";
 import {
   useProjects,
   useProjectsPagination,
 } from "#/providers/projects-provider";
 import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
 
-import { NewProjectDialog } from "./new-project-dialog";
 import { ProjectAccountMenu } from "./project-account-menu";
 import { columns } from "./project-columns";
 import { features } from "./project-table-features";
-import { ProjectTrash } from "./project-trash";
+
+// Neither is part of the list most visits show.
+const loadNewProjectDialog = () => import("./new-project-dialog");
+const NewProjectDialog = lazy(async () => ({
+  default: (await loadNewProjectDialog()).NewProjectDialog,
+}));
+const ProjectTrash = lazy(async () => ({
+  default: (await import("./project-trash")).ProjectTrash,
+}));
 
 export function ProjectList({
   user,
@@ -112,6 +120,11 @@ export function ProjectList({
   useEffect(() => {
     if (template) setCreating(true);
   }, [template]);
+  // Fetched once the list shows, so New opens the dialog without a wait.
+  useEffect(
+    () => whenIdle(() => void loadNewProjectDialog().catch(() => {})),
+    [],
+  );
   const table = useTable({
     key: "projects",
     features,
@@ -229,7 +242,15 @@ export function ProjectList({
             />
           ))}
           {view === "trash" ? (
-            <ProjectTrash />
+            <Suspense
+              fallback={
+                <p role="status" className="text-muted-foreground text-sm">
+                  Loading the trash…
+                </p>
+              }
+            >
+              <ProjectTrash />
+            </Suspense>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-4">
@@ -421,20 +442,22 @@ export function ProjectList({
         </div>
       </SidebarInset>
       {creating && (
-        <NewProjectDialog
-          open
-          template={template}
-          onOpenChange={(open) => {
-            setCreating(open);
-            // Closing the dialog drops the starter, so it doesn't reopen.
-            if (!open && template)
-              void navigate({
-                to: "/projects",
-                search: { view },
-                replace: true,
-              });
-          }}
-        />
+        <Suspense fallback={null}>
+          <NewProjectDialog
+            open
+            template={template}
+            onOpenChange={(open) => {
+              setCreating(open);
+              // Closing the dialog drops the starter, so it doesn't reopen.
+              if (!open && template)
+                void navigate({
+                  to: "/projects",
+                  search: { view },
+                  replace: true,
+                });
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

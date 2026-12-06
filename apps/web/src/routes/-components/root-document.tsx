@@ -1,20 +1,29 @@
-import { TanStackDevtools } from "@tanstack/react-devtools";
 import {
   HeadContent,
-  Link,
   Outlet,
   Scripts,
+  useRouteContext,
   useRouterState,
 } from "@tanstack/react-router";
-import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
-import { Button, buttonVariants } from "@texfolia/ui/components/button";
 import { Toaster } from "@texfolia/ui/components/toast";
 import { TooltipProvider } from "@texfolia/ui/components/tooltip";
-import { useLayoutEffect } from "react";
+import { lazy, Suspense, useLayoutEffect } from "react";
 
-import { Footer } from "#/components/footer";
-import { Header } from "#/components/header";
+import { seedAppSession } from "#/lib/app-session";
 import { clearAppTheme, isAppPath } from "#/lib/theme/theme-bootstrap";
+
+import type { RouteNoticeProps } from "./route-notice";
+
+// Only development loads the devtools, and then after the page.
+const Devtools = import.meta.env.DEV
+  ? lazy(async () => ({ default: (await import("./devtools")).Devtools }))
+  : null;
+
+// Every page's first bundle includes the root route's components. The site
+// header and footer are their own chunk, needed only by these notices.
+const LazyRouteNotice = lazy(async () => ({
+  default: (await import("./route-notice")).RouteNotice,
+}));
 
 export function RootDocument() {
   return (
@@ -28,27 +37,28 @@ export function RootDocument() {
       </head>
       <body className="bg-background text-foreground antialiased has-[[data-workspace-status]]:[&_[data-slot=toast-viewport]]:bottom-11">
         <BrandThemeReset />
+        <SessionSeed />
         <TooltipProvider>
           <Outlet />
           <Toaster />
         </TooltipProvider>
-        {import.meta.env.DEV && (
-          <TanStackDevtools
-            config={{
-              position: "bottom-right",
-            }}
-            plugins={[
-              {
-                name: "Tanstack Router",
-                render: <TanStackRouterDevtoolsPanel />,
-              },
-            ]}
-          />
+        {Devtools && (
+          <Suspense>
+            <Devtools />
+          </Suspense>
         )}
         <Scripts />
       </body>
     </html>
   );
+}
+
+// Hydration reuses the root context the server rendered, so the browser's
+// session copy starts from it instead of asking again on the next navigation.
+function SessionSeed() {
+  const { site, appUser } = useRouteContext({ from: "__root__" });
+  if (!site) seedAppSession(appUser);
+  return null;
 }
 
 function BrandThemeReset() {
@@ -68,40 +78,10 @@ function BrandThemeReset() {
   return null;
 }
 
-export function RouteNotice({
-  title,
-  description,
-  retry,
-}: {
-  title: string;
-  description: string;
-  retry?: () => void;
-}) {
+export function RouteNotice(props: RouteNoticeProps) {
   return (
-    <div className="flex min-h-svh flex-col">
-      <Header />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-6 py-20"
-      >
-        <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
-          {title}
-        </h1>
-        <p className="text-muted-foreground mt-6 max-w-lg leading-7">
-          {description}
-        </p>
-        <div className="mt-8 flex gap-3">
-          {retry && <Button onClick={retry}>Try again</Button>}
-          <Link
-            to="/projects"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Back to projects
-          </Link>
-        </div>
-      </main>
-      <Footer />
-    </div>
+    <Suspense fallback={<div className="min-h-svh" />}>
+      <LazyRouteNotice {...props} />
+    </Suspense>
   );
 }

@@ -18,12 +18,14 @@ import type * as v from "valibot";
 
 import { hasAiEntitlement } from "#/lib/billing/entitlements";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
+import { weakEtag } from "#/lib/etag";
 import { isOrgAdmin } from "#/lib/roles";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { lockProject } from "./access";
 import { projectMainFile } from "./main-file";
-import { gitVersion } from "./metadata.server";
+import { projectMetadataHash } from "./metadata";
+import { gitVersion, liveNodes, metadataOf } from "./metadata.server";
 import { projectPaths } from "./paths";
 import { projectSettings } from "./project-config";
 import type {
@@ -358,88 +360,95 @@ export async function getProject({
   ownerId,
   projectId,
   bucket,
+  metadataEvents,
 }: ProjectOwner & {
   projectId: string;
   bucket?: SourceBucket;
+  /**
+   * Reads the version of the project's metadata events, for a workspace
+   * opening: it skips its first metadata request when no event is newer.
+   */
+  metadataEvents?: (projectId: string) => Promise<number | undefined>;
 }) {
-  const { result, permissions, extras } = await db.transaction(async (tx) => {
-    const { role, canWrite, canComment } = await lockProject({
-      tx,
-      projectId,
-      userId: ownerId,
-      access: "read",
-    });
-    const result = await tx.query.project.findFirst({
-      where: {
-        id: projectId,
-        deletedAt: { isNull: true },
-      },
-      with: {
-        nodes: {
-          where: { deletedAt: { isNull: true } },
-        },
-      },
-    });
-    if (!result) throw new Error("Project not found");
-    const permissions = { role, canWrite, canComment };
-    const extras = {
-      commentsVersion: await commentsVersion(tx, projectId, canComment),
-      gitVersion: await gitVersion(tx, projectId),
-      assistantAvailable: await hasAiEntitlement(
-        tx,
-        ownerId,
-        result.organizationId,
-      ),
-    };
-    return { result, permissions, extras };
+  // Reads without locks, like the metadata a workspace polls: a save holds
+  // the project row lock every few seconds, and opening must not queue behind
+  // it. A change these reads miss bumps the events version read first.
+  const {
+    role,
+    canWrite,
+    canComment,
+    // Signed-in readers are never share-link guests.
+    guest: _guest,
+    ...found
+  } = await lockProject({
+    tx: db,
+    projectId,
+    userId: ownerId,
+    access: "read",
+    lock: "none",
   });
-  const sourceVersions: Record<
-    string,
-    { objectKey: string | null; updatedAt: number }
-  > = {};
-  for (const node of result.nodes)
-    if (node.kind !== "folder")
-      sourceVersions[node.id] = {
-        objectKey: node.objectKey,
-        updatedAt: node.updatedAt.getTime(),
-      };
+  // Read before the files, so any change they miss is newer than it.
+  const eventsVersion = await metadataEvents?.(projectId).catch(
+    () => undefined,
+  );
+  const [rows, comments, git, assistantAvailable] = await Promise.all([
+    liveNodes(db, projectId),
+    commentsVersion(db, projectId, canComment),
+    gitVersion(db, projectId),
+    hasAiEntitlement(db, ownerId, found.organizationId),
+  ]);
+  const metadata = {
+    ...metadataOf(rows, { canWrite, canComment }),
+    commentsVersion: comments,
+    gitVersion: git,
+  };
   // Preload texfolia.toml, which says which file is the main one, and the main
-  // file. Other files load on demand.
-  const paths = projectPaths(result.nodes);
+  // file, at the same time: the main file is the default one unless the
+  // config names another. Other files load on demand.
+  const paths = projectPaths(rows);
   const textNode = (id: string | undefined) =>
-    result.nodes.find((node) => node.id === id && node.kind === "text");
-  const configNode = result.nodes.find(
+    rows.find((node) => node.id === id && node.kind === "text");
+  const configNode = rows.find(
     (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
   );
-  const sourceContents: Record<string, string> = {};
-  const preload = async (node: (typeof result.nodes)[number]) => {
-    if (!node.objectKey) sourceContents[node.id] = "";
-    else if (bucket) {
-      const object = await bucket.get(node.objectKey);
-      if (!object) throw new Error("Saved source is missing from storage");
-      sourceContents[node.id] = await object.text();
-    }
+  const read = async (node: (typeof rows)[number]) => {
+    if (!node.objectKey) return "";
+    if (!bucket) return undefined;
+    const object = await bucket.get(node.objectKey);
+    if (!object) throw new Error("Saved source is missing from storage");
+    return object.text();
   };
-  if (configNode) await preload(configNode);
+  const sourceContents: Record<string, string> = {};
+  const preload = async (node: (typeof rows)[number] | undefined) => {
+    if (!node || Object.hasOwn(sourceContents, node.id)) return;
+    const text = await read(node);
+    if (text !== undefined) sourceContents[node.id] = text;
+  };
+  const defaultMain = textNode(projectMainFile(paths, null)?.id);
+  await Promise.all([preload(configNode), preload(defaultMain)]);
+  const configText = configNode ? sourceContents[configNode.id] : undefined;
   const config =
-    configNode && sourceContents[configNode.id] !== undefined
-      ? parseConfig(sourceContents[configNode.id]!).config
-      : undefined;
-  const main = projectMainFile(paths, projectSettings(config).mainFile);
-  const mainNode = textNode(main?.id);
-  if (mainNode) await preload(mainNode);
+    configText !== undefined ? parseConfig(configText).config : undefined;
+  await preload(
+    textNode(projectMainFile(paths, projectSettings(config).mainFile)?.id),
+  );
   return {
-    ...result,
-    nodes: result.nodes.map(({ id, projectId, parentId, name, kind }) => ({
-      id,
-      projectId,
-      parentId,
-      name,
-      kind,
-    })),
-    ...permissions,
-    sourceVersions,
+    ...found,
+    nodes: metadata.nodes,
+    role,
+    canWrite,
+    canComment,
+    sourceVersions: metadata.sourceVersions,
     sourceContents,
-    ...extras,
+    commentsVersion: comments,
+    gitVersion: git,
+    assistantAvailable,
+    // What the workspace's metadata requests would answer now, for opening.
+    opened: metadataEvents
+      ? {
+          etag: weakEtag(await projectMetadataHash(metadata)),
+          eventsVersion,
+        }
+      : undefined,
   };
 }

@@ -313,8 +313,19 @@ try {
       )
         errors.push(message.text());
     });
+    let openingRequests = 0;
+    const countOpeningRequest = (request: { url: () => string }) => {
+      if (request.url().endsWith("/metadata")) openingRequests++;
+    };
+    page.on("request", countOpeningRequest);
     await page.goto(`${origin}/project/${projectId}`);
     await page.locator('.cm-content[contenteditable="true"]').waitFor();
+    // Lets the build events socket deliver its first metadata version.
+    await page.waitForTimeout(1_000);
+    page.off("request", countOpeningRequest);
+    // Opening read the metadata and its event version, so nothing changed
+    // since needs no second request.
+    assert.equal(openingRequests, 0, "Opening requests the metadata again");
   }
   const activeEditor = editor
     .locator('.cm-content[contenteditable="true"]')

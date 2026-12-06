@@ -1,11 +1,11 @@
-import { CollaborationConnection } from "#/lib/collaboration/connection";
-import { CollaborativeFile } from "#/lib/collaboration/file";
-import { formatChanges } from "#/lib/editor/latex/format";
+import type { CollaborativeFile } from "#/lib/collaboration/file";
+import { whenIdle } from "#/lib/idle";
 
 import {
   type AccountDocumentId,
   accountDocumentIds,
 } from "./account-documents";
+import type { AccountDocuments } from "./account-settings.sync";
 import {
   type AccountSettingsStore,
   type AccountText,
@@ -13,47 +13,13 @@ import {
   type StorageApi,
 } from "./settings.functions";
 
-// Cache keys and markers are per project; the account's documents use this.
-const accountScope = "account";
-
-function accountText(file: CollaborativeFile, listeners: Set<() => void>) {
-  return {
-    get: () => (file.getStatus().ready ? file.text.toString() : ""),
-    subscribe(listener) {
-      listeners.add(listener);
-      const stop = file.subscribe(listener);
-      return () => {
-        listeners.delete(listener);
-        stop();
-      };
-    },
-    async replace(next) {
-      // A browser that never synced must not start its own "{}", which would
-      // merge with the room's into two objects.
-      try {
-        if (!file.text.length) await file.whenConnected();
-        else await file.whenReady();
-      } catch {
-        throw new Error(
-          "Your settings could not reach your account. Check your connection and try again.",
-        );
-      }
-      const current = file.text.toString();
-      if (current === next) return;
-      file.doc.transact(() => {
-        for (const change of formatChanges(current, next).reverse()) {
-          file.text.delete(change.from, change.to - change.from);
-          file.text.insert(change.from, change.insert);
-        }
-      });
-    },
-  } satisfies AccountText;
-}
-
 export type AccountSettings = {
   store: AccountSettingsStore;
-  /** The Yjs documents, for the JSON editors. */
-  files: Record<AccountDocumentId, CollaborativeFile>;
+  /**
+   * The Yjs documents, for the JSON editors. They load after the page, so
+   * pages that only read settings don't wait for Yjs.
+   */
+  documents(): Promise<Record<AccountDocumentId, CollaborativeFile>>;
 };
 
 type Entry = AccountSettings & {
@@ -64,35 +30,68 @@ type Entry = AccountSettings & {
 const accounts = new Map<string, Entry>();
 
 function open(userId: string, cache: StorageApi): Entry {
-  const connection = new CollaborationConnection(
-    accountScope,
-    "/api/account/settings",
-  );
-  const files = {} as Record<AccountDocumentId, CollaborativeFile>;
-  const texts = {} as Record<AccountDocumentId, AccountText>;
-  for (const id of accountDocumentIds) {
-    const listeners = new Set<() => void>();
-    files[id] = new CollaborativeFile({
-      projectId: accountScope,
-      nodeId: id,
-      userId,
-      canWrite: true,
-      connection,
-      onChange: () => {
-        for (const listener of listeners) listener();
+  const listeners = Object.fromEntries(
+    accountDocumentIds.map((id) => [id, new Set<() => void>()]),
+  ) as Record<AccountDocumentId, Set<() => void>>;
+  let live: AccountDocuments | undefined;
+  let loading: Promise<AccountDocuments> | undefined;
+  let destroyed = false;
+  // Until the documents load, the store reads the copy this browser cached.
+  // A load that fails, as offline, is tried again by the next write or JSON
+  // editor.
+  const load = () => {
+    if (loading) return loading;
+    const started = import("./account-settings.sync").then(
+      ({ connectAccountDocuments }) => {
+        if (destroyed) throw new Error("Your settings were closed.");
+        live = connectAccountDocuments(userId, (id) => {
+          for (const listener of listeners[id]) listener();
+        });
+        return live;
       },
+    );
+    loading = started;
+    started.catch(() => {
+      if (loading === started) loading = undefined;
     });
-    texts[id] = accountText(files[id], listeners);
-  }
+    return started;
+  };
+  const texts = Object.fromEntries(
+    accountDocumentIds.map((id): [AccountDocumentId, AccountText] => [
+      id,
+      {
+        get: () => live?.text(id) ?? "",
+        subscribe(listener) {
+          listeners[id].add(listener);
+          return () => {
+            listeners[id].delete(listener);
+          };
+        },
+        async replace(next) {
+          let documents: AccountDocuments;
+          try {
+            documents = await load();
+          } catch {
+            throw new Error(
+              "Your settings could not reach your account. Check your connection and try again.",
+            );
+          }
+          await documents.replace(id, next);
+        },
+      },
+    ]),
+  ) as Record<AccountDocumentId, AccountText>;
   const store = createSettingsStore({ userId, texts, cache });
+  const cancelIdle = whenIdle(() => void load().catch(() => {}));
   return {
     store,
-    files,
+    documents: async () => (await load()).files,
     holds: 0,
     destroy() {
+      destroyed = true;
+      cancelIdle();
       store.destroy();
-      for (const file of Object.values(files)) file.destroy();
-      connection.destroy();
+      live?.destroy();
     },
   };
 }

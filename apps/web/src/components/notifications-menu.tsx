@@ -15,14 +15,17 @@ import {
   DropdownMenuTrigger,
 } from "@texfolia/ui/components/dropdown-menu";
 import { cn } from "cn";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { whenIdle } from "#/lib/idle";
 import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
 } from "#/lib/notifications/notifications.functions";
 import type { NotificationItem } from "#/lib/notifications/notifications.server";
+
+const focusRefreshMs = 30_000;
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -49,7 +52,9 @@ export function NotificationsMenu({
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
+  const lastRefresh = useRef(0);
   const refresh = useCallback(async () => {
+    lastRefresh.current = Date.now();
     setLoading(true);
     try {
       const result = await listNotifications({ data: { limit: 30 } });
@@ -63,10 +68,18 @@ export function NotificationsMenu({
   }, []);
 
   useEffect(() => {
-    void refresh();
-    const onFocus = () => void refresh();
+    // The count can wait for the page around it to load.
+    const cancel = whenIdle(() => void refresh());
+    // Switching windows back and forth asks again at most every 30 seconds.
+    // Opening the menu always does.
+    const onFocus = () => {
+      if (Date.now() - lastRefresh.current > focusRefreshMs) void refresh();
+    };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => {
+      cancel();
+      window.removeEventListener("focus", onFocus);
+    };
   }, [refresh]);
 
   async function openNotification(item: NotificationItem) {

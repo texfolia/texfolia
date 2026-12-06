@@ -8,7 +8,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@texfolia/ui/components/native-select";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 
 import { draftOf } from "#/lib/settings/settings-store";
 import {
@@ -23,8 +23,26 @@ import { AppearanceSettings } from "./appearance-settings";
 import { PersonalDictionary } from "./personal-dictionary";
 import { SettingRow } from "./setting-row";
 import type { SettingEntry } from "./settings-catalog";
-import { SettingsJson } from "./settings-json";
 import { ShortcutSettings } from "./shortcut-settings";
+
+// The JSON editors bring CodeMirror and Yjs, which the other rows don't need.
+const LazySettingsJson = lazy(async () => ({
+  default: (await import("./settings-json")).SettingsJson,
+}));
+
+function SettingsJson() {
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="text-muted-foreground text-sm">
+          Loading the JSON editors…
+        </p>
+      }
+    >
+      <LazySettingsJson />
+    </Suspense>
+  );
+}
 
 type Group = "editor" | "compile";
 

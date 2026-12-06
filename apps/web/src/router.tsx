@@ -14,7 +14,8 @@ export function getRouter() {
     routeTree,
     scrollRestoration: true,
     defaultPreload: "intent",
-    defaultPreloadStaleTime: 0,
+    // Reuses what hovering a link loaded when the link is then clicked.
+    defaultPreloadStaleTime: 30_000,
     ssr: { nonce: getNonce() },
   });
 

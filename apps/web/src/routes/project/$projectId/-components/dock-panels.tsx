@@ -33,7 +33,6 @@ import { GeneratedFile } from "./generated-file";
 import type { FloatInsertContext } from "./insert-float";
 import { lazyPanel } from "./lazy-panel";
 import type { MarkdownPreviewParams } from "./markdown-preview";
-import { ScratchpadEditor } from "./scratchpad-editor";
 import type { SymbolPreambleSource } from "./symbol-palette";
 
 const MarkdownPreview = lazyPanel<IDockviewPanelProps<MarkdownPreviewParams>>(
@@ -41,6 +40,15 @@ const MarkdownPreview = lazyPanel<IDockviewPanelProps<MarkdownPreviewParams>>(
   async () => {
     const { MarkdownPreview } = await import("./markdown-preview");
     return MarkdownPreview;
+  },
+);
+
+// Tiptap and ProseMirror load only when the scratchpad opens.
+const ScratchpadEditor = lazyPanel<IDockviewPanelProps>(
+  "The scratchpad",
+  async () => {
+    const { ScratchpadEditor } = await import("./scratchpad-editor");
+    return ScratchpadEditor;
   },
 );
 
