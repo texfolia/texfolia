@@ -10,7 +10,7 @@ import type { CollaborativeFile } from "#/lib/collaboration/file";
 import type { EditorHandle } from "#/lib/editor/handle";
 import type { FormatSettings } from "#/lib/editor/latex/format";
 import type { LintRules } from "#/lib/editor/latex/language";
-import type { SyncTex, SyncTexBox } from "#/lib/editor/latex/synctex";
+import type { SyncTexBox, SyncTexHandle } from "#/lib/editor/latex/synctex";
 import type { EditorCommand } from "#/lib/editor/position";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
@@ -113,8 +113,8 @@ export type WorkspaceBuild = {
   converging: boolean;
   pdf: File | null;
   pdfSaveState: "saved" | "saving" | "not-saved";
-  synctex: SyncTex | null;
-  pdfJump: { index: SyncTex; location: SyncTexBox } | null;
+  synctex: SyncTexHandle | null;
+  pdfJump: { key: string; location: SyncTexBox } | null;
 };
 
 /** Problems, which change as the analysis follows edits. */

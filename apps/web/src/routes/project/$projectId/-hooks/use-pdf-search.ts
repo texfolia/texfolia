@@ -20,7 +20,9 @@ async function readPages(pdf: PDFDocumentProxy, signal: AbortSignal) {
     async (number): Promise<PageText> => {
       signal.throwIfAborted();
       const page = await pdf.getPage(number);
+      signal.throwIfAborted();
       const content = await page.getTextContent();
+      signal.throwIfAborted();
       const viewport = page.getViewport({ scale: 1, rotation: 0 });
       return pageText(
         number,
@@ -52,7 +54,8 @@ type State = {
 
 /**
  * Searches a PDF's text while the search is open. A new version of the PDF is
- * searched again, and keeps the position among the matches.
+ * searched again only while search is actively open, keeping the reader's
+ * position among the matches.
  */
 export function usePdfSearch({
   pdf,
@@ -68,6 +71,7 @@ export function usePdfSearch({
   const [state, setState] = useState<State>();
   const [current, setCurrent] = useState(0);
   const pages = useRef<{ pdf: PDFDocumentProxy; pages: PageText[] }>(null);
+  const lastQuery = useRef<string | undefined>(undefined);
   const [apply] = useState(() => debounce(setApplied, queryDelayMs));
   const show = useRef(onShow);
   show.current = onShow;
@@ -79,6 +83,14 @@ export function usePdfSearch({
     },
     [apply],
   );
+
+  // Release stale page text when a new PDF arrives while search is closed,
+  // avoiding unnecessary getTextContent() extraction until search is opened.
+  useEffect(() => {
+    if (!open && pages.current && pages.current.pdf !== pdf) {
+      pages.current = null;
+    }
+  }, [open, pdf]);
 
   useEffect(() => {
     if (!pdf || !open || !applied.trim()) return;
@@ -99,18 +111,17 @@ export function usePdfSearch({
           console.error("The PDF could not be searched", error);
       }
       if (abort.signal.aborted) return;
-      setState((previous) => {
-        // Another version of the document must not move the reader.
-        const first = previous?.query === applied ? undefined : matches[0];
-        if (first) {
-          setCurrent(0);
-          show.current(first);
-        } else
-          setCurrent((index) =>
-            Math.max(0, Math.min(index, matches.length - 1)),
-          );
-        return { pdf, query: applied, matches, failed };
-      });
+      // Another version of the document must not move the reader.
+      const isNewQuery = lastQuery.current !== applied;
+      lastQuery.current = applied;
+      setState({ pdf, query: applied, matches, failed });
+      const first = isNewQuery ? matches[0] : undefined;
+      if (first) {
+        setCurrent(0);
+        show.current(first);
+      } else {
+        setCurrent((index) => Math.max(0, Math.min(index, matches.length - 1)));
+      }
     })();
     return () => abort.abort();
   }, [pdf, open, applied]);

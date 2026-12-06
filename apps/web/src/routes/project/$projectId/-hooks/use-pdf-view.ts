@@ -1,6 +1,7 @@
 import {
   type ComponentProps,
   type RefObject,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -154,11 +155,26 @@ export function usePdfView({
         { viewX, viewY },
       );
   }
-  function scrolled() {
+  const scrollFrame = useRef<number | null>(null);
+  const runScroll = useStableCallback(() => {
+    scrollFrame.current = null;
     if (hidden.current) return;
     keepPlace((viewport.current?.clientWidth ?? 0) / 2, 0);
     measure();
-  }
+  });
+  const scrolled = useCallback(() => {
+    if (hidden.current || scrollFrame.current !== null) return;
+    scrollFrame.current = requestAnimationFrame(runScroll);
+  }, [runScroll]);
+  useEffect(
+    () => () => {
+      if (scrollFrame.current !== null) {
+        cancelAnimationFrame(scrollFrame.current);
+        scrollFrame.current = null;
+      }
+    },
+    [],
+  );
   const layoutChanged = useStableCallback(restore);
   useLayoutEffect(() => layoutChanged(), [layout, area, layoutChanged]);
 
@@ -196,6 +212,10 @@ export function usePdfView({
   function scrollToTop(top: number, page: number, left?: number) {
     const element = viewport.current;
     if (!element) return;
+    if (scrollFrame.current !== null) {
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = null;
+    }
     element.scrollTo({ top, ...(left === undefined ? {} : { left }) });
     requested.current = { page, top: element.scrollTop };
     // The scroll event comes later; a new version may change the layout first.

@@ -4,12 +4,10 @@ import { pdfjs } from "react-pdf";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import { reportCompilePreview } from "#/lib/compile/compile-telemetry";
-import { mapLimit } from "#/lib/map-limit";
 import type { PageSize } from "#/lib/pdf/layout";
 
 // How long a new version may take to draw before it shows anyway.
 const replaceDelayMs = 2000;
-const readConcurrency = 8;
 
 export type PdfFile = string | File;
 
@@ -30,15 +28,6 @@ async function pageSize(
   return { width, height, rotation: page.rotate };
 }
 
-const sameSizes = (a: readonly PageSize[], b: readonly PageSize[]) =>
-  a.length === b.length &&
-  a.every(
-    (size, index) =>
-      size.width === b[index]?.width &&
-      size.height === b[index].height &&
-      size.rotation === b[index].rotation,
-  );
-
 /** Loads each new version of a document behind the one that shows. */
 export function usePdfVersions(
   file: PdfFile,
@@ -53,6 +42,7 @@ export function usePdfVersions(
   }>();
   // The next version of a protected document likely has the same password.
   const lastPassword = useRef<string>(null);
+  const measuredPages = useRef(new Map<number, Set<number>>());
 
   const [versions, setVersions] = useState<PdfVersion[]>(() => [
     { id: 0, file },
@@ -94,24 +84,98 @@ export function usePdfVersions(
     async (id: number, pdf: PDFDocumentProxy) => {
       try {
         const first = await pageSize(pdf, 1);
-        // Most pages keep their size in the next version.
+        measuredPages.current.set(id, new Set([1]));
+        // Most pages keep their size in the next version; measure other pages
+        // lazily as they enter or approach the viewport.
         const guess = Array.from({ length: pdf.numPages }, (_, index) =>
           index ? (shown?.sizes[index] ?? first) : first,
         );
         update(id, { ready: { pdf, sizes: guess } });
-        const rest = await mapLimit(
-          Array.from({ length: pdf.numPages - 1 }, (_, index) => index + 2),
-          readConcurrency,
-          (number) => pageSize(pdf, number),
-        );
-        const sizes = [first, ...rest];
-        if (!sameSizes(sizes, guess)) update(id, { ready: { pdf, sizes } });
       } catch (error) {
         // A version that was replaced meanwhile has nothing left to read.
         console.error("The PDF's pages could not be read", error);
       }
     },
   );
+
+  // Measure visible and nearby pages lazily instead of scanning all 2..N pages
+  // up front on every load or recompile.
+  const firstVisible = Math.max(0, visible.first - 1);
+  const lastVisible = visible.last + 1;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    const activeIds = new Set(versions.map((version) => version.id));
+    for (const id of measuredPages.current.keys()) {
+      if (!activeIds.has(id)) measuredPages.current.delete(id);
+    }
+
+    for (const version of versions) {
+      if (!version.ready) continue;
+      const { pdf, sizes } = version.ready;
+      const measured =
+        measuredPages.current.get(version.id) ?? new Set<number>();
+      measuredPages.current.set(version.id, measured);
+      const end = Math.min(lastVisible, sizes.length - 1);
+      const start = Math.min(firstVisible, end);
+      const toMeasure: number[] = [];
+      for (let index = start; index <= end; index++) {
+        const number = index + 1;
+        if (number >= 1 && number <= pdf.numPages && !measured.has(number)) {
+          measured.add(number);
+          toMeasure.push(number);
+        }
+      }
+      if (!toMeasure.length) continue;
+      const versionId = version.id;
+      void Promise.all(
+        toMeasure.map(async (number) => ({
+          index: number - 1,
+          size: await pageSize(pdf, number),
+        })),
+      )
+        .then((results) => {
+          if (!mounted.current) return;
+          setVersions((previous) =>
+            previous.map((currentVersion) => {
+              if (
+                currentVersion.id !== versionId ||
+                currentVersion.ready?.pdf !== pdf
+              )
+                return currentVersion;
+              let changed = false;
+              const nextSizes = [...currentVersion.ready.sizes];
+              for (const { index, size } of results) {
+                const existing = nextSizes[index];
+                if (
+                  !existing ||
+                  existing.width !== size.width ||
+                  existing.height !== size.height ||
+                  existing.rotation !== size.rotation
+                ) {
+                  nextSizes[index] = size;
+                  changed = true;
+                }
+              }
+              return changed
+                ? { ...currentVersion, ready: { pdf, sizes: nextSizes } }
+                : currentVersion;
+            }),
+          );
+        })
+        .catch((error: unknown) => {
+          for (const number of toMeasure) measured.delete(number);
+          if (mounted.current)
+            console.error("A PDF page's size could not be read", error);
+        });
+    }
+  }, [versions, firstVisible, lastVisible]);
+
   const loadFailed = useStableCallback((id: number, message: string) => {
     reportCompilePreview(file, "preview_failed");
     failed(id, message);
@@ -152,6 +216,9 @@ export function usePdfVersions(
   const renderFailed = useStableCallback(() =>
     reportCompilePreview(file, "preview_failed"),
   );
+  const retry = useStableCallback((version: PdfVersion) =>
+    setVersions([{ id: version.id + 1, file: version.file }]),
+  );
   const waiting = versions.length > 1 && latest?.ready ? latest.id : undefined;
   const replaceWaiting = useStableCallback(replace);
   useEffect(() => {
@@ -174,8 +241,7 @@ export function usePdfVersions(
     fail: loadFailed,
     drawn: rendered,
     drawFailed: renderFailed,
-    retry: (version: PdfVersion) =>
-      setVersions([{ id: version.id + 1, file: version.file }]),
+    retry,
     askPassword: passwordNeeded,
     /** The password that is needed, if any. */
     password: asking && {

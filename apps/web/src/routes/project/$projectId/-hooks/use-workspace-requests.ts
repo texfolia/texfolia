@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { selectionPrompt } from "#/lib/ai/editor";
-import { sourceToPdf, type SyncTex } from "#/lib/editor/latex/synctex";
+import type { SyncTexHandle } from "#/lib/editor/latex/synctex";
 import { createStore } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
 import type { WorkspaceBuild } from "#/providers/workspace-provider";
@@ -23,21 +23,32 @@ export function useWorkspaceRequests({
     "activeEditor" | "openGenerated"
   >;
   build: WorkspaceBuild["build"];
-  synctex: SyncTex | null;
+  synctex: SyncTexHandle | null;
   updateChrome: (patch: Partial<WorkspaceChrome>) => void;
 }) {
   const [pdfJump, setPdfJump] = useState<WorkspaceBuild["pdfJump"]>(null);
   const [searchRequest, setSearchRequest] = useState<SearchRequest>({
     sequence: 0,
   });
+  const synctexRef = useRef(synctex);
+  synctexRef.current = synctex;
+  const jumpRequest = useRef(0);
 
   function revealPdf(path: string, line: number) {
     const pdfPath = build?.artifacts?.pdf;
     if (!synctex || !pdfPath) return;
-    const location = sourceToPdf(synctex, path, line);
-    if (!location) return;
-    panels.openGenerated(pdfPath, true);
-    setPdfJump({ index: synctex, location });
+    const active = synctex;
+    const requestId = ++jumpRequest.current;
+    void active.forward(path, line).then((location) => {
+      if (
+        jumpRequest.current !== requestId ||
+        synctexRef.current?.key !== active.key ||
+        !location
+      )
+        return;
+      panels.openGenerated(pdfPath, true);
+      setPdfJump({ key: active.key, location });
+    });
   }
 
   function openSearch() {

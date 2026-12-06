@@ -1,42 +1,132 @@
-import { useQuery } from "@tanstack/react-query";
 import type { BuildSnapshot } from "@texfolia/contracts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
-import { loadSyncTex, syncTexArtifact } from "#/lib/editor/latex/synctex";
+import {
+  syncTexArtifact,
+  type SyncTexHandle,
+} from "#/lib/editor/latex/synctex";
+import { createSyncTexClient } from "#/lib/editor/latex/synctex-client";
+import { createSyncTexWorker } from "#/lib/editor/latex/workers";
 
-/** The SyncTeX index for the PDF on screen, or null while there is none. */
+type LoadState = {
+  url: string;
+  status: "loading" | "ready" | "failed";
+};
+
+function scheduleIdle(callback: () => void) {
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(callback, { timeout: 2000 });
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(callback, 1000);
+  return () => clearTimeout(id);
+}
+
+/**
+ * The SyncTeX handle for the PDF on screen, backed by a Web Worker.
+ *
+ * - Loads lazily on idle or first jump when the PDF tab is not open; loads
+ *   immediately when the PDF tab is open.
+ * - Retains the last valid index across keystroke `stale` transitions and
+ *   unrelated file renames, only replacing it when a newer build arrives.
+ */
 export function useSyncTex({
   projectId,
   build,
   pdfBuildId,
   paths,
   stale,
+  pdfOpen,
 }: {
   projectId: string;
   build: BuildSnapshot | null;
   pdfBuildId: string | null;
   paths: ReadonlyMap<string, string>;
   stale: boolean;
-}) {
+  pdfOpen: boolean;
+}): SyncTexHandle | null {
+  const [client] = useState(() => createSyncTexClient(createSyncTexWorker));
+  const [loadState, setLoadState] = useState<LoadState | null>(null);
+  const pathsRef = useRef(paths);
+  pathsRef.current = paths;
+  const activeUrlRef = useRef<string | null>(null);
+
   const artifact = syncTexArtifact({ build, pdfBuildId });
   const url = artifact ? buildFileUrl(projectId, artifact) : null;
-  const { data } = useQuery({
-    queryKey: ["synctex", url, [...paths.values()]],
-    enabled: Boolean(url) && !stale,
-    // A newer index replaces the old one, so keep only the one on screen.
-    gcTime: 0,
-    queryFn: async ({ signal }) => {
-      if (!url) return null;
-      try {
-        const response = await fetch(url, { signal });
-        if (!response.ok) return null;
-        return await loadSyncTex(response, paths.values(), signal);
-      } catch (error) {
-        if (signal.aborted) throw error;
-        // SyncTeX is optional; a missing or damaged sidecar leaves the PDF usable.
-        return null;
-      }
+  activeUrlRef.current = url;
+
+  useEffect(() => () => client.terminate(), [client]);
+
+  // Clear the worker's index only when a completed build for the displayed PDF
+  // has no SyncTeX sidecar (e.g. missing artifact), not on keystroke `stale`.
+  const displayedBuildHasNoSyncTex =
+    Boolean(build?.artifacts?.pdf) &&
+    build?.artifacts?.id === pdfBuildId &&
+    !artifact;
+  useEffect(() => {
+    if (!displayedBuildHasNoSyncTex) return;
+    client.clear();
+    setLoadState(null);
+  }, [client, displayedBuildHasNoSyncTex]);
+
+  const startLoad = useCallback(
+    (targetUrl: string) => {
+      setLoadState((previous) =>
+        previous?.url === targetUrl &&
+        (previous.status === "ready" || previous.status === "failed")
+          ? previous
+          : { url: targetUrl, status: "loading" },
+      );
+      return client.load(targetUrl, pathsRef.current.values()).then((ok) => {
+        if (activeUrlRef.current === targetUrl) {
+          setLoadState({ url: targetUrl, status: ok ? "ready" : "failed" });
+        }
+        return ok;
+      });
     },
-  });
-  return stale ? null : (data ?? null);
+    [client],
+  );
+
+  // Trigger loading immediately when the PDF tab is open, or lazily on idle
+  // when it is not. Never evict or re-fetch on `stale` or unrelated renames.
+  useEffect(() => {
+    if (!url || stale) return;
+    if (
+      loadState?.url === url &&
+      (loadState.status === "ready" || loadState.status === "failed")
+    ) {
+      return;
+    }
+    if (pdfOpen) {
+      void startLoad(url);
+      return;
+    }
+    return scheduleIdle(() => {
+      void startLoad(url);
+    });
+  }, [url, stale, pdfOpen, loadState, startLoad]);
+
+  const ready = Boolean(
+    url && loadState?.url === url && loadState.status === "ready",
+  );
+  const failed = Boolean(
+    url && loadState?.url === url && loadState.status === "failed",
+  );
+
+  return useMemo<SyncTexHandle | null>(() => {
+    if (!url || stale || failed) return null;
+    return {
+      key: url,
+      ready,
+      async forward(path: string, line: number) {
+        if (!(await startLoad(url))) return null;
+        return client.forward(url, pathsRef.current.values(), path, line);
+      },
+      async inverse(page: number, x: number, y: number) {
+        if (!(await startLoad(url))) return null;
+        return client.inverse(url, pathsRef.current.values(), page, x, y);
+      },
+    };
+  }, [url, stale, failed, ready, startLoad, client]);
 }
