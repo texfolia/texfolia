@@ -77,7 +77,7 @@ func TestWriteResultFlushesTarEOFBeforeCacheUpload(t *testing.T) {
 			<-releaseCache
 			cacheSaved <- packed
 			return nil
-		})
+		}, nil)
 	}()
 
 	reader := tar.NewReader(pr)

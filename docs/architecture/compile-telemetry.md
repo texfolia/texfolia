@@ -49,7 +49,9 @@ marks a slot that had no sources of this project. `archiveStatus` says whether t
 build cache was already in the slot
 (`warm`), came with the request (`restored`), or was `missing`, `invalid`, or
 `unavailable`. `archiveFetchMs` is the app's storage read and `archiveUnpackMs` the
-engine's unpacking.
+engine's unpacking. When precompiled preamble (`.fmt`) caching applies,
+`preambleCacheHit` reports whether a cached format binary was reused from slot
+RAM or R2, and `preambleBuildMs` records the `iniTeX` dump duration on a miss.
 
 ## Persisted timelines
 

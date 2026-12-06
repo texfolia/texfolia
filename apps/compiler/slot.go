@@ -44,6 +44,11 @@ type slot struct {
 	workspaceFiles    map[string]string
 	workspaceOutDirs  map[string]bool
 	workspaceCleanOut []string
+
+	// Precompiled preamble (.fmt) binaries in slot RAM, keyed by engine+":"+hash.
+	fmtCache      map[string][]byte
+	fmtCacheOrder []string
+	fmtCacheBytes int64
 }
 
 func newSlot(workDir string, index, uidBase int) *slot {
@@ -90,6 +95,7 @@ func (s *slot) resetWorkspace() {
 func (s *slot) wipe() error {
 	s.box.reap()
 	s.affinity, s.blobs, s.cache, s.cacheEngine = "", map[string]blob{}, nil, ""
+	s.fmtCache, s.fmtCacheOrder, s.fmtCacheBytes = nil, nil, 0
 	s.resetWorkspace()
 	return os.RemoveAll(s.dir)
 }

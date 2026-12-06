@@ -48,6 +48,8 @@ export const engineTimingSchema = v.object({
   archiveBytes: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   archiveStatus: v.optional(archiveStatusSchema),
   logParseMs: v.optional(duration),
+  preambleCacheHit: v.optional(v.boolean()),
+  preambleBuildMs: v.optional(duration),
   prewarmed: v.optional(v.boolean()),
 });
 export type EngineTiming = v.InferOutput<typeof engineTimingSchema>;

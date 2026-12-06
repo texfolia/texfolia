@@ -314,10 +314,11 @@ esac
 `
 
 type testOptions struct {
-	slots     int
-	uidBase   int
-	maxQueued int
-	queueWait time.Duration
+	slots      int
+	uidBase    int
+	maxQueued  int
+	queueWait  time.Duration
+	useRealTeX bool
 }
 
 var storages sync.Map
@@ -332,11 +333,13 @@ func testStorageOf(s *service) testStorage {
 func testService(t *testing.T, options testOptions) (*service, string, string) {
 	t.Helper()
 	bin, work, marker := t.TempDir(), filepath.Join(t.TempDir(), "work"), filepath.Join(t.TempDir(), "started")
-	script := strings.NewReplacer("$MARKER", marker, "$WORK", work).Replace(fakeLatexmk)
-	if err := os.WriteFile(filepath.Join(bin, "latexmk"), []byte(script), 0755); err != nil {
-		t.Fatal(err)
+	if !options.useRealTeX {
+		script := strings.NewReplacer("$MARKER", marker, "$WORK", work).Replace(fakeLatexmk)
+		if err := os.WriteFile(filepath.Join(bin, "latexmk"), []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("SERVICE_SECRET", "must not reach TeX")
 	if options.slots == 0 {
 		options.slots = 1

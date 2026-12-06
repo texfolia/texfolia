@@ -19,6 +19,8 @@ type engineTiming struct {
 	ArchiveUnpackMs  *float64 `json:"archiveUnpackMs,omitempty"`
 	ArchiveBytes     int64    `json:"archiveBytes,omitempty"`
 	LogParseMs       *float64 `json:"logParseMs,omitempty"`
+	PreambleCacheHit *bool    `json:"preambleCacheHit,omitempty"`
+	PreambleBuildMs  *float64 `json:"preambleBuildMs,omitempty"`
 }
 
 func elapsedMs(start time.Time) *float64 { return ms(time.Since(start)) }
