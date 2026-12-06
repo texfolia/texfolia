@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmAlert } from "#/components/confirm-dialog";
 import { TurnstileField } from "#/components/turnstile-field";
 import { useCaptcha } from "#/hooks/use-captcha";
+import { forgetAppSession } from "#/lib/app-session";
 import { authClient } from "#/lib/auth-client";
 
 const route = getRouteApi("/settings/account");
@@ -192,6 +193,8 @@ export function AccountPage() {
                   throw new Error(
                     result.error.message ?? "Could not save profile.",
                   );
+                // The header and menus show the name and picture.
+                forgetAppSession();
                 await router.invalidate();
                 setMessage("Profile saved.");
               });

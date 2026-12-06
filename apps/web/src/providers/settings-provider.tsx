@@ -34,11 +34,33 @@ export type {
 const SettingsContext = createContext<SettingsStore | null>(null);
 const AccountContext = createContext<AccountSettings | null>(null);
 
-/** settings.json and keybindings.json as Yjs documents, for the JSON view. */
+/**
+ * settings.json and keybindings.json as Yjs documents, for the JSON view:
+ * null while they load, or an error when they could not.
+ */
 export function useAccountDocuments() {
   const account = useContext(AccountContext);
   if (!account) throw new Error("Missing settings provider");
-  return account.files;
+  const [documents, setDocuments] = useState<
+    Awaited<ReturnType<AccountSettings["documents"]>> | Error | null
+  >(null);
+  useEffect(() => {
+    let current = true;
+    void account.documents().then(
+      (files) => current && setDocuments(files),
+      (error: unknown) =>
+        current &&
+        setDocuments(
+          error instanceof Error
+            ? error
+            : new Error("Your settings could not be loaded."),
+        ),
+    );
+    return () => {
+      current = false;
+    };
+  }, [account]);
+  return documents;
 }
 
 /** Injects the settings store. Components read it with `useSettings`. */

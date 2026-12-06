@@ -75,6 +75,7 @@ const project: ProjectDetails = {
   sourceContents: {},
   commentsVersion: "0:0",
   gitVersion: "",
+  opened: undefined,
   assistantAvailable: false,
   sourceVersions: {},
 };

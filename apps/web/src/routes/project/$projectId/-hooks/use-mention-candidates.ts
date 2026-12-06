@@ -9,9 +9,10 @@ const emptyCandidates: MentionCandidate[] = [];
 
 /**
  * The people with access to the project, for `@`-mention autocomplete in
- * review comments and the scratchpad. Loaded again when access may change.
+ * review comments and the scratchpad. Loaded again when access may change,
+ * and not before `enabled`.
  */
-export function useMentionCandidates(projectId: string) {
+export function useMentionCandidates(projectId: string, enabled = true) {
   const files = useProjectFiles();
   const version = useSyncExternalStore(
     files.subscribe,
@@ -19,6 +20,7 @@ export function useMentionCandidates(projectId: string) {
   );
   const { data = emptyCandidates } = useQuery({
     queryKey: ["mention-candidates", projectId, version],
+    enabled,
     queryFn: async () =>
       (await listMentionCandidates({ data: { projectId } })).people,
     placeholderData: (previous) => previous,

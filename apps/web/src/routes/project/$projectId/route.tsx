@@ -20,8 +20,22 @@ export const Route = createFileRoute("/project/$projectId")({
     view: search.view === "scratchpad" ? "scratchpad" : undefined,
   }),
   loader: async ({ params, context, location }) => {
-    // Start downloading the likely shell while the project loads.
-    void (context.appUser ? loadMember() : loadGuest()).catch(() => {});
+    // While the project loads, start downloading the likely shell and, for
+    // people signed in, the files store and the WebAssembly core. Loaders are
+    // part of every page's first bundle; none of these are.
+    const signedIn = context.appUser !== null;
+    void (signedIn ? loadMember() : loadGuest()).catch(() => {});
+    const filesStore = signedIn
+      ? import("#/providers/project-files-provider")
+      : undefined;
+    filesStore?.catch(() => {});
+    // The WebAssembly core reads texfolia.toml, so settings apply on first
+    // render. Without it the workspace still opens, with the row's settings.
+    const loadLint = () =>
+      import("@texfolia/lint")
+        .then(({ initLint }) => initLint())
+        .catch(() => {});
+    const lint = signedIn ? loadLint() : undefined;
     const opened = await openProject({ data: { projectId: params.projectId } });
     if (opened.kind === "sign-in")
       throw redirect({
@@ -36,15 +50,10 @@ export const Route = createFileRoute("/project/$projectId")({
       return opened;
     }
     const { project, userId } = opened;
-    // Loaders are part of every page's first bundle; the store is not.
     const [{ createProjectFilesStore }] = await Promise.all([
-      import("#/providers/project-files-provider"),
+      filesStore ?? import("#/providers/project-files-provider"),
       loadMember(),
-      // The WebAssembly core reads texfolia.toml, so settings apply on first
-      // render. Without it the workspace still opens, with the row's settings.
-      import("@texfolia/lint")
-        .then(({ initLint }) => initLint())
-        .catch(() => {}),
+      lint ?? loadLint(),
     ]);
     const files = createProjectFilesStore({
       initial: project.nodes,
@@ -52,6 +61,11 @@ export const Route = createFileRoute("/project/$projectId")({
       initialSourceVersions: project.sourceVersions,
       commentsVersion: project.commentsVersion,
       gitVersion: project.gitVersion,
+      opened: project.opened && {
+        ...project.opened,
+        canWrite: project.canWrite,
+        canComment: project.canComment,
+      },
     });
     await files.nodes.preload();
     return { kind: "workspace" as const, project, userId, files };

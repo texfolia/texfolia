@@ -1,7 +1,7 @@
 import interLatin from "@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2?url";
 import { createRootRoute } from "@tanstack/react-router";
 
-import { getSession } from "#/lib/auth.functions";
+import { appSession } from "#/lib/app-session";
 import {
   isAppPath,
   siteThemeBootstrap,
@@ -16,7 +16,7 @@ export const Route = createRootRoute({
     const site = !isAppPath(location.pathname);
     return {
       site,
-      appUser: site ? null : ((await getSession())?.user ?? null),
+      appUser: site ? null : await appSession(),
     };
   },
   head: ({ match }) => ({

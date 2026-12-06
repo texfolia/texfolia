@@ -104,6 +104,11 @@ export class ProjectBuilds extends LiveProject {
     return JSON.stringify({ type: "metadata", version });
   }
 
+  /** The version the next connecting workspace tab would be sent. */
+  metadataEventsVersion(): number {
+    return this.metadataVersion();
+  }
+
   /** Broadcasts a metadata invalidation event to connected workspace tabs. */
   notifyMetadata(projectId: string, userIds?: readonly string[]) {
     const version = this.bumpMetadataVersion();

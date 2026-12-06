@@ -74,7 +74,8 @@ export class CollaborativeFile {
   private channel: CollaborationChannel | undefined;
   private stopped = false;
   private destroyed = false;
-  private cacheReady = false;
+  // Whether the cache added to the text after the server synced it.
+  private cacheAddedAfterSync = false;
   private synchronized = false;
   private reconnect: ReturnType<typeof setTimeout> | undefined;
   private heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -146,7 +147,7 @@ export class CollaborativeFile {
       window.addEventListener("online", this.online);
       window.addEventListener("offline", this.offline);
     }
-    void this.start();
+    this.start();
   }
 
   refreshAccess(canWrite: boolean) {
@@ -171,44 +172,69 @@ export class CollaborativeFile {
     for (const listener of this.listeners) listener();
   }
 
-  private async start() {
+  // The cache loads while the socket syncs, rather than before it. Whichever
+  // finishes first makes the text ready.
+  private start() {
     if (this.options.canWrite && typeof indexedDB !== "undefined") {
       try {
         this.persistence = new IndexeddbPersistence(
           `${collaborationCachePrefix(this.options.userId)}${this.options.projectId}.${this.options.nodeId}`,
           this.doc,
         );
-        await this.persistence.whenSynced;
-        if (this.stopped) return;
-        for (const marker of unsyncedMarkers(this.options))
-          this.markers.add(marker);
-        this.persistence.db?.addEventListener("versionchange", (event) => {
-          if (event.newVersion !== null) return;
-          stopDocumentCaching();
-          this.destroy();
-          window.location.replace("/");
-        });
-        const initialized = await this.persistence.get("initialized");
-        if (this.destroyed) return;
-        if (initialized === 1) {
-          this.setStatus({ ready: true });
-          this.options.onChange(this.text.toString());
-        }
+        void this.loadCache(this.persistence);
       } catch {
-        if (this.destroyed) return;
-        this.setStatus({
-          error:
-            "Offline collaboration could not be cached. Keep this page open until connected.",
-        });
+        this.cacheFailed();
       }
     }
-    this.cacheReady = true;
-    if (!this.stopped) this.connect();
+    this.connect();
+  }
+
+  private async loadCache(persistence: IndexeddbPersistence) {
+    try {
+      await persistence.whenSynced;
+      if (this.stopped) return;
+      for (const marker of unsyncedMarkers(this.options))
+        this.markers.add(marker);
+      persistence.db?.addEventListener("versionchange", (event) => {
+        if (event.newVersion !== null) return;
+        stopDocumentCaching();
+        this.destroy();
+        window.location.replace("/");
+      });
+      const initialized = await persistence.get("initialized");
+      if (this.destroyed) return;
+      if (initialized === 1 && !this.status.ready) {
+        this.setStatus({ ready: true });
+        this.options.onChange(this.text.toString());
+      }
+      if (!this.synchronized) return;
+      // The server synced first. Edits only the cache had are sent with
+      // another sync, which reports what the server lacks.
+      if (this.cacheAddedAfterSync) {
+        this.cacheAddedAfterSync = false;
+        this.send({ type: "sync", vector: Y.encodeStateVector(this.doc) });
+      } else if (this.acknowledgedRevision === this.localRevision) {
+        removeMarkers(this.markers);
+        this.markers.clear();
+      }
+    } catch {
+      this.cacheFailed();
+    }
+  }
+
+  private cacheFailed() {
+    if (this.destroyed) return;
+    this.setStatus({
+      error:
+        "Offline collaboration could not be cached. Keep this page open until connected.",
+    });
   }
 
   private documentChanged = (update: Uint8Array, origin: unknown) => {
     this.revision++;
     const local = origin !== this && origin !== this.persistence;
+    if (origin === this.persistence && this.synchronized)
+      this.cacheAddedAfterSync = true;
     if (local) {
       this.localRevision++;
       if (this.persistence && !documentCachingStopped())
@@ -319,7 +345,7 @@ export class CollaborativeFile {
   }
 
   private online = () => {
-    if (!this.cacheReady || this.options.connection) return;
+    if (this.options.connection) return;
     if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
       clearTimeout(this.reconnect);
       this.connect();

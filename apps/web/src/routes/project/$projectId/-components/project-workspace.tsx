@@ -16,6 +16,7 @@ import {
 
 import "dockview-react/dist/styles/dockview.css";
 
+import { useIdle } from "#/hooks/use-idle";
 import { useStableActions } from "#/hooks/use-stable-callback";
 import { planUpgradePrompt } from "#/lib/billing/plan-limit-messages";
 import { CollaborationConnection } from "#/lib/collaboration/connection";
@@ -173,7 +174,9 @@ export function ProjectWorkspace({
   useEffect(() => {
     recordRecentProject(userId, projectId);
   }, [userId, projectId]);
-  const git = useGitBranch(projectId, ready);
+  // Requests the editor does not need to show itself wait until it is idle.
+  const idle = useIdle(ready);
+  const git = useGitBranch(projectId, idle);
   const {
     compile: compileSettings,
     open: settingsOpen,
@@ -250,7 +253,8 @@ export function ProjectWorkspace({
   });
   const savedSources = useSavedSources({
     project,
-    ready,
+    // Files no editor shows load after the ones that are.
+    ready: idle,
     files,
     collaboration,
     drafts,
@@ -307,7 +311,7 @@ export function ProjectWorkspace({
     projectId,
     onShow: () => updateChrome({ rightOpen: true, rightView: "comments" }),
   });
-  const mentionCandidates = useMentionCandidates(projectId);
+  const mentionCandidates = useMentionCandidates(projectId, idle);
   const handledDeepLink = useRef<string | null>(null);
   useEffect(() => {
     if (!ready) return;

@@ -133,7 +133,21 @@ export function SettingsJson() {
         </TabsList>
         {accountDocumentIds.map((id) => (
           <TabsContent key={id} value={id} className="mt-3">
-            <DocumentEditor id={id} file={files[id]} problems={problems[id]} />
+            {files === null ? (
+              <p role="status" className="text-muted-foreground text-sm">
+                Loading {id}.json…
+              </p>
+            ) : files instanceof Error ? (
+              <p role="alert" className="text-destructive text-sm">
+                {files.message} Reload the page to try again.
+              </p>
+            ) : (
+              <DocumentEditor
+                id={id}
+                file={files[id]}
+                problems={problems[id]}
+              />
+            )}
           </TabsContent>
         ))}
       </Tabs>

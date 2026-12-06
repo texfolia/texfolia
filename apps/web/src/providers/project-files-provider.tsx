@@ -37,12 +37,24 @@ export function createProjectFilesStore({
   initialSourceVersions,
   commentsVersion,
   gitVersion,
+  opened,
 }: {
   initial: ProjectNode[];
   projectId: string;
   initialSourceVersions: ProjectDetails["sourceVersions"];
   commentsVersion?: string;
   gitVersion?: string;
+  /**
+   * What opening the project read: the metadata's entity tag and the
+   * version of its metadata events. With them the workspace makes no metadata
+   * request on open, only after a newer event.
+   */
+  opened?: {
+    etag: string;
+    eventsVersion: number | undefined;
+    canWrite: boolean;
+    canComment: boolean;
+  };
 }) {
   const sourceVersions = { ...initialSourceVersions };
   const createdTextSources = new Map<string, string>();
@@ -52,7 +64,20 @@ export function createProjectFilesStore({
     etag: string;
     mutation: number;
     metadata: ProjectMetadata;
-  } | null = null;
+  } | null = opened
+    ? {
+        etag: opened.etag,
+        mutation,
+        metadata: {
+          nodes: initial,
+          sourceVersions: { ...initialSourceVersions },
+          canWrite: opened.canWrite,
+          canComment: opened.canComment,
+          commentsVersion,
+          gitVersion,
+        },
+      }
+    : null;
   let refreshQueue = Promise.resolve();
   let knownNodeIds = new Set(initial.map((node) => node.id));
   let status: {
@@ -63,7 +88,7 @@ export function createProjectFilesStore({
     gitVersion: string | undefined;
     sourcesVersion: string;
   } = {
-    canWrite: undefined,
+    canWrite: opened?.canWrite,
     error: "",
     deleted: new Set(),
     commentsVersion,
@@ -205,6 +230,8 @@ export function createProjectFilesStore({
   return {
     projectId,
     nodes,
+    /** The metadata events version opening read, when it could. */
+    openedEventsVersion: opened?.eventsVersion,
     sourceVersions: sourceVersions as Readonly<typeof sourceVersions>,
     /** Copies the known versions so a long operation reads a consistent set. */
     snapshotSourceVersions: () => ({ ...sourceVersions }),
@@ -375,7 +402,8 @@ export function ProjectFilesProvider({
     let refreshing = false;
     let pendingRefresh = false;
     let dirtyWhileHidden = false;
-    let seenVersion: number | null = null;
+    // Events up to the version opening read are already in the metadata.
+    let seenVersion: number | null = store.openedEventsVersion ?? null;
     let wasHidden = document.visibilityState === "hidden";
 
     const refresh = async (force = false) => {
@@ -438,9 +466,11 @@ export function ProjectFilesProvider({
       }
     };
 
-    // Initial fetch on open establishes the ETag and catches changes between
-    // route load and WebSocket connect. Subsequent updates arrive via push.
-    void refresh();
+    // Without the version opening read, fetch now: that establishes the ETag
+    // and catches changes between route load and WebSocket connect. With it,
+    // the first event shows whether anything changed. Later updates arrive
+    // via push.
+    if (store.openedEventsVersion === undefined) void refresh();
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {

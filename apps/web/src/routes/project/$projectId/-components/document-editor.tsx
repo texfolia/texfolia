@@ -81,7 +81,7 @@ import {
 } from "#/lib/editor/position";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { formatImageSnippet } from "#/lib/projects/upload";
-import { hasVisualMode } from "#/lib/rich-text/formats";
+import { hasVisualMode } from "#/lib/rich-text/visual-mode";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
@@ -101,6 +101,7 @@ import {
   useEditorComments,
 } from "#/routes/project/$projectId/-hooks/use-editor-comments";
 import { useEditorExtensions } from "#/routes/project/$projectId/-hooks/use-editor-extensions";
+import { useEditorMode } from "#/routes/project/$projectId/-hooks/use-editor-mode";
 import { useEditorShortcuts } from "#/routes/project/$projectId/-hooks/use-editor-shortcuts";
 import { useEditorSpellcheck } from "#/routes/project/$projectId/-hooks/use-editor-spellcheck";
 import { useLatexFormatter } from "#/routes/project/$projectId/-hooks/use-latex-formatter";
@@ -110,10 +111,16 @@ import {
   InsertFigureForm,
   InsertTableForm,
 } from "./insert-float";
+import { lazyPanel } from "./lazy-panel";
 import { PackageSuggestions } from "./package-suggestions";
 import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
 import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
-import { useEditorMode, VisualEditor } from "./visual-editor";
+
+// Tiptap and ProseMirror load only when a file is shown in visual mode.
+const VisualEditor = lazyPanel<EditorProps>("The visual editor", async () => {
+  const { VisualEditor } = await import("./visual-editor");
+  return VisualEditor;
+});
 
 // A constant, because a new object makes CodeMirror rebuild its extensions.
 const basicSetup = { history: false };

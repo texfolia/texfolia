@@ -9,6 +9,9 @@ import { DurableObject } from "cloudflare:workers";
 export class ProjectBuilds extends DurableObject {
   sockets = new Set();
   metadataVersion = 0;
+  metadataEventsVersion() {
+    return this.metadataVersion;
+  }
   invalidateAccess(userIds) {
     this.notifyMetadata();
   }

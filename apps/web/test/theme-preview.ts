@@ -45,6 +45,7 @@ const project: ProjectDetails = {
   sourceContents: { [mainId]: source },
   commentsVersion: "0:0",
   gitVersion: "",
+  opened: undefined,
   assistantAvailable: false,
   sourceVersions: { [mainId]: { objectKey: null, updatedAt: 0 } },
 };

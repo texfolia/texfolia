@@ -78,6 +78,7 @@ export function fixtureProject(
     ),
     commentsVersion: "0:0",
     gitVersion: "",
+    opened: undefined,
     assistantAvailable: true,
     sourceVersions: Object.fromEntries(
       nodes.map((node, index) => [

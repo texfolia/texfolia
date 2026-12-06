@@ -85,3 +85,8 @@ export async function notifyProjectCommentChanged(
     });
   }
 }
+
+/** The version of the project's metadata events its sockets would be sent. */
+export async function metadataEventsVersion(projectId: string) {
+  return (await buildsFor(projectId)).metadataEventsVersion();
+}

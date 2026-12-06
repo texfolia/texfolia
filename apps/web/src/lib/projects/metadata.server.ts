@@ -17,13 +17,13 @@ export async function gitVersion(
   return linked?.objectKey ?? "";
 }
 
-function liveNodes(tx: ProjectTransaction | Db, projectId: string) {
+export function liveNodes(tx: ProjectTransaction | Db, projectId: string) {
   return tx.query.projectNode.findMany({
     where: { projectId, deletedAt: { isNull: true } },
   });
 }
 
-function metadataOf(
+export function metadataOf(
   rows: (typeof projectNode.$inferSelect)[],
   { canWrite, canComment }: { canWrite: boolean; canComment: boolean },
 ) {
