@@ -18,3 +18,12 @@ export function createSyncTexWorker() {
     type: "module",
   });
 }
+
+export function createSearchWorker() {
+  return new Worker(
+    new URL("../../projects/search.worker.ts", import.meta.url),
+    {
+      type: "module",
+    },
+  );
+}

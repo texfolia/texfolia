@@ -20,14 +20,63 @@ export type ProseLint = {
   suggestions: ProseSuggestion[];
 };
 
-export type ProseRequest = {
-  id: number;
-  language: SpellingDialect;
-  texts: string[];
+/** A Harper lint mapped back to UTF-16 source offsets in the LaTeX file. */
+export type SourceProseDiagnostic = {
+  from: number;
+  to: number;
+  problem: string;
+  kind: string;
+  message: string;
+  /** Whether the source range reads identically to the extracted prose run. */
+  exact: boolean;
+  suggestions: ProseSuggestion[];
 };
 
+export type DocumentCheckOptions = {
+  docId: number;
+  language: SpellingDialect;
+  grammar: boolean;
+  /** Sent when the document text changed; omitted on background continuation. */
+  text?: string;
+  viewportFrom: number;
+  viewportTo: number;
+  urgentOnly: boolean;
+  signal?: AbortSignal;
+};
+
+export type DocumentCheckResult = {
+  diagnostics: SourceProseDiagnostic[];
+  hasMore: boolean;
+};
+
+export type ProseRequest =
+  | {
+      id: number;
+      language: SpellingDialect;
+      texts: string[];
+    }
+  | {
+      id: number;
+      type: "check-document";
+      docId: number;
+      language: SpellingDialect;
+      grammar: boolean;
+      text?: string;
+      viewportFrom: number;
+      viewportTo: number;
+      urgentOnly: boolean;
+    }
+  | {
+      id: number;
+      type: "close-document";
+      docId: number;
+    };
+
 export type ProseResponse =
-  { id: number; lints: ProseLint[][] } | { id: number; error: string };
+  | { id: number; lints: ProseLint[][] }
+  | { id: number; diagnostics: SourceProseDiagnostic[]; hasMore: boolean }
+  | { id: number; closed: true }
+  | { id: number; error: string };
 
 export type ProseChecker = {
   /** The lints of a text checked before, if they are still remembered. */
@@ -42,6 +91,13 @@ export type ProseChecker = {
     texts: readonly string[],
     options?: { urgent?: boolean; signal?: AbortSignal },
   ): Promise<ProseLint[][]>;
+  /**
+   * Extracts prose runs and lints a LaTeX document inside the worker, returning
+   * source-mapped diagnostics without running prose extraction on the main thread.
+   */
+  checkDocument(options: DocumentCheckOptions): Promise<DocumentCheckResult>;
+  /** Releases cached worker state for a closed editor document. */
+  closeDocument(docId: number): void;
 };
 
 type Entry = {
@@ -122,6 +178,8 @@ export function createProseChecker(
     request({ language, texts: batch.map(({ text }) => text) })
       .then((response) => {
         if ("error" in response) throw new Error(response.error);
+        if (!("lints" in response))
+          throw new Error("Unexpected response from grammar checker.");
         batch.forEach((sent, i) => {
           const lints = response.lints[i] ?? [];
           results.set(sent.key, lints);
@@ -176,6 +234,29 @@ export function createProseChecker(
             signal.aborted ? new Promise<never>(() => {}) : value,
           )
         : done;
+    },
+    checkDocument({ signal, ...options }) {
+      if (signal?.aborted) return new Promise(() => {});
+      const done = request({
+        type: "check-document",
+        ...options,
+      }).then((response) => {
+        if ("error" in response) throw new Error(response.error);
+        if (!("diagnostics" in response))
+          throw new Error("Unexpected response from grammar checker.");
+        return {
+          diagnostics: response.diagnostics,
+          hasMore: response.hasMore,
+        };
+      });
+      return signal
+        ? done.then((value) =>
+            signal.aborted ? new Promise<never>(() => {}) : value,
+          )
+        : done;
+    },
+    closeDocument(docId) {
+      void request({ type: "close-document", docId }).catch(() => {});
     },
   };
 }

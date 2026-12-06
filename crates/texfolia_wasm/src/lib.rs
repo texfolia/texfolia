@@ -1,33 +1,133 @@
 extern crate alloc;
 
-use alloc::{collections::BTreeMap, string::String};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 use texfolia_core::{
-    Category, Diagnostic, Document, FixKind, LintOptions, Location, RuleLevel, Span,
+    Category, Diagnostic, Document, DocumentSymbols, FixKind, LintOptions, Location, OutlineItem,
+    RuleLevel, Span, SplicedFile, SplicedSegment,
 };
 use wasm_bindgen::prelude::*;
 
 /// A LaTeX document that stays in WebAssembly memory between edits.
 #[wasm_bindgen]
-pub struct LatexDocument(Document<u16>);
+pub struct LatexDocument {
+    doc: Document<u16>,
+    packed_numbers: Vec<u32>,
+    packed_strings: String,
+}
 
 #[wasm_bindgen]
 impl LatexDocument {
     #[wasm_bindgen(constructor)]
     pub fn new(text: Vec<u16>) -> Self {
-        Self(Document::for_lint(text))
+        Self {
+            doc: Document::for_lint(text),
+            packed_numbers: Vec::new(),
+            packed_strings: String::new(),
+        }
+    }
+
+    /// Create an incremental document that retains the event stream for symbol & outline extraction.
+    #[wasm_bindgen(js_name = forAnalysis)]
+    pub fn for_analysis(text: Vec<u16>) -> Self {
+        Self {
+            doc: Document::new(text),
+            packed_numbers: Vec::new(),
+            packed_strings: String::new(),
+        }
     }
 
     /// Edit by UTF-16 offsets, including for strings with unpaired surrogates.
     pub fn replace(&mut self, from: usize, to: usize, text: &[u16]) -> Result<(), JsValue> {
-        self.0
+        self.doc
             .replace(Span::new(from, to), text)
+            .map_err(|_| JsValue::from_str("Edit is outside the document"))
+    }
+
+    /// Update the document to `text` using a minimal common-prefix/suffix incremental edit.
+    #[wasm_bindgen(js_name = setText)]
+    pub fn set_text(&mut self, text: &[u16]) -> Result<(), JsValue> {
+        let old = self.doc.text();
+        if old == text {
+            return Ok(());
+        }
+        let min_len = old.len().min(text.len());
+        let mut prefix = 0;
+        while prefix < min_len && old[prefix] == text[prefix] {
+            prefix += 1;
+        }
+        let max_suffix = min_len - prefix;
+        let mut suffix = 0;
+        while suffix < max_suffix && old[old.len() - 1 - suffix] == text[text.len() - 1 - suffix] {
+            suffix += 1;
+        }
+        let from = prefix;
+        let to = old.len() - suffix;
+        let replacement = &text[prefix..text.len() - suffix];
+        self.doc
+            .replace(Span::new(from, to), replacement)
             .map_err(|_| JsValue::from_str("Edit is outside the document"))
     }
 
     #[wasm_bindgen(js_name = scannedUnits)]
     pub fn scanned_units(&self) -> usize {
-        self.0.scanned_units()
+        self.doc.scanned_units()
+    }
+
+    /// Extract project-analysis symbols and outline markers as JSON.
+    pub fn symbols(&self) -> String {
+        let syms = self.doc.symbols();
+        serialize_symbols(&syms)
+    }
+
+    /// Pack Diagnostic[] into internal flat numeric + string buffers.
+    /// Returns the number of diagnostics. When 0, no buffers need to be read.
+    #[wasm_bindgen(js_name = packDiagnostics)]
+    pub fn pack_diagnostics(
+        &mut self,
+        rules: Option<String>,
+        path: Option<String>,
+    ) -> Result<u32, JsValue> {
+        self.pack_diagnostics_impl(rules, path, false, false)
+    }
+
+    #[wasm_bindgen(js_name = packSyntaxDiagnostics)]
+    pub fn pack_syntax_diagnostics(
+        &mut self,
+        rules: Option<String>,
+        path: Option<String>,
+    ) -> Result<u32, JsValue> {
+        self.pack_diagnostics_impl(rules, path, true, false)
+    }
+
+    #[wasm_bindgen(js_name = packOffsetDiagnostics)]
+    pub fn pack_offset_diagnostics(
+        &mut self,
+        rules: Option<String>,
+        path: Option<String>,
+    ) -> Result<u32, JsValue> {
+        self.pack_diagnostics_impl(rules, path, false, true)
+    }
+
+    #[wasm_bindgen(js_name = packOffsetSyntaxDiagnostics)]
+    pub fn pack_offset_syntax_diagnostics(
+        &mut self,
+        rules: Option<String>,
+        path: Option<String>,
+    ) -> Result<u32, JsValue> {
+        self.pack_diagnostics_impl(rules, path, true, true)
+    }
+
+    /// Flat numeric fields from the last `pack*Diagnostics` call.
+    #[wasm_bindgen(js_name = packedNumbers)]
+    pub fn packed_numbers(&self) -> Vec<u32> {
+        self.packed_numbers.clone()
+    }
+
+    /// Concatenated strings from the last `pack*Diagnostics` call, indexed by UTF-16 lengths.
+    #[wasm_bindgen(js_name = packedStrings)]
+    pub fn packed_strings(&self) -> String {
+        self.packed_strings.clone()
     }
 
     /// Return Diagnostic[] as JSON. The caller can decode it in its own realm.
@@ -70,6 +170,75 @@ impl LatexDocument {
 }
 
 impl LatexDocument {
+    fn pack_diagnostics_impl(
+        &mut self,
+        rules: Option<String>,
+        path: Option<String>,
+        syntax_only: bool,
+        with_offsets: bool,
+    ) -> Result<u32, JsValue> {
+        let rules = rules
+            .as_deref()
+            .map(parse_rules_json)
+            .transpose()
+            .map_err(JsValue::from_str)?;
+        let options = LintOptions {
+            rules: rules.as_ref(),
+            path: path.as_deref(),
+        };
+        let diagnostics = if syntax_only {
+            self.doc.syntax_diagnostics(options)
+        } else {
+            self.doc.diagnostics(options)
+        };
+        self.packed_numbers.clear();
+        self.packed_strings.clear();
+        if diagnostics.is_empty() {
+            return Ok(0);
+        }
+        self.packed_numbers.reserve(diagnostics.len() * 14);
+        for diag in &diagnostics {
+            self.packed_numbers.push(source_id(diag.source));
+            match rule_code_id(diag.code) {
+                Some(id) => self.packed_numbers.push(id),
+                None => {
+                    self.packed_numbers.push(u32::MAX);
+                    self.packed_numbers.push(utf16_len_str(diag.code));
+                    self.packed_strings.push_str(diag.code);
+                }
+            }
+            self.packed_numbers.push(severity_id(diag.severity));
+            self.packed_numbers.push(utf16_len_str(&diag.message));
+            self.packed_strings.push_str(&diag.message);
+            self.packed_numbers.push(u32::from(diag.path.is_some()));
+            if with_offsets {
+                let span = self.doc.location_span(&diag.location);
+                self.packed_numbers.push(span.from as u32);
+                self.packed_numbers.push(span.to as u32);
+            }
+            push_location(&mut self.packed_numbers, &diag.location);
+            self.packed_numbers.push(diag.fixes.len() as u32);
+            for fix in &diag.fixes {
+                self.packed_numbers.push(u32::from(fix.safe));
+                self.packed_numbers.push(utf16_len_str(&fix.title));
+                self.packed_strings.push_str(&fix.title);
+                self.packed_numbers.push(fix.edits.len() as u32);
+                for edit in &fix.edits {
+                    if with_offsets {
+                        let edit_span = self.doc.location_span(&edit.location);
+                        self.packed_numbers.push(edit_span.from as u32);
+                        self.packed_numbers.push(edit_span.to as u32);
+                    } else {
+                        push_location(&mut self.packed_numbers, &edit.location);
+                    }
+                    self.packed_numbers.push(utf16_len_str(&edit.text));
+                    self.packed_strings.push_str(&edit.text);
+                }
+            }
+        }
+        Ok(diagnostics.len() as u32)
+    }
+
     fn serialize_diagnostics(
         &self,
         rules: Option<String>,
@@ -87,9 +256,9 @@ impl LatexDocument {
             path: path.as_deref(),
         };
         let diagnostics = if syntax_only {
-            self.0.syntax_diagnostics(options)
+            self.doc.syntax_diagnostics(options)
         } else {
-            self.0.diagnostics(options)
+            self.doc.diagnostics(options)
         };
         let mut out = String::with_capacity(diagnostics.len() * 128 + 2);
         out.push('[');
@@ -98,7 +267,7 @@ impl LatexDocument {
                 out.push(',');
             }
             if with_offsets {
-                write_offset_diagnostic(&mut out, &self.0, diag);
+                write_offset_diagnostic(&mut out, &self.doc, diag);
             } else {
                 write_diagnostic(&mut out, diag);
             }
@@ -106,6 +275,203 @@ impl LatexDocument {
         out.push(']');
         Ok(out)
     }
+}
+
+/// Lint a spliced multi-file buffer in a single pass, attributing diagnostics
+/// and fixes back to their originating files.
+///
+/// `segments` is a flat array of 4-tuples: `[file_index, combined_from, combined_to, file_offset, ...]`.
+/// Empty strings in `file_paths` and `file_rules` mean `None`.
+#[wasm_bindgen(js_name = lintSpliced)]
+pub fn lint_spliced(
+    combined: &str,
+    segments: &[u32],
+    file_texts: Vec<String>,
+    file_paths: Vec<String>,
+    file_rules: Vec<String>,
+) -> Result<String, JsValue> {
+    if !segments.len().is_multiple_of(4) {
+        return Err(JsValue::from_str("segments length must be a multiple of 4"));
+    }
+    let parsed_rules: Vec<Option<BTreeMap<String, RuleLevel>>> = file_rules
+        .iter()
+        .map(|raw| {
+            if raw.is_empty() {
+                Ok(None)
+            } else {
+                parse_rules_json(raw).map(Some)
+            }
+        })
+        .collect::<Result<_, _>>()
+        .map_err(JsValue::from_str)?;
+
+    let spliced_segments: Vec<SplicedSegment> = segments
+        .chunks_exact(4)
+        .map(|chunk| SplicedSegment {
+            file_index: chunk[0] as usize,
+            combined_from: chunk[1] as usize,
+            combined_to: chunk[2] as usize,
+            file_offset: chunk[3] as usize,
+        })
+        .collect();
+
+    let spliced_files: Vec<SplicedFile<'_>> = file_texts
+        .iter()
+        .enumerate()
+        .map(|(i, text)| SplicedFile {
+            text: text.as_str(),
+            path: file_paths
+                .get(i)
+                .filter(|p| !p.is_empty())
+                .map(String::as_str),
+            rules: parsed_rules.get(i).and_then(Option::as_ref),
+        })
+        .collect();
+
+    let diagnostics = texfolia_core::lint_spliced(combined, &spliced_segments, &spliced_files);
+    let mut out = String::with_capacity(diagnostics.len() * 128 + 2);
+    out.push('[');
+    for (i, diag) in diagnostics.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_diagnostic(&mut out, diag);
+    }
+    out.push(']');
+    Ok(out)
+}
+
+fn source_id(source: &str) -> u32 {
+    match source {
+        "lint" => 0,
+        "syntax" => 1,
+        "project" => 2,
+        "compile" => 3,
+        "config" => 4,
+        _ => 0,
+    }
+}
+
+fn severity_id(level: RuleLevel) -> u32 {
+    match level {
+        RuleLevel::Error => 0,
+        RuleLevel::Warning => 1,
+        RuleLevel::Info => 2,
+        RuleLevel::Hint => 3,
+        RuleLevel::Off => 4,
+    }
+}
+
+fn rule_code_id(code: &str) -> Option<u32> {
+    texfolia_core::RULES
+        .iter()
+        .position(|rule| rule.code == code)
+        .map(|i| i as u32)
+}
+
+fn utf16_len_str(s: &str) -> u32 {
+    if s.is_ascii() {
+        s.len() as u32
+    } else {
+        s.encode_utf16().count() as u32
+    }
+}
+
+fn push_location(out: &mut Vec<u32>, loc: &Location) {
+    out.push(loc.line as u32);
+    out.push(loc.column.unwrap_or(0) as u32);
+    out.push(loc.end_line.unwrap_or(0) as u32);
+    out.push(loc.end_column.unwrap_or(0) as u32);
+}
+
+fn serialize_symbols(syms: &DocumentSymbols) -> String {
+    let mut out = String::with_capacity(256);
+    out.push_str("{\"labels\":[");
+    for (i, label) in syms.labels.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_json_str(&mut out, label);
+    }
+    out.push_str("],\"citations\":[");
+    for (i, sym) in syms.citations.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"key\":");
+        write_json_str(&mut out, &sym.key);
+        out.push_str(",\"from\":");
+        write_usize(&mut out, sym.span.from);
+        out.push_str(",\"to\":");
+        write_usize(&mut out, sym.span.to);
+        out.push('}');
+    }
+    out.push_str("],\"references\":[");
+    for (i, sym) in syms.references.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"key\":");
+        write_json_str(&mut out, &sym.key);
+        out.push_str(",\"from\":");
+        write_usize(&mut out, sym.span.from);
+        out.push_str(",\"to\":");
+        write_usize(&mut out, sym.span.to);
+        out.push('}');
+    }
+    out.push_str("],\"includes\":[");
+    for (i, inc) in syms.includes.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"command\":");
+        write_json_str(&mut out, inc.command);
+        out.push_str(",\"key\":");
+        write_json_str(&mut out, &inc.key);
+        out.push_str(",\"from\":");
+        write_usize(&mut out, inc.span.from);
+        out.push_str(",\"to\":");
+        write_usize(&mut out, inc.span.to);
+        out.push('}');
+    }
+    out.push_str("],\"graphicsPaths\":[");
+    for (i, gp) in syms.graphics_paths.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_json_str(&mut out, gp);
+    }
+    out.push_str("],\"packages\":[");
+    for (i, pkg) in syms.packages.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_json_str(&mut out, pkg);
+    }
+    out.push_str("],\"outline\":[");
+    for (i, item) in syms.outline.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        match item {
+            OutlineItem::Section { line, level, title } => {
+                out.push_str("{\"kind\":\"section\",\"line\":");
+                write_usize(&mut out, *line);
+                out.push_str(",\"level\":");
+                write_usize(&mut out, usize::from(*level));
+                out.push_str(",\"title\":");
+                write_json_str(&mut out, title);
+                out.push('}');
+            }
+            OutlineItem::Include { target } => {
+                out.push_str("{\"kind\":\"include\",\"target\":");
+                write_json_str(&mut out, target);
+                out.push('}');
+            }
+        }
+    }
+    out.push_str("]}");
+    out
 }
 
 #[wasm_bindgen]

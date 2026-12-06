@@ -1,13 +1,11 @@
 import { type Diagnostic, forEachDiagnostic, linter } from "@codemirror/lint";
-import {
-  ProseDocument,
-  type ProseRun,
-  proseRuns,
-  proseRunSource,
-} from "@texfolia/latex-prose";
-import { EditorView, StateEffect } from "@uiw/react-codemirror";
+import { EditorView, StateEffect, ViewPlugin } from "@uiw/react-codemirror";
 
-import type { ProseChecker, ProseLint, ProseSuggestion } from "./checker";
+import type {
+  ProseChecker,
+  ProseSuggestion,
+  SourceProseDiagnostic,
+} from "./checker";
 import { type SpellingDialect, spellingLanguageLabels } from "./languages";
 
 /** Dispatch after the personal dictionary changes to check again. */
@@ -28,100 +26,112 @@ export type SpellcheckOptions = {
   onError?: (message: string) => void;
 };
 
-const maxSuggestions = 5;
-// Runs this far around the visible text are checked before the rest.
-const urgentMargin = 4_000;
 const spellingKinds = new Set(["Spelling", "Typo"]);
+let nextDocId = 1;
 
-/** Whether a flagged word is worth reporting: acronyms and numbers aren't. */
-function checkable(word: string) {
-  if (word.length < 2 || /\p{N}|\\/u.test(word)) return false;
-  return word !== word.toUpperCase() || word === word.toLowerCase();
-}
-
-/** Whether `from, to` overlaps a placeholder, or touches one if `near`. */
-function nearPlaceholder(
-  run: ProseRun,
-  from: number,
-  to: number,
-  near: boolean,
-) {
-  const margin = near ? 1 : 0;
-  const list = run.placeholders;
-  for (let i = 0; i < list.length; i += 2)
-    if (
-      from < (list[i + 1] as number) + margin &&
-      to + margin > (list[i] as number)
-    )
-      return true;
-  return false;
-}
+type CachedResult = {
+  text: string;
+  complete: boolean;
+  diagnostics: SourceProseDiagnostic[];
+};
 
 /**
- * Checks the prose of a LaTeX file for spelling and grammar with Harper. The
- * prose comes from `@texfolia/latex-prose` as runs (paragraphs, headings,
- * captions, list items) of plain text, and each lint maps back to the source.
- * Runs on screen are checked first; the rest follow in the background. Lints
- * stay in the editor and are not reported to the Problems panel.
+ * Checks the prose of a LaTeX file for spelling and grammar with Harper. Prose
+ * extraction (`ProseDocument` + `proseRuns`) and Harper linting both run inside
+ * `harper.worker.ts`; the main thread only receives source-mapped diagnostics
+ * and filters them against the personal dictionary.
  */
 export function spellcheck(options: SpellcheckOptions) {
-  const { language, checker } = options;
+  const { language, grammar, checker } = options;
   const label = spellingLanguageLabels[language];
-  // Each editor's prose, which updates parse again only what changed.
-  const documents = new WeakMap<EditorView, ProseDocument>();
+  const docIds = new WeakMap<EditorView, number>();
+  const cached = new WeakMap<EditorView, CachedResult>();
   const passes = new WeakMap<EditorView, AbortController>();
+
+  function docIdOf(view: EditorView) {
+    let id = docIds.get(view);
+    if (id === undefined) {
+      id = nextDocId++;
+      docIds.set(view, id);
+    }
+    return id;
+  }
+
   return [
+    ViewPlugin.define((view) => ({
+      destroy() {
+        passes.get(view)?.abort();
+        const id = docIds.get(view);
+        if (id !== undefined) checker.closeDocument(id);
+      },
+    })),
     linter(
       async (view) => {
+        const text = view.state.doc.toString();
+        const prev = cached.get(view);
+        // Fast path: personal dictionary update or background completion on
+        // unchanged text — re-filter cached source diagnostics with zero work.
+        if (prev && prev.text === text && prev.complete) {
+          return toCodeMirrorDiagnostics(prev.diagnostics);
+        }
+
         passes.get(view)?.abort();
         const pass = new AbortController();
         passes.set(view, pass);
-        const text = view.state.doc.toString();
-        let prose = documents.get(view);
-        if (prose) prose.setText(text);
-        else {
-          prose = new ProseDocument(text, { mode: "check" });
-          documents.set(view, prose);
-        }
-        const runs = proseRuns(prose);
-        const { from: top, to: bottom } = view.viewport;
-        const onScreen: string[] = [];
-        const offScreen: string[] = [];
-        for (const run of runs) {
-          if (checker.cached(language, run.text)) continue;
-          const from = run.map[1] as number;
-          const to = run.map.at(-2) as number;
-          (to >= top - urgentMargin && from <= bottom + urgentMargin
-            ? onScreen
-            : offScreen
-          ).push(run.text);
-        }
+        const docId = docIdOf(view);
+        const { from: viewportFrom, to: viewportTo } = view.viewport;
+        const textChanged = !prev || prev.text !== text;
+
+        let result: {
+          diagnostics: SourceProseDiagnostic[];
+          hasMore: boolean;
+        };
         try {
-          await checker.lint(language, onScreen, {
-            urgent: true,
+          result = await checker.checkDocument({
+            docId,
+            language,
+            grammar,
+            text: textChanged ? text : undefined,
+            viewportFrom,
+            viewportTo,
+            urgentOnly: true,
             signal: pass.signal,
           });
         } catch (cause) {
           report(cause);
           return [];
         }
-        if (offScreen.length)
+
+        cached.set(view, {
+          text,
+          complete: !result.hasMore,
+          diagnostics: result.diagnostics,
+        });
+
+        if (result.hasMore) {
           checker
-            .lint(language, offScreen, { signal: pass.signal })
-            .then(() => {
-              if (passes.get(view) === pass && view.dom.isConnected)
+            .checkDocument({
+              docId,
+              language,
+              grammar,
+              viewportFrom,
+              viewportTo,
+              urgentOnly: false,
+              signal: pass.signal,
+            })
+            .then((full) => {
+              if (passes.get(view) === pass && view.dom.isConnected) {
+                cached.set(view, {
+                  text,
+                  complete: true,
+                  diagnostics: full.diagnostics,
+                });
                 view.dispatch({ effects: proseChecked.of() });
+              }
             }, report);
-        const diagnostics: Diagnostic[] = [];
-        for (const run of runs) {
-          const lints = checker.cached(language, run.text);
-          if (lints)
-            for (const lint of lints) {
-              const result = diagnostic(text, run, lint);
-              if (result) diagnostics.push(result);
-            }
         }
-        return diagnostics;
+
+        return toCodeMirrorDiagnostics(result.diagnostics);
       },
       {
         delay: 500,
@@ -163,77 +173,65 @@ export function spellcheck(options: SpellcheckOptions) {
     );
   }
 
-  function diagnostic(
-    source: string,
-    run: ProseRun,
-    lint: ProseLint,
-  ): Diagnostic | undefined {
-    const spelling = spellingKinds.has(lint.kind);
-    if (!spelling && !options.grammar) return undefined;
-    // Placeholders stand for math and citations, whose words Harper can't
-    // see, so it can't judge them or, except for spelling, what's next to them.
-    if (nearPlaceholder(run, lint.from, lint.to, !spelling)) return undefined;
-    // A list item, table cell or the text after a footnote may start in
-    // lowercase.
-    if (run.continued && lint.from === 0 && lint.kind === "Capitalization")
-      return undefined;
-    const problem = run.text.slice(lint.from, lint.to);
-    if (spelling && (!checkable(problem) || options.isKnown(problem)))
-      return undefined;
-    const { from, to } = proseRunSource(run, lint.from, lint.to);
-    if (to <= from && lint.to > lint.from) return undefined;
-    // Fixes apply only where the source reads exactly as the run.
-    const exact = source.slice(from, to) === problem;
-    const message = lint.message.replace(/`([^`]*)`/g, "“$1”");
-    const suggestions = exact ? lint.suggestions.slice(0, maxSuggestions) : [];
-    const result: Diagnostic = {
-      from,
-      to,
-      severity: "info",
-      markClass: spelling ? "cm-spelling" : "cm-grammar",
-      source: spelling ? "Spelling" : "Grammar",
-      message:
-        lint.kind === "Spelling"
-          ? `“${problem}” is not in the ${label} dictionary.`
-          : message,
-      renderMessage: (target) => {
-        const root = document.createElement("div");
-        root.appendChild(document.createTextNode(result.message));
-        if (target.state.readOnly || !suggestions.length) return root;
-        const list = document.createElement("div");
-        list.className = "cm-spellingSuggestions";
-        list.setAttribute(
-          "aria-label",
-          spelling ? "Spelling suggestions" : "Suggestions",
-        );
-        for (const suggestion of suggestions) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "cm-diagnosticAction";
-          button.textContent = suggestionLabel(suggestion, problem);
-          // Keep editor focus so the tooltip stays open until the click.
-          button.addEventListener("mousedown", (event) =>
-            event.preventDefault(),
+  function toCodeMirrorDiagnostics(
+    items: readonly SourceProseDiagnostic[],
+  ): Diagnostic[] {
+    const diagnostics: Diagnostic[] = [];
+    for (const item of items) {
+      const spelling = spellingKinds.has(item.kind);
+      if (!spelling && !grammar) continue;
+      if (spelling && options.isKnown(item.problem)) continue;
+      const { from, to, problem, suggestions } = item;
+      const result: Diagnostic = {
+        from,
+        to,
+        severity: "info",
+        markClass: spelling ? "cm-spelling" : "cm-grammar",
+        source: spelling ? "Spelling" : "Grammar",
+        message:
+          item.kind === "Spelling"
+            ? `“${problem}” is not in the ${label} dictionary.`
+            : item.message,
+        renderMessage: (target) => {
+          const root = document.createElement("div");
+          root.appendChild(document.createTextNode(result.message));
+          if (target.state.readOnly || !suggestions.length) return root;
+          const list = document.createElement("div");
+          list.className = "cm-spellingSuggestions";
+          list.setAttribute(
+            "aria-label",
+            spelling ? "Spelling suggestions" : "Suggestions",
           );
-          button.addEventListener("click", () =>
-            apply(target, result, suggestion),
-          );
-          list.appendChild(button);
-        }
-        root.appendChild(list);
-        return root;
-      },
-      actions:
-        options.addWord && lint.kind === "Spelling"
-          ? [
-              {
-                name: "Add to dictionary",
-                apply: () => options.addWord?.(problem),
-              },
-            ]
-          : [],
-    };
-    return result;
+          for (const suggestion of suggestions) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "cm-diagnosticAction";
+            button.textContent = suggestionLabel(suggestion, problem);
+            // Keep editor focus so the tooltip stays open until the click.
+            button.addEventListener("mousedown", (event) =>
+              event.preventDefault(),
+            );
+            button.addEventListener("click", () =>
+              apply(target, result, suggestion),
+            );
+            list.appendChild(button);
+          }
+          root.appendChild(list);
+          return root;
+        },
+        actions:
+          options.addWord && item.kind === "Spelling"
+            ? [
+                {
+                  name: "Add to dictionary",
+                  apply: () => options.addWord?.(problem),
+                },
+              ]
+            : [],
+      };
+      diagnostics.push(result);
+    }
+    return diagnostics;
   }
 }
 

@@ -17,13 +17,18 @@ import {
   useState,
 } from "react";
 
+import { createSearchWorker } from "#/lib/editor/latex/workers";
 import { mapLimit } from "#/lib/map-limit";
 import {
   planSingleReplacement,
   planTextReplacements,
   type ProjectSearchMatch,
-  searchProject,
+  type ProjectSearchResult,
 } from "#/lib/projects/search";
+import {
+  createProjectSearchClient,
+  type ProjectSearchClient,
+} from "#/lib/projects/search-client";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
 import { draftSources } from "#/lib/workspace/file-drafts";
 import {
@@ -89,19 +94,42 @@ export function ProjectSearch({
   );
 
   const shownReplacement = replaceVisible ? deferredReplacement : undefined;
-  const result = useMemo(
-    () =>
-      active
-        ? searchProject(
-            textEntries.map(
-              ({ path, text }) => [path, text] as [string, string],
-            ),
-            deferred,
-            { matchCase, regex: useRegex, replacement: shownReplacement },
-          )
-        : undefined,
-    [active, textEntries, deferred, matchCase, useRegex, shownReplacement],
+  const searchClient = useRef<ProjectSearchClient | null>(null);
+  const [result, setResult] = useState<ProjectSearchResult | undefined>(
+    undefined,
   );
+  useEffect(() => {
+    return () => {
+      searchClient.current?.dispose();
+      searchClient.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!active) {
+      setResult(undefined);
+      return;
+    }
+    searchClient.current ??= createProjectSearchClient(createSearchWorker);
+    searchClient.current.sync(textEntries);
+    let cancelled = false;
+    async function runSearch() {
+      try {
+        const next = await searchClient.current?.search(deferred, {
+          matchCase,
+          regex: useRegex,
+          replacement: shownReplacement,
+        });
+        if (!cancelled) setResult(next);
+      } catch {
+        if (!cancelled) setResult(undefined);
+      }
+    }
+    void runSearch();
+    return () => {
+      cancelled = true;
+    };
+  }, [active, textEntries, deferred, matchCase, useRegex, shownReplacement]);
 
   const canReplace =
     canWrite &&

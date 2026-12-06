@@ -11,6 +11,10 @@ export class LatexDocument {
      * Return Diagnostic[] as JSON. The caller can decode it in its own realm.
      */
     diagnostics(rules?: string | null, path?: string | null): string;
+    /**
+     * Create an incremental document that retains the event stream for symbol & outline extraction.
+     */
+    static forAnalysis(text: Uint16Array): LatexDocument;
     constructor(text: Uint16Array);
     /**
      * Return diagnostics with UTF-16 `from`/`to` offsets on both diagnostics and fix edits.
@@ -21,12 +25,45 @@ export class LatexDocument {
      */
     offsetSyntaxDiagnostics(rules?: string | null, path?: string | null): string;
     /**
+     * Pack Diagnostic[] into internal flat numeric + string buffers.
+     * Returns the number of diagnostics. When 0, no buffers need to be read.
+     */
+    packDiagnostics(rules?: string | null, path?: string | null): number;
+    packOffsetDiagnostics(rules?: string | null, path?: string | null): number;
+    packOffsetSyntaxDiagnostics(rules?: string | null, path?: string | null): number;
+    packSyntaxDiagnostics(rules?: string | null, path?: string | null): number;
+    /**
+     * Flat numeric fields from the last `pack*Diagnostics` call.
+     */
+    packedNumbers(): Uint32Array;
+    /**
+     * Concatenated strings from the last `pack*Diagnostics` call, indexed by UTF-16 lengths.
+     */
+    packedStrings(): string;
+    /**
      * Edit by UTF-16 offsets, including for strings with unpaired surrogates.
      */
     replace(from: number, to: number, text: Uint16Array): void;
     scannedUnits(): number;
+    /**
+     * Update the document to `text` using a minimal common-prefix/suffix incremental edit.
+     */
+    setText(text: Uint16Array): void;
+    /**
+     * Extract project-analysis symbols and outline markers as JSON.
+     */
+    symbols(): string;
     syntaxDiagnostics(rules?: string | null, path?: string | null): string;
 }
+
+/**
+ * Lint a spliced multi-file buffer in a single pass, attributing diagnostics
+ * and fixes back to their originating files.
+ *
+ * `segments` is a flat array of 4-tuples: `[file_index, combined_from, combined_to, file_offset, ...]`.
+ * Empty strings in `file_paths` and `file_rules` mean `None`.
+ */
+export function lintSpliced(combined: string, segments: Uint32Array, file_texts: string[], file_paths: string[], file_rules: string[]): string;
 
 /**
  * Read a texfolia.toml as the CLI and language server do. Returns
@@ -42,17 +79,27 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_latexdocument_free: (a: number, b: number) => void;
     readonly latexdocument_diagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_forAnalysis: (a: number, b: number) => number;
     readonly latexdocument_new: (a: number, b: number) => number;
     readonly latexdocument_offsetDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly latexdocument_offsetSyntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_packDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_packOffsetDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_packOffsetSyntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_packSyntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_packedNumbers: (a: number, b: number) => void;
+    readonly latexdocument_packedStrings: (a: number, b: number) => void;
     readonly latexdocument_replace: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_setText: (a: number, b: number, c: number, d: number) => void;
+    readonly latexdocument_symbols: (a: number, b: number) => void;
     readonly latexdocument_syntaxDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly lintSpliced: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly parseConfig: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly rules: (a: number) => void;
     readonly latexdocument_scannedUnits: (a: number) => number;
-    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
 }
 

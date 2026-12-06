@@ -1,5 +1,6 @@
 import type { BuildSnapshot } from "@texfolia/contracts";
 import type { FileDiagnostic } from "@texfolia/latex";
+import type { OutlineEntry } from "@texfolia/latex-analysis";
 import type { latexCompletion } from "@texfolia/latex-analysis/completion";
 import { createContext, type ReactNode, useContext } from "react";
 import { useStore } from "zustand";
@@ -12,6 +13,7 @@ import type { FormatSettings } from "#/lib/editor/latex/format";
 import type { LintRules } from "#/lib/editor/latex/language";
 import type { SyncTexBox, SyncTexHandle } from "#/lib/editor/latex/synctex";
 import type { EditorCommand } from "#/lib/editor/position";
+import type { Store } from "#/lib/external-store";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
 import type { Comments } from "#/routes/project/$projectId/-hooks/use-comments";
@@ -26,6 +28,8 @@ export type WorkspaceActions = {
   projectId: string;
   /** Each file's text. Subscribe to it to show text that changes. */
   drafts: FileDrafts;
+  /** Document outline emitted by the analysis worker. */
+  outline: Store<OutlineEntry[]>;
   /**
    * Connects a text file's document, or the scratchpad's, until the returned
    * function is called.

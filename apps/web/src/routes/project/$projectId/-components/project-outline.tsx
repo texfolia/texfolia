@@ -1,25 +1,17 @@
-import { type OutlineEntry, projectOutline } from "@texfolia/latex-analysis";
+import type { OutlineEntry } from "@texfolia/latex-analysis";
 import { Button } from "@texfolia/ui/components/button";
-import { useMemo } from "react";
+import { useSyncExternalStore } from "react";
 
-import {
-  useWorkspace,
-  useWorkspaceActions,
-} from "#/providers/workspace-provider";
-import { useDraftSources } from "#/routes/project/$projectId/-hooks/use-draft-sources";
+import { useWorkspaceActions } from "#/providers/workspace-provider";
+
+const emptyOutline: OutlineEntry[] = [];
 
 export function ProjectOutline({ open }: { open: boolean }) {
-  const { drafts, reveal } = useWorkspaceActions();
-  const { paths, main } = useWorkspace(({ paths, main }) => ({ paths, main }));
-  const sources = useDraftSources(drafts, paths, open);
-  const mainPath = main?.path;
-  const entries = useMemo(
-    () =>
-      projectOutline(
-        new Map(sources.map(({ path, text }) => [path, text])),
-        mainPath,
-      ),
-    [sources, mainPath],
+  const { outline, reveal } = useWorkspaceActions();
+  const entries = useSyncExternalStore(
+    outline.subscribe,
+    () => (open ? outline.get() : emptyOutline),
+    () => emptyOutline,
   );
   function branch(items: OutlineEntry[]) {
     return (

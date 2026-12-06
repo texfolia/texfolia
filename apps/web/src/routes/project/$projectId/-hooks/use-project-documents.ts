@@ -3,9 +3,10 @@ import {
   type AnalyzeResponse,
   emptyAnalysis,
   LatexAnalyzer,
+  type OutlineEntry,
 } from "@texfolia/latex-analysis";
 import { latexCompletion } from "@texfolia/latex-analysis/completion";
-import { emptyWordCount } from "@texfolia/latex-prose";
+import { emptyWordCount, type WordCount } from "@texfolia/latex-prose";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useStableValue } from "#/hooks/use-stable-value";
@@ -15,6 +16,70 @@ import { projectMainFile } from "#/lib/projects/main-file";
 import { type ProjectNode, projectPaths } from "#/lib/projects/paths";
 
 import { sameProblems } from "./use-workspace-problems";
+
+function sameWordCount(a: WordCount, b: WordCount): boolean {
+  if (a === b) return true;
+  if (
+    a.text !== b.text ||
+    a.headers !== b.headers ||
+    a.captions !== b.captions ||
+    a.total !== b.total ||
+    a.sections.length !== b.sections.length ||
+    a.files.length !== b.files.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.sections.length; i++) {
+    const sa = a.sections[i]!;
+    const sb = b.sections[i]!;
+    if (
+      sa.path !== sb.path ||
+      sa.line !== sb.line ||
+      sa.title !== sb.title ||
+      sa.level !== sb.level ||
+      sa.text !== sb.text ||
+      sa.headers !== sb.headers ||
+      sa.captions !== sb.captions
+    ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < a.files.length; i++) {
+    const fa = a.files[i]!;
+    const fb = b.files[i]!;
+    if (
+      fa.path !== fb.path ||
+      fa.text !== fb.text ||
+      fa.headers !== fb.headers ||
+      fa.captions !== fb.captions
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameOutline(
+  a: readonly OutlineEntry[],
+  b: readonly OutlineEntry[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ea = a[i]!;
+    const eb = b[i]!;
+    if (
+      ea.path !== eb.path ||
+      ea.line !== eb.line ||
+      ea.title !== eb.title ||
+      ea.level !== eb.level ||
+      !sameOutline(ea.children, eb.children)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function samePaths(
   a: ReadonlyMap<string, string>,
@@ -55,9 +120,11 @@ export function useProjectDocuments(
       revision: 0,
       analysis: emptyAnalysis,
       words: emptyWordCount,
+      outline: [],
     }),
   );
   const [words] = useState(() => createStore(emptyWordCount));
+  const [outline] = useState(() => createStore<OutlineEntry[]>([]));
   const [problems, setProblems] = useState<FileDiagnostic[]>(
     emptyAnalysis.problems,
   );
@@ -65,17 +132,16 @@ export function useProjectDocuments(
   useEffect(() => {
     analyzer.open((result) => {
       latest.set(result);
-      // Plain JSON from the worker. Most edits change neither the counts
-      // nor the problems.
-      if (JSON.stringify(words.get()) !== JSON.stringify(result.words))
-        words.set(result.words);
+      if (!sameWordCount(words.get(), result.words)) words.set(result.words);
+      if (!sameOutline(outline.get(), result.outline))
+        outline.set(result.outline);
       const next = result.analysis.problems;
       if (sameProblems(shownProblems.current, next)) return;
       shownProblems.current = next;
       setProblems(next);
     });
     return () => analyzer.close();
-  }, [analyzer, latest, words]);
+  }, [analyzer, latest, words, outline]);
   useEffect(
     () => analyzer.setProject(filenames, mainFile?.path),
     [analyzer, filenames, mainFile?.path],
@@ -98,6 +164,8 @@ export function useProjectDocuments(
     problems,
     /** The main document's word count, which follows every analysis. */
     words,
+    /** The document outline emitted by the analysis worker. */
+    outline,
     update,
     revision,
     completion,

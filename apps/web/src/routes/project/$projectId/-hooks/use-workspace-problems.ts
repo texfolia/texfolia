@@ -1,11 +1,68 @@
-import type { FileDiagnostic } from "@texfolia/latex";
+import type { DiagnosticFix, FileDiagnostic, TextEdit } from "@texfolia/latex";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { useStableValue } from "#/hooks/use-stable-value";
 
-// Problems are plain JSON, and each tool builds its fields in the same order.
+function sameEdit(a: TextEdit, b: TextEdit) {
+  return (
+    a === b ||
+    (a.line === b.line &&
+      a.column === b.column &&
+      a.endLine === b.endLine &&
+      a.endColumn === b.endColumn &&
+      a.text === b.text)
+  );
+}
+
+function sameFix(a: DiagnosticFix, b: DiagnosticFix) {
+  return (
+    a === b ||
+    (a.title === b.title &&
+      a.safe === b.safe &&
+      a.edits.length === b.edits.length &&
+      a.edits.every((edit, i) => {
+        const other = b.edits[i];
+        return other !== undefined && sameEdit(edit, other);
+      }))
+  );
+}
+
+function sameData(
+  a: FileDiagnostic["data"],
+  b: FileDiagnostic["data"],
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (!Object.hasOwn(b, key) || a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 function sameProblem(a: FileDiagnostic, b: FileDiagnostic) {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
+  if (a === b) return true;
+  if (
+    a.source !== b.source ||
+    a.code !== b.code ||
+    a.severity !== b.severity ||
+    a.message !== b.message ||
+    a.path !== b.path ||
+    a.line !== b.line ||
+    a.column !== b.column ||
+    a.endLine !== b.endLine ||
+    a.endColumn !== b.endColumn
+  ) {
+    return false;
+  }
+  if (!sameData(a.data, b.data)) return false;
+  const fixesA = a.fixes;
+  const fixesB = b.fixes;
+  if (fixesA === fixesB) return true;
+  if (!fixesA || !fixesB || fixesA.length !== fixesB.length) return false;
+  return fixesA.every((fix, i) => sameFix(fix, fixesB[i]!));
 }
 
 export function sameProblems(

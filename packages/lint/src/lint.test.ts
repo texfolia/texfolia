@@ -7,10 +7,12 @@ import * as v from "valibot";
 
 import * as browser from "./browser.js";
 import {
+  createAnalysisDocument,
   createLintDocument,
   fix,
   lint,
   type LintOptions,
+  lintSpliced,
   offsetFixEdits,
   parseConfig,
   rules,
@@ -505,5 +507,70 @@ describe("incremental session", () => {
     } finally {
       doc.dispose();
     }
+  });
+
+  test("createAnalysisDocument extracts symbols and outline incrementally", () => {
+    const doc = createAnalysisDocument(
+      "\\usepackage{amsmath}\n\\section{Intro}\n\\label{sec:intro}\n\\cite{knuth}\n",
+    );
+    try {
+      expect(doc.symbols()).toMatchObject({
+        packages: ["amsmath"],
+        labels: ["sec:intro"],
+        citations: [{ key: "knuth" }],
+        outline: [{ kind: "section", line: 2, level: 2, title: "Intro" }],
+      });
+      doc.setText(
+        "\\usepackage{amsmath}\n\\section{Intro}\n\\label{sec:intro}\n\\subsection{Next}\n\\ref{sec:intro}\n",
+      );
+      expect(doc.symbols()).toMatchObject({
+        packages: ["amsmath"],
+        labels: ["sec:intro"],
+        citations: [],
+        references: [{ key: "sec:intro" }],
+        outline: [
+          { kind: "section", line: 2, level: 2, title: "Intro" },
+          { kind: "section", line: 4, level: 3, title: "Next" },
+        ],
+      });
+    } finally {
+      doc.dispose();
+    }
+  });
+
+  test("lintSpliced attributes cross-file diagnostics back to originating files", () => {
+    const main = "\\begin{document}\n\\input{chapter}\n\\end{document}\n";
+    const chapter = "Wait... here.\n";
+    const combined = `\\begin{document}\n${chapter}\n\\end{document}\n`;
+    const prefixLen = "\\begin{document}\n".length;
+    const diagnostics = lintSpliced(
+      combined,
+      [
+        { fileIndex: 0, combinedFrom: 0, combinedTo: prefixLen, fileOffset: 0 },
+        {
+          fileIndex: 1,
+          combinedFrom: prefixLen,
+          combinedTo: prefixLen + chapter.length,
+          fileOffset: 0,
+        },
+        {
+          fileIndex: 0,
+          combinedFrom: prefixLen + chapter.length,
+          combinedTo: combined.length,
+          fileOffset: "\\begin{document}\n\\input{chapter}".length,
+        },
+      ],
+      [
+        { text: main, path: "main.tex" },
+        { text: chapter, path: "chapter.tex" },
+      ],
+    );
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      code: "ellipsis",
+      path: "chapter.tex",
+      line: 1,
+      column: 5,
+    });
   });
 });

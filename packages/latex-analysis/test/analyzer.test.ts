@@ -34,7 +34,12 @@ function setup() {
   analyzer.open(({ revision }) => results.push(revision));
   const answer = (revision: number) =>
     workers.at(-1)!.onmessage?.({
-      data: { revision, analysis: emptyAnalysis, words: emptyWordCount },
+      data: {
+        revision,
+        analysis: emptyAnalysis,
+        words: emptyWordCount,
+        outline: [],
+      },
     });
   return { analyzer, workers, results, answer };
 }
@@ -109,7 +114,12 @@ test("closing stops the worker and reopening starts another", () => {
   analyzer.close();
   expect(workers[0]!.terminated).toBe(true);
   workers[0]!.onmessage?.({
-    data: { revision: 1, analysis: emptyAnalysis, words: emptyWordCount },
+    data: {
+      revision: 1,
+      analysis: emptyAnalysis,
+      words: emptyWordCount,
+      outline: [],
+    },
   });
   expect(results).toEqual([]);
   analyzer.open(() => {});

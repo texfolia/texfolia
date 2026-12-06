@@ -98,3 +98,62 @@ export type LintSession = {
   /** Release the underlying document memory. */
   dispose(): void;
 };
+
+/** A symbol key with its UTF-16 offsets in the document. */
+export type SymbolAt = {
+  key: string;
+  from: number;
+  to: number;
+};
+
+/** An include-like directive extracted from a LaTeX file. */
+export type IncludeSymbol = SymbolAt & {
+  command: string;
+};
+
+/** One outline marker in document order: a section heading or an include. */
+export type OutlineItem =
+  | { kind: "section"; line: number; level: number; title: string }
+  | { kind: "include"; target: string };
+
+/** Extracted project-analysis symbols and outline markers for one LaTeX document. */
+export type DocumentSymbols = {
+  labels: string[];
+  citations: SymbolAt[];
+  references: SymbolAt[];
+  includes: IncludeSymbol[];
+  graphicsPaths: string[];
+  packages: string[];
+  outline: OutlineItem[];
+};
+
+/**
+ * An incremental LaTeX analysis document backed by `texfolia_core`.
+ * Retains the event stream so symbols and outline markers are extracted
+ * without re-scanning unchanged chunks.
+ */
+export type AnalysisDocument = {
+  /** Incrementally update the document to `text` via minimal prefix/suffix diff. */
+  setText(text: string): void;
+  /** Replace the UTF-16 range `[from, to)` with `text` and incrementally rescan. */
+  replace(from: number, to: number, text: string): void;
+  /** Extract labels, refs, citations, includes, graphicsPaths, packages, and outline items. */
+  symbols(): DocumentSymbols;
+  /** Release the underlying document memory. */
+  dispose(): void;
+};
+
+/** One contiguous slice of a spliced multi-file buffer. */
+export type SplicedSegment = {
+  fileIndex: number;
+  combinedFrom: number;
+  combinedTo: number;
+  fileOffset: number;
+};
+
+/** Metadata for one file participating in a spliced multi-file lint pass. */
+export type SplicedFileInput = {
+  text: string;
+  path?: string;
+  rules?: LintOptions["rules"];
+};

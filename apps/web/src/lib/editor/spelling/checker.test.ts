@@ -21,8 +21,10 @@ function fakeLints(text: string): ProseLint[] {
   }));
 }
 
+type TextLintRequest = Extract<ProseRequest, { texts: string[] }>;
+
 // Answers like the Harper worker, one request at a time, when `flush` runs.
-function fakeWorker(requests: ProseRequest[], fail = false) {
+function fakeWorker(requests: TextLintRequest[], fail = false) {
   const worker = {
     onmessage: null as ((event: { data: ProseResponse }) => void) | null,
     onerror: null as (() => void) | null,
@@ -31,6 +33,7 @@ function fakeWorker(requests: ProseRequest[], fail = false) {
       worker.terminated = true;
     },
     postMessage(data: ProseRequest) {
+      if (!("texts" in data)) return;
       requests.push(data);
       queueMicrotask(() => {
         if (fail) return worker.onerror?.();
@@ -44,7 +47,7 @@ function fakeWorker(requests: ProseRequest[], fail = false) {
 }
 
 test("lints texts and sends only texts it has not seen", async () => {
-  const requests: ProseRequest[] = [];
+  const requests: TextLintRequest[] = [];
   const checker = createProseChecker(() => fakeWorker(requests));
   const [first, second] = await checker.lint("en-US", ["teh end", "fine"]);
   expect(first?.map(({ from, to }) => [from, to])).toEqual([[0, 3]]);
@@ -61,7 +64,7 @@ test("lints texts and sends only texts it has not seen", async () => {
 });
 
 test("urgent texts go before queued ones", async () => {
-  const requests: ProseRequest[] = [];
+  const requests: TextLintRequest[] = [];
   const checker = createProseChecker(() => fakeWorker(requests));
   const long = Array.from({ length: 3 }, (_, i) => `${"x".repeat(3_000)} ${i}`);
   const background = checker.lint("en-US", long);
@@ -73,7 +76,7 @@ test("urgent texts go before queued ones", async () => {
 });
 
 test("an aborted pass leaves the queue", async () => {
-  const requests: ProseRequest[] = [];
+  const requests: TextLintRequest[] = [];
   const checker = createProseChecker(() => fakeWorker(requests));
   const pass = new AbortController();
   const texts = Array.from(
@@ -108,7 +111,7 @@ test("a worker failure rejects pending lints and restarts on retry", async () =>
 });
 
 test("a full cache still returns every text's lints", async () => {
-  const requests: ProseRequest[] = [];
+  const requests: TextLintRequest[] = [];
   const checker = createProseChecker(() => fakeWorker(requests), { runs: 1 });
   const lints = await checker.lint("en-US", ["teh a", "b", "c teh"]);
   expect(lints.map((list) => list.length)).toEqual([1, 0, 1]);
