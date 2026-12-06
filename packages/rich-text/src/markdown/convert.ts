@@ -447,6 +447,25 @@ function writeBlocks(content: Fragment, writer: SourceWriter) {
   });
 }
 
+/** The separator written after `previous`, before `next` (or end of doc). */
+export function markdownBlockSeparator(
+  previous: ProseMirrorNode,
+  next: ProseMirrorNode | null,
+) {
+  return next ? separator(previous, next) : String(previous.attrs.gap ?? "");
+}
+
+/** Serializes one top-level block without its trailing separator. */
+export function serializeMarkdownBlock(
+  node: ProseMirrorNode,
+  pos = 0,
+  map?: SourceMap,
+) {
+  const writer = new SourceWriter(map);
+  writeBlock(node, pos, writer);
+  return writer.out;
+}
+
 export function serializeMarkdown(doc: ProseMirrorNode, map?: SourceMap) {
   const writer = new SourceWriter(map);
   writeBlocks(doc.content, writer);

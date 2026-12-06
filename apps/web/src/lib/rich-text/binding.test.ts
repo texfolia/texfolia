@@ -1,35 +1,33 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  latexSchema,
-  parseLatex,
-  serializeLatex,
-} from "@texfolia/rich-text/latex";
+import { latexSchema, serializeLatex } from "@texfolia/rich-text/latex";
 import {
   markdownSchema,
-  parseMarkdown,
   serializeMarkdown,
 } from "@texfolia/rich-text/markdown";
 import type { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { DecorationSet } from "@tiptap/pm/view";
+import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 
 import {
   applyTextChanges,
   SourceBinding,
   type SourceFormat,
+  sourceMapFor,
   sourceSyncMeta,
   textChanges,
 } from "./binding";
+import {
+  refreshDecorations,
+  SourceDecorations,
+  type SourceRange,
+} from "./decorations";
+import { latexFormat, markdownFormat } from "./formats";
 
-const latex: SourceFormat = {
-  parse: (source, schema) => parseLatex(source, schema),
-  serialize: serializeLatex,
-};
-const markdown: SourceFormat = {
-  parse: (source, schema) => parseMarkdown(source, schema),
-  serialize: serializeMarkdown,
-};
+const latex = latexFormat;
+const markdown = markdownFormat;
 
 /** Enough of a Tiptap editor for the binding, without a DOM. */
 class FakeEditor {
@@ -217,5 +215,305 @@ describe("SourceBinding", () => {
     expect(text.toString()).toBe(
       "Ask @[Ann](mention:u1) @[Bo](mention:u2)today.\n",
     );
+  });
+
+  test("avoids full-document serialize and parse on keystrokes in a 50+ KiB doc", () => {
+    const paragraphs: string[] = [
+      "\\documentclass{article}\n\\begin{document}\n",
+    ];
+    for (let i = 0; i < 350; i++) {
+      paragraphs.push(
+        `\\section{Section ${i}}\nLorem ipsum dolor sit amet, consectetur adipiscing elit. Paragraph number ${i} with $x_${i} + y_${i} = z_${i}$ and more prose to exceed fifty kilobytes easily.\n\n`,
+      );
+    }
+    paragraphs.push("\\end{document}\n");
+    const largeSource = paragraphs.join("");
+    expect(largeSource.length).toBeGreaterThan(50_000);
+
+    let fullSerializeCalls = 0;
+    let parseCalls = 0;
+    let blockSerializeCalls = 0;
+    const spiedFormat: SourceFormat = {
+      parse: (src, schema) => {
+        parseCalls++;
+        return latex.parse(src, schema);
+      },
+      serialize: (doc, map) => {
+        fullSerializeCalls++;
+        return latex.serialize(doc, map);
+      },
+      serializeBlock: (node, pos, map) => {
+        blockSerializeCalls++;
+        return latex.serializeBlock!(node, pos, map);
+      },
+      blockSeparator: latex.blockSeparator,
+    };
+
+    const doc = new Y.Doc();
+    const text = doc.getText("source");
+    text.insert(0, largeSource);
+    const undoManager = new Y.UndoManager(text);
+    const editor = new FakeEditor(latex.parse(largeSource, latexSchema));
+    const binding = new SourceBinding(
+      editor as unknown as Editor,
+      { doc, text, undoManager },
+      spiedFormat,
+    );
+
+    // Reset counters after initial reconcile.
+    fullSerializeCalls = 0;
+    parseCalls = 0;
+    blockSerializeCalls = 0;
+
+    // Type 10 characters in the middle of the document.
+    const pos = find(editor, "Paragraph number 125");
+    for (const ch of "Hello 100%") {
+      const current = find(editor, "Paragraph number 125");
+      editor.dispatch(editor.state.tr.insertText(ch, current));
+    }
+
+    expect(fullSerializeCalls).toBe(0);
+    expect(parseCalls).toBe(0);
+    // Only 1 block serialized per keystroke (10 total, not 10 * 500 blocks).
+    expect(blockSerializeCalls).toBe(10);
+    expect(text.toString()).toBe(serializeLatex(editor.state.doc));
+    expect(text.toString()).toContain("Hello 100\\%Paragraph number 125");
+
+    // Position and cursor lookups also avoid full serialization.
+    const offset = binding.toSource(pos);
+    expect(offset).toBeGreaterThan(20_000);
+    const cursor = binding.cursorPosition(pos);
+    expect(cursor.line).toBeGreaterThan(200);
+    expect(fullSerializeCalls).toBe(0);
+
+    binding.destroy();
+  });
+
+  test("handles block splits, joins, and deletions incrementally", () => {
+    const initial = "\\section{One}\nAlpha.\n\nBeta.\n\nGamma.\n";
+    const { editor, text, binding } = setup(initial);
+
+    // Split "Beta." into "Be" and "ta."
+    const splitAt = find(editor, "ta.");
+    editor.dispatch(editor.state.tr.split(splitAt));
+    expect(text.toString()).toBe(serializeLatex(editor.state.doc));
+    expect(text.toString()).toContain("Be\n\nta.");
+
+    // Delete the last block ("Gamma.")
+    const lastStart =
+      editor.state.doc.content.size - editor.state.doc.lastChild!.nodeSize;
+    editor.dispatch(
+      editor.state.tr.delete(lastStart, editor.state.doc.content.size),
+    );
+    expect(text.toString()).toBe(serializeLatex(editor.state.doc));
+    expect(text.toString()).not.toContain("Gamma");
+
+    binding.destroy();
+  });
+
+  test("incremental toSource, toPosition, and cursorPosition match full SourceMap", () => {
+    const complexLatex = [
+      "\\documentclass{article}",
+      "\\begin{document}",
+      "\\section{Intro}\\label{sec:intro}",
+      "Hello \\textbf{world} with $E=mc^2$ and 100\\%.",
+      "",
+      "\\begin{itemize}",
+      "  \\item First item",
+      "  \\item Second item",
+      "\\end{itemize}",
+      "",
+      "Final paragraph.",
+      "\\end{document}",
+      "",
+    ].join("\n");
+
+    const complexMarkdown = [
+      "# Title",
+      "",
+      "Ask @[Ann](mention:u1) about **bold** and `code`.",
+      "",
+      "- Item one",
+      "- Item two",
+      "",
+      "```ts",
+      "const x = 1;",
+      "```",
+      "",
+      "End.",
+      "",
+    ].join("\n");
+
+    const naiveLineCol = (src: string, offset: number) => {
+      let line = 1;
+      let lastNl = -1;
+      for (let i = 0; i < offset && i < src.length; i++) {
+        if (src[i] === "\n") {
+          line++;
+          lastNl = i;
+        }
+      }
+      return { line, column: offset - lastNl };
+    };
+
+    for (const [src, fmt] of [
+      [complexLatex, latex],
+      [complexMarkdown, markdown],
+    ] as const) {
+      const { editor, binding, text } = setup(src, fmt);
+      const checkAll = () => {
+        const currentDoc = editor.state.doc;
+        const fullSrc = text.toString();
+        const fullMap = sourceMapFor(fmt, currentDoc);
+        for (let pos = 0; pos <= currentDoc.content.size; pos++) {
+          expect(binding.toSource(pos, 1)).toBe(fullMap.toSource(pos, 1));
+          expect(binding.toSource(pos, -1)).toBe(fullMap.toSource(pos, -1));
+          expect(binding.cursorPosition(pos)).toEqual(
+            naiveLineCol(fullSrc, fullMap.toSource(pos, 1)),
+          );
+        }
+        for (let offset = 0; offset <= fullSrc.length; offset++) {
+          expect(binding.toPosition(offset)).toBe(
+            Math.min(fullMap.toPosition(offset), currentDoc.content.size),
+          );
+        }
+      };
+
+      checkAll();
+      // Edit locally without reconcile and verify again.
+      const editPos = find(editor, fmt === latex ? "world" : "bold");
+      editor.dispatch(editor.state.tr.insertText("edited ", editPos));
+      checkAll();
+      binding.destroy();
+    }
+  });
+
+  test("re-parses only dirty blocks on settle in markdown", async () => {
+    const note = "# Heading\n\nFirst paragraph.\n\nSecond paragraph.\n";
+    let parsedSources: string[] = [];
+    const spiedMarkdown: SourceFormat = {
+      ...markdown,
+      parse: (src, schema) => {
+        parsedSources.push(src);
+        return markdown.parse(src, schema);
+      },
+    };
+    const doc = new Y.Doc();
+    const text = doc.getText("source");
+    text.insert(0, note);
+    const editor = new FakeEditor(markdown.parse(note, markdownSchema));
+    const binding = new SourceBinding(
+      editor as unknown as Editor,
+      { doc, text },
+      spiedMarkdown,
+    );
+    parsedSources = [];
+
+    const at = find(editor, "Second");
+    editor.dispatch(editor.state.tr.insertText("*italic* ", at));
+    expect(text.toString()).toContain("*italic* Second paragraph.");
+
+    // Wait for the 800ms settle timer.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(parsedSources.length).toBe(1);
+    // Only the edited block was parsed, not the whole document.
+    expect(parsedSources[0]).toBe("*italic* Second paragraph.\n");
+    expect(text.toString()).toBe(serializeMarkdown(editor.state.doc));
+
+    // Verify italic mark was applied.
+    let foundItalic = false;
+    editor.state.doc.descendants((node) => {
+      if (node.isText && node.text === "italic") {
+        foundItalic = node.marks.some((mark) => mark.type.name === "italic");
+      }
+    });
+    expect(foundItalic).toBe(true);
+    binding.destroy();
+  });
+});
+
+describe("SourceDecorations", () => {
+  test("maps decorations through tr.mapping on local edits without calling sourceMapFor", () => {
+    const src = "\\section{Intro}\nHello world.\n\nSecond paragraph.\n";
+    const ydoc = new Y.Doc();
+    const ytext = ydoc.getText("source");
+    ytext.insert(0, src);
+    const awareness = new Awareness(ydoc);
+    let serializeCalls = 0;
+    const spiedFormat: SourceFormat = {
+      ...latex,
+      serialize: (doc, map) => {
+        serializeCalls++;
+        return latex.serialize(doc, map);
+      },
+    };
+
+    const wordStart = src.indexOf("world");
+    const commentRanges: SourceRange[] = [
+      { id: "c1", from: wordStart, to: wordStart + 5 },
+    ];
+
+    const extension = SourceDecorations.configure({
+      format: spiedFormat,
+      doc: ydoc,
+      text: ytext,
+      awareness,
+      comments: () => ({ ranges: commentRanges }),
+    });
+    const plugins = extension.config.addProseMirrorPlugins!.call({
+      name: extension.name,
+      options: extension.options,
+      storage: {},
+      editor: {} as Editor,
+      type: null,
+      parent: undefined,
+    });
+    const plugin = plugins[0]!;
+
+    const initialDoc = latex.parse(src, latexSchema);
+    let state = EditorState.create({ doc: initialDoc, plugins: [plugin] });
+
+    // Initial decoration for "world".
+    const initialDecos = plugin.getState(state) as DecorationSet;
+    const [initialComment] = initialDecos.find();
+    expect(initialComment).toBeDefined();
+    expect(
+      state.doc.textBetween(initialComment!.from, initialComment!.to),
+    ).toBe("world");
+
+    // Reset counter after init.
+    serializeCalls = 0;
+
+    // Insert text before "world" (local keystroke, no sourceSyncMeta).
+    let helloPos = -1;
+    state.doc.descendants((node, pos) => {
+      if (helloPos < 0 && node.isText && node.text?.includes("Hello"))
+        helloPos = pos;
+    });
+    state = state.apply(state.tr.insertText("Well, ", helloPos));
+
+    // Local edit MUST NOT serialize the document to rebuild decorations.
+    expect(serializeCalls).toBe(0);
+
+    // Comment decoration should have shifted by +6 and still cover "world".
+    const mappedDecos = plugin.getState(state) as DecorationSet;
+    const [mappedComment] = mappedDecos.find();
+    expect(mappedComment).toBeDefined();
+    expect(mappedComment!.from).toBe(initialComment!.from + 6);
+    expect(mappedComment!.to).toBe(initialComment!.to + 6);
+    expect(state.doc.textBetween(mappedComment!.from, mappedComment!.to)).toBe(
+      "world",
+    );
+
+    // Explicit refreshDecorations DOES rebuild.
+    let dispatched: Transaction | null = null;
+    refreshDecorations((tr) => {
+      dispatched = tr;
+    }, state);
+    expect(dispatched).not.toBeNull();
+    state = state.apply(dispatched!);
+    expect(serializeCalls).toBe(1);
+
+    awareness.destroy();
   });
 });
