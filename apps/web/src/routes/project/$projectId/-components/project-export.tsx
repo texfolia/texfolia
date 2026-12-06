@@ -1,4 +1,5 @@
 import { IconDownload } from "@tabler/icons-react";
+import { buildSnapshotSchema } from "@texfolia/contracts";
 import { Button } from "@texfolia/ui/components/button";
 import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
@@ -9,6 +10,7 @@ import {
   DialogTitle,
 } from "@texfolia/ui/components/dialog";
 import { type Ref, useImperativeHandle, useState } from "react";
+import * as v from "valibot";
 
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
@@ -56,10 +58,12 @@ export function ProjectExport({
             `/api/compile/${encodeURIComponent(projectId)}`,
           );
           if (snapshotResponse.ok) {
-            const snapshot = (await snapshotResponse.json()) as {
-              artifacts?: { files?: typeof artifactFiles } | null;
-            };
-            artifactFiles = snapshot.artifacts?.files ?? artifactFiles;
+            const parsed = v.safeParse(
+              buildSnapshotSchema,
+              await snapshotResponse.json(),
+            );
+            if (parsed.success)
+              artifactFiles = parsed.output.artifacts?.files ?? artifactFiles;
           }
         }
         files.push(
