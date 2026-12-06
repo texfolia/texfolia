@@ -1,6 +1,8 @@
 import type { Diagnostic, ParseConfigResult, RuleLevel } from "@texfolia/latex";
 
 import {
+  decodePackedDiagnostics,
+  decodePackedOffsetDiagnostics,
   offsetFixEdits,
   ruleLevel,
   rules,
@@ -11,34 +13,54 @@ import {
   unknownRules,
 } from "./shared.js";
 import type {
+  AnalysisDocument,
+  DocumentSymbols,
   FixOptions,
   FixResult,
   LintInitOptions,
   LintOptions,
   LintSession,
   OffsetDiagnostic,
+  SplicedFileInput,
+  SplicedSegment,
 } from "./types.js";
 import initWasm, {
   initSync,
   LatexDocument as WasmLatexDocument,
+  lintSpliced as wasmLintSpliced,
   parseConfig as wasmParseConfig,
 } from "./wasm/texfolia_wasm.js";
 
-export { offsetFixEdits, ruleLevel, rules, rulesByCode, unknownRules };
+export {
+  decodePackedDiagnostics,
+  decodePackedOffsetDiagnostics,
+  offsetFixEdits,
+  ruleLevel,
+  rules,
+  rulesByCode,
+  unknownRules,
+};
 export type {
+  AnalysisDocument,
   ApplyFixesOptions,
+  DocumentSymbols,
   FixOptions,
   FixResult,
+  IncludeSymbol,
   LintInitOptions,
   LintOptions,
   LintSession,
   OffsetDiagnostic,
   OffsetEdit,
   OffsetFix,
+  OutlineItem,
   Rule,
   RuleCategory,
   RuleFixKind,
   RuleMeta,
+  SplicedFileInput,
+  SplicedSegment,
+  SymbolAt,
 } from "./types.js";
 
 type NativeDocument = {
@@ -194,21 +216,73 @@ export function createLintDocument(text: string): LintSession {
     },
     diagnostics(options = {}) {
       if (disposed) return [];
-      return JSON.parse(
-        doc.offsetDiagnostics(serializeRules(options.rules), options.path),
-      ) as OffsetDiagnostic[];
+      const count = doc.packOffsetDiagnostics(
+        serializeRules(options.rules),
+        options.path,
+      );
+      if (count === 0) return [];
+      return decodePackedOffsetDiagnostics(
+        count,
+        doc.packedNumbers(),
+        doc.packedStrings(),
+        options.path,
+      );
     },
     syntaxDiagnostics(options = {}) {
       if (disposed) return [];
-      return JSON.parse(
-        doc.offsetSyntaxDiagnostics(
-          serializeRules(options.rules),
-          options.path,
-        ),
-      ) as OffsetDiagnostic[];
+      const count = doc.packOffsetSyntaxDiagnostics(
+        serializeRules(options.rules),
+        options.path,
+      );
+      if (count === 0) return [];
+      return decodePackedOffsetDiagnostics(
+        count,
+        doc.packedNumbers(),
+        doc.packedStrings(),
+        options.path,
+      );
     },
     scannedUnits() {
       return disposed ? 0 : doc.scannedUnits();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      doc.free();
+    },
+  };
+}
+
+/**
+ * Creates an incremental UTF-16 LaTeX analysis document backed by WebAssembly
+ * that retains the event stream for symbol and outline extraction.
+ */
+export function createAnalysisDocument(text: string): AnalysisDocument {
+  ensureWasmSync();
+  const doc = WasmLatexDocument.forAnalysis(stringToUtf16(text));
+  let disposed = false;
+  return {
+    setText(next) {
+      if (disposed) return;
+      doc.setText(stringToUtf16(next));
+    },
+    replace(from, to, replacement) {
+      if (disposed) return;
+      doc.replace(from, to, stringToUtf16(replacement));
+    },
+    symbols() {
+      if (disposed) {
+        return {
+          labels: [],
+          citations: [],
+          references: [],
+          includes: [],
+          graphicsPaths: [],
+          packages: [],
+          outline: [],
+        };
+      }
+      return JSON.parse(doc.symbols()) as DocumentSymbols;
     },
     dispose() {
       if (disposed) return;
@@ -241,12 +315,47 @@ export function lint(text: string, options: LintOptions = {}): Diagnostic[] {
   ensureWasmSync();
   const doc = new WasmLatexDocument(stringToUtf16(text));
   try {
-    return JSON.parse(
-      doc.diagnostics(serializeRules(options.rules), options.path),
-    ) as Diagnostic[];
+    const count = doc.packDiagnostics(
+      serializeRules(options.rules),
+      options.path,
+    );
+    if (count === 0) return [];
+    return decodePackedDiagnostics(
+      count,
+      doc.packedNumbers(),
+      doc.packedStrings(),
+      options.path,
+    );
   } finally {
     doc.free();
   }
+}
+
+/**
+ * Lints a spliced multi-file buffer in a single pass, attributing every
+ * diagnostic and fix back to its originating file.
+ */
+export function lintSpliced(
+  combined: string,
+  segments: readonly SplicedSegment[],
+  files: readonly SplicedFileInput[],
+): Diagnostic[] {
+  ensureWasmSync();
+  if (!files.length || !segments.length) return [];
+  const flatSegments = new Uint32Array(segments.length * 4);
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    flatSegments[i * 4] = seg.fileIndex;
+    flatSegments[i * 4 + 1] = seg.combinedFrom;
+    flatSegments[i * 4 + 2] = seg.combinedTo;
+    flatSegments[i * 4 + 3] = seg.fileOffset;
+  }
+  const fileTexts = files.map((file) => file.text);
+  const filePaths = files.map((file) => file.path ?? "");
+  const fileRules = files.map((file) => serializeRules(file.rules) ?? "");
+  return JSON.parse(
+    wasmLintSpliced(combined, flatSegments, fileTexts, filePaths, fileRules),
+  ) as Diagnostic[];
 }
 
 /** Lints and applies fixes until none apply, at most ten rounds. */

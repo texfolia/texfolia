@@ -7,6 +7,7 @@ import {
 import { maskLatexSource, type WordCount } from "@texfolia/latex-prose";
 
 import { bibEntryKeys, similarKeys } from "./bibtex";
+import type { OutlineEntry } from "./outline";
 
 export type { FileDiagnostic };
 
@@ -355,4 +356,5 @@ export type AnalyzeResponse = {
   revision: number;
   analysis: LatexAnalysis;
   words: WordCount;
+  outline: OutlineEntry[];
 };

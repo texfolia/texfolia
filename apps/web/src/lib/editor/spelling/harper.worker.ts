@@ -1,3 +1,9 @@
+import {
+  ProseDocument,
+  type ProseRun,
+  proseRuns,
+  proseRunSource,
+} from "@texfolia/latex-prose";
 import { Dialect, LocalLinter, SuggestionKind } from "harper.js";
 // The slim binary is Harper on its own; the full one fetches both binaries.
 import { slimBinary } from "harper.js/slimBinary";
@@ -7,8 +13,10 @@ import type {
   ProseRequest,
   ProseResponse,
   ProseSuggestion,
+  SourceProseDiagnostic,
 } from "./checker";
 import type { SpellingDialect } from "./languages";
+import { LruCache } from "./lru-cache";
 
 const dialects: Record<SpellingDialect, Dialect> = {
   "en-US": Dialect.American,
@@ -92,13 +100,153 @@ export async function lintText(linter: LocalLinter, text: string) {
   return result;
 }
 
+const maxSuggestions = 5;
+const urgentMargin = 4_000;
+const spellingKinds = new Set(["Spelling", "Typo"]);
+const runCache = new LruCache<string, ProseLint[]>(20_000);
+const documents = new Map<
+  number,
+  { prose: ProseDocument; text: string; runs: ProseRun[] }
+>();
+
+/** Whether a flagged word is worth reporting: acronyms and numbers aren't. */
+function checkable(word: string) {
+  if (word.length < 2 || /\p{N}|\\/u.test(word)) return false;
+  return word !== word.toUpperCase() || word === word.toLowerCase();
+}
+
+/** Whether `from, to` overlaps a placeholder, or touches one if `near`. */
+function nearPlaceholder(
+  run: ProseRun,
+  from: number,
+  to: number,
+  near: boolean,
+) {
+  const margin = near ? 1 : 0;
+  const list = run.placeholders;
+  for (let i = 0; i < list.length; i += 2)
+    if (
+      from < (list[i + 1] as number) + margin &&
+      to + margin > (list[i] as number)
+    )
+      return true;
+  return false;
+}
+
+function mapRunLint(
+  source: string,
+  run: ProseRun,
+  lint: ProseLint,
+  grammar: boolean,
+): SourceProseDiagnostic | undefined {
+  const spelling = spellingKinds.has(lint.kind);
+  if (!spelling && !grammar) return undefined;
+  // Placeholders stand for math and citations, whose words Harper can't
+  // see, so it can't judge them or, except for spelling, what's next to them.
+  if (nearPlaceholder(run, lint.from, lint.to, !spelling)) return undefined;
+  // A list item, table cell or the text after a footnote may start in
+  // lowercase.
+  if (run.continued && lint.from === 0 && lint.kind === "Capitalization")
+    return undefined;
+  const problem = run.text.slice(lint.from, lint.to);
+  if (spelling && !checkable(problem)) return undefined;
+  const { from, to } = proseRunSource(run, lint.from, lint.to);
+  if (to <= from && lint.to > lint.from) return undefined;
+  const exact = source.slice(from, to) === problem;
+  const message = lint.message.replace(/`([^`]*)`/g, "“$1”");
+  return {
+    from,
+    to,
+    problem,
+    kind: lint.kind,
+    message,
+    exact,
+    suggestions: exact ? lint.suggestions.slice(0, maxSuggestions) : [],
+  };
+}
+
+async function checkDocument(
+  request: Extract<ProseRequest, { type: "check-document" }>,
+): Promise<Extract<ProseResponse, { diagnostics: SourceProseDiagnostic[] }>> {
+  let state = documents.get(request.docId);
+  if (request.text !== undefined) {
+    if (state) {
+      if (state.text !== request.text) {
+        state.prose.setText(request.text);
+        state.text = request.text;
+        state.runs = proseRuns(state.prose);
+      }
+    } else {
+      const prose = new ProseDocument(request.text, { mode: "check" });
+      state = { prose, text: request.text, runs: proseRuns(prose) };
+      documents.set(request.docId, state);
+    }
+  }
+  if (!state) {
+    return { id: request.id, diagnostics: [], hasMore: false };
+  }
+
+  const { text, runs } = state;
+  const { language, grammar, viewportFrom, viewportTo, urgentOnly } = request;
+  const onScreen: string[] = [];
+  const offScreen: string[] = [];
+  const seen = new Set<string>();
+
+  for (const run of runs) {
+    const key = `${language}\u0000${run.text}`;
+    if (runCache.get(key) !== undefined || seen.has(run.text)) continue;
+    seen.add(run.text);
+    const from = run.map[1] as number;
+    const to = run.map.at(-2) as number;
+    if (to >= viewportFrom - urgentMargin && from <= viewportTo + urgentMargin)
+      onScreen.push(run.text);
+    else offScreen.push(run.text);
+  }
+
+  const toLint = urgentOnly ? onScreen : [...onScreen, ...offScreen];
+  if (toLint.length > 0) {
+    const activeLinter = await harper(language);
+    for (const runText of toLint) {
+      const key = `${language}\u0000${runText}`;
+      if (runCache.get(key) !== undefined) continue;
+      runCache.set(key, await lintText(activeLinter, runText));
+    }
+  }
+
+  const diagnostics: SourceProseDiagnostic[] = [];
+  for (const run of runs) {
+    const lints = runCache.get(`${language}\u0000${run.text}`);
+    if (!lints) continue;
+    for (const lint of lints) {
+      const mapped = mapRunLint(text, run, lint, grammar);
+      if (mapped) diagnostics.push(mapped);
+    }
+  }
+
+  return {
+    id: request.id,
+    diagnostics,
+    hasMore: urgentOnly && offScreen.length > 0,
+  };
+}
+
 self.onmessage = async ({ data }: MessageEvent<ProseRequest>) => {
   let response: ProseResponse;
   try {
-    const linter = await harper(data.language);
-    const lints: ProseLint[][] = [];
-    for (const text of data.texts) lints.push(await lintText(linter, text));
-    response = { id: data.id, lints };
+    if ("type" in data) {
+      if (data.type === "close-document") {
+        documents.delete(data.docId);
+        response = { id: data.id, closed: true };
+      } else {
+        response = await checkDocument(data);
+      }
+    } else {
+      const activeLinter = await harper(data.language);
+      const lints: ProseLint[][] = [];
+      for (const text of data.texts)
+        lints.push(await lintText(activeLinter, text));
+      response = { id: data.id, lints };
+    }
   } catch (cause) {
     response = {
       id: data.id,

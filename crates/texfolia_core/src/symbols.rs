@@ -1,0 +1,575 @@
+use alloc::{string::String, vec::Vec};
+
+use crate::{
+    Document, EventKind, Span, Unit,
+    text::{ascii, at, is_js_space},
+};
+
+/// A symbol key with its unit span in the document.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SymbolAt {
+    pub key: String,
+    pub span: Span,
+}
+
+/// An include-like directive (`\input`, `\include`, `\includegraphics`, `\bibliography`, `\addbibresource`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct IncludeSymbol {
+    pub command: &'static str,
+    pub key: String,
+    pub span: Span,
+}
+
+/// One outline marker in document order: either a section heading or an `\input`/`\include`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OutlineItem {
+    Section {
+        line: usize,
+        level: u8,
+        title: String,
+    },
+    Include {
+        target: String,
+    },
+}
+
+/// Extracted project-analysis symbols and outline markers for one LaTeX document.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DocumentSymbols {
+    pub labels: Vec<String>,
+    pub citations: Vec<SymbolAt>,
+    pub references: Vec<SymbolAt>,
+    pub includes: Vec<IncludeSymbol>,
+    pub graphics_paths: Vec<String>,
+    pub packages: Vec<String>,
+    pub outline: Vec<OutlineItem>,
+}
+
+const SECTION_COMMANDS: [&[u8]; 7] = [
+    b"part",
+    b"chapter",
+    b"section",
+    b"subsection",
+    b"subsubsection",
+    b"paragraph",
+    b"subparagraph",
+];
+
+impl<U: Unit> Document<U> {
+    /// Extracts labels, references, citations, includes, graphics paths,
+    /// packages, and outline markers from the document's incremental event stream.
+    ///
+    /// Requires a document created with `Document::new` (`keep_events = true`).
+    pub fn symbols(&self) -> DocumentSymbols {
+        let mut out = DocumentSymbols::default();
+        let text = self.text();
+        let mut line = 1usize;
+        let mut counted = 0usize;
+
+        for event in self.events() {
+            if event.kind != EventKind::Command {
+                continue;
+            }
+            if event.span.from + 1 >= event.span.to {
+                continue;
+            }
+            let raw_name = &text[event.span.from + 1..event.span.to];
+            let mut buf = [0u8; 32];
+            let Some(full_name) = ascii(raw_name, &mut buf) else {
+                continue;
+            };
+            let (base_name, starred) = match full_name.strip_suffix(b"*") {
+                Some(stripped) => (stripped, true),
+                None => (full_name, false),
+            };
+            if base_name.is_empty() {
+                continue;
+            }
+
+            if !starred && base_name == b"graphicspath" {
+                extract_graphics_path(text, event.span.to, &mut out.graphics_paths);
+                continue;
+            }
+
+            // Outline sections: \part, \chapter, \section, \subsection, \subsubsection, \paragraph, \subparagraph
+            if let Some(level) = section_level(base_name) {
+                if let Some(title) = extract_section_title(text, event.span.to, base_name) {
+                    while counted < event.span.from {
+                        if text[counted].code() == 10 {
+                            line += 1;
+                        }
+                        counted += 1;
+                    }
+                    out.outline
+                        .push(OutlineItem::Section { line, level, title });
+                }
+                continue;
+            }
+
+            // Outline includes (\input / \include) may be braced or unbraced (\input foo).
+            let is_input_or_include = matches!(base_name, b"input" | b"include");
+            if is_input_or_include
+                && let Some(target) =
+                    extract_outline_include(text, event.span.to, base_name == b"input")
+            {
+                out.outline.push(OutlineItem::Include { target });
+            }
+
+            // Project-analysis single-line braced commands:
+            // \cmd [opt1] [opt2] {arg1, arg2}
+            if let Some(kind) = classify_symbol_command(base_name, starred)
+                && let Some((arg_from, arg_to)) = scan_command_arg(text, event.span.to)
+            {
+                emit_comma_separated(text, arg_from, arg_to, kind, &mut out);
+            }
+        }
+
+        out
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SymbolCommand {
+    Label,
+    Reference,
+    Citation,
+    Package,
+    Include(&'static str),
+}
+
+fn section_level(name: &[u8]) -> Option<u8> {
+    SECTION_COMMANDS
+        .iter()
+        .position(|&cmd| cmd == name)
+        .map(|i| i as u8)
+}
+
+fn classify_symbol_command(base: &[u8], starred: bool) -> Option<SymbolCommand> {
+    if !starred && base == b"label" {
+        return Some(SymbolCommand::Label);
+    }
+    if !starred && (base == b"usepackage" || base == b"RequirePackage") {
+        return Some(SymbolCommand::Package);
+    }
+    if is_ref_command(base) {
+        return Some(SymbolCommand::Reference);
+    }
+    if is_cite_command(base) {
+        return Some(SymbolCommand::Citation);
+    }
+    match base {
+        b"input" => Some(SymbolCommand::Include("input")),
+        b"include" => Some(SymbolCommand::Include("include")),
+        b"includegraphics" => Some(SymbolCommand::Include("includegraphics")),
+        b"bibliography" => Some(SymbolCommand::Include("bibliography")),
+        b"addbibresource" => Some(SymbolCommand::Include("addbibresource")),
+        _ => None,
+    }
+}
+
+fn is_ref_command(base: &[u8]) -> bool {
+    let mut lower = [0u8; 32];
+    if base.len() > lower.len() {
+        return false;
+    }
+    for (dst, &src) in lower.iter_mut().zip(base) {
+        *dst = src.to_ascii_lowercase();
+    }
+    matches!(
+        &lower[..base.len()],
+        b"ref" | b"eqref" | b"autoref" | b"pageref" | b"cref"
+    )
+}
+
+fn is_cite_command(base: &[u8]) -> bool {
+    if base.len() > 32 || !base.iter().all(|b| b.is_ascii_alphabetic()) {
+        return false;
+    }
+    let mut lower = [0u8; 32];
+    for (dst, &src) in lower.iter_mut().zip(base) {
+        *dst = src.to_ascii_lowercase();
+    }
+    let s = &lower[..base.len()];
+    if s == b"nocite" {
+        return true;
+    }
+    s.windows(4).any(|w| w == b"cite")
+}
+
+/// Skips whitespace and `% ...` comments (up to newline).
+fn skip_ws<U: Unit>(text: &[U], mut i: usize) -> usize {
+    while i < text.len() {
+        let c = text[i].code();
+        if is_js_space(c) {
+            i += 1;
+        } else if c == u32::from(b'%') {
+            i += 1;
+            while i < text.len() && !matches!(text[i].code(), 10 | 13) {
+                i += 1;
+            }
+        } else {
+            break;
+        }
+    }
+    i
+}
+
+/// Scans a balanced `[...]` or `{...}` group starting at `start`, skipping `%` comments.
+/// Returns `(content_from, content_to, end_after_close)`.
+fn scan_balanced<U: Unit>(
+    text: &[U],
+    start: usize,
+    open: u8,
+    close: u8,
+) -> Option<(usize, usize, usize)> {
+    if at(text, start) != u32::from(open) {
+        return None;
+    }
+    let mut depth = 1usize;
+    let mut i = start + 1;
+    while i < text.len() && depth > 0 {
+        let c = text[i].code();
+        if c == u32::from(b'\\') {
+            i += 2;
+            continue;
+        }
+        if c == u32::from(b'%') {
+            i += 1;
+            while i < text.len() && !matches!(text[i].code(), 10 | 13) {
+                i += 1;
+            }
+            continue;
+        }
+        if c == u32::from(open) {
+            depth += 1;
+        } else if c == u32::from(close) {
+            depth -= 1;
+            if depth == 0 {
+                return Some((start + 1, i, i + 1));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Scans `\cmd [opt1] [opt2] {arg}` matching the single-line braced argument rule of `scanFile`.
+fn scan_command_arg<U: Unit>(text: &[U], from: usize) -> Option<(usize, usize)> {
+    let mut i = skip_ws(text, from);
+    for _ in 0..2 {
+        if at(text, i) != u32::from(b'[') {
+            break;
+        }
+        let mut j = i + 1;
+        while j < text.len() {
+            let c = text[j].code();
+            if c == u32::from(b']') {
+                i = skip_ws(text, j + 1);
+                break;
+            }
+            if matches!(c, 10 | 13) {
+                return None;
+            }
+            j += 1;
+        }
+        if j >= text.len() {
+            return None;
+        }
+    }
+    if at(text, i) != u32::from(b'{') {
+        return None;
+    }
+    let arg_from = i + 1;
+    let mut j = arg_from;
+    while j < text.len() {
+        let c = text[j].code();
+        if c == u32::from(b'}') {
+            return Some((arg_from, j));
+        }
+        if matches!(c, 10 | 13 | 123) {
+            // `{`, `\n`, `\r` not allowed in single-line braced symbol argument
+            return None;
+        }
+        if c == u32::from(b'%') {
+            // Masked comment: rest of line is comment, so no closing `}` on this line
+            return None;
+        }
+        j += 1;
+    }
+    None
+}
+
+fn emit_comma_separated<U: Unit>(
+    text: &[U],
+    arg_from: usize,
+    arg_to: usize,
+    kind: SymbolCommand,
+    out: &mut DocumentSymbols,
+) {
+    let mut part_start = arg_from;
+    let mut i = arg_from;
+    while i <= arg_to {
+        if i == arg_to || text[i].code() == u32::from(b',') {
+            let mut from = part_start;
+            let mut to = i;
+            while from < to && is_js_space(text[from].code()) {
+                from += 1;
+            }
+            while to > from && is_js_space(text[to - 1].code()) {
+                to -= 1;
+            }
+            if from < to {
+                let key = U::to_string(&text[from..to]);
+                let span = Span::new(from, to);
+                match kind {
+                    SymbolCommand::Label => out.labels.push(key),
+                    SymbolCommand::Reference => out.references.push(SymbolAt { key, span }),
+                    SymbolCommand::Citation => out.citations.push(SymbolAt { key, span }),
+                    SymbolCommand::Package => out.packages.push(key),
+                    SymbolCommand::Include(command) => {
+                        out.includes.push(IncludeSymbol { command, key, span })
+                    }
+                }
+            }
+            part_start = i + 1;
+        }
+        i += 1;
+    }
+}
+
+fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>) {
+    let i = skip_ws(text, from);
+    let Some((body_from, body_to, _)) = scan_balanced(text, i, b'{', b'}') else {
+        return;
+    };
+    let mut cur = skip_ws(text, body_from);
+    while cur < body_to {
+        if at(text, cur) != u32::from(b'{') {
+            break;
+        }
+        let dir_start = cur + 1;
+        let mut dir_end = dir_start;
+        while dir_end < body_to {
+            let c = text[dir_end].code();
+            if c == u32::from(b'}') {
+                break;
+            }
+            if matches!(c, 10 | 13 | 123) {
+                return;
+            }
+            dir_end += 1;
+        }
+        if dir_end >= body_to || at(text, dir_end) != u32::from(b'}') {
+            return;
+        }
+        let raw = U::to_string(&text[dir_start..dir_end]);
+        let mut cleaned = raw.trim();
+        while let Some(rest) = cleaned.strip_prefix("./") {
+            cleaned = rest;
+        }
+        let mut dir = String::from(cleaned);
+        if !dir.is_empty() && !dir.ends_with('/') {
+            dir.push('/');
+        }
+        out.push(dir);
+        cur = skip_ws(text, dir_end + 1);
+    }
+}
+
+fn extract_section_title<U: Unit>(text: &[U], from: usize, fallback: &[u8]) -> Option<String> {
+    let mut start = skip_ws(text, from);
+    let short = scan_balanced(text, start, b'[', b']');
+    if let Some((_, _, end)) = short {
+        start = skip_ws(text, end);
+    }
+    let value = scan_balanced(text, start, b'{', b'}')?;
+    let (raw_from, raw_to) = match short {
+        Some((s_from, s_to, _)) => (s_from, s_to),
+        None => (value.0, value.1),
+    };
+    let raw = strip_comments(text, raw_from, raw_to);
+    let cleaned = clean_heading_title(&raw);
+    if cleaned.is_empty() {
+        Some(String::from_utf8_lossy(fallback).into_owned())
+    } else {
+        Some(cleaned)
+    }
+}
+
+fn extract_outline_include<U: Unit>(
+    text: &[U],
+    from: usize,
+    allow_unbraced: bool,
+) -> Option<String> {
+    let mut start = skip_ws(text, from);
+    if let Some((_, _, end)) = scan_balanced(text, start, b'[', b']') {
+        start = skip_ws(text, end);
+    }
+    if let Some((v_from, v_to, _)) = scan_balanced(text, start, b'{', b'}') {
+        let target = strip_comments(text, v_from, v_to);
+        return Some(String::from(target.trim()));
+    }
+    if allow_unbraced && start < text.len() {
+        let mut end = start;
+        while end < text.len() {
+            let c = text[end].code();
+            if is_js_space(c) || matches!(c, 37 | 123 | 125) {
+                break;
+            }
+            end += 1;
+        }
+        if end > start {
+            return Some(U::to_string(&text[start..end]));
+        }
+    }
+    None
+}
+
+fn strip_comments<U: Unit>(text: &[U], from: usize, to: usize) -> String {
+    let mut out = String::new();
+    let mut i = from;
+    while i < to {
+        let c = text[i].code();
+        if c == u32::from(b'\\') && i + 1 < to {
+            out.push_str(&U::to_string(&text[i..i + 2]));
+            i += 2;
+            continue;
+        }
+        if c == u32::from(b'%') {
+            i += 1;
+            while i < to && !matches!(text[i].code(), 10 | 13) {
+                i += 1;
+            }
+            continue;
+        }
+        let len = U::char_len(text, i);
+        out.push_str(&U::to_string(&text[i..(i + len).min(to)]));
+        i += len;
+    }
+    out
+}
+
+/// Strips `\command* ` and `{}` from a heading title, matching `outline.ts`.
+fn clean_heading_title(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_alphabetic() {
+            i += 2;
+            while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            if i < bytes.len() && bytes[i] == b'*' {
+                i += 1;
+            }
+            while i < bytes.len() {
+                let ch = raw[i..].chars().next().unwrap();
+                if is_js_space(ch as u32) {
+                    i += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            continue;
+        }
+        if bytes[i] == b'{' || bytes[i] == b'}' {
+            i += 1;
+            continue;
+        }
+        let ch = raw[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    String::from(out.trim())
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use super::*;
+
+    fn utf16(s: &str) -> Vec<u16> {
+        s.encode_utf16().collect()
+    }
+
+    #[test]
+    fn extracts_symbols_and_ignores_comments_and_verbatim() {
+        let src = concat!(
+            "\\usepackage{amsmath, graphicx}\n",
+            "\\graphicspath{{figures/}{./images/}}\n",
+            "% \\graphicspath{{ignored/}}\n",
+            "% \\includegraphics{ignored.png}\n",
+            "\\begin{verbatim}\n",
+            "\\section{Not A Section}\n",
+            "\\label{not:a:label}\n",
+            "\\end{verbatim}\n",
+            "\\section[Short]{Long \\textbf{Heading}}\n",
+            "\\label{sec:intro}\n",
+            "See \\ref{sec:intro} and \\citep[p. 1]{knuth1984, lamport1994}.\n",
+            "\\includegraphics[width=\\linewidth]{plot}\n",
+            "\\input{chapters/one}\n",
+            "\\input chapters/two\n",
+        );
+        let doc = Document::new(utf16(src));
+        let syms = doc.symbols();
+        assert_eq!(syms.packages, vec!["amsmath", "graphicx"]);
+        assert_eq!(syms.graphics_paths, vec!["figures/", "images/"]);
+        assert_eq!(syms.labels, vec!["sec:intro"]);
+        assert_eq!(syms.references.len(), 1);
+        assert_eq!(syms.references[0].key, "sec:intro");
+        assert_eq!(
+            syms.citations
+                .iter()
+                .map(|c| c.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["knuth1984", "lamport1994"]
+        );
+        assert_eq!(
+            syms.includes
+                .iter()
+                .map(|inc| (inc.command, inc.key.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("includegraphics", "plot"), ("input", "chapters/one")]
+        );
+        assert_eq!(
+            syms.outline,
+            vec![
+                OutlineItem::Section {
+                    line: 9,
+                    level: 2,
+                    title: String::from("Short"),
+                },
+                OutlineItem::Include {
+                    target: String::from("chapters/one"),
+                },
+                OutlineItem::Include {
+                    target: String::from("chapters/two"),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn updates_incrementally_after_replace() {
+        let initial = "\\section{First}\n\\label{a}\n";
+        let mut doc = Document::new(utf16(initial));
+        assert_eq!(doc.symbols().labels, vec!["a"]);
+
+        let addition = "\\subsection{Second}\n\\label{b}\n";
+        let end = doc.text().len();
+        doc.replace(Span::new(end, end), &utf16(addition)).unwrap();
+        let syms = doc.symbols();
+        assert_eq!(syms.labels, vec!["a", "b"]);
+        assert_eq!(syms.outline.len(), 2);
+        assert_eq!(
+            syms.outline[1],
+            OutlineItem::Section {
+                line: 3,
+                level: 3,
+                title: String::from("Second"),
+            }
+        );
+    }
+}

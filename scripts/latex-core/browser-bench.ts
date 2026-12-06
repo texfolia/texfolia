@@ -52,9 +52,14 @@ for (const name of requested) {
         const url = URL.createObjectURL(
           new Blob([moduleText], { type: "text/javascript" }),
         );
-        const { default: init, LatexDocument } = await import(url);
+        const {
+          default: init,
+          LatexDocument,
+          rules: wasmRules,
+        } = await import(url);
         URL.revokeObjectURL(url);
         await init({ module_or_path: Uint8Array.from(wasmBytes) });
+        const ruleList = JSON.parse(wasmRules()) as { code: string }[];
 
         const paragraph = String.raw`An ordinary paragraph discusses \textit{interpolation} and Fourier analysis.
 The function $f(x)=\sin(x)$ is periodic and bounded. We can combine it with
@@ -76,31 +81,44 @@ The next paragraph introduces a different example with its own notation.
         const math = Uint16Array.of(92, 40, 32);
         const session = new LatexDocument(source);
 
-        function verify(diagnostics: string, code?: string) {
-          const output: unknown = JSON.parse(diagnostics);
-          if (
-            !Array.isArray(output) ||
-            output.length !== (code ? 1 : 0) ||
-            (code && output[0]?.code !== code)
-          ) {
+        function verify(
+          doc: InstanceType<typeof LatexDocument>,
+          code?: string,
+        ) {
+          const count = doc.packOffsetDiagnostics();
+          if (count !== (code ? 1 : 0)) {
             throw new Error(
-              `Unexpected diagnostics for ${code ?? "the original"}: ${diagnostics}`,
+              `Unexpected diagnostic count ${count} for ${code ?? "the original"}`,
             );
+          }
+          if (count > 0) {
+            const numbers = doc.packedNumbers();
+            const strings = doc.packedStrings();
+            const codeId = numbers[1]!;
+            const foundCode =
+              codeId === 0xffff_ffff
+                ? strings.slice(0, numbers[2])
+                : ruleList[codeId]?.code;
+            if (foundCode !== code) {
+              throw new Error(
+                `Unexpected diagnostic code ${foundCode} for ${code}`,
+              );
+            }
           }
         }
 
         function full() {
           const document = new LatexDocument(source);
-          verify(document.offsetDiagnostics());
+          verify(document);
           document.free();
         }
 
         function edit(replacement: Uint16Array, code: string) {
           session.replace(index, index + 3, replacement);
-          verify(session.offsetDiagnostics(), code);
+          verify(session, code);
           const scanned = session.scannedUnits();
           session.replace(index, index + 3, original);
-          verify(session.offsetDiagnostics());
+          verify(session);
           return Math.max(scanned, session.scannedUnits());
         }
 
@@ -111,10 +129,10 @@ The next paragraph introduces a different example with its own notation.
         const originalMath = source.slice(mathOffset, mathOffset + 3);
         function paragraphEdit() {
           session.replace(mathOffset, mathOffset + 3, math);
-          verify(session.offsetDiagnostics(), "unmatched-math");
+          verify(session, "unmatched-math");
           const scanned = session.scannedUnits();
           session.replace(mathOffset, mathOffset + 3, originalMath);
-          verify(session.offsetDiagnostics());
+          verify(session);
           return Math.max(scanned, session.scannedUnits());
         }
 

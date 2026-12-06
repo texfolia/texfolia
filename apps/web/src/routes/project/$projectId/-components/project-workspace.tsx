@@ -196,6 +196,7 @@ export function ProjectWorkspace({
     mainFile,
     problems: analysisProblems,
     words,
+    outline,
     update,
     revision,
     completion,
@@ -633,10 +634,10 @@ export function ProjectWorkspace({
     reportGitBranch: git.reportBranch,
     reportGitFailure: git.reportFailure,
     ensureConverged: compilation.ensureConverged,
-  } satisfies Omit<WorkspaceActions, "projectId" | "drafts">);
+  } satisfies Omit<WorkspaceActions, "projectId" | "drafts" | "outline">);
   const workspaceActions = useMemo<WorkspaceActions>(
-    () => ({ projectId, drafts, ...actions }),
-    [projectId, drafts, actions],
+    () => ({ projectId, drafts, outline, ...actions }),
+    [projectId, drafts, outline, actions],
   );
   // texfolia.toml's [fmt] keys win over the project's formatting settings.
   const { formatting } = toolchain.settings;

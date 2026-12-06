@@ -4,6 +4,7 @@ import {
   scanBalanced,
   skipSpace,
 } from "@texfolia/latex-prose";
+import type { OutlineItem } from "@texfolia/lint";
 
 export type OutlineEntry = {
   path: string;
@@ -22,6 +23,46 @@ const levels = [
   "paragraph",
   "subparagraph",
 ];
+
+/**
+ * Builds the project outline tree from pre-extracted per-file outline items
+ * (emitted by `texfolia_core`), avoiding any regex scanning.
+ */
+export function projectOutlineFromItems(
+  itemsByPath: ReadonlyMap<string, readonly OutlineItem[]>,
+  root: string | undefined,
+): OutlineEntry[] {
+  const result: OutlineEntry[] = [];
+  const stack: OutlineEntry[] = [];
+  const visiting = new Set<string>();
+  function walk(path: string) {
+    if (visiting.has(path)) return;
+    const items = itemsByPath.get(path);
+    if (!items) return;
+    visiting.add(path);
+    for (const item of items) {
+      if (item.kind === "include") {
+        const target = resolveTexInclude(path, item.target, itemsByPath);
+        if (target) walk(target);
+        continue;
+      }
+      const entry: OutlineEntry = {
+        path,
+        line: item.line,
+        title: item.title,
+        level: item.level,
+        children: [],
+      };
+      while (stack.length && (stack.at(-1)?.level ?? -1) >= item.level)
+        stack.pop();
+      (stack.at(-1)?.children ?? result).push(entry);
+      stack.push(entry);
+    }
+    visiting.delete(path);
+  }
+  if (root) walk(root);
+  return result;
+}
 
 export function projectOutline(
   sources: ReadonlyMap<string, string>,

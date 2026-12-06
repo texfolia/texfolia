@@ -12,6 +12,7 @@ mod messages;
 pub mod rules;
 mod scanner;
 mod suppressions;
+pub mod symbols;
 mod text;
 mod unicode;
 
@@ -22,4 +23,5 @@ pub use document::{Document, InvalidEdit, LintOptions, check_syntax, lint};
 pub use includes::{IncludeDirective, SplicedFile, SplicedSegment, find_includes, lint_spliced};
 pub use rules::{Category, FixKind, RULES, Rule, RuleMeta};
 pub use scanner::{Delimiter, EnvironmentKind, Event, EventKind, Mode, Span};
+pub use symbols::{DocumentSymbols, IncludeSymbol, OutlineItem, SymbolAt};
 pub use text::Unit;

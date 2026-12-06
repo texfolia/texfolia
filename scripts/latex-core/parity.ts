@@ -7,7 +7,11 @@ import type {
   ParseConfigResult,
   RuleLevel,
 } from "../../packages/latex/src/index.js";
-import { rules as packageRules } from "../../packages/lint/src/node.js";
+import {
+  decodePackedDiagnostics,
+  decodePackedOffsetDiagnostics,
+  rules as packageRules,
+} from "../../packages/lint/src/node.js";
 
 type Levels = Record<string, RuleLevel>;
 type NativeDocument = {
@@ -31,6 +35,12 @@ type WasmBindings = {
     syntaxDiagnostics(rules?: string, path?: string): string;
     offsetDiagnostics(rules?: string, path?: string): string;
     offsetSyntaxDiagnostics(rules?: string, path?: string): string;
+    packDiagnostics(rules?: string, path?: string): number;
+    packSyntaxDiagnostics(rules?: string, path?: string): number;
+    packOffsetDiagnostics(rules?: string, path?: string): number;
+    packOffsetSyntaxDiagnostics(rules?: string, path?: string): number;
+    packedNumbers(): Uint32Array;
+    packedStrings(): string;
     free(): void;
   };
 };
@@ -85,25 +95,84 @@ function compareNativeAndWasm(
   if (!wasm) return;
   const document = new wasm.LatexDocument(utf16(text));
   try {
+    const expectedDiags = native.diagnostics(undefined, path);
+    const expectedSyntax = native.syntaxDiagnostics(undefined, path);
+    const expectedOffset = native.offsetDiagnostics(undefined, path);
+    const expectedOffsetSyntax = native.offsetSyntaxDiagnostics(
+      undefined,
+      path,
+    );
     deepStrictEqual(
       JSON.parse(document.diagnostics(undefined, path)),
-      native.diagnostics(undefined, path),
+      expectedDiags,
       `${path} diagnostics`,
     );
     deepStrictEqual(
       JSON.parse(document.syntaxDiagnostics(undefined, path)),
-      native.syntaxDiagnostics(undefined, path),
+      expectedSyntax,
       `${path} syntaxDiagnostics`,
     );
     deepStrictEqual(
       JSON.parse(document.offsetDiagnostics(undefined, path)),
-      native.offsetDiagnostics(undefined, path),
+      expectedOffset,
       `${path} offsetDiagnostics`,
     );
     deepStrictEqual(
       JSON.parse(document.offsetSyntaxDiagnostics(undefined, path)),
-      native.offsetSyntaxDiagnostics(undefined, path),
+      expectedOffsetSyntax,
       `${path} offsetSyntaxDiagnostics`,
+    );
+    const dCount = document.packDiagnostics(undefined, path);
+    deepStrictEqual(
+      dCount === 0
+        ? []
+        : decodePackedDiagnostics(
+            dCount,
+            document.packedNumbers(),
+            document.packedStrings(),
+            path,
+          ),
+      expectedDiags,
+      `${path} packDiagnostics`,
+    );
+    const sCount = document.packSyntaxDiagnostics(undefined, path);
+    deepStrictEqual(
+      sCount === 0
+        ? []
+        : decodePackedDiagnostics(
+            sCount,
+            document.packedNumbers(),
+            document.packedStrings(),
+            path,
+          ),
+      expectedSyntax,
+      `${path} packSyntaxDiagnostics`,
+    );
+    const oCount = document.packOffsetDiagnostics(undefined, path);
+    deepStrictEqual(
+      oCount === 0
+        ? []
+        : decodePackedOffsetDiagnostics(
+            oCount,
+            document.packedNumbers(),
+            document.packedStrings(),
+            path,
+          ),
+      expectedOffset,
+      `${path} packOffsetDiagnostics`,
+    );
+    const osCount = document.packOffsetSyntaxDiagnostics(undefined, path);
+    deepStrictEqual(
+      osCount === 0
+        ? []
+        : decodePackedOffsetDiagnostics(
+            osCount,
+            document.packedNumbers(),
+            document.packedStrings(),
+            path,
+          ),
+      expectedOffsetSyntax,
+      `${path} packOffsetSyntaxDiagnostics`,
     );
   } finally {
     document.free();
