@@ -1,14 +1,13 @@
 import { defineRelations } from "drizzle-orm";
 
-import { organization, team, user } from "../auth-schema";
-import { organizationAuditEvent } from "./audit";
-import { project, projectJob, projectNode, projectTag, tag } from "./projects";
-import {
-  projectCollaborator,
-  projectShareGrant,
-  projectShareLink,
-  projectTeam,
-} from "./sharing";
+import * as authSchema from "../auth-schema";
+import * as ai from "./ai";
+import * as audit from "./audit";
+import * as comments from "./comments";
+import * as notifications from "./notifications";
+import * as projects from "./projects";
+import * as settings from "./settings";
+import * as sharing from "./sharing";
 
 export * from "../auth-schema";
 export * from "./ai";
@@ -21,19 +20,14 @@ export * from "./sharing";
 
 export const relations = defineRelations(
   {
-    organizationAuditEvent,
-    project,
-    projectCollaborator,
-    projectJob,
-    projectNode,
-    projectShareGrant,
-    projectShareLink,
-    projectTeam,
-    team,
-    projectTag,
-    tag,
-    organization,
-    user,
+    ...authSchema,
+    ...ai,
+    ...audit,
+    ...comments,
+    ...notifications,
+    ...projects,
+    ...settings,
+    ...sharing,
   },
   (r) => ({
     organizationAuditEvent: {

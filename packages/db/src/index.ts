@@ -1,20 +1,8 @@
-import { defineRelationsPart } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
-import {
-  authRelations,
-  rateLimit,
-  subscription,
-  verification,
-} from "./auth-schema";
+import { authRelations } from "./auth-schema";
 import { relations } from "./schema";
-
-// The generator omits tables without foreign keys from the relations callback.
-const standaloneAuthRelations = defineRelationsPart(
-  { rateLimit, subscription, verification },
-  () => ({ rateLimit: {}, subscription: {}, verification: {} }),
-);
 
 // Each db serves one request or operation, and Hyperdrive pools connections
 // upstream, so one connection is usually enough. Raise `max` where one request
@@ -32,7 +20,7 @@ export function createDb(connectionString: string, { max = 1 } = {}) {
 
   return drizzle({
     client,
-    relations: { ...relations, ...authRelations, ...standaloneAuthRelations },
+    relations: { ...relations, ...authRelations },
   });
 }
 
