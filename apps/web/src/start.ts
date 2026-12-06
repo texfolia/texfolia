@@ -17,6 +17,7 @@ const requestContext = createMiddleware().server(async ({ next }) => {
       {
         db,
         live: { collaboration: env.COLLABORATION, builds: env.BUILDS },
+        waitUntil,
       },
       () => next({ context: { auth: lazy(sharedAuth), db } }),
     );

@@ -114,7 +114,11 @@ async function reply(route: Route, response: Reply) {
 }
 
 async function visibleError(page: Page, text: string) {
-  await page.getByRole("alert").filter({ hasText: text }).waitFor();
+  await page
+    .locator('[data-slot="toast"]:not([data-ending-style])')
+    .filter({ hasText: text })
+    .last()
+    .waitFor();
 }
 
 async function captcha(page: Page) {
@@ -402,7 +406,10 @@ try {
     route.abort(),
   );
   await page.goto(new URL("/login", origin).href);
-  await visibleError(page, "security check is unavailable");
+  await page
+    .getByRole("alert")
+    .filter({ hasText: "security check is unavailable" })
+    .waitFor();
   assert(await emailButton(page).isDisabled());
   assert(
     await page

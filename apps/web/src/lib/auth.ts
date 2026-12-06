@@ -7,8 +7,10 @@ import type { Db } from "@texfolia/db";
 import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
-import { captcha, jwt, lastLoginMethod } from "better-auth/plugins";
+import { lastLoginMethod } from "better-auth/plugins";
+import { captcha } from "better-auth/plugins/captcha";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { jwt } from "better-auth/plugins/jwt";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import * as v from "valibot";
 
@@ -126,8 +128,12 @@ export function createAfterAuth(
 const turnstileTestSecret = /^[123]x0{31}AA$/;
 const localHostnames = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** The database and live projects one request's auth calls use. */
-export type AuthRequest = { db: Db; live?: LiveProjects };
+/** The database, live projects, and background scheduler one request's auth calls use. */
+export type AuthRequest = {
+  db: Db;
+  live?: LiveProjects;
+  waitUntil?: (promise: Promise<unknown>) => void;
+};
 
 // Hooks that run before and after one change keep what they found here, so
 // concurrent requests on a shared instance don't see each other's.
@@ -199,6 +205,17 @@ function configureAuth(current: () => AuthRequestState) {
   const db = forward(() => current().db);
   const env = readAuthEnv(process.env);
   const baseURL = env.BETTER_AUTH_URL;
+  const parsedBaseURL = new URL(baseURL);
+  const localTrustedOrigins =
+    parsedBaseURL.hostname === "localhost"
+      ? [
+          `${parsedBaseURL.protocol}//127.0.0.1${parsedBaseURL.port ? `:${parsedBaseURL.port}` : ""}`,
+        ]
+      : parsedBaseURL.hostname === "127.0.0.1"
+        ? [
+            `${parsedBaseURL.protocol}//localhost${parsedBaseURL.port ? `:${parsedBaseURL.port}` : ""}`,
+          ]
+        : undefined;
   const allowedHostnames = v.parse(
     v.pipe(
       v.array(
@@ -233,6 +250,7 @@ function configureAuth(current: () => AuthRequestState) {
   return betterAuth({
     appName: "Texfolia",
     baseURL,
+    ...(localTrustedOrigins && { trustedOrigins: localTrustedOrigins }),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema,
@@ -392,6 +410,13 @@ function configureAuth(current: () => AuthRequestState) {
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+      backgroundTasks: {
+        handler: (promise) => {
+          const run = requests.getStore()?.waitUntil;
+          if (run) run(promise);
+          else void promise;
+        },
+      },
       database: {
         joins: true,
       },

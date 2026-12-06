@@ -251,7 +251,7 @@ try {
   // Locally, providers without credentials are left out and say so.
   await socialPage.getByRole("button", { name: /Google/ }).click();
   await socialPage
-    .getByRole("alert")
+    .locator('[data-slot="toast"]')
     .filter({ hasText: "This sign-in provider is unavailable" })
     .waitFor();
 
@@ -295,7 +295,7 @@ try {
     "/projects",
   );
   await socialPage
-    .getByRole("alert")
+    .locator('[data-slot="toast"]')
     .filter({ hasText: "Sign-in could not be completed" })
     .waitFor();
   assert(!(await signedIn()));
