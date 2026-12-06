@@ -1,22 +1,29 @@
 import { createMiddleware, createStart } from "@tanstack/react-start";
-import { createDb } from "@texfolia/db";
-import { env } from "cloudflare:workers";
+import { createDb, type Db } from "@texfolia/db";
+import { env, waitUntil } from "cloudflare:workers";
 
-import { createAuth } from "./lib/auth";
+import { sharedAuth, withAuthRequest } from "./lib/auth";
 import { lazy } from "./lib/lazy";
 
 const requestContext = createMiddleware().server(async ({ next }) => {
-  const db = createDb(env.HYPERDRIVE.connectionString);
+  // Pages, assets and cookie-cached sessions never open a pool. Three
+  // connections let one request's parallel queries run at once.
+  let opened: Db | undefined;
+  const db = lazy(
+    () => (opened = createDb(env.HYPERDRIVE.connectionString, { max: 3 })),
+  );
   try {
-    const auth = lazy(() =>
-      createAuth(db, {
-        collaboration: env.COLLABORATION,
-        builds: env.BUILDS,
-      }),
+    return await withAuthRequest(
+      {
+        db,
+        live: { collaboration: env.COLLABORATION, builds: env.BUILDS },
+      },
+      () => next({ context: { auth: lazy(sharedAuth), db } }),
     );
-    return await next({ context: { auth, db } });
   } finally {
-    await db.$client.end();
+    // The response need not wait for the pool to close; end() still lets
+    // queries in flight finish. Streamed bodies open their own db.
+    if (opened) waitUntil(opened.$client.end());
   }
 });
 

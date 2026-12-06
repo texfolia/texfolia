@@ -47,7 +47,7 @@ The `db:generate` and `db:migrate` commands remain available when reviewed migra
 
 ## Connection lifetime
 
-`createDb` creates a lazy, bounded `pg.Pool`. The request middleware closes it in `finally` after the request handler finishes, including when a handler throws. Do not share a pool across Worker requests or keep it on a Durable Object. Create one inside the operation that needs it and close `db.$client` afterward.
+`createDb` creates a bounded `pg.Pool` that connects on first query (one connection unless `max` says otherwise). The request middleware (`apps/web/src/start.ts`) creates its db only when a handler first uses it, allows three connections so a request's parallel queries don't queue, and closes it through `waitUntil` after the handler finishes, including when it throws. Do not share a pool across Worker requests or keep it on a Durable Object. Create one inside the operation that needs it and close `db.$client` afterward.
 
 Keep transactions limited to related database operations. Call email, billing, and compiler services outside transactions. Hyperdrive uses transaction pooling, so do not depend on session-level advisory locks, `SET` state across transactions, or a persistent connection identity.
 

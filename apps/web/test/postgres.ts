@@ -20,6 +20,10 @@ import { checkAuthRateLimit } from "./postgres/auth-rate-limit";
 import { checkComments } from "./postgres/comments";
 import { checkMentions } from "./postgres/mentions";
 import { checkPlanLimits } from "./postgres/plan-limits";
+import {
+  checkProjectListPeople,
+  checkProjectLocks,
+} from "./postgres/project-locks";
 import { checkProjectReaders } from "./postgres/project-readers";
 import { checkSharingNotifications } from "./postgres/sharing-notifications";
 import { testDatabase } from "./test-database";
@@ -312,6 +316,8 @@ try {
   await checkComments(db);
   await checkMentions(db);
   await checkProjectReaders(db);
+  await checkProjectLocks(db, connectionString);
+  await checkProjectListPeople(db);
   await checkSharingNotifications(db);
   await checkPlanLimits(db);
   await checkAuthRateLimit(connectionString);

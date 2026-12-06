@@ -315,7 +315,7 @@ export async function getCommentThread({
 // changes with whether the viewer may comment, so the panel reloads when
 // their role does.
 export async function commentsVersion(
-  tx: ProjectTransaction,
+  tx: ProjectTransaction | Db,
   projectId: string,
   canComment: boolean,
 ) {

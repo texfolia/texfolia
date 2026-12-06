@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 
-import { withSecurityHeaders } from "./security-headers";
+import {
+  createCspNonce,
+  cspNonceHeader,
+  needsCspNonce,
+  withSecurityHeaders,
+} from "./security-headers";
 
 test("security headers preserve redirects and separate session cookies", () => {
   const response = Response.redirect(
@@ -90,4 +95,79 @@ test("development keeps Vite scripts working and retains baseline headers", () =
   expect(response.headers.has("Strict-Transport-Security")).toBe(false);
   expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+});
+
+test("only page requests get a nonce, and a client-supplied one is replaced", () => {
+  const request = (path: string, headers?: HeadersInit) =>
+    new Request(`https://www.texfolia.com${path}`, { headers });
+  expect(needsCspNonce(request("/projects"))).toBe(true);
+  expect(needsCspNonce(request("/"))).toBe(true);
+  expect(needsCspNonce(request("/api/projects/p/metadata"))).toBe(false);
+  expect(needsCspNonce(request("/_serverFn/abc"))).toBe(false);
+  // An unknown API path can still render the 404 page, so a forged nonce
+  // header always takes the slow path that overwrites it.
+  expect(
+    needsCspNonce(request("/api/missing", { [cspNonceHeader]: "forged" })),
+  ).toBe(true);
+  expect(createCspNonce()).not.toBe(createCspNonce());
+});
+
+test("pages get the nonce policy; data responses a cached one without it", () => {
+  const page = withSecurityHeaders({
+    response: new Response("<!doctype html>", {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    }),
+    nonce: "page-nonce",
+    url: "https://www.texfolia.com/projects",
+  });
+  expect(page.headers.get("Content-Security-Policy")).toContain(
+    "script-src 'self' 'nonce-page-nonce' 'wasm-unsafe-eval'",
+  );
+
+  const json = () =>
+    withSecurityHeaders({
+      response: Response.json({ ok: true }),
+      url: "https://www.texfolia.com/api/projects/p/metadata",
+    }).headers.get("Content-Security-Policy");
+  const policy = json();
+  expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval'");
+  expect(policy).not.toContain("nonce-");
+  expect(policy).toContain("connect-src 'self' wss://www.texfolia.com blob:");
+  expect(json()).toBe(policy);
+
+  // A page rendered on a data path has no nonce to allow, so none is.
+  const missing = withSecurityHeaders({
+    response: new Response("<!doctype html>", {
+      headers: { "Content-Type": "text/html" },
+    }),
+    url: "https://www.texfolia.com/api/missing",
+  });
+  expect(missing.headers.get("Content-Security-Policy")).not.toContain(
+    "nonce-",
+  );
+});
+
+test("headers are set in place, or on a copy when they are immutable", async () => {
+  const response = Response.json({ ok: true });
+  const secured = withSecurityHeaders({
+    response,
+    url: "https://www.texfolia.com/api/x",
+  });
+  expect(secured).toBe(response);
+
+  // Like a Response passed through from fetch(), whose headers are immutable
+  // in Workers.
+  const upstream = Response.redirect("https://www.texfolia.com/next");
+  const immutable = new Headers(upstream.headers);
+  immutable.set = () => {
+    throw new TypeError("Can't modify immutable headers.");
+  };
+  Object.defineProperty(upstream, "headers", { value: immutable });
+  const copy = withSecurityHeaders({
+    response: upstream,
+    url: "https://www.texfolia.com/api/x",
+  });
+  expect(copy).not.toBe(upstream);
+  expect(copy.status).toBe(302);
+  expect(copy.headers.get("X-Content-Type-Options")).toBe("nosniff");
 });

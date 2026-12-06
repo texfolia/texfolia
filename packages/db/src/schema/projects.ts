@@ -79,6 +79,12 @@ export const project = pgTable(
     index("project_deleted_at_idx")
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} IS NOT NULL`),
+    // The project list pages through live projects newest first, so it reads
+    // this index in order and stops at the page size instead of sorting.
+    index("project_updated_at_id_idx")
+      // ORDER BY ... DESC sorts nulls first; the index must match to be used.
+      .on(t.updatedAt.desc().nullsFirst(), t.id.desc().nullsFirst())
+      .where(sql`${t.deletedAt} IS NULL`),
     check(
       "project_owner_check",
       sql`(${t.ownerId} IS NOT NULL AND ${t.organizationId} IS NULL) OR (${t.ownerId} IS NULL AND ${t.organizationId} IS NOT NULL)`,
@@ -204,6 +210,11 @@ export const projectJob = pgTable(
   },
   (t) => [
     index("project_job_project_id_created_at_idx").on(t.projectId, t.createdAt),
+    // Only recent jobs keep a timeline; pruning finds them without reading
+    // the project's whole history.
+    index("project_job_timing_idx")
+      .on(t.projectId, t.createdAt)
+      .where(sql`${t.timing} IS NOT NULL`),
     check(
       "project_job_object_size_check",
       sql`${t.sizeBytes} >= 0 AND (${t.objectKey} IS NOT NULL OR ${t.sizeBytes} = 0)`,

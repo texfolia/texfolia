@@ -13,7 +13,12 @@ import { withBuckets } from "#/lib/storage/buckets";
 
 import { collectProjectSources } from "./lib/projects/project-source.server";
 import { deleteExpiredProjects } from "./lib/projects/trash.server";
-import { cspNonceHeader, withSecurityHeaders } from "./lib/security-headers";
+import {
+  createCspNonce,
+  cspNonceHeader,
+  needsCspNonce,
+  withSecurityHeaders,
+} from "./lib/security-headers";
 
 export {
   CompileUsage,
@@ -45,15 +50,15 @@ async function runScheduled(jobs: (() => Promise<unknown>)[]) {
 
 export default {
   async fetch(request, env) {
-    const nonce = btoa(
-      String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
-    );
-    const headers = new Headers(request.headers);
-    // Always replace a client-supplied value before the router reads it.
-    headers.set(cspNonceHeader, nonce);
-    const response = (await withEnv(withBuckets(env), () =>
-      handler.fetch(new Request(request, { headers })),
-    )) as Response;
+    // API requests skip the nonce and the request copy it needs.
+    const nonce = needsCspNonce(request) ? createCspNonce() : undefined;
+    const response = (await withEnv(withBuckets(env), () => {
+      if (!nonce) return handler.fetch(request);
+      const headers = new Headers(request.headers);
+      // Always replace a client-supplied value before the router reads it.
+      headers.set(cspNonceHeader, nonce);
+      return handler.fetch(new Request(request, { headers }));
+    })) as Response;
     return withSecurityHeaders({
       response,
       nonce,

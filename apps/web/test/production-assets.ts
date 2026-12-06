@@ -204,15 +204,19 @@ try {
     ])
       assert(policy.includes(directive), `Missing ${directive} on ${path}`);
     const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
-    assert(
-      nonce && nonce !== "attacker-controlled",
-      `Invalid nonce on ${path}`,
-    );
-    assert(!nonces.has(nonce), "Each response must have a fresh nonce");
-    nonces.add(nonce);
+    const page = response.headers.get("Content-Type")?.includes("text/html");
+    // Pages get a fresh nonce; data responses run no scripts and get none.
+    if (page) {
+      assert(
+        nonce && nonce !== "attacker-controlled",
+        `Invalid nonce on ${path}`,
+      );
+      assert(!nonces.has(nonce), "Each response must have a fresh nonce");
+      nonces.add(nonce);
+    } else assert.equal(nonce, undefined, `Unexpected nonce on ${path}`);
     assert.equal(response.status, 200, path);
     const body = await response.text();
-    if (response.headers.get("Content-Type")?.includes("text/html")) {
+    if (page) {
       const scripts = [...body.matchAll(/<script\b([^>]*)>/g)];
       assert(scripts.length > 0, `Missing document scripts on ${path}`);
       for (const script of scripts)
