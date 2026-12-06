@@ -1,4 +1,5 @@
 import {
+  type CompileEngine,
   type EngineTiming,
   engineTimingSchema,
   unknownEngineTiming,
@@ -8,6 +9,7 @@ import {
   compileHeaders,
   type CompileJob,
   encodeCompileHeaders,
+  type PrewarmJob,
   readCompilePlacement,
   readCompileRejection,
   readCompileResponse,
@@ -52,13 +54,12 @@ export type FetchCompiler = (
 const localCompilerToken = "local_compiler_token";
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Where the compiler service listens, from COMPILER_URL and COMPILER_TOKEN. */
-export function compilerTarget(
-  env: Record<string, string | undefined> = process.env,
-  development = Boolean(import.meta.env?.DEV),
-) {
-  const raw = env.COMPILER_URL ?? (development ? "http://localhost:8080" : "");
-  if (!raw) throw new Error("Set COMPILER_URL to the compiler service");
+export type CompilerTarget = { url: URL; token: string };
+
+function parseCompilerUrl(
+  raw: string,
+  env: Record<string, string | undefined>,
+): CompilerTarget {
   const url = new URL(raw);
   const loopback = loopbackHosts.has(url.hostname);
   // The token must never cross a network in the clear.
@@ -70,6 +71,92 @@ export function compilerTarget(
     env.COMPILER_TOKEN ?? (loopback ? localCompilerToken : undefined);
   if (!token) throw new Error("Set COMPILER_TOKEN to the compiler's token");
   return { url, token };
+}
+
+/**
+ * All configured compiler targets from COMPILER_URL (single URL or
+ * comma-separated list for multi-instance consistent-hash routing).
+ */
+export function compilerTargets(
+  env: Record<string, string | undefined> = process.env,
+  development = Boolean(import.meta.env?.DEV),
+): CompilerTarget[] {
+  const raw = env.COMPILER_URL ?? (development ? "http://localhost:8080" : "");
+  const entries = raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.length === 0)
+    throw new Error("Set COMPILER_URL to the compiler service");
+  return entries.map((entry) => parseCompilerUrl(entry, env));
+}
+
+/** Where the compiler service listens, from COMPILER_URL and COMPILER_TOKEN. */
+export function compilerTarget(
+  env: Record<string, string | undefined> = process.env,
+  development = Boolean(import.meta.env?.DEV),
+): CompilerTarget {
+  return compilerTargets(env, development)[0]!;
+}
+
+// 64-bit FNV-1a hash for deterministic Rendezvous (HRW) consistent hashing.
+function rendezvousWeight(projectId: string, origin: string): bigint {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  const input = `${projectId}\0${origin}`;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= BigInt(input.charCodeAt(i));
+    hash = (hash * prime) & mask;
+  }
+  return hash;
+}
+
+/**
+ * Ranks compiler targets by Rendezvous (Highest Random Weight) consistent hash
+ * of `projectId` so repeat builds hit the same warm instance while minimizing
+ * remapping when instances are added or removed.
+ */
+export function rankCompilerTargets<T extends { url: URL }>(
+  projectId: string,
+  targets: readonly T[],
+): T[] {
+  if (targets.length <= 1) return [...targets];
+  return [...targets]
+    .map((target) => ({
+      target,
+      weight: rendezvousWeight(projectId, target.url.origin),
+    }))
+    .sort((a, b) => (a.weight > b.weight ? -1 : a.weight < b.weight ? 1 : 0))
+    .map(({ target }) => target);
+}
+
+// Extract cookie name=value pairs from Set-Cookie headers (e.g. Cloud Run's GAESA).
+function extractAffinityCookies(headers: Headers): Map<string, string> {
+  const cookies = new Map<string, string>();
+  const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] })
+    .getSetCookie;
+  const values =
+    typeof getSetCookie === "function"
+      ? getSetCookie.call(headers)
+      : headers.get("set-cookie")
+        ? [headers.get("set-cookie")!]
+        : [];
+  for (const raw of values) {
+    const pair = raw.split(";")[0]?.trim();
+    if (!pair) continue;
+    const eq = pair.indexOf("=");
+    if (eq <= 0) continue;
+    const name = pair.slice(0, eq).trim();
+    const value = pair.slice(eq + 1).trim();
+    if (name && value) cookies.set(name, value);
+  }
+  return cookies;
+}
+
+function formatCookieHeader(cookies: Map<string, string>): string | null {
+  if (cookies.size === 0) return null;
+  return [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
 }
 
 /** Calls the compiler service. */
@@ -88,6 +175,134 @@ export async function fetchCompiler(
   if (response.status >= 300 && response.status < 400)
     throw new Error("Compiler returned an unexpected redirect");
   return response;
+}
+
+/**
+ * Per-project sticky compiler transport. Routes requests by consistent hash of
+ * `projectId` across multiple targets (with fallback on 503 or network error),
+ * forwards `X-Compile-Affinity`, and preserves Cloud Run's `GAESA` session
+ * affinity cookie across pre-warm, compile, and cancel calls.
+ */
+export function createStickyCompilerFetch(options: {
+  projectId: string;
+  targets?: () => readonly CompilerTarget[];
+  transport?: (
+    path: string,
+    init: RequestInit,
+    target: CompilerTarget,
+  ) => Promise<Response>;
+}): FetchCompiler {
+  const resolveTargets = options.targets ?? (() => compilerTargets());
+  const transport = options.transport ?? fetchCompiler;
+  const cookiesByOrigin = new Map<string, Map<string, string>>();
+  const activeTargetByCompileId = new Map<string, CompilerTarget>();
+
+  function withStickyHeaders(init: RequestInit, origin: string): RequestInit {
+    const headers = new Headers(init.headers);
+    headers.set(compileHeaders.affinity, options.projectId);
+    const jar = cookiesByOrigin.get(origin);
+    const cookieHeader = jar ? formatCookieHeader(jar) : null;
+    if (cookieHeader && !headers.has("Cookie")) {
+      headers.set("Cookie", cookieHeader);
+    }
+    return { ...init, headers };
+  }
+
+  function rememberCookies(origin: string, response: Response) {
+    const incoming = extractAffinityCookies(response.headers);
+    if (incoming.size === 0) return;
+    const jar = cookiesByOrigin.get(origin) ?? new Map<string, string>();
+    for (const [k, v] of incoming) jar.set(k, v);
+    cookiesByOrigin.set(origin, jar);
+  }
+
+  return async (path, init) => {
+    const cancelMatch =
+      init.method === "DELETE"
+        ? /^\/compilations\/([^/?#]+)$/.exec(path)
+        : null;
+    if (cancelMatch) {
+      const compileId = cancelMatch[1]!;
+      const pinned = activeTargetByCompileId.get(compileId);
+      activeTargetByCompileId.delete(compileId);
+      if (pinned) {
+        return transport(
+          path,
+          withStickyHeaders(init, pinned.url.origin),
+          pinned,
+        );
+      }
+    }
+
+    const ranked = rankCompilerTargets(options.projectId, resolveTargets());
+    const compileId = new Headers(init.headers).get(compileHeaders.id);
+    let lastError: unknown;
+    let lastResponse: Response | undefined;
+
+    for (let i = 0; i < ranked.length; i++) {
+      const target = ranked[i]!;
+      const origin = target.url.origin;
+      const isLast = i === ranked.length - 1;
+      if (compileId) activeTargetByCompileId.set(compileId, target);
+      try {
+        const response = await transport(
+          path,
+          withStickyHeaders(init, origin),
+          target,
+        );
+        if (response.status === 503) {
+          cookiesByOrigin.delete(origin);
+          if (!isLast) {
+            await response.body?.cancel();
+            lastResponse = response;
+            continue;
+          }
+        } else {
+          rememberCookies(origin, response);
+        }
+        return response;
+      } catch (error) {
+        cookiesByOrigin.delete(origin);
+        lastError = error;
+        if (isLast || init.signal?.aborted) throw error;
+      }
+    }
+    if (lastResponse) return lastResponse;
+    throw lastError ?? new Error("No compiler targets available");
+  };
+}
+
+const prewarmTimeoutMs = 15_000;
+
+/**
+ * Sends a single best-effort pre-warm request to hydrate a slot's source blobs
+ * and build cache on workspace open. Never throws; compilation works without it.
+ */
+export async function prewarmCompiler(options: {
+  projectId: string;
+  engine?: CompileEngine;
+  fetch: FetchCompiler;
+  timeoutMs?: number;
+}): Promise<boolean> {
+  const payload: PrewarmJob = {
+    projectId: options.projectId,
+    ...(options.engine ? { engine: options.engine } : {}),
+  };
+  try {
+    const response = await options.fetch("/prewarm", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        [compileHeaders.affinity]: options.projectId,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(options.timeoutMs ?? prewarmTimeoutMs),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 // Waiting for a slot, reading the project from storage, and saving outputs.
@@ -140,11 +355,14 @@ export function createCompilerEngine(options: {
     try {
       const response = await options.fetch("/compile", {
         method: "POST",
-        headers: encodeCompileHeaders({
-          id,
-          timeoutMs,
-          priority: compilePolicy(context.plan).priority,
-        }),
+        headers: {
+          ...encodeCompileHeaders({
+            id,
+            timeoutMs,
+            priority: compilePolicy(context.plan).priority,
+          }),
+          [compileHeaders.affinity]: options.projectId,
+        },
         body: JSON.stringify(job),
         signal: AbortSignal.any([
           request.signal,

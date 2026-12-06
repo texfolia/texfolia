@@ -149,3 +149,29 @@ func (s *scheduler) pick(affinity string) (*slot, string) {
 func (s *scheduler) take(taken *slot, affinity string) {
 	taken.busy, taken.owner = true, affinity
 }
+
+// tryAcquireForPrewarm claims a slot without queuing or evicting another
+// project's warm slot. Returns false if the project is already busy or no
+// empty slot is free.
+func (s *scheduler) tryAcquireForPrewarm(affinity string) (*slot, string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var empty *slot
+	for _, candidate := range s.slots {
+		if candidate.owner == affinity {
+			if candidate.busy {
+				return nil, "", false
+			}
+			s.take(candidate, affinity)
+			return candidate, outcomeAffinity, true
+		}
+		if !candidate.busy && candidate.owner == "" && empty == nil {
+			empty = candidate
+		}
+	}
+	if empty == nil {
+		return nil, "", false
+	}
+	s.take(empty, affinity)
+	return empty, outcomeSpare, true
+}

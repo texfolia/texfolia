@@ -9,8 +9,12 @@ import {
 import type { BuildInput } from "./build-input";
 import {
   compilerTarget,
+  compilerTargets,
   createCompilerEngine,
+  createStickyCompilerFetch,
   fetchCompiler,
+  prewarmCompiler,
+  rankCompilerTargets,
 } from "./compiler";
 import type { LivePdf } from "./live-pdf";
 import { memoryStore, type StoredObject } from "./stores.testing";
@@ -313,4 +317,179 @@ test("every compiler request carries the bearer token", async () => {
   } finally {
     await server.stop(true);
   }
+});
+
+test("compilerTargets parses comma-separated multi-instance URLs", () => {
+  const targets = compilerTargets({
+    COMPILER_URL:
+      "https://c1.compiler.example, https://c2.compiler.example ,https://c3.compiler.example",
+    COMPILER_TOKEN: "secret",
+  });
+  expect(targets.map((t) => t.url.origin)).toEqual([
+    "https://c1.compiler.example",
+    "https://c2.compiler.example",
+    "https://c3.compiler.example",
+  ]);
+  expect(targets.every((t) => t.token === "secret")).toBe(true);
+});
+
+test("sticky consistent-hash routing retains affinity across multi-instance scale-out and falls back when an instance is gone", async () => {
+  const objects = new Map<string, StoredObject>();
+  const store = memoryStore(objects);
+  const save = async (key: string, bytes: Uint8Array) => {
+    await store.create(key, bytes);
+  };
+
+  // Three independent compiler instances, each tracking its own warm slots.
+  const instances = [0, 1, 2].map((index) => ({
+    origin: `https://compiler-${index}.example`,
+    down: false,
+    fixture: createCompilerFixture(() => ({ pdf: "%PDF", log: "ok" }), save),
+  }));
+  const targets = instances.map((inst) => ({
+    url: new URL(inst.origin),
+    token: "secret",
+  }));
+
+  const transport = async (
+    path: string,
+    init: RequestInit,
+    target: { url: URL; token: string },
+  ) => {
+    const inst = instances.find((i) => i.origin === target.url.origin)!;
+    if (inst.down) throw new Error("connection refused");
+    return inst.fixture.fetch(path, init);
+  };
+
+  // 12 projects each compile twice: repeat builds must hit the same instance
+  // and achieve 100% warm affinity (prewarmed: false means outcome === "affinity").
+  const projects = Array.from({ length: 12 }, () => crypto.randomUUID());
+  let repeatTotal = 0;
+  let repeatAffinity = 0;
+
+  for (const pid of projects) {
+    const stickyFetch = createStickyCompilerFetch({
+      projectId: pid,
+      targets: () => targets,
+      transport,
+    });
+    const engine = createCompilerEngine({
+      projectId: pid,
+      fetch: stickyFetch,
+      pause: async () => {},
+    });
+    const ctx = {
+      jobId: crypto.randomUUID(),
+      plan: "pro" as const,
+      attempt: 1,
+    };
+    const first = await engine(input, ctx);
+    expect(first.timing.prewarmed).toBe(true); // spare on first build
+    const second = await engine(input, ctx);
+    repeatTotal++;
+    if (second.timing.prewarmed === false) repeatAffinity++;
+  }
+  expect(repeatAffinity).toBe(repeatTotal);
+  // Projects should distribute across more than one instance.
+  expect(
+    instances.filter((i) => i.fixture.requests.length > 0).length,
+  ).toBeGreaterThan(1);
+
+  // Take down the primary instance for projects[0] and verify clean fallback.
+  const pid = projects[0]!;
+  const primary = rankCompilerTargets(pid, targets)[0]!;
+  const secondary = rankCompilerTargets(pid, targets)[1]!;
+  instances.find((i) => i.origin === primary.url.origin)!.down = true;
+
+  const fallbackFetch = createStickyCompilerFetch({
+    projectId: pid,
+    targets: () => targets,
+    transport,
+  });
+  const fallbackEngine = createCompilerEngine({
+    projectId: pid,
+    fetch: fallbackFetch,
+    pause: async () => {},
+  });
+  const fallbackBefore = instances.find(
+    (i) => i.origin === secondary.url.origin,
+  )!.fixture.requests.length;
+  const fallbackResult = await fallbackEngine(input, {
+    jobId: crypto.randomUUID(),
+    plan: "pro",
+    attempt: 1,
+  });
+  expect(fallbackResult.sizeBytes).toBe(4);
+  expect(
+    instances.find((i) => i.origin === secondary.url.origin)!.fixture.requests
+      .length,
+  ).toBe(fallbackBefore + 1);
+});
+
+test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from prewarm to compile and clears stale cookies on 503", async () => {
+  const seenHeaders: Array<{
+    path: string;
+    affinity: string | null;
+    cookie: string | null;
+  }> = [];
+  let failNext = false;
+  const target = { url: new URL("https://compiler.run.app"), token: "secret" };
+  const stickyFetch = createStickyCompilerFetch({
+    projectId,
+    targets: () => [target],
+    transport: async (path, init) => {
+      const headers = new Headers(init.headers);
+      seenHeaders.push({
+        path,
+        affinity: headers.get("X-Compile-Affinity"),
+        cookie: headers.get("Cookie"),
+      });
+      if (failNext) {
+        failNext = false;
+        return Response.json(
+          { error: "busy", code: "unavailable" },
+          { status: 503 },
+        );
+      }
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Set-Cookie": "GAESA=instance-a-token; Path=/; HttpOnly; Secure",
+        },
+      });
+    },
+  });
+
+  // 1. Prewarm captures the GAESA cookie and sends X-Compile-Affinity.
+  expect(
+    await prewarmCompiler({
+      projectId,
+      engine: "pdflatex",
+      fetch: stickyFetch,
+    }),
+  ).toBe(true);
+  // 2. Subsequent request replays GAESA cookie.
+  await stickyFetch("/compile", { method: "POST" });
+  // 3. 503 clears the stale cookie so the next request gets a fresh instance.
+  failNext = true;
+  await stickyFetch("/compile", { method: "POST" });
+  await stickyFetch("/compile", { method: "POST" });
+
+  expect(seenHeaders).toEqual([
+    { path: "/prewarm", affinity: projectId, cookie: null },
+    { path: "/compile", affinity: projectId, cookie: "GAESA=instance-a-token" },
+    { path: "/compile", affinity: projectId, cookie: "GAESA=instance-a-token" },
+    { path: "/compile", affinity: projectId, cookie: null },
+  ]);
+});
+
+test("prewarmCompiler never throws when the compiler is unreachable", async () => {
+  const ok = await prewarmCompiler({
+    projectId,
+    engine: "pdflatex",
+    fetch: async () => {
+      throw new Error("network down");
+    },
+  });
+  expect(ok).toBe(false);
 });

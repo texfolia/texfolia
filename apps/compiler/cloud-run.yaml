@@ -13,6 +13,7 @@ spec:
         run.googleapis.com/execution-environment: gen2
         run.googleapis.com/startup-cpu-boost: "true"
         run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/sessionAffinity: "true"
         autoscaling.knative.dev/minScale: "0"
         autoscaling.knative.dev/maxScale: "10"
     spec:

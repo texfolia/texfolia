@@ -281,7 +281,7 @@ const backend = Bun.serve({
         : new Response(null, { status: 426 });
     }
     if (request.method === "PATCH") return new Response(null, { status: 204 });
-    if (url.searchParams.has("changed"))
+    if (url.searchParams.has("changed") || url.searchParams.has("prewarm"))
       return new Response(null, { status: 204 });
     if (url.searchParams.has("file"))
       return new Response(pdf, {

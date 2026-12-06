@@ -18,6 +18,7 @@ export const compileHeaders = {
   id: "X-Compile-Id",
   timeoutMs: "X-Compile-Timeout-Ms",
   priority: "X-Compile-Priority",
+  affinity: "X-Compile-Affinity",
   placement: "X-Compile-Placement",
   timing: "X-Compile-Timing",
 } as const;
@@ -57,6 +58,13 @@ export const compileJobSchema = v.object({
   fast: v.optional(v.boolean()),
 });
 export type CompileJob = v.InferOutput<typeof compileJobSchema>;
+
+/** Best-effort slot hydration on workspace open. */
+export const prewarmJobSchema = v.object({
+  projectId: compileIdSchema,
+  engine: v.optional(compileEngineSchema),
+});
+export type PrewarmJob = v.InferOutput<typeof prewarmJobSchema>;
 
 export const savedOutputSchema = v.object({
   path: v.string(),
