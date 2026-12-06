@@ -235,8 +235,8 @@ try {
     "Each build saves its own outputs",
   );
 
-  // A TeX failure is terminal, keeps the last PDF, and exposes its log. It
-  // compiled with the cache, so it is retried once without it.
+  // An ordinary LaTeX syntax error on a cached project is terminal without a
+  // clean retry, keeps the last PDF, and exposes its log.
   const before = compiles.length;
   const failed = await submit({
     files: { "main.tex": String.raw`\undefinedcommand` },
@@ -246,8 +246,8 @@ try {
   assert(failedJob.log.includes("undefinedcommand"));
   assert.deepEqual(
     compiles.slice(before).map(({ job }) => job.clean),
-    [undefined, true],
-    "A failure with the cache is retried clean",
+    [undefined],
+    "An ordinary LaTeX syntax error compiles once without a clean retry",
   );
   assert.equal((await snapshot()).artifacts?.id, second);
   assert((await buildFile("main.pdf")).length > 0);
