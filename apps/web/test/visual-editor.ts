@@ -182,7 +182,9 @@ try {
   assert.equal(await page.locator(".rich-text-latex").count(), 0);
 
   console.info("Opening the visual editor");
-  await page.getByRole("button", { name: "Visual editor" }).click();
+  await page
+    .getByRole("button", { name: "Visual editor", exact: true })
+    .click();
   const visual = page.getByRole("textbox", { name: "LaTeX document" });
   await visual.waitFor();
   await visual.getByRole("heading", { name: "Introduction" }).waitFor();

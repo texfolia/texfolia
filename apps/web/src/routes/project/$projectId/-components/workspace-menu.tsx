@@ -11,6 +11,7 @@ import {
   MenubarSeparator,
   MenubarTrigger,
 } from "@texfolia/ui/components/menubar";
+import { Separator } from "@texfolia/ui/components/separator";
 import { Spinner } from "@texfolia/ui/components/spinner";
 import { useRef, useState } from "react";
 
@@ -30,6 +31,7 @@ import { useSettings } from "#/providers/settings-provider";
 import { useShortcuts } from "#/providers/shortcuts-provider";
 
 import { ShortcutMenuItem, useMenuShortcut } from "./menu-shortcut";
+import { ProjectSwitcher } from "./project-switcher";
 
 /** Keys of the editor itself, which settings do not change. */
 const editorKeys = { undo: "Mod+Z", redo: "Mod+Shift+Z", find: "Mod+F" };
@@ -39,7 +41,11 @@ const editorKeys = { undo: "Mod+Z", redo: "Mod+Shift+Z", find: "Mod+F" };
 const triggerFocus = "focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export function WorkspaceMenu({
+  projectId,
+  userId,
   name,
+  switchingProject,
+  onSwitchProject,
   canWrite,
   saving,
   compiling,
@@ -69,7 +75,11 @@ export function WorkspaceMenu({
   onChrome,
   onPanel,
 }: {
+  projectId: string;
+  userId: string;
   name: string;
+  switchingProject: boolean;
+  onSwitchProject: (projectId: string) => void;
   canWrite: boolean;
   saving: boolean;
   compiling: boolean;
@@ -118,13 +128,21 @@ export function WorkspaceMenu({
     run();
   };
   return (
-    <header className="flex h-10 shrink-0 items-center gap-3 border-b bg-(--activity-background) px-2 text-(--activity-foreground)">
+    <header className="flex h-10 shrink-0 items-center gap-2 border-b bg-(--activity-background) px-2 text-(--activity-foreground)">
       <a
         href="#main-content"
         className="bg-background text-foreground sr-only z-50 p-3 focus:not-sr-only focus:absolute"
       >
         Skip to editor
       </a>
+      <ProjectSwitcher
+        projectId={projectId}
+        name={name}
+        userId={userId}
+        switching={switchingProject}
+        onSelectProject={onSwitchProject}
+      />
+      <Separator orientation="vertical" className="my-2.5 shrink-0" />
       <Menubar
         aria-label="Workspace menu"
         className="h-8 shrink-0 border-0 bg-transparent p-0"
@@ -332,12 +350,7 @@ export function WorkspaceMenu({
           </MenubarContent>
         </MenubarMenu>
       </Menubar>
-      <h1
-        className="min-w-0 flex-1 truncate text-center text-xs font-medium"
-        title={name}
-      >
-        {name}
-      </h1>
+      <div className="min-w-0 flex-1" aria-hidden="true" />
       <div className="flex shrink-0 items-center justify-end gap-1">
         {compileAvailable && (
           <Button

@@ -98,10 +98,12 @@ async function deleteCaches(userId: string) {
     ),
   );
   const layoutPrefix = `texfolia.workspace.layout.v1:${userId}:`;
+  const recentKey = `texfolia.recent-projects.v1:${userId}`;
   for (const key of Object.keys(localStorage)) {
     if (
       key.startsWith(unsyncedPrefix(userId)) ||
       key.startsWith(layoutPrefix) ||
+      key === recentKey ||
       (key.startsWith("texfolia.project.") && key.endsWith(".sources"))
     )
       localStorage.removeItem(key);

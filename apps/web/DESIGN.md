@@ -258,7 +258,7 @@ Move a role to theme derivation only when every catalog theme can supply it. Unt
 
 ### Editor
 
-From left to right: separate chat history, Agents, central Dockview, and one right sidebar. Chat history starts hidden and opens from the bottom-left status button (hidden on plans without assistant access). On first open, Agents starts visible on wide screens (`>= 1280px`) when the user's plan includes it, and closed for Free plans or narrower viewports; opening it on a Free plan shows a compact, headerless `Empty` upsell. File, Edit, Insert and View menus sit above the workspace alongside Compile, PDF and notifications actions, and the status bar sits below it.
+From left to right: separate chat history, Agents, central Dockview, and one right sidebar. Chat history starts hidden and opens from the bottom-left status button (hidden on plans without assistant access). On first open, Agents starts visible on wide screens (`>= 1280px`) when the user's plan includes it, and closed for Free plans or narrower viewports; opening it on a Free plan shows a compact, headerless `Empty` upsell. A top-left project switcher (`Popover` + `Command`) sits beside the File, Edit, Insert and View menus above the workspace alongside Compile, PDF and notifications actions, and the status bar sits below it.
 
 The right sidebar switches among Files, Outline, Search, Git, Comments and Collaboration, using the bottom-right status icons or the View menu. It is one region, not parallel panels or an added activity rail. Git actions remain in the Git view.
 
