@@ -7,9 +7,14 @@ import {
   type SyncTexWorkerResponse,
 } from "./synctex";
 
+export type SyncTexFetch = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
+
 export function createSyncTexWorkerHandler(
   postMessage: (message: SyncTexWorkerResponse) => void,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: SyncTexFetch = fetch,
 ) {
   let current: { url: string; index: SyncTex } | null = null;
   let activeLoad: {

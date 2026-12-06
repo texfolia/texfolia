@@ -2,14 +2,17 @@ import { describe, expect, test } from "bun:test";
 
 import type { SyncTexWorkerRequest, SyncTexWorkerResponse } from "./synctex";
 import { createSyncTexClient } from "./synctex-client";
-import { createSyncTexWorkerHandler } from "./synctex.worker";
+import {
+  createSyncTexWorkerHandler,
+  type SyncTexFetch,
+} from "./synctex.worker";
 
 const fixture = await Bun.file(
   new URL("../../../../test/fixtures/synctex/main.synctex", import.meta.url),
 ).text();
 const paths = ["main.tex", "chapters/one.tex", "appendices/one.tex"];
 
-function createMockWorker(fetchImpl: typeof fetch) {
+function createMockWorker(fetchImpl: SyncTexFetch) {
   const worker: {
     onmessage: ((event: { data: SyncTexWorkerResponse }) => void) | null;
     onerror: (() => void) | null;
