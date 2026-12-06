@@ -473,11 +473,14 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
         diagnostics: [
           {
             severity: "warning",
+            kind: "bad-box",
+            source: "tex",
             message: "Overfull hbox",
             path: "main.tex",
             line: 1,
           },
         ],
+        omittedDiagnostics: {},
         timing: unknownEngineTiming,
       };
     },
@@ -488,7 +491,7 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
     const secondId = crypto.randomUUID();
     await core.submit(
       firstId,
-      { mainFile: "main.tex", version: "v1" },
+      { engine: "pdflatex", mainFile: "main.tex", version: "v1" },
       "sub-1",
       "pro",
       undefined,
@@ -515,7 +518,7 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
     // Submitting a second build moves the first into normalized recentJobs, not state_chunks.
     await core.submit(
       secondId,
-      { mainFile: "main.tex", version: "v2" },
+      { engine: "pdflatex", mainFile: "main.tex", version: "v2" },
       "sub-2",
       "pro",
       undefined,
