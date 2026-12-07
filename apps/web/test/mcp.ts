@@ -51,6 +51,9 @@ const base = "http://localhost";
 const mcpUrl = new URL("/mcp", base);
 const redirectUri = "http://127.0.0.1:43210/callback";
 const pdf = new TextEncoder().encode("%PDF-1.7\nfixture\n%%EOF\n");
+const synctex = new Uint8Array([
+  0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+]);
 const compiled = new Set<string>();
 const warning = {
   severity: "warning",
@@ -100,14 +103,18 @@ const mf = new Miniflare({
     },
     async (request) => {
       const path = new URL(request.url).pathname;
-      // Finished PDFs are read from storage by the key the job names.
+      // Finished PDFs and SyncTeX files are read from storage by the key the job names.
       const pdfKey = (id: string) =>
         `projects/${path.split("/")[2]}/builds/${id}/main.pdf`;
+      const synctexKey = (id: string) =>
+        `projects/${path.split("/")[2]}/builds/${id}/main.synctex.gz`;
       if (path.endsWith("/changed")) return new Response(null, { status: 204 });
       if (path.endsWith("/compile")) {
         const id = request.headers.get("X-Compilation-Id");
         assert(id);
-        await (await mf.getR2Bucket("BUILD_ARTIFACTS")).put(pdfKey(id), pdf);
+        const bucket = await mf.getR2Bucket("BUILD_ARTIFACTS");
+        await bucket.put(pdfKey(id), pdf);
+        await bucket.put(synctexKey(id), synctex);
         compiled.add(id);
         return Response.json({ revision: 1 }, { status: 202 });
       }
@@ -326,6 +333,14 @@ async function assertPdf(url: string) {
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), pdf);
 }
 
+/** A signed SyncTeX link downloads the build's .synctex.gz without a session. */
+async function assertSynctex(url: string) {
+  const response = await fetchFn(url);
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(response.headers.get("Content-Type"), "application/gzip");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), synctex);
+}
+
 const base64 = (value: Uint8Array | string) =>
   Buffer.from(value).toString("base64");
 
@@ -487,9 +502,21 @@ try {
   const logs = await ok(editor, "read_compile_logs", { projectId, jobId });
   assert.equal(logs.status, "succeeded");
   assert.deepEqual(logs.diagnostics, [warning]);
+  assert.equal(logs.synctex, undefined);
   const pdfLink = await ok(editor, "get_pdf", { projectId });
   assert.equal(pdfLink.jobId, jobId);
+  assert.equal(pdfLink.synctex, undefined);
   await assertPdf(String(pdfLink.url));
+  const pdfWithSynctex = await ok(editor, "get_pdf", {
+    projectId,
+    includeSynctex: true,
+  });
+  const synctexFromGetPdf = pdfWithSynctex.synctex as {
+    url: string;
+    expiresAt: string;
+  };
+  assert(Date.parse(synctexFromGetPdf.expiresAt) > Date.now());
+  await assertSynctex(synctexFromGetPdf.url);
 
   // The commenter can comment but not edit.
   const commenting = await mcp((await connect(commenter)).access_token);
@@ -790,12 +817,26 @@ try {
   const agentLogs = await ok(agent, "read_compile_logs", {
     projectId: agentProject,
     jobId: agentJob,
+    includeSynctex: true,
   });
   assert.equal(agentLogs.status, "succeeded");
   assert.deepEqual(agentLogs.diagnostics, [warning]);
   const link = agentLogs.pdf as { url: string; expiresAt: string };
   assert(Date.parse(link.expiresAt) > Date.now());
   await assertPdf(link.url);
+  const agentSynctex = agentLogs.synctex as { url: string; expiresAt: string };
+  assert(Date.parse(agentSynctex.expiresAt) > Date.now());
+  await assertSynctex(agentSynctex.url);
+  // A PDF signature does not open the SyncTeX route, and vice versa.
+  assert.equal(
+    (await fetchFn(link.url.replace("/api/pdf/", "/api/synctex/"))).status,
+    404,
+  );
+  assert.equal(
+    (await fetchFn(agentSynctex.url.replace("/api/synctex/", "/api/pdf/")))
+      .status,
+    404,
+  );
   // A tampered link, or one for another build, is refused.
   const tampered = new URL(link.url);
   const signature = tampered.searchParams.get("signature") ?? "";

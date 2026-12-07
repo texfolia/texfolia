@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { pdfLinkSeconds, signPdfLink, verifyPdfLink } from "./pdf-link";
+import type { Db } from "@texfolia/db";
+
+import {
+  pdfLinkSeconds,
+  servePdfLink,
+  serveSynctexLink,
+  signPdfLink,
+  signSynctexLink,
+  verifyPdfLink,
+  verifySynctexLink,
+} from "./pdf-link";
 
 const secret = "pdf-link-test-secret";
 const projectId = "6f1c1d8e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -92,5 +102,136 @@ describe("signed PDF links", () => {
       { projectId: "not-a-uuid" },
     ])
       expect(await verifyPdfLink({ ...base, ...changed })).toBe(false);
+  });
+});
+
+describe("signed SyncTeX links", () => {
+  async function synctexLink(
+    overrides: { secret?: string; now?: number } = {},
+  ) {
+    const signed = await signSynctexLink({
+      secret: overrides.secret ?? secret,
+      baseURL: "https://app.texfolia.com",
+      projectId,
+      jobId,
+      now: overrides.now ?? now,
+    });
+    const url = new URL(signed.url);
+    return {
+      signed,
+      url,
+      expires: url.searchParams.get("expires"),
+      signature: url.searchParams.get("signature"),
+    };
+  }
+
+  test("name the build and expire after 15 minutes", async () => {
+    const { signed, url, expires } = await synctexLink();
+    expect(url.pathname).toBe(`/api/synctex/${projectId}/${jobId}`);
+    expect(Number(expires)).toBe(now / 1000 + pdfLinkSeconds);
+    expect(signed.expiresAt).toBe(
+      new Date(now + pdfLinkSeconds * 1000).toISOString(),
+    );
+  });
+
+  test("verify until they expire", async () => {
+    const { expires, signature } = await synctexLink();
+    const check = (at: number) =>
+      verifySynctexLink({
+        secret,
+        projectId,
+        jobId,
+        expires,
+        signature,
+        now: at,
+      });
+    expect(await check(now)).toBe(true);
+    expect(await check(now + pdfLinkSeconds * 1000 - 1000)).toBe(true);
+    expect(await check(now + pdfLinkSeconds * 1000)).toBe(false);
+  });
+
+  test("do not verify as PDF links and vice versa", async () => {
+    const pdf = await link();
+    const synctex = await synctexLink();
+    expect(
+      await verifySynctexLink({
+        secret,
+        projectId,
+        jobId,
+        expires: pdf.expires,
+        signature: pdf.signature,
+        now,
+      }),
+    ).toBe(false);
+    expect(
+      await verifyPdfLink({
+        secret,
+        projectId,
+        jobId,
+        expires: synctex.expires,
+        signature: synctex.signature,
+        now,
+      }),
+    ).toBe(false);
+  });
+
+  test("serves the sibling .synctex.gz artifact with gzip headers", async () => {
+    const objectKey = `projects/${projectId}/builds/${jobId}/chapters/intro.pdf`;
+    const synctexKey = `projects/${projectId}/builds/${jobId}/chapters/intro.synctex.gz`;
+    const synctexBytes = new Uint8Array([0x1f, 0x8b, 0x08, 0x00]);
+    const db = {
+      select: () => ({
+        from: () => ({
+          innerJoin: () => ({
+            where: async () => [{ objectKey }],
+          }),
+        }),
+      }),
+    } as unknown as Db;
+    const bucket = {
+      async get(key: string) {
+        if (key !== synctexKey) return null;
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(synctexBytes);
+              controller.close();
+            },
+          }),
+        } as R2ObjectBody;
+      },
+    };
+    const signed = await signSynctexLink({
+      secret,
+      baseURL: "https://app.texfolia.com",
+      projectId,
+      jobId,
+    });
+    const response = await serveSynctexLink({
+      request: new Request(signed.url),
+      db,
+      secret,
+      projectId,
+      jobId,
+      bucket,
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("application/gzip");
+    expect(response.headers.get("Content-Disposition")).toBe(
+      `attachment; filename="output.synctex.gz"`,
+    );
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(synctexBytes);
+
+    // A SyncTeX link cannot open the PDF handler.
+    const cross = await servePdfLink({
+      request: new Request(signed.url),
+      db,
+      secret,
+      projectId,
+      jobId,
+      bucket,
+    });
+    expect(cross.status).toBe(404);
   });
 });

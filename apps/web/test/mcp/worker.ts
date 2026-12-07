@@ -1,7 +1,7 @@
 import { createDb } from "@texfolia/db";
 
 import { createAuth } from "../../src/lib/auth";
-import { servePdfLink } from "../../src/lib/compile/pdf-link";
+import { servePdfLink, serveSynctexLink } from "../../src/lib/compile/pdf-link";
 import { handleMcpRequest } from "../../src/lib/mcp/handler.server";
 import { serveOAuthMetadata } from "../../src/lib/mcp/metadata.server";
 
@@ -25,6 +25,15 @@ export default {
           secret: process.env.BETTER_AUTH_SECRET!,
           projectId: pdf[1]!,
           jobId: pdf[2]!,
+        });
+      const synctex = /^\/api\/synctex\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (synctex)
+        return await serveSynctexLink({
+          request,
+          db,
+          secret: process.env.BETTER_AUTH_SECRET!,
+          projectId: synctex[1]!,
+          jobId: synctex[2]!,
         });
       if (pathname === "/mcp")
         return await handleMcpRequest({

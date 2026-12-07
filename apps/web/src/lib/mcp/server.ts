@@ -17,7 +17,7 @@ import {
   listComments,
   replyToCommentThread,
 } from "#/lib/comments/project-comments.server";
-import { signPdfLink } from "#/lib/compile/pdf-link";
+import { signPdfLink, signSynctexLink } from "#/lib/compile/pdf-link";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { lockProject } from "#/lib/projects/access";
 import { projectPaths } from "#/lib/projects/paths";
@@ -145,6 +145,10 @@ export function createMcpServer({
 
   function pdfLink(projectId: string, jobId: string) {
     return signPdfLink({ ...links, projectId, jobId });
+  }
+
+  function synctexLink(projectId: string, jobId: string) {
+    return signSynctexLink({ ...links, projectId, jobId });
   }
 
   async function access(id: string, level: ProjectAccessLevel) {
@@ -518,11 +522,15 @@ export function createMcpServer({
     {
       title: "Read compile logs",
       description:
-        "Read a compile job's status and its LaTeX, BibTeX and Biber diagnostics: errors first, then warnings, with file, line and a hint for each. A succeeded job includes a link to its PDF that works for 15 minutes.",
-      input: { projectId, jobId: v.pipe(v.string(), v.uuid()) },
+        "Read a compile job's status and its LaTeX, BibTeX and Biber diagnostics: errors first, then warnings, with file, line and a hint for each. A succeeded job includes a link to its PDF that works for 15 minutes. Pass includeSynctex: true to also include a 15-minute link to its .synctex.gz file.",
+      input: {
+        projectId,
+        jobId: v.pipe(v.string(), v.uuid()),
+        includeSynctex: v.optional(v.boolean()),
+      },
       readOnly: true,
     },
-    async ({ projectId: id, jobId }) => {
+    async ({ projectId: id, jobId, includeSynctex }) => {
       await access(id, "read");
       const logs = (await assistantTool(
         id,
@@ -530,9 +538,12 @@ export function createMcpServer({
         { jobId },
         false,
       )) as { status: string };
-      return logs.status === "succeeded"
-        ? { ...logs, pdf: await pdfLink(id, jobId) }
-        : logs;
+      if (logs.status !== "succeeded") return logs;
+      const [pdf, synctex] = await Promise.all([
+        pdfLink(id, jobId),
+        includeSynctex ? synctexLink(id, jobId) : undefined,
+      ]);
+      return { ...logs, pdf, ...(synctex ? { synctex } : {}) };
     },
   );
 
@@ -541,11 +552,15 @@ export function createMcpServer({
     {
       title: "Get PDF",
       description:
-        "Get a link to the PDF of a project's latest successful compile, or of the given job. Anyone with the link can download that PDF for 15 minutes, without signing in; call get_pdf again for a fresh link.",
-      input: { projectId, jobId: v.optional(v.pipe(v.string(), v.uuid())) },
+        "Get a link to the PDF of a project's latest successful compile, or of the given job. Anyone with the link can download that PDF for 15 minutes, without signing in; call get_pdf again for a fresh link. Pass includeSynctex: true to also include a 15-minute link to its .synctex.gz file.",
+      input: {
+        projectId,
+        jobId: v.optional(v.pipe(v.string(), v.uuid())),
+        includeSynctex: v.optional(v.boolean()),
+      },
       readOnly: true,
     },
-    async ({ projectId: id, jobId }) => {
+    async ({ projectId: id, jobId, includeSynctex }) => {
       await access(id, "read");
       const [job] = await db
         .select({
@@ -569,13 +584,17 @@ export function createMcpServer({
             ? "That job has no PDF. Check its status with read_compile_logs."
             : "This project has no successful compile yet.",
         );
-      const link = await pdfLink(id, job.id);
+      const [link, synctex] = await Promise.all([
+        pdfLink(id, job.id),
+        includeSynctex ? synctexLink(id, job.id) : undefined,
+      ]);
       return {
         jobId: job.id,
         finishedAt: job.finishedAt,
         bytes: Number(job.sizeBytes),
         url: link.url,
         expiresAt: link.expiresAt,
+        ...(synctex ? { synctex } : {}),
       };
     },
   );
