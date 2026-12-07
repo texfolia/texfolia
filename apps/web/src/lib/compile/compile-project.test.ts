@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 
 import { type BuildSnapshot, previewTimingSchema } from "@texfolia/contracts";
 import * as v from "valibot";
@@ -68,6 +68,7 @@ function openEvents(onSnapshot: (snapshot: BuildSnapshot) => void = () => {}) {
     "project",
     onSnapshot,
     (url) => new FakeSocket(url),
+    () => 5,
   );
   streams.push(events);
   return { events, source };
@@ -388,20 +389,31 @@ test("preview failures and PDFs without edits remain distinct from keystroke sam
 });
 
 test("interactive compile waits for push without requesting status on a timer", async () => {
-  const job = await compilation();
-  job.source.message(snapshot(job.jobId, "queued"));
-  job.source.message(snapshot(job.jobId, "running"));
-  await Bun.sleep(1600);
-  expect(job.reads).toBe(0);
-  expect(job.settled).toBe(false);
-  job.setStatus("succeeded");
-  job.source.message(snapshot(job.jobId, "succeeded"));
-  expect(await job.result).toMatchObject({
-    jobId: job.jobId,
-    diagnostics: [diagnostic],
-  });
-  expect(job.reads).toBe(1);
-  expect(job.downloads).toBe(1);
+  const intervals = spyOn(globalThis, "setInterval");
+  const timeouts = spyOn(globalThis, "setTimeout");
+  try {
+    const job = await compilation();
+    intervals.mockClear();
+    timeouts.mockClear();
+    job.source.message(snapshot(job.jobId, "queued"));
+    job.source.message(snapshot(job.jobId, "running"));
+    await Bun.sleep(25);
+    expect(intervals).not.toHaveBeenCalled();
+    expect(timeouts).not.toHaveBeenCalled();
+    expect(job.reads).toBe(0);
+    expect(job.settled).toBe(false);
+    job.setStatus("succeeded");
+    job.source.message(snapshot(job.jobId, "succeeded"));
+    expect(await job.result).toMatchObject({
+      jobId: job.jobId,
+      diagnostics: [diagnostic],
+    });
+    expect(job.reads).toBe(1);
+    expect(job.downloads).toBe(1);
+  } finally {
+    intervals.mockRestore();
+    timeouts.mockRestore();
+  }
 });
 
 test("pushed failure returns the engine error and diagnostics without downloading a PDF", async () => {
@@ -578,7 +590,7 @@ test("a lost socket reconnects until the stream is closed and reports each outag
   expect(snapshots.map(({ revision }) => revision)).toEqual([1, 2]);
   const last = FakeSocket.latest;
   events.close();
-  await Bun.sleep(700);
+  await Bun.sleep(25);
   expect(FakeSocket.latest).toBe(last);
 });
 

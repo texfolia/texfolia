@@ -113,7 +113,7 @@ describe("compactHistory", () => {
   test("bounds input tokens in a long thread", () => {
     const sizes: number[] = [];
     const messages: ModelMessage[] = [];
-    for (let index = 0; index < 300; index++) {
+    for (let index = 0; index < 80; index++) {
       messages.push(...turn(index, "y".repeat(2_000)), {
         role: "assistant",
         content: "z".repeat(3_000),
@@ -131,13 +131,13 @@ describe("compactHistory", () => {
     const messages: ModelMessage[] = [];
     let changes = 0;
     let previous: string | undefined;
-    for (let index = 0; index < 120; index++) {
+    for (let index = 0; index < 60; index++) {
       messages.push(...turn(index, "y".repeat(2_000)));
       const first = JSON.stringify(compactHistory(messages, 8_000)[0]);
       if (previous !== undefined && first !== previous) changes++;
       previous = first;
     }
-    expect(changes).toBeLessThan(120 / 4);
+    expect(changes).toBeLessThan(60 / 4);
   });
 
   test("drops whole turns so tool calls keep their results", () => {

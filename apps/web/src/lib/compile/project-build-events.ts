@@ -62,6 +62,8 @@ export class ProjectBuildEvents {
       resolved.protocol = resolved.protocol === "https:" ? "wss:" : "ws:";
       return new WebSocket(resolved);
     },
+    private retryDelayMs: (attempt: number) => number = (attempt) =>
+      Math.min(maxRetryMs, 250 * 2 ** attempt) + Math.random() * 250,
   ) {
     this.url = `/api/compile/${encodeURIComponent(projectId)}?events=1`;
     globalThis.addEventListener?.("online", this.online);
@@ -163,7 +165,7 @@ export class ProjectBuildEvents {
     if (this.closed) return;
     this.reconnect = setTimeout(
       () => this.connect(),
-      Math.min(maxRetryMs, 250 * 2 ** this.attempts++) + Math.random() * 250,
+      this.retryDelayMs(this.attempts++),
     );
     if (this.disconnected) return;
     this.disconnected = true;

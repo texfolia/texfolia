@@ -1,12 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { planSchema, unknownEngineTiming } from "@texfolia/contracts";
 import * as v from "valibot";
-import { unstable_readConfig } from "wrangler";
 
 import { buildInputSchema } from "./build-input";
 import {
@@ -137,6 +137,12 @@ test.each([
 ])(
   "app $env configuration isolates resources and preserves queue policy",
   ({ env, suffix }) => {
+    const raw = Bun.JSONC.parse(
+      readFileSync(new URL("../../../wrangler.jsonc", import.meta.url), "utf8"),
+    ) as Record<string, unknown> & {
+      env?: Record<string, Record<string, unknown>>;
+    };
+    const merged = env ? { ...raw, ...raw.env?.[env] } : raw;
     const config = v.parse(
       v.object({
         name: v.string(),
@@ -178,10 +184,7 @@ test.each([
           ),
         }),
       }),
-      unstable_readConfig({
-        config: new URL("../../../wrangler.jsonc", import.meta.url).pathname,
-        env,
-      }),
+      merged,
     );
     expect(config.name).toBe(`texfolia-web${suffix}`);
     expect(config.r2_buckets).toMatchObject([

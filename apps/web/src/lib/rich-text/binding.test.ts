@@ -406,6 +406,7 @@ describe("SourceBinding", () => {
       editor as unknown as Editor,
       { doc, text },
       spiedMarkdown,
+      10,
     );
     parsedSources = [];
 
@@ -413,8 +414,8 @@ describe("SourceBinding", () => {
     editor.dispatch(editor.state.tr.insertText("*italic* ", at));
     expect(text.toString()).toContain("*italic* Second paragraph.");
 
-    // Wait for the 800ms settle timer.
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    // Wait for the settle timer.
+    await Bun.sleep(30);
     expect(parsedSources.length).toBe(1);
     // Only the edited block was parsed, not the whole document.
     expect(parsedSources[0]).toBe("*italic* Second paragraph.\n");

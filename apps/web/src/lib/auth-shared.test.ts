@@ -45,7 +45,7 @@ test("the shared instance uses the database of the request it serves", async () 
     const [one, two] = await Promise.allSettled([lookup("one"), lookup("two")]);
     expect(one).toMatchObject({ reason: { message: "queried one" } });
     expect(two).toMatchObject({ reason: { message: "queried two" } });
-    expect(
+    await expect(
       context.internalAdapter.findUserByEmail("none@example.com"),
     ).rejects.toThrow("Auth used outside withAuthRequest");
   } finally {

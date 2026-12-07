@@ -20,7 +20,7 @@
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "preview": "vite preview",
-    "test": "bun test --conditions=@texfolia/source",
+    "test": "bun test --conditions=@texfolia/source --parallel",
     "test:ai-assistant": "bun run test/ai-assistant.ts",
     "test:ai-billing": "bun run test/ai-billing.ts",
     "test:billing": "bun run test/billing.ts",

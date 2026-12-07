@@ -126,42 +126,39 @@ test("Taplo agrees with the parser on every fixture", async () => {
     `file://${Bun.resolveSync("@taplo/cli/package.json", import.meta.dir)}`,
   ).pathname;
   const schemaUrl = new URL("../schemas/texfolia.schema.json", import.meta.url);
-  const rejected = async (group: string) => {
-    const dir = new URL(`${group}/`, fixtureDir).pathname;
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith(".toml"))
-      .map((name) => dir + name);
-    const run = Bun.spawn(
-      [
-        process.execPath,
-        "--bun",
-        cli,
-        "check",
-        "--no-auto-config",
-        "--colors=never",
-        `--schema=${schemaUrl.href}`,
-        ...files,
-      ],
-      {
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...process.env, NO_COLOR: "1" },
-      },
-    );
-    const output =
-      (await new Response(run.stdout).text()) +
-      (await new Response(run.stderr).text());
-    await run.exited;
-    expect(output).not.toContain("failed to load schema");
-    return new Set(
-      [...output.matchAll(/invalid file .*?path="([^"]+)"/g)].map((match) =>
-        match[1]!.slice(dir.length),
-      ),
-    );
-  };
-  const names = (group: string) =>
-    fixtures(group as "valid").map(({ name }) => name.slice(group.length + 1));
-  expect(await rejected("valid")).toEqual(new Set());
-  expect(await rejected("rust-only")).toEqual(new Set());
-  expect(await rejected("invalid")).toEqual(new Set(names("invalid")));
+  const rootDir = fixtureDir.pathname;
+  const groups = ["valid", "rust-only", "invalid"] as const;
+  const files = groups.flatMap((group) =>
+    fixtures(group).map(({ name }) => rootDir + name),
+  );
+  const run = Bun.spawn(
+    [
+      process.execPath,
+      "--bun",
+      cli,
+      "check",
+      "--no-auto-config",
+      "--colors=never",
+      `--schema=${schemaUrl.href}`,
+      ...files,
+    ],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, NO_COLOR: "1" },
+    },
+  );
+  const output =
+    (await new Response(run.stdout).text()) +
+    (await new Response(run.stderr).text());
+  await run.exited;
+  expect(output).not.toContain("failed to load schema");
+  const rejected = new Set(
+    [...output.matchAll(/invalid file .*?path="([^"]+)"/g)].map((match) =>
+      match[1]!.slice(rootDir.length),
+    ),
+  );
+  expect(rejected).toEqual(
+    new Set(fixtures("invalid").map(({ name }) => name)),
+  );
 }, 30_000);

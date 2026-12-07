@@ -368,8 +368,14 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
   const turbo = (filter = [], tasks = ["test", "typecheck"], env = {}) =>
     JSON.parse(
       execFileSync(
-        join(root, "node_modules/.bin/turbo"),
-        ["run", ...tasks, "--dry=json", ...filter],
+        process.execPath,
+        [
+          join(root, "node_modules/.bin/turbo"),
+          "run",
+          ...tasks,
+          "--dry=json",
+          ...filter,
+        ],
         {
           cwd,
           encoding: "utf8",

@@ -30,7 +30,7 @@ const output = (text: string) => ({
   },
 });
 
-async function createBuildFixture() {
+async function createBuildFixture(debounceMs = 0) {
   const root = await mkdtemp(join(tmpdir(), "builds-"));
   const path = join(root, "store.sqlite");
   const projectId = crypto.randomUUID();
@@ -59,6 +59,7 @@ async function createBuildFixture() {
   let runtime = createBuildsRuntime({
     path,
     projectEngine: () => engine,
+    debounceMs,
   });
   const coordinator = () => runtime.coordinator(projectId);
   const snapshot = () => coordinator().snapshot();
@@ -107,6 +108,7 @@ async function createBuildFixture() {
       runtime = createBuildsRuntime({
         path,
         projectEngine: () => engine,
+        debounceMs,
       });
     },
     async close() {
@@ -184,7 +186,7 @@ test("cache failures retry cleanly and explicit clean builds bypass a populated 
 });
 
 test("recompiling unchanged sources short-circuits on matching digest and explicit compiles skip debounce", async () => {
-  const fixture = await createBuildFixture();
+  const fixture = await createBuildFixture(300);
   const { calls, coordinator } = fixture;
   try {
     const firstId = crypto.randomUUID();
@@ -446,6 +448,7 @@ test("a compiler that fails to save publishes nothing; retention removes old art
     schedule: async () => {},
     overflow: async () => {},
     store,
+    debounceMs: 0,
     engine: async (...parameters: Parameters<typeof saving>) => {
       if (fail) throw new EngineError(new Error("Storage unavailable"), timing);
       return saving(...parameters);
@@ -460,7 +463,6 @@ test("a compiler that fails to save publishes nothing; retention removes old art
     };
     const id = crypto.randomUUID();
     await core.submit(id, { ...input }, "digest", "free");
-    await Bun.sleep(310);
     await core.wake();
     expect(core.snapshot().artifacts).toBeNull();
     expect(await core.artifact(id)).toBeNull();
@@ -473,7 +475,6 @@ test("a compiler that fails to save publishes nothing; retention removes old art
       "next",
       "free",
     );
-    await Bun.sleep(310);
     await core.wake();
     expect(core.snapshot().artifacts?.files).toHaveLength(4);
     const maintenanceState = JSON.parse(persisted.value!);

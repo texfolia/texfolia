@@ -25,6 +25,7 @@ export function createBuildsRuntime(options: {
   projectEngine: (projectId: string, store: ObjectStore) => TestEngine;
   // Hears about every finished build, as the app database does.
   reconcileJob?: (job: ReconcilableJob) => Promise<void>;
+  debounceMs?: number;
 }) {
   mkdirSync(dirname(options.path), { recursive: true });
   const db = new Database(options.path, { strict: true });
@@ -182,6 +183,7 @@ export function createBuildsRuntime(options: {
       schedule,
       overflow: (message, plan) => send(compileQueue(plan), message),
       store,
+      debounceMs: options.debounceMs ?? 0,
       engine: (project, context) =>
         context.userId
           ? meteredEngine(project, context)
@@ -246,7 +248,7 @@ export function createBuildsRuntime(options: {
         });
       active.set(lane, work);
     }
-  }, 250);
+  }, 10);
   return {
     store,
     coordinator: (projectId: string) => coordinatorFor(projectId).core,

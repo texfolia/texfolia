@@ -69,6 +69,7 @@ test("rapid revisions debounce; cancelled engines settle before replacement; lat
   const runtime = createBuildsRuntime({
     path: join(root, "state.sqlite"),
     projectEngine: () => engine,
+    debounceMs: 60,
   });
   const projectId = crypto.randomUUID();
   const ids = Array.from({ length: 4 }, () => crypto.randomUUID());
@@ -87,7 +88,7 @@ test("rapid revisions debounce; cancelled engines settle before replacement; lat
     expect(await submit(runtime, projectId, ids[3]!, "newest")).toMatchObject({
       ok: true,
     });
-    await Bun.sleep(400);
+    await Bun.sleep(90);
     expect(runs).toEqual(["first"]);
     release.resolve();
     const state = await eventually(
@@ -143,12 +144,16 @@ test("project engines run independently and durable snapshots resume after a res
       await together.promise;
       return output(buildText(project));
     };
-  const first = createBuildsRuntime({ path, projectEngine });
+  const first = createBuildsRuntime({ path, projectEngine, debounceMs: 50 });
   await submit(first, a, jobA, "a");
   await submit(first, b, jobB, "b");
   // Shutdown before the debounce fires. Reopening must recover both pending snapshots.
   await first.close();
-  const restarted = createBuildsRuntime({ path, projectEngine });
+  const restarted = createBuildsRuntime({
+    path,
+    projectEngine,
+    debounceMs: 50,
+  });
   try {
     await eventually(
       () => restarted.coordinator(a).snapshot(),
@@ -317,6 +322,7 @@ test("fast preview publishes immediately and runs background full convergence wh
   const runtime = createBuildsRuntime({
     path: join(root, "state.sqlite"),
     projectEngine: () => engine,
+    debounceMs: 60,
   });
   try {
     await runtime.submit(projectId, source("with-citation"), {
@@ -378,6 +384,7 @@ test("fast preview skips background convergence on prose-only edits and clean bu
   const runtime = createBuildsRuntime({
     path: join(root, "state.sqlite"),
     projectEngine: () => engine,
+    debounceMs: 60,
   });
   const projectId = crypto.randomUUID();
   const proseId = crypto.randomUUID();

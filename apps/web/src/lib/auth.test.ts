@@ -31,7 +31,13 @@ function createTestAuth() {
       invitation: [],
       subscription: [],
     }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      password: {
+        hash: async (password) => password,
+        verify: async ({ hash, password }) => hash === password,
+      },
+    },
     session: sessionOptions,
     hooks: {
       before: beforeAuth,
