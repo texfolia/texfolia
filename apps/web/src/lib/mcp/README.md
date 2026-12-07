@@ -70,13 +70,16 @@ collaboration room's `commentAnchor`.
   are replaced in storage under the project lock with the usual quota check.
   Skipping unchanged files keeps the compiler's warm slot from fetching them
   again: it fetches only hashes it doesn't hold.
-- **PDF links.** `get_pdf` and a succeeded `read_compile_logs` return a URL
-  from `signPdfLink` (`#/lib/compile/pdf-link`): `/api/pdf/<project>/<job>`
-  with an expiry 15 minutes out and an HMAC-SHA-256 signature keyed with
-  `BETTER_AUTH_SECRET`. The URL is the credential; the route needs no session.
-  It refuses expired or altered links, links that would outlive one issued
-  now, and builds whose project was deleted. Rotating the secret ends every
-  link.
+- **PDF and SyncTeX links.** `get_pdf` and a succeeded `read_compile_logs`
+  return a URL from `signPdfLink` (`#/lib/compile/pdf-link`):
+  `/api/pdf/<project>/<job>` with an expiry 15 minutes out and an HMAC-SHA-256
+  signature keyed with `BETTER_AUTH_SECRET`. Passing `includeSynctex: true`
+  also returns a `synctex` link from `signSynctexLink` to
+  `/api/synctex/<project>/<job>` (signed with its own purpose so PDF and
+  SyncTeX signatures are not interchangeable). The URL is the credential; the
+  routes need no session. They refuse expired or altered links, links that
+  would outlive one issued now, and builds whose project was deleted. Rotating
+  the secret ends every link.
 - **Rate limits.** Besides `MCP_REQUESTS` (per user), `MCP_PROJECT_CREATES`
   (5 a minute) and `MCP_COMPILES` (20 a minute) count `create_project` and
   `compile` calls per user and OAuth client, so one app can't use up another's

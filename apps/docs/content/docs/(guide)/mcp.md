@@ -72,24 +72,24 @@ exactly like compiles in the app. See [Plans and billing](/billing/).
 
 The tools are:
 
-| Tool                 | What it does                                                               |
-| -------------------- | -------------------------------------------------------------------------- |
-| `list_projects`      | Lists your projects and your role on each.                                 |
-| `list_organizations` | Lists the organizations you belong to.                                     |
-| `create_project`     | Creates a project from a template, from files, or with a blank `main.tex`. |
-| `list_files`         | Lists a project's files and folders, and marks the main document.          |
-| `read_file`          | Reads a text file, up to 64 KiB.                                           |
-| `search_project`     | Finds text across a project's files.                                       |
-| `edit_file`          | Replaces passages in a text file.                                          |
-| `create_file`        | Creates a text file and any folders on its path.                           |
-| `write_files`        | Creates or replaces up to 100 files, text or binary, in one call.          |
-| `rename_file`        | Renames or moves a file or folder.                                         |
-| `delete_file`        | Deletes a file or folder.                                                  |
-| `compile`            | Compiles the saved project.                                                |
-| `read_compile_logs`  | Reads a compile's status, its errors and warnings, and a link to the PDF.  |
-| `get_pdf`            | Returns a link to the latest successful PDF, or a given build's.           |
-| `list_comments`      | Lists comment threads with their quoted text.                              |
-| `add_comment`        | Replies to a thread, or starts one on a passage of a file, quoted exactly. |
+| Tool                 | What it does                                                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_projects`      | Lists your projects and your role on each.                                                                                               |
+| `list_organizations` | Lists the organizations you belong to.                                                                                                   |
+| `create_project`     | Creates a project from a template, from files, or with a blank `main.tex`.                                                               |
+| `list_files`         | Lists a project's files and folders, and marks the main document.                                                                        |
+| `read_file`          | Reads a text file, up to 64 KiB.                                                                                                         |
+| `search_project`     | Finds text across a project's files.                                                                                                     |
+| `edit_file`          | Replaces passages in a text file.                                                                                                        |
+| `create_file`        | Creates a text file and any folders on its path.                                                                                         |
+| `write_files`        | Creates or replaces up to 100 files, text or binary, in one call.                                                                        |
+| `rename_file`        | Renames or moves a file or folder.                                                                                                       |
+| `delete_file`        | Deletes a file or folder.                                                                                                                |
+| `compile`            | Compiles the saved project.                                                                                                              |
+| `read_compile_logs`  | Reads a compile's status, its errors and warnings, and a link to the PDF (and optionally its `.synctex.gz` with `includeSynctex: true`). |
+| `get_pdf`            | Returns a link to the latest successful PDF, or a given build's (and optionally its `.synctex.gz` with `includeSynctex: true`).          |
+| `list_comments`      | Lists comment threads with their quoted text.                                                                                            |
+| `add_comment`        | Replies to a thread, or starts one on a passage of a file, quoted exactly.                                                               |
 
 ## Compile LaTeX from an agent
 
@@ -113,8 +113,9 @@ Compiling the same project again is fast: Texfolia keeps the project's files
 and LaTeX's auxiliary files warm on the compiler, and sends it only the files
 that changed.
 
-PDF links work for 15 minutes, for anyone who has them, without signing in.
-Treat a link like the PDF itself. Call `get_pdf` for a fresh one.
+PDF and SyncTeX links work for 15 minutes, for anyone who has them, without
+signing in. Treat a link like the file itself. Call `get_pdf` (with
+`includeSynctex: true` if you need `.synctex.gz`) for a fresh one.
 
 Agent-created projects are ordinary projects: they count toward your plan's
 storage limits, and their compiles toward your compile limits. Delete them as
