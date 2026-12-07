@@ -1,7 +1,7 @@
 import interLatin from "@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2?url";
 import { createRootRoute } from "@tanstack/react-router";
 
-import { appSession } from "#/lib/app-session";
+import { appSession } from "#/lib/auth/app-session";
 import {
   isAppPath,
   siteThemeBootstrap,

@@ -39,10 +39,10 @@ Run with `bun run --cwd apps/web <command>`.
 
 ```text
 src/routes/         File-based routes and API endpoints
-src/lib/            Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
-src/components/     Product UI shared by more than one route tree
+src/lib/<feature>/  Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
+src/lib/            Helpers shared across features (lazy, map-limit, etag, head, ...)
+src/components/     App chrome shared by many route trees: header, footer, page, dialogs
 src/hooks/          Generic hooks shared by more than one route tree
-src/providers/      React context providers and their stores
 test/               Browser and integration suites
 scripts/            Asset copying, route generation and billing setup
 ```
@@ -51,34 +51,35 @@ scripts/            Asset copying, route generation and billing setup
 
 - **Route-specific UI and hooks** live next to their route, in
   `routes/<route>/-components/` and `routes/<route>/-hooks/`. The `-` prefix
-  keeps them out of the route tree. Move a file up to `src/components/` or
-  `src/hooks/` only when a second route tree needs it.
+  keeps them out of the route tree. When a second route tree needs a file,
+  move it to the feature it belongs to, or to `src/components/` or `src/hooks/`
+  if it belongs to none.
 - **shadcn primitives** live in the private
   [`@texfolia/ui`](../../packages/ui/README.md) package and are imported as
   `@texfolia/ui/components/<name>`. They stay as generated so that `shadcn add`
   can update them; run it here and the CLI puts primitives in `packages/ui` and
   blocks in `src/components`. Product UI, including compositions such as the
   assistant's `ModelSelector` and `Tool`, stays in the app.
-  `hooks/use-highlighted-code.ts` and `lib/highlighter.tsx` serve app code and
-  stay here.
-- **`src/lib/<feature>/`** holds a feature's domain logic, server functions, and
-  stores, not its React views. A utility with one feature as its only consumer
-  lives in that feature's folder; only code shared across features sits at the
-  `src/lib/` root.
+- **`src/lib/<feature>/`** owns everything a feature shares between routes:
+  server setup, server functions, browser clients, stores, providers, the UI
+  more than one route uses, and the tests beside them. `lib/auth/` holds Better
+  Auth, its client, session helpers, the sign-in page and CAPTCHA;
+  `lib/settings/` holds the settings UI and its provider. Route entry points
+  stay in `src/routes/`. A helper used by one feature lives in that feature's
+  folder; only code shared across features sits at the `src/lib/` root.
 - **Hooks** earn a file when they are reused or wrap a real subscription,
   worker, or imperative API. Otherwise write the code in the component. Read
   server data with TanStack Query (`useQuery`) or a TanStack DB collection
   rather than fetching in an effect and calling `setState`. Subscribe to
   external stores with `useSyncExternalStore`. The workspace's
   `QueryClientProvider` is `WorkspaceQueries`, kept out of the root route.
-- **`packages/*`** is only for code with a stable, mostly framework-agnostic
-  API, and stays `"private": true` until it is published. Product code stays in
-  this app, including the editor.
+- **`packages/*`** is only for code with a real boundary: more than one
+  consumer (another workspace, the Rust crates or the compiler), a published
+  API, or its own runtime or build target. Code only this app uses stays here,
+  including the editor's LaTeX libraries (analysis, tables, symbols, math,
+  commands, keymaps) in `lib/editor/` and rich-text conversion in
+  `lib/rich-text/`.
 
 ## Documentation
 
 The user guides and package references live in the [standalone docs app](../docs/README.md).
-
-## More
-
-- Each feature folder in `src/lib` has its own README.

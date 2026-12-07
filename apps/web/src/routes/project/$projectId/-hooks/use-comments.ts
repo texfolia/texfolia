@@ -28,7 +28,7 @@ import {
 import {
   useProjectBuildEvents,
   useProjectFiles,
-} from "#/providers/project-files-provider";
+} from "#/lib/workspace/project-files-provider";
 
 export type { CommentThread };
 

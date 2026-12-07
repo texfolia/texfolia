@@ -7,8 +7,9 @@ import {
   type Hotkey,
   type HotkeyPlatform,
 } from "@tanstack/react-hotkeys";
-import { type EditorKeymap, keymapChords } from "@texfolia/codemirror-keymaps";
 import * as v from "valibot";
+
+import { type EditorKeymap, keymapChords } from "#/lib/editor/keymaps/keymaps";
 
 type ShortcutScope = "projects" | "workspace";
 

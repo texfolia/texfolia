@@ -1,8 +1,8 @@
-import type { OutlineEntry } from "@texfolia/latex-analysis";
 import { Button } from "@texfolia/ui/components/button";
 import { useSyncExternalStore } from "react";
 
-import { useWorkspaceActions } from "#/providers/workspace-provider";
+import type { OutlineEntry } from "#/lib/editor/latex/analysis/outline";
+import { useWorkspaceActions } from "#/lib/workspace/workspace-provider";
 
 const emptyOutline: OutlineEntry[] = [];
 

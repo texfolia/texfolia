@@ -7,7 +7,7 @@ import {
   cleanupDeletedCollaboration,
   type CollaborationCleanup,
 } from "#/lib/collaboration/cleanup";
-import { isOrgAdmin } from "#/lib/roles";
+import { isOrgAdmin } from "#/lib/organizations/roles";
 import { retireSources } from "#/lib/storage/server";
 
 import {

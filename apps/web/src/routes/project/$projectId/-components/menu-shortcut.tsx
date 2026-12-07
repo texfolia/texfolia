@@ -7,7 +7,7 @@ import {
   isMac,
   type ShortcutAction,
 } from "#/lib/shortcuts/shortcuts";
-import { useShortcuts } from "#/providers/shortcuts-provider";
+import { useShortcuts } from "#/lib/shortcuts/shortcuts-provider";
 
 /**
  * The keys of a menu item: those now set for an action, or a fixed binding of

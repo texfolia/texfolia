@@ -9,8 +9,7 @@ import { lazyPanel } from "./lazy-panel";
 import type { WorkspaceCommand } from "./workspace-palette";
 
 const SettingsDialog = lazyPanel("Settings", async () => {
-  const { SettingsDialog } =
-    await import("#/components/settings/settings-dialog");
+  const { SettingsDialog } = await import("#/lib/settings/settings-dialog");
   return SettingsDialog;
 });
 const AddReferenceDialog = lazyPanel("Add reference", async () => {

@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { latexSchema, serializeLatex } from "@texfolia/rich-text/latex";
-import {
-  markdownSchema,
-  serializeMarkdown,
-} from "@texfolia/rich-text/markdown";
 import type { Editor } from "@tiptap/core";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { DecorationSet } from "@tiptap/pm/view";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
+
+import { latexSchema } from "#/lib/rich-text/latex/schema";
+import { serializeLatex } from "#/lib/rich-text/latex/serialize";
+import { serializeMarkdown } from "#/lib/rich-text/markdown/convert";
+import { markdownSchema } from "#/lib/rich-text/markdown/schema";
 
 import {
   applyTextChanges,

@@ -7,17 +7,17 @@ import {
 } from "react";
 import * as v from "valibot";
 
-import { connectGitAccount } from "#/components/git-remote-form";
 import { readAssistantResponse } from "#/lib/ai/assistant-client";
 import { generateCommitMessage } from "#/lib/ai/assistant.functions";
+import { connectGitAccount } from "#/lib/git/git-remote-form";
 import { gitAction } from "#/lib/git/git.functions";
 import type { GitProvider } from "#/lib/git/providers";
 import type { GitAction, GitResult } from "#/lib/git/schema";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 import {
   decideGitStatusRefresh,

@@ -17,7 +17,7 @@ import { env, waitUntil } from "cloudflare:workers";
 import { and, eq, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/lib/auth";
+import type { Auth } from "#/lib/auth/auth";
 import { aiEntitlement } from "#/lib/billing/entitlements";
 import {
   aiSpend,

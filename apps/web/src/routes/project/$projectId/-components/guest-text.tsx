@@ -17,7 +17,7 @@ import { markdownSupport } from "#/lib/editor/markdown";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { extensionOf } from "#/lib/storage";
-import { useTheme } from "#/providers/theme-provider";
+import { useTheme } from "#/lib/theme/theme-provider";
 
 import type { GuestNode } from "./guest-workspace";
 

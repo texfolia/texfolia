@@ -4,8 +4,8 @@ import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import { fetchSource } from "#/lib/storage/browser";
-import type { useProjectFiles } from "#/providers/project-files-provider";
-import type { FileState } from "#/providers/workspace-provider";
+import type { useProjectFiles } from "#/lib/workspace/project-files-provider";
+import type { FileState } from "#/lib/workspace/workspace-provider";
 
 /**
  * Keeps the text of files without a live document at their saved version, so

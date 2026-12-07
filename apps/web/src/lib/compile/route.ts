@@ -10,7 +10,11 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/lib/auth";
+import type { Auth } from "#/lib/auth/auth";
+import {
+  type RequestPrincipal,
+  requestPrincipal,
+} from "#/lib/auth/request-principal.server";
 import { compilePlan } from "#/lib/billing/entitlements";
 import {
   buildsFor,
@@ -32,10 +36,6 @@ import {
   projectNodePaths,
 } from "#/lib/projects/paths";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
-import {
-  type RequestPrincipal,
-  requestPrincipal,
-} from "#/lib/request-principal.server";
 import { hashSource } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";
 

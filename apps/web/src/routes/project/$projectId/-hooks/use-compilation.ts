@@ -17,7 +17,7 @@ import { isCurrentBuild } from "#/lib/compile/shared-pdf";
 import { invalidProjectPaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { InvalidSourcePathError } from "#/lib/storage";
-import { useProjectBuildEvents } from "#/providers/project-files-provider";
+import { useProjectBuildEvents } from "#/lib/workspace/project-files-provider";
 
 import { useSharedPdf } from "./use-shared-pdf";
 

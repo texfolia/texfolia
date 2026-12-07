@@ -20,7 +20,7 @@ import { useMemo, useState } from "react";
 
 import { renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 
 /** What the file tree's one dialog shows. */
 export type ProjectNodeDialog =

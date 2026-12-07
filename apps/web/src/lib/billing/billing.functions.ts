@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import * as v from "valibot";
 
 import { dollarCapSchema } from "#/lib/ai/schema";
-import { ensureSession } from "#/lib/auth.functions";
+import { ensureSession } from "#/lib/auth/auth.functions";
 
 import { usagePeriods } from "./usage-analytics";
 

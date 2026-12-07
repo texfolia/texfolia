@@ -8,11 +8,11 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { downloadFile } from "#/lib/storage/browser";
-import { useTheme } from "#/providers/theme-provider";
+import { useTheme } from "#/lib/theme/theme-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 const PdfViewer = lazy(() => import("./pdf"));
 export function GeneratedFile({

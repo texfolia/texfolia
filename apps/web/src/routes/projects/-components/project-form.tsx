@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 import * as v from "valibot";
 
 import { projectNameSchema } from "#/lib/projects/project.schema";
-import { useProjects } from "#/providers/projects-provider";
+import { useProjects } from "#/routes/projects/-components/projects-provider";
 
 const projectFormSchema = v.object({ name: projectNameSchema });
 

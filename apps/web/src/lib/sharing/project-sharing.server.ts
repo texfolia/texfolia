@@ -14,6 +14,7 @@ import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { projectPlan } from "#/lib/billing/entitlements";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { projectCollaboratorEmail } from "#/lib/email/messages";
+import { isOrgAdmin } from "#/lib/organizations/roles";
 import {
   isProjectManager,
   lockManagedProject as lockManaged,
@@ -24,7 +25,6 @@ import {
   invalidateProjectAccess,
   type LiveProjects,
 } from "#/lib/projects/live";
-import { isOrgAdmin } from "#/lib/roles";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type {

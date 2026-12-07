@@ -8,10 +8,10 @@ import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { projectMainFile } from "#/lib/projects/main-file";
 import { projectPaths } from "#/lib/projects/paths";
 import type { GuestProject } from "#/lib/projects/project.functions";
+import { ShortcutsProvider } from "#/lib/shortcuts/shortcuts-provider";
 import { imageType } from "#/lib/storage";
 import { sourceUrl } from "#/lib/storage/browser";
-import { ShortcutsProvider } from "#/providers/shortcuts-provider";
-import { ThemeProvider } from "#/providers/theme-provider";
+import { ThemeProvider } from "#/lib/theme/theme-provider";
 
 import { BinaryPreview } from "./binary-preview";
 import { lazyPanel } from "./lazy-panel";

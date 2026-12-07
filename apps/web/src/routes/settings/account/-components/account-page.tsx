@@ -11,10 +11,10 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
-import { TurnstileField } from "#/components/turnstile-field";
-import { useCaptcha } from "#/hooks/use-captcha";
-import { forgetAppSession } from "#/lib/app-session";
-import { authClient } from "#/lib/auth-client";
+import { forgetAppSession } from "#/lib/auth/app-session";
+import { authClient } from "#/lib/auth/auth-client";
+import { TurnstileField } from "#/lib/auth/turnstile-field";
+import { useCaptcha } from "#/lib/auth/use-captcha";
 
 const route = getRouteApi("/settings/account");
 

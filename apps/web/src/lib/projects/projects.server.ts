@@ -19,7 +19,7 @@ import type * as v from "valibot";
 import { hasAiEntitlement } from "#/lib/billing/entitlements";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
 import { weakEtag } from "#/lib/etag";
-import { isOrgAdmin } from "#/lib/roles";
+import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { lockProject } from "./access";

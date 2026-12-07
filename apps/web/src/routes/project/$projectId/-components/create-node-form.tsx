@@ -18,7 +18,7 @@ import * as v from "valibot";
 import { newProjectNodePath, projectNodePaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { nodeNameSchema } from "#/lib/projects/project.schema";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 
 export type CreateNodeHandle = {
   start: (kind: "text" | "folder", parentId?: string) => void;

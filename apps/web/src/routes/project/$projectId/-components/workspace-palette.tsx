@@ -17,8 +17,8 @@ import {
   isMac,
   type ShortcutAction,
 } from "#/lib/shortcuts/shortcuts";
+import { useShortcuts } from "#/lib/shortcuts/shortcuts-provider";
 import { fuzzyFilter } from "#/lib/workspace/fuzzy";
-import { useShortcuts } from "#/providers/shortcuts-provider";
 
 export type PaletteMode = "files" | "commands";
 export type PaletteFile = {

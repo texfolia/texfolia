@@ -8,7 +8,7 @@ import { LiveProject } from "#/lib/builds/live-object.server";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
 import { invalidateOrganizationAccess } from "#/lib/projects/live";
 
-import { createAuth } from "../../src/lib/auth";
+import { createAuth } from "../../src/lib/auth/auth";
 import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
 import { lockProject } from "../../src/lib/projects/access";
 import { deleteProjectNode } from "../../src/lib/projects/project-source.server";

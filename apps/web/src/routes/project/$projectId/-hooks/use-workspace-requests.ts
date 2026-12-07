@@ -4,7 +4,7 @@ import { selectionPrompt } from "#/lib/ai/editor";
 import type { SyncTexHandle } from "#/lib/editor/latex/synctex";
 import { createStore } from "#/lib/external-store";
 import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
-import type { WorkspaceBuild } from "#/providers/workspace-provider";
+import type { WorkspaceBuild } from "#/lib/workspace/workspace-provider";
 import type { SearchRequest } from "#/routes/project/$projectId/-components/project-search";
 
 import type { useDockPanels } from "./use-dock-panels";

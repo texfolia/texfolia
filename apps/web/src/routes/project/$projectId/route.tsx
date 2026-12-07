@@ -26,7 +26,7 @@ export const Route = createFileRoute("/project/$projectId")({
     const signedIn = context.appUser !== null;
     void (signedIn ? loadMember() : loadGuest()).catch(() => {});
     const filesStore = signedIn
-      ? import("#/providers/project-files-provider")
+      ? import("#/lib/workspace/project-files-provider")
       : undefined;
     filesStore?.catch(() => {});
     // The WebAssembly core reads texfolia.toml, so settings apply on first
@@ -51,7 +51,7 @@ export const Route = createFileRoute("/project/$projectId")({
     }
     const { project, userId } = opened;
     const [{ createProjectFilesStore }] = await Promise.all([
-      filesStore ?? import("#/providers/project-files-provider"),
+      filesStore ?? import("#/lib/workspace/project-files-provider"),
       loadMember(),
       lint ?? loadLint(),
     ]);

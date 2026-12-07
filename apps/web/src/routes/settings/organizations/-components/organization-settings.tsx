@@ -9,7 +9,7 @@ import {
 } from "@texfolia/ui/components/item";
 import { useState } from "react";
 
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/lib/auth/auth-client";
 import {
   check,
   type Organization,

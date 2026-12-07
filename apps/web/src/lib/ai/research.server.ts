@@ -1,6 +1,6 @@
-import { parseReferenceId } from "@texfolia/latex-analysis";
 import * as v from "valibot";
 
+import { parseReferenceId } from "#/lib/editor/latex/analysis/bibtex";
 import { lookupReference, userAgent } from "#/lib/references/references.server";
 
 export type ScholarlySource = "crossref" | "arxiv" | "semantic-scholar";

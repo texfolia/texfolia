@@ -9,7 +9,7 @@ import { Toaster } from "@texfolia/ui/components/toast";
 import { TooltipProvider } from "@texfolia/ui/components/tooltip";
 import { lazy, Suspense, useLayoutEffect } from "react";
 
-import { seedAppSession } from "#/lib/app-session";
+import { seedAppSession } from "#/lib/auth/app-session";
 import { clearAppTheme, isAppPath } from "#/lib/theme/theme-bootstrap";
 
 import type { RouteNoticeProps } from "./route-notice";

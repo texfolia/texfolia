@@ -4,7 +4,7 @@ import { createDb } from "@texfolia/db";
 import { rateLimit } from "@texfolia/db/schema";
 import { like } from "drizzle-orm";
 
-import { createAuth } from "../../src/lib/auth";
+import { createAuth } from "../../src/lib/auth/auth";
 import { authFixtureBindings } from "../harness";
 
 const env = {

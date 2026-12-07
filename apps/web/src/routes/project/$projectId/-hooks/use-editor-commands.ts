@@ -1,6 +1,4 @@
 import { openSearchPanel } from "@codemirror/search";
-import { keymapHistory } from "@texfolia/codemirror-keymaps/extension";
-import type { TableInput } from "@texfolia/latex-table";
 import type {
   EditorState,
   EditorView,
@@ -9,7 +7,9 @@ import type {
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { CollaborativeFile } from "#/lib/collaboration/file";
+import { keymapHistory } from "#/lib/editor/keymaps/extension";
 import type { EditorCommand } from "#/lib/editor/position";
+import type { TableInput } from "#/lib/editor/table/table";
 
 const readonlyBlockedCommands = new Set<EditorCommand>([
   "undo",

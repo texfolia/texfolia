@@ -2,8 +2,8 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@texfolia/ui/components/button";
 import { type ReactNode, useState } from "react";
 
-import { authClient } from "#/lib/auth-client";
-import { ThemeProvider } from "#/providers/theme-provider";
+import { authClient } from "#/lib/auth/auth-client";
+import { ThemeProvider } from "#/lib/theme/theme-provider";
 
 const route = getRouteApi("/accept-invitation/$invitationId");
 

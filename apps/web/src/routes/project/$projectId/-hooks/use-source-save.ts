@@ -11,8 +11,8 @@ import {
   sourceHashFromKey,
 } from "#/lib/storage";
 import { fetchSource } from "#/lib/storage/browser";
-import type { useProjectFiles } from "#/providers/project-files-provider";
-import type { FileState } from "#/providers/workspace-provider";
+import type { useProjectFiles } from "#/lib/workspace/project-files-provider";
+import type { FileState } from "#/lib/workspace/workspace-provider";
 
 type Saved = Awaited<ReturnType<CollaborativeFile["save"]>>;
 

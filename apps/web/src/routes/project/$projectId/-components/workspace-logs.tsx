@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
-import { PlanLimitNotice } from "#/components/plan-limit-notice";
+import { PlanLimitNotice } from "#/lib/billing/plan-limit-notice";
 import {
   type CompileHistoryEntry,
   compileHistoryLimit,
@@ -24,7 +24,7 @@ import {
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 const logSchema = v.object({ log: v.string() });
 

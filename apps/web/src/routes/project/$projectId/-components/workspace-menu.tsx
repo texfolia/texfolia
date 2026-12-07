@@ -15,20 +15,20 @@ import { Separator } from "@texfolia/ui/components/separator";
 import { Spinner } from "@texfolia/ui/components/spinner";
 import { useRef, useState } from "react";
 
-import { NotificationsMenu } from "#/components/notifications-menu";
 import type { EditorCommand } from "#/lib/editor/position";
+import { NotificationsMenu } from "#/lib/notifications/notifications-menu";
+import { useSettings } from "#/lib/settings/settings-provider";
 import {
   bindingLabel,
   isMac,
   type ShortcutAction,
 } from "#/lib/shortcuts/shortcuts";
+import { useShortcuts } from "#/lib/shortcuts/shortcuts-provider";
 import type {
   PanelView,
   SidebarView,
   WorkspaceChrome,
 } from "#/lib/workspace/workspace-layout";
-import { useSettings } from "#/providers/settings-provider";
-import { useShortcuts } from "#/providers/shortcuts-provider";
 
 import { ShortcutMenuItem, useMenuShortcut } from "./menu-shortcut";
 import { ProjectSwitcher } from "./project-switcher";

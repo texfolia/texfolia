@@ -7,7 +7,7 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { projectTools } from "#/lib/ai/tools.server";
-import type { Auth } from "#/lib/auth";
+import type { Auth } from "#/lib/auth/auth";
 import {
   commentQuote,
   maxCommentLength,

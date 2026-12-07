@@ -19,7 +19,7 @@ import {
   getProjectAccess,
   transferProject,
 } from "#/lib/sharing/project-sharing.functions";
-import { useProjects } from "#/providers/projects-provider";
+import { useProjects } from "#/routes/projects/-components/projects-provider";
 
 type Person = Pick<
   Awaited<ReturnType<typeof getProjectAccess>>["people"][number],

@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 
 import type { ProjectDetails } from "#/lib/projects/project.functions";
+import { SettingsProvider } from "#/lib/settings/settings-provider";
+import { ThemeProvider } from "#/lib/theme/theme-provider";
 import {
   type createProjectFilesStore,
   ProjectFilesProvider,
-} from "#/providers/project-files-provider";
-import { SettingsProvider } from "#/providers/settings-provider";
-import { ThemeProvider } from "#/providers/theme-provider";
+} from "#/lib/workspace/project-files-provider";
 
 import { ProjectWorkspace } from "./project-workspace";
 import { WorkspaceQueries } from "./workspace-queries";

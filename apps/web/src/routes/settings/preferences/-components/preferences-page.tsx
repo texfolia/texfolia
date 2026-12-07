@@ -4,9 +4,12 @@ import { useEffect, useRef } from "react";
 import {
   SettingsCloseGuard,
   SettingsFooter,
-} from "#/components/settings/settings-footer";
-import { UserSettings } from "#/components/settings/user-settings";
-import { useSettings, useSettingsDirty } from "#/providers/settings-provider";
+} from "#/lib/settings/settings-footer";
+import {
+  useSettings,
+  useSettingsDirty,
+} from "#/lib/settings/settings-provider";
+import { UserSettings } from "#/lib/settings/user-settings";
 
 const route = getRouteApi("/settings/preferences");
 

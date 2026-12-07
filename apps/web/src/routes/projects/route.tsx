@@ -42,7 +42,7 @@ export const Route = createFileRoute("/projects")({
     const [initial, { createProjectsStore }, paymentIssues] = await Promise.all(
       [
         getProjects(),
-        import("#/providers/projects-provider"),
+        import("#/routes/projects/-components/projects-provider"),
         // A billing outage must not keep people from their projects.
         getPaymentIssues().catch(() => []),
       ],

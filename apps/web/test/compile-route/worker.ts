@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { projectTools } from "#/lib/ai/tools.server";
 import type { BuildSubmission } from "#/lib/builds/submission";
 
-import { createAuth } from "../../src/lib/auth";
+import { createAuth } from "../../src/lib/auth/auth";
 import {
   CompileUsage,
   handleBuildQueue,

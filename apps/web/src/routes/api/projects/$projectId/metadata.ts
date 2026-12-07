@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import * as v from "valibot";
 
+import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import { matchesEtag, weakEtag } from "#/lib/etag";
 import { projectMetadataHash } from "#/lib/projects/metadata";
 import { getProjectMetadata } from "#/lib/projects/metadata.server";
-import { requestPrincipal } from "#/lib/request-principal.server";
 
 export const Route = createFileRoute("/api/projects/$projectId/metadata")({
   server: {

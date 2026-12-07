@@ -34,7 +34,7 @@ import { draftSources } from "#/lib/workspace/file-drafts";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 import { useDraftSources } from "#/routes/project/$projectId/-hooks/use-draft-sources";
 
 export type SearchRequest = { sequence: number; query?: string };

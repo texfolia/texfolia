@@ -5,8 +5,8 @@ import { pdfjs } from "react-pdf";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import type { SyncTexBox, SyncTexHandle } from "#/lib/editor/latex/synctex";
-import { useAppShortcut } from "#/providers/shortcuts-provider";
-import { useTheme } from "#/providers/theme-provider";
+import { useAppShortcut } from "#/lib/shortcuts/shortcuts-provider";
+import { useTheme } from "#/lib/theme/theme-provider";
 import { usePdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
 import { usePdfSearch } from "#/routes/project/$projectId/-hooks/use-pdf-search";
 import {

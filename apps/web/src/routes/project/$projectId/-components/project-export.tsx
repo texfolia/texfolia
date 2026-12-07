@@ -20,7 +20,7 @@ import { createZip } from "#/lib/storage/zip";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 export type ProjectExportHandle = { open: () => void };
 

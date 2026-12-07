@@ -1,7 +1,7 @@
 import type { Db } from "@texfolia/db";
 import { env, waitUntil } from "cloudflare:workers";
 
-import type { Auth } from "#/lib/auth";
+import type { Auth } from "#/lib/auth/auth";
 import { reconcileAiUsage } from "#/lib/billing/metering";
 
 import {

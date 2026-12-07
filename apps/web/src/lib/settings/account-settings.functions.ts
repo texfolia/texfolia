@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { dollarCapSchema } from "#/lib/ai/schema";
-import { ensureSession } from "#/lib/auth.functions";
+import { ensureSession } from "#/lib/auth/auth.functions";
 
 export const getConnections = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {

@@ -2,7 +2,7 @@ import type { Db } from "@texfolia/db";
 import { invitation, organizationAuditEvent, user } from "@texfolia/db/schema";
 import { and, desc, eq, like, lt, lte, or } from "drizzle-orm";
 
-import { isOrgAdmin } from "#/lib/roles";
+import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import {
   type OrganizationAuditAction,

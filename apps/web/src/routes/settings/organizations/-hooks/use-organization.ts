@@ -2,7 +2,7 @@ import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import type { getOrganizations } from "#/lib/organizations/organization.functions";
-import { mainOrgRole } from "#/lib/roles";
+import { mainOrgRole } from "#/lib/organizations/roles";
 
 type Overview = Awaited<ReturnType<typeof getOrganizations>>;
 export type Organization = NonNullable<Overview["selected"]>;

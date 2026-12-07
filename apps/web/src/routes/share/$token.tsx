@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { LinkNoLongerWorks } from "#/components/link-no-longer-works";
 import { Page } from "#/components/page";
-import { ProjectSharingLimit } from "#/components/project-sharing-limit";
+import { ProjectSharingLimit } from "#/lib/sharing/project-sharing-limit";
 import { shareTokenPattern } from "#/lib/sharing/share-token";
 
 // The link people receive. It only redeems the token and redirects to the

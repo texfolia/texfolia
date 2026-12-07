@@ -60,17 +60,20 @@ import {
 } from "@texfolia/ui/components/tooltip";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
-import { NotificationsMenu } from "#/components/notifications-menu";
 import {
   type PaymentIssue,
   PaymentIssueBanner,
-} from "#/components/payment-issue-banner";
+} from "#/lib/billing/payment-issue-banner";
 import { whenIdle } from "#/lib/idle";
+import { NotificationsMenu } from "#/lib/notifications/notifications-menu";
+import {
+  useAppShortcut,
+  useShortcuts,
+} from "#/lib/shortcuts/shortcuts-provider";
 import {
   useProjects,
   useProjectsPagination,
-} from "#/providers/projects-provider";
-import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
+} from "#/routes/projects/-components/projects-provider";
 
 import { ProjectAccountMenu } from "./project-account-menu";
 import { columns } from "./project-columns";

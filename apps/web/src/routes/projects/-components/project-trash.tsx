@@ -18,7 +18,7 @@ import {
   type TrashedProject,
 } from "#/lib/projects/project.functions";
 import { trashRetentionDays } from "#/lib/projects/project.schema";
-import { useProjects } from "#/providers/projects-provider";
+import { useProjects } from "#/routes/projects/-components/projects-provider";
 
 function TrashDate({ date }: { date: Date }) {
   return (

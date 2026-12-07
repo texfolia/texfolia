@@ -23,8 +23,8 @@ import { Input } from "@texfolia/ui/components/input";
 import { useState } from "react";
 
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
-import { useShortcuts } from "#/providers/shortcuts-provider";
-import { useTheme } from "#/providers/theme-provider";
+import { useShortcuts } from "#/lib/shortcuts/shortcuts-provider";
+import { useTheme } from "#/lib/theme/theme-provider";
 import type { PdfActions } from "#/routes/project/$projectId/-hooks/use-pdf-actions";
 import {
   pdfFits,

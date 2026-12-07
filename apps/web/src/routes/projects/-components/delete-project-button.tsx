@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ConfirmAlert } from "#/components/confirm-dialog";
 import { type Project, restoreProject } from "#/lib/projects/project.functions";
 import { trashRetentionDays } from "#/lib/projects/project.schema";
-import { useProjects } from "#/providers/projects-provider";
+import { useProjects } from "#/routes/projects/-components/projects-provider";
 
 export function DeleteProjectButton({
   project,

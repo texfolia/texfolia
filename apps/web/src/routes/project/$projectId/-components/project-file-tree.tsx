@@ -48,9 +48,9 @@ import {
 import { isMainFileCandidate } from "#/lib/projects/main-file";
 import { projectNodePaths, renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
+import { useSettings } from "#/lib/settings/settings-provider";
 import { droppedEntries } from "#/lib/storage/browser";
-import { useProjectFiles } from "#/providers/project-files-provider";
-import { useSettings } from "#/providers/settings-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 
 import {
   type ProjectNodeDialog,

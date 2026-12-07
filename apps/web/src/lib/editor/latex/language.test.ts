@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import type { Action } from "@codemirror/lint";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { latex } from "@texfolia/codemirror-lang-latex";
-import { analyzeProject, scanFile } from "@texfolia/latex-analysis";
+
+import { analyzeProject, scanFile } from "#/lib/editor/latex/analysis/analysis";
 
 import { editorLintDiagnostics, projectDiagnostics } from "./language";
 
