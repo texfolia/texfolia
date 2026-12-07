@@ -10,4 +10,4 @@ Private. Vim and Emacs keymaps for CodeMirror.
 
 A test checks the chord lists against `@replit/codemirror-vim` and
 `@replit/codemirror-emacs`. See
-[docs/architecture/web-packages.md](../../docs/architecture/web-packages.md).
+`package.json`.

@@ -15,8 +15,7 @@ Local development and CI continue to use plain Postgres and `db:push`.
    directory, including its snapshots, before deploying.
 3. Apply `bun run db:migrate` to an empty, isolated local Postgres database with
    `DATABASE_URL` set to that database. Run the integration checks in the
-   [database guide](../../packages/db/ARCHITECTURE.md#verify-plain-postgres)
-   and [source-storage guide](../../apps/web/ARCHITECTURE.md#local-development-and-rollout).
+   `bun run apps/web/test/postgres.ts` and `bun run apps/web/test/source-storage.ts`.
 4. On that disposable database, run `bun run db:push` and confirm it reports no
    schema changes. Investigate any difference before proceeding.
 5. Add `db:migrate` to the deployment workflow before either Worker deploys.

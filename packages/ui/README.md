@@ -28,5 +28,3 @@ themselves.
 - Add components from `apps/web` with `bunx --bun shadcn@latest add <name>`.
   The two `components.json` files send primitives here and blocks to
   `apps/web/src/components`.
-
-See [docs/architecture/web-packages.md](../../docs/architecture/web-packages.md).

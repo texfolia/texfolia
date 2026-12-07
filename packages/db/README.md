@@ -46,5 +46,4 @@ src/auth-schema.ts       Generated Better Auth tables and relations
 src/index.ts             createDb and the pg pool
 ```
 
-See [Architecture](ARCHITECTURE.md) for schema notes, connection lifetime and
-the plain Postgres integration check.
+See `src/schema.test.ts` for schema invariants and `bun run apps/web/test/postgres.ts` for plain-Postgres verification.
