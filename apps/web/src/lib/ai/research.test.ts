@@ -27,6 +27,7 @@ describe("scholarly search parsers", () => {
         ],
       },
     });
+
     expect(papers).toEqual([
       {
         title: "Attention Is All You Need",
@@ -52,6 +53,7 @@ describe("scholarly search parsers", () => {
     <arxiv:doi>10.48550/arXiv.1706.03762</arxiv:doi>
   </entry>
 </feed>`;
+
     expect(parseArxivAtom(xml)).toEqual([
       {
         title: "Attention Is All You Need",
@@ -79,6 +81,7 @@ describe("scholarly search parsers", () => {
         },
       ],
     });
+
     expect(papers).toEqual([
       {
         title: "LaTeX: A Document Preparation System",
@@ -115,6 +118,7 @@ describe("scholarly search and reference lookup", () => {
       limit: 3,
       fetcher,
     });
+
     expect(requested[0]).toContain("api.crossref.org/works");
     expect(result.results).toHaveLength(1);
     expect(result.results[0]?.doi).toBe("10.1000/tex");

@@ -19,6 +19,7 @@ const src = join(import.meta.dir, "..", "src");
 describe("generated files", () => {
   test("match starters/ (run `bun run generate` after editing a starter)", async () => {
     const fresh = await readStarters();
+
     expect(await Bun.file(join(src, "starters.json")).text()).toBe(
       renderStartersJson(fresh),
     );
@@ -52,12 +53,14 @@ describe("starters", () => {
         description,
       })),
     );
+
     for (const entry of starterCatalog) expect("files" in entry).toBe(false);
   });
 
   test("lists each starter's file paths and compile settings", () => {
     for (const entry of starterCatalog) {
       const starter = findStarter(entry.id)!;
+
       expect(entry.paths).toEqual(starter.files.map((file) => file.path));
       expect(entry.paths).toContain(entry.main);
       expect(entry.engine).toMatch(/^(pdflatex|xelatex|lualatex)$/);
@@ -76,6 +79,7 @@ describe("starters", () => {
         for (const file of starter.files) {
           expect(v.safeParse(sourcePathSchema, file.path).success).toBe(true);
           expect(seen.has(file.path.toLowerCase())).toBe(false);
+
           seen.add(file.path.toLowerCase());
         }
       });
@@ -84,10 +88,15 @@ describe("starters", () => {
         const config = starter.files.find(
           (file) => file.path === "texfolia.toml",
         );
+
         expect(config).toBeDefined();
+
         const parsed = parseConfig(config!.content, "texfolia.toml");
+
         expect(parsed.diagnostics).toEqual([]);
+
         const main = parsed.config?.compile?.main;
+
         expect(main).toBeDefined();
         expect(
           starter.files.some(
@@ -98,8 +107,11 @@ describe("starters", () => {
 
       test("has a preview image", async () => {
         const preview = Bun.file(join(startersDir, starter.id, "preview.png"));
+
         expect(await preview.exists()).toBe(true);
+
         const header = new Uint8Array(await preview.slice(0, 8).arrayBuffer());
+
         expect([...header]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
       });
     });

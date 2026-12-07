@@ -77,32 +77,42 @@ test("rapid revisions debounce; cancelled engines settle before replacement; lat
     expect(await submit(runtime, projectId, ids[0]!, "first")).toMatchObject({
       ok: true,
     });
+
     await firstStarted.promise;
+
     expect(await submit(runtime, projectId, ids[1]!, "discard")).toMatchObject({
       ok: true,
     });
+
     await cancellation.promise;
+
     expect(
       await submit(runtime, projectId, ids[2]!, "discard too"),
     ).toMatchObject({ ok: true });
     expect(await submit(runtime, projectId, ids[3]!, "newest")).toMatchObject({
       ok: true,
     });
+
     await Bun.sleep(90);
+
     expect(runs).toEqual(["first"]);
+
     release.resolve();
     const state = await eventually(
       () => runtime.coordinator(projectId).snapshot(),
       (value) => value.current?.status === "succeeded",
     );
+
     expect(state).toMatchObject({
       revision: 4,
       latestBuild: { id: ids[3], revision: 4, status: "succeeded" },
     });
     expect(runs).toEqual(["first", "newest"]);
     expect(maxActive).toBe(1);
+
     const core = runtime.coordinator(projectId);
     const supersededJob = await core.get(ids[0]!);
+
     expect(supersededJob).toMatchObject({
       status: "failed",
       error: "Compilation superseded by a newer revision",
@@ -163,8 +173,11 @@ test("project engines run independently and durable snapshots resume after a res
       () => restarted.coordinator(b).snapshot(),
       (value) => value.current?.status === "succeeded",
     );
+
     expect(owners.sort()).toEqual([a, b].sort());
+
     const core = restarted.coordinator(a);
+
     expect(await core.artifact(jobB)).toBeNull();
     expect(await new Response(await core.artifact(jobA)).text()).toBe("%PDF-a");
   } finally {
@@ -172,7 +185,9 @@ test("project engines run independently and durable snapshots resume after a res
     await restarted.close();
   }
   const reopened = createBuildsRuntime({ path, projectEngine });
+
   expect(reopened.coordinator(a).snapshot().latestBuild?.id).toBe(jobA);
+
   await reopened.close();
   await rm(root, { recursive: true, force: true });
 });
@@ -194,11 +209,13 @@ test("out-of-order editor requests cannot replace a newer source revision", asyn
     path,
     projectEngine: () => engine,
   });
+
   expect(await submitVersion(first, 2)).toMatchObject({ ok: true });
   expect(await submitVersion(first, 1)).toMatchObject({
     ok: false,
     status: 409,
   });
+
   await first.close();
   const restarted = createBuildsRuntime({
     path,
@@ -209,7 +226,9 @@ test("out-of-order editor requests cannot replace a newer source revision", asyn
       ok: false,
       status: 409,
     });
+
     const state = restarted.coordinator(projectId).snapshot();
+
     expect(state.revision).toBe(1);
   } finally {
     await restarted.close();
@@ -252,13 +271,16 @@ test("a build keeps its diagnostics, and a cut of its log, for the snapshot", as
       () => runtime.coordinator(projectId).snapshot(),
       (value) => value.current?.status === "succeeded",
     );
+
     expect(first.current?.diagnostics).toEqual([diagnostic]);
     expect(first.latestBuild?.diagnostics).toEqual([diagnostic]);
     // The job record gets the whole log; the snapshot a cut of it.
     expect(reconciled).toMatchObject([
       { id: ids[0], log, diagnostics: [diagnostic] },
     ]);
+
     const kept = first.current?.log ?? "";
+
     expect(kept.length).toBeLessThan(65 * 1024);
     expect(kept.startsWith("xxx")).toBe(true);
     expect(kept.endsWith("yyy")).toBe(true);
@@ -272,6 +294,7 @@ test("a build keeps its diagnostics, and a cut of its log, for the snapshot", as
     );
     // An older build's diagnostics are in its job record only.
     const older = await runtime.coordinator(projectId).get(ids[0]!);
+
     expect(older).toMatchObject({ id: ids[0], status: "succeeded" });
     expect(older?.diagnostics).toBeUndefined();
   } finally {
@@ -345,8 +368,10 @@ test("fast preview publishes immediately and runs background full convergence wh
       { fast: true, clean: false, version: "with-citation" },
       { fast: false, clean: false, version: "with-citation" },
     ]);
+
     // The fast preview was published immediately before convergence finished.
     const snapshotDuringConvergence = snapshots[0];
+
     expect(snapshotDuringConvergence?.artifacts?.id).toBe(fastId);
     expect(snapshotDuringConvergence?.artifacts?.passMode).toBe("fast");
     expect(snapshotDuringConvergence?.artifacts?.converged).toBe(false);
@@ -403,6 +428,7 @@ test("fast preview skips background convergence on prose-only edits and clean bu
         value.current?.id === proseId && value.current.status === "succeeded",
     );
     await Bun.sleep(50);
+
     expect(calls).toEqual([
       { fast: true, clean: false, version: "prose-edit" },
     ]);
@@ -423,6 +449,7 @@ test("fast preview skips background convergence on prose-only edits and clean bu
       (value) =>
         value.current?.id === cleanId && value.current.status === "succeeded",
     );
+
     expect(calls).toEqual([
       { fast: true, clean: false, version: "prose-edit" },
       { fast: false, clean: true, version: "prose-edit" },
@@ -508,6 +535,7 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
 
     // Terminal publish includes current's log/diagnostics once, never on latestBuild.
     const terminalEvent = published.find((e) => e.currentTerminal);
+
     expect(terminalEvent).toBeDefined();
     expect(terminalEvent?.frame.current?.log).toBe(bigLog);
     expect(terminalEvent?.frame.current?.diagnostics?.length).toBe(1);
@@ -517,6 +545,7 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
     // Non-terminal change broadcasts compact frames without repeating logs/diagnostics.
     await core.changed();
     const afterChanged = published.at(-1);
+
     expect(afterChanged?.currentTerminal).toBe(false);
     expect(afterChanged?.frame.stale).toBe(true);
     expect(afterChanged?.frame.current?.log).toBeUndefined();
@@ -531,11 +560,14 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
       undefined,
       { clean: false, builtBy: "Alice", immediate: true },
     );
+
     expect(recentMap.has(firstId)).toBe(true);
     expect((await core.get(firstId))?.id).toBe(firstId);
+
     const lastBlob = JSON.parse(savedBlobs.at(-1) ?? "{}") as {
       recentJobs?: unknown[];
     };
+
     expect(lastBlob.recentJobs).toEqual([]);
   } finally {
     await core.close();

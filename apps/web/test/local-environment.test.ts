@@ -17,12 +17,14 @@ test("local development rejects cloud endpoints and environment overrides", () =
       assertLocalEnvironment({ [key]: "https://example.com" }),
     ).toThrow(key);
     expect(() => assertLocalEnvironment({ [key]: "not-a-url" })).toThrow(key);
+
     for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
       expect(() =>
         assertLocalEnvironment({ [key]: `http://${host}:8080` }),
       ).not.toThrow();
     }
   }
+
   expect(() =>
     assertLocalEnvironment({ CLOUDFLARE_ENV: "production" }),
   ).toThrow("CLOUDFLARE_ENV");
@@ -78,10 +80,14 @@ test("web configuration has local resources and one explicit production environm
     }),
     parsed,
   );
+
   expect(Object.keys(config.env)).toEqual(["production"]);
+
   const production = config.env.production;
+
   expect(production).toBeDefined();
   expect(config.name).not.toBe(production?.name);
+
   for (const bucket of config.r2_buckets) {
     expect(bucket.remote).toBe(false);
     expect(
@@ -93,12 +99,14 @@ test("web configuration has local resources and one explicit production environm
   for (const binding of config.durable_objects.bindings) {
     expect(binding.script_name).toBeUndefined();
   }
+
   expect(config.hyperdrive[0]?.remote).toBe(false);
   expect(config.hyperdrive[0]?.localConnectionString).toBeDefined();
   expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
     new URL(config.hyperdrive[0]!.localConnectionString!).hostname,
   );
   expect(config.hyperdrive[0]?.id).not.toBe(production?.hyperdrive[0]?.id);
+
   // The compiler is a separate service that production reaches over https.
   // Its token is a secret, never a variable.
   const vars = v.parse(
@@ -109,6 +117,7 @@ test("web configuration has local resources and one explicit production environm
     }),
     parsed,
   ).env.production.vars;
+
   expect(Object.keys(vars)).toContain("COMPILER_URL");
   expect(Object.keys(vars)).not.toContain("COMPILER_TOKEN");
 });

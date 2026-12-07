@@ -8,8 +8,11 @@ test("runs only the last call after scheduling pauses", async () => {
   const calls: number[] = [];
   const debounced = debounce((value: number) => calls.push(value), 20);
   for (const value of [1, 2, 3]) debounced.schedule(value);
+
   expect(calls).toEqual([]);
+
   await wait(40);
+
   expect(calls).toEqual([3]);
 });
 
@@ -20,6 +23,7 @@ test("flushes a waiting call once, and nothing when none waits", async () => {
   debounced.schedule(1);
   debounced.flush();
   await wait(30);
+
   expect(calls).toEqual([1]);
 });
 
@@ -30,5 +34,6 @@ test("cancels a waiting call", async () => {
   debounced.cancel();
   debounced.flush();
   await wait(30);
+
   expect(calls).toEqual([]);
 });

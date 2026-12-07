@@ -9,6 +9,7 @@ test("a metadata-document client shows its host and where the code goes", () => 
     redirectUri: "https://client.example.com/callback",
     scope: "projects:read projects:write offline_access",
   });
+
   expect(request).toMatchObject({
     clientName: "Example",
     metadataHost: "client.example.com",
@@ -25,6 +26,7 @@ test("a registered client has no metadata host, and an app scheme shows whole", 
     redirectUri: "cursor://anysphere.cursor-mcp/oauth/callback",
     scope: "projects:read",
   });
+
   expect(request.metadataHost).toBeNull();
   expect(request.clientName).toBeNull();
   expect(request.redirectTo).toBe(
@@ -39,6 +41,7 @@ test("unchecking changes keeps every other requested scope", () => {
     redirectUri: "http://127.0.0.1:1234/callback",
     scope: "openid projects:read projects:write offline_access",
   });
+
   expect(grantedScopes(request, false)).toEqual([
     "openid",
     "projects:read",
@@ -53,6 +56,7 @@ test("without a scope, the client asked for both MCP scopes", () => {
     redirectUri: null,
     scope: null,
   });
+
   expect(request.scopes).toEqual(["projects:read", "projects:write"]);
   expect(request.redirectTo).toBeNull();
 });

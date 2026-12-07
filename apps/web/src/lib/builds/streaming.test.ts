@@ -76,9 +76,11 @@ for (const scenario of ["waiting", "disconnected", "late"] as const) {
     const coordinator = runtime.coordinator(projectId);
     const submit = async (mainFile: string) => {
       const id = crypto.randomUUID();
+
       expect((await runtime.submit(projectId, { mainFile }, { id })).ok).toBe(
         true,
       );
+
       return id;
     };
     const terminal = async () => {
@@ -103,27 +105,38 @@ for (const scenario of ["waiting", "disconnected", "late"] as const) {
         id,
         new AbortController().signal,
       );
+
       expect(preview.status).toBe(200);
       expect(preview.headers.get("Content-Type")).toBe("application/pdf");
+
       if (scenario === "disconnected") await preview.body!.cancel();
       else expect(await preview.text()).toBe(pdf);
+
       expect(tailArrived).toBe(false);
+
       const before = coordinator.snapshot();
+
       expect(before.current?.status).toBe("running");
       expect(before.artifacts).toEqual(baseline.artifacts);
       expect(before.latestBuild).toEqual(baseline.latestBuild);
       expect(await coordinator.artifact(id)).toBeNull();
+
       release.resolve();
       const after = await terminal();
+
       expect(after.current?.timing?.firstPdfByteMs).toBeNumber();
       expect(after.current!.timing!.firstPdfByteMs!).toBeLessThan(
         after.current!.timing!.engineRequestMs,
       );
+
       const { startedAt, firstPdfAt, engineFinishedAt, publishedAt } =
         after.current!.timing!;
       const instants = [startedAt, firstPdfAt, engineFinishedAt, publishedAt];
+
       expect(instants.every((value) => typeof value === "string")).toBe(true);
+
       const times = instants.map((value) => Date.parse(value!));
+
       expect(times).toEqual([...times].sort((a, b) => a - b));
       expect(after.current?.status).toBe("succeeded");
       expect(after.latestBuild?.id).toBe(id);

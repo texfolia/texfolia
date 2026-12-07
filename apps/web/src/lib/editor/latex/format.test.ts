@@ -8,6 +8,7 @@ function applyChanges(source: string, changes: readonly FormatChange[]) {
   for (const change of changes) {
     expect(change.from).toBeGreaterThanOrEqual(cursor);
     expect(change.to).toBeGreaterThanOrEqual(change.from);
+
     out += source.slice(cursor, change.from) + change.insert;
     cursor = change.to;
   }
@@ -23,6 +24,7 @@ test("produces minimal whitespace-only edits when reindenting a block", () => {
   const formatted =
     "\\begin{itemize}\n  \\item one\n  \\item two\n\\end{itemize}\n";
   const changes = formatChanges(source, formatted);
+
   expect(applyChanges(source, changes)).toBe(formatted);
   // Only the two indentation insertions should be emitted, not the item text.
   expect(changes).toEqual([
@@ -42,6 +44,7 @@ test("handles large documents with many formatting changes quickly without timin
   const start = performance.now();
   const changes = formatChanges(source, formatted);
   const elapsed = performance.now() - start;
+
   expect(applyChanges(source, changes)).toBe(formatted);
   expect(elapsed).toBeLessThan(500);
 });

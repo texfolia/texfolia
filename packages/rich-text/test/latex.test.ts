@@ -63,6 +63,7 @@ describe("parseLatex", () => {
     const blocks = doc.content.content.map((node) =>
       node.type.name === "rawBlock" ? `raw:${node.attrs.kind}` : node.type.name,
     );
+
     expect(blocks).toEqual([
       "raw:preamble",
       "raw:command",
@@ -74,12 +75,16 @@ describe("parseLatex", () => {
       "environment",
       "raw:end",
     ]);
+
     const paragraph = doc.child(3);
+
     expect(paragraph.textContent).toContain("50% off\u00A0now.");
+
     const kinds: string[] = [];
     paragraph.forEach((node) => {
       if (node.type.name === "latex") kinds.push(String(node.attrs.kind));
     });
+
     expect(kinds).toEqual([
       "math",
       "newline",
@@ -90,7 +95,9 @@ describe("parseLatex", () => {
       "newline",
       "linebreak",
     ]);
+
     const heading = doc.child(2);
+
     expect(heading.attrs.suffix).toBe("\\label{sec:intro}");
     expect(heading.textContent).toBe("Intro");
   });
@@ -115,12 +122,14 @@ describe("parseLatex", () => {
   test("keeps formatting it cannot nest as raw source", () => {
     const source = "Text \\emph{\\textbf{x} y}";
     const doc = parseLatex(source);
+
     expect(serializeLatex(doc)).toBe(source);
     expect(outline(source)).toEqual(["paragraph", "latex:raw"]);
   });
 
   test("keeps an unclosed environment's line raw", () => {
     const source = "\\begin{itemize}\n\\item One\n\nText.\n";
+
     expect(serializeLatex(parseLatex(source))).toBe(source);
     expect(outline(source)[0]).toBe("raw:environment");
   });
@@ -133,6 +142,7 @@ describe("parseLatex", () => {
   test("keeps verbatim text as it is", () => {
     const source =
       "\\begin{verbatim}\n50% {unbalanced \\end{itemize}\n\\end{verbatim}\nText \\verb|%{| more.\n";
+
     expect(serializeLatex(parseLatex(source))).toBe(source);
   });
 });
@@ -202,6 +212,7 @@ describe("parseLatex on random source", () => {
       for (let index = 0; index < length; index++)
         source += pieces[Math.floor(next() * pieces.length)];
       const doc = parseLatex(source);
+
       expect(serializeLatex(doc)).toBe(source);
     }
   });
@@ -217,6 +228,7 @@ describe("serializeLatex after edits", () => {
       ),
     ]);
     const source = serializeLatex(withText);
+
     expect(source).toContain("100\\% of \\$5 \\& \\#1 \\{x\\} a\\_b");
     expect(parseLatex(source).textContent).toBe(`Before.${typed}`);
   });
@@ -228,6 +240,7 @@ describe("serializeLatex after edits", () => {
         latexSchema.text("ish"),
       ]),
     ]);
+
     expect(serializeLatex(built)).toBe("\\LaTeX{}ish");
   });
 
@@ -237,6 +250,7 @@ describe("serializeLatex after edits", () => {
       latexSchema.nodes.paragraph!.create({ gap: "\n" }, latexSchema.text("b")),
     ]);
     const source = serializeLatex(doc);
+
     expect(source).toBe("a\n\nb\n");
     expect(parseLatex(source).childCount).toBe(2);
   });
@@ -245,7 +259,9 @@ describe("serializeLatex after edits", () => {
     const source = "\\section{Title}\nSome \\textbf{bold} 50\\% text.\n";
     const doc = parseLatex(source);
     const { text, map } = serializeLatexWithMap(doc);
+
     expect(text).toBe(source);
+
     // Every character of plain text maps both ways.
     doc.descendants((node, pos) => {
       if (!node.isText) return true;
@@ -255,6 +271,7 @@ describe("serializeLatex after edits", () => {
         const char = value[index];
         if (char === "%") expect(source.slice(offset, offset + 2)).toBe("\\%");
         else expect(source[offset]).toBe(char);
+
         expect(map.toPosition(offset)).toBe(pos + index);
       }
       return false;

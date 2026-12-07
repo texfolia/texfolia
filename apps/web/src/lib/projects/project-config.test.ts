@@ -23,9 +23,11 @@ test("texfolia.toml settings win over the defaults", () => {
     spelling: { language: "en-US", grammar: true },
     formatting: { indent: 2, wrap: true, width: 80, fmt: undefined },
   });
+
   const { config } = parseConfig(
     '[compile]\nmain = "thesis.tex"\nengine = "lualatex"\n[spelling]\nlanguage = "en-GB"\ngrammar = false\n[fmt]\ntabsize = 3\n',
   );
+
   expect(projectSettings(config)).toEqual({
     mainFile: "thesis.tex",
     engine: "lualatex",
@@ -38,6 +40,7 @@ const newConfigText = "# Project settings\n";
 
 test("Settings asks the Rust parser whether a value fits, before writing it", () => {
   const text = "# Ours\n[fmt]\nwraplen = 90 # wide\n";
+
   expect(configValueProblem(text, ["fmt", "tabsize"], 4)).toBeUndefined();
   expect(configValueProblem(text, ["fmt", "tabsize"], 300)).toBe(
     "Expected a whole number from 0 to 255, found 300",
@@ -61,6 +64,7 @@ test("Settings asks the Rust parser whether a value fits, before writing it", ()
 
 test("a mistake elsewhere in the file isn't the edited key's", () => {
   const text = '[compile]\nengine = "tectonic"\n';
+
   expect(configValueProblem(text, ["fmt", "tabsize"], 4)).toBeUndefined();
   expect(configValueProblem(text, ["compile", "engine"], "xelatex")).toBe(
     undefined,

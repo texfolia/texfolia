@@ -24,6 +24,7 @@ describe("resolveUsagePeriod", () => {
 
   test("resolves current_month in UTC up through today", () => {
     const resolved = resolveUsagePeriod("current_month", fixedNow);
+
     expect(resolved.start.toISOString()).toBe("2026-11-01T00:00:00.000Z");
     expect(resolved.end.toISOString()).toBe("2026-12-01T00:00:00.000Z");
     expect(resolved.isCalendarMonth).toBe(true);
@@ -34,6 +35,7 @@ describe("resolveUsagePeriod", () => {
 
   test("resolves previous_month across all days of that UTC month", () => {
     const resolved = resolveUsagePeriod("previous_month", fixedNow);
+
     expect(resolved.start.toISOString()).toBe("2026-10-01T00:00:00.000Z");
     expect(resolved.end.toISOString()).toBe("2026-11-01T00:00:00.000Z");
     expect(resolved.isCalendarMonth).toBe(true);
@@ -44,11 +46,13 @@ describe("resolveUsagePeriod", () => {
 
   test("resolves rolling 30-day and 90-day windows", () => {
     const last30 = resolveUsagePeriod("last_30_days", fixedNow);
+
     expect(last30.isCalendarMonth).toBe(false);
     expect(last30.days).toHaveLength(30);
     expect(last30.days.at(-1)).toBe("2026-11-15");
 
     const last90 = resolveUsagePeriod("last_90_days", fixedNow);
+
     expect(last90.isCalendarMonth).toBe(false);
     expect(last90.days).toHaveLength(90);
     expect(last90.days.at(-1)).toBe("2026-11-15");
@@ -111,9 +115,11 @@ describe("series aggregation", () => {
   test("handles completely empty periods cleanly", () => {
     const days = ["2026-11-01", "2026-11-02"];
     const aiSeries = buildDailyAiSeries(days, []);
+
     expect(aiSeries.every((p) => p.cumulativeDollars === 0)).toBe(true);
 
     const compileSeries = buildDailyCompileSeries(days, []);
+
     expect(compileSeries).toEqual([
       { date: "2026-11-01", succeeded: 0, failed: 0, total: 0, minutes: 0 },
       { date: "2026-11-02", succeeded: 0, failed: 0, total: 0, minutes: 0 },
@@ -133,6 +139,7 @@ describe("series aggregation", () => {
         },
       ],
     );
+
     expect(series[0]).toEqual({
       date: "2026-11-01",
       succeeded: 3,
@@ -346,6 +353,7 @@ describe("CSV export", () => {
 
     const csv = formatUsageCsv(baseDashboard);
     const lines = csv.trim().split("\n");
+
     expect(lines[0]).toContain("record_type,date,payer,member,project,model");
     expect(csv).toContain(
       "daily,2026-11-01,Acme Lab,,,,3.500000,0.250000,3.750000,2000,800,4,2,1,1.25,,4",
@@ -384,6 +392,7 @@ describe("Stripe billing helpers", () => {
     } as unknown as Pick<Stripe, "invoices">;
 
     const result = await fetchStripeInvoices(fakeStripe, "cus_123");
+
     expect(result.status).toBe("ok");
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
@@ -406,6 +415,7 @@ describe("Stripe billing helpers", () => {
     } as unknown as Pick<Stripe, "invoices">;
 
     const result = await fetchStripeInvoices(failingStripe, "cus_123");
+
     expect(result.status).toBe("unavailable");
     expect(result.items).toEqual([]);
   });
@@ -452,6 +462,7 @@ describe("Stripe billing helpers", () => {
       start: new Date("2026-11-01T00:00:00.000Z"),
       end: new Date("2026-11-03T00:00:00.000Z"),
     });
+
     expect(result.status).toBe("ok");
     expect(result.totalDollars).toBe(2);
     expect(result.daily).toEqual([
@@ -483,6 +494,7 @@ describe("getUsageDashboard authorization", () => {
 
   test("rejects non-member access to an organization with 404", async () => {
     const db = mockDbWithMemberships([]);
+
     await expect(
       getUsageDashboard(db, {
         userId: "user_outsider",

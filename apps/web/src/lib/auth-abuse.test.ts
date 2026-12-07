@@ -198,6 +198,7 @@ function mockSiteverify(
         expect(String(input)).toBe(
           "https://challenges.cloudflare.com/turnstile/v0/siteverify",
         );
+
         return Response.json(result);
       },
       { preconnect: globalThis.fetch.preconnect },
@@ -223,6 +224,7 @@ for (const { path, body } of senders) {
     const { post, emails, seedUser } = createTestAuth();
     await seedUser({ emailVerified: false });
     const response = await post(path, { email: "known@example.com", ...body });
+
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "MISSING_RESPONSE" });
     expect(emails).toHaveLength(0);
@@ -240,10 +242,13 @@ for (const { path, body } of senders) {
     ] as const) {
       const before = emails.length;
       const response = await post(path, { email, ...body }, "valid-token");
+
       expect(response.status).toBe(200);
+
       bodies.push(shape(await response.json()));
       sent[kind] = emails.length - before;
     }
+
     expect(bodies[0]).toEqual(bodies[1]);
     expect(verify).toHaveBeenCalledTimes(2);
     expect(sent).toEqual(senders.find((s) => s.path === path)!.sent);
@@ -258,12 +263,14 @@ for (const { path, body } of senders) {
     });
     for (const email of ["known@example.com", "unknown@example.com"]) {
       const response = await post(path, { email, ...body }, "invalid-token");
+
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({
         message: "Captcha verification failed",
         code: "VERIFICATION_FAILED",
       });
     }
+
     expect(verify).toHaveBeenCalledTimes(2);
     expect(emails).toHaveLength(0);
   });
@@ -276,6 +283,7 @@ for (const { path, body } of senders) {
         (await post(path, { email: "unknown@example.com", ...body })).status,
       ).toBe(400);
     }
+
     expect(
       (await post(path, { email: "unknown@example.com", ...body })).status,
     ).toBe(429);
@@ -301,8 +309,10 @@ for (const result of [
         { email: "known@example.com", ...body },
         "wrong-context",
       );
+
       expect(response.status).toBe(403);
     }
+
     expect(emails).toHaveLength(0);
   });
 }
@@ -319,6 +329,7 @@ test("a second configured hostname is accepted", async () => {
     hostname: "www.texfolia.com",
     action: "auth-email",
   });
+
   expect(
     (
       await post(
@@ -338,6 +349,7 @@ test("Siteverify outages fail closed", async () => {
       preconnect: globalThis.fetch.preconnect,
     }),
   );
+
   expect(
     (await post("/email-otp/send-verification-otp", signInCodeRequest, "token"))
       .status,
@@ -355,10 +367,12 @@ test("an email code signs in once and creates a verified user", async () => {
     { ...signInCodeRequest, name: freshAccount.name },
     "valid-token",
   );
+
   expect(sent.status).toBe(200);
   expect(database.user).toHaveLength(0);
   expect(database.session).toHaveLength(0);
   expect(emails).toHaveLength(1);
+
   const code = codeFrom(emails[0]);
 
   const signIn = await post("/sign-in/email-otp", {
@@ -366,6 +380,7 @@ test("an email code signs in once and creates a verified user", async () => {
     otp: code,
     name: freshAccount.name,
   });
+
   expect(signIn.status).toBe(200);
   expect(database.user).toMatchObject([
     {
@@ -385,6 +400,7 @@ test("an email code signs in once and creates a verified user", async () => {
     email: freshAccount.email,
     otp: code,
   });
+
   expect(again.status).toBe(400);
   expect(await again.json()).toMatchObject({ code: "INVALID_OTP" });
   expect(database.session).toHaveLength(1);
@@ -393,6 +409,7 @@ test("an email code signs in once and creates a verified user", async () => {
 test("a wrong email code is rejected and attempts are limited", async () => {
   const { post, emails } = createTestAuth();
   mockSiteverify();
+
   expect(
     (
       await post(
@@ -402,6 +419,7 @@ test("a wrong email code is rejected and attempts are limited", async () => {
       )
     ).status,
   ).toBe(200);
+
   const code = codeFrom(emails[0]);
   const wrong = {
     email: freshAccount.email,
@@ -409,6 +427,7 @@ test("a wrong email code is rejected and attempts are limited", async () => {
   };
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await post("/sign-in/email-otp", wrong);
+
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ code: "INVALID_OTP" });
   }
@@ -416,14 +435,17 @@ test("a wrong email code is rejected and attempts are limited", async () => {
     "cf-connecting-ip": "192.0.2.40",
     "x-forwarded-for": "192.0.2.40",
   });
+
   expect(locked.status).toBe(403);
   expect(await locked.json()).toMatchObject({ code: "TOO_MANY_ATTEMPTS" });
+
   const afterLock = await post(
     "/sign-in/email-otp",
     { email: freshAccount.email, otp: code },
     undefined,
     { "cf-connecting-ip": "192.0.2.41", "x-forwarded-for": "192.0.2.41" },
   );
+
   expect(afterLock.status).toBe(400);
   expect(await afterLock.json()).toMatchObject({ code: "INVALID_OTP" });
 });
@@ -442,6 +464,7 @@ test("email code sends are rate limited", async () => {
       ).status,
     ).toBe(200);
   }
+
   expect(
     (
       await post(
@@ -466,9 +489,11 @@ test.each(["email-verification", "forget-password"])(
         { email, type },
         "valid-token",
       );
+
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ success: true });
     }
+
     expect(emails).toHaveLength(0);
   },
 );
@@ -485,6 +510,7 @@ test.each([
     otp: "000000",
     password: "a-long-password-123",
   });
+
   expect(response.status).toBe(404);
   expect(emails).toHaveLength(0);
 });
@@ -494,6 +520,7 @@ test("email change requires CAPTCHA before its session check", async () => {
   const response = await post("/change-email", {
     newEmail: "new@example.com",
   });
+
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ code: "MISSING_RESPONSE" });
   expect(emails).toHaveLength(0);
@@ -505,13 +532,16 @@ test("rate limits are counted in the database, except for session reads and Stri
     email: "unknown@example.com",
     otp: "000000",
   });
+
   expect(database.rateLimit).toMatchObject([{ count: 1 }]);
+
   await auth.handler(
     new Request("http://localhost:3000/api/auth/get-session", {
       headers: { "cf-connecting-ip": "192.0.2.250" },
     }),
   );
   await post("/stripe/webhook", {});
+
   expect(database.rateLimit).toHaveLength(1);
 });
 
@@ -524,8 +554,10 @@ test("email change and organization invitations require a session", async () => 
       { newEmail: "new@example.com", email: "new@example.com", role: "member" },
       "valid-token",
     );
+
     expect(response.status).toBe(401);
   }
+
   expect(emails).toHaveLength(0);
 });
 
@@ -538,6 +570,7 @@ for (const path of [
   test(`path normalization cannot bypass CAPTCHA: ${path}`, async () => {
     const { post, emails, database, seedUser } = createTestAuth();
     await seedUser();
+
     expect(
       (await post(path, { email: "known@example.com", ...signInCode })).ok,
     ).toBe(false);
@@ -560,6 +593,7 @@ test("empty or malformed hostname policy is rejected", () => {
 test("an absent hostname list allows only the configured auth hostname", async () => {
   const { post, emails } = createTestAuth(null);
   const verify = mockSiteverify();
+
   expect(
     (
       await post(
@@ -569,12 +603,14 @@ test("an absent hostname list allows only the configured auth hostname", async (
       )
     ).status,
   ).toBe(200);
+
   verify.mockRestore();
   mockSiteverify({
     success: true,
     hostname: "www.texfolia.com",
     action: "auth-email",
   });
+
   expect(
     (
       await post(
@@ -590,14 +626,18 @@ test("an absent hostname list allows only the configured auth hostname", async (
 test("signing out clears the build files the browser kept", async () => {
   const { post } = createTestAuth();
   const response = await post("/sign-out", {});
+
   expect(response.headers.get("Clear-Site-Data")).toBe('"cache"');
+
   const other = await post("/sign-in/email-otp", {});
+
   expect(other.headers.has("Clear-Site-Data")).toBe(false);
 });
 
 test("hostname configuration accepts whitespace and normalizes case", async () => {
   const { post, emails } = createTestAuth(" LOCALHOST, WWW.TEXFOLIA.COM ");
   mockSiteverify();
+
   expect(
     (
       await post(
@@ -618,6 +658,7 @@ test("Turnstile test keys pass on localhost without hostname or action", async (
   });
   // What Cloudflare's siteverify answers for a test secret.
   mockSiteverify({ success: true, hostname: "example.com" });
+
   expect(
     (
       await post(

@@ -20,13 +20,16 @@ import {
 
 test("defaults are complete and free of conflicts on every platform", () => {
   expect(Object.keys(defaultShortcuts)).toEqual(shortcutIds);
+
   for (const platform of ["mac", "linux", "windows"] as const)
     expect(shortcutConflicts({}, platform)).toEqual([]);
+
   expect(shortcutConflicts({ sidebar: "Mod+B" }, "linux")).toContainEqual({
     first: "bold",
     second: "sidebar",
   });
 });
+
 test("the same binding can serve different pages", () => {
   expect(defaultShortcuts.quickOpen).toBe(defaultShortcuts.search);
   expect(shortcutConflicts({ compile: "Mod+P" }, "linux")).toContainEqual({
@@ -39,8 +42,10 @@ test("the same binding can serve different pages", () => {
     second: "search",
   });
 });
+
 test("only overrides are saved, so other actions follow new defaults", () => {
   const overrides = overrideShortcut({}, "compile", "Mod+Shift+P");
+
   expect(overrides).toEqual({ compile: "Mod+Shift+P" });
   expect(effectiveShortcuts(overrides).compile).toBe("Mod+Shift+P");
   expect(effectiveShortcuts(overrides).save).toBe("Mod+S");
@@ -51,6 +56,7 @@ test("only overrides are saved, so other actions follow new defaults", () => {
   expect(effectiveShortcuts({ save: null }).save).toBe("");
   expect(overrideShortcut({}, "cleanBuild", null)).toEqual({});
 });
+
 test("saved overrides are validated", () => {
   expect(
     v.parse(shortcutOverridesSchema, {
@@ -70,6 +76,7 @@ test("saved overrides are validated", () => {
       .success,
   ).toBe(false);
 });
+
 test("hotkeys and the app's bindings convert both ways", () => {
   expect(bindingOf(["Mod+K", "S"])).toBe("Mod+K S");
   expect(bindingOf("Control+PageDown")).toBe("Ctrl+PageDown");
@@ -79,6 +86,7 @@ test("hotkeys and the app's bindings convert both ways", () => {
   expect(hotkeyOf("Ctrl+PageDown")).toBe("Control+PageDown");
   expect(hotkeyOf("")).toBeNull();
 });
+
 test("bindings are shown as each platform writes them", () => {
   expect(bindingLabel("Mod+Shift+P", true)).toBe("⇧⌘P");
   expect(bindingLabel("Mod+Shift+P", false)).toBe("Ctrl+Shift+P");
@@ -89,6 +97,7 @@ test("bindings are shown as each platform writes them", () => {
   expect(bindingKeyShortcuts("Mod+S", false)).toBe("Control+S");
   expect(bindingKeyShortcuts("Mod+K S", false)).toBeUndefined();
 });
+
 test("conflicts include prefix sequences and explicit platform modifiers", () => {
   expect(shortcutConflicts({ search: "N" }, "linux").length).toBeGreaterThan(0);
   expect(
@@ -97,6 +106,7 @@ test("conflicts include prefix sequences and explicit platform modifiers", () =>
   // Control is not Command on macOS.
   expect(shortcutConflicts({ sidebar: "Control+B" }, "mac")).toEqual([]);
 });
+
 test("recorded chords normalize and malformed input is rejected", () => {
   expect(normalizeBinding("Shift+Mod+s")).toBe("Mod+Shift+S");
   expect(normalizeBinding("n p")).toBe("N P");
@@ -104,6 +114,7 @@ test("recorded chords normalize and malformed input is rejected", () => {
   expect(normalizeBinding("Shift")).toBeNull();
   expect(normalizeBinding("N P A B C")).toBeNull();
 });
+
 test("save defaults follow VS Code and Clean build starts unassigned", () => {
   expect(defaultShortcuts.save).toBe("Mod+S");
   expect(defaultShortcuts.saveWithoutCompiling).toBe("Mod+K S");
@@ -111,6 +122,7 @@ test("save defaults follow VS Code and Clean build starts unassigned", () => {
   expect(defaultShortcuts.shortcuts).toBe("Mod+K Mod+S");
   expect(defaultShortcuts.cleanBuild).toBe("");
 });
+
 test("modifier-led sequences run while typing; plain first keys do not", () => {
   expect(startsWithModifier("Mod+K S")).toBe(true);
   expect(startsWithModifier("Alt+Shift+F")).toBe(true);
@@ -118,12 +130,14 @@ test("modifier-led sequences run while typing; plain first keys do not", () => {
   expect(startsWithModifier("N P")).toBe(false);
   expect(startsWithModifier("")).toBe(false);
 });
+
 test("Vim and Emacs take their keys in the editor, except protected actions", () => {
   const yields = (
     action: Parameters<typeof yieldsToKeymap>[0],
     keymap: Parameters<typeof yieldsToKeymap>[2],
     mac = false,
   ) => yieldsToKeymap(action, defaultShortcuts[action], keymap, mac);
+
   // Mod+B is Vim's page up and Emacs's backward-char off macOS.
   expect(yields("bold", "vim")).toBe(true);
   expect(yields("bold", "emacs")).toBe(true);
@@ -135,9 +149,11 @@ test("Vim and Emacs take their keys in the editor, except protected actions", ()
   expect(yields("saveWithoutCompiling", "vim")).toBe(false);
   // Alt+Shift+F is Emacs's select-word-forward on every platform.
   expect(yields("format", "emacs", true)).toBe(true);
+
   // Save, compile, and tab switching always win, even over Emacs's C-s.
   for (const action of ["save", "compile", "nextTab", "previousTab"] as const)
     expect(yields(action, "emacs")).toBe(false);
+
   // Explicit Ctrl bindings collide on macOS too.
   expect(yieldsToKeymap("search", "Ctrl+P", "emacs", true)).toBe(true);
   expect(yieldsToKeymap("search", "", "emacs", false)).toBe(false);

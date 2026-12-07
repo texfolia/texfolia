@@ -18,10 +18,12 @@ test("Free upload, storage, sharing, and compile errors offer a pricing link", (
     compileLimitMessage("Compilation timed out", "free"),
   ]) {
     const html = renderToStaticMarkup(<PlanLimitNotice message={message} />);
+
     expect(html).toContain(message.split(". ")[0]!);
     expect(html).toContain('href="/pricing"');
     expect(html).toContain("Compare plans to upgrade.");
   }
+
   expect(
     renderToStaticMarkup(
       <PlanLimitNotice message={sourceLimitMessage("pro", "file")} />,

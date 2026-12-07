@@ -106,14 +106,17 @@ describe("textChanges", () => {
     const before = "a word b";
     const after = "a \\textbf{word} b";
     const changes = textChanges(before, after);
+
     expect(changes).toEqual([
       { from: 2, to: 2, insert: "\\textbf{" },
       { from: 6, to: 6, insert: "}" },
     ]);
+
     const doc = new Y.Doc();
     const text = doc.getText();
     text.insert(0, before);
     applyTextChanges(text, changes);
+
     expect(text.toString()).toBe(after);
   });
 });
@@ -125,6 +128,7 @@ describe("SourceBinding", () => {
     const { editor, text } = setup(source);
     const at = find(editor, "world");
     editor.dispatch(editor.state.tr.insertText("100% ", at));
+
     expect(text.toString()).toBe(
       "\\section{Intro}\nHello 100\\% world.\n\nSecond paragraph.\n",
     );
@@ -139,11 +143,14 @@ describe("SourceBinding", () => {
     const from = find(editor, "world");
     const bold = editor.state.schema.marks.bold!.create();
     editor.dispatch(editor.state.tr.addMark(from, from + 5, bold));
+
     expect(text.toString()).toContain("Hello \\textbf{world}.");
+
     const index = Y.createAbsolutePositionFromRelativePosition(
       anchor,
       doc,
     )?.index;
+
     expect(text.toString().slice(index, (index ?? 0) + 5)).toBe("world");
   });
 
@@ -157,16 +164,22 @@ describe("SourceBinding", () => {
     );
     // A peer in source mode adds a sentence to the first paragraph.
     text.insert(source.indexOf("world.") + "world.".length, " More $x$.");
+
     expect(editor.state.doc.child(1).textContent).toBe("Hello world. More .");
+
     const { from } = editor.state.selection;
+
     expect(editor.state.doc.textBetween(from, from + 9)).toBe("paragraph");
   });
 
   test("undoes visual edits through the shared undo manager", () => {
     const { editor, text, undoManager } = setup(source);
     editor.dispatch(editor.state.tr.insertText("!", find(editor, "world") + 5));
+
     expect(text.toString()).toContain("world!.");
+
     undoManager.undo();
+
     expect(text.toString()).toBe(source);
     expect(editor.state.doc.child(1).textContent).toBe("Hello world.");
   });
@@ -179,6 +192,7 @@ describe("SourceBinding", () => {
     tr.setSelection(TextSelection.create(tr.doc, end + 1));
     editor.dispatch(tr);
     binding.reconcile();
+
     expect(editor.state.doc.lastChild?.content.size).toBe(0);
     expect(editor.state.selection.$from.parent).toBe(
       editor.state.doc.lastChild!,
@@ -189,6 +203,7 @@ describe("SourceBinding", () => {
     const { editor, binding } = setup(source);
     const from = find(editor, "world");
     const range = binding.sourceRange(from, from + 5);
+
     expect(source.slice(range.from, range.to)).toBe("world");
   });
 
@@ -196,11 +211,14 @@ describe("SourceBinding", () => {
     const { editor, binding, text } = setup(source);
     const at = binding.toSource(find(editor, "Second"));
     binding.editSource(at, at, "See \\cite{knuth}. ");
+
     expect(text.toString()).toContain("See \\cite{knuth}. Second");
+
     const kinds: string[] = [];
     editor.state.doc.descendants((node) => {
       if (node.type.name === "latex") kinds.push(String(node.attrs.kind));
     });
+
     expect(kinds).toContain("cite");
   });
 
@@ -212,6 +230,7 @@ describe("SourceBinding", () => {
       label: "Bo",
     });
     editor.dispatch(editor.state.tr.insert(find(editor, "today"), mention));
+
     expect(text.toString()).toBe(
       "Ask @[Ann](mention:u1) @[Bo](mention:u2)today.\n",
     );
@@ -228,6 +247,7 @@ describe("SourceBinding", () => {
     }
     paragraphs.push("\\end{document}\n");
     const largeSource = paragraphs.join("");
+
     expect(largeSource.length).toBeGreaterThan(50_000);
 
     let fullSerializeCalls = 0;
@@ -281,8 +301,11 @@ describe("SourceBinding", () => {
 
     // Position and cursor lookups also avoid full serialization.
     const offset = binding.toSource(pos);
+
     expect(offset).toBeGreaterThan(20_000);
+
     const cursor = binding.cursorPosition(pos);
+
     expect(cursor.line).toBeGreaterThan(200);
     expect(fullSerializeCalls).toBe(0);
 
@@ -296,6 +319,7 @@ describe("SourceBinding", () => {
     // Split "Beta." into "Be" and "ta."
     const splitAt = find(editor, "ta.");
     editor.dispatch(editor.state.tr.split(splitAt));
+
     expect(text.toString()).toBe(serializeLatex(editor.state.doc));
     expect(text.toString()).toContain("Be\n\nta.");
 
@@ -305,6 +329,7 @@ describe("SourceBinding", () => {
     editor.dispatch(
       editor.state.tr.delete(lastStart, editor.state.doc.content.size),
     );
+
     expect(text.toString()).toBe(serializeLatex(editor.state.doc));
     expect(text.toString()).not.toContain("Gamma");
 
@@ -412,10 +437,12 @@ describe("SourceBinding", () => {
 
     const at = find(editor, "Second");
     editor.dispatch(editor.state.tr.insertText("*italic* ", at));
+
     expect(text.toString()).toContain("*italic* Second paragraph.");
 
     // Wait for the settle timer.
     await Bun.sleep(30);
+
     expect(parsedSources.length).toBe(1);
     // Only the edited block was parsed, not the whole document.
     expect(parsedSources[0]).toBe("*italic* Second paragraph.\n");
@@ -428,7 +455,9 @@ describe("SourceBinding", () => {
         foundItalic = node.marks.some((mark) => mark.type.name === "italic");
       }
     });
+
     expect(foundItalic).toBe(true);
+
     binding.destroy();
   });
 });
@@ -477,6 +506,7 @@ describe("SourceDecorations", () => {
     // Initial decoration for "world".
     const initialDecos = plugin.getState(state) as DecorationSet;
     const [initialComment] = initialDecos.find();
+
     expect(initialComment).toBeDefined();
     expect(
       state.doc.textBetween(initialComment!.from, initialComment!.to),
@@ -499,6 +529,7 @@ describe("SourceDecorations", () => {
     // Comment decoration should have shifted by +6 and still cover "world".
     const mappedDecos = plugin.getState(state) as DecorationSet;
     const [mappedComment] = mappedDecos.find();
+
     expect(mappedComment).toBeDefined();
     expect(mappedComment!.from).toBe(initialComment!.from + 6);
     expect(mappedComment!.to).toBe(initialComment!.to + 6);
@@ -511,8 +542,11 @@ describe("SourceDecorations", () => {
     refreshDecorations((tr) => {
       dispatched = tr;
     }, state);
+
     expect(dispatched).not.toBeNull();
+
     state = state.apply(dispatched!);
+
     expect(serializeCalls).toBe(1);
 
     awareness.destroy();

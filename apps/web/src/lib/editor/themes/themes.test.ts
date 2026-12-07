@@ -31,10 +31,14 @@ test("catalog has unique themes with matching CodeMirror extensions and modes", 
   expect(new Set(themeCatalog.map((theme) => theme.id)).size).toBe(
     themeCatalog.length,
   );
+
   for (const definition of themeCatalog) {
     const resolved = resolveTheme(definition);
+
     expect(themeExtension(definition.id)).toBe(themeExtension(definition.id));
+
     const extension = editorTheme(resolved);
+
     expect(resolved.variables["--background"]).toBe(
       definition.settings.background,
     );
@@ -46,17 +50,20 @@ test("catalog has unique themes with matching CodeMirror extensions and modes", 
     ).toBe(definition.mode === "dark");
   }
   const dracula = resolveTheme(catalogTheme("dracula"));
+
   expect(dracula.variables["--selection"]).toBe(dracula.settings.selection!);
   expect(dracula.variables["--ring"]).toBe(dracula.settings.caret!);
   expect(dracula.variables["--brand"]).toBe(dracula.settings.caret!);
   expect(dracula.variables["--brand-foreground"]).toBe(
     dracula.settings.background,
   );
+
   // GitHub Light has no caret, and Solarized Dark's red caret is too faint.
   for (const id of ["githubLight", "solarizedDark"] as const)
     expect(resolveTheme(catalogTheme(id)).variables["--brand"]).toBe(
       catalogTheme(id).settings.foreground,
     );
+
   expect(dracula.variables["--sidebar"]).toContain(dracula.settings.background);
   expect(
     resolveTheme({
@@ -82,6 +89,7 @@ test("theme highlighting handles the inherited LaTeX tags", () => {
   const state = EditorState.create({
     extensions: editorTheme(resolveTheme(catalogTheme("dracula"))),
   });
+
   expect(highlightingFor(state, [latexTags.command])).toBe(
     highlightingFor(state, [tags.keyword]),
   );
@@ -102,10 +110,12 @@ test("appearance v2 is account-scoped, follows GitHub system modes, and has no i
   expect(appearanceStorageKey("alice")).not.toBe(
     legacyAppearanceStorageKey("alice"),
   );
+
   const saved = {
     selection: { kind: "theme", id: "dracula" },
     pdfMode: "match",
   } satisfies import("./appearance").Appearance;
+
   expect(v.parse(appearanceSchema, JSON.parse(JSON.stringify(saved)))).toEqual(
     saved,
   );
@@ -133,6 +143,7 @@ test("migration keeps surviving ids and PDF mode, and defaults imported or remov
       pdfMode: "match",
     });
   }
+
   expect(
     migrateAppearance({
       selection: { kind: "bundled", id: "dracula" },
@@ -172,6 +183,7 @@ test("rich LaTeX grammar emits distinct command, environment, math, argument, op
     "\\documentclass[letterpaper]{article}\n\\begin{document}\n% Hello\n\\textbf{word} $x+2$\n\\end{document}",
     latex({ enableAutocomplete: false }),
   );
+
   expect(spans).toContainEqual({ text: "\\documentclass", style: "command" });
   expect(spans).toContainEqual({ text: "document", style: "environment" });
   expect(
@@ -199,6 +211,7 @@ test("BibTeX field names and nested values are independently themeable", () => {
     '@article{key,\n title = {A {nested} title},\n author = "Somebody",\n year = 2026\n}',
     bibtexLanguage,
   );
+
   expect(spans).toContainEqual({ text: "title", style: "field" });
   expect(spans).toContainEqual({ text: "author", style: "field" });
   expect(
@@ -217,6 +230,7 @@ test("theme metadata loads neither CodeMirror nor Zod, which every page would lo
     metafile: true,
   });
   const inputs = Object.keys(build.metafile?.inputs ?? {});
+
   expect(inputs.some((input) => input.endsWith("themes.ts"))).toBe(true);
   expect(inputs.filter((input) => input.includes("node_modules"))).toEqual([]);
 });
@@ -224,6 +238,7 @@ test("theme metadata loads neither CodeMirror nor Zod, which every page would lo
 test("the brand color reads as text on every theme's background", () => {
   for (const definition of themeCatalog) {
     const { variables } = resolveTheme(definition);
+
     // Solarized Light's own text is 4.1:1, so a theme may fall back to fg.
     expect({
       theme: definition.id,

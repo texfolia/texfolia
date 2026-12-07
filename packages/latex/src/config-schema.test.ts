@@ -106,6 +106,7 @@ test("the every-key fixture sets every key, so the parser knows them all", () =>
         ? [path]
         : [path, ...set(item, path)];
     });
+
   expect(set(everyKey!.parsed.config).sort()).toEqual(schemaKeys().sort());
 });
 
@@ -113,6 +114,7 @@ test("[fmt] has every tex-fmt formatting key, under tex-fmt's names", () => {
   const upstream = Object.values(texFmtConfigKeys)
     .filter((key) => key !== "verbosity")
     .sort();
+
   expect(Object.keys(schema.properties.fmt.properties).sort()).toEqual(
     upstream,
   );
@@ -152,12 +154,15 @@ test("Taplo agrees with the parser on every fixture", async () => {
     (await new Response(run.stdout).text()) +
     (await new Response(run.stderr).text());
   await run.exited;
+
   expect(output).not.toContain("failed to load schema");
+
   const rejected = new Set(
     [...output.matchAll(/invalid file .*?path="([^"]+)"/g)].map((match) =>
       match[1]!.slice(rootDir.length),
     ),
   );
+
   expect(rejected).toEqual(
     new Set(fixtures("invalid").map(({ name }) => name)),
   );

@@ -49,8 +49,11 @@ test("fetches a public host without following redirects", async () => {
     const response = await fetchMetadata(
       "https://client.example.com/metadata.json",
     );
+
     expect(response.status).toBe(302);
+
     const [request, init] = fetched.mock.calls[0] ?? [];
+
     expect((request as Request).url).toBe(
       "https://client.example.com/metadata.json",
     );

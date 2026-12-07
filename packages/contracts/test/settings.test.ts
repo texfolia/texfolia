@@ -14,6 +14,7 @@ test("committed JSON Schemas match the Valibot schemas", async () => {
     const committed = await Bun.file(
       new URL(`../schemas/${name}.schema.json`, import.meta.url),
     ).json();
+
     expect(committed, `Run bun run schemas (${name})`).toEqual(
       JSON.parse(JSON.stringify(schema)),
     );
@@ -35,6 +36,7 @@ test("settings.json holds only known settings", () => {
     "spelling.words": ["Texfolia"],
   });
   expect(v.safeParse(settingsDocumentSchema, {}).success).toBe(true);
+
   for (const bad of [
     { "editor.fontSize": 40 },
     { "editor.keymap": "nano" },
@@ -52,6 +54,7 @@ test("keybindings.json maps actions to chords, sequences, or null", () => {
       cleanBuild: null,
     }),
   ).toEqual({ save: "Mod+Shift+S", newProject: ["G", "P"], cleanBuild: null });
+
   for (const bad of [
     { save: "Mod+K S" },
     { save: ["A"] },
@@ -59,5 +62,6 @@ test("keybindings.json maps actions to chords, sequences, or null", () => {
     { unknownAction: "Mod+S" },
   ])
     expect(v.safeParse(keybindingsDocumentSchema, bad).success).toBe(false);
+
   expect(new Set(shortcutActionIds).size).toBe(shortcutActionIds.length);
 });

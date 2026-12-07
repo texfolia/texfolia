@@ -34,6 +34,7 @@ test("reads a few files at a time and returns matches in path order", async () =
     ),
   );
   const result = await searchSources({ ...sources, query: "needle" });
+
   expect(result.matches.map(({ path, line }) => `${path}:${line}`)).toEqual([
     "00.tex:1",
     "00.tex:2",
@@ -56,6 +57,7 @@ test("stops reading once it has more matches than it returns", async () => {
     ),
   );
   const result = await searchSources({ ...sources, query: "x" });
+
   expect(result.matches).toHaveLength(200);
   expect(result.truncated).toBe(true);
   expect(stats.reads).toHaveLength(readConcurrency);
@@ -63,6 +65,7 @@ test("stops reading once it has more matches than it returns", async () => {
 
 test("is not truncated at exactly the limit", async () => {
   const { stats: _stats, ...sources } = project({ "a.tex": "x\n".repeat(200) });
+
   expect(await searchSources({ ...sources, query: "x" })).toMatchObject({
     total: 200,
     truncated: false,
@@ -77,6 +80,7 @@ test("skips files over 1 MiB, and those past 16 MiB in total", async () => {
   );
   sources.files.push({ path: "big.tex", sizeBytes: 1024n * 1024n + 1n });
   const result = await searchSources({ ...sources, query: "x" });
+
   expect(stats.reads).toHaveLength(16);
   expect(result.skippedCount).toBe(65);
   expect(result.skipped).toHaveLength(50);

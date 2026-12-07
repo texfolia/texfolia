@@ -50,12 +50,15 @@ test("lints texts and sends only texts it has not seen", async () => {
   const requests: TextLintRequest[] = [];
   const checker = createProseChecker(() => fakeWorker(requests));
   const [first, second] = await checker.lint("en-US", ["teh end", "fine"]);
+
   expect(first?.map(({ from, to }) => [from, to])).toEqual([[0, 3]]);
   expect(second).toEqual([]);
   expect(checker.cached("en-US", "teh end")).toEqual(first);
+
   await checker.lint("en-US", ["fine", "also teh"]);
   // Another language is checked separately.
   await checker.lint("en-GB", ["fine"]);
+
   expect(requests.map(({ language, texts }) => [language, texts])).toEqual([
     ["en-US", ["teh end", "fine"]],
     ["en-US", ["also teh"]],
@@ -70,6 +73,7 @@ test("urgent texts go before queued ones", async () => {
   const background = checker.lint("en-US", long);
   const urgent = checker.lint("en-US", ["on screen"], { urgent: true });
   await Promise.all([background, urgent]);
+
   // The first batch was already sent; the urgent text leads the next.
   expect(requests.map(({ texts }) => texts.length)).toEqual([2, 2]);
   expect(requests[1]?.texts[0]).toBe("on screen");
@@ -86,6 +90,7 @@ test("an aborted pass leaves the queue", async () => {
   void checker.lint("en-US", texts, { signal: pass.signal });
   pass.abort();
   await checker.lint("en-US", ["next pass"]);
+
   // The batch in flight finishes and is remembered; the rest is dropped.
   expect(requests.map(({ texts }) => texts)).toEqual([
     texts.slice(0, 2),
@@ -102,10 +107,13 @@ test("a worker failure rejects pending lints and restarts on retry", async () =>
     started.push(worker);
     return worker;
   });
+
   await expect(checker.lint("en-US", ["teh"])).rejects.toThrow(
     "The grammar checker failed to start.",
   );
+
   fail = false;
+
   expect(await checker.lint("en-US", ["teh"])).toHaveLength(1);
   expect(started.map(({ terminated }) => terminated)).toEqual([true, false]);
 });
@@ -114,6 +122,7 @@ test("a full cache still returns every text's lints", async () => {
   const requests: TextLintRequest[] = [];
   const checker = createProseChecker(() => fakeWorker(requests), { runs: 1 });
   const lints = await checker.lint("en-US", ["teh a", "b", "c teh"]);
+
   expect(lints.map((list) => list.length)).toEqual([1, 0, 1]);
   expect(checker.cached("en-US", "teh a")).toBeUndefined();
 });
@@ -127,14 +136,18 @@ test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
   const text = "😀 This is an test. The colour is nice. Their is a probem.";
   const lints = await lintText(linter, text);
   const found = lints.map(({ from, to, kind }) => [text.slice(from, to), kind]);
+
   expect(found).toContainEqual(["an", "Miscellaneous"]);
   expect(found).toContainEqual(["probem", "Spelling"]);
   // Canadian English accepts "colour".
   expect(found.map(([word]) => word)).not.toContain("colour");
+
   const probem = lints.find(({ kind }) => kind === "Spelling");
+
   expect(probem?.suggestions).toContainEqual({
     kind: "replace",
     text: "problem",
   });
+
   await linter.dispose();
 }, 30_000);

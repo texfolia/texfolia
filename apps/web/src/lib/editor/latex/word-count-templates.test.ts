@@ -80,6 +80,7 @@ test("sample documents match texcount totals", () => {
       new Map([["main.tex", wordEvents(source)]]),
       "main.tex",
     );
+
     expect([words.text, words.headers, words.captions]).toEqual(expected[name]);
   }
 });

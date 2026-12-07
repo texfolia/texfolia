@@ -30,9 +30,11 @@ test("layout memory restores chrome and the opaque dock; corrupt or invalid chro
     rightWidth: 400,
     rightView: "outline",
   } satisfies WorkspaceChrome;
+
   expect(
     readWorkspaceLayout(JSON.stringify({ chrome, dock: { panels: {} } })),
   ).toEqual({ chrome, dock: { panels: {} } });
+
   for (const raw of [
     null,
     "{",
@@ -55,33 +57,41 @@ test("first-open sidebar defaults adapt to viewport width and assistant access",
   expect(
     initialWorkspaceChrome({ assistantAvailable: true, width: 390 }),
   ).toMatchObject({ agentsOpen: false, rightOpen: false });
+
   const fallback = initialWorkspaceChrome({
     assistantAvailable: false,
     width: 390,
   });
+
   expect(readWorkspaceLayout(null, fallback).chrome).toEqual(fallback);
 });
 
 test("the bottom panel is closed by default, including for layouts saved before it existed", () => {
   expect(defaultWorkspaceChrome.panelOpen).toBe(false);
+
   const {
     panelOpen: _open,
     panelHeight: _height,
     panelView: _view,
     ...legacy
   } = defaultWorkspaceChrome;
+
   expect(
     readWorkspaceLayout(JSON.stringify({ chrome: legacy })).chrome,
   ).toEqual(defaultWorkspaceChrome);
+
   const open = {
     ...defaultWorkspaceChrome,
     panelOpen: true,
     panelView: "logs",
   } satisfies WorkspaceChrome;
+
   expect(readWorkspaceLayout(JSON.stringify({ chrome: open })).chrome).toEqual(
     open,
   );
+
   const terminal = { ...open, panelView: "terminal" } satisfies WorkspaceChrome;
+
   expect(
     readWorkspaceLayout(JSON.stringify({ chrome: terminal })).chrome,
   ).toEqual(terminal);
@@ -112,6 +122,7 @@ test("restored editor tabs use the default renderer, even if saved with another"
     },
     [node],
   );
+
   expect(ok).toBe(true);
   expect(restored?.panels.n1).not.toHaveProperty("renderer");
 });
@@ -145,6 +156,7 @@ test("the scratchpad and its preview restore without a project file", () => {
       },
       [],
     );
+
   expect(restore("scratchpad")).toBe(true);
   expect(restored?.panels.scratchpad?.params).toEqual({});
   expect(restored?.panels["markdown:scratchpad"]?.params).toEqual({

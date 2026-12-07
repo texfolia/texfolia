@@ -30,6 +30,7 @@ ignored verbatim block
 \end{document}
 trailing words`,
   });
+
   // Matches texcount: 8 + 6 + bold, Café, naïve, e.g., 3.14.
   expect(words.text).toBe(19);
   expect(words.headers + words.captions).toBe(0);
@@ -45,6 +46,7 @@ Text here.\footnote{Five words in a footnote.}
   \caption{A caption here.}
 \end{figure}
 \begin{tabular}{ll} Cell one & Cell two \\[2pt] \end{tabular}`);
+
   expect(words).toMatchObject({ text: 2, headers: 3, captions: 8, total: 13 });
   expect(words.sections).toMatchObject([
     { title: "Short", level: 2, line: 3, text: 2, headers: 3, captions: 8 },
@@ -68,6 +70,7 @@ Main text.
 Last.`,
     "unused.tex": "Not part of the document.",
   });
+
   expect(words.total).toBe(2 + 1 + 3 + 1 + 2 + 3 + 1 + 1);
   expect(words.files).toEqual([
     { path: "main.tex", text: 5, headers: 4, captions: 0 },

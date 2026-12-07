@@ -18,6 +18,7 @@ test("every adapter is reachable by its host and id", () => {
       adapter.id,
     );
   }
+
   expect(isGitProvider("google")).toBe(false);
 });
 

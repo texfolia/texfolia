@@ -226,6 +226,7 @@ test("runGit releases the project database lock before R2 reads for status, diff
     user,
     action: { kind: "status" },
   });
+
   expect(statusResult.status.changes).toEqual([
     { path: "main.tex", status: "modified" },
   ]);
@@ -239,6 +240,7 @@ test("runGit releases the project database lock before R2 reads for status, diff
     user,
     action: { kind: "diff" },
   });
+
   expect(diffResult.diff).toContain("-before");
   expect(diffResult.diff).toContain("+after");
 
@@ -251,12 +253,15 @@ test("runGit releases the project database lock before R2 reads for status, diff
     user,
     action: { kind: "commit", message: "Update main.tex" },
   });
+
   expect(commitResult.status.changes).toEqual([]);
   expect(harness.reads.length).toBeGreaterThan(0);
 
   // The commit converted the clone, and recorded the blob of each source.
   const savedKey = harness.getLinked()?.objectKey ?? "";
+
   expect(savedKey).toEndWith(".bin");
+
   harness.reads.length = 0;
   const cleanStatus = await runGit({
     db: harness.db,
@@ -267,6 +272,7 @@ test("runGit releases the project database lock before R2 reads for status, diff
     user,
     action: { kind: "status" },
   });
+
   expect(cleanStatus.status.changes).toEqual([]);
   expect(cleanStatus.status.commits[0]?.message).toBe("Update main.tex");
   expect(harness.reads).toEqual([savedKey]);
@@ -327,6 +333,7 @@ test("runGit status retries once when an object is retired and collected between
     user,
     action: { kind: "status" },
   });
+
   expect(result.status.changes).toEqual([
     { path: "main.tex", status: "modified" },
   ]);
@@ -424,7 +431,9 @@ test("gitVersion returns empty string when unlinked and the repository objectKey
     initialNodes: [],
     objects: new Map(),
   });
+
   expect(await gitVersion(harness.tx() as never, projectId)).toBe("");
+
   harness.setLinked({
     projectId,
     provider: "github",
@@ -432,6 +441,7 @@ test("gitVersion returns empty string when unlinked and the repository objectKey
     objectKey: `git/${projectId}/abc.json`,
     branch: "main",
   });
+
   expect(await gitVersion(harness.tx() as never, projectId)).toBe(
     `git/${projectId}/abc.json`,
   );

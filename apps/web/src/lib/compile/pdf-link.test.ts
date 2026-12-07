@@ -37,6 +37,7 @@ async function link(overrides: { secret?: string; now?: number } = {}) {
 describe("signed PDF links", () => {
   test("name the build and expire after 15 minutes", async () => {
     const { signed, url, expires } = await link();
+
     expect(url.pathname).toBe(`/api/pdf/${projectId}/${jobId}`);
     expect(Number(expires)).toBe(now / 1000 + pdfLinkSeconds);
     expect(signed.expiresAt).toBe(
@@ -48,6 +49,7 @@ describe("signed PDF links", () => {
     const { expires, signature } = await link();
     const check = (at: number) =>
       verifyPdfLink({ secret, projectId, jobId, expires, signature, now: at });
+
     expect(await check(now)).toBe(true);
     expect(await check(now + pdfLinkSeconds * 1000 - 1000)).toBe(true);
     expect(await check(now + pdfLinkSeconds * 1000)).toBe(false);
@@ -56,6 +58,7 @@ describe("signed PDF links", () => {
   test("refuse another build, project, secret or expiry", async () => {
     const { expires, signature } = await link();
     const base = { secret, projectId, jobId, expires, signature, now };
+
     expect(
       await verifyPdfLink({
         ...base,
@@ -77,6 +80,7 @@ describe("signed PDF links", () => {
   test("refuse links that outlive one issued now", async () => {
     // Signed with the real key, but for an expiry further out than allowed.
     const { expires, signature } = await link({ now: now + 60_000 });
+
     expect(
       await verifyPdfLink({
         secret,
@@ -127,6 +131,7 @@ describe("signed SyncTeX links", () => {
 
   test("name the build and expire after 15 minutes", async () => {
     const { signed, url, expires } = await synctexLink();
+
     expect(url.pathname).toBe(`/api/synctex/${projectId}/${jobId}`);
     expect(Number(expires)).toBe(now / 1000 + pdfLinkSeconds);
     expect(signed.expiresAt).toBe(
@@ -145,6 +150,7 @@ describe("signed SyncTeX links", () => {
         signature,
         now: at,
       });
+
     expect(await check(now)).toBe(true);
     expect(await check(now + pdfLinkSeconds * 1000 - 1000)).toBe(true);
     expect(await check(now + pdfLinkSeconds * 1000)).toBe(false);
@@ -153,6 +159,7 @@ describe("signed SyncTeX links", () => {
   test("do not verify as PDF links and vice versa", async () => {
     const pdf = await link();
     const synctex = await synctexLink();
+
     expect(
       await verifySynctexLink({
         secret,
@@ -215,6 +222,7 @@ describe("signed SyncTeX links", () => {
       jobId,
       bucket,
     });
+
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/gzip");
     expect(response.headers.get("Content-Disposition")).toBe(
@@ -232,6 +240,7 @@ describe("signed SyncTeX links", () => {
       jobId,
       bucket,
     });
+
     expect(cross.status).toBe(404);
   });
 });

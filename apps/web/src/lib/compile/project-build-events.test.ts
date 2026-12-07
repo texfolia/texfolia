@@ -46,7 +46,9 @@ describe("ProjectBuildEvents", () => {
     events.subscribe((event) => received.push(event));
 
     const socket = sockets[0];
+
     expect(socket).toBeDefined();
+
     socket?.open();
     socket?.receive(
       JSON.stringify({
@@ -73,6 +75,7 @@ describe("ProjectBuildEvents", () => {
     // Late subscribers receive the latest snapshot and metadata version.
     const late: BuildEvent[] = [];
     events.subscribe((event) => late.push(event));
+
     expect(late.map((event) => event.kind)).toEqual(["snapshot", "metadata"]);
 
     events.close();
@@ -95,21 +98,27 @@ describe("ProjectBuildEvents", () => {
 
     const first = sockets[0];
     first?.open();
+
     expect(received).toEqual([]);
 
     // Policy violation close notifies listeners that access was revoked.
     first?.close(1008);
+
     expect(received).toEqual(["access-revoked", "disconnected"]);
 
     // Wait for automatic reconnect to open a second socket.
     await Bun.sleep(25);
     const second = sockets[1];
+
     expect(second).toBeDefined();
+
     second?.open();
+
     expect(received).toEqual(["access-revoked", "disconnected", "reconnected"]);
 
     // Normal close does not emit access-revoked.
     second?.close(1006);
+
     expect(received).toEqual([
       "access-revoked",
       "disconnected",
@@ -143,6 +152,7 @@ describe("ProjectBuildEvents", () => {
     // Comment events are not replayed to late subscribers.
     const late: BuildEvent[] = [];
     events.subscribe((event) => late.push(event));
+
     expect(late).toEqual([]);
 
     events.close();

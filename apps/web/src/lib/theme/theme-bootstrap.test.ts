@@ -73,6 +73,7 @@ test("bootstrap accepts every catalog snapshot including rgba and transparent", 
       },
       dark: definition.mode !== "dark",
     });
+
     expect(Object.fromEntries(result.values)).toEqual(theme.variables);
     expect(result.classes.has("dark")).toBe(theme.mode === "dark");
   }
@@ -86,6 +87,7 @@ test("bootstrap accepts every catalog snapshot including rgba and transparent", 
       },
     },
   });
+
   expect(result.values.get("--selection")).toBe("transparent");
 });
 
@@ -102,6 +104,7 @@ test("bootstrap shows a preview saved before newer variables existed", () => {
       },
       dark: theme.mode !== "dark",
     });
+
     expect(Object.fromEntries(result.values)).toEqual(theme.variables);
     expect(result.classes.has("dark")).toBe(theme.mode === "dark");
   }
@@ -112,6 +115,7 @@ test("bootstrap shows a preview saved before newer variables existed", () => {
       preview: { mode: "dark", variables: { "--border": "#fff" } },
     },
   });
+
   expect(result.values.get("--background")).toBe(githubLightBackground);
 });
 
@@ -139,6 +143,7 @@ test("bootstrap rejects unsafe CSS, unknown selections, and invalid snapshots", 
         },
       },
     });
+
     expect(result.values.get("--background")).toBe(githubLightBackground);
     expect(result.values.has("--arbitrary")).toBe(false);
   }
@@ -153,6 +158,7 @@ test("bootstrap rejects unsafe CSS, unknown selections, and invalid snapshots", 
       }).values.get("--background"),
     ).toBe(githubLightBackground);
   }
+
   expect(boot({ raw: null, dark: true }).values.get("--background")).toBe(
     githubDarkBackground,
   );

@@ -16,6 +16,7 @@ test("personal words are normalized and kept sorted without duplicates", () => {
 
 test("lowercase entries accept capitalized forms only", () => {
   const words = new Set(["texfolia", "LaTeXML"]);
+
   expect(personalDictionaryHas(words, "Texfolia")).toBe(true);
   expect(personalDictionaryHas(words, "LaTeXML")).toBe(true);
   expect(personalDictionaryHas(words, "latexml")).toBe(false);

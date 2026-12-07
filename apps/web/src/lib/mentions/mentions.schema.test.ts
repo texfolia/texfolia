@@ -61,6 +61,7 @@ describe("mentionEmail", () => {
       excerpt: "Check <section 2> please",
       url: commentUrl,
     });
+
     expect(commentMail.subject).toBe(
       "Grace <Admin> mentioned you in Paper & Notes Draft on Texfolia",
     );
@@ -81,6 +82,7 @@ describe("mentionEmail", () => {
       excerpt: "",
       url: scratchpadUrl,
     });
+
     expect(scratchpadMail.text).toContain("the project scratchpad");
     expect(scratchpadMail.html).not.toContain("<blockquote>");
   });

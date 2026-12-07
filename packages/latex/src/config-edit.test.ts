@@ -63,7 +63,9 @@ test("editConfig removes a key, and its table once it's empty", () => {
   expect(edit(commented, ["lint", "rules", "ellipsis"], undefined)).toBe(
     commented.replace('\n[lint.rules]\nellipsis = "off"\n', "\n"),
   );
+
   const two = '[compile]\nengine = "xelatex"\n\n[fmt]\nwrap = false\n';
+
   expect(edit(two, ["compile", "engine"], undefined)).toBe(
     "[fmt]\nwrap = false\n",
   );
@@ -75,8 +77,11 @@ test("editConfig removes a key, and its table once it's empty", () => {
 
 test("editConfig writes keys and strings TOML can read back", () => {
   const text = edit("", ["lint", "rules", "odd.code"], "off");
+
   expect(text).toBe('[lint.rules]\n"odd.code" = "off"\n');
+
   const quoted = edit("", ["compile", "main"], 'a "b"\\c.tex');
+
   expect(parse(quoted)).toEqual({ compile: { main: 'a "b"\\c.tex' } });
   expect(edit("", ["fmt", "wrap-chars"], [" ", '"'])).toBe(
     '[fmt]\nwrap-chars = [" ", "\\""]\n',
@@ -93,6 +98,7 @@ test("editConfig refuses files it would have to rewrite", () => {
   expect(() => editConfig("[fmt\n", ["fmt", "wrap"], true)).toThrow(
     ConfigEditError,
   );
+
   const blocked: [string, string[]][] = [
     ['lint = { rules = { ellipsis = "off" } }\n', ["lint", "rules", "x"]],
     ['[lint]\nrules = { ellipsis = "off" }\n', ["lint", "rules", "x"]],
@@ -100,6 +106,7 @@ test("editConfig refuses files it would have to rewrite", () => {
   ];
   for (const [text, path] of blocked)
     expect(() => editConfig(text, path, "off")).toThrow(ConfigEditError);
+
   // A dotted key under the table's own header is fine.
   expect(
     edit(
@@ -112,6 +119,7 @@ test("editConfig refuses files it would have to rewrite", () => {
 
 test("editConfig skips values that look like tables", () => {
   const text = 'verbatims = 1\n[fmt]\nverbatims = [\n  "[x]",\n]\n';
+
   expect(() => editConfig(text, ["fmt", "wrap"], true)).not.toThrow();
   expect(edit('[fmt]\nlists = [\n  ["a"],\n]\n', ["fmt", "wrap"], true)).toBe(
     '[fmt]\nlists = [\n  ["a"],\n]\nwrap = true\n',

@@ -52,6 +52,7 @@ test("adding, renaming and removing files keeps the worker", () => {
   analyzer.setProject(["main.tex", "a.tex"], "main.tex");
   analyzer.setProject(["main.tex", "b.tex"], "main.tex");
   analyzer.setProject(["main.tex"], "main.tex");
+
   expect(workers).toHaveLength(1);
   expect(workers[0]!.terminated).toBe(false);
   expect(workers[0]!.requests.map(({ updates }) => updates)).toEqual([
@@ -72,6 +73,7 @@ test("text reported before its path, or of a restored path, is sent with it", ()
   analyzer.setProject(["main.tex", "new.tex"], "main.tex");
   analyzer.setProject(["main.tex"], "main.tex");
   analyzer.setProject(["main.tex", "new.tex"], "main.tex");
+
   expect(workers[0]!.requests.map(({ updates }) => updates)).toEqual([
     [],
     [["new.tex", "new"]],
@@ -85,14 +87,19 @@ test("batches edits and drops answers to earlier text", async () => {
   analyzer.setProject(["main.tex"], "main.tex");
   analyzer.update("main.tex", "a");
   analyzer.update("main.tex", "ab");
+
   expect(workers[0]!.requests).toHaveLength(1);
+
   await wait(300);
+
   expect(workers[0]!.requests[1]).toMatchObject({
     revision: 2,
     updates: [["main.tex", "ab"]],
   });
+
   answer(1);
   answer(2);
+
   expect(results).toEqual([2]);
 });
 
@@ -101,8 +108,11 @@ test("a failed worker is replaced with every file's text", () => {
   analyzer.update("main.tex", "main");
   analyzer.setProject(["main.tex"], "main.tex");
   workers[0]!.onerror?.();
+
   expect(workers[0]!.terminated).toBe(true);
+
   analyzer.setProject(["main.tex", "a.tex"], "main.tex");
+
   expect(workers).toHaveLength(2);
   expect(workers[1]!.requests[0]!.updates).toEqual([["main.tex", "main"]]);
 });
@@ -112,7 +122,9 @@ test("closing stops the worker and reopening starts another", () => {
   analyzer.update("main.tex", "main");
   analyzer.setProject(["main.tex"], "main.tex");
   analyzer.close();
+
   expect(workers[0]!.terminated).toBe(true);
+
   workers[0]!.onmessage?.({
     data: {
       revision: 1,
@@ -121,8 +133,11 @@ test("closing stops the worker and reopening starts another", () => {
       outline: [],
     },
   });
+
   expect(results).toEqual([]);
+
   analyzer.open(() => {});
   analyzer.setProject(["main.tex"], "main.tex");
+
   expect(workers[1]!.requests[0]!.updates).toEqual([["main.tex", "main"]]);
 });

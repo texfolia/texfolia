@@ -19,6 +19,7 @@ test("checkWebUiSource flags forbidden UI patterns", () => {
   ].join("\n");
 
   const errors = checkWebUiSource("apps/web/src/bad.tsx", sample);
+
   expect(errors.map((e) => /\[([^\]]+)\]/.exec(e)?.[1])).toEqual([
     "no-sonner",
     "tabler-icons-only",

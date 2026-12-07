@@ -26,6 +26,7 @@ async function readZip(archive: Uint8Array, { contents = true } = {}) {
           for await (const chunk of await zip.openReadStreamPromise(entry))
             chunks.push(chunk as Buffer);
           data = new Uint8Array(Buffer.concat(chunks));
+
           expect(referenceCrc32(data)).toBe(entry.crc32);
         }
         files.set(entry.fileName, data);
@@ -46,6 +47,7 @@ test("standard ZIP readers recover Unicode paths and binary build files without 
     },
   ]);
   const files = await readZip(new Uint8Array(await archive.arrayBuffer()));
+
   expect([...files.keys()]).toEqual(["chapters/é.tex", "out/custom.bin"]);
   expect(new TextDecoder().decode(files.get("chapters/é.tex"))).toBe(
     "\\section{Hello}",
@@ -63,14 +65,17 @@ test("archives past the 16-bit entry count use ZIP64", async () => {
   const names = [
     ...(await readZip(new Uint8Array(archive), { contents: false })).keys(),
   ];
+
   expect(names).toHaveLength(count);
   expect(names.at(-1)).toBe(`${count - 1}`);
 });
 
 test("checksums match zlib", () => {
   expect(crc32(new Uint8Array())).toBe(0);
+
   for (const size of [1, 3, 255, 4096, 65_536]) {
     const data = crypto.getRandomValues(new Uint8Array(size));
+
     expect(crc32(data)).toBe(referenceCrc32(data));
   }
 });
@@ -90,12 +95,15 @@ test("entries are opened one at a time as the archive is read", async () => {
   let read = 0;
   while (read < size * 3) read += (await reader.read()).value!.byteLength;
   await Bun.sleep(5);
+
   expect(opened.length).toBeLessThanOrEqual(6);
+
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     read += value.byteLength;
   }
+
   expect(opened).toHaveLength(50);
   expect(read).toBeGreaterThan(50 * size);
 });
@@ -110,6 +118,7 @@ test("a source that cannot be opened fails the archive instead of shortening it"
       },
     },
   ]);
+
   await expect(new Response(archive).arrayBuffer()).rejects.toThrow();
 });
 
@@ -128,5 +137,6 @@ test("cancelling an archive stops opening entries", async () => {
   await reader.read();
   await reader.cancel();
   await Bun.sleep(5);
+
   expect(opened).toBeLessThan(10);
 });

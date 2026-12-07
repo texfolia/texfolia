@@ -7,6 +7,7 @@ const paths = (...values: string[]) =>
 
 test("the chosen document is used while it exists", () => {
   const files = paths("main.tex", "thesis/book.tex");
+
   expect(projectMainFile(files, "thesis/book.tex")?.path).toBe(
     "thesis/book.tex",
   );
@@ -23,6 +24,7 @@ test("without main.tex the outermost first file is used in any listing order", (
       id: "id:intro.tex",
       path: "intro.tex",
     });
+
   expect(projectMainFile(paths("a/main.tex"), null)?.path).toBe("a/main.tex");
 });
 

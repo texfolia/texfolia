@@ -52,6 +52,7 @@ describe("mergeCommentThread", () => {
       threadId: "t-2",
       thread: makeThread("t-2", "2026-01-02T00:00:00Z", "second"),
     });
+
     expect(next?.threads.map((t) => t.id)).toEqual(["t-1", "t-2", "t-3"]);
   });
 
@@ -63,6 +64,7 @@ describe("mergeCommentThread", () => {
       threadId: "t-1",
       thread: makeThread("t-1", "2026-01-01T00:00:00Z", "edited"),
     });
+
     expect(next?.threads.map((t) => t.body)).toEqual(["edited", "third"]);
   });
 
@@ -74,6 +76,7 @@ describe("mergeCommentThread", () => {
       threadId: "t-1",
       thread: null,
     });
+
     expect(next?.threads.map((t) => t.id)).toEqual(["t-3"]);
   });
 
@@ -112,6 +115,7 @@ describe("mergeCommentThread", () => {
         },
       },
     });
+
     expect(next?.mentions).toEqual({
       "user-1": { id: "user-1", name: "Ada", image: null, status: "active" },
       "user-2": { id: "user-2", name: "Grace", image: null, status: "active" },

@@ -6,10 +6,12 @@ test("tracks byte limits across writes, overwrites, and unlinks", async () => {
   const fs = new GitFs(10, () => new Error("limit exceeded"));
 
   fs.add("/a/one.txt", "12345");
+
   expect(fs.size("/a/one.txt")).toBe(5);
 
   // Overwriting replaces the old size instead of double-counting it.
   await fs.promises.writeFile("/a/one.txt", "1234567890");
+
   expect(fs.size("/a/one.txt")).toBe(10);
 
   // Exceeding the limit rejects without corrupting existing files.
@@ -21,8 +23,11 @@ test("tracks byte limits across writes, overwrites, and unlinks", async () => {
 
   // Unlinking reclaims space so new writes succeed.
   await fs.promises.unlink("/a/one.txt");
+
   expect(fs.has("/a/one.txt")).toBe(false);
+
   await fs.promises.writeFile("/a/two.txt", "1234567890");
+
   expect(fs.size("/a/two.txt")).toBe(10);
 });
 
@@ -36,6 +41,7 @@ test("copies subviews of shared ArrayBuffers without retaining the whole buffer"
   shared[10] = 99;
 
   const raw = (await fs.promises.readFile("/slice.bin")) as ArrayBuffer;
+
   expect(raw.byteLength).toBe(4);
   expect([...new Uint8Array(raw)]).toEqual([1, 2, 3, 4]);
 });
@@ -78,5 +84,6 @@ test("enforces POSIX directory and symlink error codes", async () => {
 
   await fs.promises.unlink("/dir/file.txt");
   await fs.promises.rmdir("/dir");
+
   expect(await fs.promises.readdir("/")).toEqual([]);
 });

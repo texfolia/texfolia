@@ -19,6 +19,7 @@ describe("editor comment ranges", () => {
         activeId: "a",
       }),
     }).state;
+
     expect(commentRangesOf(state)).toEqual([
       { id: "a", from: 6, to: 11 },
       { id: "b", from: 4, to: 11 },
@@ -40,6 +41,7 @@ describe("editor comment ranges", () => {
       ],
     }).state;
     const [range] = commentRangesOf(state);
+
     expect(range && state.sliceDoc(range.from, range.to)).toBe("world");
   });
 
@@ -51,6 +53,7 @@ describe("editor comment ranges", () => {
       }),
     }).state;
     state = state.update({ changes: { from: 5, to: 11 } }).state;
+
     expect(commentRangesOf(state)).toEqual([{ id: "a", from: 5, to: 5 }]);
   });
 });

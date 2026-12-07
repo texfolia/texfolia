@@ -29,6 +29,7 @@ describe("upstream config keys", () => {
     // config parser. When a rebuild adds, removes, or renames a key, update
     // TexFmtOptions and texFmtConfigKeys to match.
     const wrapped = Object.values(texFmtConfigKeys);
+
     expect([...wrapped, ...cliOnlyKeys].sort()).toEqual(upstream.keys);
   });
 
@@ -37,6 +38,7 @@ describe("upstream config keys", () => {
       new URL("../scripts/Dockerfile.wasm", import.meta.url),
       "utf8",
     );
+
     expect(dockerfile).toContain(`ARG TEX_FMT_VERSION=${upstream.version}\n`);
   });
 
@@ -46,6 +48,7 @@ describe("upstream config keys", () => {
     await initTexFmt();
     const { main } = await import("./wasm/tex_fmt.js");
     const config = cliOnlyKeys.map((key) => `${key} = true`).join("\n");
+
     expect(main(input, config).output).toBe(main(input, "").output);
   });
 });
@@ -66,6 +69,7 @@ describe("texFmtOptionsFromConfig", () => {
       verbosity: "info",
     } as const;
     const options = texFmtOptionsFromConfig(config);
+
     expect(Object.keys(options).sort()).toEqual(
       Object.keys(texFmtConfigKeys).sort(),
     );
@@ -198,6 +202,7 @@ describe("each option takes effect", () => {
   test("formatTables", async () => {
     const table =
       "\\begin{tabular}{ll}\na & bbb \\\\\ncccc & d \\\\\n\\end{tabular}\n";
+
     expect(await format(table, { formatTables: false })).toBe(
       "\\begin{tabular}{ll}\n  a & bbb \\\\\n  cccc & d \\\\\n\\end{tabular}\n",
     );
@@ -208,6 +213,7 @@ describe("each option takes effect", () => {
 
   test("lists", async () => {
     const list = "\\begin{steps}\n\\item One\nmore\n\\item Two\n\\end{steps}\n";
+
     expect(await format(list, {})).toBe(
       "\\begin{steps}\n\\item One\n  more\n\\item Two\n\\end{steps}\n",
     );
@@ -218,6 +224,7 @@ describe("each option takes effect", () => {
 
   test("verbatims", async () => {
     const block = "\\begin{code}\n   x   y\n\\end{code}\n";
+
     expect(await format(block, {})).toBe(
       "\\begin{code}\n  x   y\n\\end{code}\n",
     );
@@ -226,14 +233,18 @@ describe("each option takes effect", () => {
 
   test("noIndentEnvs", async () => {
     const block = "\\begin{flat}\nx\n\\end{flat}\n";
+
     expect(await format(block, {})).toBe("\\begin{flat}\n  x\n\\end{flat}\n");
     expect(await format(block, { noIndentEnvs: ["flat"] })).toBe(block);
   });
 
   test("wrapChars", async () => {
     const csv = `${Array.from({ length: 30 }, (_, i) => `item${i}`).join(",")}\n`;
+
     expect(await format(csv, { wraplen: 40 })).toBe(csv);
+
     const output = await format(csv, { wraplen: 40, wrapChars: [","] });
+
     expect(output).not.toBe(csv);
     expect(output.split("\n")[0]).toEndWith(",");
   });
@@ -241,6 +252,7 @@ describe("each option takes effect", () => {
   test("verbosity", async () => {
     const unbalanced = "\\begin{itemize}\n\\item a\n\\end{itemize}\n}\n";
     const warn = (await formatLatex(unbalanced, {})).logs;
+
     expect(warn).toContain("Indent is negative.");
     expect(warn).not.toContain("Formatting started.");
     expect(
@@ -255,6 +267,7 @@ describe("each option takes effect", () => {
 test("createTexFmt formats with its own loader", async () => {
   const formatter = createTexFmt();
   await formatter.init();
+
   expect((await formatter.format(itemize, { tabsize: 3 })).output).toBe(
     "\\begin{itemize}\n   \\item Hello\n\\end{itemize}\n",
   );

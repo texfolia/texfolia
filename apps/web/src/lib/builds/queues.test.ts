@@ -186,6 +186,7 @@ test.each([
       }),
       merged,
     );
+
     expect(config.name).toBe(`texfolia-web${suffix}`);
     expect(config.r2_buckets).toMatchObject([
       { binding: "SOURCES", bucket_name: `texfolia-sources${suffix}` },
@@ -194,11 +195,13 @@ test.each([
         bucket_name: `texfolia-compilations${suffix}`,
       },
     ]);
+
     if (!env) {
       for (const bucket of config.r2_buckets) expect(bucket.remote).toBe(false);
       for (const producer of config.queues.producers)
         expect(producer.remote).toBe(false);
     }
+
     expect(
       config.durable_objects.bindings.map((binding) => binding.name),
     ).toEqual([
@@ -220,6 +223,7 @@ test.each([
       namespace_id: env ? "243" : "244",
       simple: { limit: 2, period: 10 },
     });
+
     for (const name of ["compile-pro", "compile-free"]) {
       expect(
         config.queues.consumers.find(
@@ -236,6 +240,7 @@ test.each([
         ),
       ).toBe(true);
     }
+
     expect(
       config.queues.consumers.find(
         (consumer) => consumer.queue === `compile-pro${suffix}`,
@@ -295,6 +300,7 @@ test.each(["", "-local"])(
     const projectId = crypto.randomUUID();
     for (const lane of ["compile-pro", "compile-free"])
       expect(await deliver(lane, { projectId, revision: 2 })).toBe(true);
+
     expect(await deliver("compile-dlq", { projectId, revision: 3 })).toBe(true);
     // Retired maintenance queue messages are acknowledged without touching a coordinator.
     expect(
@@ -311,6 +317,7 @@ test.each(["", "-local"])(
       kind: "email",
       message: { to, subject: "s", html: "h", text: "t" },
     });
+
     expect(await deliver("background", email("writer@example.com"))).toBe(true);
     expect(calls).toEqual([["email", "writer@example.com"]]);
     // A delivery failure rejects so the queue retries the message.
@@ -320,6 +327,7 @@ test.each(["", "-local"])(
 
     calls.length = 0;
     const runId = crypto.randomUUID();
+
     expect(
       await deliver("background", { kind: "reconcile-ai-usage", runId }),
     ).toBe(true);
@@ -343,6 +351,7 @@ test("interactive success stays direct; plan selects only the overflow lane", as
     try {
       await fixture.submit(plan);
       await fixture.core.wake();
+
       expect(runs).toBe(1);
       expect(fixture.messages).toEqual([]);
       expect(fixture.core.snapshot().current?.status).toBe("succeeded");
@@ -360,6 +369,7 @@ test("interactive success stays direct; plan selects only the overflow lane", as
     try {
       await failing.submit(plan);
       await failing.core.wake();
+
       expect(failing.messages).toEqual([
         {
           queue:
@@ -383,19 +393,26 @@ test("overflow fails once, retries once, then DLQ persists and publishes a termi
     await fixture.submit("pro");
     await fixture.core.wake();
     await fixture.core.wake();
+
     expect(runs).toBe(1);
     expect(fixture.messages).toHaveLength(1);
+
     const body = fixture.messages[0]!.body;
+
     expect(await fixture.deliver("compile-pro", body, 1)).toBe(false);
+
     await fixture.restart();
     await fixture.core.wake();
+
     expect(runs).toBe(2);
     expect(await fixture.deliver("compile-pro", body, 2)).toBe(false);
     expect(runs).toBe(3);
     expect(fixture.core.snapshot().current?.status).toBe("queued");
     expect(await fixture.deliver("compile-pro", body, 3)).toBe(false);
     expect(runs).toBe(3);
+
     fixture.published.length = 0;
+
     expect(await fixture.deliver("compile-dlq", body)).toBe(true);
     expect(fixture.published[0]?.current).toMatchObject({
       status: "failed",
@@ -405,8 +422,10 @@ test("overflow fails once, retries once, then DLQ persists and publishes a termi
       status: "failed",
       error: deadLetterError,
     });
+
     const id = fixture.core.snapshot().current!.id;
     await fixture.restart();
+
     expect(await fixture.core.get(id)).toMatchObject({
       status: "failed",
       error: deadLetterError,
@@ -429,6 +448,7 @@ test("the one queued retry can succeed and duplicate delivery does not run TeX a
     await fixture.submit();
     await fixture.core.wake();
     const body = fixture.messages[0]!.body;
+
     expect(await fixture.deliver("compile-free", body, 1)).toBe(false);
     expect(await fixture.deliver("compile-free", body, 2)).toBe(true);
     expect(fixture.core.snapshot().current).toMatchObject({
@@ -458,6 +478,7 @@ test("queue delivery during direct handoff waits for the direct run without wast
         .then(consumed.resolve, consumed.reject);
     };
     await fixture.core.wake();
+
     expect(await consumed.promise).toBe(true);
     expect(runs).toBe(2);
     expect(fixture.core.snapshot().current?.status).toBe("succeeded");
@@ -474,12 +495,14 @@ test("malformed and retired message envelopes are acknowledged without touching 
     ).toBe(true);
     expect(await fixture.deliver("compile-dlq", {})).toBe(true);
     expect(await fixture.deliver("background", { kind: "invalid" })).toBe(true);
+
     // Snapshot jobs used revision 0 and a recovery sweep before NAT-380.
     const projectId = crypto.randomUUID();
     for (const lane of ["compile-pro", "compile-dlq"])
       expect(await fixture.deliver(lane, { projectId, revision: 0 })).toBe(
         true,
       );
+
     expect(await fixture.deliver("background", { kind: "recover" })).toBe(true);
     expect(fixture.state.saved).toBeNull();
   } finally {
@@ -498,13 +521,16 @@ test("late overflow and DLQ messages cannot fail or compile a newer revision", a
     await fixture.core.wake();
     const old = fixture.messages[0]!.body;
     await fixture.submit("pro");
+
     expect(await fixture.deliver("compile-free", old)).toBe(true);
     expect(await fixture.deliver("compile-dlq", old)).toBe(true);
     expect(fixture.core.snapshot().current).toMatchObject({
       revision: 2,
       status: "queued",
     });
+
     await fixture.core.wake();
+
     expect(await fixture.deliver("compile-dlq", old)).toBe(true);
     expect(fixture.core.snapshot().current).toMatchObject({
       revision: 2,
@@ -525,11 +551,14 @@ test("a failed queue send is recovered by an alarm without rerunning the direct 
   try {
     await fixture.submit();
     fixture.state.sendFails = true;
+
     await expect(fixture.core.wake()).rejects.toThrow("Queue unavailable");
+
     await fixture.restart();
     fixture.state.sendFails = false;
     await fixture.core.wake();
     await fixture.core.wake();
+
     expect(runs).toBe(1);
     expect(fixture.messages).toHaveLength(1);
   } finally {
@@ -544,6 +573,7 @@ test("TeX errors are terminal without pointless infrastructure retries", async (
   try {
     await fixture.submit();
     await fixture.core.wake();
+
     expect(fixture.messages).toEqual([]);
     expect(fixture.core.snapshot().current).toMatchObject({
       status: "failed",
@@ -585,9 +615,12 @@ test("maintenance is delayed, capped to daily hops, and a paused sweep does not 
       submit,
       Bun.sleep(500).then(() => null),
     ]);
+
     expect(accepted?.status).toBe("queued");
+
     release.resolve();
     await work;
+
     expect(fixture.core.snapshot().current).toMatchObject({
       revision: 2,
       status: "queued",
@@ -625,6 +658,7 @@ test("local Pro builds progress while a Free build is blocked", async () => {
         throw new Error("Timed out waiting for Pro build");
       await Bun.sleep(10);
     }
+
     expect(snapshotOf(projectId)).toMatchObject({
       current: { status: "succeeded" },
     });
@@ -656,6 +690,7 @@ test("SQLite delivery retries once and routes the failed interactive job through
     expect(
       (await runtime.submit(projectId, project, { id, plan: "pro" })).ok,
     ).toBe(true);
+
     const retry = database.query<{ attempts: number }, []>(
       "SELECT attempts FROM deliveries WHERE lane = 'compile-pro'",
     );
@@ -663,10 +698,13 @@ test("SQLite delivery retries once and routes the failed interactive job through
       "SELECT id FROM deliveries WHERE lane IN ('compile-pro', 'compile-dlq')",
     );
     await waitUntil(() => retry.get()?.attempts === 1);
+
     expect(retry.get()?.attempts).toBe(1);
     expect(runs).toBe(2);
+
     database.exec("UPDATE deliveries SET due = 0 WHERE lane = 'compile-pro'");
     await waitUntil(() => deliveries.all().length === 0);
+
     expect(runtime.coordinator(projectId).snapshot()).toMatchObject({
       current: { status: "failed", error: deadLetterError },
     });
@@ -683,7 +721,9 @@ test("retention uses a single native alarm without sweeping early; empty coordin
   const fixture = harness(async () => output);
   try {
     await fixture.core.wake();
+
     expect(fixture.alarms).toEqual([]);
+
     await fixture.submit();
     await fixture.core.wake();
     const deadline = Date.now() + 30 * 24 * 60 * 60_000;
@@ -698,6 +738,7 @@ test("retention uses a single native alarm without sweeping early; empty coordin
       yield* originalKeys(prefix, before);
     };
     await fixture.core.wake();
+
     expect(listed).toBe(false);
     expect(fixture.objects.size).toBe(count);
     expect(fixture.alarms.at(-1)).toBe(deadline);
@@ -716,11 +757,14 @@ test("ordinary project builds keep the 30-day retention", async () => {
       saved.lastActivity = Date.now() - 24 * 60 * 60_000 - 1000;
     });
     await fixture.core.wake();
+
     expect(fixture.core.snapshot().current?.status).toBe("succeeded");
+
     const { lastActivity } = v.parse(
       persistedSchema,
       JSON.parse(fixture.state.saved ?? "null"),
     );
+
     expect(fixture.alarms.at(-1)).toBe(lastActivity + 30 * 24 * 60 * 60_000);
   } finally {
     await fixture.core.close();
@@ -747,10 +791,13 @@ test("maintenance during a build waits for it instead of re-scheduling, and chan
     const alarmsBefore = fixture.alarms.length;
     await fixture.core.maintain();
     await fixture.core.maintain();
+
     expect(fixture.alarms).toHaveLength(alarmsBefore);
     expect(state().maintenanceAt).toBeNull();
+
     release.resolve();
     await running;
+
     expect(fixture.alarms.length).toBeGreaterThan(alarmsBefore);
     expect(state().maintenanceAt).toBeGreaterThan(Date.now());
 
@@ -759,6 +806,7 @@ test("maintenance during a build waits for it instead of re-scheduling, and chan
     });
     const alarmsBeforeChanges = fixture.alarms.length;
     for (let change = 0; change < 5; change++) await fixture.core.changed();
+
     expect(fixture.alarms).toHaveLength(alarmsBeforeChanges + 1);
     expect(state().maintenanceAt).toBe(fixture.alarms.at(-1) ?? null);
     expect(state().maintenanceAt).toBeGreaterThan(
@@ -783,18 +831,23 @@ test("only editors are remembered, and only the most recent ones", async () => {
     fixture.core.changed({ editorId, sequence });
   try {
     for (let change = 0; change < 3; change++) await fixture.core.changed();
+
     expect(editors()).toEqual([]);
     expect(fixture.core.snapshot().revision).toBe(3);
+
     const ids = Array.from({ length: 70 }, () => crypto.randomUUID());
     for (const editorId of ids) await changed(editorId, 1);
     // An editor that is still active is not the one forgotten.
     await changed(ids[6]!, 2);
     await changed(crypto.randomUUID(), 1);
+
     expect(editors()).toHaveLength(64);
     expect(editors()).toContain(ids[6]!);
     expect(editors()).not.toContain(ids[7]!);
+
     const { revision } = fixture.core.snapshot();
     await changed(ids[6]!, 1);
+
     expect(fixture.core.snapshot().revision).toBe(revision);
   } finally {
     await fixture.core.close();

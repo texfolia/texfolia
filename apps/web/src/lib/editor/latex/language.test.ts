@@ -19,6 +19,7 @@ test("lint problems show with their fixes, levels from texfolia.toml, or Fix wit
     { "unmatched-environment": "warning" },
     () => {},
   );
+
   expect(
     diagnostics.map(({ source, severity, actions }) => [
       source,
@@ -36,8 +37,11 @@ test("rules turned off aren't shown, and read-only documents get no actions", ()
   const diagnostics = editorLintDiagnostics(state("Wait... and so...", true), {
     ellipsis: "off",
   });
+
   expect(diagnostics).toEqual([]);
+
   const [readOnly] = editorLintDiagnostics(state("Wait...", true), undefined);
+
   expect(readOnly?.actions).toEqual([]);
 });
 
@@ -45,10 +49,12 @@ test("Fix all applies every safe fix in the document as one change", () => {
   let current = state('Wait... see figure \\ref{a}, {\\bf b} and "c".');
   const diagnostics = editorLintDiagnostics(current, undefined);
   const [first] = diagnostics;
+
   expect(first?.actions?.map((action) => action.name)).toEqual([
     "Use \\dots",
     "Fix all (3)",
   ]);
+
   const view = {
     get state() {
       return current;
@@ -58,6 +64,7 @@ test("Fix all applies every safe fix in the document as one change", () => {
     },
   } as unknown as Parameters<Action["apply"]>[0];
   first!.actions![1]!.apply(view, first!.from, first!.to);
+
   expect(current.doc.toString()).toBe(
     'Wait\\dots{} see figure~\\ref{a}, \\textbf{b} and "c".',
   );
@@ -82,6 +89,7 @@ test("undefined citations offer their suggestions and Add reference", () => {
   const [diagnostic] = projectDiagnostics(current, inMain, (key) =>
     added.push(key),
   );
+
   expect(diagnostic).toMatchObject({
     from: 10,
     to: 19,
@@ -102,11 +110,16 @@ test("undefined citations offer their suggestions and Add reference", () => {
   } as unknown as Parameters<Action["apply"]>[0];
   const { from, to } = diagnostic!;
   diagnostic!.actions![0]!.apply(view, from, to);
+
   expect(current.doc.toString()).toBe("See \\cite{knuth1984}.");
+
   // The key changed since the analysis, so the suggestion doesn't apply.
   diagnostic!.actions![0]!.apply(view, from, to);
+
   expect(current.doc.toString()).toBe("See \\cite{knuth1984}.");
+
   diagnostic!.actions![1]!.apply(view, from, to);
+
   expect(added).toEqual(["knuht1984"]);
 
   expect(
@@ -116,6 +129,7 @@ test("undefined citations offer their suggestions and Add reference", () => {
 
 test("project problems the document has no room for wait for the next analysis", () => {
   const { problems } = analyze({ "main.tex": "\\ref{a}\n\\ref{b}" });
+
   expect(problems.map(({ line }) => line)).toEqual([1, 2]);
   expect(
     projectDiagnostics(state("\\ref{a}"), problems).map(({ from, to }) => [

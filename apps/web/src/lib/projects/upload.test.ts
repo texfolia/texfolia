@@ -84,6 +84,7 @@ describe("uniqueAssetName", () => {
       name: "bad:name\\with/{braces}#%?.png",
       type: "image/png",
     });
+
     expect(v.safeParse(nodeNameSchema, generated).success).toBe(true);
     expect(generated).toBe("bad-name-with-braces.png");
   });
@@ -94,6 +95,7 @@ describe("uniqueAssetName", () => {
       name: longName,
       type: "image/png",
     });
+
     expect(v.safeParse(nodeNameSchema, generated).success).toBe(true);
     expect(
       new TextEncoder().encode(`figures/${generated}`).length,

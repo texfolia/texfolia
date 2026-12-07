@@ -6,6 +6,7 @@ import { createQueryCollection } from "./query-collection";
 
 type Row = { id: string; name: string };
 const cleanups: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
@@ -35,10 +36,13 @@ test("a new row appears optimistically and settles to the server's canonical val
   );
   await view.preload();
   const transaction = rows.insert({ id: "chapter", name: "draft.tex" });
+
   expect(rows.get("chapter")?.name).toBe("draft.tex");
   expect(view.toArray.map((row) => row.name)).toEqual(["draft.tex"]);
+
   response.resolve({ id: "chapter", name: "chapter.tex" });
   await transaction.when("settled");
+
   expect(rows.get("chapter")?.name).toBe("chapter.tex");
   expect(view.toArray.map((row) => row.name)).toEqual(["chapter.tex"]);
 });
@@ -56,8 +60,11 @@ test("a rejected insert is removed from the live query", async () => {
   cleanups.push(() => rows.cleanup());
   await rows.preload();
   const transaction = rows.insert({ id: "chapter", name: "duplicate.tex" });
+
   expect(rows.has("chapter")).toBe(true);
+
   response.reject(new Error("duplicate"));
+
   await expect(transaction.when("settled")).rejects.toThrow("duplicate");
   expect(rows.has("chapter")).toBe(false);
 });
@@ -87,16 +94,22 @@ test("an update applies optimistically, settles on success, and rolls back on fa
   const first = rows.update("file", (draft) => {
     draft.name = "thesis.tex";
   });
+
   expect(rows.get("file")?.name).toBe("thesis.tex");
+
   ok.resolve();
   await first.when("settled");
+
   expect(rows.get("file")?.name).toBe("thesis.tex");
 
   const second = rows.update("file", (draft) => {
     draft.name = "forbidden.tex";
   });
+
   expect(rows.get("file")?.name).toBe("forbidden.tex");
+
   fail.reject(new Error("forbidden"));
+
   await expect(second.when("settled")).rejects.toThrow("forbidden");
   expect(rows.get("file")?.name).toBe("thesis.tex");
 });
@@ -115,8 +128,11 @@ test("deletion rolls back on failure and stays removed after acknowledgement", a
   cleanups.push(() => rows.cleanup());
   await rows.preload();
   const transaction = rows.delete("project");
+
   expect(rows.has("project")).toBe(false);
+
   response.reject(new Error("offline"));
+
   await expect(transaction.when("settled")).rejects.toThrow("offline");
   expect(rows.get("project")?.name).toBe("Thesis");
 
@@ -131,6 +147,7 @@ test("deletion rolls back on failure and stays removed after acknowledgement", a
   cleanups.push(() => confirmed.cleanup());
   await confirmed.preload();
   await confirmed.delete("project").when("settled");
+
   expect(confirmed.has("project")).toBe(false);
 });
 
@@ -157,6 +174,7 @@ test("collections created for different route owners do not share rows", async (
   );
   await Promise.all([first.preload(), second.preload()]);
   await first.insert({ id: "new", name: "Paper" }).when("settled");
+
   expect(second.toArray).toEqual([]);
 });
 
@@ -183,10 +201,13 @@ test("remote snapshots reconcile a live query without losing optimistic writes",
   const transaction = rows.insert({ id: "local", name: "draft.tex" });
   snapshot = [{ id: "remote", name: "chapter.tex" }];
   const refreshed = rows.utils.refetch();
+
   expect(rows.has("local")).toBe(true);
+
   response.resolve({ id: "local", name: "draft.tex" });
   await transaction.when("settled");
   await refreshed;
+
   expect(view.toArray.map((row) => row.name).sort()).toEqual([
     "chapter.tex",
     "draft.tex",

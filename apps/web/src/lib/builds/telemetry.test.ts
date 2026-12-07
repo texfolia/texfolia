@@ -32,6 +32,7 @@ test("job timing accepts tectonic and rejects unsupported engine names", () => {
     publishMs: 0,
     backendMs: 0,
   };
+
   expect(
     v.safeParse(jobTimingSchema, { ...base, engine: "tectonic" }).success,
   ).toBe(true);

@@ -114,6 +114,7 @@ test("every tool inputSchema converts cleanly to JSON Schema", () => {
     const jsonSchema = schema["~standard"]?.jsonSchema?.input?.({
       target: "draft-2020-12",
     });
+
     expect(jsonSchema).toBeTruthy();
   }
 });

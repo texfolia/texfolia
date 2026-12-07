@@ -79,6 +79,7 @@ test("hydrates initial gitVersion without triggering a redundant status read", (
     hasRepo: true,
     failed: false,
   };
+
   expect(
     decideGitStatusRefresh({
       visible: true,
@@ -103,6 +104,7 @@ test("hydrates initial gitVersion without triggering a redundant status read", (
     hasRepo: null,
     failed: false,
   };
+
   expect(
     decideGitStatusRefresh({
       visible: true,
@@ -128,6 +130,7 @@ test("refreshes when repo presence changes during initial metadata hydration", (
     hasRepo: false,
     failed: false,
   };
+
   expect(
     decideGitStatusRefresh({
       visible: true,
@@ -163,6 +166,7 @@ test("refreshes when project files change for a linked repo, but not for an unli
     hasRepo: false,
     failed: false,
   };
+
   expect(
     decideGitStatusRefresh({
       visible: true,
@@ -217,6 +221,7 @@ test("refreshes when gitVersion changes on the server (collaborator or assistant
 
 test("does not loop after a failed status read, but retries when reopened", () => {
   const failed: GitSyncedSnapshot = { ...syncedLinked, failed: true };
+
   expect(
     decideGitStatusRefresh({
       visible: true,

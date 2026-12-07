@@ -55,8 +55,10 @@ describe("parseMarkdown", () => {
       "raw:rule",
       "paragraph",
     ]);
+
     const doc = parseMarkdown(note);
     const nested = doc.child(3);
+
     expect(nested.attrs.indent).toBe("  ");
     expect(doc.child(4).attrs.marker).toBe("- [ ] ");
     expect(doc.child(9).textContent).toBe(
@@ -69,7 +71,9 @@ describe("parseMarkdown", () => {
     const mention = paragraph.content.content.find(
       (node) => node.type.name === "mention",
     );
+
     expect(mention?.attrs).toEqual({ id: "user_1", label: "Ann Lee" });
+
     const marks = new Map<string, string[]>();
     paragraph.descendants((node) => {
       if (node.isText)
@@ -78,6 +82,7 @@ describe("parseMarkdown", () => {
           node.marks.map((mark) => mark.type.name),
         );
     });
+
     expect(marks.get("section 2")).toEqual(["bold"]);
     expect(marks.get("the figures")).toEqual(["italic"]);
     expect(marks.get("notes")).toEqual(["italic"]);
@@ -87,6 +92,7 @@ describe("parseMarkdown", () => {
 
   test("leaves intraword underscores and lone stars as text", () => {
     const last = parseMarkdown(note).lastChild!;
+
     expect(last.textContent).toContain("snake_case and 2 * 3 stay text.");
   });
 
@@ -147,6 +153,7 @@ describe("parseMarkdown on random notes", () => {
       const length = Math.floor(next() * 40);
       for (let index = 0; index < length; index++)
         source += pieces[Math.floor(next() * pieces.length)];
+
       expect(serializeMarkdown(parseMarkdown(source))).toBe(source);
     }
   });
@@ -160,6 +167,7 @@ describe("serializeMarkdown after edits", () => {
         markdownSchema.nodes.mention!.create({ id: "u2", label: "Bo" }),
       ]),
     ]);
+
     expect(serializeMarkdown(doc)).toBe("Hi @[Bo](mention:u2)\n");
   });
 
@@ -175,6 +183,7 @@ describe("serializeMarkdown after edits", () => {
       ),
     ]);
     const source = serializeMarkdown(doc);
+
     expect(source).toBe("- a\n\nb");
     expect(blocks(source)).toEqual(["item", "paragraph"]);
   });
@@ -187,6 +196,7 @@ describe("serializeMarkdown after edits", () => {
         markdownSchema.text("x", [link]),
       ),
     ]);
+
     expect(serializeMarkdown(doc)).toBe("[x](<a b.md>)");
   });
 });

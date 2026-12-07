@@ -99,6 +99,7 @@ async function createUser(
 test("organizations are optional and switching organizations preserves the personal account", async () => {
   const { auth } = createTestAuth();
   const owner = await createUser(auth, "owner@example.com");
+
   expect(await auth.api.listOrganizations({ headers: owner.headers })).toEqual(
     [],
   );
@@ -108,13 +109,16 @@ test("organizations are optional and switching organizations preserves the perso
     body: { name: "Research group", slug: "research-group" },
   });
   assert(organization);
+
   expect(organization.id).not.toBe(owner.user.id);
+
   // These headers keep the cookies from sign-up, which a browser would replace.
   const current = {
     headers: owner.headers,
     query: { disableCookieCache: true },
   };
   const session = await auth.api.getSession(current);
+
   expect(session?.user.id).toBe(owner.user.id);
   expect(session?.session.activeOrganizationId).toBe(organization.id);
 
@@ -123,6 +127,7 @@ test("organizations are optional and switching organizations preserves the perso
     body: { organizationId: null },
   });
   const personalSession = await auth.api.getSession(current);
+
   expect(personalSession?.user.id).toBe(owner.user.id);
   expect(personalSession?.session.activeOrganizationId).toBeNull();
   expect(
@@ -147,6 +152,7 @@ test("emailed invitations require the verified recipient and preserve their pers
       role: "member",
     },
   });
+
   expect(emails).toHaveLength(1);
   expect(emails[0]?.to).toBe(recipient.user.email);
   expect(emails[0]?.text).toContain(
@@ -173,14 +179,19 @@ test("emailed invitations require the verified recipient and preserve their pers
     headers: recipient.headers,
     query: { id: invitation.id },
   });
+
   expect(details.organizationName).toBe("Research group");
+
   const { member: membership } = await auth.api.acceptInvitation({
     headers: recipient.headers,
     body: { invitationId: invitation.id },
   });
+
   expect(membership.userId).toBe(recipient.user.id);
   expect(membership.organizationId).toBe(organization.id);
+
   const session = await auth.api.getSession({ headers: recipient.headers });
+
   expect(session?.user.id).toBe(recipient.user.id);
 });
 
@@ -205,13 +216,16 @@ test("organization billing requires an explicit organization scope and current o
     headers: owner.headers,
     query: {},
   });
+
   expect(personal.map((subscription) => subscription.referenceId)).toEqual([
     owner.user.id,
   ]);
+
   const organizational = await auth.api.listActiveSubscriptions({
     headers: owner.headers,
     query: { customerType: "organization", referenceId: organization.id },
   });
+
   expect(
     organizational.map((subscription) => subscription.referenceId),
   ).toEqual([organization.id]);
@@ -236,6 +250,7 @@ test("organization billing requires an explicit organization scope and current o
     },
   });
   assert(membership);
+
   expect(
     await auth.api.listActiveSubscriptions({
       headers: teammate.headers,
@@ -257,6 +272,7 @@ test("organization billing requires an explicit organization scope and current o
       role: "member",
     },
   });
+
   await expect(
     auth.api.listActiveSubscriptions({
       headers: teammate.headers,
@@ -298,14 +314,17 @@ test("members cannot change organization billing through POST endpoints", async 
         }),
       }),
     );
+
     expect(response.status).toBe(401);
   }
 });
 
 test("login returns to invitation paths and rejects external redirect targets", () => {
   const redirectTo = "/accept-invitation/invitation-id";
+
   expect(authSearch({ redirectTo }).redirectTo).toBe(redirectTo);
   expect(authSearch({}).redirectTo).toBeUndefined();
+
   for (const target of [
     "https://example.com",
     "//example.com",
@@ -351,7 +370,9 @@ test("billing rejects personal Team, organization Pro, annual and multi-seat per
 test("a revoked session keeps working only where the cached cookie is trusted", async () => {
   const { auth } = createTestAuth();
   const owner = await createUser(auth, "revoked@example.com");
+
   expect(owner.headers.get("cookie")).toContain("session_data");
+
   const request = (headers: Record<string, string> = {}) =>
     new Request("http://localhost:3000/api/projects/x", {
       headers: { ...Object.fromEntries(owner.headers), ...headers },
@@ -363,14 +384,17 @@ test("a revoked session keeps working only where the cached cookie is trusted", 
       db: undefined as never,
       projectId: "x",
     });
+
   expect(await principal(request({ Upgrade: "websocket" }))).toMatchObject({
     userId: owner.user.id,
   });
 
   const ctx = await auth.$context;
   await ctx.internalAdapter.deleteUserSessions(owner.user.id);
+
   expect(await principal(request())).toMatchObject({ userId: owner.user.id });
   expect(await principal(request({ Upgrade: "websocket" }))).toBeNull();
+
   for (const path of ["/organization/create", "/subscription/upgrade"]) {
     const response = await auth.handler(
       new Request(`http://localhost:3000/api/auth${path}`, {
@@ -386,6 +410,7 @@ test("a revoked session keeps working only where the cached cookie is trusted", 
         ),
       }),
     );
+
     expect([path, response.status]).toEqual([path, 401]);
   }
 });
@@ -405,11 +430,14 @@ test("reading the session for a WebSocket upgrade sets no cookie", async () => {
       query,
       returnHeaders: true,
     });
+
   expect((await read({})).headers.getSetCookie()).not.toEqual([]);
+
   const upgrade = await read({
     disableCookieCache: true,
     disableRefresh: true,
   });
+
   expect(upgrade.response?.user.id).toBe(owner.user.id);
   expect(upgrade.headers.getSetCookie()).toEqual([]);
 });
@@ -455,6 +483,7 @@ test("only owners change roles, and promote other owners", async () => {
     await expect(setRole(headers, memberId, role)).rejects.toMatchObject(
       forbidden,
     );
+
   expect(await setRole(owner.headers, member.memberId, "owner")).toMatchObject({
     role: "owner",
   });
@@ -467,32 +496,38 @@ test("owners and admins manage teams; members cannot", async () => {
   const { auth, owner, organizationId, join } = await createTeam();
   const admin = await join("admin@example.com", "admin");
   const member = await join("member@example.com", "member");
+
   await expect(
     auth.api.createTeam({
       headers: member.headers,
       body: { name: "Members", organizationId },
     }),
   ).rejects.toMatchObject(forbidden);
+
   const team = await auth.api.createTeam({
     headers: admin.headers,
     body: { name: "Reviewers", organizationId },
   });
+
   await expect(
     auth.api.addTeamMember({
       headers: member.headers,
       body: { teamId: team.id, userId: member.user.id, organizationId },
     }),
   ).rejects.toMatchObject(forbidden);
+
   for (const headers of [admin.headers, owner.headers])
     await auth.api.addTeamMember({
       headers,
       body: { teamId: team.id, userId: member.user.id, organizationId },
     });
+
   expect(
     (await auth.api.listUserTeams({ headers: member.headers })).map(
       (joined) => joined.id,
     ),
   ).toEqual([team.id]);
+
   await auth.api.removeTeamMember({
     headers: admin.headers,
     body: { teamId: team.id, userId: member.user.id, organizationId },
@@ -524,7 +559,9 @@ test("admins invite and remove members, and only owners invite and remove admins
         role === "admin" || role === "owner" ? role : [...role],
       ),
     ).rejects.toMatchObject(forbidden);
+
   expect(await invite(owner.headers, "admin")).toMatchObject({ role: "admin" });
+
   await invite(owner.headers, "owner");
 
   const remove = (headers: Headers, memberIdOrEmail: string) =>
@@ -534,10 +571,12 @@ test("admins invite and remove members, and only owners invite and remove admins
     });
   for (const target of [other.memberId, other.user.email, "OTHER@example.com"])
     await expect(remove(admin.headers, target)).rejects.toThrow();
+
   await expect(remove(admin.headers, owner.user.email)).rejects.toMatchObject(
     forbidden,
   );
   await expect(remove(member.headers, other.memberId)).rejects.toThrow();
+
   await remove(admin.headers, member.memberId);
   await remove(owner.headers, other.memberId);
   await remove(admin.headers, admin.memberId);
@@ -552,8 +591,10 @@ test("owners and admins rename an organization, and only owners delete it", asyn
       headers,
       body: { organizationId, data: { name: "Renamed" } },
     });
+
   await expect(rename(member.headers)).rejects.toMatchObject(forbidden);
   expect(await rename(admin.headers)).toMatchObject({ name: "Renamed" });
+
   for (const { headers } of [admin, member])
     await expect(
       auth.api.deleteOrganization({ headers, body: { organizationId } }),
@@ -597,6 +638,7 @@ test("leaving updates the paid seats, and the last owner cannot leave", async ()
     headers: member.headers,
     body: { organizationId },
   });
+
   expect(update).toHaveBeenCalledTimes(1);
   expect(update.mock.calls[0]?.slice(0, 2)).toMatchObject([
     "sub_team",
@@ -616,6 +658,7 @@ test("an account with a renewing subscription cannot be deleted", async () => {
   const { user, headers } = await createUser(auth, "pro@example.com");
   const request = () => auth.api.deleteUser({ headers, body: {} });
   const list = spyOn(stripeClient.subscriptions, "list");
+
   // Accounts that never subscribed do not need Stripe.
   expect(await request()).toMatchObject({ success: true });
   expect(list).not.toHaveBeenCalled();
@@ -632,12 +675,15 @@ test("an account with a renewing subscription cannot be deleted", async () => {
   const ended = { status: "canceled" };
   for (const status of ["active", "trialing", "past_due", "unpaid", "paused"]) {
     subscribe(ended, { status });
+
     await expect(request()).rejects.toMatchObject({
       statusCode: 400,
       body: { code: "ACTIVE_SUBSCRIPTION" },
     });
   }
+
   expect(list.mock.calls.at(-1)?.[0]).toMatchObject({ customer: "cus_pro" });
+
   const confirm = async () => {
     const response = await auth.handler(
       new Request(
@@ -647,11 +693,13 @@ test("an account with a renewing subscription cannot be deleted", async () => {
     );
     return response.headers.get("location");
   };
+
   expect(await confirm()).toBe("/settings/account?deletion=subscribed");
 
   list.mockImplementation(() => {
     throw new Error("Stripe is down");
   });
+
   await expect(request()).rejects.toMatchObject({ statusCode: 503 });
   expect(await confirm()).toBe("/settings/account?deletion=unchecked");
 
@@ -662,6 +710,7 @@ test("an account with a renewing subscription cannot be deleted", async () => {
     { status: "active", cancel_at: 1_800_000_000 },
   ]) {
     subscribe(subscription);
+
     expect(await request()).toMatchObject({ success: true });
   }
 });
@@ -671,9 +720,11 @@ test("an organization's only owner cannot delete their account", async () => {
   const admin = await join("admin@example.com", "admin");
   const request = (headers: Headers) =>
     auth.api.deleteUser({ headers, body: {} });
+
   await expect(request(owner.headers)).rejects.toThrow(
     /only owner of Research group/,
   );
+
   // The emailed link is checked too: it may predate the organization.
   const confirm = await auth.handler(
     new Request(
@@ -681,14 +732,17 @@ test("an organization's only owner cannot delete their account", async () => {
       { headers: owner.headers },
     ),
   );
+
   expect(confirm.status).toBe(302);
   expect(confirm.headers.get("location")).toBe(
     "/settings/account?deletion=blocked",
   );
   expect(await request(admin.headers)).toMatchObject({ success: true });
+
   await auth.api.updateMemberRole({
     headers: owner.headers,
     body: { organizationId, memberId: admin.memberId, role: "owner" },
   });
+
   expect(await request(owner.headers)).toMatchObject({ success: true });
 });

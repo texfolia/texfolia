@@ -63,6 +63,7 @@ describe("shared PDF reducer", () => {
       build: local,
       pdf: localPdf,
     });
+
     expect(state).toEqual({
       pdf: localPdf,
       streamed: local,
@@ -82,6 +83,7 @@ describe("shared PDF reducer", () => {
       build: local,
       pdf: localPdf,
     });
+
     expect(done.streamed).toBe(local);
     expect(done.completed).toBe(local);
   });
@@ -91,6 +93,7 @@ describe("shared PDF reducer", () => {
       { ...initialSharedPdf, pdf: localPdf, streamed: local, completed: local },
       { type: "loaded", url: sharedUrl, pdf: sharedPdf },
     );
+
     expect(state).toEqual({
       pdf: sharedPdf,
       streamed: null,
@@ -105,6 +108,7 @@ describe("shared PDF reducer", () => {
       type: "adopted",
       url: sharedUrl,
     });
+
     expect(adopted.pdf).toBe(localPdf);
     expect(adopted.displayedUrl).toBe(sharedUrl);
     expect(sharedPdfReducer(adopted, { type: "adopted", url: sharedUrl })).toBe(
@@ -122,6 +126,7 @@ describe("shared PDF reducer", () => {
       },
       { type: "cleared" },
     );
+
     expect(cleared).toBe(initialSharedPdf);
     expect(sharedPdfReducer(cleared, { type: "cleared" })).toBe(cleared);
   });
@@ -130,20 +135,24 @@ describe("shared PDF reducer", () => {
 describe("shared PDF transitions", () => {
   test("a tab without its own build loads the shared PDF once", () => {
     const build = snapshot({ artifacts: { id: "peer", revision: 2 } });
+
     expect(step(initialSharedPdf, build)).toEqual({
       kind: "load",
       url: sharedUrl,
     });
+
     const loaded = sharedPdfReducer(initialSharedPdf, {
       type: "loaded",
       url: sharedUrl,
       pdf: sharedPdf,
     });
+
     expect(step(loaded, build)).toEqual({ kind: "keep" });
   });
 
   test("waits while this tab is compiling", () => {
     const build = snapshot({ artifacts: { id: "peer", revision: 2 } });
+
     expect(step(initialSharedPdf, build, sharedUrl, true)).toEqual({
       kind: "keep",
     });
@@ -155,6 +164,7 @@ describe("shared PDF transitions", () => {
       pdf: sharedPdf,
       displayedUrl: sharedUrl,
     };
+
     expect(step(shown, snapshot({}), null)).toEqual({ kind: "clear" });
     expect(step(initialSharedPdf, snapshot({}), null)).toEqual({
       kind: "keep",
@@ -171,6 +181,7 @@ describe("shared PDF transitions", () => {
       current: { id: "local", status: "succeeded" },
       artifacts: { id: "older", revision: 2 },
     });
+
     expect(step(streamed, storing)).toEqual({ kind: "keep" });
     // Also with no shared PDF yet: the preview is not cleared.
     expect(step(streamed, storing, null)).toEqual({ kind: "keep" });
@@ -186,6 +197,7 @@ describe("shared PDF transitions", () => {
       revision: 2,
       artifacts: { id: "older", revision: 2 },
     });
+
     expect(step(done, behind)).toEqual({ kind: "keep" });
   });
 
@@ -211,8 +223,11 @@ describe("shared PDF transitions", () => {
       current: { id: "local", status: "succeeded" },
       artifacts: { id: "local", revision: 3 },
     });
+
     expect(step(done, stored)).toEqual({ kind: "adopt", url: sharedUrl });
+
     const adopted = sharedPdfReducer(done, { type: "adopted", url: sharedUrl });
+
     expect(step(adopted, stored)).toEqual({ kind: "keep" });
     expect(adopted.pdf).toBe(localPdf);
   });
@@ -228,6 +243,7 @@ describe("shared PDF transitions", () => {
       current: { id: "peer", status: "succeeded" },
       artifacts: { id: "peer", revision: 4 },
     });
+
     expect(step(streamed, newer)).toEqual({ kind: "load", url: sharedUrl });
   });
 
@@ -238,6 +254,7 @@ describe("shared PDF transitions", () => {
       pdf: localPdf,
     });
     const failed = snapshot({ current: { id: "local", status: "failed" } });
+
     expect(step(done, failed, null)).toEqual({ kind: "clear" });
   });
 });
@@ -248,6 +265,7 @@ describe("shared PDF derived values", () => {
       revision: 3,
       current: { id: "peer", status: "running" },
     });
+
     expect(isCurrentBuild(latest, { id: "peer", revision: undefined })).toBe(
       true,
     );
@@ -265,6 +283,7 @@ describe("shared PDF derived values", () => {
       build: local,
       pdf: localPdf,
     });
+
     expect(pdfSaveState(initialSharedPdf, null)).toBe("saved");
     expect(
       pdfSaveState(
@@ -293,12 +312,15 @@ describe("shared PDF derived values", () => {
       build: local,
       pdf: localPdf,
     });
+
     expect(shownPdfBuildId(streamed, build, sharedUrl)).toBe("local");
+
     const loaded = sharedPdfReducer(initialSharedPdf, {
       type: "loaded",
       url: sharedUrl,
       pdf: sharedPdf,
     });
+
     expect(shownPdfBuildId(loaded, build, sharedUrl)).toBe("peer");
     expect(shownPdfBuildId(loaded, build, "/other")).toBeNull();
     expect(shownPdfBuildId(initialSharedPdf, build, sharedUrl)).toBeNull();

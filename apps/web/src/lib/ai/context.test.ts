@@ -64,6 +64,7 @@ test("what edit_file keeps to undo an edit is never sent to the model", () => {
     },
   ];
   const [, , result] = compactHistory(messages);
+
   expect(result?.content).toBe(
     JSON.stringify({ path: "main.tex", version: "v2", saved: true }),
   );
@@ -78,6 +79,7 @@ describe("stubToolResult", () => {
         JSON.stringify({ path: "a.tex", content: big, version: "abc" }),
       ),
     );
+
     expect(stub.path).toBe("a.tex");
     expect(stub.version).toBe("abc");
     expect(stub.content).toContain("version abc");
@@ -88,12 +90,14 @@ describe("stubToolResult", () => {
       "git_diff",
       JSON.stringify({ diff: big, status: "ok" }),
     );
+
     expect(stub.length).toBeLessThan(1000);
     expect(JSON.parse(stub).status).toBe("ok");
   });
 
   test("keeps small results unchanged", () => {
     const content = JSON.stringify({ path: "a.tex", saved: true });
+
     expect(stubToolResult("edit_file", content)).toBe(content);
   });
 });
@@ -102,6 +106,7 @@ describe("compactHistory", () => {
   test("keeps the current turn intact and stubs earlier tool traffic", () => {
     const messages = [...turn(1), ...turn(2)];
     const compacted = compactHistory(messages);
+
     expect(compacted).toHaveLength(messages.length);
     expect(compacted[2]?.content).not.toContain(big);
     expect(compacted[2]?.content).toContain("version v1");
@@ -120,8 +125,11 @@ describe("compactHistory", () => {
       });
       sizes.push(estimateTokens(compactHistory(messages, 8_000)));
     }
+
     expect(Math.max(...sizes)).toBeLessThanOrEqual(8_000);
+
     const compacted = compactHistory(messages, 8_000);
+
     expect(compacted[0]?.role).toBe("user");
     expect(compacted[0]?.content).toContain("Summary of");
     expect(compacted.at(-1)?.content).toBe("z".repeat(3_000));
@@ -137,6 +145,7 @@ describe("compactHistory", () => {
       if (previous !== undefined && first !== previous) changes++;
       previous = first;
     }
+
     expect(changes).toBeLessThan(60 / 4);
   });
 
@@ -152,6 +161,7 @@ describe("compactHistory", () => {
     const results = compacted.flatMap((m) =>
       m.role === "tool" ? [m.toolCallId] : [],
     );
+
     expect(results.every((id) => id && calls.has(id))).toBe(true);
     expect([...calls].every((id) => results.includes(id))).toBe(true);
   });
@@ -163,6 +173,7 @@ describe("compactHistory", () => {
       ...turn(3).slice(1, 3),
     ];
     const compacted = compactHistory(messages, 12_000);
+
     expect(estimateTokens(compacted)).toBeLessThanOrEqual(12_000);
     expect(compacted[2]?.content).toContain("version v1");
     expect(compacted.at(-1)?.content).toContain("main-3.tex");
@@ -174,6 +185,7 @@ describe("compactHistory", () => {
       { role: "assistant", content: "Hello" },
       { role: "user", content: "Fix the title" },
     ];
+
     expect(compactHistory(messages)).toEqual(messages);
   });
 });

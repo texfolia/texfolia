@@ -16,6 +16,7 @@ test("compile diagnostics map to whole-line toolchain diagnostics", () => {
     endLine: 14,
     hint: "A line sticks out into the margin.",
   });
+
   expect(diagnostic).toEqual({
     source: "compile",
     code: "bad-box",

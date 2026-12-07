@@ -6,6 +6,7 @@ import {
 } from "./assistant-threads-collection";
 
 const cleanups: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
@@ -57,8 +58,11 @@ test("rename applies optimistically and rolls back on failure", async () => {
 
   const id = "00000000-0000-4000-8000-000000000001";
   const renaming = store.rename(id, "Renamed chat");
+
   expect(store.threads.get(id)?.title).toBe("Renamed chat");
+
   gate.reject(new Error("offline"));
+
   await expect(renaming).rejects.toThrow("offline");
   expect(store.threads.get(id)?.title).toBe("First chat");
 });
@@ -74,8 +78,11 @@ test("delete applies optimistically and rolls back on failure", async () => {
 
   const id = "00000000-0000-4000-8000-000000000001";
   const removing = store.remove(id);
+
   expect(store.threads.has(id)).toBe(false);
+
   gate.reject(new Error("forbidden"));
+
   await expect(removing).rejects.toThrow("forbidden");
   expect(store.threads.has(id)).toBe(true);
 });
@@ -106,9 +113,12 @@ test("create inserts optimistically and settles to server thread", async () => {
   await store.refresh();
 
   const creating = store.create();
+
   expect(store.threads.toArray).toHaveLength(2);
+
   gate.resolve();
   const created = await creating;
+
   expect(created.thread.id).toBe("00000000-0000-4000-8000-000000000002");
   expect(store.threads.toArray).toHaveLength(2);
   expect(store.threads.has("00000000-0000-4000-8000-000000000002")).toBe(true);

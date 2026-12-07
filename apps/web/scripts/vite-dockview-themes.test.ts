@@ -7,6 +7,7 @@ test("drops Dockview's bundled themes and keeps everything else", async () => {
     Bun.resolveSync("dockview-react/dist/styles/dockview.css", import.meta.dir),
   ).text();
   const stripped = withoutThemes(css);
+
   expect(stripped).not.toContain("dockview-theme-");
   expect(stripped).toContain(".dv-groupview");
   expect(stripped).toContain("@media (pointer: coarse)");

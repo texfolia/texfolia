@@ -28,6 +28,7 @@ test("insertions and deletions are whole lines", () => {
 test("long passages are compared by line only, and counts cover lines", () => {
   const long = "word ".repeat(2000);
   const diff = diffReplacement(long, `${long}more`);
+
   expect(diffCounts(diff)).toEqual({ added: 1, removed: 1 });
   expect(diff.every(({ parts }) => parts.every((part) => !part.changed))).toBe(
     true,

@@ -49,17 +49,24 @@ test("Free, Pro and Team enforce rolling caps and recover after reloading durabl
       const policy = compilePolicy(plan);
       for (let used = 0; used < policy.fairUseMs; used += policy.timeoutMs) {
         const run = f.core().start(plan);
+
         expect(run.allowed).toBe(true);
+
         if (!run.allowed) throw new Error("Expected admission");
         f.core().finish(run.id, run.timeoutMs);
       }
+
       expect(f.core().check(plan)).toEqual({
         allowed: false,
         retryAfter: 3600,
       });
+
       f.advance(rollingWindowMs - 1);
+
       expect(f.core().check(plan).allowed).toBe(false);
+
       f.advance(1);
+
       expect(f.core().check(plan)).toEqual({ allowed: true });
     } finally {
       f.close();
@@ -77,9 +84,12 @@ test("the window slides from individual completions, without a fixed hourly rese
     const second = f.core().start("pro");
     if (!second.allowed) throw new Error("Expected admission");
     f.core().finish(second.id, 300_000);
+
     expect(f.core().check("pro")).toEqual({ allowed: false, retryAfter: 1800 });
+
     f.advance(30 * 60_000);
     const next = f.core().start("pro");
+
     expect(next.allowed).toBe(true);
     expect(f.core().check("pro").allowed).toBe(false);
   } finally {
@@ -93,13 +103,20 @@ test("concurrent projects reserve a user's allowance, refund unused time, and re
     const a = f.core().start("pro"),
       b = f.core().start("team");
     if (!a.allowed || !b.allowed) throw new Error("Expected two reservations");
+
     expect(f.core().start("pro").allowed).toBe(false);
+
     f.core().finish(a.id, 1000);
     const c = f.core().start("pro");
+
     expect(c).toMatchObject({ allowed: true, timeoutMs: 299_000 });
+
     f.advance(600_000);
+
     expect(f.core().check("pro").allowed).toBe(false);
+
     f.advance(rollingWindowMs);
+
     expect(f.core().check("pro").allowed).toBe(true);
   } finally {
     f.close();
@@ -137,6 +154,7 @@ test("failed engine attempts count toward fair use", async () => {
     };
     for (let i = 0; i < 2; i++)
       await expect(engine(emptyProject, context)).rejects.toThrow("Timed out");
+
     expect(f.core().check("pro").allowed).toBe(false);
   } finally {
     f.close();
@@ -161,6 +179,7 @@ test("infrastructure failures cost nothing; cancelled builds and failed document
       },
       () => usage,
     );
+
     await expect(
       engine(emptyProject, {
         jobId: crypto.randomUUID(),
@@ -171,9 +190,11 @@ test("infrastructure failures cost nothing; cancelled builds and failed document
       }),
     ).rejects.toBe(error);
     expect(charged).toHaveLength(1);
+
     return charged[0]!;
   };
   const timed = { ...unknownEngineTiming, compileMs: 700 };
+
   expect(await run(new Error("No container"))).toBe(0);
   expect(await run(new EngineError("Lost", unknownEngineTiming))).toBe(0);
   expect(await run(new HttpError(400, "Invalid project sources"))).toBe(0);
@@ -205,9 +226,12 @@ test("reading the allowance writes nothing", () => {
   const runs = [core.start("pro"), core.start("pro")];
   for (const run of runs) if (run.allowed) core.finish(run.id, 300_000);
   writes = 0;
+
   expect(core.check("pro").allowed).toBe(false);
   expect(core.start("pro").allowed).toBe(false);
+
   now += rollingWindowMs;
+
   expect(core.check("pro").allowed).toBe(true);
   expect(writes).toBe(0);
 });
@@ -240,6 +264,7 @@ test("Free fair-use admission prompts for an upgrade without exposing the budget
       if (!run.allowed) break;
       core.finish(run.id, run.timeoutMs);
     }
+
     expect(
       await checkCompileAdmission(
         { userId: "free-user", plan: "free" },
@@ -292,10 +317,13 @@ test("withCompileUsage defers usage.finish off the completion critical path when
     plan: "pro",
     attempt: 1,
   });
+
   expect(result.sizeBytes).toBe(10);
   expect(finishCompleted).toBe(false);
   expect(deferred).toHaveLength(1);
+
   releaseFinish.resolve();
   await Promise.all(deferred);
+
   expect(finishCompleted).toBe(true);
 });

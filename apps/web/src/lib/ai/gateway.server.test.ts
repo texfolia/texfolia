@@ -23,8 +23,10 @@ const model = {
   supported_parameters: ["tools", "max_tokens"],
   architecture: { input_modalities: ["text"], output_modalities: ["text"] },
 };
+
 test("refuses missing or malformed settings as unconfigured", () => {
   expect(parseAiConfig(config)).toEqual(config);
+
   for (const values of [
     { ...config, apiToken: undefined },
     { ...config, accountId: "not-an-account" },
@@ -32,6 +34,7 @@ test("refuses missing or malformed settings as unconfigured", () => {
   ])
     expect(() => parseAiConfig(values)).toThrow("not configured");
 });
+
 describe("AI Gateway catalog", () => {
   test("offers only text models with tools, bounded output, and known token prices", async () => {
     const fetcher: AiFetch = async () =>
@@ -59,6 +62,7 @@ describe("AI Gateway catalog", () => {
           },
         ],
       });
+
     expect(await fetchGatewayModels(config, fetcher)).toEqual([
       {
         id: model.id,
@@ -68,6 +72,7 @@ describe("AI Gateway catalog", () => {
       },
     ]);
   });
+
   test("handles catalog responses that return all models rather than pages", async () => {
     let calls = 0;
     const fetcher: AiFetch = async () => {
@@ -79,9 +84,11 @@ describe("AI Gateway catalog", () => {
         })),
       });
     };
+
     expect((await fetchGatewayModels(config, fetcher)).length).toBe(101);
     expect(calls).toBe(1);
   });
+
   test("bounds sequential pagination requests", async () => {
     let calls = 0;
     const fetcher: AiFetch = async () => {
@@ -93,11 +100,14 @@ describe("AI Gateway catalog", () => {
         })),
       });
     };
+
     expect((await fetchGatewayModels(config, fetcher)).length).toBe(500);
     expect(calls).toBe(5);
   });
+
   test("never falls back to a hardcoded catalog after an API failure", async () => {
     const fetcher: AiFetch = async () => new Response(null, { status: 401 });
+
     await expect(fetchGatewayModels(config, fetcher)).rejects.toThrow("401");
   });
 });
@@ -130,26 +140,34 @@ describe("model catalog cache", () => {
     const account = { ...config, accountId: "1".repeat(32) };
     const { options, fetches, pass } = setup();
     const first = await gatewayModels(account, options);
+
     expect(first[0]?.id).toBe(model.id);
+
     pass(9 * 60_000);
+
     expect(await gatewayModels(account, options)).toEqual(first);
     expect(fetches()).toBe(1);
+
     pass(2 * 60_000);
     await gatewayModels(account, options);
+
     expect(fetches()).toBe(2);
   });
 
   test("keeps accounts apart and does not cache a failure", async () => {
     const { options, fetches } = setup();
     const account = { ...config, accountId: "2".repeat(32) };
+
     await expect(
       gatewayModels(account, {
         ...options,
         fetcher: async () => new Response(null, { status: 500 }),
       }),
     ).rejects.toThrow("500");
+
     await gatewayModels(account, options);
     await gatewayModels({ ...config, accountId: "3".repeat(32) }, options);
+
     expect(fetches()).toBe(2);
   });
 
@@ -158,6 +176,7 @@ describe("model catalog cache", () => {
     const fail = async () => {
       throw new Error("cache unavailable");
     };
+
     expect(
       await gatewayModels(
         { ...config, accountId: "4".repeat(32) },

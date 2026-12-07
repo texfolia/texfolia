@@ -16,6 +16,7 @@ test("security headers preserve redirects and separate session cookies", () => {
     nonce: "test-nonce",
     url: "https://www.texfolia.com/api/auth/callback/github",
   });
+
   expect(secured.status).toBe(302);
   expect(secured.headers.get("Location")).toBe(
     "https://github.com/login/oauth/authorize",
@@ -32,6 +33,7 @@ test("security headers preserve redirects and separate session cookies", () => {
     nonce: "test-nonce",
     url: "https://www.texfolia.com/api/auth/get-session",
   });
+
   expect(authenticated.headers.getSetCookie()).toEqual(headers.getSetCookie());
   expect(authenticated.headers.get("Cache-Control")).toBe("no-store");
 
@@ -46,6 +48,7 @@ test("security headers preserve redirects and separate session cookies", () => {
     nonce: "test-nonce",
     url: "https://www.texfolia.com/share/token",
   });
+
   expect(share.headers.get("Referrer-Policy")).toBe("no-referrer");
 });
 
@@ -64,6 +67,7 @@ test("API, errors, and PDF streams retain their body, status, and headers", asyn
       nonce: "test-nonce",
       url: "https://www.texfolia.com/api/compile/project/pdf",
     });
+
     expect(secured.body).toBe(response.body);
     expect(secured.status).toBe(status);
     expect(secured.headers.get("Content-Type")).toBe("application/pdf");
@@ -76,10 +80,12 @@ test("API, errors, and PDF streams retain their body, status, and headers", asyn
     expect(secured.headers.get("Referrer-Policy")).toBe(
       "strict-origin-when-cross-origin",
     );
+
     const writer = stream.writable.getWriter();
     const body = secured.text();
     await writer.write(new TextEncoder().encode("PDF stream"));
     await writer.close();
+
     expect(await body).toBe("PDF stream");
   }
 });
@@ -91,6 +97,7 @@ test("development keeps Vite scripts working and retains baseline headers", () =
     url: "http://localhost:3000",
     development: true,
   });
+
   expect(response.headers.has("Content-Security-Policy")).toBe(false);
   expect(response.headers.has("Strict-Transport-Security")).toBe(false);
   expect(response.headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
@@ -100,6 +107,7 @@ test("development keeps Vite scripts working and retains baseline headers", () =
 test("only page requests get a nonce, and a client-supplied one is replaced", () => {
   const request = (path: string, headers?: HeadersInit) =>
     new Request(`https://www.texfolia.com${path}`, { headers });
+
   expect(needsCspNonce(request("/projects"))).toBe(true);
   expect(needsCspNonce(request("/"))).toBe(true);
   expect(needsCspNonce(request("/api/projects/p/metadata"))).toBe(false);
@@ -120,6 +128,7 @@ test("pages get the nonce policy; data responses a cached one without it", () =>
     nonce: "page-nonce",
     url: "https://www.texfolia.com/projects",
   });
+
   expect(page.headers.get("Content-Security-Policy")).toContain(
     "script-src 'self' 'nonce-page-nonce' 'wasm-unsafe-eval'",
   );
@@ -130,6 +139,7 @@ test("pages get the nonce policy; data responses a cached one without it", () =>
       url: "https://www.texfolia.com/api/projects/p/metadata",
     }).headers.get("Content-Security-Policy");
   const policy = json();
+
   expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval'");
   expect(policy).not.toContain("nonce-");
   expect(policy).toContain("connect-src 'self' wss://www.texfolia.com blob:");
@@ -142,6 +152,7 @@ test("pages get the nonce policy; data responses a cached one without it", () =>
     }),
     url: "https://www.texfolia.com/api/missing",
   });
+
   expect(missing.headers.get("Content-Security-Policy")).not.toContain(
     "nonce-",
   );
@@ -153,6 +164,7 @@ test("headers are set in place, or on a copy when they are immutable", async () 
     response,
     url: "https://www.texfolia.com/api/x",
   });
+
   expect(secured).toBe(response);
 
   // Like a Response passed through from fetch(), whose headers are immutable
@@ -167,6 +179,7 @@ test("headers are set in place, or on a copy when they are immutable", async () 
     response: upstream,
     url: "https://www.texfolia.com/api/x",
   });
+
   expect(copy).not.toBe(upstream);
   expect(copy.status).toBe(302);
   expect(copy.headers.get("X-Content-Type-Options")).toBe("nosniff");

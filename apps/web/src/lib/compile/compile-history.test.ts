@@ -51,6 +51,7 @@ const timing = parseJobTimeline({
 
 test("browser deltas map onto receivedAt with half the network round trip", () => {
   const clock = browserClock(timing)!;
+
   expect(clock.roundTripMs).toBe(40);
   // The request arrived 30 + 20 ms after the action.
   expect(clock.toServer(50)).toBe(received);
@@ -63,6 +64,7 @@ test("the timeline orders server and mapped browser events", () => {
     finishedAt: at(1900),
     timing,
   });
+
   expect(events.map((event) => event.key)).toEqual([
     "sent",
     "received",
@@ -78,7 +80,9 @@ test("the timeline orders server and mapped browser events", () => {
     "notified",
     "rendered",
   ]);
+
   const byKey = new Map(events.map((event) => [event.key, event]));
+
   expect(byKey.get("sent")).toMatchObject({
     at: received - 20,
     clock: "browser",
@@ -119,14 +123,17 @@ test("the queue label appears only when the overflow path ran", () => {
       compiler: { ...timing.compiler, delivery: "overflow" },
     },
   });
+
   expect(overflow.find((event) => event.key === "started")?.label).toBe(
     "Started from the overflow queue",
   );
+
   const direct = compileTimeline({
     createdAt: at(0),
     finishedAt: null,
     timing,
   });
+
   expect(direct.some((event) => /queue/i.test(event.label))).toBe(false);
 });
 
@@ -139,6 +146,7 @@ test("browser events are omitted without clock anchors", () => {
       client: { ...timing.client!, requestSentMs: undefined },
     },
   });
+
   expect(events.some((event) => event.clock === "browser")).toBe(false);
 });
 
@@ -148,6 +156,7 @@ test("jobs that never reached the compiler show receipt and finish", () => {
     finishedAt: at(80),
     timing: parseJobTimeline({ web: { receivedAt: at(0) } }),
   });
+
   expect(events.map((event) => event.key)).toEqual(["received", "recorded"]);
 });
 
@@ -156,6 +165,7 @@ test("invalid timeline parts are dropped individually", () => {
     web: { receivedAt: "yesterday" },
     compiler: { startedAt: at(1) },
   });
+
   expect(parsed.web).toBeUndefined();
   expect(parsed.compiler?.startedAt).toBe(at(1));
   expect(parseJobTimeline(null)).toEqual({

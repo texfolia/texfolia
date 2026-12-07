@@ -13,6 +13,7 @@ test("accepts TeX Live engines, historical Tectonic, and unknown, nothing else",
     "unknown",
   ] as const)
     expect(v.parse(engineSchema, engine)).toBe(engine);
+
   expect(v.safeParse(engineSchema, "texlive").success).toBe(false);
 });
 
@@ -26,6 +27,7 @@ test("rejects timeline instants that are not ISO 8601", () => {
     publishMs: 0,
     backendMs: 0,
   };
+
   expect(
     v.safeParse(jobTimingSchema, {
       ...timing,

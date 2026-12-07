@@ -149,6 +149,7 @@ test("checkout omits automatic_tax and collection params when automaticTax is of
   });
 
   expect(createSession).toHaveBeenCalledTimes(2);
+
   const proParams = createSession.mock.calls[0]?.[0] as Record<string, unknown>;
   const teamParams = createSession.mock.calls[1]?.[0] as Record<
     string,
@@ -193,6 +194,7 @@ test("checkout enables automatic_tax, billing address, tax ID collection, and fu
   });
 
   expect(createSession).toHaveBeenCalledTimes(2);
+
   const proParams = createSession.mock.calls[0]?.[0] as Record<string, unknown>;
   const teamParams = createSession.mock.calls[1]?.[0] as Record<
     string,
@@ -256,6 +258,7 @@ test("validatePlanPrice skips tax checks when automaticTax is off and enforces e
     tax_behavior: "unspecified",
     product: { id: "prod_pro", deleted: false, tax_code: null } as never,
   });
+
   expect(() =>
     validatePlanPrice("pro", untaxedPro, { automaticTax: false }),
   ).not.toThrow();
@@ -264,6 +267,7 @@ test("validatePlanPrice skips tax checks when automaticTax is off and enforces e
   ).toThrow(/tax_behavior "exclusive"/);
 
   const validPro = planPriceFixture();
+
   expect(() =>
     validatePlanPrice("pro", validPro, { automaticTax: true }),
   ).not.toThrow();
@@ -275,6 +279,7 @@ test("validatePlanPrice skips tax checks when automaticTax is off and enforces e
       tax_code: "txcd_10000000",
     } as never,
   });
+
   expect(() =>
     validatePlanPrice("pro", genericTaxCodePro, { automaticTax: true }),
   ).toThrow(stripeTaxCodes.pro);
@@ -288,6 +293,7 @@ test("validatePlanPrice skips tax checks when automaticTax is off and enforces e
       tax_code: stripeTaxCodes.team,
     } as never,
   });
+
   expect(() =>
     validatePlanPrice("team", validTeam, { automaticTax: true }),
   ).not.toThrow();
@@ -301,6 +307,7 @@ test("validatePlanPrice skips tax checks when automaticTax is off and enforces e
       tax_code: stripeTaxCodes.pro,
     } as never,
   });
+
   expect(() =>
     validatePlanPrice("team", swappedTeam, { automaticTax: true }),
   ).toThrow(stripeTaxCodes.team);
@@ -311,6 +318,7 @@ test("validateAiPrice enforces exclusive tax_behavior and SaaS tax_code when aut
     tax_behavior: "unspecified",
     product: { id: "prod_ai", deleted: false, tax_code: null } as never,
   });
+
   expect(() =>
     validateAiPrice(untaxedAi, { automaticTax: false }),
   ).not.toThrow();

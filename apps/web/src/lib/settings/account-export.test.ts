@@ -4,6 +4,7 @@ import { folderNames } from "./account-export.server";
 
 test("project folders are safe to extract and never merge", () => {
   const folder = folderNames();
+
   expect(
     ["Thesis", "thesis", "Thesis", "a/b", "a\\b", "..", "", "End. "].map(
       folder,

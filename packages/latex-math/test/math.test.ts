@@ -97,6 +97,7 @@ describe("findMathRanges", () => {
       "gather*",
       "multline",
     ]);
+
     for (const range of ranges) {
       expect(range.displayMode).toBe(true);
       expect(range.delimiter).toBe("environment");
@@ -173,6 +174,7 @@ describe("findMathRanges", () => {
       "Unclosed \\begin{equation} x = 1",
     ].join("\n");
     const ranges = findMathRanges(createState(doc));
+
     expect(ranges).toHaveLength(0);
   });
 });
@@ -211,6 +213,7 @@ describe("mathRangeAt", () => {
     const pos = doc.indexOf("1 & 2");
 
     const range = mathRangeAt(state, pos, { strict: true });
+
     expect(range).not.toBeNull();
     expect(range?.environment).toBe("align*");
     expect(range?.from).toBe(0);

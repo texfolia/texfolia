@@ -4,6 +4,7 @@ import { checkHealth } from "./health";
 
 test("reports a database that answers", async () => {
   const response = await checkHealth(async () => {});
+
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   expect(await response.json()).toEqual({ status: "ok" });
@@ -17,9 +18,11 @@ test("reports a failing or silent database without saying why", async () => {
       () => new Promise(() => {}),
     ]) {
       const response = await checkHealth(query, 5);
+
       expect(response.status).toBe(503);
       expect(await response.json()).toEqual({ status: "unavailable" });
     }
+
     expect(log).toHaveBeenCalledTimes(2);
   } finally {
     log.mockRestore();

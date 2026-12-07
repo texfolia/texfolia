@@ -49,7 +49,9 @@ test("syncs only changed files and runs searches in the worker", async () => {
     { path: "chap.tex", text: "Another \\ref{fig:one}\n" },
   ]);
   const first = await client.search("fig:one");
+
   expect(first.total).toBe(2);
+
   // Sync with unchanged files sends no sync message.
   client.sync([
     { path: "main.tex", text: "See \\ref{fig:one}\n" },
@@ -61,12 +63,16 @@ test("syncs only changed files and runs searches in the worker", async () => {
     { path: "chap.tex", text: "Another \\ref{fig:one}\n" },
   ]);
   const second = await client.search("fig:one");
+
   expect(second.total).toBe(1);
+
   const syncs = requests.filter(
     (req): req is Extract<SearchWorkerRequest, { type: "sync" }> =>
       req.type === "sync",
   );
+
   expect(syncs).toHaveLength(2);
   expect(syncs[1]?.updates).toEqual([["main.tex", "See \\ref{fig:two}\n"]]);
+
   client.dispose();
 });
