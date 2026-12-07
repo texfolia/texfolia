@@ -160,10 +160,10 @@ func writeCompileFailure(w http.ResponseWriter, err error, timing *engineTiming)
 
 // respond sends a successful build. The PDF streams the moment TeX is done,
 // while the slot reads the rest of what the build left. result.json follows
-// once the PDF, log and SyncTeX are saved: what a viewer needs. The slot is
-// released next, so the project's next compile finds it warm, and only then
-// are the auxiliary outputs, the build cache and the preamble format saved,
-// from memory.
+// once the PDF, log and SyncTeX are saved: what a viewer needs. The auxiliary
+// outputs and the build cache are then saved from memory, without the slot.
+// The slot is released as soon as no preamble format is dumping in it, so the
+// project's next compile finds it warm, and the format is saved after.
 func (s *service) respond(ctx context.Context, w http.ResponseWriter, slot *slot, result *result, request *job, compileID string, timing *engineTiming, release func()) {
 	defer result.close()
 	key := func(path string) string { return buildKey(request.ProjectID, compileID, path) }
@@ -253,9 +253,6 @@ func (s *service) respond(ctx context.Context, w http.ResponseWriter, slot *slot
 		slot.cache, slot.cacheEngine = cache, result.engine
 		writeCache = s.cacheWrites.claim(cacheKey(request.ProjectID, request.Engine))
 	}
-	result.close()
-	release()
-
 	// The handler stays until these are saved, so Cloud Run keeps its CPU.
 	background, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
 	defer cancel()
@@ -281,7 +278,16 @@ func (s *service) respond(ctx context.Context, w http.ResponseWriter, slot *slot
 			}
 		})
 	}
-	if built := result.builtFmt; built != nil {
+	// A format dumping after a fast pass holds the slot until it is done;
+	// the saves above need no slot and run meanwhile.
+	result.close()
+	builtFmt := result.builtFmt
+	if dump := result.fmtBuild; dump != nil {
+		builtFmt = dump.built
+		timing.PreambleBuildMs = dump.buildMs
+	}
+	release()
+	if built := builtFmt; built != nil {
 		wait.Go(func() {
 			compressed, err := compressFmt(built.data)
 			if err != nil {

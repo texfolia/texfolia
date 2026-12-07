@@ -11,15 +11,18 @@ const maxSourceFiles = 200
 
 // A project is a set of source paths, each hard-linked from a file on disk.
 type project struct {
-	engine         string
-	mainFile       string
-	files          map[string]string
-	cache          map[string][]byte
-	clean          bool
-	fast           bool
-	bibDigest      string
-	texLiveRelease string
-	artifacts      objects
+	engine    string
+	mainFile  string
+	files     map[string]string
+	cache     map[string][]byte
+	clean     bool
+	fast      bool
+	bibDigest string
+	// The preamble the build found, and the container's formats. Either may be nil.
+	preamble *preambleInfo
+	// Waits for the preamble the sources were searched for, when set.
+	awaitPreamble func() *preambleInfo
+	fmt           *fmtStore
 }
 
 func validPath(path string) bool {

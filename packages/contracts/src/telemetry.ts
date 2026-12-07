@@ -26,6 +26,16 @@ export const deliverySchema = v.picklist(["direct", "overflow"]);
 export const compilePassModeSchema = v.picklist(["fast", "full"]);
 export type CompilePassMode = v.InferOutput<typeof compilePassModeSchema>;
 
+// What happened to the preamble format: loaded, dumped before the build, dumped
+// after a fast pass, skipped after it failed, or skipped while another slot dumps it.
+export const preambleStatusSchema = v.picklist([
+  "hit",
+  "built",
+  "deferred",
+  "failed",
+  "busy",
+]);
+
 // Reported by the TeX host for one engine request.
 export const engineTimingSchema = v.object({
   engine: engineSchema,
@@ -50,6 +60,7 @@ export const engineTimingSchema = v.object({
   logParseMs: v.optional(duration),
   preambleCacheHit: v.optional(v.boolean()),
   preambleBuildMs: v.optional(duration),
+  preambleStatus: v.optional(preambleStatusSchema),
   prewarmed: v.optional(v.boolean()),
 });
 export type EngineTiming = v.InferOutput<typeof engineTimingSchema>;

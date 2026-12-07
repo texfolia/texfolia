@@ -353,13 +353,13 @@ export class ProjectBuilds extends LiveProject {
    * DO instance so refreshes or multiple tabs do not spam the compiler, and
    * never schedules timers or keepalives so Cloud Run scales back to zero.
    */
-  prewarm(projectId: string, engine?: CompileEngine) {
+  prewarm(projectId: string, engine?: CompileEngine, mainFile?: string) {
     const now = Date.now();
     if (now - this.lastWarmAt < prewarmCooldownMs) return;
     this.lastWarmAt = now;
     const stickyFetch = this.stickyCompiler(projectId);
     this.ctx.waitUntil(
-      prewarmCompiler({ projectId, engine, fetch: stickyFetch }),
+      prewarmCompiler({ projectId, engine, mainFile, fetch: stickyFetch }),
     );
   }
 

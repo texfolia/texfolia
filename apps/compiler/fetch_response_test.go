@@ -193,7 +193,7 @@ func TestFetchOverlapsSourceDownloadAndCacheRestore(t *testing.T) {
 	body := []byte("\\documentclass{article}")
 	sum := sha256.Sum256(body)
 	files := []savedFile{{path: "main.tex", key: "sources/main.tex", hash: hex.EncodeToString(sum[:]), size: int64(len(body))}}
-	paths, err := s.fetch(context.Background(), req, files, sources, artifacts, &timing)
+	paths, _, err := s.fetch(context.Background(), req, files, sources, artifacts, &timing, nil)
 	if err != nil {
 		t.Fatalf("fetch failed: %v", err)
 	}

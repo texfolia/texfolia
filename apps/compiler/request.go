@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -50,11 +52,12 @@ func parseJob(body io.Reader) (*job, error) {
 	return &parsed, nil
 }
 
-// The body of POST /prewarm. Hydrates a slot's blobs and build cache without
-// running TeX.
+// The body of POST /prewarm. Hydrates a slot's blobs and build cache, and
+// the container's preamble format for the main file, without running TeX.
 type prewarmJob struct {
 	ProjectID string `json:"projectId"`
 	Engine    string `json:"engine,omitempty"`
+	MainFile  string `json:"mainFile,omitempty"`
 }
 
 func parsePrewarmJob(body io.Reader) (*prewarmJob, error) {
@@ -69,6 +72,9 @@ func parsePrewarmJob(body io.Reader) (*prewarmJob, error) {
 		if _, known := engines[parsed.Engine]; !known {
 			return nil, &httpError{status: 400, message: "Unknown engine"}
 		}
+	}
+	if parsed.MainFile != "" && (parsed.Engine == "" || !sourcePath(parsed.MainFile) || !strings.HasSuffix(parsed.MainFile, ".tex")) {
+		return nil, &httpError{status: 400, message: "Invalid main file"}
 	}
 	return &parsed, nil
 }
@@ -137,9 +143,11 @@ func checkFiles(mainFile string, files []savedFile) error {
 
 // fetch brings the slot to the project's saved state: the sources it lacks
 // from storage, and the engine's cache when the slot does not have it.
-func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sources, artifacts objects, timing *engineTiming) (map[string]string, error) {
+// With a lookup, it also finds the preamble and its format while the rest
+// downloads; the returned function waits for that, and must be called.
+func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sources, artifacts objects, timing *engineTiming, lookup preambleLookup) (map[string]string, func() *preambleInfo, error) {
 	if err := checkFiles(request.MainFile, files); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.dropChangedBlobs()
 	expected := make(map[string]bool, len(files))
@@ -169,10 +177,11 @@ func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sourc
 			s.restoreCache(cacheCtx, cacheKey(request.ProjectID, request.Engine), request.Engine, artifacts, timing)
 		})
 	}
-	if err := s.download(ctx, missing, sources); err != nil {
+	preamble, err := s.downloadFinding(ctx, files, missing, sources, lookup)
+	if err != nil {
 		cancelCache()
 		cacheWait.Wait()
-		return nil, err
+		return nil, nil, err
 	}
 	cacheWait.Wait()
 	s.keepBlobs(expected)
@@ -180,12 +189,12 @@ func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sourc
 	for _, file := range files {
 		paths[file.path] = s.blobs[file.hash].path
 	}
-	return paths, nil
+	return paths, preamble, nil
 }
 
 // hydrate downloads missing source blobs and restores the engine's build cache
 // for a best-effort pre-warm request without touching the run directory.
-func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []savedFile, sources, artifacts objects) error {
+func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []savedFile, sources, artifacts objects, lookup preambleLookup) error {
 	if len(files) > maxSourceFiles {
 		return nil
 	}
@@ -221,11 +230,13 @@ func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []sa
 			s.restoreCache(cacheCtx, cacheKey(projectID, engine), engine, artifacts, &timing)
 		})
 	}
-	if err := s.download(ctx, missing, sources); err != nil {
+	preamble, err := s.downloadFinding(ctx, files, missing, sources, lookup)
+	if err != nil {
 		cancelCache()
 		cacheWait.Wait()
 		return err
 	}
+	preamble()
 	cacheWait.Wait()
 	s.keepBlobs(expected)
 	return nil
@@ -235,7 +246,7 @@ func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []sa
 // Run has none, and a warm compile's storage time is mostly round trips.
 const storageConcurrency = 16
 
-func (s *slot) download(ctx context.Context, files []savedFile, sources objects) error {
+func (s *slot) download(ctx context.Context, files []savedFile, sources objects, arrived *arrivals) error {
 	var (
 		mu      sync.Mutex
 		failure error
@@ -250,6 +261,9 @@ func (s *slot) download(ctx context.Context, files []savedFile, sources objects)
 			if err == nil {
 				err = s.storeBlob(&mu, file.hash, io.LimitReader(body, maxProjectBytes))
 				_ = body.Close()
+			}
+			if err == nil {
+				arrived.arrive(file.hash, filepath.Join(s.dir, "blobs", file.hash))
 			}
 			if err != nil {
 				mu.Lock()
@@ -305,4 +319,85 @@ func (s *slot) restoreCache(ctx context.Context, key, engine string, artifacts o
 	s.cache, s.cacheEngine = restored, engine
 	timing.ArchiveStatus = "restored"
 	timing.ArchiveUnpackMs = elapsedMs(started)
+}
+
+// downloadFinding downloads the missing sources. With a lookup, it reads the
+// preamble as soon as the files it needs are in, and fetches its format while
+// the rest still download. The returned function waits for the lookup.
+func (s *slot) downloadFinding(ctx context.Context, files, missing []savedFile, sources objects, lookup preambleLookup) (func() *preambleInfo, error) {
+	if lookup == nil {
+		return func() *preambleInfo { return nil }, s.download(ctx, missing, sources, nil)
+	}
+	arrived := &arrivals{paths: make(map[string]string, len(s.blobs))}
+	arrived.cond.L = &arrived.mu
+	for hash, held := range s.blobs {
+		arrived.paths[hash] = held.path
+	}
+	hashes := make(map[string]string, len(files))
+	for _, file := range files {
+		hashes[file.path] = file.hash
+	}
+	var info *preambleInfo
+	found := make(chan struct{})
+	go func() {
+		defer close(found)
+		info = lookup(ctx, preambleSources{hashes: hashes, read: func(path string) ([]byte, error) {
+			hash, ok := hashes[path]
+			if !ok {
+				return nil, errors.New("not a project source")
+			}
+			return arrived.read(hash)
+		}})
+	}()
+	err := s.download(ctx, missing, sources, arrived)
+	arrived.finish()
+	wait := func() *preambleInfo {
+		<-found
+		return info
+	}
+	if err != nil {
+		wait()
+		return nil, err
+	}
+	return wait, nil
+}
+
+// arrivals is where each source is once it is stored, by hash.
+type arrivals struct {
+	mu    sync.Mutex
+	cond  sync.Cond
+	paths map[string]string
+	done  bool
+}
+
+func (a *arrivals) arrive(hash, path string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.paths[hash] = path
+	a.mu.Unlock()
+	a.cond.Broadcast()
+}
+
+// finish wakes readers of sources that will not arrive.
+func (a *arrivals) finish() {
+	a.mu.Lock()
+	a.done = true
+	a.mu.Unlock()
+	a.cond.Broadcast()
+}
+
+// read waits for a source and reads it.
+func (a *arrivals) read(hash string) ([]byte, error) {
+	a.mu.Lock()
+	for a.paths[hash] == "" && !a.done {
+		a.cond.Wait()
+	}
+	path := a.paths[hash]
+	a.mu.Unlock()
+	if path == "" {
+		return nil, errors.New("source did not download")
+	}
+	return os.ReadFile(path)
 }
