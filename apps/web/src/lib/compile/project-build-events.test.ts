@@ -81,11 +81,16 @@ describe("ProjectBuildEvents", () => {
   test("emits access-revoked on close code 1008 and reconnected after reconnect", async () => {
     const sockets: FakeSocket[] = [];
     const received: BuildEvent["kind"][] = [];
-    const events = new ProjectBuildEvents("project-2", undefined, () => {
-      const socket = new FakeSocket();
-      sockets.push(socket);
-      return socket as unknown as WebSocket;
-    });
+    const events = new ProjectBuildEvents(
+      "project-2",
+      undefined,
+      () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket as unknown as WebSocket;
+      },
+      () => 5,
+    );
     events.subscribe((event) => received.push(event.kind));
 
     const first = sockets[0];
@@ -97,7 +102,7 @@ describe("ProjectBuildEvents", () => {
     expect(received).toEqual(["access-revoked", "disconnected"]);
 
     // Wait for automatic reconnect to open a second socket.
-    await Bun.sleep(600);
+    await Bun.sleep(25);
     const second = sockets[1];
     expect(second).toBeDefined();
     second?.open();

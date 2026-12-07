@@ -567,10 +567,11 @@ func TestCancellation(t *testing.T) {
 
 func TestCancelAWaitingCompile(t *testing.T) {
 	handler, _, marker := testEngine(t, 1)
+	slow := source("slow").with(func(c *compileRequest) { c.id, c.timeoutMs = compileIDs.next(), 2000 })
 	running := make(chan struct{})
 	go func() {
 		defer close(running)
-		source("slow").with(func(c *compileRequest) { c.timeoutMs = 2000 }).send(t, handler)
+		slow.send(t, handler)
 	}()
 	waitForFile(t, marker)
 	testStorageOf(handler).save(otherID, map[string]string{"main.tex": "hello"})
@@ -587,6 +588,7 @@ func TestCancelAWaitingCompile(t *testing.T) {
 	if handler.scheduler.queued() != 0 {
 		t.Fatal("a cancelled compile stayed in the queue")
 	}
+	cancelCompile(t, handler, slow.id)
 	<-running
 }
 

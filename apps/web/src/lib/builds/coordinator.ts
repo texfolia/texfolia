@@ -269,6 +269,7 @@ export class ProjectCoordinatorCore {
       ) => Promise<void>;
       store: ObjectStore;
       engine: Engine;
+      debounceMs?: number;
     },
   ) {
     this.state = options.saved
@@ -518,7 +519,7 @@ export class ProjectCoordinatorCore {
         log: "",
         ...storedOptions,
       };
-      const due = now + (immediate ? 0 : 300);
+      const due = now + (immediate ? 0 : (this.options.debounceMs ?? 300));
       this.state = {
         ...this.state,
         revision: current.revision,

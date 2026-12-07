@@ -335,6 +335,7 @@ export class SourceBinding {
     readonly editor: Editor,
     readonly source: SourceText,
     readonly format: SourceFormat,
+    private readonly settleMs = 800,
   ) {
     source.undoManager?.addTrackedOrigin(this);
     source.text.observe(this.textChanged);
@@ -487,7 +488,10 @@ export class SourceBinding {
       this.syncIncremental(nextDoc);
       if (this.format.reparseLocalBlocks) {
         clearTimeout(this.settle);
-        this.settle = setTimeout(() => this.reconcileDirtyBlocks(), 800);
+        this.settle = setTimeout(
+          () => this.reconcileDirtyBlocks(),
+          this.settleMs,
+        );
       }
       return;
     }
@@ -500,7 +504,7 @@ export class SourceBinding {
     }
     if (this.format.reparseLocalBlocks) {
       clearTimeout(this.settle);
-      this.settle = setTimeout(() => this.reconcile(), 800);
+      this.settle = setTimeout(() => this.reconcile(), this.settleMs);
     }
   };
 

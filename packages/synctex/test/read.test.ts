@@ -208,8 +208,6 @@ describe("searching", () => {
     expect(synctex.forward("missing.tex", 1)).toEqual([]);
   });
 
-  // About 1 s alone (600 fresh parses), but CI runs it beside many other
-  // tasks.
   test("answers the same whatever order pages are searched in", () => {
     const many = parseSyncTex(twenty, { resolveInput });
     expect(many.pages).toHaveLength(20);
@@ -220,9 +218,12 @@ describe("searching", () => {
         y: 80 + Math.floor(i / 6) * 120,
       })),
     );
-    // Each answer from a file that has searched nothing else...
+    // Each page's answers from a fresh parse that has searched no other page...
+    const freshByPage = new Map(
+      many.pages.map((page) => [page, parseSyncTex(twenty, { resolveInput })]),
+    );
     const fresh = points.map(({ page, x, y }) =>
-      parseSyncTex(twenty, { resolveInput }).inverse(page, x, y),
+      freshByPage.get(page)!.inverse(page, x, y),
     );
     // ...matches the answers of one that searches every page in turn, more
     // pages than it keeps decoded, back and forth.

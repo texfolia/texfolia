@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
-import { gitHttp, GitRepository } from "./repository";
+import { gitHttp, GitRepository, maxRepositoryBytes } from "./repository";
 import { gitBranchSchema, gitRemoteSchema } from "./schema";
 import {
   archiveBody,
@@ -196,6 +196,7 @@ async function importing(
   name: string,
   files: Record<string, string>,
   prepare: (directory: string) => Promise<unknown> = async () => {},
+  maxBytes?: number,
 ) {
   const url = await server.create(`${name}.git`);
   const work = await mkdtemp(join(directory, `${name}-`));
@@ -217,8 +218,8 @@ async function importing(
     "Fixture",
   );
   await run("push", join(directory, `${name}.git`), "main");
-  const repo = new GitRepository();
-  await repo.clone(url, gitHttp(url, "private-token"));
+  const repo = new GitRepository(maxBytes);
+  await repo.clone(url, gitHttp(url, "private-token", undefined, maxBytes));
   return { repo, url, run, work };
 }
 
@@ -372,13 +373,22 @@ test("leaves out remote branches that cannot be checked out", async () => {
 }, 30_000);
 
 test("refuses a push over 20 MiB before building or sending its pack", async () => {
-  const { repo, url } = await importing("large", { "main.tex": "main\n" });
-  const http = gitHttp(url, "private-token");
-  // Random files do not compress. Each is stored once, so 18 MiB fits the clone.
+  expect(maxRepositoryBytes).toBe(20 * 1024 * 1024);
+  const limit = 256 * 1024;
+  const { repo, url } = await importing(
+    "large",
+    { "main.tex": "main\n" },
+    undefined,
+    limit,
+  );
+  const http = gitHttp(url, "private-token", undefined, limit);
+  // Random files do not compress. Each is stored once, so 150 KiB fits the 256 KiB limit.
   const random = () => {
-    const bytes = new Uint8Array(6 * 1024 * 1024);
+    const bytes = new Uint8Array(75 * 1024);
     for (let at = 0; at < bytes.length; at += 65_536)
-      crypto.getRandomValues(bytes.subarray(at, at + 65_536));
+      crypto.getRandomValues(
+        bytes.subarray(at, Math.min(bytes.length, at + 65_536)),
+      );
     return bytes;
   };
   const big = memoryFiles({ "1.bin": random(), "2.bin": random() });
@@ -406,11 +416,11 @@ test("refuses a push over 20 MiB before building or sending its pack", async () 
   );
   const before = server.requests.length;
   await expect(
-    gitHttp(url, "private-token").request({
+    gitHttp(url, "private-token", undefined, limit).request({
       url: `${url}/git-receive-pack`,
       method: "POST",
       body: (async function* () {
-        for (let i = 0; i < 4; i++) yield random();
+        for (let i = 0; i < 5; i++) yield random();
       })(),
     }),
   ).rejects.toThrow("Push exceeds 20 MiB");
@@ -418,12 +428,17 @@ test("refuses a push over 20 MiB before building or sending its pack", async () 
 }, 60_000);
 
 test("refuses to unpack shared deltas into a push over 20 MiB", async () => {
-  // 40 revisions of one incompressible file delta to about one copy of it.
-  const { repo, url, run, work } = await importing("delta", { "a.tex": "a" });
-  const file = new Uint8Array(1024 * 1024);
-  for (let at = 0; at < file.length; at += 65_536)
-    crypto.getRandomValues(file.subarray(at, at + 65_536));
-  for (let revision = 0; revision < 40; revision++) {
+  // 12 revisions of one incompressible file delta to about one copy of it.
+  const limit = 256 * 1024;
+  const { repo, url, run, work } = await importing(
+    "delta",
+    { "a.tex": "a" },
+    undefined,
+    limit,
+  );
+  const file = new Uint8Array(48 * 1024);
+  crypto.getRandomValues(file);
+  for (let revision = 0; revision < 12; revision++) {
     file[revision] = (file[revision] ?? 0) ^ 1;
     await writeFile(join(work, "big.bin"), file);
     await run("add", "--all");
@@ -438,11 +453,11 @@ test("refuses to unpack shared deltas into a push over 20 MiB", async () => {
     );
   }
   await run("push", join(directory, "delta.git"), "main");
-  const http = gitHttp(url, "private-token");
+  const http = gitHttp(url, "private-token", undefined, limit);
   await repo.pull(http, author);
   expect(
     repo.metadata().reduce((total, [, value]) => total + value.byteLength, 0),
-  ).toBeLessThan(4 * 1024 * 1024);
+  ).toBeLessThan(128 * 1024);
   // The host loses everything, so a push would send each revision in full.
   await rm(join(directory, "delta.git"), { recursive: true });
   await server.create("delta.git");

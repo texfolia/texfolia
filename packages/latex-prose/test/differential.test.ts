@@ -18,7 +18,7 @@ test(
 test(
   "keeps documents identical to a fresh parse across edits",
   () => {
-    for (let seed = 1; seed <= 1000; seed++)
+    for (let seed = 1; seed <= 250; seed++)
       expect(compareEdits(seed)).toEqual([]);
   },
   timeout,

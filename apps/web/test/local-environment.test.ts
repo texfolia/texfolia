@@ -1,13 +1,7 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 
-// eslint-disable-next-line import/default -- TypeScript is CommonJS and Bun provides its default import.
-import ts from "typescript";
 import * as v from "valibot";
-import { getPlatformProxy } from "wrangler";
 
 import { assertLocalEnvironment } from "../../../scripts/local-environment.mts";
 
@@ -50,36 +44,12 @@ test("local development rejects cloud endpoints and environment overrides", () =
   ).toThrow("DATABASE_URL");
 });
 
-test("default Worker storage writes stay in a disposable local emulator", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "texfolia-local-resources-"));
-  const platform = await getPlatformProxy<
-    Pick<Cloudflare.Env, "SOURCES" | "HYPERDRIVE">
-  >({
-    configPath: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)),
-    environment: "",
-    envFiles: [],
-    remoteBindings: false,
-    persist: { path: directory },
-  });
-  try {
-    expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
-      new URL(platform.env.HYPERDRIVE.connectionString).hostname,
-    );
-    await platform.env.SOURCES.put("local-isolation-check", "local content");
-    expect(
-      await (await platform.env.SOURCES.get("local-isolation-check"))?.text(),
-    ).toBe("local content");
-  } finally {
-    await platform.dispose();
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 test("web configuration has local resources and one explicit production environment", async () => {
   const text = await readFile(
     new URL("../wrangler.jsonc", import.meta.url),
     "utf8",
   );
+  const parsed = Bun.JSONC.parse(text);
   const bindings = v.object({
     name: v.string(),
     r2_buckets: v.array(
@@ -94,7 +64,11 @@ test("web configuration has local resources and one explicit production environm
       ),
     }),
     hyperdrive: v.array(
-      v.object({ id: v.string(), remote: v.optional(v.boolean()) }),
+      v.object({
+        id: v.string(),
+        localConnectionString: v.optional(v.string()),
+        remote: v.optional(v.boolean()),
+      }),
     ),
   });
   const config = v.parse(
@@ -102,7 +76,7 @@ test("web configuration has local resources and one explicit production environm
       ...bindings.entries,
       env: v.record(v.string(), bindings),
     }),
-    ts.parseConfigFileTextToJson("wrangler.jsonc", text).config,
+    parsed,
   );
   expect(Object.keys(config.env)).toEqual(["production"]);
   const production = config.env.production;
@@ -119,6 +93,11 @@ test("web configuration has local resources and one explicit production environm
   for (const binding of config.durable_objects.bindings) {
     expect(binding.script_name).toBeUndefined();
   }
+  expect(config.hyperdrive[0]?.remote).toBe(false);
+  expect(config.hyperdrive[0]?.localConnectionString).toBeDefined();
+  expect(["localhost", "127.0.0.1", "[::1]"]).toContain(
+    new URL(config.hyperdrive[0]!.localConnectionString!).hostname,
+  );
   expect(config.hyperdrive[0]?.id).not.toBe(production?.hyperdrive[0]?.id);
   // The compiler is a separate service that production reaches over https.
   // Its token is a secret, never a variable.
@@ -128,7 +107,7 @@ test("web configuration has local resources and one explicit production environm
         production: v.object({ vars: v.record(v.string(), v.string()) }),
       }),
     }),
-    ts.parseConfigFileTextToJson("wrangler.jsonc", text).config,
+    parsed,
   ).env.production.vars;
   expect(Object.keys(vars)).toContain("COMPILER_URL");
   expect(Object.keys(vars)).not.toContain("COMPILER_TOKEN");

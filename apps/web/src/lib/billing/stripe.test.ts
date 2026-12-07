@@ -32,7 +32,13 @@ function createTestBillingAuth({ automaticTax }: { automaticTax?: boolean }) {
       invitation: [],
       subscription: [],
     }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      password: {
+        hash: async (password) => password,
+        verify: async ({ hash, password }) => hash === password,
+      },
+    },
     plugins: [
       createOrganizationPlugin({
         baseURL: "http://localhost:3000",

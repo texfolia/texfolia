@@ -9,7 +9,7 @@ import { readArchive } from "./archive";
 import { GitFs } from "./git-fs";
 import { gitBranchSchema, type GitStatus } from "./schema";
 
-const maxRepositoryBytes = 20 * 1024 * 1024;
+export const maxRepositoryBytes = 20 * 1024 * 1024;
 const transferMessage =
   "Git transfer exceeds 20 MiB. Use a smaller repository.";
 const pushMessage =
@@ -38,14 +38,13 @@ type HeadTree = {
   folders: Map<string, string>;
 };
 
-// The pack plus the ref update around it.
-const maxPushBytes = maxRepositoryBytes + 64 * 1024;
-
 export function gitHttp(
   url: string,
   token: string,
   username = "oauth2",
+  maxBytes = maxRepositoryBytes,
 ): git.HttpClient {
+  const pushLimit = maxBytes + Math.min(64 * 1024, Math.floor(maxBytes / 4));
   return {
     async request(request) {
       const target = new URL(request.url);
@@ -62,7 +61,7 @@ export function gitHttp(
       if (request.body)
         for await (const part of request.body) {
           sent += part.byteLength;
-          if (sent > maxPushBytes) throw new Error(pushMessage);
+          if (sent > pushLimit) throw new Error(pushMessage);
           parts.push(part as Uint8Array<ArrayBuffer>);
         }
       const headers = new Headers(request.headers);
@@ -89,7 +88,7 @@ export function gitHttp(
             const next = await reader.read();
             if (next.done) break;
             bytes += next.value.byteLength;
-            if (bytes > maxRepositoryBytes) throw new Error(transferMessage);
+            if (bytes > maxBytes) throw new Error(transferMessage);
             yield next.value;
           }
         } finally {
@@ -126,10 +125,15 @@ function parentFolders(path: string) {
 // index: a commit's tree is HEAD's with the changed files replaced, and the
 // project's files stay in R2 until one of them is needed.
 export class GitRepository {
-  readonly fs = new GitFs(
-    maxRepositoryBytes + maxIgnoreBytes,
-    () => new Error("Git history exceeds 20 MiB. Use a smaller repository."),
-  );
+  readonly fs: GitFs;
+  private readonly maxBytes: number;
+  constructor(maxBytes = maxRepositoryBytes) {
+    this.maxBytes = maxBytes;
+    this.fs = new GitFs(
+      maxBytes + Math.min(maxIgnoreBytes, Math.floor(maxBytes / 20)),
+      () => new Error("Git history exceeds 20 MiB. Use a smaller repository."),
+    );
+  }
   // isomorphic-git locks by path across every repository in the isolate, and one
   // Durable Object cannot wait for another's lock.
   readonly dir = `/${crypto.randomUUID()}`;
@@ -167,7 +171,7 @@ export class GitRepository {
     );
     if (
       files.reduce((total, [, value]) => total + value.byteLength, 0) >
-      maxRepositoryBytes
+      this.maxBytes
     )
       throw new Error("Git history exceeds 20 MiB. Use a smaller repository.");
     return files;
