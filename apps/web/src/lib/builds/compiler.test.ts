@@ -12,6 +12,7 @@ import {
   compilerTargets,
   createCompilerEngine,
   createStickyCompilerFetch,
+  type FetchCompiler,
   fetchCompiler,
   prewarmCompiler,
   rankCompilerTargets,
@@ -520,6 +521,35 @@ test("prewarmCompiler never throws when the compiler is unreachable", async () =
   });
 
   expect(ok).toBe(false);
+});
+
+test("prewarmCompiler sends mainFile only when engine is set", async () => {
+  const bodies: unknown[] = [];
+  const fetch: FetchCompiler = async (_path, init) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return new Response(null, { status: 204 });
+  };
+
+  expect(
+    await prewarmCompiler({
+      projectId,
+      engine: "pdflatex",
+      mainFile: "main.tex",
+      fetch,
+    }),
+  ).toBe(true);
+  expect(
+    await prewarmCompiler({
+      projectId,
+      mainFile: "main.tex",
+      fetch,
+    }),
+  ).toBe(true);
+
+  expect(bodies).toEqual([
+    { projectId, engine: "pdflatex", mainFile: "main.tex" },
+    { projectId },
+  ]);
 });
 
 test("timing comes from result.json, or from the header of an older compiler", async () => {

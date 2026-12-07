@@ -85,6 +85,8 @@ export type CompileJob = v.InferOutput<typeof compileJobSchema>;
 export const prewarmJobSchema = v.object({
   projectId: compileIdSchema,
   engine: v.optional(compileEngineSchema),
+  /** The main file, so the compiler can bring in its preamble format. Needs `engine`. */
+  mainFile: v.optional(v.string()),
 });
 export type PrewarmJob = v.InferOutput<typeof prewarmJobSchema>;
 

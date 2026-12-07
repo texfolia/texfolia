@@ -3,6 +3,7 @@ import {
   compileEngineSchema,
   defaultCompileEngine,
   previewTimingSchema,
+  sourcePathSchema,
 } from "@texfolia/contracts";
 import {
   type CompileSource,
@@ -69,6 +70,7 @@ async function sourceBucket() {
 }
 
 const idSchema = v.pipe(v.string(), v.uuid());
+const prewarmMainFileSchema = v.pipe(sourcePathSchema, v.endsWith(".tex"));
 const noStore = { "Cache-Control": "no-store" };
 
 function json(data: unknown, status = 200, headers: HeadersInit = noStore) {
@@ -256,9 +258,13 @@ export const compileHandlers = {
           return json({ error: "Project not found" }, 404);
         throw error;
       }
+      const rawMainFile = url.searchParams.get("mainFile");
+      const mainFile = v.is(prewarmMainFileSchema, rawMainFile)
+        ? rawMainFile
+        : undefined;
       try {
         const builds = await buildsFor(params.projectId);
-        await builds.prewarm(params.projectId, engine);
+        await builds.prewarm(params.projectId, engine, mainFile);
       } catch {
         // Pre-warming is best-effort; compilation works without it.
       }

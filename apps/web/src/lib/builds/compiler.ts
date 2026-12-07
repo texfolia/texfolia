@@ -329,12 +329,16 @@ const prewarmTimeoutMs = 15_000;
 export async function prewarmCompiler(options: {
   projectId: string;
   engine?: CompileEngine;
+  mainFile?: string;
   fetch: FetchCompiler;
   timeoutMs?: number;
 }): Promise<boolean> {
   const payload: PrewarmJob = {
     projectId: options.projectId,
     ...(options.engine ? { engine: options.engine } : {}),
+    ...(options.engine && options.mainFile
+      ? { mainFile: options.mainFile }
+      : {}),
   };
   try {
     const response = await options.fetch("/prewarm", {

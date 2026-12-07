@@ -209,12 +209,18 @@ export function useCompilation({
     onError: setCompileError,
   });
 
+  const mainRef = useRef(main);
+  mainRef.current = main;
   useEffect(() => {
     if (!canWrite) return;
     const controller = new AbortController();
     // Single best-effort slot pre-warm on workspace open to overlap cold start
     // and cache hydration with editing. No timers or keepalives.
-    void fetch(`/api/compile/${encodeURIComponent(projectId)}?prewarm=1`, {
+    const mainFile = mainRef.current;
+    const query = mainFile
+      ? `prewarm=1&mainFile=${encodeURIComponent(mainFile)}`
+      : "prewarm=1";
+    void fetch(`/api/compile/${encodeURIComponent(projectId)}?${query}`, {
       method: "POST",
       signal: controller.signal,
     }).catch(() => {});
