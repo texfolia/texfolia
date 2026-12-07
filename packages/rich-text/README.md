@@ -8,4 +8,4 @@ with a source map from each node to its source range, for the visual editor.
 - `./source-map`: `SourceMap` and `SourceWriter`.
 
 The Yjs binding that keeps a visual editor and its source in step stays in the
-app. 
+app.

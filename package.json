@@ -47,6 +47,7 @@
     "postcss": "8.5.33",
     "turbo": "^2.11.13"
   },
+  "packageManager": "bun@1.4.5",
   "intent": {
     "skills": [
       "drizzle-kit",
@@ -62,6 +63,5 @@
       "@tanstack/start-server-core",
       "@tanstack/table-core"
     ]
-  },
-  "packageManager": "bun@1.4.5"
+  }
 }
