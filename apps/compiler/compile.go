@@ -73,6 +73,9 @@ type result struct {
 	source    *os.Root
 	artifacts []string
 	builtFmt  *builtPreambleFmt
+	// inspect fills in the log, artifacts and convergence. It must run, and
+	// succeed, before anything else reads them.
+	inspect func() error
 }
 
 // buildLog is what a build's log says: the log itself, cut to the size the
@@ -253,6 +256,11 @@ func (s *slot) prepareWarm(p project) error {
 	// Remove non-cacheable outputs from the previous run so a build that fails
 	// early never sees a stale log, PDF, SyncTeX, or XDV file.
 	outDir := filepath.Join(s.source(), "out")
+	if s.workspaceStaleOut {
+		if err := s.restoreOut(outDir, p.cache); err != nil {
+			return err
+		}
+	}
 	for _, rel := range s.workspaceCleanOut {
 		if err := os.Remove(filepath.Join(outDir, filepath.FromSlash(rel))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -308,6 +316,34 @@ func (s *slot) prepareWarm(p project) error {
 			return err
 		}
 		s.workspaceOutDirs[dir] = true
+	}
+	return nil
+}
+
+// restoreOut replaces out/ with the cache, as a full rebuild would lay it out,
+// after a failed build left it half-written.
+func (s *slot) restoreOut(outDir string, cache map[string][]byte) error {
+	if err := os.RemoveAll(outDir); err != nil {
+		return err
+	}
+	if err := s.box.mkdir(outDir); err != nil {
+		return err
+	}
+	s.workspaceOutDirs, s.workspaceCleanOut, s.workspaceStaleOut = nil, nil, false
+	for name, content := range cache {
+		if isCacheMeta(name) {
+			continue
+		}
+		if err := s.mkdirOwned(outDir, path.Dir(name)); err != nil {
+			return err
+		}
+		target := filepath.Join(outDir, filepath.FromSlash(name))
+		if err := os.WriteFile(target, content, 0600); err != nil {
+			return err
+		}
+		if err := s.box.own(target); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -484,30 +520,35 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	}()
 	name := strings.TrimSuffix(path.Base(p.mainFile), ".tex")
 	logName := "out/" + name + ".log"
-	texLog, err := transcript(source, logName)
-	if err != nil {
-		return nil, err
-	}
-	built, parsed := parseLog([]string{string(stdout.data), string(stderr.data), texLog}, p)
-	timing.LogParseMs = ms(parsed)
-	failureLog := func() *logArtifact {
-		file, readErr := openRegular(source, logName)
-		if readErr != nil {
-			return nil
+	consoles := []string{string(stdout.data), string(stderr.data)}
+	if ctx.Err() != nil || runErr != nil {
+		texLog, err := transcript(source, logName)
+		if err != nil {
+			return nil, err
 		}
-		defer file.Close()
-		raw, readErr := io.ReadAll(io.LimitReader(file, maxArtifactBytes+1))
-		if readErr != nil || len(raw) > maxArtifactBytes {
-			return nil
+		built, parsed := parseLog(append(consoles, texLog), p)
+		timing.LogParseMs = ms(parsed)
+		failureLog := func() *logArtifact {
+			file, readErr := openRegular(source, logName)
+			if readErr != nil {
+				return nil
+			}
+			defer file.Close()
+			raw, readErr := io.ReadAll(io.LimitReader(file, maxArtifactBytes+1))
+			if readErr != nil || len(raw) > maxArtifactBytes {
+				return nil
+			}
+			return &logArtifact{path: name + ".log", content: raw}
 		}
-		return &logArtifact{path: name + ".log", content: raw}
-	}
-	if ctx.Err() != nil {
-		return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog()}
-	}
-	if runErr != nil {
+		if ctx.Err() != nil {
+			return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog()}
+		}
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) && exit.ExitCode() != limiterFailed {
+			// A document error leaves the sources as they were, so the next
+			// compile keeps their links. Its out/ is half-written, though, and
+			// goes back to the last good build's cache.
+			s.keepWorkspace(p, nil, true)
 			return nil, &httpError{status: 422, message: "LaTeX compilation failed", buildLog: built, logFile: failureLog()}
 		}
 		return nil, runErr
@@ -524,10 +565,44 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		}
 		return nil, &httpError{status: 413, message: "PDF exceeds 20 MiB"}
 	}
+	var builtFmt *builtPreambleFmt
+	if pf != nil {
+		builtFmt = pf.built
+	}
+	r := &result{
+		pdf:           pdf,
+		pdfName:       name + ".pdf",
+		engine:        p.engine,
+		passMode:      timing.PassMode,
+		bibDigest:     p.bibDigest,
+		prevBibDigest: string(p.cache[cacheBibDigestEntry]),
+		source:        source,
+		builtFmt:      builtFmt,
+	}
+	// The PDF can stream now. What else the build left is read while it does.
+	r.inspect = func() error {
+		return s.inspect(r, p, fastPass, consoles, outputStart, timing)
+	}
+	return r, nil
+}
+
+// inspect reads what a successful build left besides its PDF: the log and its
+// diagnostics, the outputs to save, and whether a fast pass needs another.
+// It runs while the PDF streams, and the slot is not ready for the next
+// compile until it has.
+func (s *slot) inspect(r *result, p project, fastPass bool, consoles []string, outputStart time.Time, timing *engineTiming) error {
+	defer func() { timing.OutputMs = elapsedMs(outputStart) }()
+	name := strings.TrimSuffix(r.pdfName, ".pdf")
+	texLog, err := transcript(r.source, "out/"+name+".log")
+	if err != nil {
+		return err
+	}
+	built, parsed := parseLog(append(consoles, texLog), p)
+	timing.LogParseMs = ms(parsed)
 	artifacts := []string{}
 	var cleanOut []string
 	var artifactBytes int64
-	err = fs.WalkDir(source.FS(), "out", func(name string, entry fs.DirEntry, walkErr error) error {
+	err = fs.WalkDir(r.source.FS(), "out", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -561,34 +636,24 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		return nil
 	})
 	if err != nil {
-		_ = pdf.Close()
-		return nil, err
+		return err
 	}
-	needsConvergence := false
 	if fastPass {
-		needsConvergence = detectNeedsConvergence(p.cache, source, artifacts, p.bibDigest, texLog)
-		timing.NeedsConvergence = needsConvergence
+		r.needsConvergence = detectNeedsConvergence(p.cache, r.source, artifacts, p.bibDigest, texLog)
+		timing.NeedsConvergence = r.needsConvergence
 	}
+	r.buildLog, r.artifacts = built, artifacts
+	s.keepWorkspace(p, cleanOut, false)
+	return nil
+}
+
+// keepWorkspace lets the next compile of this engine reuse the run directory.
+// staleOut means out/ no longer matches the cache and is rebuilt from it.
+func (s *slot) keepWorkspace(p project, cleanOut []string, staleOut bool) {
 	s.workspaceEngine = p.engine
 	s.workspaceFiles = maps.Clone(p.files)
 	s.workspaceCleanOut = cleanOut
-	var builtFmt *builtPreambleFmt
-	if pf != nil {
-		builtFmt = pf.built
-	}
-	return &result{
-		pdf:              pdf,
-		pdfName:          name + ".pdf",
-		engine:           p.engine,
-		passMode:         timing.PassMode,
-		needsConvergence: needsConvergence,
-		bibDigest:        p.bibDigest,
-		prevBibDigest:    string(p.cache[cacheBibDigestEntry]),
-		buildLog:         built,
-		source:           source,
-		artifacts:        artifacts,
-		builtFmt:         builtFmt,
-	}, nil
+	s.workspaceStaleOut = staleOut
 }
 
 // isConvergenceAux reports whether a generated output file carries cross-reference,

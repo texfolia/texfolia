@@ -107,10 +107,16 @@ They save each project to Postgres and MinIO. Start those services with
    first, with the rest counted by kind, and each file named as the project does.
    The log it returns is cut to 512 KiB, keeping its head and tail; the saved
    `main.log` is whole.
-6. Every output is saved under `projects/<project>/builds/<compile ID>/` in the
-   artifacts bucket, and the next build cache in place of the last. The response
-   streams the PDF, then `result.json`, which lists each saved output by key and
-   comes only once all of them are saved.
+6. The response streams the PDF as soon as TeX exits, while the service parses
+   the log and lists the outputs. Every output is saved under
+   `projects/<project>/builds/<compile ID>/` in the artifacts bucket.
+   `result.json` follows the PDF once the PDF, log and SyncTeX are saved. It
+   lists every output by key and carries the compile's timing.
+7. The slot is released next, with the build's auxiliary outputs in memory, so
+   the project's next compile finds it warm. Only then are the auxiliary
+   outputs, the next build cache (in place of the last) and any new preamble
+   format saved. Caches of one project save in build order, and an older one
+   never lands over a newer.
 
 `DELETE /compilations/{id}` stops a compile, waiting or running. `POST /prewarm`
 accepts `{ "projectId", "engine" }` and performs best-effort slot hydration
@@ -122,10 +128,13 @@ A slot keeps one project's sources, cache, and run directory between compiles
 and wipes them before it serves another. On warm affinity hits with the same
 engine, `prepare` diffs only changed/deleted source hard-links in place and
 preserves `out/` directly instead of tearing down and re-chowning the workspace.
+A document error keeps the source links too, and puts `out/` back to the last
+good build's cache; a timeout or a sandbox failure rebuilds everything.
 Storage holds everything a compile needs, so fallback to a cold instance always
 succeeds; [`cloud-run.yaml`](cloud-run.yaml) enables
 `run.googleapis.com/sessionAffinity: "true"` and the web app sends
-`X-Compile-Affinity` (plus Cloud Run's `GAESA` cookie and consistent-hash
+`X-Compile-Affinity` (plus Cloud Run's `GAESA` cookie, kept in the project's
+`ProjectBuilds` Durable Object so it survives hibernation, and consistent-hash
 routing across comma-separated `COMPILER_URL`s) so repeat builds land on the
 same warm instance.
 

@@ -6,123 +6,132 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
 
-type pipeResponseWriter struct {
-	header http.Header
-	status int
-	writer *io.PipeWriter
-}
-
-func (p *pipeResponseWriter) Header() http.Header         { return p.header }
-func (p *pipeResponseWriter) WriteHeader(code int)        { p.status = code }
-func (p *pipeResponseWriter) Write(b []byte) (int, error) { return p.writer.Write(b) }
-func (p *pipeResponseWriter) Flush()                      {}
-
-func TestWriteResultFlushesTarEOFBeforeCacheUpload(t *testing.T) {
-	dir := t.TempDir()
-	outDir := filepath.Join(dir, "out")
-	if err := os.MkdirAll(outDir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	pdfPath := filepath.Join(outDir, "main.pdf")
-	if err := os.WriteFile(pdfPath, []byte("%PDF-1.7"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(outDir, "main.aux"), []byte("\\relax\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	pdfFile, err := os.Open(pdfPath)
+// streamCompile reads a compile's response only up to TAR EOF, as the app
+// does, so the handler may still be saving when it returns.
+func streamCompile(t *testing.T, url string, request compileRequest) (placement, map[string][]byte) {
+	t.Helper()
+	response, err := http.DefaultClient.Do(request.http(t, url))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pdfFile.Close()
-	source, err := os.OpenRoot(dir)
-	if err != nil {
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("compile failed: %d", response.StatusCode)
+	}
+	var where placement
+	if err := json.Unmarshal([]byte(response.Header.Get("X-Compile-Placement")), &where); err != nil {
 		t.Fatal(err)
 	}
-	defer source.Close()
-
-	s := newSlot(t.TempDir(), 0, 0)
-	res := &result{
-		pdf:       pdfFile,
-		pdfName:   "main.pdf",
-		engine:    "pdflatex",
-		buildLog:  buildLog{log: "ok"},
-		source:    source,
-		artifacts: []string{"main.pdf", "main.aux"},
-	}
-
-	pr, pw := io.Pipe()
-	w := &pipeResponseWriter{header: make(http.Header), writer: pw}
-	cacheStarted := make(chan struct{})
-	releaseCache := make(chan struct{})
-	cacheSaved := make(chan []byte, 1)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-		defer pw.Close()
-		s.writeResult(w, res, func(name string) (artifactFile, error) {
-			return artifactFile{Path: name, Key: "k/" + name, SizeBytes: 8}, nil
-		}, func(packed []byte) error {
-			close(cacheStarted)
-			<-releaseCache
-			cacheSaved <- packed
-			return nil
-		}, nil)
-	}()
-
-	reader := tar.NewReader(pr)
-	var names []string
+	entries := map[string][]byte{}
+	reader := tar.NewReader(response.Body)
 	for {
-		hdr, err := reader.Next()
+		header, err := reader.Next()
 		if errors.Is(err, io.EOF) {
-			break
+			return where, entries
 		}
 		if err != nil {
-			t.Fatalf("unexpected tar read error: %v", err)
+			t.Fatal(err)
 		}
-		if _, err := io.Copy(io.Discard, reader); err != nil {
-			t.Fatalf("unexpected tar body error: %v", err)
+		if entries[header.Name], err = io.ReadAll(reader); err != nil {
+			t.Fatal(err)
 		}
-		names = append(names, hdr.Name)
 	}
-	if len(names) != 2 || names[0] != "output.pdf" || names[1] != "result.json" {
-		t.Fatalf("unexpected tar entries: %v", names)
+}
+
+// A convergence build or a second save follows the first at once. It must find
+// the project's slot free and warm while the first build's cache still saves.
+func TestBackToBackCompilesKeepAffinityWhileCacheSaves(t *testing.T) {
+	handler, _, _ := testService(t, testOptions{slots: 2, maxQueued: 10})
+	store := testStorageOf(handler)
+	gate := make(chan struct{})
+	saving := make(chan string, 4)
+	store.artifacts.setPutGate(func(key string) {
+		if strings.Contains(key, "/caches/") {
+			saving <- key
+			<-gate
+		}
+	})
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	opened := false
+	defer func() {
+		if !opened {
+			close(gate)
+		}
+	}()
+
+	store.save(testProject, map[string]string{"main.tex": "v1"})
+	first, entries := streamCompile(t, server.URL, source("v1"))
+	if !strings.HasSuffix(string(entries["output.pdf"]), "v1") || entries["result.json"] == nil {
+		t.Fatalf("unexpected first response: %v", entries)
+	}
+	select {
+	case <-saving:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first build's cache never started saving")
+	}
+	store.save(testProject, map[string]string{"main.tex": "v2"})
+	second, entries := streamCompile(t, server.URL, source("v2"))
+	if !strings.HasSuffix(string(entries["output.pdf"]), "v2") {
+		t.Fatalf("unexpected second response: %v", entries)
+	}
+	if second.Outcome != outcomeAffinity || second.Container != first.Container {
+		t.Fatalf("second compile lost affinity: first %+v, second %+v", first, second)
+	}
+	opened = true
+	close(gate)
+}
+
+func TestLatestWritesSkipsOlderAndSerializes(t *testing.T) {
+	var writes latestWrites
+	var order []int
+	first := writes.claim("k")
+	second := writes.claim("k")
+	if err := first(func() error { order = append(order, 1); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := second(func() error { order = append(order, 2); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(order) != 1 || order[0] != 2 {
+		t.Fatalf("an older version was written after a newer was claimed: %v", order)
 	}
 
-	// TAR EOF must have arrived while saveCache is still blocked.
+	// A write in progress finishes before the next starts.
+	started, finish := make(chan struct{}), make(chan struct{})
+	older := writes.claim("k")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = older(func() error { close(started); <-finish; return nil })
+	}()
+	<-started
+	newer := writes.claim("k")
+	wrote, newerDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(newerDone)
+		_ = newer(func() error { close(wrote); return nil })
+	}()
 	select {
-	case <-cacheStarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("saveCache did not start after TAR EOF")
+	case <-wrote:
+		t.Fatal("a newer write overlapped an older one")
+	case <-time.After(20 * time.Millisecond):
 	}
-	select {
-	case <-done:
-		t.Fatal("writeResult returned before saveCache finished")
-	default:
-	}
-
-	close(releaseCache)
-	select {
-	case packed := <-cacheSaved:
-		if len(packed) == 0 {
-			t.Fatal("expected non-empty packed cache")
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("saveCache did not finish")
-	}
+	close(finish)
 	<-done
-	if s.cacheEngine != "pdflatex" || len(s.cache["main.aux"]) == 0 {
-		t.Fatalf("slot cache not updated: engine=%q cache=%v", s.cacheEngine, s.cache)
+	<-newerDone
+	if len(writes.keys) != 0 {
+		t.Fatalf("finished keys were kept: %v", writes.keys)
 	}
 }
 
@@ -196,5 +205,45 @@ func TestFetchOverlapsSourceDownloadAndCacheRestore(t *testing.T) {
 	}
 	if string(s.cache["main.aux"]) != "cached" {
 		t.Fatalf("expected restored cache, got %v", s.cache)
+	}
+}
+
+// The PDF, log and SyncTeX are what a viewer needs; result.json must not wait
+// for the auxiliary outputs, which are saved from memory just after.
+func TestResultDoesNotWaitForAuxiliaryOutputs(t *testing.T) {
+	handler, _, _ := testService(t, testOptions{slots: 1, maxQueued: 10})
+	store := testStorageOf(handler)
+	gate := make(chan struct{})
+	store.artifacts.setPutGate(func(key string) {
+		if strings.HasSuffix(key, ".aux") {
+			<-gate
+		}
+	})
+	server := httptest.NewServer(handler)
+	store.save(testProject, map[string]string{"main.tex": "outputs"})
+	_, entries := streamCompile(t, server.URL, source("outputs"))
+	var entry resultEntry
+	if err := json.Unmarshal(entries["result.json"], &entry); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{}
+	for _, file := range entry.Files {
+		keys[file.Path] = file.Key
+	}
+	for _, path := range []string{"main.pdf", "main.log", "main.synctex.gz"} {
+		if _, saved := store.artifacts.read(keys[path]); !saved {
+			t.Fatalf("%s was not saved before result.json", path)
+		}
+	}
+	if _, saved := store.artifacts.read(keys["main.aux"]); keys["main.aux"] == "" || saved {
+		t.Fatalf("main.aux should be listed and still saving: %v", keys)
+	}
+	if entry.Timing == nil || entry.Timing.CompileMs == nil || entry.Timing.OutputMs == nil {
+		t.Fatalf("result.json has no timing: %+v", entry.Timing)
+	}
+	close(gate)
+	server.Close()
+	if content, saved := store.artifacts.read(keys["main.aux"]); !saved || string(content) != "aux\n" {
+		t.Fatalf("main.aux was never saved: %q", content)
 	}
 }

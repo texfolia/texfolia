@@ -177,11 +177,44 @@ export async function fetchCompiler(
   return response;
 }
 
+/** Where a sticky transport keeps its cookies, as JSON, between instances. */
+export type CompilerCookieStore = {
+  load(): string | null;
+  save(value: string): void;
+};
+
+const cookieJarSchema = v.record(v.string(), v.record(v.string(), v.string()));
+
+function loadCookies(store?: CompilerCookieStore) {
+  const jars = new Map<string, Map<string, string>>();
+  let decoded: unknown = null;
+  try {
+    decoded = JSON.parse(store?.load() ?? "null");
+  } catch {
+    decoded = null;
+  }
+  const parsed = v.safeParse(cookieJarSchema, decoded);
+  if (!parsed.success) return jars;
+  for (const [origin, cookies] of Object.entries(parsed.output))
+    jars.set(origin, new Map(Object.entries(cookies)));
+  return jars;
+}
+
+function serializeCookies(jars: Map<string, Map<string, string>>) {
+  return JSON.stringify(
+    Object.fromEntries(
+      [...jars].map(([origin, jar]) => [origin, Object.fromEntries(jar)]),
+    ),
+  );
+}
+
 /**
  * Per-project sticky compiler transport. Routes requests by consistent hash of
  * `projectId` across multiple targets (with fallback on 503 or network error),
  * forwards `X-Compile-Affinity`, and preserves Cloud Run's `GAESA` session
- * affinity cookie across pre-warm, compile, and cancel calls.
+ * affinity cookie across pre-warm, compile, and cancel calls. `cookies` keeps
+ * that cookie where it outlives the caller, such as a Durable Object that
+ * hibernates between builds.
  */
 export function createStickyCompilerFetch(options: {
   projectId: string;
@@ -191,10 +224,22 @@ export function createStickyCompilerFetch(options: {
     init: RequestInit,
     target: CompilerTarget,
   ) => Promise<Response>;
+  cookies?: CompilerCookieStore;
 }): FetchCompiler {
   const resolveTargets = options.targets ?? (() => compilerTargets());
   const transport = options.transport ?? fetchCompiler;
-  const cookiesByOrigin = new Map<string, Map<string, string>>();
+  const cookiesByOrigin = loadCookies(options.cookies);
+  let savedCookies = serializeCookies(cookiesByOrigin);
+  function persistCookies() {
+    const next = serializeCookies(cookiesByOrigin);
+    if (next === savedCookies) return;
+    savedCookies = next;
+    try {
+      options.cookies?.save(next);
+    } catch (error) {
+      console.warn("Saving compiler affinity cookies failed", { error });
+    }
+  }
   const activeTargetByCompileId = new Map<string, CompilerTarget>();
 
   function withStickyHeaders(init: RequestInit, origin: string): RequestInit {
@@ -214,6 +259,7 @@ export function createStickyCompilerFetch(options: {
     const jar = cookiesByOrigin.get(origin) ?? new Map<string, string>();
     for (const [k, v] of incoming) jar.set(k, v);
     cookiesByOrigin.set(origin, jar);
+    persistCookies();
   }
 
   return async (path, init) => {
@@ -252,6 +298,7 @@ export function createStickyCompilerFetch(options: {
         );
         if (response.status === 503) {
           cookiesByOrigin.delete(origin);
+          persistCookies();
           if (!isLast) {
             await response.body?.cancel();
             lastResponse = response;
@@ -263,6 +310,7 @@ export function createStickyCompilerFetch(options: {
         return response;
       } catch (error) {
         cookiesByOrigin.delete(origin);
+        persistCookies();
         lastError = error;
         if (isLast || init.signal?.aborted) throw error;
       }
@@ -456,6 +504,8 @@ export function createCompilerEngine(options: {
             abort: (cause) => pdf.fail(cause),
           };
         });
+        // Compilers send timing in result.json now, older ones in a header.
+        if (result.timing) timing = { ...timing, ...result.timing };
         context.signal?.throwIfAborted();
         if (result.pdf === undefined) {
           throw new HttpError(

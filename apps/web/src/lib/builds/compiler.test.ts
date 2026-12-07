@@ -521,3 +521,84 @@ test("prewarmCompiler never throws when the compiler is unreachable", async () =
 
   expect(ok).toBe(false);
 });
+
+test("timing comes from result.json, or from the header of an older compiler", async () => {
+  const timing = {
+    engine: "pdflatex",
+    temperature: "warm",
+    inputPrepMs: 2,
+    compileMs: 90,
+    outputMs: 3,
+  };
+  const current = await harness(() => ({
+    pdf: "%PDF",
+    log: "ok",
+    timing,
+  })).run();
+  const legacy = await harness(() => ({
+    pdf: "%PDF",
+    log: "ok",
+    timing,
+    timingHeader: true,
+  })).run();
+
+  for (const output of [current, legacy]) {
+    expect(output.timing).toMatchObject({ ...timing, containerStartMs: 1 });
+    expect(output.timing.firstPdfByteMs).toBeNumber();
+  }
+});
+
+test("sticky fetch keeps Cloud Run's GAESA cookie in its store across instances", async () => {
+  const target = { url: new URL("https://compiler.run.app"), token: "secret" };
+  let saved: string | null = null;
+  const saves: string[] = [];
+  const cookies = {
+    load: () => saved,
+    save: (value: string) => {
+      saved = value;
+      saves.push(value);
+    },
+  };
+  const seen: Array<string | null> = [];
+  const transport = async (_path: string, init: RequestInit) => {
+    seen.push(new Headers(init.headers).get("Cookie"));
+    return new Response(null, {
+      status: 204,
+      headers: { "Set-Cookie": "GAESA=instance-a; Path=/; HttpOnly" },
+    });
+  };
+  const first = createStickyCompilerFetch({
+    projectId,
+    targets: () => [target],
+    transport,
+    cookies,
+  });
+  await first("/compile", { method: "POST" });
+  await first("/compile", { method: "POST" });
+
+  // A Durable Object woken from hibernation builds a new transport.
+  const second = createStickyCompilerFetch({
+    projectId,
+    targets: () => [target],
+    transport,
+    cookies,
+  });
+  await second("/compile", { method: "POST" });
+
+  expect(seen).toEqual([null, "GAESA=instance-a", "GAESA=instance-a"]);
+  // An unchanged cookie is not written again.
+  expect(saves).toEqual([
+    JSON.stringify({ [target.url.origin]: { GAESA: "instance-a" } }),
+  ]);
+
+  // A corrupt store starts with no cookies rather than failing.
+  const corrupt = createStickyCompilerFetch({
+    projectId,
+    targets: () => [target],
+    transport,
+    cookies: { load: () => "{not json", save: () => {} },
+  });
+  await corrupt("/compile", { method: "POST" });
+
+  expect(seen.at(-1)).toBeNull();
+});

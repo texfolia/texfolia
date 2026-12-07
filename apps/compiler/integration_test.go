@@ -220,6 +220,9 @@ func (p liveProject) compileLive(t *testing.T, request compileRequest) liveRespo
 	if err := json.Unmarshal(live.entries["result.json"], &live.result); err != nil {
 		t.Fatal(err)
 	}
+	if live.result.Timing != nil {
+		live.timing = *live.result.Timing
+	}
 	return live
 }
 

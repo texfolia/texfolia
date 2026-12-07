@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"log/slog"
 	"mime"
@@ -44,6 +43,8 @@ type service struct {
 	runs           map[string]*activeRun
 	cancelled      *cancellations
 	engineReleases map[string]string
+	// Build caches, saved after their slot is released.
+	cacheWrites latestWrites
 }
 
 type activeRun struct {
@@ -289,7 +290,11 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
-	defer s.scheduler.release(slot)
+	// The slot goes back as soon as the build's state is in memory, before its
+	// outputs are saved; every other way out of the handler releases it here.
+	var released sync.Once
+	release := func() { released.Do(func() { s.scheduler.release(slot) }) }
+	defer release()
 	if encoded, err := json.Marshal(placement{Container: s.bootID + "." + strconv.Itoa(slot.index), Outcome: outcome, WaitMs: *elapsedMs(queued)}); err == nil {
 		w.Header().Set("X-Compile-Placement", string(encoded))
 	}
@@ -304,50 +309,24 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 	}()
 	result, err := s.run(ctx, slot, request, headers.timeout, &timing)
 	_ = control.SetWriteDeadline(time.Now().Add(responseTimeout))
-	setTiming(w, &timing)
-	save := func(path string, body io.Reader, size int64) (artifactFile, error) {
-		key := buildKey(request.ProjectID, headers.id, path)
-		return artifactFile{Path: path, Key: key, SizeBytes: size}, s.artifacts.put(ctx, key, body, size)
-	}
 	if err != nil {
 		if ctx.Err() != nil {
 			err = errCancelled
 		}
 		var failure *httpError
 		if errors.As(err, &failure) && failure.logFile != nil {
-			saved, saveErr := save(failure.logFile.path, bytes.NewReader(failure.logFile.content), int64(len(failure.logFile.content)))
-			if saveErr == nil {
-				failure.files = []artifactFile{saved}
+			content := failure.logFile.content
+			key := buildKey(request.ProjectID, headers.id, failure.logFile.path)
+			if saveErr := s.artifacts.put(ctx, key, bytes.NewReader(content), int64(len(content))); saveErr == nil {
+				failure.files = []artifactFile{{Path: failure.logFile.path, Key: key, SizeBytes: int64(len(content))}}
 			} else {
 				log.Printf("Saving a failed build's log failed: %v", saveErr)
 			}
 		}
-		writeFailure(w, err)
+		writeCompileFailure(w, err, &timing)
 		return
 	}
-	defer result.close()
-	slot.writeResult(w, result, func(path string) (artifactFile, error) {
-		file, err := openRegular(result.source, "out/"+path)
-		if err != nil {
-			return artifactFile{}, err
-		}
-		defer file.Close()
-		stat, err := file.Stat()
-		if err != nil {
-			return artifactFile{}, err
-		}
-		return save(path, file, stat.Size())
-	}, func(cache []byte) error {
-		// The client may close the HTTP stream as soon as it reads TAR EOF;
-		// detach from request cancellation so the cache upload still completes.
-		cacheCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
-		defer cancel()
-		return s.artifacts.put(cacheCtx, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(cache), int64(len(cache)))
-	}, func(engine, hash string, compressed []byte) error {
-		fmtCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
-		defer cancel()
-		return s.artifacts.put(fmtCtx, fmtCacheKey(engine, hash), bytes.NewReader(compressed), int64(len(compressed)))
-	})
+	s.respond(ctx, w, slot, result, request, headers.id, &timing, release)
 }
 
 func (s *service) run(ctx context.Context, slot *slot, request *job, timeout time.Duration, timing *engineTiming) (*result, error) {

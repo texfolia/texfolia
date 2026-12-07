@@ -27,6 +27,9 @@ export type FixtureOutput = {
   omittedDiagnostics?: Record<string, number>;
   files?: Record<string, string | Uint8Array>;
   timing?: Record<string, unknown>;
+  // Send timing in the X-Compile-Timing header, as compilers before
+  // result.json carried it did.
+  timingHeader?: boolean;
 };
 
 /** Where the fixture saves outputs: the artifacts bucket the app reads. */
@@ -53,6 +56,13 @@ export async function fixtureResponse(
     outputs.set(pdfPath(request.job.mainFile), encode(output.pdf));
   if (!outputs.has(logPath(request.job.mainFile)))
     outputs.set(logPath(request.job.mainFile), encode(output.log ?? ""));
+  const timing = output.timing ?? {
+    engine: request.job.engine,
+    temperature: "warm",
+    inputPrepMs: 1,
+    compileMs: 1,
+    outputMs: 1,
+  };
   const files: SavedOutput[] = [];
   for (const [path, content] of outputs) {
     await save(folder + path, content);
@@ -75,6 +85,7 @@ export async function fixtureResponse(
         ...(output.pdf === undefined
           ? {}
           : { pdf: pdfPath(request.job.mainFile) }),
+        ...(output.timingHeader ? {} : { timing }),
       }),
     ),
   ]);
@@ -90,15 +101,9 @@ export async function fixtureResponse(
       status: output.status ?? (output.pdf === undefined ? 422 : 200),
       headers: {
         "Content-Type": "application/x-tar",
-        [compileHeaders.timing]: JSON.stringify(
-          output.timing ?? {
-            engine: request.job.engine,
-            temperature: "warm",
-            inputPrepMs: 1,
-            compileMs: 1,
-            outputMs: 1,
-          },
-        ),
+        ...(output.timingHeader
+          ? { [compileHeaders.timing]: JSON.stringify(timing) }
+          : {}),
         ...headers,
       },
     },

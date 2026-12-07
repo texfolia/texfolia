@@ -44,6 +44,8 @@ type slot struct {
 	workspaceFiles    map[string]string
 	workspaceOutDirs  map[string]bool
 	workspaceCleanOut []string
+	// out/ holds a failed build's outputs; the next compile restores the cache.
+	workspaceStaleOut bool
 
 	// Precompiled preamble (.fmt) binaries in slot RAM, keyed by engine+":"+hash.
 	fmtCache      map[string][]byte
@@ -90,6 +92,7 @@ func (s *slot) resetWorkspace() {
 	s.workspaceFiles = nil
 	s.workspaceOutDirs = nil
 	s.workspaceCleanOut = nil
+	s.workspaceStaleOut = false
 }
 
 func (s *slot) wipe() error {
