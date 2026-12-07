@@ -9,9 +9,16 @@ import type { AccountSettingsStore } from "./settings.functions";
 import type { Settings } from "./settings.schema";
 
 export type UserSettingsSection =
-  "Appearance" | "Editor" | "Spelling" | "Keyboard shortcuts" | "JSON";
+  | "Appearance"
+  | "Editor"
+  | "Spelling"
+  | "Keyboard shortcuts"
+  | "JSON";
 export type ProjectSettingsSection =
-  "Compile" | "Formatting" | "Spelling and grammar" | "Linting";
+  | "Compile"
+  | "Formatting"
+  | "Spelling and grammar"
+  | "Linting";
 export type SettingsSection = UserSettingsSection | ProjectSettingsSection;
 
 /** The open project, whose settings its editors share. */

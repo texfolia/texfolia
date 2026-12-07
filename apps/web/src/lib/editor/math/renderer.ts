@@ -10,7 +10,8 @@ type MacroContext = {
 type KatexMacros = Record<string, string | ((context: MacroContext) => string)>;
 
 export type MathRenderResult =
-  { ok: true; html: string } | { ok: false; error: string };
+  | { ok: true; html: string }
+  | { ok: false; error: string };
 
 const MAX_MATH_SOURCE_LENGTH = 20_000;
 

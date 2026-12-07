@@ -173,7 +173,14 @@ export const LatexRawBlock = Node.create({
 });
 
 export type LatexInlineKind =
-  "raw" | "math" | "cite" | "ref" | "url" | "comment" | "newline" | "linebreak";
+  | "raw"
+  | "math"
+  | "cite"
+  | "ref"
+  | "url"
+  | "comment"
+  | "newline"
+  | "linebreak";
 
 /** An inline piece of source: math, a citation, a comment, a line break… */
 export const LatexInline = Node.create({

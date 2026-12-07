@@ -2,7 +2,12 @@ import initWasm, { type InitInput, main as wasmMain } from "./wasm/tex_fmt.js";
 
 /** Log levels tex-fmt accepts for `verbosity`. `quiet` and `verbose` are upstream aliases of `error` and `info`. */
 export type TexFmtVerbosity =
-  "error" | "quiet" | "warn" | "info" | "verbose" | "trace";
+  | "error"
+  | "quiet"
+  | "warn"
+  | "info"
+  | "verbose"
+  | "trace";
 
 /**
  * Every `tex-fmt.toml` option that affects formatting, with upstream's names
