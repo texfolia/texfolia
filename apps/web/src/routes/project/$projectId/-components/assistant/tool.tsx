@@ -28,7 +28,7 @@ function ToolValue({ value, depth = 0 }: { value: unknown; depth?: number }) {
   }
   if (Array.isArray(value))
     return (
-      <ul className="space-y-1">
+      <ul className="flex flex-col gap-1">
         {value.map((item, index) => (
           <li key={index}>
             <ToolValue value={item} depth={depth + 1} />
@@ -38,7 +38,7 @@ function ToolValue({ value, depth = 0 }: { value: unknown; depth?: number }) {
     );
   if (value && typeof value === "object")
     return (
-      <dl className="space-y-2">
+      <dl className="flex flex-col gap-2">
         {Object.entries(value).map(([key, item]) => (
           <div key={key}>
             <dt className="text-muted-foreground mb-0.5 font-medium">
@@ -99,7 +99,7 @@ export function Tool({
   return (
     <TraceCollapsible>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="space-y-3 text-xs">
+      <TraceCollapsibleContent className="flex flex-col gap-3 text-xs">
         <div>
           <p className="mb-2 font-medium">Input</p>
           <ToolValue value={part.input ?? structured(part.arguments)} />
