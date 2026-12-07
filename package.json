@@ -40,11 +40,28 @@
   },
   "devDependencies": {
     "@changesets/cli": "^2.29.4",
+    "@tanstack/intent": "^0.5.7",
     "@types/bun": "^1.4.4",
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2009",
     "postcss": "8.5.33",
     "turbo": "^2.11.13"
+  },
+  "intent": {
+    "skills": [
+      "drizzle-kit",
+      "@tanstack/ai",
+      "@tanstack/hotkeys",
+      "@tanstack/markdown",
+      "@tanstack/react-hotkeys",
+      "@tanstack/react-router",
+      "@tanstack/react-start",
+      "@tanstack/react-table",
+      "@tanstack/router-core",
+      "@tanstack/start-client-core",
+      "@tanstack/start-server-core",
+      "@tanstack/table-core"
+    ]
   },
   "packageManager": "bun@1.4.5"
 }
