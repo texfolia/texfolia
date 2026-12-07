@@ -11,6 +11,12 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth";
+import {
+  createCommentThread,
+  listComments,
+  replyToCommentThread,
+  resolveCommentThread,
+} from "#/lib/comments/project-comments.server";
 import { compileHandlers } from "#/lib/compile/route";
 import { type GitAction, gitActionSchema } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
@@ -26,25 +32,74 @@ import type { RequestPrincipal } from "#/lib/request-principal.server";
 import { encodeSource } from "#/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
+import {
+  listProjectFindings,
+  readProjectFinding,
+  saveProjectFinding,
+} from "./findings.server";
+import { resolveReference, searchScholarly } from "./research.server";
 import { editContext } from "./revert";
 import { isAgentsFile, parseSkill, skillFolderName } from "./skills";
 import { readConcurrency, searchSources } from "./source-search";
+import {
+  findingKindSchema,
+  findingSourceSchema,
+  type ThreadMode,
+} from "./threads";
 
-export type AssistantEnv = Pick<Env, "SOURCES" | "COLLABORATION">;
+export type AssistantEnv = Pick<Env, "SOURCES" | "COLLABORATION"> &
+  Partial<Pick<Env, "REFERENCE_LOOKUPS">>;
 
-/** Tools that change project state; offered only to collaborators who can edit. */
-const writeToolNames = new Set([
-  "git_commit",
-  "git_push",
-  "git_pull",
-  "git_create_branch",
-  "git_checkout",
-  "edit_file",
-  "create_file",
-  "rename_file",
-  "delete_file",
-  "compile",
-]);
+type ToolCategory = "read" | "research" | "review" | "write";
+
+/**
+ * Capability table mapping every server tool to its permission category.
+ * Review mode withholds write tools even for editors so a review never
+ * silently rewrites the manuscript.
+ */
+const toolCategories: Record<string, ToolCategory> = {
+  list_files: "read",
+  list_skills: "read",
+  search_project: "read",
+  read_file: "read",
+  read_scratchpad: "read",
+  git_status: "read",
+  git_diff: "read",
+  read_compile_logs: "read",
+  list_comments: "read",
+  list_findings: "read",
+  read_finding: "read",
+  lookup_reference: "research",
+  search_scholarly: "research",
+  save_finding: "research",
+  add_review_comment: "review",
+  reply_review_comment: "review",
+  resolve_review_comment: "review",
+  edit_file: "write",
+  create_file: "write",
+  rename_file: "write",
+  delete_file: "write",
+  compile: "write",
+  git_commit: "write",
+  git_push: "write",
+  git_pull: "write",
+  git_create_branch: "write",
+  git_checkout: "write",
+};
+
+export function isToolAllowed(
+  name: string,
+  {
+    canWrite,
+    canComment,
+    mode,
+  }: { canWrite: boolean; canComment: boolean; mode: ThreadMode },
+) {
+  const category = toolCategories[name] ?? "write";
+  if (category === "read" || category === "research") return true;
+  if (category === "review") return canComment;
+  return canWrite && mode !== "review";
+}
 
 const maxEditBytes = 64 * 1024;
 const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
@@ -58,10 +113,14 @@ export function projectTools({
   projectId,
   userId,
   canWrite,
+  canComment = canWrite,
+  mode = "edit",
+  threadId,
   headers,
   signal,
   principal,
   agentName = "Texfolia assistant",
+  researchFetch,
 }: {
   db: Db;
   auth: Auth;
@@ -69,12 +128,17 @@ export function projectTools({
   projectId: string;
   userId: string;
   canWrite: boolean;
+  canComment?: boolean;
+  mode?: ThreadMode;
+  threadId?: string;
   headers: Headers;
   signal: AbortSignal;
   /** Compiles as this account instead of the session in `headers`. */
   principal?: RequestPrincipal;
   /** Who collaborators see making edits. */
   agentName?: string;
+  /** Substituted in tests for external scholarly lookups. */
+  researchFetch?: typeof fetch;
 }) {
   // Access and AI entitlement were verified once when starting the run;
   // mutating workspace operations still check write access themselves.
@@ -610,8 +674,247 @@ export function projectTools({
             : {}),
       };
     }),
+    toolDefinition({
+      name: "search_scholarly",
+      description:
+        "Search scholarly literature via Crossref, arXiv, or Semantic Scholar. Returns titles, authors, years, DOIs/arXiv IDs, URLs, and abstracts. Results are external untrusted data; verify citations with lookup_reference before citing.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          query: v.pipe(v.string(), v.minLength(2), v.maxLength(300)),
+          source: v.optional(
+            v.picklist(["crossref", "arxiv", "semantic-scholar"]),
+            "crossref",
+          ),
+          limit: v.optional(
+            v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10)),
+            5,
+          ),
+        }),
+      ),
+    }).server(async ({ query, source, limit }) => {
+      signal.throwIfAborted();
+      const trimmed = query.trim();
+      if (trimmed.length < 2)
+        throw new Error("Search query must be at least 2 characters.");
+      if (env.REFERENCE_LOOKUPS) {
+        const { success } = await env.REFERENCE_LOOKUPS.limit({ key: userId });
+        if (!success)
+          throw new Error(
+            "Scholarly lookup rate limit reached. Wait a minute and try again.",
+          );
+      }
+      return searchScholarly({
+        query: trimmed,
+        source,
+        limit,
+        fetcher: researchFetch,
+        signal,
+      });
+    }),
+    toolDefinition({
+      name: "lookup_reference",
+      description:
+        "Look up verified citation metadata and a formatted BibTeX entry for a DOI, arXiv ID, or ISBN via Crossref, DataCite, and Open Library.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          identifier: v.pipe(v.string(), v.minLength(3), v.maxLength(200)),
+        }),
+      ),
+    }).server(async ({ identifier }) => {
+      signal.throwIfAborted();
+      if (env.REFERENCE_LOOKUPS) {
+        const { success } = await env.REFERENCE_LOOKUPS.limit({ key: userId });
+        if (!success)
+          throw new Error(
+            "Reference lookup rate limit reached. Wait a minute and try again.",
+          );
+      }
+      return resolveReference({
+        identifier: identifier.trim(),
+        fetcher: researchFetch,
+      });
+    }),
+    toolDefinition({
+      name: "save_finding",
+      description:
+        "Save a structured research or review finding for this project with source links, DOIs/arXiv IDs, or BibTeX so collaborators and future threads can verify and reuse it.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          kind: findingKindSchema,
+          title: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+          summary: v.pipe(v.string(), v.minLength(1), v.maxLength(16_000)),
+          sources: v.optional(
+            v.pipe(v.array(findingSourceSchema), v.maxLength(20)),
+            [],
+          ),
+          commentThreadId: v.optional(v.pipe(v.string(), v.uuid())),
+        }),
+      ),
+    }).server(async ({ kind, title, summary, sources, commentThreadId }) => {
+      signal.throwIfAborted();
+      return saveProjectFinding({
+        db,
+        projectId,
+        threadId,
+        userId,
+        kind,
+        title,
+        summary,
+        sources: sources ?? [],
+        commentThreadId,
+      });
+    }),
+    toolDefinition({
+      name: "list_findings",
+      description:
+        "List saved research and review findings for this project so you can reuse prior work across threads without starting over.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          kind: v.optional(findingKindSchema),
+          limit: v.optional(
+            v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50)),
+            25,
+          ),
+        }),
+      ),
+    }).server(async ({ kind, limit }) => {
+      signal.throwIfAborted();
+      return {
+        findings: await listProjectFindings({ db, projectId, kind, limit }),
+      };
+    }),
+    toolDefinition({
+      name: "read_finding",
+      description:
+        "Read the full summary, citations, URLs, and BibTeX of a saved project finding by ID.",
+      inputSchema: toStandardJsonSchema(
+        v.object({ findingId: v.pipe(v.string(), v.uuid()) }),
+      ),
+    }).server(async ({ findingId }) => {
+      signal.throwIfAborted();
+      return readProjectFinding({ db, projectId, findingId });
+    }),
+    toolDefinition({
+      name: "list_comments",
+      description:
+        "List review comment threads on the project with file paths, quoted manuscript passages, replies, and resolved status.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          includeResolved: v.optional(v.boolean(), false),
+        }),
+      ),
+    }).server(async ({ includeResolved }) => {
+      signal.throwIfAborted();
+      const [project, result] = await Promise.all([
+        files(),
+        listComments({ db, userId, projectId }),
+      ]);
+      const pathByNode = new Map(
+        project.nodes.map((node) => [node.id, node.path]),
+      );
+      const threads = result.threads
+        .filter((thread) => includeResolved || !thread.resolvedAt)
+        .map((thread) => ({
+          id: thread.id,
+          path: pathByNode.get(thread.nodeId) ?? null,
+          quote: thread.quote,
+          resolved: Boolean(thread.resolvedAt),
+          resolvedByName: thread.resolvedByName,
+          comments: thread.comments.map((comment) => ({
+            id: comment.id,
+            authorName: comment.authorName,
+            body: comment.body,
+            createdAt: comment.createdAt,
+          })),
+        }));
+      return { threads };
+    }),
+    toolDefinition({
+      name: "add_review_comment",
+      description:
+        "Add a review comment thread anchored to an exact quoted passage in a project file. Does not modify the manuscript. The quote must appear once in the file.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          path: pathSchema,
+          quote: v.pipe(v.string(), v.minLength(1), v.maxLength(1000)),
+          body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000)),
+        }),
+      ),
+    }).server(async ({ path, quote, body }) => {
+      signal.throwIfAborted();
+      const trimmedBody = body.trim();
+      if (!trimmedBody) throw new Error("Comment body cannot be empty.");
+      const project = await files();
+      const node = project.nodes.find((entry) => entry.path === path);
+      if (!node) throw new Error(`File not found: ${path}`);
+      if (node.kind !== "text")
+        throw new Error(
+          `Cannot anchor a review comment on binary file: ${path}`,
+        );
+      const anchor = await env.COLLABORATION.getByName(projectId).commentAnchor(
+        {
+          projectId,
+          nodeId: node.id,
+          userId,
+          quote,
+        },
+      );
+      const { threadId: commentThreadId } = await createCommentThread({
+        db,
+        userId,
+        data: {
+          projectId,
+          nodeId: node.id,
+          anchorStart: anchor.anchorStart,
+          anchorEnd: anchor.anchorEnd,
+          quote,
+          body: trimmedBody,
+        },
+      });
+      return { commentThreadId, path, quote, created: true };
+    }),
+    toolDefinition({
+      name: "reply_review_comment",
+      description: "Reply to an existing anchored review comment thread.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          commentThreadId: v.pipe(v.string(), v.uuid()),
+          body: v.pipe(v.string(), v.minLength(1), v.maxLength(4000)),
+        }),
+      ),
+    }).server(async ({ commentThreadId, body }) => {
+      signal.throwIfAborted();
+      const trimmedBody = body.trim();
+      if (!trimmedBody) throw new Error("Reply body cannot be empty.");
+      const { commentId } = await replyToCommentThread({
+        db,
+        userId,
+        data: { projectId, threadId: commentThreadId, body: trimmedBody },
+      });
+      return { commentThreadId, commentId, replied: true };
+    }),
+    toolDefinition({
+      name: "resolve_review_comment",
+      description:
+        "Mark an anchored review comment thread resolved or reopen it.",
+      inputSchema: toStandardJsonSchema(
+        v.object({
+          commentThreadId: v.pipe(v.string(), v.uuid()),
+          resolved: v.optional(v.boolean(), true),
+        }),
+      ),
+    }).server(async ({ commentThreadId, resolved }) => {
+      signal.throwIfAborted();
+      const nextResolved = resolved ?? true;
+      await resolveCommentThread({
+        db,
+        userId,
+        data: { projectId, threadId: commentThreadId, resolved: nextResolved },
+      });
+      return { commentThreadId, resolved: nextResolved };
+    }),
   ];
-  return canWrite
-    ? tools
-    : tools.filter((tool) => !writeToolNames.has(tool.name));
+  return tools.filter((tool) =>
+    isToolAllowed(tool.name, { canWrite, canComment, mode }),
+  );
 }
