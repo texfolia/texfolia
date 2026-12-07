@@ -73,6 +73,7 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "schema:rules": "bun --conditions=@texfolia/source scripts/schema-rules.ts && bun fmt ../latex/schemas/texfolia.schema.json",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"

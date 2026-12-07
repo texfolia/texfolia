@@ -5,19 +5,11 @@
     "dev": {
       "extends": false
     },
-    // Go tools check the Go sources; oxlint and oxfmt check the fixture
-    // script, README, YAML and JSON fixtures.
-    "lint": {
-      "command": ["sh", "-ec", "go vet ./... && oxlint"]
-    },
-    "format": {
-      "command": ["sh", "-ec", "go fmt ./... && oxfmt"]
-    },
     "format:check": {
       "command": [
         "sh",
         "-ec",
-        "files=$(gofmt -l .); test -z \"$files\" || { printf '%s\\n' \"$files\"; exit 1; }; oxfmt --check"
+        "files=$(gofmt -l .); test -z \"$files\" || { printf '%s\\n' \"$files\"; exit 1; }"
       ]
     },
     "test": {

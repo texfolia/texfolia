@@ -28,6 +28,7 @@
     "latex-core:bench": "TEXFOLIA_WASM_DIR=target/texfolia-wasm bun scripts/latex-core/browser-bench.ts",
     "latex-core:parity": "TEXFOLIA_WASM_DIR=target/texfolia-wasm bun --conditions=@texfolia/source scripts/latex-core/parity.ts",
     "lint": "turbo run lint format:check lint:root format:check:root check:repo",
+    "lint:fix": "turbo run lint:fix lint:fix:root",
     "release": "bun scripts/release.mjs",
     "release:check": "bun scripts/release.mjs --check",
     "test": "turbo run test",

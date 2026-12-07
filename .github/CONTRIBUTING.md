@@ -29,7 +29,8 @@ bun run test
 ```
 
 `bun run format` formats every workspace: Oxfmt for TypeScript, JSON,
-Markdown, YAML and TOML, `gofmt` for Go, and `cargo fmt` for Rust.
+Markdown, YAML and TOML, `go fmt` for Go, and `cargo fmt` for Rust.
+`bun run lint:fix` applies Oxlint's and clippy's automatic fixes.
 
 CI also runs browser, database and engine suites for the areas a change
 touches. Commit messages follow

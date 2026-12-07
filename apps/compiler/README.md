@@ -40,9 +40,9 @@ Turbo runs this module through `go.work`. Run them from the repository root.
 | `bun run dev:compiler`                                                  | Start local infrastructure and run the compiler |
 | `docker build -f apps/compiler/Dockerfile -t texfolia-compiler:local .` | Build the production compiler image             |
 | `bunx turbo run test --filter=compiler`                                 | `go test -race`, with a stand-in for latexmk    |
-| `bunx turbo run lint --filter=compiler`                                 | `go vet`, and Oxlint on the fixture script      |
+| `bunx turbo run lint --filter=compiler`                                 | `go vet`                                        |
 | `bunx turbo run build --filter=compiler`                                | Build the binary                                |
-| `bunx turbo run format:check --filter=compiler`                         | Fail on any `gofmt` or Oxfmt difference         |
+| `bunx turbo run format:check --filter=compiler`                         | Fail on any `gofmt` difference                  |
 
 `-race` needs a C compiler. Without one, run
 `CGO_ENABLED=0 go test ./...` in this directory.

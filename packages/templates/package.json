@@ -15,6 +15,7 @@
     "format:check": "oxfmt --check",
     "generate": "bun scripts/generate.ts",
     "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "previews": "bun scripts/previews.ts",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"

@@ -18,6 +18,7 @@
     "format:check": "oxfmt --check",
     "generate-routes": "bun run scripts/generate-routes.ts",
     "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "preview": "vite preview",
     "test": "bun test --conditions=@texfolia/source --parallel",
     "test:ai-assistant": "bun run test/ai-assistant.ts",
