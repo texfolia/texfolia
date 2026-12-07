@@ -139,3 +139,9 @@ test("zero-length regex matches do not loop and can insert text", () => {
   expect(plan.error).toBeUndefined();
   expect(applyTextEdits(text, plan.edits)).toBe("% one\n% two");
 });
+
+test("accepts readonly source entry tuples", () => {
+  const entries = [["main.tex", "alpha"]] as const;
+  const result = searchProject(entries, "alpha");
+  expect(result.total).toBe(1);
+});

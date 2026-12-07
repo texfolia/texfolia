@@ -27,7 +27,6 @@
     "typeAware": true
   },
   "ignorePatterns": [
-    ".agents/skills/*",
     "apps/*/src/routeTree.gen.ts",
     "apps/web/worker-configuration.d.ts",
     "packages/codemirror-lang-latex/src/syntax/parser.js",
