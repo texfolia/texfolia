@@ -73,6 +73,7 @@ type result struct {
 	source    *os.Root
 	artifacts []string
 	builtFmt  *builtPreambleFmt
+	fmtBuild  *fmtBuild
 	// inspect fills in the log and convergence. It must run, and
 	// succeed, before anything else reads them.
 	inspect func() error
@@ -88,6 +89,7 @@ type buildLog struct {
 }
 
 func (r *result) close() {
+	r.fmtBuild.wait()
 	_ = r.pdf.Close()
 	_ = r.source.Close()
 }
@@ -418,6 +420,9 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 	if err = s.prepare(p); err != nil {
 		return nil, err
 	}
+	if p.awaitPreamble != nil {
+		p.preamble = p.awaitPreamble()
+	}
 	// Invalidate warm workspace reuse until this compile succeeds and its
 	// outputs pass validation, so failed or timed-out runs always rebuild cleanly.
 	s.workspaceEngine = ""
@@ -431,7 +436,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		timing.PassMode = "full"
 	}
 
-	pf := s.preparePreambleFmt(ctx, p, timeout, timing)
+	pf, deferredFmt := s.preparePreambleFmt(ctx, p, fastPass, timeout, timing)
 	restoredMain := true
 	var restoreMainFn func()
 	restoreMain := func() {
@@ -493,7 +498,11 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			_ = root.Close()
 		}
 		if isFormatError(string(stdout.data), string(stderr.data), quickLog) {
-			s.dropSlotFmt(p.engine+":"+pf.hash, pf.hash)
+			// A format TeX rejects once is rejected again, from R2 too.
+			key := fmtKey(p.engine, pf.hash)
+			p.fmt.drop(key)
+			p.fmt.markFailed(key)
+			timing.PreambleStatus = "failed"
 			restoreMain()
 			pf = nil
 			miss := false
@@ -586,6 +595,9 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		source:        source,
 		artifacts:     artifacts,
 		builtFmt:      builtFmt,
+	}
+	if deferredFmt != nil {
+		r.fmtBuild = s.buildPreambleFmtLater(p, deferredFmt)
 	}
 	// The PDF can stream now. The log is read while it does.
 	r.inspect = func() error {

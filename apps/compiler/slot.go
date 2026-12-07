@@ -46,11 +46,6 @@ type slot struct {
 	workspaceCleanOut []string
 	// out/ holds a failed build's outputs; the next compile restores the cache.
 	workspaceStaleOut bool
-
-	// Precompiled preamble (.fmt) binaries in slot RAM, keyed by engine+":"+hash.
-	fmtCache      map[string][]byte
-	fmtCacheOrder []string
-	fmtCacheBytes int64
 }
 
 func newSlot(workDir string, index, uidBase int) *slot {
@@ -98,7 +93,6 @@ func (s *slot) resetWorkspace() {
 func (s *slot) wipe() error {
 	s.box.reap()
 	s.affinity, s.blobs, s.cache, s.cacheEngine = "", map[string]blob{}, nil, ""
-	s.fmtCache, s.fmtCacheOrder, s.fmtCacheBytes = nil, nil, 0
 	s.resetWorkspace()
 	return os.RemoveAll(s.dir)
 }

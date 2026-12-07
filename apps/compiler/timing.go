@@ -21,6 +21,8 @@ type engineTiming struct {
 	LogParseMs       *float64 `json:"logParseMs,omitempty"`
 	PreambleCacheHit *bool    `json:"preambleCacheHit,omitempty"`
 	PreambleBuildMs  *float64 `json:"preambleBuildMs,omitempty"`
+	// hit, built, deferred (dumped after a fast pass), failed (skipped), or busy.
+	PreambleStatus string `json:"preambleStatus,omitempty"`
 }
 
 func elapsedMs(start time.Time) *float64 { return ms(time.Since(start)) }

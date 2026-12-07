@@ -12,6 +12,21 @@ import (
 	"testing"
 )
 
+// diskSources reads files written by writeTempFiles, hashing each as the app
+// names a saved source.
+func diskSources(t *testing.T, files map[string]string) preambleSources {
+	t.Helper()
+	hashes := make(map[string]string, len(files))
+	for rel, full := range files {
+		data, err := os.ReadFile(full)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hashes[rel] = hashSource(string(data))
+	}
+	return preambleSources{hashes: hashes, read: func(rel string) ([]byte, error) { return os.ReadFile(files[rel]) }}
+}
+
 func writeTempFiles(t *testing.T, files map[string]string) map[string]string {
 	t.Helper()
 	dir := t.TempDir()
@@ -43,7 +58,7 @@ func TestExtractPreambleAndLineNumberPreservation(t *testing.T) {
 	}, "\n") + "\n"
 
 	files := writeTempFiles(t, map[string]string{"main.tex": mainSrc})
-	info, raw, ok := extractPreamble("pdflatex", "TeX Live 2025", "main.tex", files)
+	info, ok := extractPreamble("pdflatex", "TeX Live 2025", "main.tex", diskSources(t, files))
 	if !ok {
 		t.Fatal("expected standard preamble to be detected")
 	}
@@ -54,7 +69,7 @@ func TestExtractPreambleAndLineNumberPreservation(t *testing.T) {
 		t.Fatalf("expected 64-char sha256 hex, got %q", info.hash)
 	}
 
-	stripped := string(buildStrippedMain(raw, info))
+	stripped := string(buildStrippedMain(info.main, info))
 	origLines := strings.Split(mainSrc, "\n")
 	strippedLines := strings.Split(stripped, "\n")
 	if len(strippedLines) != len(origLines) {
@@ -88,7 +103,7 @@ func TestExtractPreambleHashInvalidation(t *testing.T) {
 		for k, v := range overrides {
 			merged[k] = v
 		}
-		info, _, ok := extractPreamble("pdflatex", release, mainFile, writeTempFiles(t, merged))
+		info, ok := extractPreamble("pdflatex", release, mainFile, diskSources(t, writeTempFiles(t, merged)))
 		if !ok {
 			t.Fatalf("extractPreamble failed for %v", overrides)
 		}
@@ -163,7 +178,7 @@ func TestExtractPreambleRejectsIncompatibleConstructs(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			files := writeTempFiles(t, map[string]string{"main.tex": tc.src})
-			if _, _, ok := extractPreamble(tc.engine, "TeX Live 2025", "main.tex", files); ok {
+			if _, ok := extractPreamble(tc.engine, "TeX Live 2025", "main.tex", diskSources(t, files)); ok {
 				t.Fatalf("expected %s to be rejected", tc.name)
 			}
 		})
@@ -411,7 +426,7 @@ func TestPreambleFmtFallbackAndExactErrorLines(t *testing.T) {
 
 	// 3. Corrupt R2 .fmt triggers format-error detection, eviction, and transparent standard fallback.
 	files := writeTempFiles(t, map[string]string{"main.tex": normalDoc})
-	info, _, ok := extractPreamble("pdflatex", "pdfTeX 3.141592653-2.6-1.40.28 (TeX Live 2025)", "main.tex", files)
+	info, ok := extractPreamble("pdflatex", "pdfTeX 3.141592653-2.6-1.40.28 (TeX Live 2025)", "main.tex", diskSources(t, files))
 	if !ok {
 		t.Fatal("extractPreamble failed")
 	}

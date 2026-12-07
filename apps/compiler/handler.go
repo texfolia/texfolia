@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"sync"
@@ -43,6 +44,7 @@ type service struct {
 	runs           map[string]*activeRun
 	cancelled      *cancellations
 	engineReleases map[string]string
+	fmt            *fmtStore
 	// Build caches, saved after their slot is released.
 	cacheWrites latestWrites
 }
@@ -95,6 +97,10 @@ func newService(c config, store storage) (*service, error) {
 	if err := serviceDir(c.workDir, c.uidBase > 0); err != nil {
 		return nil, err
 	}
+	formats, err := newFmtStore(filepath.Join(c.workDir, "fmt"), c.uidBase > 0)
+	if err != nil {
+		return nil, err
+	}
 	identity := make([]byte, 8)
 	if _, err := rand.Read(identity); err != nil {
 		return nil, err
@@ -109,6 +115,7 @@ func newService(c config, store storage) (*service, error) {
 		runs:           map[string]*activeRun{},
 		cancelled:      &cancellations{ids: map[string]bool{}},
 		engineReleases: map[string]string{},
+		fmt:            formats,
 	}
 	for index := range c.slots {
 		s.slots = append(s.slots, newSlot(c.workDir, index, c.uidBase))
@@ -123,7 +130,7 @@ func newService(c config, store storage) (*service, error) {
 	return s, nil
 }
 
-// Close stops every compile and forgets every slot's sources.
+// Close stops every compile and forgets every slot's sources and every format.
 func (s *service) Close() error {
 	s.mu.Lock()
 	for _, run := range s.runs {
@@ -136,6 +143,9 @@ func (s *service) Close() error {
 		if err := slot.wipe(); err != nil && failure == nil {
 			failure = err
 		}
+	}
+	if err := s.fmt.close(); err != nil && failure == nil {
+		failure = err
 	}
 	return failure
 }
@@ -338,21 +348,23 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 	if err != nil {
 		return nil, err
 	}
-	paths, err := slot.fetch(ctx, request, files, s.sources, s.artifacts, timing)
+	paths, preamble, err := slot.fetch(ctx, request, files, s.sources, s.artifacts, timing, s.lookupPreamble(request.Engine, request.MainFile, request.Clean))
 	if err != nil {
 		return nil, err
 	}
+	// The compile waits for the preamble once the run directory is laid out.
+	defer preamble()
 	timing.CacheUsed = hasAuxCache(slot.cache)
 	p := project{
-		engine:         request.Engine,
-		mainFile:       request.MainFile,
-		files:          paths,
-		cache:          slot.cache,
-		clean:          request.Clean,
-		fast:           request.Fast && !request.Clean,
-		bibDigest:      bibDigest(files),
-		texLiveRelease: s.engineRelease(request.Engine),
-		artifacts:      s.artifacts,
+		engine:        request.Engine,
+		mainFile:      request.MainFile,
+		files:         paths,
+		cache:         slot.cache,
+		clean:         request.Clean,
+		fast:          request.Fast && !request.Clean,
+		bibDigest:     bibDigest(files),
+		awaitPreamble: preamble,
+		fmt:           s.fmt,
 	}
 	result, err := slot.compile(ctx, p, timeout, timing)
 	if timing.InputPrepMs != nil && timing.CompileMs != nil {
@@ -406,6 +418,12 @@ func (s *service) prewarm(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	// The first compile of an engine would otherwise wait for its version.
+	if request.Engine != "" {
+		var release sync.WaitGroup
+		defer release.Wait()
+		release.Go(func() { s.engineRelease(request.Engine) })
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	slot, outcome, ok := s.scheduler.tryAcquireForPrewarm(request.ProjectID)
 	if !ok {
@@ -429,7 +447,11 @@ func (s *service) prewarm(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if err := slot.hydrate(ctx, request.ProjectID, request.Engine, files, s.sources, s.artifacts); err != nil {
+	var lookup preambleLookup
+	if request.MainFile != "" {
+		lookup = s.lookupPreamble(request.Engine, request.MainFile, false)
+	}
+	if err := slot.hydrate(ctx, request.ProjectID, request.Engine, files, s.sources, s.artifacts, lookup); err != nil {
 		log.Printf("Prewarm hydration failed: %v", err)
 	}
 	w.WriteHeader(http.StatusNoContent)
