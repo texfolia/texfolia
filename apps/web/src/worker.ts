@@ -20,6 +20,7 @@ import {
   withSecurityHeaders,
 } from "./lib/security-headers";
 
+export { ProjectAgents } from "./lib/ai/agent-room.server";
 export {
   CompileUsage,
   ProjectBuilds,

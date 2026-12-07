@@ -41,10 +41,38 @@ export const storedMessageSchema = v.object({
   ),
 });
 export type StoredMessage = v.InferOutput<typeof storedMessageSchema>;
+export const threadVisibilitySchema = v.picklist(["private", "shared"]);
+export type ThreadVisibility = v.InferOutput<typeof threadVisibilitySchema>;
+export const threadModeSchema = v.picklist(["edit", "research", "review"]);
+export type ThreadMode = v.InferOutput<typeof threadModeSchema>;
+export const findingKindSchema = v.picklist(["research", "review"]);
+export type FindingKind = v.InferOutput<typeof findingKindSchema>;
+export const findingSourceSchema = v.object({
+  label: v.pipe(v.string(), v.minLength(1), v.maxLength(300)),
+  url: v.optional(v.pipe(v.string(), v.maxLength(2000))),
+  doi: v.optional(v.pipe(v.string(), v.maxLength(200))),
+  arxivId: v.optional(v.pipe(v.string(), v.maxLength(100))),
+  isbn: v.optional(v.pipe(v.string(), v.maxLength(50))),
+  bibtex: v.optional(v.pipe(v.string(), v.maxLength(8000))),
+  quote: v.optional(v.pipe(v.string(), v.maxLength(2000))),
+});
+export type FindingSource = v.InferOutput<typeof findingSourceSchema>;
+export const activeRunSchema = v.object({
+  runId: v.string(),
+  startedBy: v.nullable(v.string()),
+  startedByName: v.optional(v.nullable(v.string())),
+  startedAt: v.string(),
+});
+export type ActiveRun = v.InferOutput<typeof activeRunSchema>;
 export const threadSchema = v.object({
   id: v.pipe(v.string(), v.uuid()),
   title: v.string(),
   model: v.nullable(v.string()),
+  visibility: v.optional(threadVisibilitySchema, "private"),
+  mode: v.optional(threadModeSchema, "edit"),
+  ownerId: v.optional(v.string()),
+  ownerName: v.optional(v.nullable(v.string())),
+  activeRun: v.optional(v.nullable(activeRunSchema), null),
   updatedAt: v.string(),
 });
 export type AssistantThread = v.InferOutput<typeof threadSchema>;
@@ -65,6 +93,8 @@ export const threadActionSchema = v.variant("kind", [
       v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
       "New chat",
     ),
+    visibility: v.optional(threadVisibilitySchema, "private"),
+    mode: v.optional(threadModeSchema, "edit"),
   }),
   v.object({
     kind: v.literal("rename"),
@@ -76,6 +106,16 @@ export const threadActionSchema = v.variant("kind", [
     kind: v.literal("model"),
     id: v.pipe(v.string(), v.uuid()),
     model: v.nullable(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
+  }),
+  v.object({
+    kind: v.literal("visibility"),
+    id: v.pipe(v.string(), v.uuid()),
+    visibility: threadVisibilitySchema,
+  }),
+  v.object({
+    kind: v.literal("mode"),
+    id: v.pipe(v.string(), v.uuid()),
+    mode: threadModeSchema,
   }),
 ]);
 

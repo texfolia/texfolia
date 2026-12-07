@@ -120,6 +120,9 @@ export function createAssistantThreadsStore(
             id: tempId,
             title: "New chat",
             model: null,
+            visibility: "private",
+            mode: "edit",
+            activeRun: null,
             updatedAt: new Date().toISOString(),
           })
           .when("settled");

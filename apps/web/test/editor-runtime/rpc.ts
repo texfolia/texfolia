@@ -203,6 +203,10 @@ export async function changeProjectAssistantThread() {
   return Response.json({ ok: true });
 }
 
+export async function cancelProjectAssistantRun() {
+  return Response.json({ cancelled: false });
+}
+
 export function saveAssistantPreferences() {
   return getAssistantConfiguration();
 }

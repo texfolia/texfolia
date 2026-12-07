@@ -15,6 +15,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { organization, user } from "../auth-schema";
+import { projectCommentThread } from "./comments";
 import { project } from "./projects";
 
 export const aiRunStatus = pgEnum("ai_run_status", [
@@ -29,6 +30,16 @@ export const aiRequestStatus = pgEnum("ai_request_status", [
   "reported",
   "needs_review",
 ]);
+export const aiThreadVisibility = pgEnum("ai_thread_visibility", [
+  "private",
+  "shared",
+]);
+export const aiThreadMode = pgEnum("ai_thread_mode", [
+  "edit",
+  "research",
+  "review",
+]);
+export const aiFindingKind = pgEnum("ai_finding_kind", ["research", "review"]);
 const money = (name: string) => bigint(name, { mode: "number" });
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -86,14 +97,72 @@ export const aiThread = pgTable(
       .references(() => project.id, { onDelete: "cascade" }),
     title: text("title").notNull().default("New chat"),
     model: text("model"),
+    visibility: aiThreadVisibility("visibility").notNull().default("private"),
+    mode: aiThreadMode("mode").notNull().default("edit"),
     activeRunId: text("active_run_id"),
     activeRunAt: time("active_run_at"),
+    activeRunBy: text("active_run_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
     createdAt: time("created_at").notNull().defaultNow(),
     updatedAt: time("updated_at").notNull().defaultNow(),
   },
   (t) => [
     index("ai_thread_user_project_idx").on(t.userId, t.projectId, t.updatedAt),
+    index("ai_thread_project_visibility_idx").on(
+      t.projectId,
+      t.visibility,
+      t.updatedAt,
+    ),
     index("ai_thread_project_id_idx").on(t.projectId),
+    index("ai_thread_active_run_by_idx").on(t.activeRunBy),
+  ],
+);
+
+export type AiFindingSource = {
+  label: string;
+  url?: string;
+  doi?: string;
+  arxivId?: string;
+  isbn?: string;
+  bibtex?: string;
+  quote?: string;
+};
+
+/**
+ * Structured research and review findings shared across a project's threads so
+ * collaborators and subsequent agent runs can verify and reuse them.
+ */
+export const aiFinding = pgTable(
+  "ai_finding",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").references(() => aiThread.id, {
+      onDelete: "set null",
+    }),
+    kind: aiFindingKind("kind").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    sources: jsonb("sources").$type<AiFindingSource[]>().notNull().default([]),
+    commentThreadId: uuid("comment_thread_id").references(
+      () => projectCommentThread.id,
+      { onDelete: "set null" },
+    ),
+    createdBy: text("created_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: time("created_at").notNull().defaultNow(),
+    updatedAt: time("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("ai_finding_project_updated_idx").on(t.projectId, t.updatedAt),
+    index("ai_finding_project_kind_idx").on(t.projectId, t.kind, t.updatedAt),
+    index("ai_finding_thread_id_idx").on(t.threadId),
+    index("ai_finding_comment_thread_id_idx").on(t.commentThreadId),
+    index("ai_finding_created_by_idx").on(t.createdBy),
   ],
 );
 

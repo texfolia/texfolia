@@ -98,8 +98,34 @@ export const changeProjectAssistantThread = createServerFn({ method: "POST" })
       projectId: data.projectId,
       context,
       sameOrigin: true,
-      operation: ({ userId }) =>
-        manageAssistantThread(context.db, data.projectId, userId, data.action),
+      operation: ({ userId, canWrite }) =>
+        manageAssistantThread(
+          context.db,
+          data.projectId,
+          userId,
+          data.action,
+          canWrite,
+        ),
+    });
+  });
+
+export const cancelProjectAssistantRun = createServerFn({ method: "POST" })
+  .validator(v.object({ ...projectIdSchema.entries, threadId: v.string() }))
+  .handler(async ({ context, data }) => {
+    const { assistantRequest } = await import("./assistant.server");
+    const { cancelAssistantRun } = await import("./chat.server");
+    return assistantRequest({
+      request: getRequest(),
+      projectId: data.projectId,
+      context,
+      sameOrigin: true,
+      operation: (access) =>
+        cancelAssistantRun({
+          db: context.db,
+          projectId: data.projectId,
+          threadId: data.threadId,
+          access,
+        }),
     });
   });
 
