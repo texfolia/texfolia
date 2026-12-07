@@ -23,11 +23,14 @@ Install Go, [Rust](https://rustup.rs) with rustup (it reads
 test suite. Turbo runs the Rust checks with the others.
 
 ```sh
-bun run lint
-bun run format:check
+bun run lint       # lint and formatting checks; changes no files
 bun run typecheck
 bun run test
 ```
+
+`bun run format` formats every workspace: Oxfmt for TypeScript, JSON,
+Markdown, YAML and TOML, `go fmt` for Go, and `cargo fmt` for Rust.
+`bun run lint:fix` applies Oxlint's and clippy's automatic fixes.
 
 CI also runs browser, database and engine suites for the areas a change
 touches. Commit messages follow

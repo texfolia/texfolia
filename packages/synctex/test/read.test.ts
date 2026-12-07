@@ -54,6 +54,7 @@ describe("reading", () => {
       expect(answers(await readSyncTex(source, { resolveInput }))).toEqual(
         expected,
       );
+
     expect(answers(parseSyncTex(bytes, { resolveInput }))).toEqual(expected);
   });
 
@@ -66,11 +67,13 @@ describe("reading", () => {
 
   test("reads Windows line endings", () => {
     const crlf = text.replaceAll("\n", "\r\n");
+
     expect(answers(parseSyncTex(crlf, { resolveInput }))).toEqual(expected);
   });
 
   test("keeps every input under its recorded path without a resolver", () => {
     const synctex = parseSyncTex(text);
+
     expect(synctex.files).toContain(
       "/tmp/synctex-fixture/source/./appendices/one.tex",
     );
@@ -84,11 +87,14 @@ describe("reading", () => {
       resolveInput: (path) =>
         path.endsWith("/appendices/one.tex") ? "appendix.tex" : undefined,
     });
+
     expect(synctex.files).toEqual(["appendix.tex"]);
     expect(synctex.forward("main.tex", 5)).toEqual([]);
     // Page 1 has no line from the appendix.
     expect(synctex.inverse(1, 300, 150)).toBeNull();
+
     const [box] = synctex.forward("appendix.tex", 2);
+
     expect(
       synctex.inverse(2, box!.x + 10, box!.y + box!.height / 2),
     ).toMatchObject({ path: "appendix.tex", line: 2 });
@@ -96,6 +102,7 @@ describe("reading", () => {
 
   test("rejects files that are not SyncTeX, incomplete or transformed", async () => {
     const fail = (content: string) => () => parseSyncTex(content);
+
     expect(fail("not synctex")).toThrow(SyncTexError);
     expect(fail("SyncTeX Version:2\nContent:\nPostamble:\n")).toThrow(
       "Not a SyncTeX v1 file",
@@ -136,9 +143,11 @@ describe("reading", () => {
   test("stops reading when aborted", async () => {
     const controller = new AbortController();
     controller.abort(new Error("stop"));
+
     await expect(
       readSyncTex(gzip, { signal: controller.signal }),
     ).rejects.toThrow("stop");
+
     const later = new AbortController();
     let pulls = 0;
     const slow = new ReadableStream<Uint8Array>({
@@ -147,6 +156,7 @@ describe("reading", () => {
         stream.enqueue(bytes.slice((pulls - 1) * 100, pulls * 100));
       },
     });
+
     await expect(readSyncTex(slow, { signal: later.signal })).rejects.toThrow(
       "later",
     );
@@ -192,6 +202,7 @@ describe("searching", () => {
       ["appendices/one.tex", 2, 2],
     ] as const) {
       const [box] = synctex.forward(path, line);
+
       expect(box).toMatchObject({ path, line, page });
       expect(
         synctex.inverse(page, box!.x + 10, box!.y + box!.height / 2),
@@ -210,7 +221,9 @@ describe("searching", () => {
 
   test("answers the same whatever order pages are searched in", () => {
     const many = parseSyncTex(twenty, { resolveInput });
+
     expect(many.pages).toHaveLength(20);
+
     const points = many.pages.flatMap((page) =>
       Array.from({ length: 30 }, (_, i) => ({
         page,
@@ -235,8 +248,10 @@ describe("searching", () => {
         answers[k] = many.inverse(page, x, y);
         many.forward("appendices/one.tex", (k % 5) + 1);
       }
+
       expect(answers).toEqual(fresh);
     }
+
     // Forward search finds the appendix on every second page.
     expect(
       many.forward("appendices/one.tex", 2).map(({ page }) => page),
@@ -250,10 +265,12 @@ describe("searching", () => {
     const damaged = parseSyncTex(text.replace(/^g11,\d+:/m, `g11,${far}:`), {
       resolveInput,
     });
+
     expect(damaged.forward("chapters/one.tex", far)[0]?.line).toBe(far);
     expect(damaged.forward("chapters/one.tex", 1)[0]?.line).toBe(
       synctex.forward("chapters/one.tex", 1)[0]?.line,
     );
+
     for (const line of [1, 5, 10, 25])
       expect(damaged.forward("main.tex", line)).toEqual(
         synctex.forward("main.tex", line),
@@ -265,7 +282,9 @@ describe("searching", () => {
     // The top left corner of page 1 is far from any text.
     expect(synctex.inverse(1, 0, 0)).not.toBeNull();
     expect(synctex.inverse(1, 0, 0, { maxDistance: 24 })).toBeNull();
+
     const [box] = synctex.forward("main.tex", 25);
+
     expect(
       synctex.inverse(box!.page, box!.x + 1, box!.y + 1, { maxDistance: 0 }),
     ).not.toBeNull();
@@ -286,6 +305,7 @@ describe("searching", () => {
     const moved = at(2, 6578176, 3289088);
     const [box] = at(1, 0, 0).forward("appendices/one.tex", 2);
     const [scaled] = moved.forward("appendices/one.tex", 2);
+
     // An offset of 6578176 scaled points at unit 2 is 200 PDF points.
     expect(scaled!.x).toBeCloseTo(box!.x * 2 + 200, 4);
     expect(scaled!.y).toBeCloseTo(box!.y * 2 + 100, 4);

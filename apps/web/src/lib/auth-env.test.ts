@@ -49,6 +49,7 @@ test("OAuth providers are optional on localhost, one at a time", () => {
 
 test("every OAuth provider is required off localhost", () => {
   const deployed = { ...local, BETTER_AUTH_URL: "https://app.texfolia.com" };
+
   expect(() =>
     readAuthEnv({ ...deployed, ...providers, MICROSOFT_CLIENT_ID: "" }),
   ).toThrow("Set MICROSOFT_CLIENT_ID (see");

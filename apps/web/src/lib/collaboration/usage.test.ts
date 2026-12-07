@@ -39,6 +39,7 @@ test("accepts plain text edits and tracks sizes at or above the real ones", () =
     usage = checkUpdate(doc, usage, update);
     Y.applyUpdate(doc, update);
     const exact = measureUsage(doc);
+
     expect(usage.textBytes).toBeGreaterThanOrEqual(exact.textBytes);
     expect(usage.historyBytes).toBeGreaterThanOrEqual(exact.historyBytes);
   }
@@ -47,6 +48,7 @@ test("accepts plain text edits and tracks sizes at or above the real ones", () =
 test("does not count content the document already has", () => {
   const doc = room("existing");
   const usage = measureUsage(doc);
+
   expect(checkUpdate(doc, usage, Y.encodeStateAsUpdate(doc)).textBytes).toBe(
     usage.textBytes,
   );
@@ -66,12 +68,14 @@ test("rejects updates outside plain source text", () => {
     expect(() => checkUpdate(doc, usage, edit(doc, change))).toThrow(
       limitError,
     );
+
   expect(doc.getText("source").toString()).toBe("text");
 });
 
 test("enforces the text limit exactly near it", () => {
   const doc = room("a".repeat(maxSourceFileBytes - 1));
   const usage = measureUsage(doc);
+
   expect(() =>
     checkUpdate(
       doc,
@@ -79,12 +83,14 @@ test("enforces the text limit exactly near it", () => {
       edit(doc, (replica) => replica.getText("source").insert(0, "bc")),
     ),
   ).toThrow(limitError);
+
   // A replacement fits even though its insert alone would not.
   const replace = edit(doc, (replica) => {
     const text = replica.getText("source");
     text.delete(0, 10);
     text.insert(0, "b".repeat(11));
   });
+
   expect(checkUpdate(doc, usage, replace)).toEqual({
     textBytes: maxSourceFileBytes,
     historyBytes: expect.any(Number),
@@ -102,5 +108,6 @@ test("measures exactly when the running history size nears its limit", () => {
     update,
   );
   Y.applyUpdate(doc, update);
+
   expect(usage).toEqual(measureUsage(doc));
 });

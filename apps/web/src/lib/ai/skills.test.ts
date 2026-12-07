@@ -21,6 +21,7 @@ describe("parseSkill", () => {
   test("reads a valid skill, including folded descriptions", () => {
     const source =
       "---\nname: bibtex-style\ndescription: >\n  Format BibTeX entries\n  the lab's way.\nlicense: CC0-1.0\n---\n\n# Steps\n";
+
     expect(parseSkill(path, source)).toEqual({
       name: "bibtex-style",
       description: "Format BibTeX entries the lab's way.",
@@ -32,6 +33,7 @@ describe("parseSkill", () => {
     const source = `${String.fromCharCode(
       0xfeff,
     )}---\r\nname: bibtex-style\r\ndescription: Cite things.\r\n---\r\nBody`;
+
     expect(parseSkill(path, source).problems).toBeUndefined();
   });
 
@@ -47,10 +49,12 @@ describe("parseSkill", () => {
     expect(parseSkill(path, "---\n- a\n---\n").problems).toContain(
       "Frontmatter must be a YAML mapping.",
     );
+
     const wrong = parseSkill(
       path,
       "---\nname: Bibtex--Style\ndescription: x\n---\n",
     );
+
     expect(wrong.name).toBe("Bibtex--Style");
     expect(wrong.problems).toEqual([
       "name must be 1–64 lowercase letters, digits, and single hyphens.",
@@ -63,6 +67,7 @@ describe("parseSkill", () => {
       path,
       `---\ndescription: ${"d".repeat(2000)}\n---\n`,
     );
+
     expect(skill.name).toBe("bibtex-style");
     expect(skill.description).toHaveLength(1025);
     expect(skill.problems).toEqual([

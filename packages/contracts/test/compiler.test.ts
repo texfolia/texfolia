@@ -57,9 +57,12 @@ test("archives round trip through every chunk size and report their exact length
     })),
   );
   const data = await collect(archive.body);
+
   expect(data.length).toBe(archive.size);
+
   for (const size of [1, 13, 512, 4096, data.length]) {
     const read = await collectArchive(chunked(data, size), { maxBytes: 1e6 });
+
     expect(
       [...read].map(([name, content]) => [
         name,
@@ -72,6 +75,7 @@ test("archives round trip through every chunk size and report their exact length
 test("the archive format is plain ustar that tar can list", async () => {
   const data = await artifacts();
   const listed = Bun.spawnSync(["tar", "-tf", "-"], { stdin: data });
+
   expect(listed.stdout.toString().trim().split("\n")).toEqual([
     "output.pdf",
     "result.json",
@@ -95,16 +99,19 @@ test("truncated, corrupt, oversized and duplicate archives are rejected", async 
     ).rejects.toThrow("Truncated archive");
   const corrupt = data.slice();
   corrupt[3]!++;
+
   await expect(
     collectArchive(chunked(corrupt, 512), { maxBytes: 1e6 }),
   ).rejects.toThrow("Invalid archive entry");
   await expect(
     collectArchive(chunked(data, 512), { maxBytes: 1000 }),
   ).rejects.toThrow("exceeds its limit");
+
   const duplicate = await artifacts([
     ["a", "1"],
     ["a", "2"],
   ]);
+
   await expect(
     collectArchive(chunked(duplicate, 512), { maxBytes: 1e6 }),
   ).rejects.toThrow("Invalid archive entry");
@@ -114,6 +121,7 @@ test("an entry that changes size fails instead of shifting later entries", async
   const archive = writeArchive([
     { name: "a", size: 3, content: async () => bytes("four") },
   ]);
+
   await expect(collect(archive.body)).rejects.toThrow("changed size");
 });
 
@@ -136,6 +144,7 @@ test("cancelling an archive releases the entry it was reading", async () => {
   await reader.read();
   await reader.read();
   await reader.cancel();
+
   expect(cancelled).toBe(true);
 });
 
@@ -159,7 +168,9 @@ test("options survive their headers, and invalid ones are refused", () => {
       priority: request.get(compileHeaders.priority),
     });
   };
+
   expect(parse(encodeCompileHeaders(options))).toEqual(options);
+
   for (const change of [
     { id: "not-a-uuid" },
     { id: "../../builds" },
@@ -218,6 +229,7 @@ test("the PDF reaches its sink as it arrives, and the result follows", async () 
       write: (part) => void parts.push(part.slice()),
       close: () => {
         expect(new Blob(parts as Uint8Array<ArrayBuffer>[]).size).toBe(size);
+
         received.resolve();
       },
     }),
@@ -225,6 +237,7 @@ test("the PDF reaches its sink as it arrives, and the result follows", async () 
   // The PDF finished while the result does not exist yet.
   await received.promise;
   tail.resolve();
+
   expect(await reading).toMatchObject({
     log: "ok",
     pdf: "main.pdf",
@@ -250,9 +263,12 @@ test("a slow sink holds the archive back", async () => {
     { maxBytes: 1e6, open: () => ({ write: () => release.promise }) },
   );
   await Bun.sleep(5);
+
   expect(pulled).toBe(1000);
+
   release.resolve();
   await slow;
+
   expect(pulled).toBeGreaterThan(50_000);
 });
 
@@ -260,6 +276,7 @@ test("a response cut short aborts the sink it was filling", async () => {
   const data = await artifacts([["output.pdf", "x".repeat(2000)]]);
   let cause: unknown;
   let closed = false;
+
   await expect(
     readCompileResponse(chunked(data.slice(0, 1200), 600), () => ({
       write: () => {},
@@ -341,15 +358,18 @@ test("failures, rejections and placement decode, and unknown shapes do not", asy
       512,
     ),
   );
+
   expect(failed).toMatchObject({ error: "Failed", files: [saved("main.log")] });
   expect(
     await readCompileRejection(
       Response.json({ error: "Busy", code: "saturated" }),
     ),
   ).toEqual({ error: "Busy", code: "saturated" });
+
   for (const body of ["{}", "nonsense", '{"error":"x","code":"resync"}'])
     expect(await readCompileRejection(new Response(body))).toBeNull();
   const placement = { container: "a.0", outcome: "spare", waitMs: 3 };
+
   expect(
     readCompilePlacement(
       new Headers({ "X-Compile-Placement": JSON.stringify(placement) }),
@@ -387,8 +407,10 @@ test("a result carries the diagnostics the compiler read in the whole log", asyn
       512,
     ),
   );
+
   expect(result.diagnostics).toEqual([diagnostic]);
   expect(result.omittedDiagnostics).toEqual({ "bad-box": 40 });
+
   // Without any, as from a build that stopped before TeX ran: none.
   const bare = await readCompileResponse(
     chunked(
@@ -402,6 +424,7 @@ test("a result carries the diagnostics the compiler read in the whole log", asyn
       512,
     ),
   );
+
   expect(bare.diagnostics).toEqual([]);
   expect(bare.omittedDiagnostics).toEqual({});
   // A diagnostic that isn't one is not accepted.

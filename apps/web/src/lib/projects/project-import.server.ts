@@ -77,7 +77,8 @@ export function starterFiles(templateId: string) {
 
 /** Who owns a new project: a person, or an organization one of its members creates it in. */
 export type NewProjectOwner =
-  { ownerId: string } | { organizationId: string; memberId: string };
+  | { ownerId: string }
+  | { organizationId: string; memberId: string };
 
 /**
  * Creates a project holding `files`, checked against the owner's plan limits.

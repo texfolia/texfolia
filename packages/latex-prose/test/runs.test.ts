@@ -17,6 +17,7 @@ Pages 1--5 are good---really.
 
 New paragraph\footnote{A note.} and more.
 \end{document}`;
+
   expect(
     runs(source).map(({ text, role, continued }) => [text, role, continued]),
   ).toEqual([
@@ -39,6 +40,7 @@ Let $x^2$ and \(y\) be as in \cite[p.~5]{knuth} and \eqref{eq}, so
 \begin{equation} a = b \end{equation}
 holds.\label{s}\index{x}
 \end{document}`);
+
   expect(run?.text).toBe("Let X and X be as in [1] and 1, so X holds.");
   // An index entry's words are not part of the sentence.
   expect(
@@ -46,11 +48,13 @@ holds.\label{s}\index{x}
 A word\index{word entry} here.
 \end{document}`).map(({ text }) => text),
   ).toEqual(["A word", "word entry here."]);
+
   const placeholders = [];
   for (let i = 0; i < (run?.placeholders.length ?? 0); i += 2)
     placeholders.push(
       run?.text.slice(run.placeholders[i], run.placeholders[i + 1]),
     );
+
   expect(placeholders).toEqual(["X", "X", "[1]", "1", "X"]);
 });
 
@@ -80,12 +84,15 @@ test("maps text ranges back to the source", () => {
 A \textbf{caf\'e}  is   \emph{very} nice.
 \end{document}`;
   const [run] = runs(source);
+
   expect(run?.text).toBe("A café is very nice.");
+
   const at = (word: string) => {
     const from = run?.text.indexOf(word) ?? -1;
     const range = proseRunSource(run!, from, from + word.length);
     return source.slice(range.from, range.to);
   };
+
   // Decoded words map to their whole source.
   expect(at("café")).toBe(String.raw`caf\'e`);
   expect(at("caf")).toBe(String.raw`caf\'e`);

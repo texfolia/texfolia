@@ -30,6 +30,7 @@ test("all tables remain in the default public schema", () => {
     if (config.schema !== undefined)
       namespaced.push(`${config.schema}.${config.name}`);
   }
+
   expect(namespaced).toEqual([]);
 });
 
@@ -44,7 +45,9 @@ test("feature modules can be imported in isolation and compose into the barrel",
     auditSchema,
   ]) {
     const names = tableNames(feature);
+
     expect(names.length).toBeGreaterThan(0);
+
     for (const name of names) expect(barrelTables.has(name)).toBe(true);
   }
 });
@@ -92,6 +95,7 @@ test("every foreign key has an index that leads with its columns", () => {
         missing.push(`${config.name}.${column.name}`);
     }
   }
+
   expect(checked).toBeGreaterThan(30);
   expect(missing).toEqual([]);
 });

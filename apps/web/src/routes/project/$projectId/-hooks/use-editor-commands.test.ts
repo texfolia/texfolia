@@ -62,6 +62,7 @@ test("cut and paste apply only where they started", () => {
       state,
       dom: { isConnected } as HTMLElement,
     });
+
   expect(target(before)).toBe(true);
   // The editor closed while the clipboard was waiting.
   expect(target(before, false)).toBe(false);
@@ -104,6 +105,7 @@ test("readClipboardPayload reads HTML and plain text via clipboard.read() and fa
     ],
     readText: async () => "fallback",
   });
+
   expect(rich).toEqual({ html, text });
 
   const fallbackOnReject = await readClipboardPayload({
@@ -112,10 +114,12 @@ test("readClipboardPayload reads HTML and plain text via clipboard.read() and fa
     },
     readText: async () => text,
   });
+
   expect(fallbackOnReject).toEqual({ html: "", text });
 
   const fallbackWithoutRead = await readClipboardPayload({
     readText: async () => "plain text",
   });
+
   expect(fallbackWithoutRead).toEqual({ html: "", text: "plain text" });
 });

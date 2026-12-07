@@ -36,6 +36,7 @@ test("dropped folders are read in full, keeping their relative paths", async () 
     ),
     new File(["main"], "main.tex"),
   ]);
+
   expect(dropped.map(({ path }) => path.join("/"))).toEqual([
     "figures/a.png",
     "figures/plots/b.pdf",

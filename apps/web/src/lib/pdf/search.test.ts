@@ -37,6 +37,7 @@ test("matches span items and line ends", () => {
 
 test("a word broken over two lines is found with and without its hyphen's line end", () => {
   const items = [item("an exam-", true), item("ple of it")];
+
   expect(find(items, "example")).toEqual([
     [
       { item: 0, from: 3, to: 7 },

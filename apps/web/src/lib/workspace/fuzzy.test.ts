@@ -33,5 +33,6 @@ test("long text stays fast", () => {
   const started = performance.now();
   for (let index = 0; index < 1000; index++)
     fuzzyMatch("chapter", `some/long/path/to/chapter-${index}/file.tex`);
+
   expect(performance.now() - started).toBeLessThan(1000);
 });

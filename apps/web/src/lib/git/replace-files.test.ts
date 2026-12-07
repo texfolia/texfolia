@@ -68,6 +68,7 @@ test("updates, adds and removes only what differs, in foreign-key order", () => 
       ["a/b/c.tex", text("k-c")],
     ]),
   );
+
   expect(plan.updated.map(({ id, objectKey }) => [id, objectKey])).toEqual([
     ["main", "k-new"],
   ]);
@@ -77,7 +78,9 @@ test("updates, adds and removes only what differs, in foreign-key order", () => 
     "old",
   ]);
   expect(plan.retired.filter(Boolean).sort()).toEqual(["k-gone", "k-main"]);
+
   const [a, b, c] = plan.created;
+
   expect(plan.created.map(({ name, kind }) => [name, kind])).toEqual([
     ["a", "folder"],
     ["b", "folder"],
@@ -97,6 +100,7 @@ test("replaces a file with a folder, and a folder with a file", () => {
       ["chapters", text("k-file")],
     ]),
   );
+
   expect(plan.removed.map(({ id }) => id).sort()).toEqual([
     "chapters",
     "empty",
@@ -121,5 +125,6 @@ test("plans 1,000 files without one statement per file", () => {
     ]),
   );
   const plan = planReplacement(projectId, [node("root", null, "/")], files);
+
   expect(plan.created).toHaveLength(1010);
 });

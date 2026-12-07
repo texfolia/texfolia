@@ -11,7 +11,10 @@
     "./symbols.json": "./src/symbols.json"
   },
   "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"
   },

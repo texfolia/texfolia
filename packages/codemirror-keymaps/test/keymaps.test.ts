@@ -40,6 +40,7 @@ describe("keymap chords", () => {
       }),
     );
     const digits = Array.from({ length: 10 }, (_, digit) => `Ctrl+${digit}`);
+
     expect(modified(keymapChords.emacs)).toEqual(
       modified([...chords, ...digits]),
     );
@@ -57,6 +58,7 @@ describe("keymap chords", () => {
     const chords = [
       ...source.matchAll(/keys: '<([CA](?:-[CAS])*)-([^>]+)>/g),
     ].map(([, prefix = "", key = ""]) => chord(prefix.split("-"), key));
+
     expect(chords.length).toBeGreaterThan(10);
     expect(modified(keymapChords.vim)).toEqual(modified(chords));
   });

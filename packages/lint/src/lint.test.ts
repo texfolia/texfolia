@@ -39,7 +39,9 @@ describe("rules", () => {
     for (const rule of rules) {
       expect(rule.code).toMatch(/^[a-z][a-z0-9-]*$/);
       expect(seen.has(rule.code)).toBe(false);
+
       seen.add(rule.code);
+
       expect(rule.description.length).toBeGreaterThan(20);
     }
   });
@@ -48,6 +50,7 @@ describe("rules", () => {
     const diagnostics = lint("\\begin{itemize}\nWait...\n", { path: "a.tex" });
     for (const diagnostic of diagnostics)
       expect(v.is(diagnosticSchema, diagnostic)).toBe(true);
+
     expect(
       diagnostics.map(({ source, code, severity }) => [source, code, severity]),
     ).toEqual([
@@ -60,11 +63,14 @@ describe("rules", () => {
 describe("config", () => {
   test("[lint.rules] turns rules off, changes levels and turns on pedantic ones", () => {
     const text = "Wait... pages 10-20 and \\begin{x}";
+
     expect(codes(text)).toEqual(["ellipsis", "unmatched-environment"]);
+
     const { config } = parseConfig(
       '[lint.rules]\nellipsis = "off"\nunmatched-environment = "warning"\nnumber-range-dash = "info"\n',
     );
     const diagnostics = lint(text, { rules: config!.lint!.rules });
+
     expect(
       diagnostics.map(({ code, severity }) => `${code}:${severity}`),
     ).toEqual(["number-range-dash:info", "unmatched-environment:warning"]);
@@ -89,6 +95,7 @@ describe("skipped regions", () => {
       "\\begin{tikzpicture} \\node {Wait...}; \\end{tikzpicture}",
       "\\begin{tabular}{|c|} a \\end{tabular}",
     ].join("\n");
+
     expect(codes(text)).toEqual([]);
   });
 });
@@ -100,6 +107,7 @@ describe("command-space", () => {
       "\\LaTeX{} is and \\today{}\nwe",
     );
   });
+
   test("leaves macros ended by {}, \\ or punctuation", () => {
     expect(
       codes("\\LaTeX{} is \\LaTeX\\ is \\TeX. \\LaTeX, $\\dots x$"),
@@ -115,6 +123,7 @@ describe("nonbreaking-space", () => {
     ]);
     expect(fixed("Figure\n\\ref{a}")).toBe("Figure~\\ref{a}");
   });
+
   test("leaves ~, sentence starts, commands and \\cref alone", () => {
     expect(
       codes(
@@ -137,6 +146,7 @@ describe("ellipsis", () => {
     expect(fixed("Wait... and so...")).toBe("Wait\\dots{} and so\\dots");
     expect(fixed("a...b, c...,")).toBe("a\\dots{}b, c\\dots,");
   });
+
   test("leaves longer runs and math alone", () => {
     expect(codes("Wait.... $1,\\ldots,n$")).toEqual([]);
   });
@@ -149,6 +159,7 @@ describe("abbreviation-spacing", () => {
     );
     expect(fixed("e.g.\n  this")).toBe("e.g.\\\n  this");
   });
+
   test("leaves sentence ends, commas, ~ and \\frenchspacing alone", () => {
     expect(
       codes("and etc. Then. Smith et al. Then. e.g., this e.g.~this"),
@@ -162,6 +173,7 @@ describe("space-before-punctuation", () => {
   test("removes a space before a comma or period", () => {
     expect(fixed("word , and word .")).toBe("word, and word.");
   });
+
   test("leaves French spacing, decimals and ellipses", () => {
     expect(codes("Quoi ? Oui ! a : b ; c .5 and so ...")).toEqual(["ellipsis"]);
   });
@@ -176,10 +188,12 @@ describe("space-around-tie", () => {
 describe("straight-double-quotes", () => {
   test("offers an unsafe fix to `` and ''", () => {
     const text = 'He said "hello there".';
+
     expect(codes(text)).toEqual(["straight-double-quotes"]);
     expect(fixed(text)).toBe(text);
     expect(fixed(text, true)).toBe("He said ``hello there''.");
   });
+
   test("leaves babel shorthands alone", () => {
     expect(codes('Stra"se and "a')).toEqual([]);
   });
@@ -191,6 +205,7 @@ describe("opening-quote", () => {
       "a `single' and ``double''",
     );
   });
+
   test("leaves apostrophes alone", () => {
     expect(codes("don't, the '90s, rock 'n roll")).toEqual([]);
   });
@@ -199,6 +214,7 @@ describe("opening-quote", () => {
 describe("number-range-dash", () => {
   test("is off by default and finds hyphenated number ranges when on", () => {
     const rules = { "number-range-dash": "warning" } as const;
+
     expect(codes("pages 10-20")).toEqual([]);
     expect(codes("pages 10-20 on 2026-12-02 or x-1", { rules })).toEqual([
       "number-range-dash",
@@ -218,6 +234,7 @@ describe("math-operator", () => {
       "\\begin{align} \\lim_{n} \\end{align}",
     );
   });
+
   test("leaves words, scripts and text inside math alone", () => {
     expect(
       codes(
@@ -231,6 +248,7 @@ describe("script-braces", () => {
   test("braces several digits", () => {
     expect(fixed("$10^10 + x_12$")).toBe("$10^{10} + x_{12}$");
   });
+
   test("leaves letters, single digits, braces and labels alone", () => {
     expect(
       codes(
@@ -256,6 +274,7 @@ describe("font rules", () => {
     expect(fixed("\\em{word}", true)).toBe("\\emph{word}");
     expect(fixed("\\em{word}")).toBe("\\em{word}");
   });
+
   test("deprecated-font-command turns {\\bf x} into \\textbf{x} safely", () => {
     expect(fixed("A {\\bf bold} and {\\it x} word")).toBe(
       "A \\textbf{bold} and \\textit{x} word",
@@ -267,6 +286,7 @@ describe("font rules", () => {
       "$\\log(\\mathrm{softmax}) + i^{\\mathrm{th}}$",
     );
   });
+
   test("deprecated-font-command fixes are unsafe where the font could change", () => {
     // Another switch in the group, or a font change around it.
     expect(fixed("{\\bf\\it x} {\\it a {\\bf b}} \\emph{{\\bf c}}")).toBe(
@@ -279,7 +299,9 @@ describe("font rules", () => {
     expect(fixed("{a \\bf b} {\\bf a\n\nb}", true)).toBe(
       "{a \\bfseries b} {\\bfseries a\n\nb}",
     );
+
     const [math] = lint("$x \\sc y$");
+
     expect(math?.fixes).toBeUndefined();
     expect(codes("\\bfseries x \\textbf{y} {\\em z} $\\mathbf{a}$")).toEqual(
       [],
@@ -292,6 +314,7 @@ describe("eqnarray and obsolete-package", () => {
     const diagnostics = lint(
       "\\usepackage[final]{epsfig, amsmath,subfigure}\n\\begin{eqnarray*} a \\end{eqnarray*}",
     );
+
     expect(
       diagnostics.map(({ code, column, message, fixes }) => [
         code,
@@ -350,6 +373,7 @@ describe("suppressions", () => {
       "Fine.",
       "% texfolia-ignore-end",
     ].join("\n");
+
     expect(
       lint(text).map(({ line, message }) => `${line}: ${message}`),
     ).toEqual([
@@ -374,6 +398,7 @@ describe("suppressions", () => {
 describe("fix", () => {
   test("applies safe fixes in rounds and returns what is left", () => {
     const result = fix('\\LaTeX is... "fun" e.g. this \\ref{a}');
+
     expect(result.output).toBe(
       '\\LaTeX{} is\\dots{} "fun" e.g.\\ this~\\ref{a}',
     );
@@ -393,6 +418,7 @@ describe("definitions", () => {
 test("parseConfig warns about unknown rule codes, and keeps the config", () => {
   const text = '[lint.rules]\nellipsis = "off"\n"elipsis" = "off"\n';
   const { config, diagnostics } = parseConfig(text);
+
   expect(config).toEqual({
     lint: { rules: { ellipsis: "off", elipsis: "off" } },
   });
@@ -443,6 +469,7 @@ test.each(configFixtures)(
         new URL("wasm/texfolia_wasm_bg.wasm", import.meta.url),
       ),
     });
+
     expect(parseConfig(text)).toEqual(expected);
     expect(browser.parseConfig(text)).toEqual(expected);
   },
@@ -456,6 +483,7 @@ test("texfolia.schema.json lists every rule (run `bun run schema:rules`)", () =>
 
 test("a switch opening a styled command's argument gets an unsafe fix", () => {
   const [diagnostic] = lint("\\textbf{\\it x}");
+
   expect(diagnostic?.fixes?.[0]?.safe).toBe(false);
 });
 
@@ -464,8 +492,10 @@ describe("incremental session", () => {
     const doc = createLintDocument("Hello world.\n\nSecond paragraph.");
     try {
       expect(doc.diagnostics()).toEqual([]);
+
       doc.replace(5, 5, "...");
       const problems = doc.diagnostics({ path: "main.tex" });
+
       expect(problems).toHaveLength(1);
       expect(problems[0]).toMatchObject({
         code: "ellipsis",
@@ -485,6 +515,7 @@ describe("incremental session", () => {
       expect(doc.scannedUnits()).toBeGreaterThan(0);
 
       doc.replace(5, 8, "");
+
       expect(doc.diagnostics()).toEqual([]);
     } finally {
       doc.dispose();
@@ -498,6 +529,7 @@ describe("incremental session", () => {
     try {
       const diagnostics = doc.diagnostics();
       const { edits, applied } = offsetFixEdits(diagnostics);
+
       expect(applied).toBe(3);
       expect(edits).toEqual([
         { from: 4, to: 7, text: "\\dots{}" },
@@ -520,9 +552,11 @@ describe("incremental session", () => {
         citations: [{ key: "knuth" }],
         outline: [{ kind: "section", line: 2, level: 2, title: "Intro" }],
       });
+
       doc.setText(
         "\\usepackage{amsmath}\n\\section{Intro}\n\\label{sec:intro}\n\\subsection{Next}\n\\ref{sec:intro}\n",
       );
+
       expect(doc.symbols()).toMatchObject({
         packages: ["amsmath"],
         labels: ["sec:intro"],
@@ -565,6 +599,7 @@ describe("incremental session", () => {
         { text: chapter, path: "chapter.tex" },
       ],
     );
+
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toMatchObject({
       code: "ellipsis",

@@ -69,6 +69,7 @@ async function createBuildFixture(debounceMs = 0) {
     engine?: "pdflatex" | "xelatex" | "lualatex",
   ) {
     const id = crypto.randomUUID();
+
     expect(
       (
         await runtime.submit(
@@ -82,6 +83,7 @@ async function createBuildFixture(debounceMs = 0) {
         )
       ).ok,
     ).toBe(true);
+
     for (let count = 0; count < 200; count++) {
       const state = snapshot();
       if (
@@ -123,6 +125,7 @@ test("shared build and archive survive a failed compile and restart", async () =
   const { compile, snapshot, file, calls, coordinator } = fixture;
   try {
     let good = await compile("first");
+
     expect(good.artifacts).toMatchObject({
       builtBy: "Ada",
       engine: "pdflatex",
@@ -137,12 +140,16 @@ test("shared build and archive survive a failed compile and restart", async () =
     expect(
       new Uint8Array(await (await file("nested/custom.bin")).arrayBuffer()),
     ).toEqual(new Uint8Array([0, 1, 2, 255]));
+
     const refreshing = compile("first");
     await Bun.sleep(10);
+
     expect(snapshot().stale).toBe(false);
+
     good = await refreshing;
     const firstId = good.artifacts!.id;
     const failed = await compile("broken");
+
     expect(failed.current?.status).toBe("failed");
     expect(failed.latestBuild?.id).toBe(firstId);
     expect(failed.stale).toBe(true);
@@ -156,9 +163,13 @@ test("shared build and archive survive a failed compile and restart", async () =
       calls.filter((call) => call.text === "broken").map((call) => call.clean),
     ).toEqual([false]);
     expect(await coordinator().file("../../other-project/main.pdf")).toBeNull();
+
     await fixture.restart();
+
     expect(await (await file("main.pdf")).text()).toBe("%PDF-first");
+
     await compile("recovered");
+
     expect(calls.at(-1)?.clean).toBe(false);
   } finally {
     await fixture.close();
@@ -171,6 +182,7 @@ test("cache failures retry cleanly and explicit clean builds bypass a populated 
   try {
     await compile("first");
     const second = await compile("cache fails");
+
     expect(second.current?.status).toBe("succeeded");
     expect(second.stale).toBe(false);
     expect(
@@ -178,7 +190,9 @@ test("cache failures retry cleanly and explicit clean builds bypass a populated 
         .filter((call) => call.text === "cache fails")
         .map((call) => call.clean),
     ).toEqual([false, true]);
+
     await compile("clean", true);
+
     expect(calls.at(-1)).toEqual({ text: "clean", clean: true });
   } finally {
     await fixture.close();
@@ -199,12 +213,15 @@ test("recompiling unchanged sources short-circuits on matching digest and explic
       undefined,
       { clean: false, builtBy: "Ada", immediate: true },
     );
+
     expect(firstSubmit.status).toBe("queued");
+
     for (let i = 0; i < 100; i++) {
       if (coordinator().snapshot().current?.status === "succeeded") break;
       await Bun.sleep(5);
     }
     const elapsed = performance.now() - started;
+
     expect(coordinator().snapshot().current?.status).toBe("succeeded");
     expect(elapsed).toBeLessThan(250);
     expect(calls).toEqual([{ text: "same", clean: false }]);
@@ -219,6 +236,7 @@ test("recompiling unchanged sources short-circuits on matching digest and explic
       undefined,
       { clean: false, builtBy: "Ada", immediate: true },
     );
+
     expect(secondSubmit.status).toBe("succeeded");
     expect(calls).toEqual([{ text: "same", clean: false }]);
     expect(
@@ -307,13 +325,18 @@ test("succeeded snapshot is published before slow reconcileJob finishes", async 
         break;
       await Bun.sleep(5);
     }
+
     expect(runtime.coordinator(projectId).snapshot().current?.status).toBe(
       "succeeded",
     );
+
     await reconcileStarted.promise;
+
     expect(reconcileCompleted).toBe(false);
+
     releaseReconcile.resolve();
     await runtime.close();
+
     expect(reconcileCompleted).toBe(true);
   } finally {
     releaseReconcile.resolve();
@@ -327,12 +350,19 @@ test("switching engine needs no clean build: the compiler keeps a cache per engi
   try {
     await compile("pdflatex");
     await compile("pdflatex again");
+
     expect(calls.at(-1)).toEqual({ text: "pdflatex again", clean: false });
+
     await compile("xelatex", false, "xelatex");
+
     expect(calls.at(-1)).toEqual({ text: "xelatex", clean: false });
+
     await compile("xelatex again", false, "xelatex");
+
     expect(calls.at(-1)).toEqual({ text: "xelatex again", clean: false });
+
     await compile("back to pdflatex");
+
     expect(calls.at(-1)).toEqual({ text: "back to pdflatex", clean: false });
   } finally {
     await fixture.close();
@@ -346,7 +376,9 @@ test("cleanup removes old build generations", async () => {
     const first = await compile("first");
     const firstId = first.artifacts!.id;
     await compile("second");
+
     expect(await coordinator().artifact(firstId)).toBeNull();
+
     const db = new Database(path, { readonly: true });
     const cleanupDeadline = Date.now() + 3000;
     while (
@@ -363,10 +395,13 @@ test("cleanup removes old build generations", async () => {
         "SELECT key FROM objects WHERE key LIKE '%/builds/%'",
       )
       .all();
+
     expect(artifacts).toHaveLength(4);
+
     db.close();
     await fixture.restart();
     await coordinator().clear();
+
     expect(snapshot().artifacts).toBeNull();
     expect(await coordinator().file("main.pdf")).toBeNull();
   } finally {
@@ -401,7 +436,9 @@ test("collaborator edits before and during a build mark it stale; older notifica
     );
   try {
     await changed(1);
+
     expect(snapshot().stale).toBe(true);
+
     await submit(2);
     await started.promise;
     await changed(3);
@@ -412,7 +449,9 @@ test("collaborator edits before and during a build mark it stale; older notifica
       count++
     )
       await Bun.sleep(10);
+
     expect(snapshot().stale).toBe(true);
+
     await submit(4);
     for (
       let count = 0;
@@ -420,8 +459,11 @@ test("collaborator edits before and during a build mark it stale; older notifica
       count++
     )
       await Bun.sleep(10);
+
     expect(snapshot().stale).toBe(false);
+
     await changed(3);
+
     expect(snapshot().stale).toBe(false);
   } finally {
     release.resolve();
@@ -464,10 +506,12 @@ test("a compiler that fails to save publishes nothing; retention removes old art
     const id = crypto.randomUUID();
     await core.submit(id, { ...input }, "digest", "free");
     await core.wake();
+
     expect(core.snapshot().artifacts).toBeNull();
     expect(await core.artifact(id)).toBeNull();
     // The overflow queue retries a build the compiler could not finish.
     expect(core.snapshot().current).toMatchObject({ status: "queued" });
+
     fail = false;
     await core.submit(
       crypto.randomUUID(),
@@ -476,7 +520,9 @@ test("a compiler that fails to save publishes nothing; retention removes old art
       "free",
     );
     await core.wake();
+
     expect(core.snapshot().artifacts?.files).toHaveLength(4);
+
     const maintenanceState = JSON.parse(persisted.value!);
     maintenanceState.maintenanceAt = Date.now() - 1;
     const maintenance = new ProjectCoordinatorCore({
@@ -485,9 +531,11 @@ test("a compiler that fails to save publishes nothing; retention removes old art
     });
     await maintenance.wake();
     await maintenance.close();
+
     expect(
       [...objects.keys()].filter((key) => key.includes("/builds/")),
     ).toHaveLength(4);
+
     const saved = JSON.parse(persisted.value!);
     saved.lastActivity = Date.now() - 31 * 24 * 60 * 60_000;
     saved.maintenanceAt = Date.now() - 1;
@@ -496,8 +544,10 @@ test("a compiler that fails to save publishes nothing; retention removes old art
       saved: JSON.stringify(saved),
     });
     await expired.wake();
+
     expect(expired.snapshot().artifacts).toBeNull();
     expect(objects.size).toBe(0);
+
     await expired.close();
   } finally {
     await core.close();
@@ -533,6 +583,7 @@ test("the first failed compile exposes its full log without inventing a PDF", as
       if (state.current?.status === "failed") break;
       await Bun.sleep(10);
     }
+
     expect(state?.latestBuild).toBeNull();
     expect(state?.artifacts?.pdf).toBeNull();
     expect(await new Response(await coordinator.file("main.log")).text()).toBe(

@@ -49,6 +49,7 @@ function highlighted(doc: string, extension: Extension) {
 test("highlights math environment body as math and starred EnvName as environment", () => {
   const doc = "\\begin{equation*}\n  a + b = c\n\\end{equation*}";
   const spans = highlighted(doc, latexLanguage);
+
   expect(spans).toContainEqual({ text: "\\begin", style: "command" });
   expect(spans).toContainEqual({ text: "equation*", style: "environment" });
   expect(
@@ -63,6 +64,7 @@ test("highlights inline verbatim and verbatim environments without leaking math 
 $unclosed {
 \end{verbatim}`;
   const spans = highlighted(doc, latexLanguage);
+
   expect(spans).toContainEqual({ text: "\\verb|$x { %|", style: "verbatim" });
   expect(
     spans.some(
@@ -90,6 +92,7 @@ test("embeds nested code parsers inside minted and lstlisting via parseMixed", (
     codeLanguages: (info) => (info === "bibtex" ? bibtexLanguage : null),
   });
   const spans = highlighted(doc, support);
+
   expect(spans).toContainEqual({ text: "@article", style: "keyword" });
   expect(spans).toContainEqual({ text: "author", style: "field" });
   expect(spans).toContainEqual({ text: "@book", style: "keyword" });
@@ -104,6 +107,7 @@ test("folds LaTeX environments and BibTeX entries", () => {
     extensions: [latexLanguage],
   });
   const docLine = texState.doc.line(1);
+
   expect(foldable(texState, docLine.from, docLine.to)).not.toBeNull();
 
   const bibDoc = "@article{knuth1984,\n  author = {Knuth},\n  year = 1984\n}";
@@ -112,6 +116,7 @@ test("folds LaTeX environments and BibTeX entries", () => {
     extensions: [bibtex()],
   });
   const bibLine = bibState.doc.line(1);
+
   expect(foldable(bibState, bibLine.from, bibLine.to)).not.toBeNull();
 });
 
@@ -124,6 +129,7 @@ FUNCTION {format.title}
   if$
 }`;
   const spans = highlighted(doc, bst());
+
   expect(spans).toContainEqual({ text: "% Style comment", style: "comment" });
   expect(spans).toContainEqual({ text: "FUNCTION", style: "keyword" });
   expect(spans).toContainEqual({ text: "empty$", style: "builtin" });
@@ -134,6 +140,7 @@ FUNCTION {format.title}
 
 test("resolves language support across TeX, BibTeX, and BibTeX style extensions", () => {
   expect(texLanguageDescriptions.length).toBe(3);
+
   for (const ext of [
     "main.tex",
     "paper.ltx",
@@ -148,6 +155,7 @@ test("resolves language support across TeX, BibTeX, and BibTeX style extensions"
     expect(isLatexFilename(ext)).toBe(true);
     expect(languageForFilename(ext)?.language.name).toBe("latex");
   }
+
   expect(isLatexFilename("refs.bib")).toBe(false);
   expect(languageForFilename("refs.bib")?.language.name).toBe("bibtex");
   expect(languageForFilename("plain.bst")?.language.name).toBe("bst");
@@ -175,6 +183,7 @@ test("toCodeMirrorDiagnostic maps whole-line diagnostics and fixes", () => {
       },
     ],
   });
+
   expect(diagnostic).toMatchObject({ from: 4, to: 13, severity: "warning" });
   expect(diagnostic.actions?.map((action) => action.name)).toEqual([
     "Replace",
@@ -188,6 +197,7 @@ test("completion suggests environments, document commands, and package/biblatex 
   const result = await latexCompletionSource(
     new CompletionContext(state, doc.length, true),
   );
+
   expect(result?.options.some((opt) => opt.label === "document")).toBe(true);
 
   const cmdDoc = "\\ProvidesP";
@@ -195,6 +205,7 @@ test("completion suggests environments, document commands, and package/biblatex 
   const cmdResult = await latexCompletionSource(
     new CompletionContext(cmdState, cmdDoc.length, true),
   );
+
   expect(
     cmdResult?.options.some((opt) => opt.label === "\\ProvidesPackage"),
   ).toBe(true);
@@ -204,6 +215,7 @@ test("completion suggests environments, document commands, and package/biblatex 
   const biblatexResult = await latexCompletionSource(
     new CompletionContext(biblatexState, biblatexDoc.length, true),
   );
+
   expect(
     biblatexResult?.options.some(
       (opt) => opt.label === "\\DeclareBibliographyDriver",
@@ -216,9 +228,11 @@ test("exposes custom highlight tags", () => {
   expect(latexTags.environment).toBeDefined();
   expect(latexTags.bibField).toBeDefined();
   expect(latexTags.verbatim).toBeDefined();
+
   const state = EditorState.create({
     doc: "@article{knuth1984,\n  author = {Knuth},\n  year = 1984\n}",
     extensions: [bibtexLanguage],
   });
+
   expect(syntaxTree(state).length).toBeGreaterThan(0);
 });

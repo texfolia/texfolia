@@ -19,13 +19,16 @@ function setup(settings = "{}\n", keybindings = "{}\n") {
 
 test("the documents hold only what differs from the defaults", async () => {
   const { texts, store } = setup();
+
   expect(store.get()).toEqual(defaultSettings);
+
   await store.save({
     ...defaultSettings,
     editor: { ...defaultSettings.editor, fontSize: 18, keymap: "vim" },
     shortcuts: { save: "Mod+Shift+S", newProject: ["G", "P"] },
     appearance: { selection: { kind: "theme", id: "nord" }, pdfMode: "match" },
   });
+
   expect(JSON.parse(texts.settings.get())).toEqual({
     "appearance.theme": "nord",
     "appearance.pdfMode": "match",
@@ -37,8 +40,10 @@ test("the documents hold only what differs from the defaults", async () => {
     newProject: ["G", "P"],
   });
   expect(texts.settings.get().endsWith("}\n")).toBe(true);
+
   // Back to the defaults leaves empty documents.
   await store.save(defaultSettings);
+
   expect(texts.settings.get()).toBe("{}\n");
   expect(texts.keybindings.get()).toBe("{}\n");
 });
@@ -52,9 +57,12 @@ test("edits from another device apply, and $schema is kept", async () => {
   texts.settings.set(
     '{ "$schema": "./settings.schema.json", "editor.wrapLines": false }',
   );
+
   expect(store.get().editor.wrapLines).toBe(false);
   expect(notified).toBe(1);
+
   await store.addWord("Texfolia");
+
   expect(JSON.parse(texts.settings.get())).toEqual({
     $schema: "./settings.schema.json",
     "editor.wrapLines": false,
@@ -67,10 +75,13 @@ test("invalid entries are reported and ignored; valid ones still apply", () => {
     '{ "editor.fontSize": 99, "editor.wrapLines": false, "nope": 1 }',
     '{ "save": "Mod+Shift+S", "bold": "Mod+K Mod+B", "unknown": "A" }',
   );
+
   expect(store.get().editor.wrapLines).toBe(false);
   expect(store.get().editor.fontSize).toBe(defaultSettings.editor.fontSize);
   expect(store.get().shortcuts).toEqual({ save: "Mod+Shift+S" });
+
   const problems = store.getProblems();
+
   expect(problems.settings.map(({ key }) => key)).toEqual([
     "editor.fontSize",
     "nope",
@@ -83,6 +94,7 @@ test("invalid entries are reported and ignored; valid ones still apply", () => {
 
 test("a document with a syntax error is not overwritten by the UI", async () => {
   const { texts, store } = setup("{ broken");
+
   expect(store.getProblems().settings).toHaveLength(1);
   expect(
     store.updateEditor({ ...store.get().editor, fontSize: 16 }),
@@ -100,22 +112,27 @@ test("the cache serves the first paint until the documents load", async () => {
     },
     cache,
   });
+
   expect(loaded.isLoaded()).toBe(true);
   expect(cache.values.has(userSettingsStorageKey("u"))).toBe(true);
+
   const settings = fakeText("");
   const loading = createSettingsStore({
     userId: "u",
     texts: { settings, keybindings: fakeText("") },
     cache,
   });
+
   expect(loading.isLoaded()).toBe(false);
   expect(loading.get().editor.fontSize).toBe(20);
+
   // Another account's cache is separate.
   const other = createSettingsStore({
     userId: "v",
     texts: { settings: fakeText(""), keybindings: fakeText("") },
     cache,
   });
+
   expect(other.get()).toEqual(defaultSettings);
 });
 
@@ -136,6 +153,7 @@ test("settings.json round-trips every setting", () => {
     }),
     "{}",
   );
+
   expect(settings.editor).toEqual({
     fontSize: 11,
     wrapLines: false,

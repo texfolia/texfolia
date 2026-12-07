@@ -8,5 +8,9 @@
     "bun.json",
     "react-library.json",
     "tanstack-start.json"
-  ]
+  ],
+  "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  }
 }

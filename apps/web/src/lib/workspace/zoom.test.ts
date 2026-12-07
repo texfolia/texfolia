@@ -12,6 +12,7 @@ test("steps stay in hundredths and inside the bounds", () => {
 
 test("the wheel zooms in and out by the same factor, and only so much", () => {
   const closer = wheelZoom(1, { deltaY: -20, deltaMode: 0 }, bounds);
+
   expect(closer).toBeGreaterThan(1);
   expect(wheelZoom(closer, { deltaY: 20, deltaMode: 0 }, bounds)).toBeCloseTo(
     1,

@@ -28,6 +28,7 @@ test("shows errors first, then warnings, then info, each in the log's order", ()
     diagnostic("warning", 4),
     diagnostic("error", 5),
   ]);
+
   expect(diagnostics.map(({ line }) => line)).toEqual([3, 5, 1, 4, 2]);
   expect(omitted).toEqual({});
 });
@@ -40,6 +41,7 @@ test("counts what it leaves out by kind, with what the compiler left out", () =>
     [diagnostic("error", 9), ...many, diagnostic("info", 7, "bad-box")],
     { "bad-box": 40 },
   );
+
   expect(diagnostics[0]?.severity).toBe("error");
   expect(diagnostics.length).toBeGreaterThan(20);
   expect(diagnostics.length).toBeLessThan(300);
@@ -60,6 +62,7 @@ test("never shows a warning in place of an error", () => {
     huge(3),
     diagnostic("error", 4),
   ]);
+
   // The first error always shows; the second doesn't fit, and nothing after it.
   expect(diagnostics.map(({ line }) => line)).toEqual([2]);
   expect(omitted).toEqual({ error: 2, warning: 1 });
@@ -107,9 +110,12 @@ function thesis() {
 test("shows every error of a thesis within the budget, and counts the rest", () => {
   const { errors, all } = thesis();
   const { diagnostics, omitted } = chooseDiagnostics(all);
+
   expect(diagnostics.slice(0, 32)).toEqual(errors);
+
   const tokens = (value: unknown) =>
     Math.ceil(new TextEncoder().encode(JSON.stringify(value)).byteLength / 4);
+
   // The errors alone take about half the budget, and about 55 diagnostics fit.
   expect(tokens(errors)).toBeLessThan(diagnosticsTokenBudget * 0.7);
   expect(tokens(diagnostics)).toBeLessThanOrEqual(diagnosticsTokenBudget);

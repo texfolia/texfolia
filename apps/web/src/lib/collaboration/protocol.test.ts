@@ -33,6 +33,7 @@ describe("collaboration protocol", () => {
       [{ type: "awareness", update }, 2],
     ] as const) {
       const frame = encodeClientMessage(message);
+
       expect(frame).toEqual(bytes(type, 1, 2, 3));
       expect(decodeClientMessage(buffer(frame))).toEqual(message);
     }
@@ -40,6 +41,7 @@ describe("collaboration protocol", () => {
 
   test("Bun buffers and offset views decode", () => {
     const backing = bytes(9, 1, 7, 8);
+
     expect(decodeClientMessage(backing.subarray(1))).toEqual({
       type: "update",
       update: bytes(7, 8),
@@ -53,6 +55,7 @@ describe("collaboration protocol", () => {
   test("saves stay JSON control messages", () => {
     const save = { type: "save", id: crypto.randomUUID() } as const;
     const frame = encodeClientMessage(save);
+
     expect(typeof frame).toBe("string");
     expect(decodeClientMessage(frame)).toEqual(save);
   });
@@ -90,6 +93,7 @@ describe("collaboration protocol", () => {
       user: { name: "Ada", color: "#123456" },
     } as const;
     const frame = encodeServerMessage(sync);
+
     expect(frame).toBeInstanceOf(Uint8Array);
     expect(decodeServerMessage(buffer(frame))).toEqual(sync);
   });
@@ -126,6 +130,7 @@ describe("collaboration protocol", () => {
       expect(decodeServerMessage(buffer(encodeServerMessage(message)))).toEqual(
         message,
       );
+
     expect(() => decodeServerMessage(new Blob())).toThrow();
     expect(() => decodeServerMessage(bytes(9).buffer)).toThrow();
   });
@@ -142,8 +147,10 @@ describe("collaboration protocol", () => {
       { type: "close", nodeId },
     ] satisfies MultiplexClientMessage[]) {
       const frame = encodeMultiplexClientMessage(message);
+
       expect(decodeMultiplexClientMessage(buffer(frame))).toEqual(message);
     }
+
     expect(() => decodeMultiplexClientMessage(new ArrayBuffer(0))).toThrow();
     expect(() => decodeMultiplexClientMessage("x".repeat(2000))).toThrow();
   });
@@ -181,8 +188,10 @@ describe("collaboration protocol", () => {
       },
     ] satisfies MultiplexServerMessage[]) {
       const frame = encodeMultiplexServerMessage(message);
+
       expect(decodeMultiplexServerMessage(buffer(frame))).toEqual(message);
     }
+
     expect(() => decodeMultiplexServerMessage(new Blob())).toThrow();
     expect(() => decodeMultiplexServerMessage(bytes(9).buffer)).toThrow();
   });
@@ -206,11 +215,13 @@ describe("stored awareness", () => {
       }),
       7,
     );
+
     expect(clock).toBe(1);
     expect(JSON.parse(cursor ?? "")).toEqual({
       anchor: position,
       head: position,
     });
+
     // The rest of an attachment: two-byte names, IDs, and flags.
     const name = "名".repeat(maxNameLength);
     const attachment = JSON.stringify({
@@ -223,6 +234,7 @@ describe("stored awareness", () => {
       binary: true,
       people: true,
     });
+
     expect(attachment.length + 2 * name.length).toBeLessThan(1024);
   });
 

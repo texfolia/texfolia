@@ -7,6 +7,7 @@ import {
 } from "./comments-collection";
 
 const cleanups: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
@@ -101,14 +102,20 @@ test("resolving and replying apply optimistically and settle to server data", as
   await store.threads.preload();
 
   const resolving = store.resolve("thread-1", true);
+
   expect(store.threads.get("thread-1")?.resolvedAt).not.toBeNull();
+
   await resolving;
+
   expect(store.threads.get("thread-1")?.resolvedByName).toBe("Nate");
 
   const replying = store.reply("thread-1", "Looks good now");
+
   expect(store.threads.get("thread-1")?.resolvedAt).toBeNull();
   expect(store.threads.get("thread-1")?.comments).toHaveLength(2);
+
   await replying;
+
   expect(store.threads.get("thread-1")?.comments[1]?.id).toBe("comment-2");
 });
 
@@ -124,10 +131,13 @@ test("rejected comment edit rolls back optimistic body", async () => {
   await store.threads.preload();
 
   const editing = store.editComment("thread-1", "comment-1", "Forbidden edit");
+
   expect(store.threads.get("thread-1")?.comments[0]?.body).toBe(
     "Forbidden edit",
   );
+
   gate.reject(new Error("forbidden"));
+
   await expect(editing).rejects.toThrow("forbidden");
   expect(store.threads.get("thread-1")?.comments[0]?.body).toBe("Check proof");
 });
@@ -154,5 +164,6 @@ test("WebSocket single-thread refresh writes directly into the collection", asyn
   await store.threads.preload();
 
   await store.refreshThread("thread-remote");
+
   expect(store.threads.get("thread-remote")?.quote).toBe("Lemma 2");
 });

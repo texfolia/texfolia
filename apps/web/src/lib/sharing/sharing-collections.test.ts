@@ -9,6 +9,7 @@ import {
 } from "./sharing-collections";
 
 const cleanups: Array<() => Promise<void>> = [];
+
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
@@ -57,9 +58,11 @@ test("person role updates optimistically and rolls back on server rejection", as
   await store.refresh();
 
   const pending = store.setPersonRole("user-1", "editor");
+
   expect(store.people.get("user-1")?.role).toBe("editor");
 
   gate.reject(new Error("forbidden"));
+
   await expect(pending).rejects.toThrow("forbidden");
   expect(store.people.get("user-1")?.role).toBe("viewer");
 });
@@ -70,15 +73,19 @@ test("person removal and team/org updates apply optimistically and settle", asyn
   await store.refresh();
 
   await store.setOrganizationRole("editor");
+
   expect(store.meta.get("proj-1")?.organizationRole).toBe("editor");
 
   await store.setTeamRole("team-2", "commenter");
+
   expect(store.teams.get("team-2")?.role).toBe("commenter");
 
   await store.setTeamRole("team-1", null);
+
   expect(store.teams.get("team-1")?.role).toBeNull();
 
   await store.removePerson("user-1");
+
   expect(store.people.has("user-1")).toBe(false);
 });
 
@@ -104,8 +111,11 @@ test("share link revoke applies optimistically and rolls back on failure", async
   await store.links.preload();
 
   const revoking = store.revoke("link-1");
+
   expect(store.links.has("link-1")).toBe(false);
+
   gate.reject(new Error("offline"));
+
   await expect(revoking).rejects.toThrow("offline");
   expect(store.links.has("link-1")).toBe(true);
 });

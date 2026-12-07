@@ -62,16 +62,19 @@ describe("SyncTeX worker client", () => {
       "appendices/one.tex",
       2,
     );
+
     expect(workers).toHaveLength(1);
     expect(fetches).toBe(1);
     expect(box?.page).toBe(2);
     expect(box?.path).toBe("appendices/one.tex");
+
     if (!box) throw new Error("Expected forward lookup result");
 
     // Repeated load and inverse lookup for the same URL reuse the cached worker index.
     expect(
       await client.load("https://example.test/build-1/main.synctex.gz", paths),
     ).toBe(true);
+
     const inverse = await client.inverse(
       "https://example.test/build-1/main.synctex.gz",
       paths,
@@ -79,10 +82,12 @@ describe("SyncTeX worker client", () => {
       box.x + box.width / 2,
       box.y + box.height / 2,
     );
+
     expect(fetches).toBe(1);
     expect(inverse).toMatchObject({ path: "appendices/one.tex", line: 2 });
 
     client.terminate();
+
     expect(workers[0]?.terminated).toBe(true);
   });
 
@@ -103,6 +108,7 @@ describe("SyncTeX worker client", () => {
       client.load("https://example.test/build-1/main.synctex", paths),
       client.load("https://example.test/build-1/main.synctex", paths),
     ]);
+
     expect(a).toBe(true);
     expect(b).toBe(true);
     expect(fetches).toBe(1);
@@ -139,6 +145,7 @@ describe("SyncTeX worker client", () => {
         )
       )?.page,
     ).toBe(1);
+
     client.terminate();
   });
 
@@ -157,6 +164,7 @@ describe("SyncTeX worker client", () => {
 
     // Simulate worker crash.
     workers[0]?.onerror?.();
+
     expect(workers[0]?.terminated).toBe(true);
 
     // Next request spawns a fresh worker and succeeds.
@@ -164,6 +172,7 @@ describe("SyncTeX worker client", () => {
       await client.load("https://example.test/build-1/main.synctex", paths),
     ).toBe(true);
     expect(workers).toHaveLength(2);
+
     client.terminate();
   });
 });

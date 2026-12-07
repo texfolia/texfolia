@@ -17,6 +17,7 @@ import {
 test("LineIndex maps offsets and positions across LF, CRLF and CR breaks", () => {
   const text = "ab\ncd\r\nef\rg";
   const index = new LineIndex(text);
+
   expect(index.lines).toBe(4);
   expect(index.position(0)).toEqual({ line: 1, column: 1 });
   expect(index.position(3)).toEqual({ line: 2, column: 1 });
@@ -25,16 +26,20 @@ test("LineIndex maps offsets and positions across LF, CRLF and CR breaks", () =>
   expect(index.position(99)).toEqual({ line: 4, column: 2 });
   expect(index.lineEnd(2)).toBe(5);
   expect(index.offset({ line: 2, column: 9 })).toBe(5);
+
   for (let offset = 0; offset <= text.length; offset++) {
     if (text[offset - 1] === "\r" && text[offset] === "\n") continue;
+
     expect(index.offset(index.position(offset))).toBe(offset);
   }
+
   expect(new LineIndex("").lines).toBe(1);
 });
 
 test("rangeOf and offsetsOf round-trip, and whole-line ranges cover the lines' text", () => {
   const text = "one\ntwo\nthree\n";
   const index = new LineIndex(text);
+
   expect(offsetsOf(index, rangeOf(index, 5, 10))).toEqual({ from: 5, to: 10 });
   expect(offsetsOf(index, { line: 2 })).toEqual({ from: 4, to: 7 });
   expect(offsetsOf(index, { line: 2, endLine: 3 })).toEqual({
@@ -77,7 +82,9 @@ test("toLspDiagnostic uses 0-based positions", () => {
     source: "texfolia lint",
     message: "Unclosed brace “{”",
   });
+
   const wholeLine = { ...diagnostic, column: undefined, endColumn: undefined };
+
   expect(
     toLspDiagnostic(wholeLine, new LineIndex("a\nb\nline 3\n")).range,
   ).toEqual({
@@ -119,6 +126,7 @@ test("applyFixes applies safe fixes, skips overlaps, and applies unsafe ones on 
     fix(1, 3, 4, "!", true),
     fix(2, 1, 2, "B"),
   ];
+
   expect(applyFixes(text, diagnostics)).toEqual({
     output: "a\\dots\nb",
     applied: 1,
@@ -145,6 +153,7 @@ test("fixEdits returns the chosen edits by offset, in order", () => {
       },
     ],
   });
+
   expect(fixEdits("abc", [edit(3, "C"), edit(1, "A")])).toEqual({
     edits: [
       { from: 0, to: 1, text: "A" },

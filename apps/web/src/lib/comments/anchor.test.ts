@@ -25,6 +25,7 @@ describe("comment anchors", () => {
   test("resolve to the original range", () => {
     const source = text("Hello brave new world");
     const anchor = createCommentAnchor(source, 6, 15);
+
     expect(resolveCommentAnchor(source, anchor)).toEqual({ from: 6, to: 15 });
   });
 
@@ -34,6 +35,7 @@ describe("comment anchors", () => {
     source.insert(0, ">> ");
     source.insert(14, "!");
     const range = resolveCommentAnchor(source, anchor);
+
     expect(range && source.toString().slice(range.from, range.to)).toBe(
       "brave! new",
     );
@@ -45,6 +47,7 @@ describe("comment anchors", () => {
     source.insert(11, "st");
     source.insert(6, "very ");
     const range = resolveCommentAnchor(source, anchor);
+
     expect(range && source.toString().slice(range.from, range.to)).toBe(
       "brave",
     );
@@ -56,6 +59,7 @@ describe("comment anchors", () => {
     const other = peer(source);
     other.insert(0, "A ");
     const range = resolveCommentAnchor(other, anchor);
+
     expect(range && other.toString().slice(range.from, range.to)).toBe("brave");
   });
 
@@ -64,6 +68,7 @@ describe("comment anchors", () => {
     const anchor = createCommentAnchor(source, 6, 12);
     source.delete(6, 6);
     const range = resolveCommentAnchor(source, anchor);
+
     expect(range).not.toBeNull();
     expect(range?.from).toBe(range?.to);
   });
@@ -73,13 +78,17 @@ describe("comment anchors", () => {
     const other = peer(source);
     source.insert(5, " world");
     const anchor = createCommentAnchor(source, 6, 11);
+
     expect(resolveCommentAnchor(other, anchor)).toBeNull();
+
     Y.applyUpdate(other.doc!, Y.encodeStateAsUpdate(source.doc!));
+
     expect(resolveCommentAnchor(other, anchor)).toEqual({ from: 6, to: 11 });
   });
 
   test("reject malformed anchors", () => {
     const source = text("Hello");
+
     expect(decodeCommentPosition("BQ==")).toBeNull();
     expect(decodeCommentPosition("/////w==")).toBeNull();
     expect(

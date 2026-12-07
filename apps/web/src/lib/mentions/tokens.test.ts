@@ -28,6 +28,7 @@ describe("mention tokens", () => {
   test("parseMentions splits text and structured mention tokens", () => {
     const body =
       "Hi @[Ada](mention:u_1), please check @[Grace Hopper](mention:u-2)!";
+
     expect(parseMentions(body)).toEqual([
       { kind: "text", text: "Hi " },
       {
@@ -54,6 +55,7 @@ describe("mention tokens", () => {
   test("extractMentionedUserIds deduplicates in order of first appearance", () => {
     const body =
       "@[Ada](mention:u1) and @[Bob](mention:u2) and again @[Ada](mention:u1)";
+
     expect(extractMentionedUserIds(body)).toEqual(["u1", "u2"]);
   });
 
@@ -61,6 +63,7 @@ describe("mention tokens", () => {
     const body =
       "Allowed @[Ada](mention:u1) and unauthorized @[Mallory](mention:u999)";
     const sanitized = sanitizeUnauthorizedMentions(body, new Set(["u1"]));
+
     expect(sanitized).toBe(
       "Allowed @[Ada](mention:u1) and unauthorized @Mallory",
     );
@@ -85,6 +88,7 @@ describe("mention tokens", () => {
   test("renderPlainTextMentions resolves current names and mentionExcerpt truncates", () => {
     const body = "Hey @[Old Name](mention:u1),\n\ncheck this section.";
     const names = new Map([["u1", "New Name"]]);
+
     expect(
       renderPlainTextMentions(
         body,
@@ -98,6 +102,7 @@ describe("mention tokens", () => {
 
   test("AI file mentions do not collide with people mention tokens", () => {
     const aiPrompt = `Review ${fileMention("chapters/intro.tex")} and ${fileMention("my notes.md")}`;
+
     expect(extractMentionedUserIds(aiPrompt)).toEqual([]);
     expect(mentionBefore("Check @chapters/in")).toEqual({
       from: 6,

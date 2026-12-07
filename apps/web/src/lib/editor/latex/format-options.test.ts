@@ -22,6 +22,7 @@ test("each [fmt] key texfolia.toml sets wins over the project's settings", () =>
     { indent: 4, wrap: true, width: 100 },
     { wraplen: 60, tabchar: "tab", "format-tables": true },
   );
+
   expect(settings).toMatchObject({ indent: 4, wrap: true, width: 60 });
   expect(texFmtOptions(settings)).toEqual({
     tabsize: 4,
@@ -34,7 +35,9 @@ test("each [fmt] key texfolia.toml sets wins over the project's settings", () =>
 
 test("tabsize sets the editor's indent, except 0, which only formats", () => {
   expect(withFmtConfig(defaultFormatSettings, { tabsize: 3 }).indent).toBe(3);
+
   const none = withFmtConfig(defaultFormatSettings, { tabsize: 0 });
+
   expect(none.indent).toBe(2);
   expect(texFmtOptions(none).tabsize).toBe(0);
 });
@@ -47,6 +50,7 @@ test("the format worker's options format like the config says", async () => {
     "\\begin{proof}\n\\begin{itemize}\n\\item a\n\\end{itemize}\n\\end{proof}\n",
     texFmtOptions(settings),
   );
+
   expect(output).toBe(
     "\\begin{proof}\n\\begin{itemize}\n  \\item a\n\\end{itemize}\n\\end{proof}\n",
   );

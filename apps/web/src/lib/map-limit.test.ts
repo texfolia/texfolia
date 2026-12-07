@@ -13,6 +13,7 @@ describe("mapLimit", () => {
       active--;
       return index;
     });
+
     expect(results).toEqual([0, 1, 2, 3, 4]);
     expect(peak).toBe(2);
   });
@@ -28,6 +29,7 @@ describe("mapLimit", () => {
       if (item === 2) throw new Error("boom");
       return item;
     });
+
     await expect(run).rejects.toThrow("boom");
     expect(started).toEqual([1, 2]);
   });
@@ -47,6 +49,7 @@ describe("mapLimit", () => {
       },
       { maxBytes: 10, size: (bytes) => bytes },
     );
+
     expect(results).toEqual([4, 4, 4, 30, 1, 1]);
     expect(peaks.filter((peak) => peak > 10)).toEqual([30]);
   });
@@ -60,6 +63,7 @@ describe("mapLimit", () => {
       },
       { maxBytes: 10, size: (bytes) => bytes },
     );
+
     await expect(run).rejects.toThrow("boom");
   });
 });

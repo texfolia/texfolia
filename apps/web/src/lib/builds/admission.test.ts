@@ -45,6 +45,7 @@ test("Free rate limits follow user IDs across projects; paid users bypass them",
       c = crypto.randomUUID();
     const submit = (projectId: string, userId: string, plan: Plan = "free") =>
       runtime.submit(projectId, source, { userId, plan });
+
     expect((await submit(a, "alice")).ok).toBe(true);
     expect((await submit(c, "alice")).ok).toBe(true);
     expect(await submit(b, "alice")).toMatchObject({
@@ -55,6 +56,7 @@ test("Free rate limits follow user IDs across projects; paid users bypass them",
         "You're compiling quickly. Please try again in a few seconds. Compare plans to upgrade.",
     });
     expect((await submit(b, "bob")).ok).toBe(true);
+
     for (const plan of ["pro", "team"] as const) {
       for (let i = 0; i < 4; i++)
         expect((await submit(b, plan, plan)).ok).toBe(true);
@@ -83,13 +85,18 @@ test("fair use is shared across projects, logged, and survives runtime restart",
         id: id ?? crypto.randomUUID(),
         plan: "pro",
       });
+
     expect((await submit(project, "alice", first)).ok).toBe(true);
+
     await completed(runtime, project, first);
+
     expect((await submit(other, "alice", second)).ok).toBe(true);
+
     await completed(runtime, other, second);
     await runtime.close();
     runtime = createBuildsRuntime(options);
     const denied = await submit(project, "alice");
+
     expect(denied).toMatchObject({
       ok: false,
       status: 429,

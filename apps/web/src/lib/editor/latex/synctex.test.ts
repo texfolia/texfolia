@@ -27,8 +27,11 @@ describe("SyncTeX navigation", () => {
       ["appendices/one.tex", 2],
     ] satisfies [string, number][]) {
       const location = sourceToPdf(index, path, 2);
+
       expect(location?.page).toBe(page);
+
       if (!location) throw new Error("Missing fixture source");
+
       expect(
         pdfToSource(
           index,
@@ -41,6 +44,7 @@ describe("SyncTeX navigation", () => {
     // `synctex view -i 2:1:<source>/appendices/one.tex -o main.pdf`
     // reports h=133.768372, v=191.609436, H=9.075951 (top = v-H).
     const appendix = sourceToPdf(index, "appendices/one.tex", 2);
+
     expect(appendix?.x).toBeCloseTo(133.768372, 4);
     expect(appendix?.y).toBeCloseTo(182.533485, 4);
     expect(appendix?.height).toBeCloseTo(9.075951, 4);
@@ -55,6 +59,7 @@ describe("SyncTeX navigation", () => {
   test("reads plain and gzip artifacts, rejects corrupt and incomplete maps", async () => {
     const plain = await loadSyncTex(new Blob([fixture]), paths);
     const gzip = await loadSyncTex(new Blob([Bun.gzipSync(fixture)]), paths);
+
     expect(gzip.files).toEqual(plain.files);
     expect(sourceToPdf(gzip, "main.tex", 3)).toEqual(
       sourceToPdf(plain, "main.tex", 3),
@@ -71,10 +76,12 @@ describe("SyncTeX navigation", () => {
     await expect(load(fixture, ["one.tex"])).rejects.toThrow(
       "no usable source locations",
     );
+
     const relative = fixture.replaceAll(
       "/private/tmp/texfolia-synctex-fixture/source/./",
       "./",
     );
+
     expect(
       sourceToPdf(await load(relative), "appendices/one.tex", 2)?.page,
     ).toBe(2);
@@ -87,6 +94,7 @@ describe("SyncTeX navigation", () => {
     expect([...(await load(fixture)).files].sort()).toEqual([...paths].sort());
 
     const resolve = projectInput(paths);
+
     expect(resolve("/tmp/texfolia-abc/source/./chapters/one.tex")).toBe(
       "chapters/one.tex",
     );
@@ -113,13 +121,16 @@ describe("SyncTeX navigation", () => {
         ],
       },
     });
+
     expect(
       syncTexArtifact({ build, pdfBuildId: "streaming-build" }),
     ).toBeNull();
     expect(syncTexArtifact({ build, pdfBuildId: "saved-build" })?.key).toBe(
       "saved-map",
     );
+
     build.artifacts?.files.pop();
+
     expect(syncTexArtifact({ build, pdfBuildId: "saved-build" })).toBeNull();
   });
 
@@ -127,6 +138,7 @@ describe("SyncTeX navigation", () => {
     for (const rotation of [0, 90, 180, 270]) {
       const rendered = rotatePdfPoint(0.2, 0.7, rotation);
       const source = rotatePdfPoint(rendered.x, rendered.y, -rotation);
+
       expect(source.x).toBeCloseTo(0.2);
       expect(source.y).toBeCloseTo(0.7);
     }

@@ -61,10 +61,12 @@ test("a draft applies only on Apply, and Cancel discards it", async () => {
   store.getState().setOpen(true);
   const editor = { ...draftOf(store.getState()).editor, fontSize: 18 };
   store.getState().setDraft("editor", editor);
+
   expect(settingsDirty(store.getState())).toBe(true);
   expect(store.getState().preferences.editor.fontSize).toBe(13);
 
   store.getState().setOpen(false);
+
   expect(store.getState().closeGuard).toBe(true);
   expect(await store.getState().apply(true)).toBe(true);
   expect(store.getState().open).toBe(false);
@@ -77,8 +79,11 @@ test("closing with appearance changes asks before discarding", () => {
   store.getState().setOpen(true);
   appearance.getState().choose({ kind: "theme", id: "githubDark" });
   store.getState().setOpen(false);
+
   expect(store.getState().closeGuard).toBe(true);
+
   store.getState().discard();
+
   expect(store.getState().open).toBe(false);
   expect(appearance.getState().dirty).toBe(false);
 });
@@ -93,9 +98,12 @@ test("project settings are written to texfolia.toml, and failures show", async (
     }),
   );
   await store.getState().setProjectConfig(["compile", "engine"], "xelatex");
+
   expect(edits).toEqual([[["compile", "engine"], "xelatex"]]);
   expect(settingsDirty(store.getState())).toBe(false);
+
   await store.getState().setProjectConfig(["compile", "engine"], "tectonic");
+
   expect(store.getState().error).toBe("Project settings: offline");
 });
 
@@ -106,6 +114,7 @@ test("view-only projects keep their project settings unchanged", async () => {
     .getState()
     .syncProjectConfig(projectConfig(async (...edit) => void edits.push(edit)));
   await store.getState().setProjectConfig(["compile", "engine"], "xelatex");
+
   expect(edits).toEqual([]);
   expect(store.getState().error).toContain("view access");
 });
@@ -118,6 +127,7 @@ test("an untouched draft follows preferences saved elsewhere", async () => {
     wrapLines: false,
   });
   store.getState().sync(undefined);
+
   expect(draftOf(store.getState()).editor.wrapLines).toBe(false);
   expect(settingsDirty(store.getState())).toBe(false);
 });

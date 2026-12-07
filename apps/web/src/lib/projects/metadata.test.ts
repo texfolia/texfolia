@@ -57,6 +57,7 @@ test("live text exports tolerate autosaves while compilation detects saved text 
       main: { objectKey: "sources/after.tex", updatedAt: 2 },
     },
   };
+
   expect(await projectMetadataVersion({ ...saved, textSource: "live" })).toBe(
     await projectMetadataVersion({ ...metadata, textSource: "live" }),
   );
@@ -73,6 +74,7 @@ test("live text exports still detect binary source changes", async () => {
       image: { objectKey: "sources/replacement.png", updatedAt: 2 },
     },
   };
+
   expect(
     await projectMetadataVersion({ ...changed, textSource: "live" }),
   ).not.toBe(await projectMetadataVersion({ ...metadata, textSource: "live" }));
@@ -101,6 +103,7 @@ test("live text exports detect created, deleted, renamed, and moved files", asyn
 
 test("projectSourcesFingerprint is deterministic across node order and reflects saved object changes", () => {
   const reversed = { ...metadata, nodes: [...metadata.nodes].reverse() };
+
   expect(projectSourcesFingerprint(reversed)).toBe(
     projectSourcesFingerprint(metadata),
   );

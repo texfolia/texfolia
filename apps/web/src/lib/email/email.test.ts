@@ -26,6 +26,7 @@ const message = verifyEmailEmail({
 test("sign-in codes stay out of the subject and are escaped in HTML", () => {
   const code = `1<2>&"'`;
   const email = signInCodeEmail({ to: "writer@example.com", code });
+
   expect(email.subject).toBe("Your Texfolia sign-in code");
   expect(email.subject).not.toContain(code);
   expect(email.text).toContain(`code is ${code}.`);
@@ -54,6 +55,7 @@ test("auth links are escaped in HTML only", () => {
 test("the deletion link is escaped in HTML only", () => {
   const url = 'https://app.texfolia.com/delete?a=1&b="2"';
   const email = deleteAccountEmail({ to: "writer@example.com", url });
+
   expect(email.text).toContain(url);
   expect(email.html).toContain("?a=1&amp;b=&quot;2&quot;");
 });
@@ -64,6 +66,7 @@ test("invitation emails clean and escape the organization name", () => {
     organization: "Lab <b>\r\nBcc: x@example.com",
     url: new URL("https://app.texfolia.com/accept-invitation/1?a=1&b=2"),
   });
+
   expect(email.subject).toBe(
     "You're invited to join Lab <b> Bcc: x@example.com on Texfolia",
   );
@@ -83,6 +86,7 @@ test("project collaborator emails include role, project link, and escape HTML", 
     role: "editor",
     url,
   });
+
   expect(editorMail.to).toBe("coauthor@example.com");
   expect(editorMail.subject).toBe(
     'You were added to Paper <2> & "Notes" on Texfolia',
@@ -104,6 +108,7 @@ test("project collaborator emails include role, project link, and escape HTML", 
     role: "viewer",
     url: new URL("https://app.texfolia.com/project/proj-2"),
   });
+
   expect(viewerMail.text).toContain("so you can view it");
   expect(viewerMail.html).toContain("so you can view it");
 
@@ -114,6 +119,7 @@ test("project collaborator emails include role, project link, and escape HTML", 
     role: "commenter",
     url: new URL("https://app.texfolia.com/project/proj-3"),
   });
+
   expect(commenterMail.text).toContain("so you can comment on it");
 });
 
@@ -125,6 +131,7 @@ test("project share-link emails describe the role and whether to sign in", () =>
     role: "viewer",
     url: new URL("https://app.texfolia.com/share/abc_123"),
   });
+
   expect(projectMail.to).toBe("reviewer@example.com");
   expect(projectMail.subject).toBe(
     "Ada Lovelace shared Thesis & <Draft> on Texfolia",
@@ -150,6 +157,7 @@ test("project share-link emails describe the role and whether to sign in", () =>
       role,
       url: new URL("https://app.texfolia.com/share/def_456"),
     });
+
     expect(mail.text).toContain(
       `so you can ${access} after signing in or creating an account`,
     );
@@ -170,6 +178,7 @@ test("messages go out from the configured address and delivery errors reject", a
     }),
     message,
   );
+
   expect(sent).toEqual([{ from: "mail@example.com", ...message }]);
   await expect(
     sendEmail(
@@ -187,13 +196,18 @@ test("createEmailDelivery queues emails and requires a queue and baseURL", async
       return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } };
     },
   };
+
   expect(createEmailDelivery(undefined, "https://app.texfolia.com")).toBe(
     undefined,
   );
   expect(createEmailDelivery(queue, undefined)).toBe(undefined);
+
   const delivery = createEmailDelivery(queue, "https://app.texfolia.com");
+
   expect(delivery?.baseURL).toBe("https://app.texfolia.com");
+
   await delivery?.send(message);
+
   expect(sent).toEqual([{ kind: "email", message }]);
   expect(v.parse(emailJobSchema, sent[0])).toEqual({ kind: "email", message });
 });

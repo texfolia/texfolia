@@ -8,7 +8,9 @@ import { engines, fixtures, loadFixture } from "./cli.ts";
 describe.each(fixtures)("%s", (fixture) => {
   test.each(engines)("%s gives the same answers as synctex", async (engine) => {
     const { synctex, view, edit } = await loadFixture(fixture, engine);
+
     expect(view.size).toBeGreaterThan(0);
+
     for (const [key, expected] of view) {
       const [path, line] = key.split(":");
       const actual = synctex
@@ -20,13 +22,17 @@ describe.each(fixtures)("%s", (fixture) => {
       const boxes = expected
         .filter(({ h, v, W }) => h || v || W)
         .map(({ page, h, v, W, H }) => [page, h, v, W, H].map(round).join(" "));
+
       expect(new Set(actual), key).toEqual(new Set(boxes));
     }
+
     expect(edit.length).toBeGreaterThan(300);
+
     for (const { page, x, y, path, line } of edit) {
       // A form reference has no line of its own.
       if (line === 0) continue;
       const found = synctex.inverse(page, x, y);
+
       expect(found && `${found.path}:${found.line}`, `${page} ${x},${y}`).toBe(
         `${path}:${line}`,
       );

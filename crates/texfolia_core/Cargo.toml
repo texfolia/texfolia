@@ -20,7 +20,10 @@ serde = { version = "1", default-features = false, features = [
   "alloc",
   "derive",
 ] }
-toml = { version = "0.9", optional = true, default-features = false, features = ["parse", "preserve_order"] }
+toml = { version = "0.9", optional = true, default-features = false, features = [
+  "parse",
+  "preserve_order",
+] }
 
 [dev-dependencies]
 serde_json = "1"

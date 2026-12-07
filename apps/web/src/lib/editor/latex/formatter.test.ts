@@ -33,10 +33,13 @@ test("shares one worker and matches answers to requests", async () => {
   const { workers, format } = setup();
   const first = format("a", defaultFormatSettings);
   const second = format("b", defaultFormatSettings);
+
   expect(workers).toHaveLength(1);
+
   const [a, b] = workers[0]!.requests;
   workers[0]!.onmessage?.({ data: { id: b!.id, changes: [] } });
   workers[0]!.onmessage?.({ data: { id: a!.id, error: "No." } });
+
   expect(await second).toEqual([]);
   await expect(first).rejects.toThrow("No.");
 });
@@ -46,12 +49,17 @@ for (const failure of ["onerror", "onmessageerror"] as const)
     const { workers, format } = setup();
     const failed = format("a", defaultFormatSettings);
     workers[0]![failure]?.();
+
     await expect(failed).rejects.toThrow("The LaTeX formatter could not load.");
     expect(workers[0]!.terminated).toBe(true);
+
     const retried = format("a", defaultFormatSettings);
+
     expect(workers).toHaveLength(2);
+
     workers[1]!.onmessage?.({
       data: { id: workers[1]!.requests[0]!.id, changes: [] },
     });
+
     expect(await retried).toEqual([]);
   });

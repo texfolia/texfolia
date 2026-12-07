@@ -30,6 +30,7 @@ describe("prompt document", () => {
       ]),
       promptSchema.nodes.paragraph!.create(null, promptSchema.text("thanks")),
     ]);
+
     expect(serializePrompt(doc)).toBe(
       '@.agents/skills/proofread/SKILL.md fix @"chapters/intro and more.tex"\nthanks',
     );
@@ -39,12 +40,15 @@ describe("prompt document", () => {
     const text =
       'Fix this problem in @main.tex, line 3\n\nAbout @"chapters/intro and more.tex" and @unknown.tex, mail a@b.c\n@.agents/skills/proofread/SKILL.md';
     const doc = parsePrompt(text, kindOf);
+
     expect(serializePrompt(doc)).toBe(text);
+
     const kinds: string[] = [];
     doc.descendants((node) => {
       if (node.type.name === "reference")
         kinds.push(`${node.attrs.kind}:${node.attrs.path}`);
     });
+
     expect(kinds).toEqual([
       "file:chapters/intro and more.tex",
       "skill:.agents/skills/proofread/SKILL.md",

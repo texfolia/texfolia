@@ -38,7 +38,8 @@ export type FormatRequest = {
   settings: FormatSettings;
 };
 export type FormatResponse = { id: number } & (
-  { changes: FormatChange[] } | { error: string }
+  | { changes: FormatChange[] }
+  | { error: string }
 );
 
 const maxTokenDiffChars = 8_000;

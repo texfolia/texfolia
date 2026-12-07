@@ -32,9 +32,10 @@
   "main": "./dist/extension.js",
   "scripts": {
     "build": "bun build src/extension.ts --outfile dist/extension.js --target node --format cjs --external vscode --minify",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "package": "bun scripts/package.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"

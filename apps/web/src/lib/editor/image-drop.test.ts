@@ -39,6 +39,7 @@ describe("clipboardImageFiles", () => {
         { kind: "file", type: "image/png", file: png },
       ],
     });
+
     expect(clipboardImageFiles(data)).toEqual([png]);
   });
 
@@ -46,6 +47,7 @@ describe("clipboardImageFiles", () => {
     const data = makeDataTransfer({
       items: [{ kind: "string", type: "text/plain" }],
     });
+
     expect(clipboardImageFiles(data)).toEqual([]);
   });
 });
@@ -60,6 +62,7 @@ describe("droppedImageFiles", () => {
         { kind: "file", type: "image/jpeg", file: b },
       ],
     });
+
     expect(droppedImageFiles(data)).toEqual([a, b]);
   });
 
@@ -68,6 +71,7 @@ describe("droppedImageFiles", () => {
     const tex = new File(["\\section{Hi}"], "intro.tex", {
       type: "text/plain",
     });
+
     expect(
       droppedImageFiles(
         makeDataTransfer({

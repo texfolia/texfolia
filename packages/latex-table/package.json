@@ -10,7 +10,10 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "test": "bun test",
     "typecheck": "bun check"
   },

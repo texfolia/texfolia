@@ -77,6 +77,7 @@ test("the compiler gets a job naming the saved project, and reports where it ran
   const { compiler, run } = harness();
   const first = await run();
   await run({ clean: true }, { engine: "xelatex", mainFile: "paper/a.tex" });
+
   expect(compiler.requests.map(({ job }) => job)).toEqual([
     { projectId, engine: "pdflatex", mainFile: "main.tex" },
     { projectId, engine: "xelatex", mainFile: "paper/a.tex", clean: true },
@@ -89,9 +90,12 @@ test("plans choose the timeout, queue priority, and Free yield; fair use can sho
   const { compiler, pauses, run } = harness();
   await run({ plan: "pro" });
   await run({ plan: "team", timeoutMs: 42_000 });
+
   expect(pauses).toEqual([]);
+
   await run({ plan: "free", timeoutMs: 999_999 });
   await run({ plan: "unknown" });
+
   expect(pauses).toEqual([25, 25]);
   expect(
     compiler.requests.map(({ options }) => [
@@ -114,6 +118,7 @@ test("the build returns the outputs the compiler saved under its compile ID", as
   }));
   const output = await run();
   const folder = `projects/${projectId}/builds/${compiler.requests[0]!.options.id}/`;
+
   expect(output.files.map(({ path, key }) => [path, key]).sort()).toEqual(
     ["main.aux", "main.log", "main.pdf", "nested/data.bin"].map((path) => [
       path,
@@ -144,13 +149,16 @@ test("the build returns the diagnostics the compiler read in the whole log", asy
     diagnostics: [diagnostic],
     omittedDiagnostics: { "bad-box": 12 },
   }));
+
   expect(await run()).toMatchObject({
     log: "cut summary",
     diagnostics: [diagnostic],
     omittedDiagnostics: { "bad-box": 12 },
   });
+
   // A compiler without them (or a log without problems) has none.
   const none = harness(() => ({ pdf: "%PDF", log: "ok" }));
+
   expect(await none.run()).toMatchObject({
     diagnostics: [],
     omittedDiagnostics: {},
@@ -168,6 +176,7 @@ test("compile failures are terminal and carry the saved log; everything else is 
     }));
     const error = await run().catch((cause: unknown) => cause);
     if (!(error instanceof HttpError)) throw new Error("Expected an HttpError");
+
     expect(error).toMatchObject({
       status,
       message: status === 408 ? "Failed. Compare plans to upgrade." : "Failed",
@@ -182,10 +191,12 @@ test("compile failures are terminal and carry the saved log; everything else is 
   const invalid = harness(() =>
     Response.json({ error: "Bad paths", code: "invalid" }, { status: 400 }),
   );
+
   expect(await invalid.run().catch((cause: unknown) => cause)).toMatchObject({
     status: 400,
     message: "Bad paths",
   });
+
   for (const response of [
     () => Response.json({ error: "Full", code: "saturated" }, { status: 503 }),
     () => new Response("gateway", { status: 502 }),
@@ -196,6 +207,7 @@ test("compile failures are terminal and carry the saved log; everything else is 
       }),
   ]) {
     const { run } = harness(response);
+
     expect(await run().catch((cause: unknown) => cause)).toBeInstanceOf(
       EngineError,
     );
@@ -212,6 +224,7 @@ test("a truncated response is retryable", async () => {
     const data = await response.arrayBuffer();
     return new Response(data.slice(0, 1200), { headers: response.headers });
   });
+
   expect(await fixture.run().catch((cause: unknown) => cause)).toBeInstanceOf(
     EngineError,
   );
@@ -230,8 +243,11 @@ test("an unavailable compiler costs one retry under a new ID before the overflow
   lost = 1;
   await run();
   const [failed, retried] = compiler.requests.map(({ options }) => options.id);
+
   expect(retried).not.toBe(failed);
+
   lost = 2;
+
   await expect(run()).rejects.toBeInstanceOf(EngineError);
   expect(compiler.requests).toHaveLength(4);
 });
@@ -252,6 +268,7 @@ test("cancelling stops the compiler's run before the build settles", async () =>
   const id = await started.promise;
   controller.abort(new Error("superseded"));
   const error = await pending.catch((cause: unknown) => cause);
+
   expect(error).toBeInstanceOf(EngineError);
   expect(compiler.cancelled).toEqual([id]);
 });
@@ -260,6 +277,7 @@ test("a build cancelled before it starts never reaches the compiler", async () =
   const { compiler, run } = harness();
   const controller = new AbortController();
   controller.abort();
+
   await expect(run({ signal: controller.signal })).rejects.toBeInstanceOf(
     EngineError,
   );
@@ -274,6 +292,7 @@ test("a PDF saved under another name fails the build", async () => {
       fixture.save,
     ),
   );
+
   await expect(fixture.run()).rejects.toThrow("unexpected PDF");
 });
 
@@ -288,6 +307,7 @@ test("the compiler is reached over https with its token, or on loopback", () => 
     "local_compiler_token",
   );
   expect(compilerTarget({}, true).url.href).toBe("http://localhost:8080/");
+
   for (const env of [
     {},
     { COMPILER_URL: "http://compiler.example", COMPILER_TOKEN: "t" },
@@ -312,6 +332,7 @@ test("every compiler request carries the bearer token", async () => {
       { method: "DELETE", headers: { Authorization: "Bearer forged" } },
       { url: server.url, token: "secret" },
     );
+
     expect(response.status).toBe(204);
     expect(authorization).toBe("Bearer secret");
   } finally {
@@ -325,6 +346,7 @@ test("compilerTargets parses comma-separated multi-instance URLs", () => {
       "https://c1.compiler.example, https://c2.compiler.example ,https://c3.compiler.example",
     COMPILER_TOKEN: "secret",
   });
+
   expect(targets.map((t) => t.url.origin)).toEqual([
     "https://c1.compiler.example",
     "https://c2.compiler.example",
@@ -384,11 +406,14 @@ test("sticky consistent-hash routing retains affinity across multi-instance scal
       attempt: 1,
     };
     const first = await engine(input, ctx);
+
     expect(first.timing.prewarmed).toBe(true); // spare on first build
+
     const second = await engine(input, ctx);
     repeatTotal++;
     if (second.timing.prewarmed === false) repeatAffinity++;
   }
+
   expect(repeatAffinity).toBe(repeatTotal);
   // Projects should distribute across more than one instance.
   expect(
@@ -419,6 +444,7 @@ test("sticky consistent-hash routing retains affinity across multi-instance scal
     plan: "pro",
     attempt: 1,
   });
+
   expect(fallbackResult.sizeBytes).toBe(4);
   expect(
     instances.find((i) => i.origin === secondary.url.origin)!.fixture.requests
@@ -468,6 +494,7 @@ test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from p
       fetch: stickyFetch,
     }),
   ).toBe(true);
+
   // 2. Subsequent request replays GAESA cookie.
   await stickyFetch("/compile", { method: "POST" });
   // 3. 503 clears the stale cookie so the next request gets a fresh instance.
@@ -491,5 +518,6 @@ test("prewarmCompiler never throws when the compiler is unreachable", async () =
       throw new Error("network down");
     },
   });
+
   expect(ok).toBe(false);
 });

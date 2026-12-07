@@ -21,6 +21,7 @@ test("a dollar is a billion nanodollars", () => {
 
 test("billing errors carry an HTTP status", () => {
   const error = new BillingError("Upgrade", 403);
+
   expect(error).toBeInstanceOf(Error);
   expect(error.status).toBe(403);
   expect(error.message).toBe("Upgrade");

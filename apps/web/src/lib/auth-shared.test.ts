@@ -32,7 +32,9 @@ test("the shared instance uses the database of the request it serves", async () 
   Object.assign(process.env, env);
   try {
     const auth = sharedAuth();
+
     expect(sharedAuth()).toBe(auth);
+
     const context = await withAuthRequest({ db: namedDb("first") }, () =>
       Promise.resolve(auth.$context),
     );
@@ -43,6 +45,7 @@ test("the shared instance uses the database of the request it serves", async () 
         return context.internalAdapter.findUserByEmail(`${name}@example.com`);
       });
     const [one, two] = await Promise.allSettled([lookup("one"), lookup("two")]);
+
     expect(one).toMatchObject({ reason: { message: "queried one" } });
     expect(two).toMatchObject({ reason: { message: "queried two" } });
     await expect(

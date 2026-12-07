@@ -55,11 +55,14 @@ test("files created in nested folders use the same paths in the picker and compi
       kind: "folder",
     },
   ];
+
   expect([...projectPaths(nodes)]).toEqual([
     ["main", "main.tex"],
     ["intro", "chapters/intro.tex"],
   ]);
+
   const picker = projectNodePaths(nodes);
+
   expect(picker.get("root")).toBe("/");
   expect(picker.get("chapters")).toBe("chapters");
   expect(picker.get("nested")).toBe("appendix/chapters");
@@ -86,6 +89,7 @@ const file = {
 
 test("creation checks assembled paths, UTF-8 lengths, and reserved roots", () => {
   const nodes = [root, folder];
+
   expect(newProjectNodePath(nodes, folder.id, "a".repeat(231))).toHaveLength(
     240,
   );
@@ -98,8 +102,10 @@ test("creation checks assembled paths, UTF-8 lengths, and reserved roots", () =>
   expect(() => newProjectNodePath(nodes, folder.id, "é".repeat(116))).toThrow(
     /240 UTF-8 bytes/,
   );
+
   for (const name of ["out", "OUT", "Out"])
     expect(() => newProjectNodePath(nodes, root.id, name)).toThrow(/reserved/);
+
   expect(newProjectNodePath(nodes, folder.id, "out")).toBe("chapters/out");
   expect(() => newProjectNodePath(nodes, folder.id, "chapter:1.tex")).toThrow(
     /colons/,
@@ -112,12 +118,14 @@ test("invalid paths are detected and rejected before compilation", () => {
     { ...folder, name: "chapters:1" },
     { ...file, name: "intro:1.tex" },
   ];
+
   expect(invalidProjectPaths(nodes)).toHaveLength(2);
   expect(() => assertProjectSourcePaths(nodes)).toThrow(/colons/);
 });
 
 test("folder renames check descendants and enforce source path rules", () => {
   const valid = [root, folder, { ...file, name: "a".repeat(230) }];
+
   expect(() =>
     renamedProjectNodes(valid, folder.id, "long-chapters", root.id),
   ).toThrow(/240 UTF-8 bytes/);
@@ -133,11 +141,13 @@ test("folder renames check descendants and enforce source path rules", () => {
   expect(() =>
     renamedProjectNodes([root, folder, file], file.id, "intro.tex", file.id),
   ).toThrow(/Folder not found/);
+
   const moved = renamedProjectNodes(
     [root, folder, file],
     file.id,
     "moved.tex",
     root.id,
   );
+
   expect(projectPaths(moved).get(file.id)).toBe("moved.tex");
 });

@@ -12,7 +12,11 @@ export type { ApplyFixesOptions, OffsetEdit };
 
 /** What kind of problem a rule finds, as in oxlint and Biome. */
 export type RuleCategory =
-  "correctness" | "suspicious" | "style" | "deprecated" | "pedantic";
+  | "correctness"
+  | "suspicious"
+  | "style"
+  | "deprecated"
+  | "pedantic";
 
 /** Which fixes a rule offers. */
 export type RuleFixKind = "safe" | "unsafe" | "mixed" | "none";

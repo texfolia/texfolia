@@ -30,6 +30,7 @@ describe("prepareMathSource", () => {
 
   test("leaves natively supported environments unchanged", () => {
     const tex = "\\begin{equation*}E = mc^2\\end{equation*}";
+
     expect(prepareMathSource({ environment: "equation*", tex })).toBe(tex);
   });
 });
@@ -40,7 +41,9 @@ describe("renderMathWithKatex", () => {
       tex: "E = mc^2",
       displayMode: false,
     });
+
     expect(inline.ok).toBe(true);
+
     if (inline.ok) expect(inline.html).toContain("katex");
 
     const display = renderMathWithKatex(katex, {
@@ -48,7 +51,9 @@ describe("renderMathWithKatex", () => {
       displayMode: true,
       environment: "align*",
     });
+
     expect(display.ok).toBe(true);
+
     if (display.ok) expect(display.html).toContain("katex-display");
   });
 
@@ -58,6 +63,7 @@ describe("renderMathWithKatex", () => {
       displayMode: true,
       environment: "equation",
     });
+
     expect(result.ok).toBe(true);
   });
 
@@ -70,6 +76,7 @@ describe("renderMathWithKatex", () => {
         "\\norm": "\\left\\|#1\\right\\|",
       },
     );
+
     expect(result.ok).toBe(true);
   });
 
@@ -78,7 +85,9 @@ describe("renderMathWithKatex", () => {
       tex: "\\frac{1}{2",
       displayMode: false,
     });
+
     expect(result.ok).toBe(false);
+
     if (!result.ok) {
       expect(result.error.length).toBeGreaterThan(0);
       expect(result.error).not.toMatch(/^KaTeX parse error:/i);
@@ -90,7 +99,9 @@ describe("renderMathWithKatex", () => {
       tex: `${"x+".repeat(15_000)}x`,
       displayMode: false,
     });
+
     expect(result.ok).toBe(false);
+
     if (!result.ok) {
       expect(result.error).toContain("too large");
     }

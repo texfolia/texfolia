@@ -178,6 +178,7 @@ describe("resolveTexfoliaBinary", () => {
       envPath: "/nonexistent-dir-for-texfolia",
       platform: "linux",
     });
+
     expect(result).toBeUndefined();
   });
 });

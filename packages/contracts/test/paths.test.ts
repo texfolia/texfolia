@@ -25,11 +25,13 @@ for (const fixture of fixtures)
         pathBytes(fixture.path) <= maxSourcePathBytes &&
         !fixture.path.includes("/"),
     );
+
     if (fixture.source)
       expect(v.parse(sourcePathSchema, fixture.path)).toBe(fixture.path);
   });
 
 test("reports the source length limit before other issues", () => {
   const issues = v.safeParse(sourcePathSchema, "a".repeat(300)).issues;
+
   expect(issues?.[0]?.message).toContain("240 UTF-8 bytes");
 });

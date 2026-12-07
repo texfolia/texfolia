@@ -19,6 +19,7 @@ test("headings fold their section", () => {
     const range = foldable(state, from, to);
     return range && state.sliceDoc(range.from, range.to).trimEnd();
   };
+
   expect(fold(1)).toBe("\n\ntext\n\n## Two\n\nmore");
   expect(fold(5)).toBe("\n\nmore");
   expect(fold(3)).toBeNull();
@@ -26,6 +27,7 @@ test("headings fold their section", () => {
 
 test("raw HTML blocks parse as Markdown nodes", () => {
   const state = open("<div>\n<b>x</b>\n</div>\n");
+
   expect(ensureSyntaxTree(state, state.doc.length)?.toString()).toBe(
     "Document(HTMLBlock)",
   );

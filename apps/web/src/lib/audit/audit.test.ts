@@ -147,7 +147,9 @@ test("sanitizeAuditMetadata strips secrets, tokens, and raw share URLs while kee
     stripeInvoiceId: "in_abcde",
     nested: { ok: true },
   });
+
   const serialized = JSON.stringify(cleaned);
+
   expect(serialized).not.toContain(rawToken);
   expect(serialized).not.toContain("whsec_");
   expect(serialized).not.toContain("sk_live_");
@@ -258,6 +260,7 @@ test("records invites, member role/removal/leave, org rename, and team changes w
   });
 
   const actions = events.map((e) => e.action);
+
   expect(actions).toContain("organization.updated");
   expect(actions).toContain("invitation.created");
   expect(actions).toContain("invitation.accepted");
@@ -275,6 +278,7 @@ test("records invites, member role/removal/leave, org rename, and team changes w
 
   // Verify actors are the performing user (not the target user)
   const roleEvent = events.find((e) => e.action === "member.role_updated");
+
   expect(roleEvent?.actorUserId).toBe(owner.user.id);
   expect(roleEvent?.metadata).toMatchObject({
     targetUserId: alice.user.id,
@@ -284,6 +288,7 @@ test("records invites, member role/removal/leave, org rename, and team changes w
   });
 
   const teamAddEvent = events.find((e) => e.action === "team.member_added");
+
   expect(teamAddEvent?.actorUserId).toBe(owner.user.id);
   expect(teamAddEvent?.metadata).toMatchObject({
     teamName: "Senior Reviewers",
@@ -293,15 +298,18 @@ test("records invites, member role/removal/leave, org rename, and team changes w
   const teamRemoveEvent = events.find(
     (e) => e.action === "team.member_removed",
   );
+
   expect(teamRemoveEvent?.actorUserId).toBe(owner.user.id);
 
   const removeMemberEvent = events.find((e) => e.action === "member.removed");
+
   expect(removeMemberEvent?.actorUserId).toBe(owner.user.id);
   expect(removeMemberEvent?.metadata).toMatchObject({
     targetUserId: alice.user.id,
   });
 
   const leftEvent = events.find((e) => e.action === "member.left");
+
   expect(leftEvent?.actorUserId).toBe(bob.user.id);
 });
 
@@ -338,6 +346,7 @@ test("records organization billing webhook events and omits secrets", async () =
         body: payload,
       }),
     );
+
     expect(res.status).toBe(200);
   };
 
@@ -471,6 +480,7 @@ test("records organization billing webhook events and omits secrets", async () =
   });
 
   const billingEvents = events.filter((e) => e.action.startsWith("billing."));
+
   expect(billingEvents.map((e) => e.action)).toEqual([
     "billing.subscription_started",
     "billing.seats_updated",
@@ -478,9 +488,12 @@ test("records organization billing webhook events and omits secrets", async () =
     "billing.payment_failed",
     "billing.subscription_canceled",
   ]);
+
   for (const event of billingEvents) {
     expect(event.organizationId).toBe(org.id);
+
     const json = JSON.stringify(event);
+
     expect(json).not.toContain(webhookSecret);
     expect(json).not.toContain("sk_test_");
   }
@@ -548,6 +561,7 @@ test("listOrganizationAuditEvents enforces owner/admin access and rejects regula
     userId: "owner-1",
     organizationId: "org-1",
   });
+
   expect(ownerResult.events).toHaveLength(1);
   expect(ownerResult.events[0]?.action).toBe("invitation.created");
 
@@ -555,6 +569,7 @@ test("listOrganizationAuditEvents enforces owner/admin access and rejects regula
     userId: "admin-1",
     organizationId: "org-1",
   });
+
   expect(adminResult.events).toHaveLength(1);
 
   // Regular member is rejected with 403
@@ -687,6 +702,7 @@ test("org project share-link create and revoke write audit events without storin
     userId: adminId,
     data: { projectId, role: "viewer" },
   });
+
   expect(created.token.length).toBeGreaterThan(20);
 
   await revokeShareLink({
@@ -727,6 +743,7 @@ test("org project share-link create and revoke write audit events without storin
     userId: adminId,
     data: { projectId, role: "viewer" },
   });
+
   expect(insertedAuditRows.length).toBe(beforeCount);
 });
 

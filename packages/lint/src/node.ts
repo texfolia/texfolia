@@ -122,7 +122,8 @@ function loadNative(): NativeBindings | null {
 function ensureWasmSync(): void {
   if (wasmReady) return;
   const fs = proc?.getBuiltinModule?.("node:fs") as
-    { readFileSync: (path: URL) => Uint8Array } | undefined;
+    | { readFileSync: (path: URL) => Uint8Array }
+    | undefined;
   if (!fs) {
     throw new Error(
       "@texfolia/lint could not load the WebAssembly module synchronously. Call initLint() first.",

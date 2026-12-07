@@ -19,6 +19,7 @@ test("outline follows includes at their document position and nests headings acr
     ]),
     "main.tex",
   );
+
   expect(tree[0]?.title).toBe("A");
   expect(tree[0]?.children.map((entry) => entry.title)).toEqual([
     "First",
@@ -36,6 +37,7 @@ test("outline ignores comments and verbatim material while retaining heading lin
   const text =
     "% \\section{Comment}\n\\begin{verbatim}\n\\section{Code}\n\\end{verbatim}\n\\section{Real {nested} heading}\n\\input missing\n\\subsection{Child}";
   const tree = projectOutline(new Map([["main.tex", text]]), "main.tex");
+
   expect(tree).toHaveLength(1);
   expect(tree[0]).toMatchObject({
     title: "Real nested heading",
@@ -52,6 +54,7 @@ test("unbraced input and repeated includes retain document order without recursi
     ]),
     "main.tex",
   );
+
   expect(tree.map((entry) => entry.title)).toEqual([
     "Introduction",
     "Introduction",
@@ -78,6 +81,7 @@ test("analysis worker emits document outline incrementally via texfolia_core", (
       ],
     });
     const first = responses.at(-1)?.outline;
+
     expect(first?.[0]?.title).toBe("A");
     expect(first?.[0]?.children.map((e) => e.title)).toEqual(["First", "Last"]);
     expect(first?.[0]?.children[0]?.children[0]).toMatchObject({
@@ -98,6 +102,7 @@ test("analysis worker emits document outline incrementally via texfolia_core", (
         ],
       ],
     });
+
     expect(
       responses.at(-1)?.outline?.[0]?.children[0]?.children[0]?.children,
     ).toEqual([

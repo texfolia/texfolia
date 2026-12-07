@@ -139,15 +139,19 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
       completed = true;
     });
     const preview = await previewReady.promise;
+
     expect(await preview.text()).toBe("%PDF-streamed");
     expect(completed).toBe(false);
     expect(reports).toBe(0);
+
     source.message(snapshot(jobId, saveStatus));
     const final = await result;
+
     expect(
       v.parse(previewTimingSchema, await reportReady.promise).firstPdfByteMs,
     ).toBeNumber();
     expect(reports).toBe(1);
+
     if (saveStatus === "succeeded") {
       expect(final).toMatchObject({
         pdf: preview,
@@ -160,6 +164,7 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
       });
       expect(await preview.text()).toBe("%PDF-streamed");
     }
+
     expect(downloads).toBe(1);
   });
 }
@@ -290,8 +295,10 @@ test("submission carries the browser job ID and preview reports only once after 
       );
       if (request.method === "POST") {
         jobId = request.headers.get("X-Compilation-Id") ?? "";
+
         expect(jobId).toMatch(/^[a-f0-9-]{36}$/);
         expect(await request.json()).toEqual({ mainFile: "main.tex" });
+
         source.message(snapshot(jobId, "succeeded"));
         return Response.json(
           {
@@ -304,6 +311,7 @@ test("submission carries the browser job ID and preview reports only once after 
       }
       if (request.method === "PATCH") {
         expect(new URL(request.url).searchParams.get("job")).toBe(jobId);
+
         reports.push(await request.json());
         reportReady.resolve();
         return new Response(null, { status: 204 });
@@ -330,21 +338,30 @@ test("submission carries the browser job ID and preview reports only once after 
       startedAt,
       lastEditAt,
     });
+
     expect("pdf" in result).toBe(true);
+
     if (!("pdf" in result)) throw new Error(result.error);
+
     expect(await result.pdf.text()).toBe("%PDF-1.5");
     expect(reports).toHaveLength(0);
+
     reportCompilePreview(result.pdf, "rendered");
     reportCompilePreview(result.pdf, "rendered");
     reportCompilePreview(new File(["manual"], "manual.pdf"), "rendered");
     await reportReady.promise;
+
     expect(reports).toHaveLength(1);
+
     const timing = v.parse(previewTimingSchema, reports[0]);
+
     expect(timing.outcome).toBe("rendered");
     expect(timing.actionToPdfMs).toBeGreaterThanOrEqual(0);
     expect(timing.keystrokeToPdfMs).not.toBeNull();
+
     if (timing.keystrokeToPdfMs === null)
       throw new Error("Missing edit timing");
+
     expect(timing.keystrokeToPdfMs - timing.actionToPdfMs).toBeCloseTo(100);
     expect(
       timing.submissionMs +
@@ -379,6 +396,7 @@ test("preview failures and PDFs without edits remain distinct from keystroke sam
       downloadMs: 0,
     });
     reportCompilePreview(file, "preview_failed");
+
     expect(v.parse(previewTimingSchema, await report.promise)).toMatchObject({
       outcome: "preview_failed",
       keystrokeToPdfMs: null,
@@ -398,12 +416,15 @@ test("interactive compile waits for push without requesting status on a timer", 
     job.source.message(snapshot(job.jobId, "queued"));
     job.source.message(snapshot(job.jobId, "running"));
     await Bun.sleep(25);
+
     expect(intervals).not.toHaveBeenCalled();
     expect(timeouts).not.toHaveBeenCalled();
     expect(job.reads).toBe(0);
     expect(job.settled).toBe(false);
+
     job.setStatus("succeeded");
     job.source.message(snapshot(job.jobId, "succeeded"));
+
     expect(await job.result).toMatchObject({
       jobId: job.jobId,
       diagnostics: [diagnostic],
@@ -420,6 +441,7 @@ test("pushed failure returns the engine error and diagnostics without downloadin
   const job = await compilation();
   job.setStatus("failed");
   job.source.message(snapshot(job.jobId, "failed"));
+
   expect(await job.result).toEqual({
     error: "bad TeX",
     diagnostics: [diagnostic],
@@ -433,6 +455,7 @@ test("a dropped stream recovers a completed job with one status read", async () 
   job.setStatus("succeeded");
   job.source.drop();
   job.source.drop();
+
   expect(await job.result).toMatchObject({ jobId: job.jobId });
   expect(job.reads).toBe(1);
 });
@@ -442,12 +465,15 @@ test("a running recovery read waits for the reconnect snapshot and deduplicates 
   job.source.drop();
   await Bun.sleep(0);
   job.source.drop();
+
   expect(job.reads).toBe(1);
   expect(job.settled).toBe(false);
+
   await job.source.reconnect();
   job.setStatus("succeeded");
   job.source.message(snapshot(job.jobId, "succeeded"));
   job.source.message(snapshot(job.jobId, "succeeded"));
+
   expect(await job.result).toMatchObject({ jobId: job.jobId });
   expect(job.reads).toBe(2);
   expect(job.downloads).toBe(1);
@@ -459,11 +485,14 @@ for (const failure of ["network", "server"] as const) {
     job.failRecovery(failure);
     job.source.drop();
     await Bun.sleep(0);
+
     expect(job.settled).toBe(false);
+
     job.failRecovery(null);
     await job.source.reconnect();
     job.setStatus("succeeded");
     job.source.message(snapshot(job.jobId, "succeeded"));
+
     expect(await job.result).toMatchObject({ jobId: job.jobId });
     expect(job.reads).toBe(2);
   });
@@ -473,6 +502,7 @@ test("latestBuild recovers a matching completion when current is absent", async 
   const job = await compilation();
   job.setStatus("succeeded");
   job.source.message({ ...snapshot(job.jobId, "succeeded"), current: null });
+
   expect(await job.result).toMatchObject({ jobId: job.jobId });
   expect(job.reads).toBe(1);
 });
@@ -482,6 +512,7 @@ test("a newer job supersedes the waiter and late old completions cannot replace 
   const newer = snapshot(crypto.randomUUID(), "running", 2);
   job.source.message(newer);
   job.source.message(snapshot(job.jobId, "succeeded"));
+
   expect(await job.result).toEqual({
     error: "Compilation superseded by a newer revision",
     diagnostics: [],
@@ -495,19 +526,25 @@ test("wrong job IDs and wrong revisions cannot resolve the active compile", asyn
   job.source.message(snapshot(crypto.randomUUID(), "succeeded", 0));
   job.source.message(snapshot(job.jobId, "succeeded", 0));
   await Bun.sleep(0);
+
   expect(job.settled).toBe(false);
   expect(job.reads).toBe(0);
+
   job.setStatus("succeeded");
   job.source.message(snapshot(job.jobId, "succeeded"));
+
   expect(await job.result).toMatchObject({ jobId: job.jobId });
 });
 
 test("abort removes the waiter so later push and disconnect events do no work", async () => {
   const job = await compilation();
   job.controller.abort();
+
   await expect(job.result).rejects.toMatchObject({ name: "AbortError" });
+
   job.source.message(snapshot(job.jobId, "succeeded"));
   job.source.drop();
+
   expect(job.reads).toBe(0);
   expect(job.downloads).toBe(0);
 });
@@ -532,6 +569,7 @@ test("a completion racing a running recovery response gets a fresh terminal read
       }),
     ),
   );
+
   expect(await job.result).toMatchObject({
     jobId: job.jobId,
     diagnostics: [diagnostic],
@@ -549,12 +587,15 @@ test("shared metadata permits retry queues but rejects older snapshots and termi
   source.message(snapshot(crypto.randomUUID(), "succeeded", 1));
   source.message(snapshot(id, "succeeded", 2));
   source.message(snapshot(id, "running", 2));
+
   expect(snapshots.map((value) => value.current?.status)).toEqual([
     "running",
     "queued",
     "succeeded",
   ]);
+
   events.close();
+
   expect(source.closed).toBe(true);
 });
 
@@ -564,7 +605,9 @@ test("a lost socket reconnects until the stream is closed and reports each outag
   const kinds: string[] = [];
   events.subscribe((event) => kinds.push(event.kind));
   const first = FakeSocket.latest;
+
   expect(first.url).toBe("/api/compile/project?events=1");
+
   source.message("pong");
   source.message(snapshot(crypto.randomUUID(), "running", 1));
   source.drop();
@@ -581,6 +624,7 @@ test("a lost socket reconnects until the stream is closed and reports each outag
   );
   source.message(snapshot(crypto.randomUUID(), "running", 2));
   source.drop();
+
   expect(kinds).toEqual([
     "snapshot",
     "disconnected",
@@ -588,9 +632,11 @@ test("a lost socket reconnects until the stream is closed and reports each outag
     "disconnected",
   ]);
   expect(snapshots.map(({ revision }) => revision)).toEqual([1, 2]);
+
   const last = FakeSocket.latest;
   events.close();
   await Bun.sleep(25);
+
   expect(FakeSocket.latest).toBe(last);
 });
 
@@ -608,6 +654,7 @@ test("superseding a job during its completion read prevents an old PDF download"
       artifactUrl: "/pdf",
     }),
   );
+
   expect(await job.result).toMatchObject({
     error: "Compilation superseded by a newer revision",
   });
@@ -616,10 +663,13 @@ test("superseding a job during its completion read prevents an old PDF download"
 
 test("uncertain acceptance checks once and recovers the revision on completion", async () => {
   const job = await compilation(true);
+
   expect(job.reads).toBe(1);
   expect(job.settled).toBe(false);
+
   job.setStatus("succeeded");
   job.source.message(snapshot(job.jobId, "succeeded"));
+
   expect(await job.result).toMatchObject({ jobId: job.jobId, revision: 1 });
   expect(job.reads).toBe(2);
 });
@@ -637,6 +687,7 @@ for (const status of [429, 503]) {
       mainFile: "main.tex",
       signal: new AbortController().signal,
     });
+
     expect(result).toEqual({
       error: "Compile limit reached",
       diagnostics: [],
@@ -698,6 +749,7 @@ test("terminal WS snapshots with log/error complete without an extra status GET"
     artifacts: null,
   });
   const final = await running;
+
   expect(final).toMatchObject({
     jobId,
     revision: 1,
@@ -764,10 +816,13 @@ test("fast preview sends X-Fast-Preview header and reports passMode and converge
     artifacts: null,
   });
   const final = await running;
+
   expect(fastHeader).toBe("1");
   expect("pdf" in final).toBe(true);
+
   if ("pdf" in final) reportCompilePreview(final.pdf, "rendered");
   const telemetry = v.parse(previewTimingSchema, await reportReady.promise);
+
   expect(telemetry.passMode).toBe("fast");
   expect(telemetry.converged).toBe(false);
 });

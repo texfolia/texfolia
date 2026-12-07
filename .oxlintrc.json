@@ -71,7 +71,7 @@
     "unicorn/no-array-reduce": "off",
     "unicorn/no-array-sort": "off",
 
-    // Pairs where the other rule (or `bun fmt`) wins.
+    // Pairs where the other rule (or oxfmt) wins.
     "eslint/sort-imports": "off",
     "eslint/sort-keys": "off",
     "eslint/sort-vars": "off",

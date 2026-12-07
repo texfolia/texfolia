@@ -107,6 +107,7 @@ test("recordMentionNotifications excludes self, duplicates, and inaccessible use
 
 test("recordMentionNotifications links scratchpad mentions to the scratchpad view and skips DB write when empty", async () => {
   const empty = fakeTx(5);
+
   expect(
     await recordMentionNotifications({
       tx: empty.tx,
@@ -134,6 +135,7 @@ test("recordMentionNotifications links scratchpad mentions to the scratchpad vie
     excerpt: "Draft note",
     emailBaseURL: "https://app.texfolia.com",
   });
+
   expect(inserted).toHaveLength(1);
   expect(emails).toHaveLength(1);
   expect(emails[0]?.text).toContain(
@@ -159,6 +161,7 @@ test("deliverQueuedEmails continues sending remaining messages if one fails", as
       },
       messages,
     );
+
     expect(delivered).toEqual(["ok@example.com"]);
     expect(log).toHaveBeenCalledTimes(1);
   } finally {

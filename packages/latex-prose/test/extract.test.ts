@@ -18,6 +18,7 @@ test("maps each word to its source range, accents included", () => {
   const text = String.raw`Na\"{\i}ve caf\'e $x$ % comment
 \emph{done}.`;
   const spans = extractProse(text).filter((item) => item.type === "prose");
+
   expect(spans.map(({ from, to }) => text.slice(from, to))).toEqual([
     String.raw`Na\"{\i}ve`,
     String.raw`caf\'e`,
@@ -38,6 +39,7 @@ Text\footnote{Note}.
 \begin{table}Cell\caption{Cap}\end{table}
 \input{chapters/one}
 \end{document}`;
+
   expect(
     extractProse(text).map((item) =>
       item.type === "prose"
@@ -72,6 +74,7 @@ test("check mode skips spellcheck-only arguments, the preamble and splits words"
   const text = document(
     String.raw`A well-known \SI{3}{\meter} test with \gls{svm}.`,
   );
+
   expect(words(text)).toEqual(["A", "well-known", "3", "test", "with", "svm"]);
   expect(words(text, { mode: "check" })).toEqual([
     "A",
