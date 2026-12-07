@@ -2,6 +2,8 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,7 +21,8 @@ type artifactFile struct {
 	SizeBytes int64  `json:"sizeBytes"`
 }
 
-// The result.json entry. It comes once every file it lists is saved.
+// The result.json entry. It comes once the PDF, log and SyncTeX are saved;
+// the auxiliary outputs it lists are saved just after.
 type resultEntry struct {
 	Error string `json:"error,omitempty"`
 	// The log, cut to maxLogBytes, and what's in the whole of it.
@@ -31,6 +34,8 @@ type resultEntry struct {
 	PassMode           string         `json:"passMode,omitempty"`
 	NeedsConvergence   bool           `json:"needsConvergence,omitempty"`
 	Files              []artifactFile `json:"files"`
+	// Here rather than in a header, so the PDF need not wait for it.
+	Timing *engineTiming `json:"timing,omitempty"`
 }
 
 // entry is the result.json entry for a build's log.
@@ -105,6 +110,7 @@ func (a *responseArchive) close() {
 	}
 }
 
+// setTiming reports timing in a header, for answers with no result.json.
 func setTiming(w http.ResponseWriter, timing *engineTiming) {
 	if encoded, err := json.Marshal(timing); err == nil {
 		w.Header().Set("X-Compile-Timing", string(encoded))
@@ -114,6 +120,10 @@ func setTiming(w http.ResponseWriter, timing *engineTiming) {
 // writeFailure answers with a result archive when the compile itself failed,
 // and with a JSON error when the request could not run.
 func writeFailure(w http.ResponseWriter, err error) {
+	writeCompileFailure(w, err, nil)
+}
+
+func writeCompileFailure(w http.ResponseWriter, err error, timing *engineTiming) {
 	failure := &httpError{status: 500, message: "Compilation service failed", code: "internal"}
 	if !errors.As(err, &failure) {
 		log.Printf("Compilation failed: %v", err)
@@ -124,6 +134,7 @@ func writeFailure(w http.ResponseWriter, err error) {
 		entry := failure.entry()
 		entry.Error = failure.message
 		entry.Files = append([]artifactFile{}, failure.files...)
+		entry.Timing = timing
 		archive.result(entry)
 		archive.close()
 		return
@@ -131,6 +142,9 @@ func writeFailure(w http.ResponseWriter, err error) {
 	code := failure.code
 	if code == "" {
 		code = "invalid"
+	}
+	if timing != nil {
+		setTiming(w, timing)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -144,62 +158,142 @@ func writeFailure(w http.ResponseWriter, err error) {
 	}{failure.message, code})
 }
 
-// writeResult sends the PDF first and flushes it, so a viewer can render while
-// every output is still being saved. result.json follows once they all are.
-func (s *slot) writeResult(w http.ResponseWriter, result *result, save func(path string) (artifactFile, error), saveCache func([]byte) error, saveFmt func(engine, hash string, compressed []byte) error) {
+// respond sends a successful build. The PDF streams the moment TeX is done,
+// while the slot reads the rest of what the build left. result.json follows
+// once the PDF, log and SyncTeX are saved: what a viewer needs. The slot is
+// released next, so the project's next compile finds it warm, and only then
+// are the auxiliary outputs, the build cache and the preamble format saved,
+// from memory.
+func (s *service) respond(ctx context.Context, w http.ResponseWriter, slot *slot, result *result, request *job, compileID string, timing *engineTiming, release func()) {
+	defer result.close()
+	key := func(path string) string { return buildKey(request.ProjectID, compileID, path) }
+	saveFile := func(path string) (artifactFile, error) {
+		file, err := openRegular(result.source, "out/"+path)
+		if err != nil {
+			return artifactFile{}, err
+		}
+		defer file.Close()
+		stat, err := file.Stat()
+		if err != nil {
+			return artifactFile{}, err
+		}
+		return artifactFile{Path: path, Key: key(path), SizeBytes: stat.Size()}, s.artifacts.put(ctx, key(path), file, stat.Size())
+	}
 	stat, err := result.pdf.Stat()
 	if err != nil {
-		writeFailure(w, err)
+		writeCompileFailure(w, err, timing)
 		return
 	}
-	saved := make(chan []artifactFile, 1)
-	failed := make(chan error, 1)
+	inspected := make(chan error, 1)
+	go func() { inspected <- result.inspect() }()
+	type savedPDF struct {
+		file artifactFile
+		err  error
+	}
+	pdfSaved := make(chan savedPDF, 1)
 	go func() {
-		files, err := saveAll(result.artifacts, save)
-		if err != nil {
-			failed <- err
-			return
-		}
-		saved <- files
+		file, err := saveFile(result.pdfName)
+		pdfSaved <- savedPDF{file, err}
 	}()
 	archive := newResponseArchive(w, http.StatusOK)
 	archive.copy("output.pdf", stat.Size(), result.pdf)
 	archive.flush()
-	var files []artifactFile
-	select {
-	case files = <-saved:
-	case err := <-failed:
-		// The response has started; a truncated archive marks it as failed.
-		log.Printf("Saving compilation output failed: %v", err)
+	// The response has started; from here a truncated archive marks it failed.
+	abort := func(what string, err error) {
+		log.Printf("%s failed: %v", what, err)
 		panic(http.ErrAbortHandler)
+	}
+	if err := <-inspected; err != nil {
+		<-pdfSaved
+		abort("Reading compilation output", err)
+	}
+	cache, cacheErr := resultCache(result)
+	if cacheErr != nil {
+		log.Printf("Reading the build cache failed: %v", cacheErr)
+	}
+	// Everything cacheable is in memory now and can be saved after release;
+	// without a cache, every output is saved first, as from disk.
+	var now, later []string
+	for _, path := range result.artifacts {
+		switch {
+		case path == result.pdfName:
+		case cacheErr == nil && cacheable(path):
+			later = append(later, path)
+		default:
+			now = append(now, path)
+		}
+	}
+	savedNow, err := saveAll(now, saveFile)
+	pdf := <-pdfSaved
+	if err = errors.Join(err, pdf.err); err != nil {
+		abort("Saving compilation output", err)
+	}
+	listed := make(map[string]artifactFile, len(result.artifacts))
+	listed[pdf.file.Path] = pdf.file
+	for _, file := range savedNow {
+		listed[file.Path] = file
+	}
+	for _, path := range later {
+		listed[path] = artifactFile{Path: path, Key: key(path), SizeBytes: int64(len(cache[path]))}
+	}
+	files := make([]artifactFile, 0, len(result.artifacts))
+	for _, path := range result.artifacts {
+		files = append(files, listed[path])
 	}
 	entry := result.entry()
 	entry.PDF, entry.Files = result.pdfName, files
 	entry.PassMode, entry.NeedsConvergence = result.passMode, result.needsConvergence
+	entry.Timing = timing
 	archive.result(entry)
-	// Close and flush the TAR EOF blocks immediately so the client's
-	// readCompileResponse finishes without waiting for cache compression or
-	// upload. Keep the handler alive afterward so Cloud Run retains CPU while
-	// packing and uploading the build cache, then release the slot cleanly.
+	// The client may stop reading at TAR EOF, so send it before any more work.
 	archive.close()
-	cache, err := resultCache(result)
-	if err == nil {
-		s.cache, s.cacheEngine = cache, result.engine
-		var packed []byte
-		if packed, err = packCache(cache, result.engine); err == nil {
-			err = saveCache(packed)
+
+	var writeCache func(func() error) error
+	if cacheErr == nil {
+		slot.cache, slot.cacheEngine = cache, result.engine
+		writeCache = s.cacheWrites.claim(cacheKey(request.ProjectID, request.Engine))
+	}
+	result.close()
+	release()
+
+	// The handler stays until these are saved, so Cloud Run keeps its CPU.
+	background, cancel := context.WithTimeout(context.WithoutCancel(ctx), responseTimeout)
+	defer cancel()
+	var wait sync.WaitGroup
+	wait.Go(func() {
+		if _, err := saveAll(later, func(path string) (artifactFile, error) {
+			content := cache[path]
+			return artifactFile{}, s.artifacts.put(background, key(path), bytes.NewReader(content), int64(len(content)))
+		}); err != nil {
+			log.Printf("Saving auxiliary outputs failed: %v", err)
 		}
+	})
+	if writeCache != nil {
+		wait.Go(func() {
+			if err := writeCache(func() error {
+				packed, err := packCache(cache, result.engine)
+				if err != nil {
+					return err
+				}
+				return s.artifacts.put(background, cacheKey(request.ProjectID, request.Engine), bytes.NewReader(packed), int64(len(packed)))
+			}); err != nil {
+				log.Printf("Saving the build cache failed: %v", err)
+			}
+		})
 	}
-	if err != nil {
-		log.Printf("Saving the build cache failed: %v", err)
+	if built := result.builtFmt; built != nil {
+		wait.Go(func() {
+			compressed, err := compressFmt(built.data)
+			if err != nil {
+				log.Printf("Compressing the preamble format failed: %v", err)
+				return
+			}
+			if err := s.artifacts.put(background, fmtCacheKey(built.engine, built.hash), bytes.NewReader(compressed), int64(len(compressed))); err != nil {
+				log.Printf("Saving the preamble format failed: %v", err)
+			}
+		})
 	}
-	if result.builtFmt != nil && saveFmt != nil {
-		if compressed, compErr := compressFmt(result.builtFmt.data); compErr != nil {
-			log.Printf("Compressing the preamble format failed: %v", compErr)
-		} else if putErr := saveFmt(result.builtFmt.engine, result.builtFmt.hash, compressed); putErr != nil {
-			log.Printf("Saving the preamble format failed: %v", putErr)
-		}
-	}
+	wait.Wait()
 }
 
 // saveAll saves outputs a few at a time, in the order they are listed.
@@ -217,4 +311,53 @@ func saveAll(paths []string, save func(string) (artifactFile, error)) ([]artifac
 	}
 	wait.Wait()
 	return files, errors.Join(errs...)
+}
+
+// latestWrites saves one key's newest version last. Builds of one project can
+// now overlap in their saving, and an older cache must not land over a newer.
+type latestWrites struct {
+	mu   sync.Mutex
+	keys map[string]*latestWrite
+}
+
+type latestWrite struct {
+	writing sync.Mutex
+	latest  uint64
+	claims  int
+}
+
+// claim takes the next version of key, in the order claims are made. Call the
+// returned function exactly once: it writes unless a newer version was
+// claimed meanwhile, and never alongside another write of the key.
+func (l *latestWrites) claim(key string) func(write func() error) error {
+	l.mu.Lock()
+	if l.keys == nil {
+		l.keys = map[string]*latestWrite{}
+	}
+	entry := l.keys[key]
+	if entry == nil {
+		entry = &latestWrite{}
+		l.keys[key] = entry
+	}
+	entry.latest++
+	entry.claims++
+	version := entry.latest
+	l.mu.Unlock()
+	return func(write func() error) error {
+		entry.writing.Lock()
+		l.mu.Lock()
+		current := entry.latest == version
+		l.mu.Unlock()
+		var err error
+		if current {
+			err = write()
+		}
+		entry.writing.Unlock()
+		l.mu.Lock()
+		if entry.claims--; entry.claims == 0 {
+			delete(l.keys, key)
+		}
+		l.mu.Unlock()
+		return err
+	}
 }

@@ -4,7 +4,7 @@ import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
 import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { compileEngineSchema } from "./engines";
-import { compilePassModeSchema } from "./telemetry";
+import { compilePassModeSchema, engineTimingSchema } from "./telemetry";
 
 export const maxCompileTimeoutMs = 300_000;
 export const compileArchiveType = "application/x-tar";
@@ -20,6 +20,7 @@ export const compileHeaders = {
   priority: "X-Compile-Priority",
   affinity: "X-Compile-Affinity",
   placement: "X-Compile-Placement",
+  /** Timing of a compile that sent no result.json; others carry it there. */
   timing: "X-Compile-Timing",
 } as const;
 
@@ -106,8 +107,16 @@ export const compileResultSchema = v.object({
   passMode: v.optional(compilePassModeSchema),
   /** True when a fast pass detected changes that need full convergence. */
   needsConvergence: v.optional(v.boolean()),
-  /** Every output, saved to the artifacts bucket before this result was sent. */
+  /**
+   * Every output. The PDF, log and SyncTeX are saved before this result is
+   * sent; auxiliary outputs follow moments later.
+   */
   files: v.array(savedOutputSchema),
+  /**
+   * How the compile went, sent here so the PDF need not wait for it. Older
+   * compilers sent it in a header; a malformed one is dropped.
+   */
+  timing: v.fallback(v.optional(engineTimingSchema), undefined),
 });
 export type CompileResult = v.InferOutput<typeof compileResultSchema>;
 

@@ -231,8 +231,9 @@ func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []sa
 	return nil
 }
 
-// R2 allows six simultaneous connections per request; the compiler keeps to it.
-const storageConcurrency = 6
+// Storage requests one compile keeps in flight. Six was a Workers limit; Cloud
+// Run has none, and a warm compile's storage time is mostly round trips.
+const storageConcurrency = 16
 
 func (s *slot) download(ctx context.Context, files []savedFile, sources objects) error {
 	var (

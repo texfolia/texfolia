@@ -181,18 +181,38 @@ func TestWarmWorkspaceFallsBackOnCleanEngineSwitchFailureAndTampering(t *testing
 	}
 	assertRebuilt("engine switch")
 
-	// 4. Failed compile invalidates warm workspace so the next compile rebuilds cleanly.
-	if rec := source("bad").with(func(r *compileRequest) { r.job.Engine = "xelatex" }).send(t, handler); rec.Code != http.StatusUnprocessableEntity {
+	// 4. A document error keeps the source links but puts out/ back to the
+	// last good build's cache, without the failed build's outputs.
+	xelatex := func(files map[string]string) compileRequest {
+		return sources(files).with(func(r *compileRequest) { r.job.Engine = "xelatex" })
+	}
+	if rec := xelatex(map[string]string{"main.tex": "bad", "keep.tex": "kept"}).send(t, handler); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422 on failing source, got %d", rec.Code)
 	}
-	if slot.workspaceEngine != "" {
-		t.Fatalf("failed compile must clear workspaceEngine, got %q", slot.workspaceEngine)
+	if slot.workspaceEngine != "xelatex" || !slot.workspaceStaleOut {
+		t.Fatalf("a document error must keep the workspace with a stale out/, got %q %v", slot.workspaceEngine, slot.workspaceStaleOut)
+	}
+	keptPath := filepath.Join(slot.source(), "keep.tex")
+	keptBefore, err := os.Lstat(keptPath)
+	if err != nil {
+		t.Fatal(err)
 	}
 	plantMarker()
-	if rec := source("recovered").with(func(r *compileRequest) { r.job.Engine = "xelatex" }).send(t, handler); rec.Code != http.StatusOK {
+	if rec := xelatex(map[string]string{"main.tex": "recovered", "keep.tex": "kept"}).send(t, handler); rec.Code != http.StatusOK {
 		t.Fatalf("recovery compile failed: %d", rec.Code)
 	}
 	assertRebuilt("post-failure recovery")
+	if keptAfter, err := os.Lstat(keptPath); err != nil || !os.SameFile(keptBefore, keptAfter) {
+		t.Fatalf("a document error relinked an unchanged source: %v", err)
+	}
+
+	// 5. A timeout still rebuilds everything.
+	if rec := source("timeout").with(func(r *compileRequest) { r.job.Engine = "xelatex"; r.timeoutMs = 200 }).send(t, handler); rec.Code != http.StatusRequestTimeout {
+		t.Fatalf("expected 408, got %d", rec.Code)
+	}
+	if slot.workspaceEngine != "" {
+		t.Fatalf("a timeout must clear the workspace, got %q", slot.workspaceEngine)
+	}
 }
 
 func TestWarmWorkspaceReducesInputPrepTime(t *testing.T) {

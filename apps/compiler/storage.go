@@ -164,11 +164,20 @@ func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) 
 	if err != nil || parsed.Host == "" {
 		return nil, fmt.Errorf("S3_ENDPOINT_URL_S3 must be a URL, not %q", endpoint)
 	}
+	secure := parsed.Scheme == "https"
+	transport, err := minio.DefaultTransport(secure)
+	if err != nil {
+		return nil, err
+	}
+	// Every slot may have storageConcurrency requests in flight; keep their
+	// connections for the next compile instead of handshaking again.
+	transport.MaxIdleConnsPerHost = 4 * storageConcurrency
 	client, err := minio.New(parsed.Host, &minio.Options{
 		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
-		Secure:       parsed.Scheme == "https",
+		Secure:       secure,
 		Region:       region,
 		BucketLookup: minio.BucketLookupPath,
+		Transport:    transport,
 	})
 	if err != nil {
 		return nil, err
@@ -180,20 +189,17 @@ func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) 
 	return buckets, nil
 }
 
+// get reads an object with one GET. The Client's GetObject would send a HEAD
+// first to learn the size: a second round trip for every source and cache.
 func (b bucket) get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
-	object, err := b.client.GetObject(ctx, b.name, key, minio.GetObjectOptions{})
+	body, info, _, err := minio.Core{Client: b.client}.GetObject(ctx, b.name, key, minio.GetObjectOptions{})
 	if err != nil {
-		return nil, 0, err
-	}
-	info, err := object.Stat()
-	if err != nil {
-		_ = object.Close()
 		if minio.ToErrorResponse(err).Code == minio.NoSuchKey {
 			return nil, 0, errNotFound
 		}
 		return nil, 0, err
 	}
-	return object, info.Size, nil
+	return body, info.Size, nil
 }
 
 func (b bucket) put(ctx context.Context, key string, body io.Reader, size int64) error {

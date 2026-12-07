@@ -223,9 +223,12 @@ export async function compileOnCompiler(
     result,
     pdf: result.pdf === undefined ? undefined : Buffer.concat(chunks),
     placement: readCompilePlacement(response.headers),
-    timing: v.parse(
-      engineTimingSchema,
-      JSON.parse(response.headers.get(compileHeaders.timing) ?? "null"),
-    ),
+    // Compilers send timing in result.json, and only rejections in a header.
+    timing:
+      result.timing ??
+      v.parse(
+        engineTimingSchema,
+        JSON.parse(response.headers.get(compileHeaders.timing) ?? "null"),
+      ),
   };
 }

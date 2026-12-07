@@ -213,7 +213,7 @@ func TestFailuresAndLimits(t *testing.T) {
 	for _, test := range []struct {
 		input  string
 		status int
-	}{{"bad", 422}, {"large", 413}, {"missing", 500}, {"hello", 200}} {
+	}{{"bad", 422}, {"large", 413}, {"bigout", 413}, {"missing", 500}, {"hello", 200}} {
 		response := source(test.input).send(t, handler)
 		if response.Code != test.status {
 			t.Fatalf("%s: %d %s", test.input, response.Code, response.Body)

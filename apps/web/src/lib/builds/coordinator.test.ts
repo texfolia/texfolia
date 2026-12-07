@@ -154,7 +154,9 @@ test("project engines run independently and durable snapshots resume after a res
       await together.promise;
       return output(buildText(project));
     };
-  const first = createBuildsRuntime({ path, projectEngine, debounceMs: 50 });
+  // Long enough that a slow runner still shuts down before the debounce
+  // fires; the restart picks up the saved alarm about a second later.
+  const first = createBuildsRuntime({ path, projectEngine, debounceMs: 1000 });
   await submit(first, a, jobA, "a");
   await submit(first, b, jobB, "b");
   // Shutdown before the debounce fires. Reopening must recover both pending snapshots.

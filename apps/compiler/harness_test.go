@@ -32,6 +32,14 @@ type memoryObjects struct {
 	mu      sync.Mutex
 	objects map[string][]byte
 	gets    []string
+	// putGate, when set, runs before each put stores its object.
+	putGate func(key string)
+}
+
+func (m *memoryObjects) setPutGate(gate func(key string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.putGate = gate
 }
 
 func (m *memoryObjects) get(_ context.Context, key string) (io.ReadCloser, int64, error) {
@@ -52,6 +60,12 @@ func (m *memoryObjects) put(_ context.Context, key string, body io.Reader, size 
 	}
 	if int64(len(content)) != size {
 		return errors.New("size does not match the body")
+	}
+	m.mu.Lock()
+	gate := m.putGate
+	m.mu.Unlock()
+	if gate != nil {
+		gate(key)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -215,6 +229,10 @@ func (c compileResponse) paths() []string {
 
 func readResponse(t *testing.T, handler *service, body io.Reader) compileResponse {
 	t.Helper()
+	// Leave a recorder's body for responseTiming to read again.
+	if buffer, ok := body.(*bytes.Buffer); ok {
+		body = bytes.NewReader(buffer.Bytes())
+	}
 	parsed := compileResponse{entries: map[string][]byte{}, stored: testStorageOf(handler).artifacts}
 	archive := tar.NewReader(body)
 	for {
@@ -238,13 +256,32 @@ func readResponse(t *testing.T, handler *service, body io.Reader) compileRespons
 	return parsed
 }
 
+// responseTiming reads timing from result.json, or from the header of an answer
+// that has none.
 func responseTiming(t *testing.T, response *httptest.ResponseRecorder) engineTiming {
 	t.Helper()
-	var timing engineTiming
-	if err := json.Unmarshal([]byte(response.Header().Get("X-Compile-Timing")), &timing); err != nil {
-		t.Fatal(err)
+	if response.Header().Get("Content-Type") != "application/x-tar" {
+		var timing engineTiming
+		if err := json.Unmarshal([]byte(response.Header().Get("X-Compile-Timing")), &timing); err != nil {
+			t.Fatal(err)
+		}
+		return timing
 	}
-	return timing
+	archive := tar.NewReader(bytes.NewReader(response.Body.Bytes()))
+	for {
+		header, err := archive.Next()
+		if err != nil {
+			t.Fatalf("no result.json: %v", err)
+		}
+		if header.Name != "result.json" {
+			continue
+		}
+		var entry resultEntry
+		if err := json.NewDecoder(archive).Decode(&entry); err != nil || entry.Timing == nil {
+			t.Fatalf("result.json has no timing: %v", err)
+		}
+		return *entry.Timing
+	}
 }
 
 func responsePlacement(t *testing.T, response *httptest.ResponseRecorder) placement {
@@ -303,6 +340,7 @@ tamper) printf hijacked > main.tex && exit 1; printf '%%PDF-1.5' > "$out/$name.p
 long-name) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log"; echo sync > "$out/$name.synctex.gz" ;;
 missing) exit 0 ;;
 large) truncate -s 20971521 "$out/$name.pdf" ;;
+bigout) printf '%%PDF-1.5' > "$out/$name.pdf"; truncate -s 33554433 "$out/$name.aux" ;;
 warns) printf '%%PDF-1.5' > "$out/$name.pdf"; printf '%s\n' '(./main.tex' "LaTeX Warning: Reference 'a' on page 1 undefined on input line 3." ')' > "$out/$name.log"; echo "Biber error: [7] Utils.pm:479> ERROR - BibTeX subsystem: /tmp/x/h_1.utf8, line 4, syntax error" >&2 ;;
 errors) printf '%s\n' '(./main.tex' '! Undefined control sequence.' 'l.5 \foo' '      ' ')' > "$out/$name.log"; echo "from latexmk" >&2; exit 12 ;;
 timeout) printf '%s\n' '(./main.tex' '! Undefined control sequence.' 'l.5 \foo' > "$out/$name.log"; exec sleep 5 ;;

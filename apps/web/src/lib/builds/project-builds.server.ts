@@ -104,6 +104,11 @@ export class ProjectBuilds extends LiveProject {
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
     );
+    // Cloud Run's session-affinity cookie, so a build after hibernation still
+    // reaches the instance that holds the project warm.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS compiler_cookies (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL)",
+    );
   }
 
   private metadataVersion(): number {
@@ -166,7 +171,24 @@ export class ProjectBuilds extends LiveProject {
 
   private stickyCompiler(projectId: string): FetchCompiler {
     if (!this.compilerFetch) {
-      this.compilerFetch = createStickyCompilerFetch({ projectId });
+      const { sql } = this.ctx.storage;
+      this.compilerFetch = createStickyCompilerFetch({
+        projectId,
+        cookies: {
+          load: () =>
+            sql
+              .exec<{ value: string }>(
+                "SELECT value FROM compiler_cookies WHERE id = 1",
+              )
+              .toArray()[0]?.value ?? null,
+          save: (value) => {
+            sql.exec(
+              "INSERT OR REPLACE INTO compiler_cookies (id, value) VALUES (1, ?)",
+              value,
+            );
+          },
+        },
+      });
     }
     return this.compilerFetch;
   }
