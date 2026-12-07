@@ -184,6 +184,8 @@ export function createBuildsRuntime(options: {
       overflow: (message, plan) => send(compileQueue(plan), message),
       store,
       debounceMs: options.debounceMs ?? 0,
+      releaseReservation: ({ userId, id }) =>
+        void usageFor(userId).finish(id, 0),
       engine: (project, context) =>
         context.userId
           ? meteredEngine(project, context)
@@ -267,9 +269,10 @@ export function createBuildsRuntime(options: {
         builtBy: "Unknown",
         ...options,
       };
-      return submitBuild(coordinatorFor(projectId).core, submission, () =>
+      const { core } = coordinatorFor(projectId);
+      return submitBuild(core, submission, () =>
         submission.userId
-          ? checkCompileAdmission(submission, limiter, usageFor)
+          ? checkCompileAdmission(submission, limiter, usageFor, !core.busy())
           : Promise.resolve(null),
       );
     },

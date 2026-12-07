@@ -355,7 +355,7 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 	if err := slot.assign(request.ProjectID); err != nil {
 		return nil, err
 	}
-	files, err := s.projects.files(ctx, request.ProjectID)
+	files, err := s.sourcesFor(ctx, request)
 	if err != nil {
 		return nil, err
 	}
@@ -385,6 +385,15 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 		timing.InputPrepMs = &prepared
 	}
 	return result, err
+}
+
+// sourcesFor is what a job compiles: the sources it lists, or else the
+// project as Postgres has it.
+func (s *service) sourcesFor(ctx context.Context, request *job) ([]savedFile, error) {
+	if request.Sources != nil {
+		return listedFiles(request.ProjectID, request.Sources)
+	}
+	return s.projects.files(ctx, request.ProjectID)
 }
 
 func (s *service) engineRelease(engine string) string {

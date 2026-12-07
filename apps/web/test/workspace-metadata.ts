@@ -439,7 +439,8 @@ try {
     "Compile did not reach authenticated route",
   );
   const submitted = await savedProject();
-  assert.deepEqual(submissions.at(-1), {
+  const { sources, ...input } = submissions.at(-1) ?? {};
+  assert.deepEqual(input, {
     engine: "pdflatex",
     mainFile: "main.tex",
     version: submitted.version,
@@ -453,6 +454,11 @@ try {
     submitted.metadata.sourceVersions[asset.id]?.objectKey,
     assetVersion.objectKey,
     "The build names the saved asset revision",
+  );
+  assert.equal(
+    sources?.find((source) => source.path === "asset.bin")?.key,
+    assetVersion.objectKey,
+    "The compiler is sent the saved asset revision",
   );
   // Nothing locks the project while the compiler request is unacknowledged, so
   // the write completes. The route then finds that the sources changed.

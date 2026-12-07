@@ -47,6 +47,20 @@ export const compileOptionsSchema = v.object({
 });
 export type CompileOptions = v.InferOutput<typeof compileOptionsSchema>;
 
+/** The most sources a compile takes, which the compiler enforces. */
+export const maxCompileSources = 200;
+
+/**
+ * One saved source: its object key names its hash, and an empty key a text
+ * file that was never saved.
+ */
+export const compileSourceSchema = v.object({
+  path: v.string(),
+  key: v.string(),
+  size: v.pipe(v.number(), v.integer(), v.minValue(0)),
+});
+export type CompileSource = v.InferOutput<typeof compileSourceSchema>;
+
 /** What to build: a project as it is saved. */
 export const compileJobSchema = v.object({
   projectId: compileIdSchema,
@@ -56,6 +70,13 @@ export const compileJobSchema = v.object({
   clean: v.optional(v.boolean()),
   /** Run a single TeX pass reusing cached auxiliary files when available. */
   fast: v.optional(v.boolean()),
+  /**
+   * The sources the app read when the build was asked for. Without them the
+   * compiler reads the project from Postgres.
+   */
+  sources: v.optional(
+    v.pipe(v.array(compileSourceSchema), v.maxLength(maxCompileSources)),
+  ),
 });
 export type CompileJob = v.InferOutput<typeof compileJobSchema>;
 

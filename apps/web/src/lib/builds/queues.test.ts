@@ -75,6 +75,8 @@ function harness(engine: TestEngine) {
     async schedule(at: number) {
       alarms.push(at);
     },
+    // These tests start builds from the alarm, as a debounced build does.
+    debounceMs: 300,
     async overflow(
       body: CompileMessage,
       plan: v.InferOutput<typeof planSchema>,

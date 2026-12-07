@@ -4,6 +4,10 @@ import {
   defaultCompileEngine,
   previewTimingSchema,
 } from "@texfolia/contracts";
+import {
+  type CompileSource,
+  maxCompileSources,
+} from "@texfolia/contracts/compiler";
 import type { Db } from "@texfolia/db";
 import { project, projectJob } from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
@@ -293,6 +297,9 @@ export const compileHandlers = {
       userId: denied.userId,
       body,
     });
+    // One query, on its own connection while the transaction runs.
+    const planQuery = compilePlan(db, denied.userId);
+    planQuery.catch(() => {});
     let prep:
       | { kind: "retry" | "conflict" }
       | {
@@ -300,6 +307,7 @@ export const compileHandlers = {
           row: Awaited<ReturnType<typeof lockProject>>;
           configKey: string | null;
           version: string;
+          sources: CompileSource[] | undefined;
         };
     try {
       prep = await db.transaction(async (tx) => {
@@ -325,6 +333,7 @@ export const compileHandlers = {
             name: true,
             kind: true,
             objectKey: true,
+            sizeBytes: true,
             updatedAt: true,
           },
           where: { projectId: params.projectId, deletedAt: { isNull: true } },
@@ -356,7 +365,25 @@ export const compileHandlers = {
               ]),
           ),
         });
-        return { kind, row, configKey, version };
+        // The compiler reads these instead of querying the project again. Over
+        // the limit it queries, and refuses the project with its own message.
+        const files = rows.filter((node) => node.kind !== "folder");
+        const sources =
+          files.length > maxCompileSources
+            ? undefined
+            : files.flatMap((node) => {
+                const path = paths.get(node.id);
+                return path
+                  ? [
+                      {
+                        path,
+                        key: node.objectKey ?? "",
+                        size: Number(node.sizeBytes),
+                      },
+                    ]
+                  : [];
+              });
+        return { kind, row, configKey, version, sources };
       });
     } catch (error) {
       if (error instanceof Error && error.message === "Project not found")
@@ -393,10 +420,7 @@ export const compileHandlers = {
         });
       return engine;
     };
-    const [plan, engine] = await Promise.all([
-      compilePlan(db, denied.userId),
-      resolveEngine(),
-    ]);
+    const [plan, engine] = await Promise.all([planQuery, resolveEngine()]);
 
     let revision: number | undefined;
     try {
@@ -427,6 +451,7 @@ export const compileHandlers = {
                 engine,
                 mainFile: body.mainFile,
                 version: prep.version,
+                sources: prep.sources,
               },
               digest: requestDigest,
               plan,
@@ -522,14 +547,32 @@ export const compileHandlers = {
     return new Response(null, { status: 204, headers: noStore });
   },
   GET: async ({ request, params, context }: CompileArgs) => {
+    const url = new URL(request.url);
+    if (
+      url.searchParams.get("events") === "1" &&
+      !url.searchParams.has("history") &&
+      !url.searchParams.has("job") &&
+      !url.searchParams.has("file")
+    ) {
+      // Like /api/collaboration, the coordinator checks project access once,
+      // when it accepts a socket. Anything else is checked here first, so
+      // someone without access learns only that there is no project.
+      const upgrade =
+        request.headers.get("Upgrade")?.toLowerCase() === "websocket" &&
+        url.origin === request.headers.get("Origin");
+      const principal = upgrade
+        ? await resolveAuthorizedPrincipal(request, params.projectId, context)
+        : await checkProject(request, params.projectId, context);
+      if (principal instanceof Response) return principal;
+      return openEvents(request, params.projectId, url, principal.userId);
+    }
     const denied = await checkProject(request, params.projectId, context);
     if (denied instanceof Response) return denied;
-    const url = new URL(request.url);
     if (url.searchParams.get("history") === "1")
       return compileHistory(context.db, params.projectId, url);
     if (url.searchParams.has("job"))
       return readJob({ request, params, context }, url, denied.userId);
-    return readProjectBuild(request, params.projectId, url, denied.userId);
+    return readProjectBuild(params.projectId, url);
   },
 };
 
@@ -571,12 +614,7 @@ async function compileHistory(db: Db, projectId: string, url: URL) {
   });
 }
 
-async function readProjectBuild(
-  request: Request,
-  projectId: string,
-  url: URL,
-  userId: string,
-) {
+async function readProjectBuild(projectId: string, url: URL) {
   try {
     const file = url.searchParams.get("file");
     if (file !== null) {
@@ -602,12 +640,23 @@ async function readProjectBuild(
           })
         : json({ error: "Build file not found" }, 404);
     }
-    if (url.searchParams.get("events") !== "1")
-      return json(await (await buildsFor(projectId)).snapshot(projectId));
-    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
-      return new Response("WebSocket required", { status: 426 });
-    if (url.origin !== request.headers.get("Origin"))
-      return new Response("Invalid origin", { status: 403 });
+    return json(await (await buildsFor(projectId)).snapshot(projectId));
+  } catch {
+    return json({ error: "Project coordinator unavailable" }, 502);
+  }
+}
+
+async function openEvents(
+  request: Request,
+  projectId: string,
+  url: URL,
+  userId: string,
+) {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+    return new Response("WebSocket required", { status: 426 });
+  if (url.origin !== request.headers.get("Origin"))
+    return new Response("Invalid origin", { status: 403 });
+  try {
     return await connectBuilds(projectId, userId);
   } catch {
     return json({ error: "Project coordinator unavailable" }, 502);

@@ -69,6 +69,7 @@ export class CompileUsage extends DurableObject<Env> {
   async check(plan: Plan) {
     return this.usage.check(plan);
   }
+  /** Checks the allowance and reserves a build's time in one call. */
   async start(plan: Plan) {
     return this.usage.start(plan);
   }
@@ -295,17 +296,32 @@ export class ProjectBuilds extends LiveProject {
       engine: withCompileUsage(compile, usageFor(this.env), (task) =>
         this.ctx.waitUntil(task),
       ),
+      releaseReservation: ({ userId, id }) => {
+        this.ctx.waitUntil(
+          usageFor(this.env)(userId)
+            .finish(id, 0)
+            .catch((error: unknown) => {
+              console.error("Compile reservation release failed", {
+                userId,
+                reservationId: id,
+                error,
+              });
+            }),
+        );
+      },
     });
     return this.core;
   }
 
   submit(projectId: string, submission: BuildSubmission) {
     this.lastWarmAt = Date.now();
-    return submitBuild(this.coordinator(projectId), submission, () =>
+    const core = this.coordinator(projectId);
+    return submitBuild(core, submission, () =>
       checkCompileAdmission(
         submission,
         this.env.COMPILE_LIMIT,
         usageFor(this.env),
+        !core.busy(),
       ),
     );
   }
@@ -409,14 +425,15 @@ export class ProjectBuilds extends LiveProject {
   protected override async checkLiveAccess(projectId: string, userId: string) {
     const db = createDb(this.env.HYPERDRIVE.connectionString);
     try {
-      await db.transaction((tx) =>
-        lockProject({
-          tx,
-          projectId,
-          userId,
-          access: "read",
-        }),
-      );
+      // One statement: a check that locks nothing needs no transaction. The
+      // events route leaves this as the only access check on connect.
+      await lockProject({
+        tx: db,
+        projectId,
+        userId,
+        access: "read",
+        lock: "none",
+      });
     } finally {
       await db.$client.end();
     }

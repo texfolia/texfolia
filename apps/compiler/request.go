@@ -14,7 +14,8 @@ import (
 	"time"
 )
 
-const maxJobBytes = 64 * 1024
+// Room for a list of 200 sources at the longest paths.
+const maxJobBytes = 512 * 1024
 
 // The body of POST /compile. The compiler reads the sources the app saved.
 type job struct {
@@ -25,6 +26,9 @@ type job struct {
 	Clean bool `json:"clean"`
 	// Run a single TeX pass reusing cached auxiliary files when available.
 	Fast bool `json:"fast"`
+	// The saved sources the app read when the build was asked for. Without
+	// them the compiler reads the project from Postgres.
+	Sources []sourceEntry `json:"sources,omitempty"`
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)

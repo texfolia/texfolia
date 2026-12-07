@@ -64,6 +64,8 @@ export type Engine = (
     jobId: string;
     userId?: string;
     timeoutMs?: number;
+    /** Compile time the build's admission reserved, for its first attempt. */
+    reservation?: { id: string; timeoutMs: number };
     attempt: number;
     plan: v.InferOutput<typeof planSchema>;
     signal?: AbortSignal;

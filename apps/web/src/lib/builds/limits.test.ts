@@ -327,3 +327,64 @@ test("withCompileUsage defers usage.finish off the completion critical path when
 
   expect(finishCompleted).toBe(true);
 });
+
+test("a build admitted with a reservation starts without another call", async () => {
+  const calls: string[] = [];
+  const usage: CompileUsage = {
+    check: async () => {
+      calls.push("check");
+      return { allowed: true };
+    },
+    start: async () => {
+      calls.push("start");
+      return { allowed: true, id: "run", timeoutMs: 30_000 };
+    },
+    finish: async (id, ms) => {
+      calls.push(`finish ${id} ${ms}`);
+    },
+  };
+  const limiter = { limit: async () => ({ success: true }) };
+
+  expect(
+    await checkCompileAdmission(
+      { userId: "user", plan: "pro" },
+      limiter,
+      () => usage,
+      true,
+    ),
+  ).toEqual({ ok: true, reservation: { id: "run", timeoutMs: 30_000 } });
+  // A busy project only checks: the build it supersedes still holds time.
+  expect(
+    await checkCompileAdmission(
+      { userId: "user", plan: "pro" },
+      limiter,
+      () => usage,
+    ),
+  ).toEqual({ ok: true });
+
+  const timeouts: (number | undefined)[] = [];
+  const engine = withCompileUsage(
+    async (_project, context) => {
+      timeouts.push(context.timeoutMs);
+      return {
+        sizeBytes: 0,
+        log: "",
+        diagnostics: [],
+        omittedDiagnostics: {},
+        timing: { ...unknownEngineTiming, compileMs: 5 },
+        files: [],
+      };
+    },
+    () => usage,
+  );
+  await engine(emptyProject, {
+    jobId: crypto.randomUUID(),
+    userId: "user",
+    plan: "pro",
+    attempt: 1,
+    reservation: { id: "held", timeoutMs: 12_000 },
+  });
+
+  expect(calls).toEqual(["start", "check", "finish held 5"]);
+  expect(timeouts).toEqual([12_000]);
+});

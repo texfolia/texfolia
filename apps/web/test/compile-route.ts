@@ -241,7 +241,13 @@ try {
   assert.equal(engineCalls, 1);
   assert.deepEqual(
     compiler.requests.at(-1)?.job,
-    { projectId: original.projectId, engine: "pdflatex", mainFile: "main.tex" },
+    {
+      projectId: original.projectId,
+      engine: "pdflatex",
+      mainFile: "main.tex",
+      // The sources the route read, so the compiler need not query them.
+      sources: [{ path: "main.tex", key: "", size: 0 }],
+    },
     "New projects compile their saved sources with pdfLaTeX",
   );
   assert.equal(
@@ -495,6 +501,7 @@ try {
     kind: "folder",
     sizeBytes: 0n,
   });
+  const savedSources: { path: string; key: string; size: number }[] = [];
   for (const [path, content] of Object.entries(sources)) {
     const bytes =
       typeof content === "string"
@@ -502,6 +509,7 @@ try {
         : Buffer.from(content.base64, "base64");
     const objectKey = `projects/${assistant.projectId}/sources/${await hashSource(bytes)}`;
     await bucket.put(objectKey, bytes);
+    savedSources.push({ path, key: objectKey, size: bytes.length });
     if (path === "main.tex")
       await db
         .update(projectNode)
@@ -549,14 +557,21 @@ try {
       `${label}: build the saved project's version`,
     );
     await completed(assistant.projectId, assistant.userId, job.id);
+    const sent = compiler.requests.at(-1)?.job;
     assert.deepEqual(
-      compiler.requests.at(-1)?.job,
+      {
+        ...sent,
+        sources: sent?.sources?.toSorted((a, b) =>
+          a.path.localeCompare(b.path),
+        ),
+      },
       {
         projectId: assistant.projectId,
         engine: "pdflatex",
         mainFile: "main.tex",
+        sources: savedSources.toSorted((a, b) => a.path.localeCompare(b.path)),
       },
-      `${label}: the compiler reads the saved project`,
+      `${label}: the compiler is sent the saved project's sources`,
     );
   }
   await assistantCompile("first assistant compile");

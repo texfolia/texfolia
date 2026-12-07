@@ -30,9 +30,15 @@ const usageSchema = v.object({
   ),
 });
 type Admission = { allowed: true } | { allowed: false; retryAfter: number };
+/** Compile time held for one build until it finishes or is released. */
+export type CompileReservation = { id: string; timeoutMs: number };
 type Reservation =
-  | { allowed: true; id: string; timeoutMs: number }
+  | ({ allowed: true } & CompileReservation)
   | { allowed: false; retryAfter: number };
+/**
+ * One user's allowance. `start` checks it and reserves a build's time in one
+ * call; `finish` charges what the build used, or releases one that never ran.
+ */
 export interface CompileUsage {
   check(plan: Plan): Promise<Admission>;
   start(plan: Plan): Promise<Reservation>;
@@ -160,7 +166,10 @@ export function withCompileUsage(
   return async (project, context) => {
     if (!context.userId) throw new HttpError(400, "Compile user is required");
     const usage = usageFor(context.userId);
-    const reservation = await usage.start(context.plan);
+    // A build's first attempt runs on the time its admission reserved.
+    const reservation = context.reservation
+      ? { allowed: true as const, ...context.reservation }
+      : await usage.start(context.plan);
     if (!reservation.allowed)
       throw fairUseError(context.userId, context.plan, reservation.retryAfter);
     const started = performance.now();
@@ -200,11 +209,19 @@ export function withCompileUsage(
   };
 }
 
+/**
+ * Admits a submission with one call to the user's allowance. With `reserve`,
+ * that call also reserves the build's time, so the build starts without
+ * another; it runs on the reservation or releases it. A project that is
+ * already building only checks: the superseded build still holds its time
+ * until it stops, which would shrink or refuse the new one's.
+ */
 export async function checkCompileAdmission(
   { userId, plan }: { userId?: string; plan: Plan },
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   usageFor: (userId: string) => CompileUsage,
-): Promise<RejectedBuild | null> {
+  reserve = false,
+): Promise<RejectedBuild | { ok: true; reservation?: CompileReservation }> {
   const parsed = v.safeParse(compileUserSchema, userId);
   if (!parsed.success)
     return { ok: false, status: 400, error: "Compile user is required" };
@@ -221,8 +238,18 @@ export async function checkCompileAdmission(
       ),
       retryAfter: 10,
     };
-  const admission = await usageFor(parsed.output).check(plan);
-  if (admission.allowed) return null;
+  const usage = usageFor(parsed.output);
+  let admission: Admission;
+  if (reserve) {
+    const reservation = await usage.start(plan);
+    if (reservation.allowed)
+      return {
+        ok: true,
+        reservation: { id: reservation.id, timeoutMs: reservation.timeoutMs },
+      };
+    admission = reservation;
+  } else admission = await usage.check(plan);
+  if (admission.allowed) return { ok: true };
   const error = fairUseError(parsed.output, plan, admission.retryAfter);
   return {
     ok: false,

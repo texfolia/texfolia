@@ -120,6 +120,12 @@ export const editorVersionSchema = v.object({
     v.maxValue(Number.MAX_SAFE_INTEGER),
   ),
 });
+const pendingReservationSchema = v.object({
+  id: v.string(),
+  timeoutMs: v.number(),
+  userId: compileUserSchema,
+});
+export type PendingReservation = v.InferOutput<typeof pendingReservationSchema>;
 const savedSchema = v.object({
   ...coordinatorSnapshotSchema.entries,
   lastActivity: v.optional(v.number(), Date.now),
@@ -137,11 +143,20 @@ const savedSchema = v.object({
       due: v.number(),
       attempt: v.number(),
       delivery: v.optional(v.picklist(["direct", "queued", "sent"]), "direct"),
+      // Compile time admission reserved, until the first attempt takes it.
+      reservation: v.optional(pendingReservationSchema),
     }),
   ),
 });
 
 const retentionMs = 30 * 24 * 60 * 60_000;
+// A build that is due now starts on the request that made it due. The alarm
+// starts it after this long only if that never happened.
+const directStartGraceMs = 5_000;
+const watchdogFor = (due: number) => {
+  const now = Date.now();
+  return due > now ? due : now + directStartGraceMs;
+};
 // Tabs whose last sequence is remembered. Older ones have long stopped sending.
 const maxEditors = 64;
 const maxRecentJobs = 16;
@@ -178,6 +193,7 @@ type RunContext = {
   attempt: number;
   delivery: "direct" | "overflow";
   debounceMs: number;
+  reservation?: PendingReservation;
 };
 
 const cacheAuxExtensions =
@@ -270,6 +286,8 @@ export class ProjectCoordinatorCore {
       store: ObjectStore;
       engine: Engine;
       debounceMs?: number;
+      // Gives back compile time reserved for a build that will never run.
+      releaseReservation?: (reservation: PendingReservation) => void;
     },
   ) {
     this.state = options.saved
@@ -293,6 +311,10 @@ export class ProjectCoordinatorCore {
       this.state.recentJobs = [];
     }
     this.trimEditors();
+  }
+
+  private release(reservation: PendingReservation | undefined) {
+    if (reservation) this.options.releaseReservation?.(reservation);
   }
 
   private rememberJob(job: Build) {
@@ -321,6 +343,11 @@ export class ProjectCoordinatorCore {
     delete this.state.editors[editorId];
     this.state.editors[editorId] = sequence;
     this.trimEditors();
+  }
+
+  /** Whether a build is running or waiting to, which a new one supersedes. */
+  busy() {
+    return Boolean(this.active || this.state.pending);
   }
 
   snapshot(): CoordinatorSnapshot {
@@ -390,12 +417,15 @@ export class ProjectCoordinatorCore {
       builtBy: string;
       userId?: string;
       immediate?: boolean;
+      reservation?: PendingReservation;
     } = {
       clean: false,
       builtBy: "Unknown",
     },
   ) {
-    return this.exclusive(async () => {
+    const { reservation } = buildOptions;
+    let reserved = false;
+    const accepted = await this.exclusive(async () => {
       const existing = await this.get(id);
       if (existing) {
         if ((existing.submissionDigest ?? existing.digest) !== submissionDigest)
@@ -432,7 +462,7 @@ export class ProjectCoordinatorCore {
       this.livePdf = null;
       const now = Date.now();
       const nowIso = new Date(now).toISOString();
-      const { immediate, ...restOptions } = buildOptions;
+      const { immediate, reservation: _, ...restOptions } = buildOptions;
       const storedOptions = {
         ...restOptions,
         fast: Boolean(restOptions.fast) && !restOptions.clean,
@@ -519,7 +549,11 @@ export class ProjectCoordinatorCore {
         log: "",
         ...storedOptions,
       };
-      const due = now + (immediate ? 0 : (this.options.debounceMs ?? 300));
+      // The editor already waits for typing to pause before an auto-compile.
+      const due = now + (immediate ? 0 : (this.options.debounceMs ?? 0));
+      // A replaced build that never started gives its time back.
+      this.release(this.state.pending?.reservation);
+      reserved = true;
       this.state = {
         ...this.state,
         revision: current.revision,
@@ -532,13 +566,46 @@ export class ProjectCoordinatorCore {
           due,
           attempt: 0,
           delivery: "direct",
+          ...(reservation ? { reservation } : {}),
         },
       };
       this.persist();
       this.active?.controller.abort();
-      await this.options.schedule(due);
+      await this.options.schedule(watchdogFor(due));
       return { ...current, supersededId };
+    }).finally(() => {
+      // Reused artifacts, a repeated ID, and a rejection run nothing.
+      if (!reserved) this.release(reservation);
     });
+    this.startDue();
+    return accepted;
+  }
+
+  /**
+   * Starts a build that is due on this request instead of waiting for the
+   * alarm, which stays as a watchdog in case this one never runs.
+   */
+  private startDue() {
+    const pending = this.state.pending;
+    if (
+      !pending ||
+      this.active ||
+      pending.delivery !== "direct" ||
+      pending.attempt > 0 ||
+      pending.due > Date.now()
+    )
+      return;
+    this.runInBackground(
+      this.start(undefined, true).then(
+        () => {},
+        (error: unknown) => {
+          console.error("Direct build start failed", {
+            projectId: this.options.projectId,
+            error,
+          });
+        },
+      ),
+    );
   }
 
   async changed(version?: v.InferOutput<typeof editorVersionSchema>) {
@@ -567,6 +634,7 @@ export class ProjectCoordinatorCore {
       this.state.artifacts = null;
       this.state.latestBuild = null;
       this.state.current = null;
+      this.release(this.state.pending?.reservation);
       this.state.pending = null;
       this.state.recentJobs = [];
       this.options.recentJobs?.clear();
@@ -666,6 +734,7 @@ export class ProjectCoordinatorCore {
       };
       await this.reconcile(result);
       this.state.current = result;
+      this.release(this.state.pending.reservation);
       this.state.pending = null;
       this.persist({ currentTerminal: true });
       await this.scheduleMaintenance();
@@ -798,10 +867,22 @@ export class ProjectCoordinatorCore {
     this.persist({ publish: false });
   }
 
-  private async start(revision?: number): Promise<boolean> {
+  // `direct` starts a due build from a request and leaves every other case,
+  // and the alarm, to `wake`.
+  private async start(revision?: number, direct = false): Promise<boolean> {
     const execution = await this.exclusive(async () => {
       const { pending, current } = this.state;
       if (revision !== undefined && (!current || current.revision !== revision))
+        return null;
+      if (
+        direct &&
+        (!pending ||
+          !current ||
+          this.active ||
+          pending.delivery !== "direct" ||
+          pending.attempt > 0 ||
+          pending.due > Date.now())
+      )
         return null;
       if (!pending || !current) {
         if (revision === undefined && !this.active) {
@@ -859,6 +940,9 @@ export class ProjectCoordinatorCore {
           Date.now() + compilePolicy(current.plan).timeoutMs + 120_000,
         );
       pending.attempt++;
+      // The first attempt runs on the time admission reserved.
+      const { reservation } = pending;
+      delete pending.reservation;
       this.state.current = { ...current, status: "running" };
       this.persist();
       const controller = new AbortController();
@@ -874,6 +958,7 @@ export class ProjectCoordinatorCore {
             0,
             Math.min(pending.due, Date.now()) - Date.parse(current.createdAt),
           ),
+          reservation,
         },
         controller.signal,
       );
@@ -905,18 +990,18 @@ export class ProjectCoordinatorCore {
       await this.exclusive(async () => {
         this.active = null;
         if (this.state.pending?.delivery === "direct")
-          await this.options.schedule(
-            Math.max(Date.now() + 1, this.state.pending.due),
-          );
+          await this.options.schedule(watchdogFor(this.state.pending.due));
         else if (!this.state.pending) await this.scheduleMaintenance();
       });
+      // A newer submission or a convergence pass waits for no alarm.
+      this.startDue();
     }
   }
 
   private async runEngine(
     build: Build,
     project: BuildInput,
-    { attempt, delivery, debounceMs }: RunContext,
+    { attempt, delivery, debounceMs, reservation }: RunContext,
     signal: AbortSignal,
   ) {
     const started = performance.now();
@@ -949,6 +1034,14 @@ export class ProjectCoordinatorCore {
         clean: !cacheUsed,
         fast: Boolean(build.fast) && !build.clean && cacheUsed,
         onPdf,
+        ...(reservation
+          ? {
+              reservation: {
+                id: reservation.id,
+                timeoutMs: reservation.timeoutMs,
+              },
+            }
+          : {}),
       };
       try {
         output = await this.options.engine(project, context);
@@ -968,8 +1061,10 @@ export class ProjectCoordinatorCore {
           this.state.cacheValid = false;
           this.persist({ publish: false });
         });
+        // The first run already charged its reservation.
+        const { reservation: _, ...retry } = context;
         output = await this.options.engine(project, {
-          ...context,
+          ...retry,
           clean: true,
           fast: false,
         });

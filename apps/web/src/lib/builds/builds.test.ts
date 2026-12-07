@@ -480,6 +480,7 @@ test("a compiler that fails to save publishes nothing; retention removes old art
   const store = { ...memory, keys: (prefix: string) => memory.keys(prefix) };
   const projectId = crypto.randomUUID();
   let fail = true;
+  let runs = 0;
   const saving = savedOutputs(async () => output("atomic"), store, projectId);
   const options = {
     projectId,
@@ -492,6 +493,7 @@ test("a compiler that fails to save publishes nothing; retention removes old art
     store,
     debounceMs: 0,
     engine: async (...parameters: Parameters<typeof saving>) => {
+      runs++;
       if (fail) throw new EngineError(new Error("Storage unavailable"), timing);
       return saving(...parameters);
     },
@@ -504,8 +506,13 @@ test("a compiler that fails to save publishes nothing; retention removes old art
       version: "1",
     };
     const id = crypto.randomUUID();
+    // Each submission starts its build itself.
+    const settled = async (count: number) => {
+      while (runs < count || core.snapshot().current?.status === "running")
+        await Bun.sleep(1);
+    };
     await core.submit(id, { ...input }, "digest", "free");
-    await core.wake();
+    await settled(1);
 
     expect(core.snapshot().artifacts).toBeNull();
     expect(await core.artifact(id)).toBeNull();
@@ -519,7 +526,7 @@ test("a compiler that fails to save publishes nothing; retention removes old art
       "next",
       "free",
     );
-    await core.wake();
+    await settled(2);
 
     expect(core.snapshot().artifacts?.files).toHaveLength(4);
 
