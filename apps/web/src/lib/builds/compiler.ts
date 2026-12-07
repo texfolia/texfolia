@@ -390,6 +390,7 @@ export function createCompilerEngine(options: {
       mainFile: input.mainFile,
       ...(context.clean ? { clean: true } : {}),
       ...(context.fast && !context.clean ? { fast: true } : {}),
+      ...(input.sources ? { sources: input.sources } : {}),
     };
     try {
       context.signal?.throwIfAborted();

@@ -81,13 +81,46 @@ func savedFiles(projectID string, nodes []projectNode) ([]savedFile, error) {
 			segments = append([]string{folder.name}, segments...)
 			parent = folder.parentID
 		}
-		file := savedFile{path: strings.Join(segments, "/"), hash: emptyHash}
-		if node.objectKey != "" {
-			match := sourceHash.FindStringSubmatch(node.objectKey[strings.LastIndexByte(node.objectKey, '/')+1:])
-			if !strings.HasPrefix(node.objectKey, prefix) || match == nil {
-				return nil, fmt.Errorf("source %s has an unexpected object key", file.path)
-			}
-			file.hash, file.key, file.size = match[1], node.objectKey, node.size
+		file, err := sourceFile(prefix, strings.Join(segments, "/"), node.objectKey, node.size)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file)
+	}
+	return files, nil
+}
+
+// sourceFile names a saved source by the hash in its object key. A file with
+// no key was never saved and compiles as empty.
+func sourceFile(prefix, path, key string, size int64) (savedFile, error) {
+	file := savedFile{path: path, hash: emptyHash}
+	if key == "" {
+		return file, nil
+	}
+	match := sourceHash.FindStringSubmatch(key[strings.LastIndexByte(key, '/')+1:])
+	if !strings.HasPrefix(key, prefix) || match == nil || size < 0 {
+		return savedFile{}, fmt.Errorf("source %s has an unexpected object key", path)
+	}
+	file.hash, file.key, file.size = match[1], key, size
+	return file, nil
+}
+
+// sourceEntry is one saved source as the app read it when the build was
+// asked for, so the compiler need not read the project again.
+type sourceEntry struct {
+	Path string `json:"path"`
+	Key  string `json:"key"`
+	Size int64  `json:"size"`
+}
+
+// listedFiles checks the sources a job lists as savedFiles checks rows.
+func listedFiles(projectID string, entries []sourceEntry) ([]savedFile, error) {
+	prefix := "projects/" + projectID + "/sources/"
+	files := make([]savedFile, 0, len(entries))
+	for _, entry := range entries {
+		file, err := sourceFile(prefix, entry.Path, entry.Key, entry.Size)
+		if err != nil {
+			return nil, &httpError{status: 400, message: "Invalid compile job"}
 		}
 		files = append(files, file)
 	}

@@ -4,6 +4,7 @@ import * as v from "valibot";
 
 import {
   type ProjectMetadata,
+  projectMetadataHash,
   projectMetadataSchema,
   projectMetadataVersion,
   projectSourcesFingerprint,
@@ -124,4 +125,56 @@ test("projectSourcesFingerprint is deterministic across node order and reflects 
       gitVersion: "git/p/1.json",
     }).gitVersion,
   ).toBe("git/p/1.json");
+});
+
+test("the metadata hash ignores key order, so a parsed copy hashes like the server's", async () => {
+  const projectId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const server = {
+    nodes: [
+      {
+        id,
+        projectId,
+        parentId: null,
+        name: "main.tex",
+        kind: "text" as const,
+      },
+    ],
+    sourceVersions: { [id]: { objectKey: "k1", updatedAt: 1 } },
+    canWrite: true,
+    canComment: true,
+    commentsVersion: "c",
+    gitVersion: "g",
+  } satisfies ProjectMetadata;
+  // The browser's copy: parsed, with keys in another order.
+  const parsed = v.parse(projectMetadataSchema, {
+    gitVersion: "g",
+    commentsVersion: "c",
+    canComment: true,
+    canWrite: true,
+    sourceVersions: { [id]: { updatedAt: 1, objectKey: "k1" } },
+    nodes: [{ kind: "text", name: "main.tex", parentId: null, projectId, id }],
+  });
+
+  expect(await projectMetadataHash(parsed)).toBe(
+    await projectMetadataHash(server),
+  );
+
+  // A pushed save changes it as the server's metadata would change.
+  const saved = { objectKey: "k2", updatedAt: 2 };
+
+  expect(
+    await projectMetadataHash({
+      ...parsed,
+      sourceVersions: { ...parsed.sourceVersions, [id]: saved },
+    }),
+  ).toBe(
+    await projectMetadataHash({
+      ...server,
+      sourceVersions: { [id]: saved },
+    }),
+  );
+  expect(
+    await projectMetadataHash({ ...parsed, sourceVersions: { [id]: saved } }),
+  ).not.toBe(await projectMetadataHash(parsed));
 });

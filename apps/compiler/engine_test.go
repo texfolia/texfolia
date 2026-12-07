@@ -115,6 +115,42 @@ func TestSavedFilePaths(t *testing.T) {
 	}
 }
 
+func TestJobsListTheirSources(t *testing.T) {
+	handler, _, _ := testEngine(t, 1)
+	storage := testStorageOf(handler)
+	storage.save(testProject, map[string]string{"main.tex": "listed", "draft.tex": "x"})
+	// Postgres has moved on; the job compiles what it lists.
+	storage.projects.mu.Lock()
+	saved := storage.projects.saved[testProject]
+	storage.projects.saved[testProject] = nil
+	storage.projects.mu.Unlock()
+	var listed []sourceEntry
+	for _, file := range saved {
+		if file.path == "main.tex" {
+			listed = append(listed, sourceEntry{Path: file.path, Key: file.key, Size: file.size})
+		}
+	}
+	listed = append(listed, sourceEntry{Path: "empty.tex"})
+	request := compileRequest{timeoutMs: 1000, job: job{ProjectID: testProject, Engine: "pdflatex", MainFile: "main.tex", Sources: listed}}
+	response := request.send(t, handler)
+	if response.Code != 200 {
+		t.Fatalf("listed sources: %d %s", response.Code, response.Body)
+	}
+	if pdf := readResponse(t, handler, response.Body).entries["output.pdf"]; string(pdf) != "%PDF-1.5\nlisted" {
+		t.Fatalf("compiled %q", pdf)
+	}
+	for name, entry := range map[string]sourceEntry{
+		"another project": {Path: "main.tex", Key: "projects/" + otherID + "/sources/" + hashSource("listed"), Size: 6},
+		"no hash":         {Path: "main.tex", Key: "projects/" + testProject + "/sources/main", Size: 6},
+		"negative size":   {Path: "main.tex", Key: listed[0].Key, Size: -1},
+	} {
+		bad := request.with(func(c *compileRequest) { c.job.Sources = []sourceEntry{entry} })
+		if response := bad.send(t, handler); response.Code != 400 {
+			t.Fatalf("%s accepted: %d", name, response.Code)
+		}
+	}
+}
+
 func TestCompileHTTP(t *testing.T) {
 	handler, temp, _ := testEngine(t, 1)
 	files := map[string]string{"-main.tex": "hello", "sections/hello.tex": "nested", "assets/data.bin": "\x00\x01\x02\xff"}

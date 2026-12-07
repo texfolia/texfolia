@@ -1,5 +1,7 @@
 import type { ProductPlan } from "@texfolia/contracts/plans";
 import type { Db } from "@texfolia/db";
+import { member, subscription } from "@texfolia/db/schema";
+import { and, eq, inArray, or } from "drizzle-orm";
 
 import { entitledStatuses } from "./subscription-status";
 import { BillingError } from "./usage";
@@ -8,8 +10,8 @@ import { BillingError } from "./usage";
  * A subscription still grants its plan until its paid period ends. Statuses
  * come from `entitledStatuses`: `past_due` keeps access while Stripe retries.
  */
-function current(subscription: { periodEnd: Date | null }, now = new Date()) {
-  return !subscription.periodEnd || subscription.periodEnd > now;
+function current(row: { periodEnd: Date | null }, now = new Date()) {
+  return !row.periodEnd || row.periodEnd > now;
 }
 
 /** The compile plan: Team through any organization subscription, else Pro or free. */
@@ -17,26 +19,35 @@ export async function compilePlan(
   db: Db,
   userId: string,
 ): Promise<ProductPlan> {
-  const memberships = await db.query.member.findMany({
-    columns: { organizationId: true },
-    where: { userId },
-  });
+  // One round trip: the user's organizations are a subquery.
   const subscriptions = (
-    await db.query.subscription.findMany({
-      columns: { plan: true, referenceId: true, periodEnd: true },
-      where: {
-        referenceId: {
-          in: [userId, ...memberships.map((member) => member.organizationId)],
-        },
-        plan: { in: ["pro", "team"] },
-        status: { in: [...entitledStatuses] },
-      },
-    })
-  ).filter((subscription) => current(subscription));
+    await db
+      .select({
+        plan: subscription.plan,
+        referenceId: subscription.referenceId,
+        periodEnd: subscription.periodEnd,
+      })
+      .from(subscription)
+      .where(
+        and(
+          or(
+            eq(subscription.referenceId, userId),
+            inArray(
+              subscription.referenceId,
+              db
+                .select({ id: member.organizationId })
+                .from(member)
+                .where(eq(member.userId, userId)),
+            ),
+          ),
+          inArray(subscription.plan, ["pro", "team"]),
+          inArray(subscription.status, [...entitledStatuses]),
+        ),
+      )
+  ).filter((row) => current(row));
   if (
     subscriptions.some(
-      (subscription) =>
-        subscription.plan === "team" || subscription.referenceId !== userId,
+      (row) => row.plan === "team" || row.referenceId !== userId,
     )
   )
     return "team";
@@ -58,9 +69,7 @@ export async function projectPlan(
     columns: { periodEnd: true },
     where: { referenceId, plan, status: { in: [...entitledStatuses] } },
   });
-  return subscriptions.some((subscription) => current(subscription))
-    ? plan
-    : "free";
+  return subscriptions.some((row) => current(row)) ? plan : "free";
 }
 
 /**

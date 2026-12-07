@@ -531,7 +531,11 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
       undefined,
       { clean: false, builtBy: "Alice", immediate: true },
     );
-    await core.wake();
+    // The submission starts the build itself.
+    await eventually(
+      () => core.snapshot(),
+      (value) => value.current?.status === "succeeded",
+    );
 
     // Terminal publish includes current's log/diagnostics once, never on latestBuild.
     const terminalEvent = published.find((e) => e.currentTerminal);
@@ -569,6 +573,139 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
     };
 
     expect(lastBlob.recentJobs).toEqual([]);
+  } finally {
+    await core.close();
+  }
+});
+
+test("due builds start on the submitting request, and the alarm is only a watchdog", async () => {
+  const projectId = crypto.randomUUID();
+  const store = memoryStore();
+  const alarms: number[] = [];
+  const runs: { version: string; fast: boolean }[] = [];
+  const core = new ProjectCoordinatorCore({
+    projectId,
+    saved: null,
+    save: () => {},
+    schedule: async (at) => {
+      alarms.push(at);
+    },
+    overflow: async () => {},
+    store,
+    engine: async (project, context) => {
+      runs.push({ version: project.version, fast: Boolean(context.fast) });
+      const key = `projects/${projectId}/builds/${context.jobId}/main.pdf`;
+      const pdf = new TextEncoder().encode("%PDF-test");
+      await store.create(key, pdf);
+      return {
+        files: [{ path: "main.pdf", key, sizeBytes: pdf.byteLength }],
+        sizeBytes: pdf.byteLength,
+        log: "",
+        diagnostics: [],
+        omittedDiagnostics: {},
+        timing: unknownEngineTiming,
+        // The first, fast pass asks for a full pass after it.
+        needsConvergence: Boolean(context.fast),
+      };
+    },
+  });
+  try {
+    const submittedAt = Date.now();
+    // An auto-compile has no server-side debounce either.
+    await core.submit(
+      crypto.randomUUID(),
+      { engine: "pdflatex", mainFile: "main.tex", version: "v1" },
+      "sub-1",
+      "pro",
+      undefined,
+      { clean: false, fast: true, builtBy: "Alice" },
+    );
+
+    // Nothing calls wake(): the submission and the fast pass start both builds.
+    const done = await eventually(
+      () => core.snapshot(),
+      (value) =>
+        value.current?.status === "succeeded" &&
+        value.current.convergenceOf !== undefined,
+    );
+
+    expect(done.artifacts?.converged).toBe(true);
+    expect(runs).toEqual([
+      { version: "v1", fast: true },
+      { version: "v1", fast: false },
+    ]);
+    // The first alarm only recovers a start that never happened.
+    expect(alarms[0]).toBeGreaterThanOrEqual(submittedAt + 5_000);
+  } finally {
+    await core.close();
+  }
+});
+
+test("admission's reservation runs the first attempt, and a build that never runs releases it", async () => {
+  const projectId = crypto.randomUUID();
+  const store = memoryStore();
+  const released: string[] = [];
+  const reservations: (string | undefined)[] = [];
+  const core = new ProjectCoordinatorCore({
+    projectId,
+    saved: null,
+    save: () => {},
+    schedule: async () => {},
+    overflow: async () => {},
+    store,
+    // Builds wait, so a newer submission can replace one before it starts.
+    debounceMs: 60_000,
+    releaseReservation: ({ id }) => released.push(id),
+    engine: async (_project, context) => {
+      reservations.push(context.reservation?.id);
+      const key = `projects/${projectId}/builds/${context.jobId}/main.pdf`;
+      const pdf = new TextEncoder().encode("%PDF-test");
+      await store.create(key, pdf);
+      return {
+        files: [{ path: "main.pdf", key, sizeBytes: pdf.byteLength }],
+        sizeBytes: pdf.byteLength,
+        log: "",
+        diagnostics: [],
+        omittedDiagnostics: {},
+        timing: unknownEngineTiming,
+      };
+    },
+  });
+  const reserve = (id: string) => ({ id, timeoutMs: 1_000, userId: "user" });
+  const submit = (version: string, reservation: string, immediate = false) =>
+    core.submit(
+      crypto.randomUUID(),
+      { engine: "pdflatex", mainFile: "main.tex", version },
+      `sub-${version}`,
+      "pro",
+      undefined,
+      {
+        clean: false,
+        builtBy: "Alice",
+        userId: "user",
+        immediate,
+        reservation: reserve(reservation),
+      },
+    );
+  try {
+    await submit("v1", "first");
+    // Replaced before it started: its time goes back.
+    await submit("v2", "second", true);
+
+    expect(released).toEqual(["first"]);
+
+    await eventually(
+      () => core.snapshot(),
+      (value) => value.current?.status === "succeeded",
+    );
+
+    expect(reservations).toEqual(["second"]);
+
+    // The same sources reuse the build, so nothing runs.
+    await submit("v2", "third", true);
+
+    expect(released).toEqual(["first", "third"]);
+    expect(reservations).toEqual(["second"]);
   } finally {
     await core.close();
   }

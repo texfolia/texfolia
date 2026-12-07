@@ -87,8 +87,9 @@ export function useSourceSave({
     setSaving(true);
     setSourceError("");
     try {
-      const metadata = await files.refresh();
-      if (!metadata.canWrite)
+      // No metadata request here: pushed events keep versions current, and the
+      // room checks write access and each save's expected version itself.
+      if (files.getStatus().canWrite === false)
         throw new Error("Viewers cannot save project files");
       // Files without a live document have no edits here, and the room saves
       // collaborators' edits by itself.
@@ -126,8 +127,8 @@ export function useSourceSave({
     mode?: "compile",
   ): Promise<SourceFiles | { metadataVersion: string }> {
     const saved = mode === "compile";
-    // Compile always runs right after saveSources(), which already refreshed
-    // project metadata and recorded every saved source version in memory.
+    // Compile always runs right after saveSources(), which recorded every
+    // version it saved; pushed events carry everyone else's.
     if (!saved) await files.refresh();
     const nodes = files.nodes.toArray;
     if (saved) assertProjectSourcePaths(nodes);

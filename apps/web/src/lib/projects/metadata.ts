@@ -28,18 +28,39 @@ export const projectMetadataSchema = v.object({
 export type ProjectMetadata = v.InferOutput<typeof projectMetadataSchema>;
 
 /** Changes with the metadata, whatever order its files are listed in. */
+// Lists fields explicitly, so the browser's parsed copy hashes like the
+// server's rows whatever order their keys were written in. The workspace
+// recomputes it after a pushed save to keep its entity tag current.
 export function projectMetadataHash({
   nodes,
   sourceVersions,
-  ...rest
+  canWrite,
+  canComment,
+  commentsVersion,
+  gitVersion,
 }: ProjectMetadata) {
   const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return hashSource(
     new TextEncoder().encode(
       JSON.stringify([
-        [...nodes].sort((a, b) => byId(a.id, b.id)),
-        Object.entries(sourceVersions).sort(([a], [b]) => byId(a, b)),
-        rest,
+        [...nodes]
+          .sort((a, b) => byId(a.id, b.id))
+          .map(({ id, projectId, parentId, name, kind }) => [
+            id,
+            projectId,
+            parentId,
+            name,
+            kind,
+          ]),
+        Object.entries(sourceVersions)
+          .sort(([a], [b]) => byId(a, b))
+          .map(([id, { objectKey, updatedAt }]) => [id, objectKey, updatedAt]),
+        [
+          canWrite,
+          canComment ?? null,
+          commentsVersion ?? null,
+          gitVersion ?? null,
+        ],
       ]),
     ),
   );

@@ -8,8 +8,10 @@ import {
 import * as v from "valibot";
 
 import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
+import { weakEtag } from "#/lib/etag";
 import {
   type ProjectMetadata,
+  projectMetadataHash,
   projectMetadataSchema,
   projectSourcesFingerprint,
 } from "#/lib/projects/metadata";
@@ -59,9 +61,10 @@ export function createProjectFilesStore({
   const sourceVersions = { ...initialSourceVersions };
   const createdTextSources = new Map<string, string>();
   let mutation = 0;
-  // The last response applied, while no local write has followed it.
+  // The last response applied, while no local write has followed it. A pushed
+  // save rehashes its entity tag, which resolves a moment later.
   let applied: {
-    etag: string;
+    etag: string | Promise<string>;
     mutation: number;
     metadata: ProjectMetadata;
   } | null = opened
@@ -274,7 +277,25 @@ export function createProjectFilesStore({
         objectKey: version.objectKey,
         updatedAt: version.updatedAt,
       };
-      applied = null;
+      // The server's metadata now differs from the last response by this
+      // version, so the next refresh can still be answered with a 304.
+      if (applied) {
+        const metadata = {
+          ...applied.metadata,
+          sourceVersions: {
+            ...applied.metadata.sourceVersions,
+            [id]: {
+              objectKey: version.objectKey,
+              updatedAt: version.updatedAt,
+            },
+          },
+        };
+        applied = {
+          ...applied,
+          metadata,
+          etag: projectMetadataHash(metadata).then(weakEtag),
+        };
+      }
       if (previous?.objectKey !== version.objectKey)
         setStatus({
           ...status,
@@ -311,9 +332,10 @@ export function createProjectFilesStore({
           const versionsAtStart = { ...sourceVersions };
           // Local writes may have changed what the last response left here.
           const known = applied?.mutation === started ? applied : null;
+          const knownEtag = known && (await known.etag);
           const response = await fetch(`/api/projects/${projectId}/metadata`, {
             cache: "no-store",
-            headers: known ? { "If-None-Match": known.etag } : {},
+            headers: knownEtag ? { "If-None-Match": knownEtag } : {},
             signal: signal
               ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
               : AbortSignal.timeout(10_000),
