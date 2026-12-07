@@ -107,8 +107,9 @@ They save each project to Postgres and MinIO. Start those services with
    first, with the rest counted by kind, and each file named as the project does.
    The log it returns is cut to 512 KiB, keeping its head and tail; the saved
    `main.log` is whole.
-6. The response streams the PDF as soon as TeX exits, while the service parses
-   the log and lists the outputs. Every output is saved under
+6. The response streams the PDF as soon as TeX exits and its outputs are
+   listed (stat calls only, so an output limit is still a clean error), while
+   the service parses the log. Every output is saved under
    `projects/<project>/builds/<compile ID>/` in the artifacts bucket.
    `result.json` follows the PDF once the PDF, log and SyncTeX are saved. It
    lists every output by key and carries the compile's timing.

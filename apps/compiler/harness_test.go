@@ -340,6 +340,7 @@ tamper) printf hijacked > main.tex && exit 1; printf '%%PDF-1.5' > "$out/$name.p
 long-name) printf '%%PDF-1.5' > "$out/$name.pdf"; echo transcript > "$out/$name.log"; echo sync > "$out/$name.synctex.gz" ;;
 missing) exit 0 ;;
 large) truncate -s 20971521 "$out/$name.pdf" ;;
+bigout) printf '%%PDF-1.5' > "$out/$name.pdf"; truncate -s 33554433 "$out/$name.aux" ;;
 warns) printf '%%PDF-1.5' > "$out/$name.pdf"; printf '%s\n' '(./main.tex' "LaTeX Warning: Reference 'a' on page 1 undefined on input line 3." ')' > "$out/$name.log"; echo "Biber error: [7] Utils.pm:479> ERROR - BibTeX subsystem: /tmp/x/h_1.utf8, line 4, syntax error" >&2 ;;
 errors) printf '%s\n' '(./main.tex' '! Undefined control sequence.' 'l.5 \foo' '      ' ')' > "$out/$name.log"; echo "from latexmk" >&2; exit 12 ;;
 timeout) printf '%s\n' '(./main.tex' '! Undefined control sequence.' 'l.5 \foo' > "$out/$name.log"; exec sleep 5 ;;

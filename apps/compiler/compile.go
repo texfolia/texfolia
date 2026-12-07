@@ -73,7 +73,7 @@ type result struct {
 	source    *os.Root
 	artifacts []string
 	builtFmt  *builtPreambleFmt
-	// inspect fills in the log, artifacts and convergence. It must run, and
+	// inspect fills in the log and convergence. It must run, and
 	// succeed, before anything else reads them.
 	inspect func() error
 }
@@ -565,6 +565,13 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		}
 		return nil, &httpError{status: 413, message: "PDF exceeds 20 MiB"}
 	}
+	// Listing the outputs is only stat calls, and a limit it finds is still a
+	// clean error before the response starts.
+	artifacts, cleanOut, err := listOutputs(source)
+	if err != nil {
+		_ = pdf.Close()
+		return nil, err
+	}
 	var builtFmt *builtPreambleFmt
 	if pf != nil {
 		builtFmt = pf.built
@@ -577,32 +584,22 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		bibDigest:     p.bibDigest,
 		prevBibDigest: string(p.cache[cacheBibDigestEntry]),
 		source:        source,
+		artifacts:     artifacts,
 		builtFmt:      builtFmt,
 	}
-	// The PDF can stream now. What else the build left is read while it does.
+	// The PDF can stream now. The log is read while it does.
 	r.inspect = func() error {
-		return s.inspect(r, p, fastPass, consoles, outputStart, timing)
+		return s.inspect(r, p, fastPass, consoles, cleanOut, outputStart, timing)
 	}
 	return r, nil
 }
 
-// inspect reads what a successful build left besides its PDF: the log and its
-// diagnostics, the outputs to save, and whether a fast pass needs another.
-// It runs while the PDF streams, and the slot is not ready for the next
-// compile until it has.
-func (s *slot) inspect(r *result, p project, fastPass bool, consoles []string, outputStart time.Time, timing *engineTiming) error {
-	defer func() { timing.OutputMs = elapsedMs(outputStart) }()
-	name := strings.TrimSuffix(r.pdfName, ".pdf")
-	texLog, err := transcript(r.source, "out/"+name+".log")
-	if err != nil {
-		return err
-	}
-	built, parsed := parseLog(append(consoles, texLog), p)
-	timing.LogParseMs = ms(parsed)
-	artifacts := []string{}
-	var cleanOut []string
+// listOutputs lists what TeX left in out/ to save, and what the next compile
+// must remove because the cache never keeps it.
+func listOutputs(source *os.Root) (artifacts, cleanOut []string, err error) {
+	artifacts = []string{}
 	var artifactBytes int64
-	err = fs.WalkDir(r.source.FS(), "out", func(name string, entry fs.DirEntry, walkErr error) error {
+	err = fs.WalkDir(source.FS(), "out", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -635,14 +632,26 @@ func (s *slot) inspect(r *result, p project, fastPass bool, consoles []string, o
 		artifacts = append(artifacts, relative)
 		return nil
 	})
+	return artifacts, cleanOut, err
+}
+
+// inspect reads the log of a successful build and its diagnostics, and
+// whether a fast pass needs another. It runs while the PDF streams, and the
+// slot is not ready for the next compile until it has.
+func (s *slot) inspect(r *result, p project, fastPass bool, consoles, cleanOut []string, outputStart time.Time, timing *engineTiming) error {
+	defer func() { timing.OutputMs = elapsedMs(outputStart) }()
+	name := strings.TrimSuffix(r.pdfName, ".pdf")
+	texLog, err := transcript(r.source, "out/"+name+".log")
 	if err != nil {
 		return err
 	}
+	built, parsed := parseLog(append(consoles, texLog), p)
+	timing.LogParseMs = ms(parsed)
 	if fastPass {
-		r.needsConvergence = detectNeedsConvergence(p.cache, r.source, artifacts, p.bibDigest, texLog)
+		r.needsConvergence = detectNeedsConvergence(p.cache, r.source, r.artifacts, p.bibDigest, texLog)
 		timing.NeedsConvergence = r.needsConvergence
 	}
-	r.buildLog, r.artifacts = built, artifacts
+	r.buildLog = built
 	s.keepWorkspace(p, cleanOut, false)
 	return nil
 }
