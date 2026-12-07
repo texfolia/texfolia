@@ -76,6 +76,12 @@ fn tex_fmt_args(cfg: &FmtConfig) -> Args {
 /// Formats `input` with upstream `tex-fmt` v0.5.7 using `cfg`.
 /// Returns `(formatted_text, warnings)` where each warning is `(line, message)`.
 pub fn format_latex(input: &str, cfg: &FmtConfig) -> (String, Vec<(usize, String)>) {
+    // NAT-585: TEXFOLIA_FORMATTER=prototype in a build with the feature.
+    #[cfg(feature = "format-prototype")]
+    if texfolia_lsp::format::prototype_enabled() {
+        let options = texfolia_lsp::format::prototype_options(cfg);
+        return (texfolia_core::format::format(input, &options), Vec::new());
+    }
     let mut args = tex_fmt_args(cfg);
     let mut logs = Vec::<Log>::new();
     args.resolve(&mut logs);

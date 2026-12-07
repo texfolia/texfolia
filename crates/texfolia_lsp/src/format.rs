@@ -89,3 +89,77 @@ pub fn is_config_file(path: Option<&Path>) -> bool {
         .and_then(|n| n.to_str())
         .is_some_and(|name| name == CONFIG_FILENAME)
 }
+
+/// NAT-585: whether `TEXFOLIA_FORMATTER=prototype` selects the prototype
+/// formatter in `texfolia_core::format`. Always false in release builds.
+pub fn prototype_enabled() -> bool {
+    #[cfg(feature = "format-prototype")]
+    {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| {
+            std::env::var("TEXFOLIA_FORMATTER").is_ok_and(|value| value == "prototype")
+        })
+    }
+    #[cfg(not(feature = "format-prototype"))]
+    {
+        false
+    }
+}
+
+/// An open document. The prototype formatter reads the parser's events, so
+/// it keeps them; lint alone doesn't need them.
+pub fn new_document(units: Vec<u16>) -> texfolia_core::Document<u16> {
+    if prototype_enabled() {
+        texfolia_core::Document::new(units)
+    } else {
+        texfolia_core::Document::for_lint(units)
+    }
+}
+
+/// The prototype's settings from `[fmt]`. It doesn't wrap or align tables,
+/// so `wrap`, `wraplen`, `wrapmin`, `wrap-chars` and `format-tables` are
+/// ignored.
+#[cfg(feature = "format-prototype")]
+pub fn prototype_options(cfg: &FmtConfig) -> texfolia_core::format::FormatOptions {
+    let mut options = texfolia_core::format::FormatOptions::default();
+    if let Some(tabsize) = cfg.tabsize {
+        options.tabsize = tabsize;
+    }
+    options.tabs = cfg.tabchar == Some(TabChar::Tab);
+    for (list, extra) in [
+        (&mut options.lists, &cfg.lists),
+        (&mut options.verbatims, &cfg.verbatims),
+        (&mut options.no_indent_envs, &cfg.no_indent_envs),
+    ] {
+        if let Some(extra) = extra {
+            list.extend(extra.iter().cloned());
+        }
+    }
+    options
+}
+
+/// Format an open document with the prototype, reusing its parse, as
+/// whitespace-only LSP edits.
+#[cfg(feature = "format-prototype")]
+pub fn prototype_text_edits(
+    doc: &texfolia_core::Document<u16>,
+    cfg: &FmtConfig,
+) -> Option<Vec<lsp_types::TextEdit>> {
+    let edits = doc.format_edits(&prototype_options(cfg)).ok()?;
+    let position = |offset| {
+        let (line, character) = doc.line_character(offset);
+        lsp_types::Position { line, character }
+    };
+    Some(
+        edits
+            .into_iter()
+            .map(|edit| lsp_types::TextEdit {
+                range: lsp_types::Range {
+                    start: position(edit.span.from),
+                    end: position(edit.span.to),
+                },
+                new_text: edit.text,
+            })
+            .collect(),
+    )
+}

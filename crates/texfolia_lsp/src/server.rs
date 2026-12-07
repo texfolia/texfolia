@@ -27,7 +27,7 @@ use crate::convert::{
     CODE_ACTION_FIX_ALL_TEXFOLIA, diagnostic_to_lsp, fix_to_code_action, full_document_range,
     lsp_position_to_utf16_offset, ranges_overlap,
 };
-use crate::format::{format_latex, is_config_file, is_formattable, is_lintable};
+use crate::format::{format_latex, is_config_file, is_formattable, is_lintable, new_document};
 use crate::uri::uri_to_path;
 
 /// Configuration for running the Texfolia language server.
@@ -52,7 +52,7 @@ impl OpenDocument {
             language_id,
             version,
             path,
-            doc: Document::for_lint(units),
+            doc: new_document(units),
             diagnostics: Vec::new(),
         }
     }
@@ -280,10 +280,10 @@ impl Server {
                 let span = Span::new(from.min(to), to.max(from));
                 if open_doc.doc.replace(span, &replacement).is_err() {
                     // Fallback to full replacement if client sent an out-of-sync range.
-                    open_doc.doc = Document::for_lint(replacement);
+                    open_doc.doc = new_document(replacement);
                 }
             } else {
-                open_doc.doc = Document::for_lint(replacement);
+                open_doc.doc = new_document(replacement);
             }
         }
 
@@ -453,9 +453,6 @@ impl Server {
         }
 
         let path = open_doc.path.clone();
-        let text = open_doc.text_utf8();
-        let range = full_document_range(open_doc.doc.text());
-
         let loaded = self.configs.for_file(path.as_deref());
         let fmt_cfg = loaded
             .config
@@ -463,6 +460,14 @@ impl Server {
             .and_then(|c| c.fmt.clone())
             .unwrap_or_default();
 
+        // NAT-585: format the parsed document in place of tex-fmt.
+        #[cfg(feature = "format-prototype")]
+        if crate::format::prototype_enabled() {
+            return crate::format::prototype_text_edits(&open_doc.doc, &fmt_cfg);
+        }
+
+        let text = open_doc.text_utf8();
+        let range = full_document_range(open_doc.doc.text());
         let formatted = format_latex(&text, &fmt_cfg);
         if formatted == text {
             return Some(Vec::new());

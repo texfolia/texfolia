@@ -25,6 +25,11 @@ tex-fmt = "=0.5.7"
 texfolia_core = { path = "../texfolia_core", features = ["config"] }
 texfolia_lsp = { path = "../texfolia_lsp" }
 
+[features]
+# NAT-585: TEXFOLIA_FORMATTER=prototype formats with the prototype in
+# texfolia_core. Release builds leave it out.
+format-prototype = ["texfolia_lsp/format-prototype"]
+
 [dev-dependencies]
 tempfile = "3"
 

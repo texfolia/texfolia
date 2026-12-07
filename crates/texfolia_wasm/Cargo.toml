@@ -25,3 +25,6 @@ workspace = true
 # texfolia.toml: the web app reads it with the same parser as the CLI.
 default = ["config"]
 config = ["texfolia_core/config", "dep:serde_json"]
+# NAT-585: LatexDocument.formatEdits, for the prototype formatter benchmark.
+# The published module leaves it out.
+format-prototype = ["texfolia_core/format-prototype"]

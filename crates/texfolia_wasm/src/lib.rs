@@ -69,6 +69,34 @@ impl LatexDocument {
             .map_err(|_| JsValue::from_str("Edit is outside the document"))
     }
 
+    /// NAT-585 prototype: the edits that format a document made with
+    /// `forAnalysis`, as `[from, to, length]` triples in UTF-16 units; the
+    /// replacement texts follow one another in `packedStrings`.
+    #[cfg(feature = "format-prototype")]
+    #[wasm_bindgen(js_name = formatEdits)]
+    pub fn format_edits(&mut self, tabsize: u8, tabs: bool) -> Result<Vec<u32>, JsValue> {
+        let options = texfolia_core::format::FormatOptions {
+            tabsize,
+            tabs,
+            ..Default::default()
+        };
+        let edits = self
+            .doc
+            .format_edits(&options)
+            .map_err(|_| JsValue::from_str("Create the document with forAnalysis"))?;
+        let mut numbers = Vec::with_capacity(edits.len() * 3);
+        self.packed_strings.clear();
+        for edit in edits {
+            numbers.extend([
+                edit.span.from as u32,
+                edit.span.to as u32,
+                edit.text.len() as u32,
+            ]);
+            self.packed_strings.push_str(&edit.text);
+        }
+        Ok(numbers)
+    }
+
     #[wasm_bindgen(js_name = scannedUnits)]
     pub fn scanned_units(&self) -> usize {
         self.doc.scanned_units()

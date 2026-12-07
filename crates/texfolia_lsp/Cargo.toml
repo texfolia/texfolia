@@ -16,8 +16,22 @@ serde_json = "1"
 tex-fmt = "=0.5.7"
 texfolia_core = { path = "../texfolia_core", features = ["config"] }
 
+[features]
+# NAT-585: serve textDocument/formatting with the prototype formatter in
+# texfolia_core when TEXFOLIA_FORMATTER=prototype. Off in release builds.
+format-prototype = ["texfolia_core/format-prototype"]
+
 [dev-dependencies]
+similar = "2.7"
 tempfile = "3"
 
 [lints]
 workspace = true
+
+[[example]]
+name = "fmt_compare"
+required-features = ["format-prototype"]
+
+[[example]]
+name = "fmt_bench"
+required-features = ["format-prototype"]

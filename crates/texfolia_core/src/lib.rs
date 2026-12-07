@@ -7,6 +7,8 @@ extern crate alloc;
 pub mod config;
 pub mod diagnostics;
 mod document;
+#[cfg(feature = "format-prototype")]
+pub mod format;
 pub mod includes;
 mod messages;
 pub mod rules;

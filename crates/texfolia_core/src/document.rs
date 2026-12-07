@@ -112,6 +112,16 @@ impl<U: Unit> Document<U> {
         self.scanned
     }
 
+    /// Whether the document keeps the event stream ([`Document::new`]).
+    pub fn keeps_events(&self) -> bool {
+        self.keep_events
+    }
+
+    #[cfg(feature = "format-prototype")]
+    pub(crate) fn line_index(&self) -> &LineIndex {
+        &self.lines
+    }
+
     pub fn events(&self) -> impl Iterator<Item = Event> + '_ {
         self.chunks.iter().flat_map(|chunk| {
             chunk.events.iter().map(|event| Event {
