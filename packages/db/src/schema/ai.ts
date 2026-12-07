@@ -115,6 +115,7 @@ export const aiThread = pgTable(
       t.updatedAt,
     ),
     index("ai_thread_project_id_idx").on(t.projectId),
+    index("ai_thread_active_run_by_idx").on(t.activeRunBy),
   ],
 );
 
@@ -160,6 +161,8 @@ export const aiFinding = pgTable(
     index("ai_finding_project_updated_idx").on(t.projectId, t.updatedAt),
     index("ai_finding_project_kind_idx").on(t.projectId, t.kind, t.updatedAt),
     index("ai_finding_thread_id_idx").on(t.threadId),
+    index("ai_finding_comment_thread_id_idx").on(t.commentThreadId),
+    index("ai_finding_created_by_idx").on(t.createdBy),
   ],
 );
 
