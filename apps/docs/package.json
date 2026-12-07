@@ -20,7 +20,6 @@
     "fumadocs-core": "^16.19.11",
     "fumadocs-mdx": "^15.6.6",
     "fumadocs-ui": "^16.19.11",
-    "lucide-react": "^1.83.0",
     "next": "^16.4.6",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

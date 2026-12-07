@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { isAgentsFile, parseSkill, skillFolderName } from "./skills";
+import { isAgentsFile, skillFolderName } from "./skills";
+import { parseSkill } from "./skills.server";
 
 const path = ".agents/skills/bibtex-style/SKILL.md";
 
