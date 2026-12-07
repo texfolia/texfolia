@@ -1,4 +1,4 @@
-import { getSession } from "#/lib/auth.functions";
+import { getSession } from "./auth.functions";
 
 export type AppUser = NonNullable<
   Awaited<ReturnType<typeof getSession>>

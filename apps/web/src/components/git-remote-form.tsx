@@ -4,7 +4,7 @@ import { Label } from "@texfolia/ui/components/label";
 import { useEffect, useState } from "react";
 import * as v from "valibot";
 
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/features/auth/auth-client";
 import { getGitAccounts } from "#/lib/git/git.functions";
 import {
   type GitProvider,

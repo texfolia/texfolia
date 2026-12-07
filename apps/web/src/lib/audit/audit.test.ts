@@ -6,7 +6,11 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import Stripe from "stripe";
 
-import { beforeAuth, createAfterAuth, sessionOptions } from "#/lib/auth";
+import {
+  beforeAuth,
+  createAfterAuth,
+  sessionOptions,
+} from "#/features/auth/auth";
 import { createBillingPlugin } from "#/lib/billing/stripe";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 import {

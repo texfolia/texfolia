@@ -10,7 +10,10 @@ import { assertLocalEnvironment } from "../../scripts/local-environment.mts";
 import { configSchema } from "./scripts/vite-config-schema.ts";
 import { dockviewThemes } from "./scripts/vite-dockview-themes.ts";
 import { emacsKeymap } from "./scripts/vite-emacs-keymap.ts";
-import { browserAuthEnvNames, readAuthEnv } from "./src/lib/auth-env.ts";
+import {
+  browserAuthEnvNames,
+  readAuthEnv,
+} from "./src/features/auth/auth-env.ts";
 
 const localSettings = [
   "COMPILER_TOKEN",

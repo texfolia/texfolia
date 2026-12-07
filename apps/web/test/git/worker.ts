@@ -6,7 +6,7 @@ import * as v from "valibot";
 import { collectGitObjects } from "#/lib/git/actions";
 import { gitActionSchema } from "#/lib/git/schema";
 
-import { createAuth } from "../../src/lib/auth";
+import { createAuth } from "../../src/features/auth/auth";
 import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";
 import { afterNow, collectProjectSources } from "../collection";
 

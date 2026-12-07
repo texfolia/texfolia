@@ -3,8 +3,8 @@ import { Button } from "@texfolia/ui/components/button";
 import { Checkbox } from "@texfolia/ui/components/checkbox";
 import { useEffect, useId, useState } from "react";
 
-import { AuthMessages, AuthShell } from "#/components/auth-shell";
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/features/auth/auth-client";
+import { AuthMessages, AuthShell } from "#/features/auth/auth-shell";
 import { grantedScopes } from "#/lib/mcp/consent";
 
 const route = getRouteApi("/oauth/consent");

@@ -4,7 +4,7 @@ import { createDb, type Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
-import { type Auth, createAuth } from "#/lib/auth";
+import { type Auth, createAuth } from "#/features/auth/auth";
 import { createEmailDelivery } from "#/lib/email/delivery";
 import { lazy } from "#/lib/lazy";
 

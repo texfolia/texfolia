@@ -5,7 +5,7 @@ import { Input } from "@texfolia/ui/components/input";
 import { useRef, useState } from "react";
 
 import { PaymentIssueBanner } from "#/components/payment-issue-banner";
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/features/auth/auth-client";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
 import {
   isPaymentIssue,

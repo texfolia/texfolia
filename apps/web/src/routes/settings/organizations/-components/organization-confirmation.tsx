@@ -3,7 +3,7 @@ import { Input } from "@texfolia/ui/components/input";
 import { useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/features/auth/auth-client";
 import {
   check,
   type OrganizationState,

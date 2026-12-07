@@ -7,7 +7,7 @@ import {
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { ensureSession } from "#/lib/auth.functions";
+import { ensureSession } from "#/features/auth/auth.functions";
 import {
   createNodeSchema,
   createProjectFromTemplateSchema,

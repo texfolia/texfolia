@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@texfolia/ui/components/button";
 import { useState } from "react";
 
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/features/auth/auth-client";
 import type { PaymentIssueStatus } from "#/lib/billing/subscription-status";
 
 export type PaymentIssue = {

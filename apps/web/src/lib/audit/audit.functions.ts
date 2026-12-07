@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as v from "valibot";
 
-import { ensureSession } from "#/lib/auth.functions";
+import { ensureSession } from "#/features/auth/auth.functions";
 
 import { organizationAuditCategories } from "./audit";
 

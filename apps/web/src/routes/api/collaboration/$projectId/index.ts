@@ -2,12 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
+import { requestPrincipal } from "#/features/auth/request-principal.server";
 import {
   maxNameLength,
   multiplexCollaborationProtocol,
   protocolSearchParam,
 } from "#/lib/collaboration/protocol";
-import { requestPrincipal } from "#/lib/request-principal.server";
 
 export const Route = createFileRoute("/api/collaboration/$projectId/")({
   server: {

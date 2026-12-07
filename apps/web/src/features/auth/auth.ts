@@ -51,7 +51,7 @@ import {
 } from "#/lib/projects/live";
 
 import { readAuthEnv } from "./auth-env";
-import { AUTH_EMAIL_CAPTCHA_ACTION } from "./roles";
+import { AUTH_EMAIL_CAPTCHA_ACTION } from "./captcha-action";
 
 // The Better Auth setup for TanStack Start and Drizzle, as in its docs:
 // https://better-auth.com/docs/integrations/tanstack. Each departure from the

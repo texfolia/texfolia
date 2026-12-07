@@ -8,10 +8,10 @@ import Stripe from "stripe";
 import { createBillingPlugin } from "#/lib/billing/stripe";
 import type { EmailMessage } from "#/lib/email/delivery";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
-import { authSearch } from "#/routes/login";
 
 import { beforeAuth, createAfterAuth, sessionOptions } from "./auth";
 import { requestPrincipal } from "./request-principal.server";
+import { authSearch } from "./sign-in-search";
 
 function createTestAuth() {
   const emails: EmailMessage[] = [];

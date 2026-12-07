@@ -8,6 +8,10 @@ Operational runbooks for humans. User-facing documentation lives in [`apps/docs/
 - [Releasing the npm packages](development/releasing-packages.md)
 - [Releasing the VS Code extension](development/releasing-vscode.md)
 
+## Architecture
+
+- [Package boundaries](architecture/package-boundaries.md)
+
 ## Operations
 
 - [Neon and Hyperdrive](operations/database-deployment.md)

@@ -11,7 +11,7 @@ import { cn } from "cn";
 import { type ComponentType, lazy, Suspense } from "react";
 
 import { NotificationsMenu } from "#/components/notifications-menu";
-import { authClient } from "#/lib/auth-client";
+import { authClient } from "#/features/auth/auth-client";
 
 // Only signed-in visitors have shortcuts, and they bring the settings store.
 const NavigationShortcuts = lazy<ComponentType<{ userId: string }>>(() =>

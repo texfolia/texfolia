@@ -39,7 +39,8 @@ Run with `bun run --cwd apps/web <command>`.
 
 ```text
 src/routes/         File-based routes and API endpoints
-src/lib/            Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
+src/features/       Features that own their server code, client and shared UI: auth
+src/lib/            Features not yet moved: ai, billing, builds, collaboration, editor, git, projects, ...
 src/components/     Product UI shared by more than one route tree
 src/hooks/          Generic hooks shared by more than one route tree
 src/providers/      React context providers and their stores
@@ -61,8 +62,13 @@ scripts/            Asset copying, route generation and billing setup
   assistant's `ModelSelector` and `Tool`, stays in the app.
   `hooks/use-highlighted-code.ts` and `lib/highlighter.tsx` serve app code and
   stay here.
-- **`src/lib/<feature>/`** holds a feature's domain logic, server functions, and
-  stores, not its React views. A utility with one feature as its only consumer
+- **`src/features/<feature>/`** owns a feature used across routes: its server
+  setup, server functions, client, and the UI more than one route shares.
+  `features/auth/` is the model. Route entry points stay in `src/routes/`.
+  [Package boundaries](../../docs/architecture/package-boundaries.md) lists
+  what moves next and what stays a package.
+- **`src/lib/<feature>/`** holds the features that have not moved yet: domain
+  logic, server functions, and stores, not their React views. A utility with one feature as its only consumer
   lives in that feature's folder; only code shared across features sits at the
   `src/lib/` root.
 - **Hooks** earn a file when they are reused or wrap a real subscription,

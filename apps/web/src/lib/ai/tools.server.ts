@@ -10,7 +10,8 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/lib/auth";
+import type { Auth } from "#/features/auth/auth";
+import type { RequestPrincipal } from "#/features/auth/request-principal.server";
 import {
   createCommentThread,
   listComments,
@@ -28,7 +29,6 @@ import {
 import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { deleteProjectNode } from "#/lib/projects/project-source.server";
-import type { RequestPrincipal } from "#/lib/request-principal.server";
 import { encodeSource } from "#/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";

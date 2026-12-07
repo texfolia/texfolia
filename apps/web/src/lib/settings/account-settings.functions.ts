@@ -3,8 +3,8 @@ import { account } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { ensureSession } from "#/features/auth/auth.functions";
 import { dollarCapSchema } from "#/lib/ai/schema";
-import { ensureSession } from "#/lib/auth.functions";
 
 export const getConnections = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {
