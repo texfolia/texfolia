@@ -39,7 +39,8 @@ import {
 } from "./findings.server";
 import { resolveReference, searchScholarly } from "./research.server";
 import { editContext } from "./revert";
-import { isAgentsFile, parseSkill, skillFolderName } from "./skills";
+import { isAgentsFile, skillFolderName } from "./skills";
+import { parseSkill } from "./skills.server";
 import { readConcurrency, searchSources } from "./source-search";
 import {
   findingKindSchema,
