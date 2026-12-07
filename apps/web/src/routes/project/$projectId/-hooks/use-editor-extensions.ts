@@ -5,16 +5,7 @@ import {
 import { indentLess, indentMore } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { openSearchPanel } from "@codemirror/search";
-import {
-  type EditorKeymap,
-  editorKeymapLabels,
-} from "@texfolia/codemirror-keymaps";
-import {
-  loadedKeymapExtension,
-  loadKeymapExtension,
-} from "@texfolia/codemirror-keymaps/extension";
 import type { FileDiagnostic } from "@texfolia/latex";
-import type { TableInput } from "@texfolia/latex-table";
 import {
   Compartment,
   EditorState,
@@ -44,12 +35,21 @@ import {
   hasDraggedImages,
 } from "#/lib/editor/image-drop";
 import {
+  loadedKeymapExtension,
+  loadKeymapExtension,
+} from "#/lib/editor/keymaps/extension";
+import {
+  type EditorKeymap,
+  editorKeymapLabels,
+} from "#/lib/editor/keymaps/keymaps";
+import {
   editorLanguage,
   type LintRules,
   projectProblemsChanged,
 } from "#/lib/editor/latex/language";
 import { markdownSupport } from "#/lib/editor/markdown";
 import type { ScrollAnchor } from "#/lib/editor/position";
+import type { TableInput } from "#/lib/editor/table/table";
 
 const none: Extension = [];
 // The pending scroll-anchor read of each view.

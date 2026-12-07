@@ -1,6 +1,6 @@
 import { createDb } from "@texfolia/db";
 
-import { createAuth } from "../../src/features/auth/auth";
+import { createAuth } from "../../src/lib/auth/auth";
 import { servePdfLink, serveSynctexLink } from "../../src/lib/compile/pdf-link";
 import { handleMcpRequest } from "../../src/lib/mcp/handler.server";
 import { serveOAuthMetadata } from "../../src/lib/mcp/metadata.server";

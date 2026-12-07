@@ -1,5 +1,4 @@
 import type { FileDiagnostic } from "@texfolia/latex";
-import { isIncludePath } from "@texfolia/latex-analysis";
 import { Button } from "@texfolia/ui/components/button";
 import {
   ContextMenu,
@@ -17,13 +16,14 @@ import {
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
+import { isIncludePath } from "#/lib/editor/latex/analysis/analysis";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { downloadFile, fetchSource, sourceUrl } from "#/lib/storage/browser";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 import type { FilePanelParams } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 import type { EditorComments } from "#/routes/project/$projectId/-hooks/use-editor-comments";
 

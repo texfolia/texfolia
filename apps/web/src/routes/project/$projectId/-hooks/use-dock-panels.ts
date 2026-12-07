@@ -8,12 +8,12 @@ import { createStore } from "#/lib/external-store";
 import { projectPaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { hasSourcePreview } from "#/lib/storage";
+import type { useProjectFiles } from "#/lib/workspace/project-files-provider";
 import {
   isEditorComponent,
   restoreWorkspaceDock,
 } from "#/lib/workspace/workspace-layout";
-import type { useProjectFiles } from "#/providers/project-files-provider";
-import type { FileState, Workspace } from "#/providers/workspace-provider";
+import type { FileState, Workspace } from "#/lib/workspace/workspace-provider";
 import type { MarkdownPreviewParams } from "#/routes/project/$projectId/-components/markdown-preview";
 
 export type FilePanelParams = {

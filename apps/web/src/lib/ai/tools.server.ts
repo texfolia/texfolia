@@ -10,8 +10,8 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/features/auth/auth";
-import type { RequestPrincipal } from "#/features/auth/request-principal.server";
+import type { Auth } from "#/lib/auth/auth";
+import type { RequestPrincipal } from "#/lib/auth/request-principal.server";
 import {
   createCommentThread,
   listComments,

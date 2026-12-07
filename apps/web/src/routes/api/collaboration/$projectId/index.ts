@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { requestPrincipal } from "#/features/auth/request-principal.server";
+import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import {
   maxNameLength,
   multiplexCollaborationProtocol,

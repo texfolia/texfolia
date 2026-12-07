@@ -1,13 +1,16 @@
 import { IconSparkles, IconTrash } from "@tabler/icons-react";
-import { unknownCitationKey, unusedImagePath } from "@texfolia/latex-analysis";
 import { Button } from "@texfolia/ui/components/button";
 import { useState } from "react";
 
 import { problemPrompt } from "#/lib/ai/editor";
 import {
+  unknownCitationKey,
+  unusedImagePath,
+} from "#/lib/editor/latex/analysis/analysis";
+import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 export function WorkspaceProblems() {
   const { reveal, addReference, askAi, deleteNode } = useWorkspaceActions();

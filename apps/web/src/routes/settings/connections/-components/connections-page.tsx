@@ -9,8 +9,8 @@ import {
 import { useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
-import { connectGitAccount } from "#/components/git-remote-form";
-import { authClient } from "#/features/auth/auth-client";
+import { authClient } from "#/lib/auth/auth-client";
+import { connectGitAccount } from "#/lib/git/git-remote-form";
 import { hasRepositoryAccess, isGitProvider } from "#/lib/git/providers";
 import { disconnectConnectedApp } from "#/lib/mcp/connected-apps.functions";
 

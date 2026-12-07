@@ -7,7 +7,7 @@ import { Label } from "@texfolia/ui/components/label";
 import { useId, useRef, useState } from "react";
 import * as v from "valibot";
 
-import { PlanLimitNotice } from "#/components/plan-limit-notice";
+import { PlanLimitNotice } from "#/lib/billing/plan-limit-notice";
 import { importProjectFiles } from "#/lib/projects/project.functions";
 import {
   encodeSource,

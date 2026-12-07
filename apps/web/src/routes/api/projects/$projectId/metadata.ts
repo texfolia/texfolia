@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import * as v from "valibot";
 
-import { requestPrincipal } from "#/features/auth/request-principal.server";
+import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import { matchesEtag, weakEtag } from "#/lib/etag";
 import { projectMetadataHash } from "#/lib/projects/metadata";
 import { getProjectMetadata } from "#/lib/projects/metadata.server";

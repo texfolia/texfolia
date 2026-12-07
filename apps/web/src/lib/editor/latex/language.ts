@@ -22,10 +22,6 @@ import type {
   LintConfig,
 } from "@texfolia/latex";
 import {
-  type FileDiagnostic,
-  unknownCitationKey,
-} from "@texfolia/latex-analysis";
-import {
   createLintDocument,
   initLint,
   isLintReady,
@@ -38,6 +34,11 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from "@uiw/react-codemirror";
+
+import {
+  type FileDiagnostic,
+  unknownCitationKey,
+} from "#/lib/editor/latex/analysis/analysis";
 
 export const projectProblemsChanged = StateEffect.define<void>();
 

@@ -13,7 +13,7 @@ import { DurableObject } from "cloudflare:workers";
 import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createAuth } from "#/features/auth/auth";
+import { createAuth } from "#/lib/auth/auth";
 import type { AiPayer } from "#/lib/billing/entitlements";
 import { reconcileAiUsage, reserveAiRequest } from "#/lib/billing/metering";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";

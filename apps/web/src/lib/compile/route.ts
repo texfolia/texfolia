@@ -10,11 +10,11 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/features/auth/auth";
+import type { Auth } from "#/lib/auth/auth";
 import {
   type RequestPrincipal,
   requestPrincipal,
-} from "#/features/auth/request-principal.server";
+} from "#/lib/auth/request-principal.server";
 import { compilePlan } from "#/lib/billing/entitlements";
 import {
   buildsFor,

@@ -21,16 +21,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { markdownEditorExtensions } from "#/components/rich-text/extensions";
-import type { SourceEditing } from "#/components/rich-text/source-views";
-import {
-  createSuggestionStore,
-  type SuggestionItem,
-  SuggestionList,
-  suggestionRender,
-  useSuggestionAria,
-} from "#/components/rich-text/suggestions";
-import { useSourceEditor } from "#/components/rich-text/use-source-editor";
 import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { scratchpadId } from "#/lib/collaboration/protocol";
 import { createStore, type Store } from "#/lib/external-store";
@@ -42,15 +32,28 @@ import {
   type ResolvedMention,
 } from "#/lib/mentions/tokens";
 import { SourceDecorations } from "#/lib/rich-text/decorations";
+import { markdownEditorExtensions } from "#/lib/rich-text/extensions";
 import { markdownFormat } from "#/lib/rich-text/formats";
+import type { SourceEditing } from "#/lib/rich-text/source-views";
+import {
+  createSuggestionStore,
+  type SuggestionItem,
+  SuggestionList,
+  suggestionRender,
+  useSuggestionAria,
+} from "#/lib/rich-text/suggestions";
+import { useSourceEditor } from "#/lib/rich-text/use-source-editor";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
+import {
+  useAppShortcut,
+  useShortcuts,
+} from "#/lib/shortcuts/shortcuts-provider";
 import { downloadFile } from "#/lib/storage/browser";
 import { fuzzyFilter } from "#/lib/workspace/fuzzy";
-import { useAppShortcut, useShortcuts } from "#/providers/shortcuts-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 import { scratchpadTitle } from "#/routes/project/$projectId/-hooks/use-dock-panels";
 
 import { PanelAction, PanelActions, PanelHeader } from "./panel-header";

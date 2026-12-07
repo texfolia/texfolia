@@ -10,9 +10,9 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
+import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { ProjectRow, ProjectTransaction } from "#/lib/projects/access";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
-import { isOrgAdmin } from "#/lib/roles";
 
 import type { MentionCandidate, ResolvedMention } from "./tokens";
 

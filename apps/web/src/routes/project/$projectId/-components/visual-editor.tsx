@@ -14,13 +14,6 @@ import {
   IconQuote,
   IconTablePlus,
 } from "@tabler/icons-react";
-import { packageInsertion } from "@texfolia/latex-symbols";
-import {
-  type LatexSnippet,
-  type TableInput,
-  tableToLatex,
-} from "@texfolia/latex-table";
-import { escapeUrl } from "@texfolia/rich-text/latex";
 import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
@@ -43,12 +36,6 @@ import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditorState } from "@tiptap/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { latexEditorExtensions } from "#/components/rich-text/extensions";
-import {
-  openSelectedSource,
-  type SourceEditing,
-} from "#/components/rich-text/source-views";
-import { useSourceEditor } from "#/components/rich-text/use-source-editor";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import {
   createCommentAnchor,
@@ -63,16 +50,26 @@ import {
 import { defaultFormatSettings } from "#/lib/editor/latex/format";
 import { cachedLatexMacros } from "#/lib/editor/math/preview";
 import type { EditorCommand } from "#/lib/editor/position";
+import { packageInsertion } from "#/lib/editor/symbols/symbols";
+import type { LatexSnippet } from "#/lib/editor/table/floats";
+import { type TableInput, tableToLatex } from "#/lib/editor/table/table";
 import { formatImageSnippet } from "#/lib/projects/upload";
 import {
   refreshDecorations,
   SourceDecorations,
   type SourceRange,
 } from "#/lib/rich-text/decorations";
+import { latexEditorExtensions } from "#/lib/rich-text/extensions";
 import { latexFormat } from "#/lib/rich-text/formats";
+import { escapeUrl } from "#/lib/rich-text/latex/serialize";
+import {
+  openSelectedSource,
+  type SourceEditing,
+} from "#/lib/rich-text/source-views";
+import { useSourceEditor } from "#/lib/rich-text/use-source-editor";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
+import { useShortcuts } from "#/lib/shortcuts/shortcuts-provider";
 import { downloadFile } from "#/lib/storage/browser";
-import { useShortcuts } from "#/providers/shortcuts-provider";
 
 import type { EditorProps } from "./document-editor";
 import {

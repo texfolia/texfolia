@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
 
-/** Sign-in settings createAuth requires (see src/features/auth/auth-env.ts). */
+/** Sign-in settings createAuth requires (see src/lib/auth/auth-env.ts). */
 export const authFixtureBindings: Record<string, string> = {
   // Cloudflare's always-passing Turnstile test secret, allowed on localhost.
   TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",

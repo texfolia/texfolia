@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 
-import { useAccountSettings } from "#/hooks/use-account-settings";
+import { useAccountSettings } from "#/lib/settings/use-account-settings";
 import {
   ShortcutsProvider,
   useAppShortcut,
-} from "#/providers/shortcuts-provider";
+} from "#/lib/shortcuts/shortcuts-provider";
 
 export function NavigationShortcuts({ userId }: { userId: string }) {
   const { store } = useAccountSettings(userId);

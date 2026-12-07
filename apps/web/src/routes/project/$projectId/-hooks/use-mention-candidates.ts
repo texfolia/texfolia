@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 
 import { listMentionCandidates } from "#/lib/mentions/mentions.functions";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 
 const emptyCandidates: MentionCandidate[] = [];
 

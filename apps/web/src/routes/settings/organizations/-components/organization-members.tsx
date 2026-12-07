@@ -14,13 +14,13 @@ import {
 } from "@texfolia/ui/components/native-select";
 import { useState } from "react";
 
-import { authClient } from "#/features/auth/auth-client";
+import { authClient } from "#/lib/auth/auth-client";
 import {
   mainOrgRole,
   type OrganizationRole,
   organizationRoleLabels,
   organizationRoleNames,
-} from "#/lib/roles";
+} from "#/lib/organizations/roles";
 import {
   check,
   type Member,

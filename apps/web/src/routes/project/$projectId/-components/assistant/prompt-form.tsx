@@ -17,14 +17,6 @@ import {
 } from "react";
 
 import {
-  createSuggestionStore,
-  type SuggestionItem,
-  SuggestionList,
-  suggestionRender,
-  type SuggestionState,
-  useSuggestionAria,
-} from "#/components/rich-text/suggestions";
-import {
   parsePrompt,
   promptExtensions,
   type ReferenceKind,
@@ -33,6 +25,14 @@ import {
 } from "#/lib/ai/prompt-document";
 import { skillFolderName } from "#/lib/ai/skills";
 import type { Store } from "#/lib/external-store";
+import {
+  createSuggestionStore,
+  type SuggestionItem,
+  SuggestionList,
+  suggestionRender,
+  type SuggestionState,
+  useSuggestionAria,
+} from "#/lib/rich-text/suggestions";
 import { fuzzyFilter } from "#/lib/workspace/fuzzy";
 
 import { ModelSelector } from "./model-selector";

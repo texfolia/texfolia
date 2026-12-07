@@ -8,11 +8,11 @@ import {
 } from "@texfolia/ui/components/dialog";
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 
-import { PlanLimitNotice } from "#/components/plan-limit-notice";
+import { PlanLimitNotice } from "#/lib/billing/plan-limit-notice";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { uploadProjectFiles } from "#/lib/projects/upload";
 import { type DroppedFile, readDroppedFiles } from "#/lib/storage/browser";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 
 export type UploadSourceHandle = {
   open: (parentId?: string) => void;

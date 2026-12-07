@@ -4,9 +4,9 @@ import { Button } from "@texfolia/ui/components/button";
 import { Input } from "@texfolia/ui/components/input";
 import { useRef, useState } from "react";
 
-import { PaymentIssueBanner } from "#/components/payment-issue-banner";
-import { authClient } from "#/features/auth/auth-client";
+import { authClient } from "#/lib/auth/auth-client";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
+import { PaymentIssueBanner } from "#/lib/billing/payment-issue-banner";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,

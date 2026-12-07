@@ -7,7 +7,7 @@ import {
 } from "@texfolia/ui/components/context-menu";
 
 import type { GitStatus } from "#/lib/git/schema";
-import { useWorkspaceActions } from "#/providers/workspace-provider";
+import { useWorkspaceActions } from "#/lib/workspace/workspace-provider";
 import type { Git } from "#/routes/project/$projectId/-hooks/use-git";
 
 /** The files that changed since the last commit, and their diff once asked for. */

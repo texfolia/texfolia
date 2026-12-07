@@ -1,5 +1,6 @@
-import { addLatexPackage } from "@texfolia/latex-symbols";
 import type { EditorView } from "@uiw/react-codemirror";
+
+import { addLatexPackage } from "#/lib/editor/symbols/symbols";
 
 import { selectedLines } from "./position";
 

@@ -1,11 +1,14 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { SidebarProvider, useSidebar } from "@texfolia/ui/components/sidebar";
 
-import { ProjectsProvider } from "#/providers/projects-provider";
-import { SettingsProvider } from "#/providers/settings-provider";
-import { ShortcutScope, useAppShortcut } from "#/providers/shortcuts-provider";
-import { ThemeProvider } from "#/providers/theme-provider";
+import { SettingsProvider } from "#/lib/settings/settings-provider";
+import {
+  ShortcutScope,
+  useAppShortcut,
+} from "#/lib/shortcuts/shortcuts-provider";
+import { ThemeProvider } from "#/lib/theme/theme-provider";
 import { ProjectList } from "#/routes/projects/-components/project-list";
+import { ProjectsProvider } from "#/routes/projects/-components/projects-provider";
 
 const route = getRouteApi("/projects");
 

@@ -10,12 +10,12 @@ import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
 
 import type { ProjectDetails } from "../../src/lib/projects/project.functions";
+import { SettingsProvider } from "../../src/lib/settings/settings-provider";
+import { ThemeProvider } from "../../src/lib/theme/theme-provider";
 import {
   createProjectFilesStore,
   ProjectFilesProvider,
-} from "../../src/providers/project-files-provider";
-import { SettingsProvider } from "../../src/providers/settings-provider";
-import { ThemeProvider } from "../../src/providers/theme-provider";
+} from "../../src/lib/workspace/project-files-provider";
 import { ProjectWorkspace } from "../../src/routes/project/$projectId/-components/project-workspace";
 import { WorkspaceQueries } from "../../src/routes/project/$projectId/-components/workspace-queries";
 

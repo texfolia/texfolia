@@ -7,7 +7,7 @@ import { imageType } from "#/lib/storage";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 import { HighlightedMarkdown } from "./highlighted-markdown";
 import { ImagePreview } from "./image-preview";

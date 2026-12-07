@@ -11,18 +11,6 @@ import {
   IconTypography,
 } from "@tabler/icons-react";
 import type { FileDiagnostic } from "@texfolia/latex";
-import {
-  addLatexPackage,
-  insertLatexSymbol,
-  packageInsertion,
-} from "@texfolia/latex-symbols";
-import {
-  insertLatexSnippet,
-  insertLatexTable,
-  type LatexSnippet,
-  type TableInput,
-  tableToLatex,
-} from "@texfolia/latex-table";
 import { Button } from "@texfolia/ui/components/button";
 import {
   ContextMenu,
@@ -79,19 +67,33 @@ import {
   restoreSnapshot,
   selectedLines,
 } from "#/lib/editor/position";
+import {
+  addLatexPackage,
+  insertLatexSymbol,
+  packageInsertion,
+} from "#/lib/editor/symbols/symbols";
+import {
+  insertLatexSnippet,
+  type LatexSnippet,
+} from "#/lib/editor/table/floats";
+import {
+  insertLatexTable,
+  type TableInput,
+  tableToLatex,
+} from "#/lib/editor/table/table";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { formatImageSnippet } from "#/lib/projects/upload";
 import { hasVisualMode } from "#/lib/rich-text/visual-mode";
+import { useSettings } from "#/lib/settings/settings-provider";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";
+import { useShortcuts } from "#/lib/shortcuts/shortcuts-provider";
 import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
-import { useSettings } from "#/providers/settings-provider";
-import { useShortcuts } from "#/providers/shortcuts-provider";
-import { useTheme } from "#/providers/theme-provider";
+import { useTheme } from "#/lib/theme/theme-provider";
 import {
   useWorkspaceActions,
   type Workspace,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 import {
   isEditorCommandDisabled,
   useEditorCommands,

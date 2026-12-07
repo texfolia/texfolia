@@ -1,11 +1,3 @@
-import {
-  entryAppendix,
-  newBibFile,
-  parseReferenceId,
-  setEntryKey,
-  uniqueEntryKey,
-  validEntryKey,
-} from "@texfolia/latex-analysis";
 import { Button } from "@texfolia/ui/components/button";
 import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
@@ -29,6 +21,14 @@ import {
 } from "@texfolia/ui/components/native-select";
 import { useId, useState } from "react";
 
+import {
+  entryAppendix,
+  newBibFile,
+  parseReferenceId,
+  setEntryKey,
+  uniqueEntryKey,
+  validEntryKey,
+} from "#/lib/editor/latex/analysis/bibtex";
 import { findReference } from "#/lib/references/references.functions";
 import type { ReferenceLookup } from "#/lib/references/references.server";
 

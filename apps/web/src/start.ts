@@ -2,7 +2,7 @@ import { createMiddleware, createStart } from "@tanstack/react-start";
 import { createDb, type Db } from "@texfolia/db";
 import { env, waitUntil } from "cloudflare:workers";
 
-import { sharedAuth, withAuthRequest } from "./features/auth/auth";
+import { sharedAuth, withAuthRequest } from "./lib/auth/auth";
 import { lazy } from "./lib/lazy";
 
 const requestContext = createMiddleware().server(async ({ next }) => {

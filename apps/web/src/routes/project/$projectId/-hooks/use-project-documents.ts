@@ -1,15 +1,15 @@
 import type { FileDiagnostic } from "@texfolia/latex";
-import {
-  type AnalyzeResponse,
-  emptyAnalysis,
-  LatexAnalyzer,
-  type OutlineEntry,
-} from "@texfolia/latex-analysis";
-import { latexCompletion } from "@texfolia/latex-analysis/completion";
 import { emptyWordCount, type WordCount } from "@texfolia/latex-prose";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useStableValue } from "#/hooks/use-stable-value";
+import {
+  type AnalyzeResponse,
+  emptyAnalysis,
+} from "#/lib/editor/latex/analysis/analysis";
+import { LatexAnalyzer } from "#/lib/editor/latex/analysis/analyzer";
+import { latexCompletion } from "#/lib/editor/latex/analysis/completion";
+import type { OutlineEntry } from "#/lib/editor/latex/analysis/outline";
 import { createAnalysisWorker } from "#/lib/editor/latex/workers";
 import { createStore } from "#/lib/external-store";
 import { projectMainFile } from "#/lib/projects/main-file";

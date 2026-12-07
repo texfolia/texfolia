@@ -6,8 +6,8 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { and, asc, desc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/features/auth/auth";
 import { projectTools } from "#/lib/ai/tools.server";
+import type { Auth } from "#/lib/auth/auth";
 import {
   commentQuote,
   maxCommentLength,

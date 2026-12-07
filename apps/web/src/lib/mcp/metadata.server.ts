@@ -3,7 +3,7 @@ import {
   oauthProviderOpenIdConfigMetadata,
 } from "@better-auth/oauth-provider";
 
-import type { Auth } from "#/features/auth/auth";
+import type { Auth } from "#/lib/auth/auth";
 
 // Public metadata: browser-based MCP clients read it cross-origin, without
 // credentials.

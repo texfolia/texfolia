@@ -2,7 +2,7 @@ import type { Db } from "@texfolia/db";
 import { aiOrganizationSettings } from "@texfolia/db/schema";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import { isOrgAdmin } from "#/lib/roles";
+import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";
 import { isPaymentIssue, paymentIssueStatuses } from "./subscription-status";

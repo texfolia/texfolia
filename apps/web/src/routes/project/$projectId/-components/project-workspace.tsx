@@ -25,18 +25,21 @@ import { withFmtConfig } from "#/lib/editor/latex/format";
 import { invalidProjectPaths, projectPaths } from "#/lib/projects/paths";
 import type { ProjectDetails } from "#/lib/projects/project.functions";
 import { uploadProjectAssets } from "#/lib/projects/upload";
+import { useSettings } from "#/lib/settings/settings-provider";
+import {
+  ShortcutScope,
+  useAppShortcut,
+} from "#/lib/shortcuts/shortcuts-provider";
 import { FileDrafts } from "#/lib/workspace/file-drafts";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 import { recordRecentProject } from "#/lib/workspace/recent-projects";
 import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
-import { useProjectFiles } from "#/providers/project-files-provider";
-import { useSettings } from "#/providers/settings-provider";
-import { ShortcutScope, useAppShortcut } from "#/providers/shortcuts-provider";
 import {
   createWorkspaceStore,
   type WorkspaceActions,
   WorkspaceProvider,
   type WorkspaceState,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 import { useCollaborationFiles } from "#/routes/project/$projectId/-hooks/use-collaboration-files";
 import { useComments } from "#/routes/project/$projectId/-hooks/use-comments";
 import { useCompilation } from "#/routes/project/$projectId/-hooks/use-compilation";

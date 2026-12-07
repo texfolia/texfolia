@@ -25,7 +25,7 @@ import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { ProjectConfigState } from "#/lib/settings/settings-store";
 import { encodeSource } from "#/lib/storage";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
-import type { useProjectFiles } from "#/providers/project-files-provider";
+import type { useProjectFiles } from "#/lib/workspace/project-files-provider";
 
 const noProblems: FileDiagnostic[] = [];
 

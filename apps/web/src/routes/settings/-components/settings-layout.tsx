@@ -1,13 +1,13 @@
 import { IconArrowLeft } from "@tabler/icons-react";
 import { getRouteApi, Link, Outlet } from "@tanstack/react-router";
 
+import { settingsLinks } from "#/lib/settings/settings-navigation";
+import { SettingsProvider } from "#/lib/settings/settings-provider";
 import {
   settingsNavItem,
   SettingsSidebar,
-} from "#/components/settings/settings-sidebar";
-import { settingsLinks } from "#/lib/settings/settings-navigation";
-import { SettingsProvider } from "#/providers/settings-provider";
-import { ThemeProvider } from "#/providers/theme-provider";
+} from "#/lib/settings/settings-sidebar";
+import { ThemeProvider } from "#/lib/theme/theme-provider";
 
 const route = getRouteApi("/settings");
 

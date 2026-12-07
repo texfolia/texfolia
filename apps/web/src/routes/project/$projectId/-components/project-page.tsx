@@ -2,7 +2,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { lazy } from "react";
 
 import { LinkNoLongerWorks } from "#/components/link-no-longer-works";
-import { ProjectSharingLimit } from "#/components/project-sharing-limit";
+import { ProjectSharingLimit } from "#/lib/sharing/project-sharing-limit";
 
 const route = getRouteApi("/project/$projectId");
 

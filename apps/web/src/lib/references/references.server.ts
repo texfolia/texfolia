@@ -1,5 +1,9 @@
-import { parseReferenceId, type ReferenceId } from "@texfolia/latex-analysis";
 import * as v from "valibot";
+
+import {
+  parseReferenceId,
+  type ReferenceId,
+} from "#/lib/editor/latex/analysis/bibtex";
 
 // Looks up citation metadata and formats it as one BibTeX entry.
 //

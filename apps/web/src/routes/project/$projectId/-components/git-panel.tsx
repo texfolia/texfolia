@@ -7,10 +7,10 @@ import {
 } from "@texfolia/ui/components/native-select";
 import { useId, useState } from "react";
 
-import { GitRemoteForm } from "#/components/git-remote-form";
+import { GitRemoteForm } from "#/lib/git/git-remote-form";
 import { gitProvider, gitProviders } from "#/lib/git/providers";
 import type { GitStatus } from "#/lib/git/schema";
-import { useWorkspace } from "#/providers/workspace-provider";
+import { useWorkspace } from "#/lib/workspace/workspace-provider";
 import { type Git, useGit } from "#/routes/project/$projectId/-hooks/use-git";
 
 import { GitChanges } from "./git-changes";

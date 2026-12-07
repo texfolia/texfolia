@@ -9,12 +9,12 @@ import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";
 import { downloadFile, sourceUrl } from "#/lib/storage/browser";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 import type { SidebarView } from "#/lib/workspace/workspace-layout";
-import { useProjectFiles } from "#/providers/project-files-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 import { CreateNodeForm, type CreateNodeHandle } from "./create-node-form";
 import { lazyPanel } from "./lazy-panel";

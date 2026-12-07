@@ -1,12 +1,12 @@
+import type { EditorView, ReactCodeMirrorRef } from "@uiw/react-codemirror";
+import type { RefObject } from "react";
+
 import {
   applyLatexHeading,
   headingCommands,
   toggleLatexCommand,
-} from "@texfolia/latex-commands";
-import type { EditorView, ReactCodeMirrorRef } from "@uiw/react-codemirror";
-import type { RefObject } from "react";
-
-import { useAppShortcut } from "#/providers/shortcuts-provider";
+} from "#/lib/editor/latex/commands";
+import { useAppShortcut } from "#/lib/shortcuts/shortcuts-provider";
 
 export function useEditorShortcuts({
   container,

@@ -17,7 +17,7 @@ import type { MentionCandidate, ResolvedMention } from "#/lib/mentions/tokens";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 import type { CommentThread } from "#/routes/project/$projectId/-hooks/use-comments";
 
 import { MentionText } from "./mention-chip";

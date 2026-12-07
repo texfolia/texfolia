@@ -1,19 +1,3 @@
-import {
-  captionProblem,
-  defaultFigureWidth,
-  defaultFloatPlacement,
-  figureSnippet,
-  graphicsPath,
-  labelFromCaption,
-  type LatexSnippet,
-  type TableAlign,
-  type TableRuleStyle,
-  tableSnippet,
-  uniqueLabel,
-  validFloatPlacement,
-  validLabel,
-  validLength,
-} from "@texfolia/latex-table";
 import { Button } from "@texfolia/ui/components/button";
 import { Checkbox } from "@texfolia/ui/components/checkbox";
 import {
@@ -41,6 +25,22 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+
+import {
+  captionProblem,
+  defaultFigureWidth,
+  defaultFloatPlacement,
+  figureSnippet,
+  graphicsPath,
+  labelFromCaption,
+  type LatexSnippet,
+  tableSnippet,
+  uniqueLabel,
+  validFloatPlacement,
+  validLabel,
+  validLength,
+} from "#/lib/editor/table/floats";
+import type { TableAlign, TableRuleStyle } from "#/lib/editor/table/table";
 
 /** What the figure and table forms know about the project. */
 export type FloatInsertContext = {

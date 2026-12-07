@@ -1,15 +1,15 @@
+import { parseLatex } from "#/lib/rich-text/latex/parse";
 import {
   latexBlockSeparator,
-  parseLatex,
   serializeLatex,
   serializeLatexBlock,
-} from "@texfolia/rich-text/latex";
+} from "#/lib/rich-text/latex/serialize";
 import {
   markdownBlockSeparator,
   parseMarkdown,
   serializeMarkdown,
   serializeMarkdownBlock,
-} from "@texfolia/rich-text/markdown";
+} from "#/lib/rich-text/markdown/convert";
 
 import type { SourceFormat } from "./binding";
 

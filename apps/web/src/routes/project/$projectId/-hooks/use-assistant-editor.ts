@@ -4,11 +4,11 @@ import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, revertEdits } from "#/lib/ai/revert";
 import type { Store } from "#/lib/external-store";
 import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
-import { useProjectFiles } from "#/providers/project-files-provider";
+import { useProjectFiles } from "#/lib/workspace/project-files-provider";
 import {
   useWorkspace,
   useWorkspaceActions,
-} from "#/providers/workspace-provider";
+} from "#/lib/workspace/workspace-provider";
 
 type Result = Omit<RevertOutcome, "change">;
 

@@ -116,7 +116,7 @@ test("unit tests follow imports across workspace packages", () => {
     files.includes("apps/web/src/lib/compile/diagnostics.test.ts"),
     "web test importing @texfolia/latex",
   );
-  assert.ok(!files.includes("packages/latex-table/test/table.test.ts"));
+  assert.ok(!files.includes("packages/synctex/test/read.test.ts"));
 });
 
 test("a package web doesn't use skips the app's suites", () => {

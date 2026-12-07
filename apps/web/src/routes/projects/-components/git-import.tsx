@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { GitRemoteForm } from "#/components/git-remote-form";
+import { GitRemoteForm } from "#/lib/git/git-remote-form";
 import { importGitProject } from "#/lib/git/git.functions";
 
 export function GitImport({

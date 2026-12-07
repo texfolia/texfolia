@@ -43,8 +43,8 @@ import {
 } from "#/lib/projects/project.schema";
 import { downloadFile, fetchSource } from "#/lib/storage/browser";
 import { createZip } from "#/lib/storage/zip";
-import { useProjects } from "#/providers/projects-provider";
 import { ProjectAccessPanel } from "#/routes/project/$projectId/-components/project-collaboration";
+import { useProjects } from "#/routes/projects/-components/projects-provider";
 
 import { DeleteProjectButton } from "./delete-project-button";
 import { TransferProject } from "./transfer-project";

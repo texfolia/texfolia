@@ -12,7 +12,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { type Person, scratchpadId } from "#/lib/collaboration/protocol";
-import { useWorkspace } from "#/providers/workspace-provider";
+import { useWorkspace } from "#/lib/workspace/workspace-provider";
 
 type OnlinePerson = Person & { key: string };
 

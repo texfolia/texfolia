@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import * as v from "valibot";
 
-import { ensureSession } from "#/features/auth/auth.functions";
+import { ensureSession } from "#/lib/auth/auth.functions";
 
 export const getConnectedApps = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {

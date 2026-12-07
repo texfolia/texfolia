@@ -9,7 +9,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as v from "valibot";
 
-import { PlanLimitNotice } from "#/components/plan-limit-notice";
+import { PlanLimitNotice } from "#/lib/billing/plan-limit-notice";
 import {
   type ProjectRole,
   projectRoleLabels,
@@ -29,7 +29,7 @@ import {
   type ProjectAccessApi,
   type ProjectAccessPerson,
 } from "#/lib/sharing/sharing-collections";
-import { useWorkspaceActions } from "#/providers/workspace-provider";
+import { useWorkspaceActions } from "#/lib/workspace/workspace-provider";
 
 import { ProjectShareLinks } from "./project-share-links";
 

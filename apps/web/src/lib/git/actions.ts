@@ -92,7 +92,7 @@ type GitAccessToken = (request: {
 
 const defaultAccessToken: GitAccessToken = async ({ db, userId, provider }) => {
   const [{ createAuth }, linked] = await Promise.all([
-    import("#/features/auth/auth"),
+    import("#/lib/auth/auth"),
     gitAccount({ db, userId, provider }),
   ]);
   const token = await createAuth(db).api.getAccessToken({

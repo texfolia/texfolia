@@ -1,9 +1,10 @@
-import type { AnalyzeRequest } from "@texfolia/latex-analysis";
+import { initLint } from "@texfolia/lint";
+
+import type { AnalyzeRequest } from "#/lib/editor/latex/analysis/analysis";
 import {
   createProjectAnalysisWorker,
   type PackageCommands,
-} from "@texfolia/latex-analysis/worker";
-import { initLint } from "@texfolia/lint";
+} from "#/lib/editor/latex/analysis/worker";
 
 const analysis = createProjectAnalysisWorker((response) =>
   self.postMessage(response),
