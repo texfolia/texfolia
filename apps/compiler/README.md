@@ -214,4 +214,4 @@ scripts/          texlive-base-tag.sh prints the TeX Live base image's tag
 testdata/         The document that warms font caches while the image builds
 ```
 
-The app's side of a build is in [`apps/web/src/lib/builds`](../web/src/lib/builds/README.md).
+The app's side of a build is in `apps/web/src/lib/builds`.

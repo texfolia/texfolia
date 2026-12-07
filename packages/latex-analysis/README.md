@@ -11,5 +11,3 @@ problems, the outline and word counts.
   without the worker. The app's worker entry wires it to `self`.
 - `./completion`: `latexCompletion`, a CodeMirror completion source for
   labels, citations, package commands and file paths.
-
-See [docs/architecture/web-packages.md](../../docs/architecture/web-packages.md).

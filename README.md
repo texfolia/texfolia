@@ -124,7 +124,7 @@ sequenceDiagram
     B->>W: Fetch job status or saved PDF
 ```
 
-More detail: [contributor docs](docs/README.md), [web app architecture](apps/web/ARCHITECTURE.md), [project builds](apps/web/src/lib/builds/README.md), and the [compiler](apps/compiler/README.md).
+More detail: [contributor docs](docs/README.md) and the [compiler](apps/compiler/README.md).
 
 ## Repository layout
 

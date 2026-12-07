@@ -155,7 +155,7 @@ function resolveReplacement(
  * responsive. Invalid regex patterns are reported in `result.error`.
  */
 export function searchProject(
-  sources: Iterable<[path: string, text: string]>,
+  sources: Iterable<readonly [path: string, text: string]>,
   query: string,
   {
     matchCase = false,

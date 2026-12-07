@@ -81,7 +81,4 @@ The user guides and package references live in the [standalone docs app](../docs
 
 ## More
 
-- [Architecture](ARCHITECTURE.md): storage, collaboration, accounts, styling,
-  deployment and verification.
-- [Design](DESIGN.md) and [product](PRODUCT.md) notes.
 - Each feature folder in `src/lib` has its own README.
