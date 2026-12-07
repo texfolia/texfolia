@@ -555,12 +555,14 @@ export const compileHandlers = {
       !url.searchParams.has("file")
     ) {
       // Like /api/collaboration, the coordinator checks project access once,
-      // when it accepts the socket.
-      const principal = await resolveAuthorizedPrincipal(
-        request,
-        params.projectId,
-        context,
-      );
+      // when it accepts a socket. Anything else is checked here first, so
+      // someone without access learns only that there is no project.
+      const upgrade =
+        request.headers.get("Upgrade")?.toLowerCase() === "websocket" &&
+        url.origin === request.headers.get("Origin");
+      const principal = upgrade
+        ? await resolveAuthorizedPrincipal(request, params.projectId, context)
+        : await checkProject(request, params.projectId, context);
       if (principal instanceof Response) return principal;
       return openEvents(request, params.projectId, url, principal.userId);
     }
