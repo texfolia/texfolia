@@ -41,29 +41,23 @@ jobs:
           CI_FULL_RUN: ${{ github.event_name == 'push' }}
         run: bun scripts/ci-select.mjs
 
+  # The same check as `bun run lint` locally. Turbo replays unchanged
+  # workspaces from its cache. Rust's fmt and clippy run in latex-core.yml,
+  # which installs the toolchain; Cargo is out of this job's package graph.
   lint:
     name: Lint
-    needs: select
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-ci
       - uses: actions/setup-go@v6
-        if: fromJSON(needs.select.outputs.plan).compiler
         with:
           go-version-file: apps/compiler/go.mod
           cache-dependency-path: |
             go.work.sum
             apps/compiler/go.sum
-      - name: Check repository links
-        run: bun run check:repo
-      - name: Lint JavaScript and TypeScript
-        run: bun run lint:js
-      - name: Check formatting
-        run: bun fmt --check
-      - name: Check Go lint and formatting
-        if: fromJSON(needs.select.outputs.plan).compiler
-        run: bun run --silent turbo run lint format:check --filter=compiler
+      - name: Lint and check formatting
+        run: bun run lint
 
   typecheck:
     name: Typecheck

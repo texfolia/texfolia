@@ -33,16 +33,62 @@
     "go-workspace#dev": {
       "dependsOn": []
     },
+    // `bun run lint` runs lint and format:check, `bun run format` runs
+    // format, each with its :root task for files outside the workspaces.
+    // JavaScript workspaces run oxlint and oxfmt with the root configs; Go
+    // and Rust use their own tools. Type-aware rules read dependency
+    // sources, so lint depends on transit like typecheck.
     "format": {
       "cache": false
     },
     "format:check": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxfmtrc.jsonc"],
       "outputLogs": "new-only"
     },
     "lint": {
+      "dependsOn": ["transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
       "outputLogs": "new-only"
     },
-    "lint:fix": {
+    // Files outside the workspaces: scripts, docs, CI, changesets, crate
+    // manifests and root configs. apps/* and packages/* check their own.
+    // These can't be named lint or format, because the root scripts with
+    // those names run Turbo.
+    "//#format:root": {
+      "command": ["oxfmt", "!apps", "!packages"],
+      "cache": false
+    },
+    "//#format:check:root": {
+      "command": ["oxfmt", "--check", "!apps", "!packages"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!apps/**",
+        "!packages/**",
+        "!.agents/skills/**",
+        "!crates/**/*.rs"
+      ],
+      "outputLogs": "new-only"
+    },
+    // scripts/ is the only JavaScript outside the workspaces; the parity
+    // script imports the latex and lint sources.
+    "//#lint:root": {
+      "command": ["oxlint", "scripts"],
+      "dependsOn": ["@texfolia/latex#transit", "@texfolia/lint#transit"],
+      "inputs": [
+        "scripts/**",
+        ".oxlintrc.json",
+        "tsconfig.json",
+        "packages/tsconfig/*.json"
+      ],
+      "outputLogs": "new-only"
+    },
+    // The repository link check reads every workspace. It runs uncached and
+    // on its own, since a dependent task would inherit its whole-repo hash.
+    "//#check:repo": {
       "cache": false
     },
     "transit": {
@@ -69,6 +115,8 @@
       ]
     },
     "rust-workspace#lint": {
+      // The workspace package's directory is the repo root.
+      "dependsOn": [],
       "command": [
         "cargo",
         "clippy",

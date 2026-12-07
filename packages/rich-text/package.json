@@ -12,6 +12,8 @@
     "./source-map": "./src/source-map.ts"
   },
   "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "test": "bun test",
     "typecheck": "bun check"

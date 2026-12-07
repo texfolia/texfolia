@@ -11,6 +11,8 @@
     "./catalog": "./src/catalog.ts"
   },
   "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "generate": "bun scripts/generate.ts",
     "lint": "oxlint",
     "previews": "bun scripts/previews.ts",

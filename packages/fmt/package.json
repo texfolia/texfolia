@@ -44,8 +44,8 @@
     "build": "tsc -p tsconfig.build.json && bun run copy:wasm",
     "build:wasm": "bash scripts/build-wasm.sh",
     "copy:wasm": "bun -e 'const fs=require(\"node:fs\"); fs.mkdirSync(\"dist/wasm\",{recursive:true}); for (const f of [\"tex_fmt.js\",\"tex_fmt.d.ts\",\"tex_fmt_bg.wasm\",\"tex_fmt_bg.wasm.d.ts\"]) fs.copyFileSync(\"src/wasm/\"+f, \"dist/wasm/\"+f);'",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "test": "bun test",
     "typecheck": "bun check"

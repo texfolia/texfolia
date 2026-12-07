@@ -15,6 +15,9 @@
     "./schemas/keybindings.schema.json": "./schemas/keybindings.schema.json"
   },
   "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
     "schemas": "bun run scripts/settings-schemas.ts",
     "test": "bun test",
     "typecheck": "bun check"

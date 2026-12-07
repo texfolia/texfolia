@@ -35,8 +35,8 @@
   },
   "scripts": {
     "build": "true",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "test": "bun test",
     "typecheck": "true"

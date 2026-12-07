@@ -15,6 +15,8 @@
     "./globals.css": "./src/styles/globals.css"
   },
   "scripts": {
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "typecheck": "bun check"
   },

@@ -19,6 +19,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:push": "bun run ../../scripts/check-local-database.ts && drizzle-kit push",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint",
     "test": "bun test src",
     "typecheck": "bun check"
   },

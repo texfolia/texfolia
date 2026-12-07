@@ -9,12 +9,7 @@
       "formatter": {
         "external": {
           "command": "bun",
-          "arguments": [
-            "fmt",
-            "--no-script",
-            "--stdin-filepath",
-            "{buffer_path}"
-          ]
+          "arguments": ["x", "oxfmt", "--stdin-filepath", "{buffer_path}"]
         }
       }
     },
@@ -22,12 +17,7 @@
       "formatter": {
         "external": {
           "command": "bun",
-          "arguments": [
-            "fmt",
-            "--no-script",
-            "--stdin-filepath",
-            "{buffer_path}"
-          ]
+          "arguments": ["x", "oxfmt", "--stdin-filepath", "{buffer_path}"]
         }
       }
     },
@@ -35,12 +25,7 @@
       "formatter": {
         "external": {
           "command": "bun",
-          "arguments": [
-            "fmt",
-            "--no-script",
-            "--stdin-filepath",
-            "{buffer_path}"
-          ]
+          "arguments": ["x", "oxfmt", "--stdin-filepath", "{buffer_path}"]
         }
       }
     },
@@ -48,12 +33,7 @@
       "formatter": {
         "external": {
           "command": "bun",
-          "arguments": [
-            "fmt",
-            "--no-script",
-            "--stdin-filepath",
-            "{buffer_path}"
-          ]
+          "arguments": ["x", "oxfmt", "--stdin-filepath", "{buffer_path}"]
         }
       }
     }

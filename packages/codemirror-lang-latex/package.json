@@ -47,8 +47,8 @@
   "scripts": {
     "build": "bun run build:grammar && tsc -p tsconfig.build.json && bun -e 'const fs=require(\"node:fs\"); for (const f of [\"parser.js\",\"parser.d.ts\",\"parser.terms.js\",\"bibtex-parser.js\",\"bibtex-parser.d.ts\",\"bibtex-parser.terms.js\"]) fs.copyFileSync(\"src/syntax/\" + f, \"dist/syntax/\" + f);'",
     "build:grammar": "lezer-generator src/syntax/latex.grammar -o src/syntax/parser.js && lezer-generator src/syntax/bibtex.grammar -o src/syntax/bibtex-parser.js",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "test": "bun test --conditions=@texfolia/source",
     "typecheck": "bun check"

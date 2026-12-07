@@ -41,8 +41,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "schemas": "bun run scripts/schemas.ts",
     "test": "bun test --conditions=@texfolia/source",
