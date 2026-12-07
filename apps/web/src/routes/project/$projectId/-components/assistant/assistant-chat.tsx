@@ -1,4 +1,6 @@
+import { IconLock, IconUsers } from "@tabler/icons-react";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
+import { Button } from "@texfolia/ui/components/button";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -23,13 +25,18 @@ import {
   responseError,
 } from "#/lib/ai/assistant-client";
 import {
+  cancelProjectAssistantRun,
   changeProjectAssistantThread,
   refreshAssistantUsage,
 } from "#/lib/ai/assistant.functions";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import type { AssistantChange } from "#/lib/ai/revert";
 import { type AiConfiguration, aiConfigurationSchema } from "#/lib/ai/schema";
-import { sendLatestMessage } from "#/lib/ai/threads";
+import {
+  sendLatestMessage,
+  type ThreadMode,
+  type ThreadVisibility,
+} from "#/lib/ai/threads";
 import { useAssistantThread } from "#/routes/project/$projectId/-components/assistant/assistant-thread";
 
 import { AssistantMessage, messageChanges } from "./assistant-message";
@@ -84,6 +91,11 @@ export function AssistantChat({
     config.models[0]?.id ??
     "";
   const [model, setModel] = useState(thread.model ?? "");
+  const [visibility, setVisibility] = useState<ThreadVisibility>(
+    thread.visibility ?? "private",
+  );
+  const [mode, setMode] = useState<ThreadMode>(thread.mode ?? "edit");
+  const [reconnecting, setReconnecting] = useState(Boolean(thread.activeRun));
   const [actionError, setActionError] = useState("");
   const connection = useMemo(
     () =>
@@ -108,16 +120,48 @@ export function AssistantChat({
       if (message) throw new Error(message);
     },
   });
+  const active = isLoading || reconnecting;
+  useEffect(() => {
+    if (!thread.activeRun || isLoading) {
+      setReconnecting(false);
+      return;
+    }
+    const abort = new AbortController();
+    setReconnecting(true);
+    void (async () => {
+      try {
+        const response = await fetch(
+          `/api/ai/${projectId}?threadId=${encodeURIComponent(threadId)}`,
+          { signal: abort.signal },
+        );
+        if (!response.ok || response.status === 204 || !response.body) return;
+        const reader = response.body.getReader();
+        while (!abort.signal.aborted) {
+          const { done } = await reader.read();
+          if (done) break;
+        }
+      } catch {
+        // Ignore aborts when switching threads or unmounting.
+      } finally {
+        if (!abort.signal.aborted) {
+          setReconnecting(false);
+          refresh();
+          onRefresh();
+        }
+      }
+    })();
+    return () => abort.abort();
+  }, [thread.activeRun, isLoading, projectId, threadId, refresh, onRefresh]);
   const wasLoading = useRef(false);
   useEffect(() => {
-    onBusy(isLoading);
+    onBusy(active);
     // The sidebar loaded both before showing this chat; a reply changes them.
-    if (wasLoading.current && !isLoading) {
+    if (wasLoading.current && !active) {
       refresh();
       onRefresh();
     }
-    wasLoading.current = isLoading;
-  }, [isLoading, onBusy, refresh, onRefresh]);
+    wasLoading.current = active;
+  }, [active, onBusy, refresh, onRefresh]);
   useEffect(() => {
     if (!config.pendingRequests || isLoading) return;
     const abort = new AbortController();
@@ -176,6 +220,58 @@ export function AssistantChat({
         setActionError(failureMessage(failure, "Could not change model.")),
       );
   }
+  function chooseVisibility(target: ThreadVisibility) {
+    setActionError("");
+    void changeProjectAssistantThread({
+      data: {
+        projectId,
+        action: { kind: "visibility", id: threadId, visibility: target },
+      },
+    })
+      .then((response) =>
+        readAssistantResponse(response, "Could not change chat visibility."),
+      )
+      .then(() => {
+        setVisibility(target);
+        onRefresh();
+      })
+      .catch((failure: unknown) =>
+        setActionError(
+          failureMessage(failure, "Could not change chat visibility."),
+        ),
+      );
+  }
+  function chooseMode(target: ThreadMode) {
+    setActionError("");
+    void changeProjectAssistantThread({
+      data: {
+        projectId,
+        action: { kind: "mode", id: threadId, mode: target },
+      },
+    })
+      .then((response) =>
+        readAssistantResponse(response, "Could not change chat mode."),
+      )
+      .then(() => {
+        setMode(target);
+        onRefresh();
+      })
+      .catch((failure: unknown) =>
+        setActionError(failureMessage(failure, "Could not change chat mode.")),
+      );
+  }
+  function handleStop() {
+    stop();
+    void cancelProjectAssistantRun({ data: { projectId, threadId } })
+      .then(() => {
+        setReconnecting(false);
+        refresh();
+        onRefresh();
+      })
+      .catch((failure: unknown) =>
+        setActionError(failureMessage(failure, "Could not stop run.")),
+      );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <AssistantUsage
@@ -184,6 +280,56 @@ export function AssistantChat({
         selected={selected}
         onConfiguration={onConfiguration}
       />
+      <div
+        aria-label="Chat controls"
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-2.5 py-1.5 text-xs"
+      >
+        <div
+          role="group"
+          aria-label="Agent mode"
+          className="flex items-center gap-1"
+        >
+          {(["edit", "research", "review"] as const).map((option) => (
+            <Button
+              key={option}
+              type="button"
+              variant={mode === option ? "secondary" : "ghost"}
+              size="xs"
+              disabled={active || (option === "edit" && !editor.canWrite)}
+              aria-pressed={mode === option}
+              onClick={() => chooseMode(option)}
+            >
+              {option === "edit"
+                ? "Edit"
+                : option === "research"
+                  ? "Research"
+                  : "Review"}
+            </Button>
+          ))}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          disabled={active}
+          aria-pressed={visibility === "shared"}
+          onClick={() =>
+            chooseVisibility(visibility === "shared" ? "private" : "shared")
+          }
+        >
+          {visibility === "shared" ? (
+            <>
+              <IconUsers className="size-3.5" />
+              Shared
+            </>
+          ) : (
+            <>
+              <IconLock className="size-3.5" />
+              Private
+            </>
+          )}
+        </Button>
+      </div>
       <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
         <MessageScroller>
           <MessageScrollerViewport
@@ -238,7 +384,7 @@ export function AssistantChat({
                   />
                 </MessageScrollerItem>
               ))}
-              {isLoading && (
+              {active && (
                 <MessageScrollerItem>
                   <p
                     role="status"
@@ -286,14 +432,14 @@ export function AssistantChat({
             defaultModel,
             onChange: chooseModel,
           }}
-          busy={isLoading}
+          busy={active}
           disabled={!selected || remaining <= 0}
           onValueChange={setInput}
           onSend={(content) => {
             setInput("");
             void sendMessage(content, { body: model ? { model } : {} });
           }}
-          onStop={stop}
+          onStop={handleStop}
         />
         <p className="text-muted-foreground text-xs">
           Usage billed to your plan

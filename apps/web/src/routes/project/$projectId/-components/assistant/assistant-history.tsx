@@ -1,4 +1,4 @@
-import { IconDots, IconPlus, IconX } from "@tabler/icons-react";
+import { IconDots, IconPlus, IconUsers, IconX } from "@tabler/icons-react";
 import { Button } from "@texfolia/ui/components/button";
 import {
   DropdownMenu,
@@ -203,9 +203,21 @@ function ThreadItem({
         size="sm"
         disabled={disabled}
         aria-current={current ? "true" : undefined}
-        className="min-w-0 flex-1 justify-start"
+        className="min-w-0 flex-1 justify-start gap-1.5"
         onClick={onOpen}
       >
+        {thread.activeRun && (
+          <span
+            aria-label="Run in progress"
+            className="bg-primary size-1.5 shrink-0 animate-pulse rounded-full"
+          />
+        )}
+        {thread.visibility === "shared" && (
+          <IconUsers
+            aria-label="Shared with project"
+            className="text-muted-foreground size-3.5 shrink-0"
+          />
+        )}
         <span className="truncate">{thread.title}</span>
       </Button>
       <DropdownMenu>

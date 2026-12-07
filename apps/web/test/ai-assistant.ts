@@ -4,12 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  aiFinding,
   aiMessage,
   aiRequest,
   aiRun,
   aiThread,
   project,
   projectCollaborator,
+  projectComment,
+  projectCommentThread,
   projectGit,
   projectNode,
   session,
@@ -60,8 +63,15 @@ const source =
   "\\documentclass{article}\n\\begin{document}\nOriginal text.\n\\end{document}\n";
 const sourceHash = await hashSource(new TextEncoder().encode(source));
 let objectKey = "";
-let mode: "tools" | "files" | "scratchpad" | "error" | "simple" | "slow" =
-  "tools";
+let mode:
+  | "tools"
+  | "files"
+  | "scratchpad"
+  | "research"
+  | "review"
+  | "error"
+  | "simple"
+  | "slow" = "tools";
 let call = 0;
 let logCalls = 0;
 let stripeChecks = 0;
@@ -152,6 +162,23 @@ const mf = new Miniflare({
               identifier: body.get("identifier"),
             });
           }
+        }
+        if (url.hostname === "api.crossref.org") {
+          return Response.json({
+            message: {
+              items: [
+                {
+                  title: ["Collaborative LaTeX Verification"],
+                  author: [{ given: "Ada", family: "Lovelace" }],
+                  issued: { "date-parts": [[2026]] },
+                  "container-title": ["Journal of Typesetting"],
+                  DOI: "10.1000/texfolia-2026",
+                  URL: "https://doi.org/10.1000/texfolia-2026",
+                  abstract: "<jats:p>Verified collaborative editing.</jats:p>",
+                },
+              ],
+            },
+          });
         }
         if (url.hostname === "api.cloudflare.com") {
           assert.equal(
@@ -265,6 +292,42 @@ const mf = new Miniflare({
               { name: "delete_file", args: { path: "sections" } },
             ];
             const scratchpadCalls = [{ name: "read_scratchpad", args: {} }];
+            const researchCalls = [
+              {
+                name: "search_scholarly",
+                args: {
+                  query: "Collaborative LaTeX",
+                  source: "crossref",
+                  limit: 2,
+                },
+              },
+              {
+                name: "save_finding",
+                args: {
+                  kind: "research",
+                  title: "Collaborative LaTeX Verification",
+                  summary:
+                    "Lovelace (2026) documents verified collaborative editing.",
+                  sources: [
+                    {
+                      label: "Lovelace (2026)",
+                      doi: "10.1000/texfolia-2026",
+                      url: "https://doi.org/10.1000/texfolia-2026",
+                    },
+                  ],
+                },
+              },
+            ];
+            const reviewCalls = [
+              {
+                name: "add_review_comment",
+                args: {
+                  path: "main.tex",
+                  quote: "Final text.",
+                  body: "Clarify the hypothesis here before submission.",
+                },
+              },
+            ];
             const tool =
               mode === "tools"
                 ? toolCalls[call++]
@@ -272,7 +335,11 @@ const mf = new Miniflare({
                   ? fileToolCalls[call++]
                   : mode === "scratchpad"
                     ? scratchpadCalls[call++]
-                    : undefined;
+                    : mode === "research"
+                      ? researchCalls[call++]
+                      : mode === "review"
+                        ? reviewCalls[call++]
+                        : undefined;
             const chunk = (delta: unknown, finish: string | null = null) => ({
               id: "completion-fixture",
               object: "chat.completion.chunk",
@@ -553,12 +620,23 @@ function toolNames(body: unknown) {
 const readTools = [
   "git_diff",
   "git_status",
+  "list_comments",
   "list_files",
+  "list_findings",
   "list_skills",
+  "lookup_reference",
   "read_compile_logs",
   "read_file",
+  "read_finding",
   "read_scratchpad",
+  "save_finding",
   "search_project",
+  "search_scholarly",
+];
+const reviewTools = [
+  "add_review_comment",
+  "reply_review_comment",
+  "resolve_review_comment",
 ];
 const writeTools = [
   "compile",
@@ -778,8 +856,8 @@ try {
   );
   assert.deepEqual(
     toolNames(inference[0]?.body),
-    [...readTools, ...writeTools].sort(),
-    "editors receive read and write tools",
+    [...readTools, ...reviewTools, ...writeTools].sort(),
+    "editors receive read, research, review, and write tools",
   );
   assert.equal(
     stripeChecks,
@@ -1061,9 +1139,43 @@ try {
     )[0]?.activeRunId;
   assert.equal(await threadRun(), left.runId);
   leaving.abort();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(
+    await threadRun(),
+    left.runId,
+    "a background DO run survives client disconnect",
+  );
+  const reconnect = new AbortController();
+  const reattached = await fetch(
+    `${origin}${path}?threadId=${encodeURIComponent(left.threadId)}`,
+    {
+      method: "GET",
+      headers: { Cookie: cookies.get(userId) ?? "" },
+      signal: reconnect.signal,
+    },
+  );
+  assert.equal(reattached.status, 200);
+  const reattachedChunk = await reattached.body?.getReader().read();
+  assert(
+    reattachedChunk?.value && reattachedChunk.value.byteLength > 0,
+    "reconnecting client receives buffered and live SSE chunks",
+  );
+  reconnect.abort();
+  const cancelResponse = await fetch(
+    `${origin}${path}?threadId=${encodeURIComponent(left.threadId)}`,
+    {
+      method: "DELETE",
+      headers: { Cookie: cookies.get(userId) ?? "", Origin: origin },
+    },
+  );
+  assert.equal(cancelResponse.status, 200);
+  assert.equal(
+    (await cancelResponse.json<{ cancelled?: boolean }>()).cancelled,
+    true,
+  );
   await eventually(
     async () => (await threadRun()) === null,
-    "a client that leaves frees the chat",
+    "explicit cancel frees the chat",
   );
   await eventually(async () => {
     const [abandonedRun] = await db
@@ -1074,7 +1186,227 @@ try {
     return (
       abandonedRun?.status === "aborted" && abandonedRun.request === "reported"
     );
-  }, "a client that leaves still settles its run");
+  }, "explicitly cancelled run settles its usage");
+
+  // Shared threads: private threads stay hidden; shared threads are visible and
+  // continuable by project collaborators.
+  const sharedThread = v.parse(
+    threadHistorySchema,
+    await (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: {
+          kind: "create",
+          title: "Shared collab",
+          visibility: "private",
+        },
+      })
+    ).json(),
+  );
+  assert.equal(
+    (
+      await aiRpc("getProjectAssistantThread", viewerId, {
+        projectId: paidProject,
+        threadId: sharedThread.thread.id,
+      })
+    ).status,
+    404,
+    "private thread is hidden from collaborators",
+  );
+  assert.equal(
+    (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: {
+          kind: "visibility",
+          id: sharedThread.thread.id,
+          visibility: "shared",
+        },
+      })
+    ).status,
+    200,
+  );
+  const viewerVisible = v.parse(
+    threadListSchema,
+    await (
+      await aiRpc("listProjectAssistantThreads", viewerId, {
+        projectId: paidProject,
+      })
+    ).json(),
+  );
+  assert(
+    viewerVisible.threads.some(
+      (t) => t.id === sharedThread.thread.id && t.visibility === "shared",
+    ),
+    "shared thread appears in collaborator thread list",
+  );
+  mode = "simple";
+  const viewerCont = await send(path, viewerId, "POST", {
+    ...chatBody(),
+    threadId: sharedThread.thread.id,
+  });
+  assert.equal(viewerCont.status, 200, await viewerCont.clone().text());
+  assert(!(await viewerCont.text()).includes("RUN_ERROR"));
+
+  // Per-project concurrency limit (max 2 active runs per project).
+  mode = "slow";
+  const concThread1 = v.parse(
+    threadHistorySchema,
+    await (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create", title: "Conc 1" },
+      })
+    ).json(),
+  );
+  const concThread2 = v.parse(
+    threadHistorySchema,
+    await (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create", title: "Conc 2" },
+      })
+    ).json(),
+  );
+  const concThread3 = v.parse(
+    threadHistorySchema,
+    await (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create", title: "Conc 3" },
+      })
+    ).json(),
+  );
+  const c1Abort = new AbortController();
+  const c2Abort = new AbortController();
+  const c1 = await fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: {
+      Cookie: cookies.get(userId) ?? "",
+      Origin: origin,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ...chatBody(), threadId: concThread1.thread.id }),
+    signal: c1Abort.signal,
+  });
+  const c2 = await fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: {
+      Cookie: cookies.get(userId) ?? "",
+      Origin: origin,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ...chatBody(), threadId: concThread2.thread.id }),
+    signal: c2Abort.signal,
+  });
+  assert.equal(c1.status, 200);
+  assert.equal(c2.status, 200);
+  const c3 = await send(path, userId, "POST", {
+    ...chatBody(),
+    threadId: concThread3.thread.id,
+  });
+  assert.equal(c3.status, 429, "third concurrent project run is rate-limited");
+  c1Abort.abort();
+  c2Abort.abort();
+  for (const tid of [concThread1.thread.id, concThread2.thread.id]) {
+    await fetch(`${origin}${path}?threadId=${encodeURIComponent(tid)}`, {
+      method: "DELETE",
+      headers: { Cookie: cookies.get(userId) ?? "", Origin: origin },
+    });
+  }
+  await eventually(async () => {
+    const rows = await db
+      .select({ activeRunId: aiThread.activeRunId })
+      .from(aiThread)
+      .where(
+        inArray(aiThread.id, [concThread1.thread.id, concThread2.thread.id]),
+      );
+    return rows.every((r) => r.activeRunId === null);
+  }, "cancelled concurrent runs free both threads");
+
+  // Review mode: withholds write tools even for editors and anchors a real
+  // Yjs review comment in project_comment_thread.
+  const reviewThread = v.parse(
+    threadHistorySchema,
+    await (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: { kind: "create", title: "Review pass", mode: "review" },
+      })
+    ).json(),
+  );
+  mode = "review";
+  call = 0;
+  const reviewStartCalls = inference.length;
+  const reviewRes = await send(path, userId, "POST", {
+    ...chatBody(),
+    threadId: reviewThread.thread.id,
+  });
+  assert.equal(reviewRes.status, 200, await reviewRes.clone().text());
+  const reviewStream = await reviewRes.text();
+  assert(!reviewStream.includes("RUN_ERROR"), reviewStream);
+  assert.deepEqual(
+    toolNames(inference[reviewStartCalls]?.body),
+    [...readTools, ...reviewTools].sort(),
+    "review mode withholds write tools even for editors",
+  );
+  const createdComments = await db
+    .select({
+      quote: projectCommentThread.quote,
+      body: projectComment.body,
+    })
+    .from(projectCommentThread)
+    .innerJoin(
+      projectComment,
+      eq(projectComment.threadId, projectCommentThread.id),
+    )
+    .where(eq(projectCommentThread.projectId, paidProject));
+  assert(
+    createdComments.some(
+      (c) =>
+        c.quote === "Final text." && c.body.includes("Clarify the hypothesis"),
+    ),
+    "review mode creates anchored Yjs comment thread",
+  );
+
+  // Research mode: queries scholarly API and saves structured cited finding.
+  const researchThread = v.parse(
+    threadHistorySchema,
+    await (
+      await aiRpc("changeProjectAssistantThread", userId, {
+        projectId: paidProject,
+        action: {
+          kind: "create",
+          title: "Literature review",
+          mode: "research",
+          visibility: "shared",
+        },
+      })
+    ).json(),
+  );
+  mode = "research";
+  call = 0;
+  const researchRes = await send(path, userId, "POST", {
+    ...chatBody(),
+    threadId: researchThread.thread.id,
+  });
+  assert.equal(researchRes.status, 200, await researchRes.clone().text());
+  const researchStream = await researchRes.text();
+  assert(!researchStream.includes("RUN_ERROR"), researchStream);
+  const findings = await db
+    .select()
+    .from(aiFinding)
+    .where(eq(aiFinding.projectId, paidProject));
+  assert(
+    findings.some(
+      (f) =>
+        f.kind === "research" &&
+        f.title === "Collaborative LaTeX Verification" &&
+        f.sources.some((s) => s.doi === "10.1000/texfolia-2026"),
+    ),
+    "research mode saves verifiable cited findings for reuse across threads",
+  );
+
   mode = "simple";
   const again = await send(path, userId, "POST", {
     ...chatBody(),

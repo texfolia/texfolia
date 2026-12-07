@@ -7,14 +7,15 @@ the assistant panel. See [Configure the managed assistant](../../../../../docs/f
 Import each module directly. Modules with `.server` in their name run only on
 the server.
 
-| Module                                                                | Contents                                                                                                                                                                                                                                                                             |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schema.ts`, `threads.ts`                                             | Client-safe contracts. Configuration: `aiConfigurationSchema`, `aiModelSchema`, `aiPreferencesSchema`, `maxOutputTokens`. Threads: `threadSchema`, `threadListSchema`, `threadHistorySchema`, `threadActionSchema`, `storedMessageSchema`. `AiError` (a refusal with an HTTP status) |
-| `chat.server.ts`                                                      | `aiAccess` (session, project access, and payer), `runAssistant` (streamed runs and Git commit messages), `assistantConfiguration`, `updateAiPreferences`, and the request helpers `checkAiOrigin`, `readAiBody`, `aiErrorResponse`                                                   |
-| `assistant.server.ts`                                                 | `assistantRequest` (checks the origin and access, then runs an operation) and `reconcileAssistant`                                                                                                                                                                                   |
-| `tools.server.ts`, `threads.server.ts`                                | `projectTools`, the tools the model can call; `listAssistantThreads`, `readAssistantThread`, `manageAssistantThread`                                                                                                                                                                 |
-| `gateway.server.ts`                                                   | AI Gateway access without the chat stack: `aiConfig`, `parseAiConfig`, `gatewayModels` (the catalog, cached for ten minutes), `gatewayRequestCost` (prices for reconciliation), and the `AiConfig` and `AiFetch` types                                                               |
-| `#/routes/project/$projectId/-components/assistant/assistant-sidebar` | `AssistantSidebar` (the chat panel and its history list) and its compositions of `@texfolia/ui` primitives next to it: `ModelSelector`, `PromptInput`, `Reasoning`, `Sources`, `Suggestion`, `Tool`                                                                                  |
+| Module                                                                             | Contents                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema.ts`, `threads.ts`                                                          | Client-safe contracts. Configuration: `aiConfigurationSchema`, `aiModelSchema`, `aiPreferencesSchema`, `maxOutputTokens`. Threads: `threadSchema` (with `visibility`, `mode`, `activeRun`), `threadListSchema`, `threadHistorySchema`, `threadActionSchema`, `storedMessageSchema`, `findingSourceSchema`. `AiError` (a refusal with an HTTP status) |
+| `agent-room.server.ts`                                                             | `ProjectAgents` Durable Object (`AGENTS` binding): runs background TanStack AI sessions that survive client disconnects, buffers SSE chunks in SQLite for live shared streaming and reconnect, enforces per-project concurrency (`2`) and run duration (`5m`) limits, and accepts explicit cancellation                                              |
+| `chat.server.ts`                                                                   | `aiAccess` (session, project access including `canWrite` and `canComment`, and payer), `runAssistant` (dispatches chat runs to `ProjectAgents`, runs one-shot Git commit messages in the Worker), `streamAssistantRun`, `cancelAssistantRun`, `assistantConfiguration`, `updateAiPreferences`, and request helpers                                   |
+| `assistant.server.ts`                                                              | `assistantRequest` (checks the origin and access, then runs an operation) and `reconcileAssistant`                                                                                                                                                                                                                                                   |
+| `tools.server.ts`, `research.server.ts`, `findings.server.ts`, `threads.server.ts` | `projectTools` (gated by role and mode capability table), scholarly search (`Crossref`, `arXiv`, `Semantic Scholar`) and reference lookup, shared `ai_finding` CRUD, anchored Yjs review comment tools, and `listAssistantThreads`, `readAssistantThread`, `manageAssistantThread`                                                                   |
+| `gateway.server.ts`                                                                | AI Gateway access without the chat stack: `aiConfig`, `parseAiConfig`, `gatewayModels` (the catalog, cached for ten minutes), `gatewayRequestCost` (prices for reconciliation), and the `AiConfig` and `AiFetch` types                                                                                                                               |
+| `#/routes/project/$projectId/-components/assistant/assistant-sidebar`              | `AssistantSidebar` (the chat panel and its history list) and its compositions of `@texfolia/ui` primitives next to it: `ModelSelector`, `PromptInput`, `Reasoning`, `Sources`, `Suggestion`, `Tool`                                                                                                                                                  |
 
 ## Boundaries
 
@@ -28,11 +29,12 @@ Usage metering stays in `#/lib/billing`. This feature reserves each model
 request before sending it and supplies `gatewayRequestCost`, the price lookup
 that `reconcileAiUsage` takes.
 
-- `runAssistant` opens its own database client from `HYPERDRIVE`, because the
-  reply stream outlives the request handler, and rechecks the session before
-  every model request. It keeps the Worker running with `waitUntil` until a run
-  is saved and settled, even when the client leaves, and queues a
-  reconciliation on `BACKGROUND` when pricing isn't ready.
+- `ProjectAgents` opens its own database client from `HYPERDRIVE` per run,
+  checkpoints streamed replies every five seconds, saves the transcript and
+  settles usage even when clients disconnect, and queues a reconciliation on
+  `BACKGROUND` when pricing is not ready. `GET /api/ai/$projectId?threadId=...`
+  reattaches to an active run's SSE stream, and `DELETE /api/ai/$projectId?threadId=...`
+  cancels it explicitly.
 - `aiConfig` in `gateway.server.ts` reads the Gateway and meter secrets;
   `parseAiConfig` checks them.
 - `editor.ts`'s `AssistantEditor` lists and opens files, undoes changes, and
