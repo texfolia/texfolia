@@ -10,5 +10,3 @@ Operational runbooks for humans. User-facing documentation lives in [`apps/docs/
 ## Operations
 - [Neon and Hyperdrive](operations/database-deployment.md)
 
-## Architecture
-- [Architectural invariants](architecture/invariants.md)
