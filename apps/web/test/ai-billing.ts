@@ -648,6 +648,25 @@ try {
     (e) => e instanceof BillingError && e.status === 409,
     "reservations are keyed to the run's payer",
   );
+  // Monthly totals skip runs that started more than a day before the month,
+  // which only holds while no run reserves for longer than that.
+  const stale = await run("running");
+  await db
+    .update(aiRun)
+    .set({ createdAt: new Date(Date.now() - 25 * 60 * 60_000) })
+    .where(eq(aiRun.id, stale));
+  await assert.rejects(
+    reserveAiRequest({
+      db,
+      runId: stale,
+      userId,
+      payer: proPayer,
+      model: "@cf/test/model",
+      reservedNanos: 1,
+    }),
+    (e) => e instanceof BillingError && e.status === 409,
+    "a run older than the reservation window cannot reserve",
+  );
   // The organization's cap bounds every member billed to it, whatever
   // each member's own cap.
   const orgPayer = {

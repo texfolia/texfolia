@@ -170,7 +170,22 @@ export async function getOrganizationAiSettings(
   return settings;
 }
 
-const thisMonth = sql`${aiRequest.createdAt} >= date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`;
+/**
+ * How long after its run starts a request may still be reserved. Runs are
+ * aborted after 10 minutes, and `reserveAiRequest` refuses older runs, so every
+ * request starts within this window of its run.
+ */
+export const aiRunReservationWindowMs = 24 * 60 * 60 * 1000;
+
+const monthStart = sql`date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`;
+
+// A request crossing midnight belongs to the month it started, rather than the
+// run's month. The bound on runs filters nothing more, but lets the run indexes
+// skip every run from earlier months instead of joining all of them.
+const thisMonth = and(
+  sql`${aiRequest.createdAt} >= ${monthStart}`,
+  sql`${aiRun.createdAt} >= ${monthStart} - ${aiRunReservationWindowMs} * interval '1 millisecond'`,
+);
 
 /** This month's AI spend billed to one Stripe customer, across every user. */
 export async function payerAiSpend(db: Db, customerIds: string[]) {
@@ -199,13 +214,7 @@ export async function aiSpend(db: Db, userId: string) {
     })
     .from(aiRequest)
     .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-    .where(
-      and(
-        eq(aiRun.userId, userId),
-        // A call crossing midnight belongs to the month it started, rather than the run's month.
-        sql`${aiRequest.createdAt} >= date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`,
-      ),
-    );
+    .where(and(eq(aiRun.userId, userId), thisMonth));
   return {
     spent: Number(row?.spent ?? 0),
     reserved: Number(row?.reserved ?? 0),
@@ -278,11 +287,20 @@ export async function reserveAiRequest({
         );
     }
     const [run] = await tx
-      .select({ stripeCustomerId: aiRun.stripeCustomerId })
+      .select({
+        stripeCustomerId: aiRun.stripeCustomerId,
+        current: sql<boolean>`${aiRun.createdAt} > now() - ${aiRunReservationWindowMs} * interval '1 millisecond'`,
+      })
       .from(aiRun)
       .where(and(eq(aiRun.id, runId), eq(aiRun.userId, userId)));
     if (run?.stripeCustomerId !== payer.customerId)
       throw new BillingError("Your access changed. Refresh the project.", 409);
+    // The monthly totals rely on this window.
+    if (!run.current)
+      throw new BillingError(
+        "This response expired. Send the message again.",
+        409,
+      );
     const [request] = await tx
       .insert(aiRequest)
       .values({ runId, model, reservedNanos })

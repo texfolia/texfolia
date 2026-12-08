@@ -16,7 +16,11 @@ import type Stripe from "stripe";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import { accessibleProjects } from "#/lib/projects/projects.server";
 
-import { getAiSettings, getOrganizationAiSettings } from "./metering";
+import {
+  aiRunReservationWindowMs,
+  getAiSettings,
+  getOrganizationAiSettings,
+} from "./metering";
 import { getStripeClient } from "./stripe";
 import { BillingError, nanoDollars } from "./usage";
 import {
@@ -304,9 +308,16 @@ export async function getUsageDashboard(
       : sql`false`
     : eq(aiRun.userId, userId);
 
+  // Every request starts within the reservation window of its run, so the
+  // bounds on runs filter nothing more but let their indexes skip older runs.
   const aiDateCondition = and(
     gte(aiRequest.createdAt, resolved.start),
     lt(aiRequest.createdAt, resolved.end),
+    gte(
+      aiRun.createdAt,
+      new Date(resolved.start.getTime() - aiRunReservationWindowMs),
+    ),
+    lt(aiRun.createdAt, resolved.end),
   );
 
   // Accessible projects for compiles & storage

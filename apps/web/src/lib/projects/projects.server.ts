@@ -87,7 +87,6 @@ export async function createProject({
     });
     return {
       ...newProject,
-      collaborators: [],
       owner: owner ?? null,
       people: owner ? [{ ...owner, role: "owner" }] : [],
       tags: [],
@@ -103,8 +102,12 @@ const maxProjectPageSize = 200;
 // Projects the viewer may open: live personal projects they own or collaborate
 // on; organization projects open to every member, or shared with them or one
 // of their teams, or any project when they manage the organization; and any
-// project whose share link they redeemed. Mirrors `lockProject`. The filter
-// compiles to EXISTS subqueries, so access costs no extra round trip.
+// project whose share link they redeemed. Mirrors `lockProject`.
+//
+// Each branch of the union finds candidates through an index on the viewer's
+// own rows (ownership, grants, memberships), so the cost follows how many
+// projects the viewer can open rather than how many exist. A single filter
+// with ORed EXISTS subqueries instead made Postgres walk every live project.
 type ProjectFilter = Extract<
   NonNullable<Parameters<Db["query"]["project"]["findMany"]>[0]>["where"],
   object
@@ -113,27 +116,33 @@ type ProjectFilter = Extract<
 export function accessibleProjects(userId: string): ProjectFilter {
   return {
     deletedAt: { isNull: true },
-    RAW: (t) => sql`(
-      (${t.organizationId} is null and (
-        ${t.ownerId} = ${userId}
-        or exists (select 1 from ${projectCollaborator} where ${projectCollaborator.projectId} = ${t.id} and ${projectCollaborator.userId} = ${userId})
-      ))
-      or exists (
-        select 1 from ${member}
-        where ${member.organizationId} = ${t.organizationId} and ${member.userId} = ${userId}
-        and (
-          ${t.organizationRole} is not null
-          -- Better Auth stores roles comma-separated, e.g. "admin,member".
-          or string_to_array(replace(${member.role}, ' ', ''), ',') && array['owner', 'admin']
-          or exists (select 1 from ${projectCollaborator} where ${projectCollaborator.projectId} = ${t.id} and ${projectCollaborator.userId} = ${userId})
-          or exists (
-            select 1 from ${projectTeam}
-            inner join ${teamMember} on ${teamMember.teamId} = ${projectTeam.teamId}
-            where ${projectTeam.projectId} = ${t.id} and ${teamMember.userId} = ${userId}
-          )
-        )
+    RAW: (t) => sql`${t.id} in (
+      select ${project.id} from ${project}
+      where ${project.ownerId} = ${userId} and ${project.organizationId} is null
+      union all
+      select ${projectCollaborator.projectId} from ${projectCollaborator}
+      inner join ${project} on ${project.id} = ${projectCollaborator.projectId}
+      where ${projectCollaborator.userId} = ${userId} and (
+        ${project.organizationId} is null
+        or exists (select 1 from ${member} where ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId})
       )
-      or exists (select 1 from ${projectShareGrant} where ${projectShareGrant.projectId} = ${t.id} and ${projectShareGrant.userId} = ${userId})
+      union all
+      select ${project.id} from ${member}
+      inner join ${project} on ${project.organizationId} = ${member.organizationId}
+      where ${member.userId} = ${userId} and (
+        ${project.organizationRole} is not null
+        -- Better Auth stores roles comma-separated, e.g. "admin,member".
+        or string_to_array(replace(${member.role}, ' ', ''), ',') && array['owner', 'admin']
+      )
+      union all
+      select ${projectTeam.projectId} from ${teamMember}
+      inner join ${projectTeam} on ${projectTeam.teamId} = ${teamMember.teamId}
+      inner join ${project} on ${project.id} = ${projectTeam.projectId}
+      inner join ${member} on ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId}
+      where ${teamMember.userId} = ${userId}
+      union all
+      select ${projectShareGrant.projectId} from ${projectShareGrant}
+      where ${projectShareGrant.userId} = ${userId}
     )`,
   };
 }
@@ -222,7 +231,13 @@ export async function getProjects({
   const rows = await db.query.project.findMany({
     with: {
       owner: { columns: { id: true, name: true, image: true } },
+      // A personal project lists its collaborators as its people. An
+      // organization's members replace them, so there only the viewer's own
+      // grant matters.
       collaborators: {
+        where: {
+          OR: [{ userId }, { project: { organizationId: { isNull: true } } }],
+        },
         with: {
           user: { columns: { id: true, name: true, image: true } },
         },
@@ -235,7 +250,10 @@ export async function getProjects({
       },
       teams: {
         columns: { role: true },
-        where: { team: { teamMembers: { userId } } },
+        where: {
+          RAW: (t) =>
+            sql`${t.teamId} in (select ${teamMember.teamId} from ${teamMember} where ${teamMember.userId} = ${userId})`,
+        },
       },
       // Tags are private to each user, so only the viewer's catalog applies.
       tags: { columns: { name: true }, where: { userId } },
@@ -265,30 +283,36 @@ export async function getProjects({
     userId,
   );
   return {
-    projects: page.map(({ tags, shareGrants, teams, ...row }) => {
-      const organization = row.organizationId
-        ? organizations.get(row.organizationId)
-        : undefined;
-      return {
-        ...row,
-        tags: tags.map((item) => item.name).sort(),
-        people:
-          organization?.people ??
-          ([
-            ...(row.owner ? [{ ...row.owner, role: "owner" }] : []),
-            ...row.collaborators.flatMap((person) =>
-              person.user ? [{ ...person.user, role: person.role }] : [],
+    projects: page.map(
+      ({ tags, shareGrants, teams, collaborators, ...row }) => {
+        const organization = row.organizationId
+          ? organizations.get(row.organizationId)
+          : undefined;
+        return {
+          ...row,
+          tags: tags.map((item) => item.name).sort(),
+          people:
+            organization?.people ??
+            ([
+              ...(row.owner ? [{ ...row.owner, role: "owner" }] : []),
+              ...collaborators.flatMap((person) =>
+                person.user ? [{ ...person.user, role: person.role }] : [],
+              ),
+            ] satisfies Person[]),
+          ...projectPermissions(
+            viewerRole(
+              { ...row, collaborators, shareGrants, teams },
+              organization,
+              userId,
             ),
-          ] satisfies Person[]),
-        ...projectPermissions(
-          viewerRole({ ...row, shareGrants, teams }, organization, userId),
-        ),
-        canManage:
-          row.ownerId === userId ||
-          (organization?.viewerRole !== undefined &&
-            isOrgAdmin(organization.viewerRole)),
-      };
-    }),
+          ),
+          canManage:
+            row.ownerId === userId ||
+            (organization?.viewerRole !== undefined &&
+              isOrgAdmin(organization.viewerRole)),
+        };
+      },
+    ),
     nextCursor: rows.length > take ? (page.at(-1)?.id ?? null) : null,
   };
 }

@@ -46,9 +46,12 @@ export const organizationAuditEvent = pgTable(
       .defaultNow(),
   },
   (t) => [
-    index("organization_audit_event_org_created_at_idx").on(
+    // The audit page reads one organization's events newest first.
+    index("organization_audit_event_org_created_at_id_idx").on(
       t.organizationId,
-      t.createdAt,
+      // ORDER BY ... DESC sorts nulls first; the index must match to be used.
+      t.createdAt.desc().nullsFirst(),
+      t.id.desc().nullsFirst(),
     ),
     index("organization_audit_event_actor_user_id_idx").on(t.actorUserId),
   ],
