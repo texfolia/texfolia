@@ -2,7 +2,7 @@ import { IconX } from "@tabler/icons-react";
 import type { BuildSnapshot } from "@texfolia/contracts";
 import { Button } from "@texfolia/ui/components/button";
 import { toast } from "@texfolia/ui/components/toast";
-import { type RefObject, useMemo, useState } from "react";
+import { memo, type RefObject, useMemo, useState } from "react";
 
 import { useHasBeen } from "#/hooks/use-has-been";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
@@ -73,7 +73,7 @@ const ProjectSearch = lazyPanel("Search", async () => {
   return ProjectSearch;
 });
 
-export function ProjectSidebar({
+export const ProjectSidebar = memo(function ProjectSidebar({
   name,
   nodes,
   activeId,
@@ -258,4 +258,4 @@ export function ProjectSidebar({
       )}
     </aside>
   );
-}
+});

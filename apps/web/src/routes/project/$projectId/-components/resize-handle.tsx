@@ -22,6 +22,7 @@ export function ResizeHandle({
   size,
   bounds,
   controls,
+  onPreview,
   onResize,
   className,
 }: {
@@ -31,16 +32,36 @@ export function ResizeHandle({
   bounds: Bounds;
   /** The id of the panel. */
   controls?: string;
+  /**
+   * Called on every pointermove frame during a drag (e.g. to update a CSS
+   * variable without re-rendering React). When provided, `onResize` is called
+   * once on pointerup to commit the final size.
+   */
+  onPreview?: (size: number) => void;
   onResize: (size: number) => void;
   className?: string;
 }) {
   // One pointer drags at a time; others are ignored until it ends.
-  const drag = useRef<{ pointerId: number; from: number; size: number }>(null);
+  const drag = useRef<{
+    pointerId: number;
+    from: number;
+    size: number;
+    current: number;
+  }>(null);
   const { axis, sign, grow, shrink } = directions[grows];
-  const resize = (next: number) =>
-    onResize(Math.max(bounds.min, Math.min(bounds.max, next)));
+  const clamp = (next: number) =>
+    Math.max(bounds.min, Math.min(bounds.max, next));
+  const resize = (next: number) => onResize(clamp(next));
   const isDragging = (event: PointerEvent) =>
     drag.current?.pointerId === event.pointerId;
+  const finishDrag = () => {
+    const active = drag.current;
+    if (!active) return;
+    drag.current = null;
+    if (onPreview && active.current !== active.size) {
+      onResize(active.current);
+    }
+  };
   return (
     <div
       role="separator"
@@ -79,26 +100,32 @@ export function ResizeHandle({
           pointerId: event.pointerId,
           from: position(event, axis),
           size,
+          current: size,
         };
       }}
       onPointerMove={(event) => {
         if (!drag.current || !isDragging(event)) return;
-        resize(
+        const next = clamp(
           drag.current.size +
             (position(event, axis) - drag.current.from) * sign,
         );
+        drag.current.current = next;
+        if (onPreview) onPreview(next);
+        else onResize(next);
       }}
       onPointerUp={(event) => {
-        if (isDragging(event)) drag.current = null;
+        if (isDragging(event)) finishDrag();
       }}
       // The browser took the gesture over, such as to scroll.
       onPointerCancel={(event) => {
         if (!drag.current || !isDragging(event)) return;
-        resize(drag.current.size);
+        const original = drag.current.size;
         drag.current = null;
+        if (onPreview) onPreview(original);
+        else onResize(original);
       }}
       onLostPointerCapture={(event) => {
-        if (isDragging(event)) drag.current = null;
+        if (isDragging(event)) finishDrag();
       }}
     />
   );
