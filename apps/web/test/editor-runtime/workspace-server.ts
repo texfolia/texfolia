@@ -11,9 +11,7 @@ export function createWorkspaceServer({ backend }: { backend: URL }) {
     root: webRoot,
     optimizeDeps: {
       entries: [script],
-      // The spelling worker loads Harper. Found only when the worker starts,
-      // it would make Vite reload the page mid-test.
-      include: ["react-pdf", "harper.js", "harper.js/slimBinary"],
+      include: ["react-pdf"],
     },
     plugins: [
       tailwindcss(),

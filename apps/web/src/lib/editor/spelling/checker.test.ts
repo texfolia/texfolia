@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
-
-import { Dialect, LocalLinter } from "harper.js";
-import { slimBinary } from "harper.js/slimBinary";
+import { readFileSync } from "node:fs";
 
 import {
   createProseChecker,
@@ -129,12 +127,13 @@ test("a full cache still returns every text's lints", async () => {
 
 test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
   const { lintText } = await import("./harper.worker");
-  const linter = new LocalLinter({
-    binary: slimBinary,
-    dialect: Dialect.Canadian,
+  const { initSync, Linter } = await import("./wasm/harper.js");
+  initSync({
+    module: readFileSync(new URL("./wasm/harper_bg.wasm", import.meta.url)),
   });
+  const linter = new Linter("en-CA");
   const text = "😀 This is an test. The colour is nice. Their is a probem.";
-  const lints = await lintText(linter, text);
+  const lints = lintText(linter, text);
   const found = lints.map(({ from, to, kind }) => [text.slice(from, to), kind]);
 
   expect(found).toContainEqual(["an", "Miscellaneous"]);
@@ -149,7 +148,7 @@ test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
     text: "problem",
   });
 
-  await linter.dispose();
+  linter.free();
 }, 30_000);
 
 test("aborting checkDocument sends a cancel-document message to the worker", async () => {

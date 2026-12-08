@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { brotliCompressSync, constants } from "node:zlib";
 
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { type Browser, chromium } from "playwright";
@@ -22,11 +23,15 @@ const formatter = asset(/^format\.worker-.*\.js$/);
 const formatterWasm = asset(/^fmt_bg-.*\.wasm$/);
 const pdf = asset(/^pdf\.worker\.min-.*\.mjs$/);
 const harper = asset(/^harper\.worker-.*\.js$/);
-const harperWasm = asset(/^harper_wasm_slim_bg-.*\.wasm$/);
-// The slim binary is enough; the full one would make browsers fetch both.
+const harperWasm = asset(/^harper_bg-.*\.wasm$/);
+// Every editor downloads it on open, next to the PDF and the editor's scripts.
+const harperBrotli = brotliCompressSync(
+  await readFile(new URL(harperWasm.slice(1), client)),
+  { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } },
+).byteLength;
 assert(
-  !assets.some((name) => name.startsWith("harper_wasm_bg-")),
-  "The full Harper binary is bundled",
+  harperBrotli < 1.5 * 1024 * 1024,
+  `Harper is ${Math.round(harperBrotli / 1024)} KiB with Brotli; the budget is 1.5 MiB`,
 );
 const cssFiles = assets.filter((name) => name.endsWith(".css"));
 for (const name of cssFiles) {
