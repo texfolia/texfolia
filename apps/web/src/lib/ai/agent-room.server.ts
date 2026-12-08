@@ -498,7 +498,6 @@ export class ProjectAgents extends DurableObject<Env> {
     } finally {
       clearTimeout(timeout);
       live.status = outcome;
-      live.done = true;
       this.ctx.storage.sql.exec(
         "UPDATE agent_runs SET status = ?, finished_at = ? WHERE thread_id = ? AND run_id = ?",
         outcome,
@@ -506,8 +505,10 @@ export class ProjectAgents extends DurableObject<Env> {
         payload.threadId,
         payload.runId,
       );
-      this.notifyWaiters(live);
 
+      // Save before the stream ends, so a client that reads the chat or sends
+      // its next message once the reply finishes sees the saved thread, with
+      // its run released.
       await saving;
       try {
         await saveThread(true);
@@ -535,6 +536,9 @@ export class ProjectAgents extends DurableObject<Env> {
             });
           });
       }
+
+      live.done = true;
+      this.notifyWaiters(live);
 
       try {
         await db
