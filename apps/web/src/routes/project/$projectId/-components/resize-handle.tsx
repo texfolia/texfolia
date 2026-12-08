@@ -110,8 +110,12 @@ export function ResizeHandle({
             (position(event, axis) - drag.current.from) * sign,
         );
         drag.current.current = next;
-        if (onPreview) onPreview(next);
-        else onResize(next);
+        if (onPreview) {
+          event.currentTarget.setAttribute("aria-valuenow", String(next));
+          onPreview(next);
+        } else {
+          onResize(next);
+        }
       }}
       onPointerUp={(event) => {
         if (isDragging(event)) finishDrag();
@@ -121,8 +125,12 @@ export function ResizeHandle({
         if (!drag.current || !isDragging(event)) return;
         const original = drag.current.size;
         drag.current = null;
-        if (onPreview) onPreview(original);
-        else onResize(original);
+        if (onPreview) {
+          event.currentTarget.setAttribute("aria-valuenow", String(original));
+          onPreview(original);
+        } else {
+          onResize(original);
+        }
       }}
       onLostPointerCapture={(event) => {
         if (isDragging(event)) finishDrag();
