@@ -1,10 +1,26 @@
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
 
 import { getBilling } from "#/lib/billing/billing.functions";
-import {
-  BillingError,
-  BillingRoutePage,
-} from "#/routes/settings/billing/-components/billing-page";
+import { clientLazy } from "#/lib/client-lazy";
+
+const BillingRoutePage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/settings/billing/-components/billing-page"))
+          .BillingRoutePage,
+);
+
+const BillingError = clientLazy<ErrorComponentProps>(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/settings/billing/-components/billing-page"))
+          .BillingError,
+);
 
 export const Route = createFileRoute("/settings/billing")({
   ssr: false,

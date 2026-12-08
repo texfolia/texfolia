@@ -15,6 +15,7 @@ import {
 } from "react";
 
 import "dockview-react/dist/styles/dockview.css";
+import "./workspace.css";
 
 import { useIdle } from "#/hooks/use-idle";
 import { useStableActions } from "#/hooks/use-stable-callback";

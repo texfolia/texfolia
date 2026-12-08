@@ -80,7 +80,7 @@ export async function ensureAiSubscription({
       ),
     );
   if (known) return;
-  const client = stripe ?? getStripeClient(config.stripeKey);
+  const client = stripe ?? (await getStripeClient(config.stripeKey));
   // Recorded as of now: a change during the checks is newer than this.
   const checkedAt = new Date();
   const [price, subscription] = await Promise.all([
@@ -353,10 +353,13 @@ export async function reconcileAiUsage({
 }) {
   const send: MeterReporter =
     report ??
-    ((event) =>
-      getStripeClient(config.stripeKey).billing.meterEvents.create(event, {
-        idempotencyKey: event.identifier,
-      }));
+    (async (event) =>
+      (await getStripeClient(config.stripeKey)).billing.meterEvents.create(
+        event,
+        {
+          idempotencyKey: event.identifier,
+        },
+      ));
   // A dead Worker may never reach its terminal hook. Its durable requests still settle.
   await db
     .update(aiRun)

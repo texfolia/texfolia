@@ -7,8 +7,6 @@ import {
 } from "y-protocols/awareness";
 import * as Y from "yjs";
 
-import { formatChanges } from "#/lib/editor/latex/format";
-
 import {
   collaborationCachePrefix,
   documentCachingStopped,
@@ -615,9 +613,11 @@ export class CollaborativeFile {
     };
   }
 
-  replace(value: string) {
+  async replace(value: string) {
     if (!this.status.ready || !this.status.canWrite)
       throw new Error("Wait for this file to synchronize before editing.");
+    const { formatChanges } = await import("#/lib/editor/latex/format-changes");
+    if (this.destroyed || !this.status.ready || !this.status.canWrite) return;
     this.doc.transact(() => {
       for (const change of formatChanges(
         this.text.toString(),

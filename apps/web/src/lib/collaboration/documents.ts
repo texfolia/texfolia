@@ -99,7 +99,7 @@ export class CollaborativeDocuments {
    */
   async edit(
     id: string,
-    run: (file: CollaborativeFile) => void,
+    run: (file: CollaborativeFile) => void | Promise<void>,
     { latest = false }: { latest?: boolean } = {},
   ) {
     const release = this.hold(id);
@@ -107,7 +107,7 @@ export class CollaborativeDocuments {
       const file = this.files.get(id);
       if (!file) throw new Error("This file is not available for editing.");
       await (latest ? file.whenConnected() : file.whenReady());
-      run(file);
+      await run(file);
       // Not typing: callers read the new text right away, and peers see it.
       file.flushText();
       file.sendPending();

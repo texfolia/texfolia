@@ -66,9 +66,9 @@ export function useReferences({
   }
 
   function appendBib(id: string, entry: string) {
-    return collaboration.edit(id, (file) => {
+    return collaboration.edit(id, async (file) => {
       const value = file.text.toString();
-      file.replace(value + entryAppendix(value, entry));
+      await file.replace(value + entryAppendix(value, entry));
     });
   }
 

@@ -4,7 +4,7 @@ import * as Y from "yjs";
 
 import { CollaborativeFile } from "#/lib/collaboration/file";
 import { encodeClientMessage } from "#/lib/collaboration/protocol";
-import { formatChanges } from "#/lib/editor/latex/format";
+import { formatChanges } from "#/lib/editor/latex/format-changes";
 
 const parameters = new URLSearchParams(location.search);
 const file = new CollaborativeFile({

@@ -10,17 +10,28 @@ import {
 import { cn } from "cn";
 import { type ComponentType, lazy, Suspense } from "react";
 
-import { authClient } from "#/lib/auth/auth-client";
-import { NotificationsMenu } from "#/lib/notifications/notifications-menu";
+import { useAppSession } from "#/lib/auth/app-session";
 
-// Only signed-in visitors have shortcuts, and they bring the settings store.
-const NavigationShortcuts = lazy<ComponentType<{ userId: string }>>(() =>
-  import("#/components/navigation-shortcuts").then(
-    (module) => ({ default: module.NavigationShortcuts }),
-    // The page works without them.
-    () => ({ default: () => null }),
-  ),
-);
+// Only signed-in visitors have notifications or shortcuts.
+const NotificationsMenu: ComponentType = import.meta.env.SSR
+  ? () => null
+  : lazy<ComponentType>(() =>
+      import("#/lib/notifications/notifications-menu").then(
+        (module) => ({ default: module.NotificationsMenu }),
+        () => ({ default: () => null }),
+      ),
+    );
+
+const NavigationShortcuts: ComponentType<{ userId: string }> = import.meta.env
+  .SSR
+  ? () => null
+  : lazy<ComponentType<{ userId: string }>>(() =>
+      import("#/components/navigation-shortcuts").then(
+        (module) => ({ default: module.NavigationShortcuts }),
+        // The page works without them.
+        () => ({ default: () => null }),
+      ),
+    );
 
 function SiteNavigation({ signedIn }: { signedIn: boolean }) {
   return (
@@ -39,16 +50,13 @@ function SiteNavigation({ signedIn }: { signedIn: boolean }) {
 }
 
 export function Header({ authPage = false }: { authPage?: boolean }) {
-  const { data: session } = authClient.useSession();
+  const user = useAppSession();
   return (
     <header className="[&_:is(a,button):focus-visible]:outline-foreground bg-background sticky top-0 isolate z-40 h-[var(--site-header-height,5.5rem)] shrink-0 border-b sm:h-[var(--site-header-height,4.5rem)] [&_:is(a,button):focus-visible]:outline-2 [&_:is(a,button):focus-visible]:outline-offset-2">
       <ClientOnly>
-        {session && (
+        {user && (
           <Suspense>
-            <NavigationShortcuts
-              key={session.user.id}
-              userId={session.user.id}
-            />
+            <NavigationShortcuts key={user.id} userId={user.id} />
           </Suspense>
         )}
       </ClientOnly>
@@ -61,7 +69,7 @@ export function Header({ authPage = false }: { authPage?: boolean }) {
       <div
         className={cn(
           "mx-auto flex h-full max-w-7xl flex-wrap content-center items-center gap-x-3 px-5 sm:flex-nowrap sm:gap-x-5 sm:px-8",
-          session && "max-sm:gap-x-1.5",
+          user && "max-sm:gap-x-1.5",
         )}
       >
         <Link
@@ -73,16 +81,20 @@ export function Header({ authPage = false }: { authPage?: boolean }) {
             .
           </span>
         </Link>
-        <SiteNavigation signedIn={Boolean(session)} />
-        {session && <NotificationsMenu />}
-        {session && (
+        <SiteNavigation signedIn={Boolean(user)} />
+        {user && (
+          <ClientOnly>
+            <Suspense>
+              <NotificationsMenu />
+            </Suspense>
+          </ClientOnly>
+        )}
+        {user && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button variant="ghost" className="min-w-0 shrink" />}
             >
-              <span className="max-w-15 truncate sm:max-w-36">
-                {session.user.name}
-              </span>
+              <span className="max-w-15 truncate sm:max-w-36">{user.name}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuGroup>
@@ -99,12 +111,12 @@ export function Header({ authPage = false }: { authPage?: boolean }) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {(session || !authPage) && (
+        {(user || !authPage) && (
           <Link
-            to={session ? "/projects" : "/login"}
+            to={user ? "/projects" : "/login"}
             className={buttonVariants({ size: "lg" })}
           >
-            {session ? "Projects" : "Sign in"}
+            {user ? "Projects" : "Sign in"}
           </Link>
         )}
       </div>

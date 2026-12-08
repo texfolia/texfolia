@@ -356,7 +356,7 @@ export async function getUsageDashboard(
     stripe !== undefined
       ? stripe
       : process.env.STRIPE_SECRET_KEY
-        ? getStripeClient(process.env.STRIPE_SECRET_KEY)
+        ? await getStripeClient(process.env.STRIPE_SECRET_KEY)
         : null;
 
   const aiMetricColumns = {

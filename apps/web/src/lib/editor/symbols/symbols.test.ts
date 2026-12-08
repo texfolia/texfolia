@@ -8,13 +8,12 @@ import {
   type StateCommand,
 } from "@codemirror/state";
 
+import { latexSymbols, searchLatexSymbols } from "./catalog";
 import {
   addLatexPackage,
   insertLatexSymbol,
   latexPreamble,
-  latexSymbols,
   packageInsertion,
-  searchLatexSymbols,
 } from "./symbols";
 
 function editor(

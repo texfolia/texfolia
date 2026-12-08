@@ -5,7 +5,7 @@ import {
   IconGitBranch,
   IconSparkles,
 } from "@tabler/icons-react";
-import { motion, useReducedMotion } from "motion/react";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import {
@@ -22,13 +22,7 @@ import {
 
 // The scene's one moment: the agent's fix lands, then the compile finishes.
 // Opacity only, so nothing around it moves. With reduced motion the finished
-// state shows as soon as the page hydrates.
-const ease = [0.23, 1, 0.32, 1] as const;
-
-function useMoment(delay: number, duration: number) {
-  return useReducedMotion() ? { duration: 0 } : { delay, duration, ease };
-}
-
+// state shows immediately.
 function Before({
   className,
   children,
@@ -36,16 +30,8 @@ function Before({
   className?: string;
   children: ReactNode;
 }) {
-  const transition = useMoment(1.2, 0.2);
   return (
-    <motion.span
-      className={className}
-      initial={{ opacity: 1 }}
-      animate={{ opacity: 0 }}
-      transition={transition}
-    >
-      {children}
-    </motion.span>
+    <span className={cn("editor-scene-before", className)}>{children}</span>
   );
 }
 
@@ -59,14 +45,9 @@ function After({
   className?: string;
   children: ReactNode;
 }) {
-  const Element = block ? motion.div : motion.span;
+  const Element = block ? "div" : "span";
   return (
-    <Element
-      className={className}
-      initial={{ opacity: 0, filter: "blur(2px)" }}
-      animate={{ opacity: 1, filter: "blur(0px)" }}
-      transition={useMoment(1.3, 0.36)}
-    >
+    <Element className={cn("editor-scene-after", className)}>
       {children}
     </Element>
   );

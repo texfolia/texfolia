@@ -1,8 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { clientLazy } from "#/lib/client-lazy";
 import { getConnectedApps } from "#/lib/mcp/connected-apps.functions";
 import { getConnections } from "#/lib/settings/account-settings.functions";
-import { ConnectionsPage } from "#/routes/settings/connections/-components/connections-page";
+
+const ConnectionsPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (
+          await import("#/routes/settings/connections/-components/connections-page")
+        ).ConnectionsPage,
+);
 
 export const Route = createFileRoute("/settings/connections")({
   // The router keeps raw search values that a validator omits.

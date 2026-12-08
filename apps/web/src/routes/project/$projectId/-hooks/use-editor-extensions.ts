@@ -47,9 +47,20 @@ import {
   type LintRules,
   projectProblemsChanged,
 } from "#/lib/editor/latex/language";
-import { markdownSupport } from "#/lib/editor/markdown";
 import type { ScrollAnchor } from "#/lib/editor/position";
 import type { TableInput } from "#/lib/editor/table/table";
+
+let loadedMarkdownSupport: Extension | undefined;
+let loadingMarkdownSupport: Promise<Extension> | undefined;
+
+function loadMarkdownSupport() {
+  if (loadedMarkdownSupport) return Promise.resolve(loadedMarkdownSupport);
+  loadingMarkdownSupport ??= import("#/lib/editor/markdown").then((module) => {
+    loadedMarkdownSupport = module.markdownSupport();
+    return loadedMarkdownSupport;
+  });
+  return loadingMarkdownSupport;
+}
 
 const none: Extension = [];
 // The pending scroll-anchor read of each view.
@@ -285,10 +296,19 @@ export function useEditorExtensions({
     () => [EditorState.tabSize.of(indent), indentUnit.of(" ".repeat(indent))],
     [indent],
   );
-  const markdown = useMemo(
-    () => (isMarkdown ? markdownSupport() : none),
-    [isMarkdown],
-  );
+  const [, setMarkdownLoaded] = useState(0);
+  const markdownExtension = isMarkdown ? loadedMarkdownSupport : undefined;
+  useEffect(() => {
+    if (!isMarkdown || markdownExtension) return;
+    let live = true;
+    void loadMarkdownSupport().then(() => {
+      if (live) setMarkdownLoaded((count) => count + 1);
+    });
+    return () => {
+      live = false;
+    };
+  }, [isMarkdown, markdownExtension]);
+  const markdown = isMarkdown ? (markdownExtension ?? none) : none;
 
   return useCompartments(
     view,

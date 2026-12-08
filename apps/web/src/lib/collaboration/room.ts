@@ -16,8 +16,7 @@ import {
 } from "#/lib/builds/client";
 import { createCommentAnchor } from "#/lib/comments/anchor";
 import { DutyAlarm } from "#/lib/duty-alarm";
-import { formatChanges } from "#/lib/editor/latex/format";
-import { runGit } from "#/lib/git/actions";
+import { formatChanges } from "#/lib/editor/latex/format-changes";
 import type { GitAction } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
 import {
@@ -1987,8 +1986,15 @@ export class ProjectCollaboration extends DurableObject<Env> {
       projectId: options.projectId,
       userId: options.user.id,
       access: readOnly ? "read" : "write",
-      run: (db, exclusively) =>
-        runGit({ db, bucket: this.env.SOURCES, exclusively, ...options }),
+      run: async (db, exclusively) => {
+        const { runGit } = await import("#/lib/git/actions");
+        return runGit({
+          db,
+          bucket: this.env.SOURCES,
+          exclusively,
+          ...options,
+        });
+      },
     });
     if (!readOnly)
       await notifyProjectMetadataChanged(options.projectId, this.env.BUILDS);

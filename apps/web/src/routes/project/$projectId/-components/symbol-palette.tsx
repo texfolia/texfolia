@@ -4,10 +4,10 @@ import { Input } from "@texfolia/ui/components/input";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import {
-  latexPreamble,
   type LatexSymbol,
   searchLatexSymbols,
-} from "#/lib/editor/symbols/symbols";
+} from "#/lib/editor/symbols/catalog";
+import { latexPreamble } from "#/lib/editor/symbols/symbols";
 
 /** The file whose preamble loads packages. Its text is followed while open. */
 export type SymbolPreambleSource = {

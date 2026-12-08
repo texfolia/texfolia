@@ -1,6 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PreferencesPage } from "#/routes/settings/preferences/-components/preferences-page";
+import { clientLazy } from "#/lib/client-lazy";
+
+const PreferencesPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (
+          await import("#/routes/settings/preferences/-components/preferences-page")
+        ).PreferencesPage,
+);
 
 export const Route = createFileRoute("/settings/preferences")({
   validateSearch: (
