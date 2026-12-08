@@ -61,6 +61,7 @@ export function useSavedSources({
           projectId,
           id,
           files.nodes.get(id)?.name ?? "a project file",
+          objectKey,
         );
         value = await response.text();
       }

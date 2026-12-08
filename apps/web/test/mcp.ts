@@ -672,6 +672,11 @@ try {
     assert(agentTools.has(name), `missing ${name}`);
   assert(!readOnlyTools.has("create_project"));
   assert(!readOnlyTools.has("write_files"));
+  // Miniflare aligns rate limit windows to the wall clock. Start the burst of
+  // creates below early in a minute, so it cannot straddle two windows.
+  const intoMinute = Date.now() % 60_000;
+  if (intoMinute > 40_000)
+    await new Promise((resolve) => setTimeout(resolve, 60_100 - intoMinute));
   const blank = await ok(agent, "create_project", { name: "  Agent paper " });
   assert.equal(blank.name, "Agent paper");
   assert.equal(blank.organizationId, null);

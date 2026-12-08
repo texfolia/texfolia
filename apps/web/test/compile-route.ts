@@ -534,6 +534,44 @@ try {
         sizeBytes: BigInt(bytes.length),
       });
   }
+  // Saved sources: versioned by their immutable storage key.
+  const mainKey = savedSources.find(
+    (source) => source.path === "main.tex",
+  )?.key;
+  assert(mainKey);
+  const sourceUrl = `${(await mf.ready).origin}/api/sources/${assistant.projectId}/${main.id}`;
+  const readSource = (url: string, userId: string, headers = {}) =>
+    mf.dispatchFetch(url, {
+      headers: { Cookie: cookies.get(userId) ?? "", ...headers },
+    });
+  const fresh = await readSource(sourceUrl, assistant.userId);
+  assert.equal(fresh.status, 200);
+  assert.equal(await fresh.text(), sources["main.tex"]);
+  assert.equal(fresh.headers.get("ETag"), `"${mainKey}"`);
+  assert.equal(fresh.headers.get("Cache-Control"), "private, no-cache");
+  assert.equal(
+    fresh.headers.get("Content-Length"),
+    String(sources["main.tex"].length),
+  );
+  const pinned = await readSource(
+    `${sourceUrl}?v=${encodeURIComponent(mainKey)}`,
+    assistant.userId,
+  );
+  assert.equal(
+    pinned.headers.get("Cache-Control"),
+    "private, max-age=31536000, immutable",
+  );
+  await pinned.arrayBuffer();
+  const revalidated = await readSource(sourceUrl, assistant.userId, {
+    "If-None-Match": `"${mainKey}"`,
+  });
+  assert.equal(revalidated.status, 304);
+  assert.equal(await revalidated.text(), "");
+  const stranger = await fixture();
+  const hidden = await readSource(sourceUrl, stranger.userId);
+  assert.equal(hidden.status, 404);
+  await hidden.arrayBuffer();
+
   const assistantMetadata = await db.transaction((tx) =>
     readProjectMetadata({ tx, ...assistant }),
   );
@@ -962,7 +1000,7 @@ try {
 
   const configured = { ...lua, id: crypto.randomUUID() };
   const configBytes = new TextEncoder().encode(
-    '# Saved settings\n[compile]\nengine = "xelatex"\n',
+    '# Saved settings\n[compile]\nengine = "xelatex"\nmain = "main.tex"\n',
   );
   const configKey = `projects/${lua.projectId}/sources/${await hashSource(configBytes)}`;
   await (await mf.getR2Bucket("SOURCES")).put(configKey, configBytes);
@@ -997,11 +1035,12 @@ try {
   // The engine is cached in Postgres keyed by config objectKey, so subsequent
   // builds do not need a serial R2 GET of texfolia.toml.
   const cachedProject = await db.query.project.findFirst({
-    columns: { engine: true, engineConfigKey: true },
+    columns: { engine: true, mainFile: true, engineConfigKey: true },
     where: { id: lua.projectId },
   });
   assert.deepEqual(cachedProject, {
     engine: "xelatex",
+    mainFile: "main.tex",
     engineConfigKey: configKey,
   });
   await (await mf.getR2Bucket("SOURCES")).delete(configKey);

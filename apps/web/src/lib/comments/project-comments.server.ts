@@ -13,6 +13,7 @@ import type * as v from "valibot";
 import { notifyProjectCommentChanged } from "#/lib/builds/client";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import {
+  type AccessibleProjectPerson,
   listProjectAccessiblePeople,
   resolveProjectMentions,
 } from "#/lib/mentions/people.server";
@@ -49,13 +50,35 @@ async function lockForComments(
   tx: ProjectTransaction,
   projectId: string,
   userId: string,
-  access: "read" | "comment" = "comment",
 ) {
   if (shareLinkIdOf(userId) !== null) throw new Error("Project not found");
   const found = await lockProject({ tx, projectId, userId, access: "read" });
-  if (access === "comment" && !found.canComment)
+  if (!found.canComment)
     throw new Error("You can only view comments on this project.");
   return found;
+}
+
+// Reading takes no locks, so it never waits behind a save.
+function checkCommentReader(db: Db, projectId: string, userId: string) {
+  if (shareLinkIdOf(userId) !== null) throw new Error("Project not found");
+  return lockProject({
+    tx: db,
+    projectId,
+    userId,
+    access: "read",
+    lock: "none",
+  });
+}
+
+// Mentions need the people who can see the project; most comments have none.
+function mentionablePeople(
+  tx: ProjectTransaction,
+  found: Parameters<typeof listProjectAccessiblePeople>[1],
+  body: string,
+) {
+  return extractMentionedUserIds(body).length
+    ? listProjectAccessiblePeople(tx, found)
+    : Promise.resolve(new Map<string, AccessibleProjectPerson>());
 }
 
 // Threads on deleted files are hidden and cannot change. The row lock
@@ -114,8 +137,8 @@ async function lockComment(
 }
 
 async function loadCommentThreads(
-  tx: ProjectTransaction,
-  found: Awaited<ReturnType<typeof lockForComments>>,
+  tx: ProjectTransaction | Db,
+  found: Awaited<ReturnType<typeof checkCommentReader>>,
   projectId: string,
   threadId?: string,
 ) {
@@ -255,21 +278,15 @@ export async function listComments({
   userId: string;
   projectId: string;
 }) {
-  return db.transaction(async (tx) => {
-    const found = await lockForComments(tx, projectId, userId, "read");
-    const { threads, mentions } = await loadCommentThreads(
-      tx,
-      found,
-      projectId,
-    );
-    return {
-      userId,
-      canComment: found.canComment,
-      canModerate: found.canWrite,
-      mentions,
-      threads,
-    };
-  });
+  const found = await checkCommentReader(db, projectId, userId);
+  const { threads, mentions } = await loadCommentThreads(db, found, projectId);
+  return {
+    userId,
+    canComment: found.canComment,
+    canModerate: found.canWrite,
+    mentions,
+    threads,
+  };
 }
 
 type CommentThreads = Awaited<ReturnType<typeof listComments>>;
@@ -292,22 +309,20 @@ export async function getCommentThread({
   mentions: Record<string, ResolvedMention>;
   thread: CommentThread | null;
 }> {
-  return db.transaction(async (tx) => {
-    const found = await lockForComments(tx, projectId, userId, "read");
-    const { threads, mentions } = await loadCommentThreads(
-      tx,
-      found,
-      projectId,
-      threadId,
-    );
-    return {
-      userId,
-      canComment: found.canComment,
-      canModerate: found.canWrite,
-      mentions,
-      thread: threads[0] ?? null,
-    };
-  });
+  const found = await checkCommentReader(db, projectId, userId);
+  const { threads, mentions } = await loadCommentThreads(
+    db,
+    found,
+    projectId,
+    threadId,
+  );
+  return {
+    userId,
+    canComment: found.canComment,
+    canModerate: found.canWrite,
+    mentions,
+    thread: threads[0] ?? null,
+  };
 }
 
 // A version of the project's comments for the workspace metadata poll. Every
@@ -372,7 +387,7 @@ export async function createCommentThread({
       throw new Error(
         `A project can have at most ${maxCommentThreads} comment threads. Delete resolved threads first.`,
       );
-    const accessiblePeople = await listProjectAccessiblePeople(tx, found);
+    const accessiblePeople = await mentionablePeople(tx, found, data.body);
     const allowedIds = new Set(accessiblePeople.keys());
     const sanitizedBody = sanitizeUnauthorizedMentions(data.body, allowedIds);
     const mentionedIds = extractMentionedUserIds(sanitizedBody);
@@ -436,7 +451,7 @@ export async function replyToCommentThread({
       throw new Error(
         `A thread can have at most ${maxThreadComments} comments. Start a new thread.`,
       );
-    const accessiblePeople = await listProjectAccessiblePeople(tx, found);
+    const accessiblePeople = await mentionablePeople(tx, found, data.body);
     const allowedIds = new Set(accessiblePeople.keys());
     const sanitizedBody = sanitizeUnauthorizedMentions(data.body, allowedIds);
     const mentionedIds = extractMentionedUserIds(sanitizedBody);
@@ -550,7 +565,7 @@ export async function updateComment({
       .where(eq(projectCommentMention.commentId, data.commentId));
     const existingIds = new Set(existingRows.map((row) => row.mentionedUserId));
 
-    const accessiblePeople = await listProjectAccessiblePeople(tx, found);
+    const accessiblePeople = await mentionablePeople(tx, found, data.body);
     // Keep previously stored historical mentions intact on edits, while
     // dropping any newly introduced unauthorized mention IDs.
     const allowedForStorage = new Set([

@@ -75,12 +75,38 @@ export async function deleteProjectNode({
   ]);
 }
 
-export async function readProjectSource({
+/**
+ * The storage key of a file the user can read; null for an empty file. Keys
+ * never change once written: new contents get a new key.
+ */
+export async function projectSourceKey({
   db,
-  bucket,
   userId,
   projectId,
   nodeId,
+}: {
+  db: Db;
+  userId: string;
+  projectId: string;
+  nodeId: string;
+}) {
+  // Read-only, so no transaction or locks: this never waits behind a save,
+  // and both reads run at once. The node is used only once access passes.
+  const [, node] = await Promise.all([
+    lockProject({ tx: db, projectId, userId, access: "read", lock: "none" }),
+    db.query.projectNode.findFirst({
+      columns: { kind: true, objectKey: true },
+      where: { id: nodeId, projectId, deletedAt: { isNull: true } },
+    }),
+  ]);
+  if (!node || node.kind === "folder") throw new Error("File not found");
+  return node.objectKey;
+}
+
+export async function readProjectSource({
+  db,
+  bucket,
+  ...request
 }: {
   db: Db;
   bucket: SourceBucket;
@@ -88,14 +114,7 @@ export async function readProjectSource({
   projectId: string;
   nodeId: string;
 }) {
-  const objectKey = await db.transaction(async (tx) => {
-    await lockProject({ tx, projectId, userId, access: "read" });
-    const node = await tx.query.projectNode.findFirst({
-      where: { id: nodeId, projectId, deletedAt: { isNull: true } },
-    });
-    if (!node || node.kind === "folder") throw new Error("File not found");
-    return node.objectKey;
-  });
+  const objectKey = await projectSourceKey({ db, ...request });
   if (!objectKey) return new Uint8Array();
   const object = await bucket.get(objectKey);
   if (!object) throw new Error("Saved source is missing from storage");

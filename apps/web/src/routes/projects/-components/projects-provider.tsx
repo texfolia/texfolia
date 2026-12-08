@@ -142,6 +142,7 @@ export function createProjectsStore({
           deletedAt: null,
           organizationRole: null,
           engine: null,
+          mainFile: null,
           engineConfigKey: null,
           owner: null,
           people: [],

@@ -79,9 +79,13 @@ export async function aiAccess({
     throw new AiError("Project not found", 404);
   let project;
   try {
-    project = await db.transaction((tx) =>
-      lockProject({ tx, projectId, userId: session.user.id, access: "read" }),
-    );
+    project = await lockProject({
+      tx: db,
+      projectId,
+      userId: session.user.id,
+      access: "read",
+      lock: "none",
+    });
   } catch (error) {
     if (error instanceof Error && error.message === "Project not found")
       throw new AiError("Project not found", 404);

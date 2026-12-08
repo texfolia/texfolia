@@ -1,6 +1,6 @@
 import type { Db } from "@texfolia/db";
 import { member, subscription as subscriptionTable } from "@texfolia/db/schema";
-import { count, eq } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import { entitledStatuses } from "./subscription-status";
@@ -53,6 +53,23 @@ export async function reconcileTeamSeats({
       stripeSubscriptionId: { isNotNull: true },
     },
   });
+  // Every organization's member count in one query, not one per subscription.
+  const memberCounts = new Map(
+    subscriptions.length
+      ? (
+          await db
+            .select({ organizationId: member.organizationId, count: count() })
+            .from(member)
+            .where(
+              inArray(
+                member.organizationId,
+                subscriptions.map((row) => row.referenceId),
+              ),
+            )
+            .groupBy(member.organizationId)
+        ).map((row) => [row.organizationId, row.count])
+      : [],
+  );
   const results: SeatReconciliation[] = [];
   for (const row of subscriptions) {
     const stripeSubscriptionId = row.stripeSubscriptionId!;
@@ -66,11 +83,7 @@ export async function reconcileTeamSeats({
     };
     results.push(result);
     try {
-      const [members] = await db
-        .select({ count: count() })
-        .from(member)
-        .where(eq(member.organizationId, row.referenceId));
-      result.members = members?.count ?? 0;
+      result.members = memberCounts.get(row.referenceId) ?? 0;
       const remote = await stripe.subscriptions.retrieve(stripeSubscriptionId);
       // A webhook updates the row when Stripe ends or pauses the subscription.
       if (!(entitledStatuses as readonly string[]).includes(remote.status)) {
