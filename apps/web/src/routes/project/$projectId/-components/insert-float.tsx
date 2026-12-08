@@ -20,6 +20,7 @@ import { cn } from "cn";
 import {
   type FormEvent,
   type ReactNode,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -265,6 +266,9 @@ function Preview({ snippet }: { snippet: LatexSnippet }) {
   );
 }
 
+const firstTabbableSelector =
+  'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex="0"]';
+
 function FormShell({
   title,
   description,
@@ -282,8 +286,15 @@ function FormShell({
   disabled: boolean;
   children: ReactNode;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form || form.contains(document.activeElement)) return;
+    form.querySelector<HTMLElement>(firstTabbableSelector)?.focus();
+  }, []);
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-3"
       noValidate
       onSubmit={(event: FormEvent) => {
