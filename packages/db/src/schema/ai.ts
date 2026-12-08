@@ -114,7 +114,6 @@ export const aiThread = pgTable(
       t.visibility,
       t.updatedAt,
     ),
-    index("ai_thread_project_id_idx").on(t.projectId),
     index("ai_thread_active_run_by_idx").on(t.activeRunBy),
   ],
 );
@@ -248,7 +247,16 @@ export const aiRequest = pgTable(
   },
   (t) => [
     index("ai_request_retry_idx").on(t.status, t.nextAttemptAt),
-    index("ai_request_run_id_idx").on(t.runId),
+    // Monthly spend joins each of the month's runs to its requests. Leading
+    // with the run serves that join and the foreign key; the trailing columns
+    // let the sums read only the index.
+    index("ai_request_run_created_idx").on(
+      t.runId,
+      t.createdAt,
+      t.status,
+      t.chargedNanos,
+      t.reservedNanos,
+    ),
     check(
       "ai_request_nonnegative",
       sql`${t.reservedNanos} >= 0 AND (${t.chargedNanos} IS NULL OR ${t.chargedNanos} >= 0)`,

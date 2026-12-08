@@ -1,6 +1,6 @@
 import type { Db } from "@texfolia/db";
 import { invitation, organizationAuditEvent, user } from "@texfolia/db/schema";
-import { and, desc, eq, like, lt, lte, or } from "drizzle-orm";
+import { and, desc, eq, like, lte, sql } from "drizzle-orm";
 
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
@@ -152,16 +152,11 @@ export async function listOrganizationAuditEvents(
   }
   if (cursor) {
     const cursorDate = new Date(cursor.createdAt);
-    if (!Number.isNaN(cursorDate.getTime())) {
-      const cursorCondition = or(
-        lt(organizationAuditEvent.createdAt, cursorDate),
-        and(
-          eq(organizationAuditEvent.createdAt, cursorDate),
-          lt(organizationAuditEvent.id, cursor.id),
-        ),
+    // A row comparison lets the index start at the cursor.
+    if (!Number.isNaN(cursorDate.getTime()))
+      conditions.push(
+        sql`(${organizationAuditEvent.createdAt}, ${organizationAuditEvent.id}) < (${cursorDate}, ${cursor.id})`,
       );
-      if (cursorCondition) conditions.push(cursorCondition);
-    }
   }
 
   const rows = await db

@@ -143,7 +143,6 @@ export function createProjectsStore({
           organizationRole: null,
           engine: null,
           engineConfigKey: null,
-          collaborators: [],
           owner: null,
           people: [],
           tags: [],

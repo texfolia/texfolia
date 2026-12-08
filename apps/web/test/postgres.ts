@@ -88,9 +88,10 @@ try {
     .insert(projectCollaborator)
     .values({ projectId: created.id, userId: teammateId, role: "editor" });
   const projects = (await getProjects({ db, userId: ownerId })).projects;
-  assert.equal(
-    projects.find((item) => item.id === created.id)?.collaborators[0]?.user?.id,
-    teammateId,
+  assert(
+    projects
+      .find((item) => item.id === created.id)
+      ?.people.some((person) => person.id === teammateId),
   );
   for (const role of ["viewer", "editor"] as const) {
     await db
@@ -110,7 +111,13 @@ try {
     assert.equal(listed.length, 1, `${role} can discover the shared project`);
     assert.equal(listed[0]?.ownerId, ownerId);
     assert.equal(listed[0]?.organizationId, null);
-    assert.equal(listed[0]?.collaborators[0]?.user?.id, teammateId);
+    assert.deepEqual(
+      listed[0]?.people.map((person) => [person.id, person.role]),
+      [
+        [ownerId, "owner"],
+        [teammateId, role],
+      ],
+    );
   }
   await assert.rejects(
     getProject({ db, ownerId: crypto.randomUUID(), projectId: created.id }),
