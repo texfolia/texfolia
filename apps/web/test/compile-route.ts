@@ -239,8 +239,17 @@ try {
   assert.equal(submissions.length, 1, "Retry must not submit to the compiler");
   await completed(original.projectId, original.userId, original.id);
   assert.equal(engineCalls, 1);
+  const firstJob = compiler.requests.at(-1)?.job;
+  assert.ok(firstJob, "The compiler is sent a job");
+  const { sourceDateEpoch, ...sentJob } = firstJob;
+  // TeX dates the PDF by when the build was asked for.
+  assert.ok(
+    Number.isInteger(sourceDateEpoch) &&
+      Math.abs(Number(sourceDateEpoch) - Date.now() / 1000) < 300,
+    `Unexpected sourceDateEpoch ${String(sourceDateEpoch)}`,
+  );
   assert.deepEqual(
-    compiler.requests.at(-1)?.job,
+    sentJob,
     {
       projectId: original.projectId,
       engine: "pdflatex",
@@ -557,7 +566,9 @@ try {
       `${label}: build the saved project's version`,
     );
     await completed(assistant.projectId, assistant.userId, job.id);
-    const sent = compiler.requests.at(-1)?.job;
+    const sentJob = compiler.requests.at(-1)?.job;
+    assert.ok(sentJob, `${label}: the compiler is sent a job`);
+    const { sourceDateEpoch: _, ...sent } = sentJob;
     assert.deepEqual(
       {
         ...sent,

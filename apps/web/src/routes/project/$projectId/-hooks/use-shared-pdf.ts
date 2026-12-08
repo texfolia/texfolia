@@ -1,7 +1,14 @@
 import type { BuildSnapshot } from "@texfolia/contracts";
-import { useCallback, useEffect, useEffectEvent, useReducer } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useReducer,
+  useRef,
+} from "react";
 
 import { trackCompilePreview } from "#/lib/compile/compile-telemetry";
+import type { PushedPdf } from "#/lib/compile/pdf-frame";
 import {
   buildFileUrl,
   type BuildRef,
@@ -35,6 +42,11 @@ export function useSharedPdf({
   const step = sharedPdfStep(state, { build, sharedUrl, compiling });
   const stepUrl =
     step.kind === "keep" || step.kind === "clear" ? null : step.url;
+  const stepSha256 =
+    step.kind === "keep" || step.kind === "clear" ? undefined : step.sha256;
+  // The newest PDF the server pushed, read by the load it saves.
+  const pushed = useRef<PushedPdf | null>(null);
+  const fileKey = file?.key;
   const reportError = useEffectEvent(onError);
   const convergedJobId =
     build?.current?.convergenceOf &&
@@ -49,9 +61,30 @@ export function useSharedPdf({
   useEffect(() => {
     if (step.kind === "clear") dispatch({ type: "cleared" });
     if (!stepUrl) return;
-    if (step.kind === "adopt") dispatch({ type: "adopted", url: stepUrl });
+    if (step.kind === "adopt")
+      dispatch({
+        type: "adopted",
+        url: stepUrl,
+        ...(stepSha256 ? { sha256: stepSha256 } : {}),
+      });
+    if (step.kind === "match" && stepSha256)
+      dispatch({ type: "matched", url: stepUrl, sha256: stepSha256 });
     if (step.kind !== "load") return;
     const url = stepUrl;
+    const sha256 = stepSha256 ? { sha256: stepSha256 } : {};
+    const delivered = pushed.current;
+    pushed.current = null;
+    if (delivered && delivered.key === fileKey) {
+      dispatch({
+        type: "loaded",
+        url,
+        pdf: new File([delivered.bytes.slice()], "output.pdf", {
+          type: "application/pdf",
+        }),
+        ...sha256,
+      });
+      return;
+    }
     const controller = new AbortController();
     const startedAt = performance.now();
     void (async () => {
@@ -78,7 +111,7 @@ export function useSharedPdf({
               converged: () => true,
             });
           }
-          dispatch({ type: "loaded", url, pdf });
+          dispatch({ type: "loaded", url, pdf, ...sha256 });
         }
       } catch (error) {
         if (!controller.signal.aborted)
@@ -90,7 +123,7 @@ export function useSharedPdf({
       }
     })();
     return () => controller.abort();
-  }, [step.kind, stepUrl, convergedJobId, projectId]);
+  }, [step.kind, stepUrl, stepSha256, fileKey, convergedJobId, projectId]);
 
   const showPreview = useCallback(
     (build: BuildRef, pdf: File) => dispatch({ type: "preview", build, pdf }),
@@ -100,6 +133,10 @@ export function useSharedPdf({
     (build: BuildRef, pdf: File) => dispatch({ type: "compiled", build, pdf }),
     [],
   );
+  /** Keeps a PDF the server pushed for the snapshot that follows it. */
+  const receivePushed = useCallback((pdf: PushedPdf) => {
+    pushed.current = pdf;
+  }, []);
   return {
     pdf: state.pdf,
     /** The build whose SyncTeX sidecar matches the PDF on screen. */
@@ -107,5 +144,6 @@ export function useSharedPdf({
     pdfSaveState: pdfSaveState(state, build),
     showPreview,
     showCompiled,
+    receivePushed,
   };
 }

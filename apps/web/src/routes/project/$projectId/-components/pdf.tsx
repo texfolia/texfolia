@@ -193,17 +193,23 @@ function PdfPanel({
         }
         data-synctex={sync && !sync.stale && current ? "ready" : undefined}
         onScroll={view.scrolled}
+        // Holding the jump modifier over the pages likely precedes a jump.
+        onPointerMove={(event) => {
+          if ((event.metaKey || event.ctrlKey) && sync && !sync.index.ready)
+            sync.index.prefetch();
+        }}
         className="focus-visible:ring-ring/50 grid min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-inset data-[pdf-mode=match]:bg-(--pdf-surround) data-[pdf-mode=original]:bg-(--pdf-original-surround) data-[pdf-mode=original]:text-(--pdf-original-foreground) data-[pdf-mode=original]:[--foreground:var(--pdf-original-foreground)] data-[pdf-mode=original]:[--muted-foreground:var(--pdf-original-foreground)] data-[pdf-dark=true]:[&_.react-pdf__Page]:bg-[#1a1a1a]! data-[pdf-dark=true]:[&_.react-pdf__Page__canvas]:[transform:translateZ(0)] data-[pdf-dark=true]:[&_.react-pdf__Page__canvas]:[filter:invert(0.9)_hue-rotate(180deg)] [&_mark]:bg-(--pdf-mark) [&_mark]:text-transparent [&_mark[data-current]]:bg-(--pdf-mark-current)"
       >
         {versions.map((version) => {
           const isFront = version.id === front?.id;
+          const behind = !!front && !isFront;
           const cancelled =
             password?.phase === "cancelled" && password.version === version.id;
           return (
             <PdfVersion
               key={version.id}
               version={version}
-              behind={!!front && !isFront}
+              behind={behind}
               onLoad={documents.load}
               onFail={documents.fail}
               onPassword={documents.askPassword}
@@ -211,8 +217,11 @@ function PdfPanel({
               onRetry={documents.retry}
               onEnterPassword={cancelled ? password.ask : undefined}
               layout={isFront ? view.layout : undefined}
-              first={Math.max(0, visible.first - 1)}
-              last={visible.last + 1}
+              // A version loading behind draws only the pages that will show
+              // when it swaps in: pdf.js renders one page at a time, so a page
+              // above the view would delay the swap. The rest draws in front.
+              first={behind ? visible.first : Math.max(0, visible.first - 1)}
+              last={behind ? visible.last : visible.last + 1}
               scale={view.scale}
               drawnScale={view.drawnScale}
               rotation={view.rotation}

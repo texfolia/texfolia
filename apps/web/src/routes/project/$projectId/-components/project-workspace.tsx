@@ -360,10 +360,6 @@ export function ProjectWorkspace({
     build: compilation.build,
     pdfBuildId: compilation.pdfBuildId,
     paths,
-    pdfOpen: Boolean(
-      compilation.build?.artifacts?.pdf &&
-      panels.openGeneratedPaths.has(compilation.build.artifacts.pdf),
-    ),
   });
   const references = useReferences({
     writable,

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -455,6 +456,16 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		}
 	}
 
+	// TeX runs where the main file is, as it resolves inputs from there.
+	dir := filepath.Join(s.source(), filepath.FromSlash(path.Dir(p.mainFile)))
+	// latexmk names an output directory below the working one relatively, and
+	// pdfTeX derives the PDF's /ID from that name. The fast pass names it the
+	// same way, so with SOURCE_DATE_EPOCH a convergence pass that changes
+	// nothing makes the same bytes as the preview, on any slot.
+	fastOutput := output
+	if relative, err := filepath.Rel(dir, output); err == nil && filepath.IsLocal(relative) {
+		fastOutput = relative
+	}
 	buildCmd := func(fmtHash, fmtDir string) *exec.Cmd {
 		var cmd *exec.Cmd
 		if fastPass {
@@ -462,7 +473,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			if fmtHash != "" {
 				args = append(args, "-fmt="+fmtHash)
 			}
-			args = append(args, "-output-directory="+output, "./"+path.Base(p.mainFile))
+			args = append(args, "-output-directory="+fastOutput, "./"+path.Base(p.mainFile))
 			cmd = limitedCommand(ctx, s.box, p.engine, args...)
 		} else {
 			args := []string{"-norc", engines[p.engine], "-silent", "-interaction=nonstopmode", "-file-line-error", "-synctex=1", "-no-shell-escape"}
@@ -472,9 +483,11 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			args = append(args, "-outdir="+output, "./"+path.Base(p.mainFile))
 			cmd = limitedCommand(ctx, s.box, "latexmk", args...)
 		}
-		// TeX runs where the main file is, as it resolves inputs from there.
-		cmd.Dir = filepath.Join(s.source(), filepath.FromSlash(path.Dir(p.mainFile)))
+		cmd.Dir = dir
 		cmd.Env = texEnvironment(s.home(), filepath.Join(s.runDir(), "tmp"), fmtDir)
+		if p.sourceDateEpoch > 0 {
+			cmd.Env = append(cmd.Env, "SOURCE_DATE_EPOCH="+strconv.FormatInt(p.sourceDateEpoch, 10))
+		}
 		return cmd
 	}
 

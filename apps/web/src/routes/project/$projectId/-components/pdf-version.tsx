@@ -43,7 +43,7 @@ export function PdfVersion({
   onRenderFailed: () => void;
 } & Omit<
   ComponentProps<typeof PdfPages>,
-  "sizes" | "layout" | "onRendered" | "onFailed"
+  "sizes" | "layout" | "onRendered" | "onFailed" | "layers"
 >) {
   const { id, ready } = version;
   const { scale, rotation } = pages;
@@ -129,6 +129,9 @@ export function PdfVersion({
             {...pages}
             sizes={ready.sizes}
             layout={layout}
+            // Text and links wait until the version shows; the canvas is
+            // what the swap waits for.
+            layers={!behind}
             first={Math.min(first, end)}
             last={Math.min(last, end)}
             onRendered={rendered}

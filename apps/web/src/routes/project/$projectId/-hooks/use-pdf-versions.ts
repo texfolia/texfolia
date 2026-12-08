@@ -82,14 +82,27 @@ export function usePdfVersions(
   }
   const loaded = useStableCallback(
     async (id: number, pdf: PDFDocumentProxy) => {
+      // Most pages keep their size in the next version, so a recompile draws
+      // at once with the sizes on screen; pages are measured lazily as they
+      // enter or approach the viewport.
+      const known = shown?.sizes;
+      const last = known?.at(-1);
+      if (known && last) {
+        update(id, {
+          ready: {
+            pdf,
+            sizes: Array.from(
+              { length: pdf.numPages },
+              (_, index) => known[index] ?? last,
+            ),
+          },
+        });
+        return;
+      }
       try {
         const first = await pageSize(pdf, 1);
         measuredPages.current.set(id, new Set([1]));
-        // Most pages keep their size in the next version; measure other pages
-        // lazily as they enter or approach the viewport.
-        const guess = Array.from({ length: pdf.numPages }, (_, index) =>
-          index ? (shown?.sizes[index] ?? first) : first,
-        );
+        const guess = Array.from({ length: pdf.numPages }, () => first);
         update(id, { ready: { pdf, sizes: guess } });
       } catch (error) {
         // A version that was replaced meanwhile has nothing left to read.
@@ -99,9 +112,9 @@ export function usePdfVersions(
   );
 
   // Measure visible and nearby pages lazily instead of scanning all 2..N pages
-  // up front on every load or recompile.
-  const firstVisible = Math.max(0, visible.first - 1);
-  const lastVisible = visible.last + 1;
+  // up front on every load or recompile. A version loading behind measures
+  // only what it draws, and page 1 last: its width sets the fit.
+  const { first: firstVisible, last: lastVisible } = visible;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -115,17 +128,20 @@ export function usePdfVersions(
       if (!activeIds.has(id)) measuredPages.current.delete(id);
     }
 
-    for (const version of versions) {
+    for (const [position, version] of versions.entries()) {
       if (!version.ready) continue;
       const { pdf, sizes } = version.ready;
+      const margin = position === 0 ? 1 : 0;
       const measured =
         measuredPages.current.get(version.id) ?? new Set<number>();
       measuredPages.current.set(version.id, measured);
-      const end = Math.min(lastVisible, sizes.length - 1);
-      const start = Math.min(firstVisible, end);
+      const end = Math.min(lastVisible + margin, sizes.length - 1);
+      const start = Math.min(Math.max(0, firstVisible - margin), end);
       const toMeasure: number[] = [];
-      for (let index = start; index <= end; index++) {
-        const number = index + 1;
+      for (const number of [
+        ...Array.from({ length: end - start + 1 }, (_, i) => start + i + 1),
+        1,
+      ]) {
         if (number >= 1 && number <= pdf.numPages && !measured.has(number)) {
           measured.add(number);
           toMeasure.push(number);

@@ -9,6 +9,7 @@ import * as v from "valibot";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { reconcileAiUsage } from "#/lib/billing/metering";
+import { encodePdfFrame } from "#/lib/compile/pdf-frame";
 import { sendEmail } from "#/lib/email/delivery";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
 import { withBuckets } from "#/lib/storage/buckets";
@@ -305,6 +306,7 @@ export class ProjectBuilds extends LiveProject {
             }),
           ),
         ),
+      pushPdf: (pdf) => this.broadcastFrame(projectId, encodePdfFrame(pdf)),
       reconcileJob: async (job) => {
         const connectionString = this.env.HYPERDRIVE?.connectionString;
         if (!connectionString) return;

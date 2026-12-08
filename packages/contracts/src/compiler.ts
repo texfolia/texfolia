@@ -78,6 +78,12 @@ export const compileJobSchema = v.object({
   sources: v.optional(
     v.pipe(v.array(compileSourceSchema), v.maxLength(maxCompileSources)),
   ),
+  /**
+   * Seconds since the Unix epoch, for SOURCE_DATE_EPOCH: TeX writes it as the
+   * PDF's dates and derives its /ID from it, so the same sources make the same
+   * bytes. Date macros like \today still read the clock.
+   */
+  sourceDateEpoch: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
 });
 export type CompileJob = v.InferOutput<typeof compileJobSchema>;
 
@@ -105,6 +111,11 @@ export const compileResultSchema = v.object({
   diagnostics: v.optional(v.array(diagnosticSchema), []),
   omittedDiagnostics: v.optional(omittedDiagnosticsSchema, {}),
   pdf: v.optional(v.string()),
+  /** The PDF's SHA-256 in lowercase hex. A malformed one is dropped. */
+  pdfSha256: v.fallback(
+    v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
+    undefined,
+  ),
   /** Whether the compiler ran a single-pass preview or full multi-pass convergence. */
   passMode: v.optional(compilePassModeSchema),
   /** True when a fast pass detected changes that need full convergence. */

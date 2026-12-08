@@ -43,6 +43,8 @@ type DocumentProps = ComponentProps<typeof Document>;
 export type VisiblePages = { first: number; last: number; current: number };
 
 const unknownSize: PageSize = { width: 612, height: 792, rotation: 0 };
+type Area = { width: number; height: number };
+const unknownArea: Area = { width: 600, height: 800 };
 
 /** How far down a link leads, if it names a place and not just a page. */
 function destinationTop(dest: unknown) {
@@ -71,7 +73,21 @@ export function usePdfView({
 }) {
   const shown = front?.ready;
   const pages = shown?.sizes.length ?? 0;
-  const [area, setArea] = useState({ width: 600, height: 800 });
+  // Null until the viewport is measured: a hidden tab has no size yet.
+  const [measuredArea, setMeasuredArea] = useState<Area | null>(null);
+  const area = measuredArea ?? unknownArea;
+  const setArea = useCallback(
+    (next: Area) =>
+      setMeasuredArea((previous) =>
+        // The first measure rounds to whole pixels; the observer doesn't.
+        previous &&
+        Math.abs(previous.width - next.width) < 1 &&
+        Math.abs(previous.height - next.height) < 1
+          ? previous
+          : next,
+      ),
+    [],
+  );
   const [zoom, setZoom] = useState<Zoom>("width");
   const [rotation, setRotation] = useState(0);
   const firstSize = rotatedSize(shown?.sizes[0] ?? unknownSize, rotation);
@@ -85,8 +101,11 @@ export function usePdfView({
             fitWidth,
             Math.max(1, area.height - pageGap * 2) / firstSize.height,
           );
-  const [drawn, setDrawn] = useState({ version: front?.id, scale });
-  if (drawn.version !== front?.id) setDrawn({ version: front?.id, scale });
+  // A new version, or the first real size, draws at once at the right scale.
+  const measured = measuredArea !== null;
+  const [drawn, setDrawn] = useState({ version: front?.id, scale, measured });
+  if (drawn.version !== front?.id || drawn.measured !== measured)
+    setDrawn({ version: front?.id, scale, measured });
   useEffect(() => {
     if (drawn.scale === scale) return;
     const timer = setTimeout(
@@ -178,6 +197,14 @@ export function usePdfView({
   const layoutChanged = useStableCallback(restore);
   useLayoutEffect(() => layoutChanged(), [layout, area, layoutChanged]);
 
+  // Measured before paint, so the first pages draw at the pane's real width
+  // instead of a guess the observer corrects later.
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (element?.clientWidth)
+      setArea({ width: element.clientWidth, height: element.clientHeight });
+  }, [viewport, setArea]);
+
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
@@ -185,7 +212,7 @@ export function usePdfView({
       (next: { width: number; height: number }) => setArea(next),
       resizeDelayMs,
     );
-    let measured = false;
+    let observed = false;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry?.contentRect ?? { width: 0, height: 0 };
       // A hidden tab keeps its pages for when it is shown.
@@ -198,16 +225,16 @@ export function usePdfView({
         hidden.current = false;
         layoutChanged();
       }
-      if (measured) resized.schedule({ width, height });
+      if (observed) resized.schedule({ width, height });
       else setArea({ width, height });
-      measured = true;
+      observed = true;
     });
     observer.observe(element);
     return () => {
       observer.disconnect();
       resized.cancel();
     };
-  }, [viewport, layoutChanged]);
+  }, [viewport, layoutChanged, setArea]);
 
   function scrollToTop(top: number, page: number, left?: number) {
     const element = viewport.current;

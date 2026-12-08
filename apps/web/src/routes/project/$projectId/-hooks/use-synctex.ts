@@ -9,10 +9,7 @@ import {
 import { createSyncTexClient } from "#/lib/editor/latex/synctex-client";
 import { createSyncTexWorker } from "#/lib/editor/latex/workers";
 
-type LoadState = {
-  url: string;
-  status: "loading" | "ready" | "failed";
-};
+type LoadState = { url: string; status: "ready" | "failed" };
 
 function scheduleIdle(callback: () => void) {
   if (typeof requestIdleCallback === "function") {
@@ -26,8 +23,8 @@ function scheduleIdle(callback: () => void) {
 /**
  * The SyncTeX handle for the PDF on screen, backed by a Web Worker.
  *
- * - Loads lazily on idle or first jump when the PDF tab is not open; loads
- *   immediately when the PDF tab is open.
+ * - Loads on idle or on the first jump, even while the PDF shows, so fetching
+ *   and unpacking the sidecar never competes with drawing a new PDF.
  * - Keeps the handle while edits make the PDF out of date, so the first
  *   keystroke after a compile renders no PDF page or editor. Callers check
  *   `stale` when they navigate: out-of-date positions don't navigate.
@@ -39,13 +36,11 @@ export function useSyncTex({
   build,
   pdfBuildId,
   paths,
-  pdfOpen,
 }: {
   projectId: string;
   build: BuildSnapshot | null;
   pdfBuildId: string | null;
   paths: ReadonlyMap<string, string>;
-  pdfOpen: boolean;
 }): SyncTexHandle | null {
   const [client] = useState(() => createSyncTexClient(createSyncTexWorker));
   const [loadState, setLoadState] = useState<LoadState | null>(null);
@@ -71,42 +66,31 @@ export function useSyncTex({
     setLoadState(null);
   }, [client, displayedBuildHasNoSyncTex]);
 
+  // The client shares one load per URL, so only its outcome updates state.
   const startLoad = useCallback(
-    (targetUrl: string) => {
-      setLoadState((previous) =>
-        previous?.url === targetUrl &&
-        (previous.status === "ready" || previous.status === "failed")
-          ? previous
-          : { url: targetUrl, status: "loading" },
-      );
-      return client.load(targetUrl, pathsRef.current.values()).then((ok) => {
-        if (activeUrlRef.current === targetUrl) {
-          setLoadState({ url: targetUrl, status: ok ? "ready" : "failed" });
-        }
+    (targetUrl: string) =>
+      client.load(targetUrl, pathsRef.current.values()).then((ok) => {
+        const status = ok ? "ready" : "failed";
+        if (activeUrlRef.current === targetUrl)
+          setLoadState((previous) =>
+            previous?.url === targetUrl && previous.status === status
+              ? previous
+              : { url: targetUrl, status },
+          );
         return ok;
-      });
-    },
+      }),
     [client],
   );
 
-  // Trigger loading immediately when the PDF tab is open, or lazily on idle
-  // when it is not. Never evict or re-fetch on edits or unrelated renames.
+  // Load once the browser is idle. Never evict or re-fetch on edits or
+  // unrelated renames.
+  const settled = loadState?.url === url;
   useEffect(() => {
-    if (!url) return;
-    if (
-      loadState?.url === url &&
-      (loadState.status === "ready" || loadState.status === "failed")
-    ) {
-      return;
-    }
-    if (pdfOpen) {
-      void startLoad(url);
-      return;
-    }
+    if (!url || settled) return;
     return scheduleIdle(() => {
       void startLoad(url);
     });
-  }, [url, pdfOpen, loadState, startLoad]);
+  }, [url, settled, startLoad]);
 
   const ready = Boolean(
     url && loadState?.url === url && loadState.status === "ready",
@@ -120,6 +104,9 @@ export function useSyncTex({
     return {
       key: url,
       ready,
+      prefetch() {
+        void startLoad(url);
+      },
       async forward(path: string, line: number) {
         if (!(await startLoad(url))) return null;
         return client.forward(url, pathsRef.current.values(), path, line);

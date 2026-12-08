@@ -356,15 +356,16 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 	defer preamble()
 	timing.CacheUsed = hasAuxCache(slot.cache)
 	p := project{
-		engine:        request.Engine,
-		mainFile:      request.MainFile,
-		files:         paths,
-		cache:         slot.cache,
-		clean:         request.Clean,
-		fast:          request.Fast && !request.Clean,
-		bibDigest:     bibDigest(files),
-		awaitPreamble: preamble,
-		fmt:           s.fmt,
+		engine:          request.Engine,
+		mainFile:        request.MainFile,
+		files:           paths,
+		cache:           slot.cache,
+		clean:           request.Clean,
+		fast:            request.Fast && !request.Clean,
+		bibDigest:       bibDigest(files),
+		sourceDateEpoch: request.SourceDateEpoch,
+		awaitPreamble:   preamble,
+		fmt:             s.fmt,
 	}
 	result, err := slot.compile(ctx, p, timeout, timing)
 	if timing.InputPrepMs != nil && timing.CompileMs != nil {

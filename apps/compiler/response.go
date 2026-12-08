@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,9 +33,11 @@ type resultEntry struct {
 	// What the diagnostics limit left out, counted by kind.
 	OmittedDiagnostics map[string]int `json:"omittedDiagnostics,omitempty"`
 	PDF                string         `json:"pdf,omitempty"`
-	PassMode           string         `json:"passMode,omitempty"`
-	NeedsConvergence   bool           `json:"needsConvergence,omitempty"`
-	Files              []artifactFile `json:"files"`
+	// The PDF's SHA-256 in lowercase hex, hashed as it streamed.
+	PDFSha256        string         `json:"pdfSha256,omitempty"`
+	PassMode         string         `json:"passMode,omitempty"`
+	NeedsConvergence bool           `json:"needsConvergence,omitempty"`
+	Files            []artifactFile `json:"files"`
 	// Here rather than in a header, so the PDF need not wait for it.
 	Timing *engineTiming `json:"timing,omitempty"`
 }
@@ -196,7 +200,8 @@ func (s *service) respond(ctx context.Context, w http.ResponseWriter, slot *slot
 		pdfSaved <- savedPDF{file, err}
 	}()
 	archive := newResponseArchive(w, http.StatusOK)
-	archive.copy("output.pdf", stat.Size(), result.pdf)
+	pdfHash := sha256.New()
+	archive.copy("output.pdf", stat.Size(), io.TeeReader(result.pdf, pdfHash))
 	archive.flush()
 	// The response has started; from here a truncated archive marks it failed.
 	abort := func(what string, err error) {
@@ -242,6 +247,7 @@ func (s *service) respond(ctx context.Context, w http.ResponseWriter, slot *slot
 	}
 	entry := result.entry()
 	entry.PDF, entry.Files = result.pdfName, files
+	entry.PDFSha256 = hex.EncodeToString(pdfHash.Sum(nil))
 	entry.PassMode, entry.NeedsConvergence = result.passMode, result.needsConvergence
 	entry.Timing = timing
 	archive.result(entry)

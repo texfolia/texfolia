@@ -75,6 +75,8 @@ export const artifactManifestSchema = v.object({
   builtBy: v.string(),
   engine: v.string(),
   pdf: v.nullable(artifactPathSchema),
+  /** The PDF's SHA-256, so a viewer showing the same bytes keeps them. */
+  pdfSha256: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))),
   passMode: v.optional(compilePassModeSchema),
   converged: v.optional(v.boolean()),
   files: v.array(
