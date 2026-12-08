@@ -1,0 +1,10 @@
+% tex-fmt reads \\% as an escaped %, wraps the comment as text and so turns
+% the end of this row back into code; here it stays a comment.
+\begin{tabular}{ll}
+  a & b \\%& 1.43\tiny{$\pm $0.44} & 2.51\tiny{$\pm $0.31} &
+  % 0.98\tiny{$\pm $0.12} \\
+\end{tabular}
+% tex-fmt splits these, adding a space inside the definition or argument.
+\def\And{\end{tabular}\hss \egroup \hskip 1in plus 2fil
+\begin{tabular}[t]{c}}
+\makebox[0pt]{\begin{tabular}{c}x\end{tabular}}
