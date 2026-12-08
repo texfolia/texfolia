@@ -3,15 +3,16 @@ title: texfolia
 description: The texfolia command, which formats and lints LaTeX files from a terminal or CI.
 ---
 
-The `texfolia` package is the `texfolia` command. `texfolia fmt` formats LaTeX with
-[tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt), and `texfolia lint` finds
-and fixes problems with [`@texfolia/lint`](/developers/packages/lint/). Both
-read [`texfolia.toml`](/developers/packages/latex/#texfoliatoml), so files come
-out the same in a terminal, in CI, and in the Texfolia editor.
+The `texfolia` package is the `texfolia` command. `texfolia fmt` formats LaTeX,
+and `texfolia lint` finds and fixes problems with
+[`@texfolia/lint`](/developers/packages/lint/). Both read
+[`texfolia.toml`](/developers/packages/latex/#texfoliatoml), so files come out
+the same in a terminal, in CI, and in the Texfolia editor.
 
-It runs upstream tex-fmt, unmodified, as WebAssembly through
-[`@texfolia/fmt`](/developers/packages/fmt/), so it needs only Node 20
-or later, or Bun. There's nothing to compile and no Rust toolchain to install.
+It's a native program, installed through npm as a package for your platform,
+so there's nothing to compile and no Rust toolchain to install. The formatter is
+the one [`@texfolia/fmt`](/developers/packages/fmt/) and the Texfolia editor
+run as WebAssembly, so a file formats the same everywhere.
 
 ## Install
 
@@ -30,7 +31,7 @@ cat main.tex | texfolia fmt --stdin > formatted.tex
 ```
 
 In a directory, `texfolia fmt` formats `.tex`, `.bib`, `.sty` and `.cls` files,
-the extensions tex-fmt looks for, and skips hidden files and folders and
+and skips hidden files and folders and
 `node_modules`. A file named on the command line is formatted whatever its
 extension.
 
@@ -39,7 +40,7 @@ extension.
 | `--check`         | Don't write files; list the ones that would change            |
 | `--stdin`         | Format standard input and write the result to standard output |
 | `--config <path>` | Use this config file instead of the nearest `texfolia.toml`   |
-| `-q`, `--quiet`   | Don't show tex-fmt's warnings                                 |
+| `-q`, `--quiet`   | Don't show the formatter's warnings                           |
 | `-h`, `--help`    | Show help                                                     |
 
 | Exit status | Meaning                                                                |
@@ -60,9 +61,11 @@ tabsize = 4
 format-tables = true
 ```
 
-The keys and defaults are tex-fmt's. See
-[`[fmt]`](/developers/packages/latex/#fmt) for each one. `texfolia fmt` doesn't
-read `tex-fmt.toml`: move its formatting keys under `[fmt]` unchanged.
+The keys and defaults are [tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt)'s.
+See [`[fmt]`](/developers/packages/latex/#fmt) for each one, and
+[What formatting changes](/developers/packages/fmt/#what-formatting-changes)
+for what the formatter does with them. `texfolia fmt` doesn't read
+`tex-fmt.toml`: move its formatting keys under `[fmt]` unchanged.
 
 If a config isn't valid, `texfolia fmt` prints where the mistake is and exits
 with status 2 before it formats anything, rather than format with part of the
@@ -74,13 +77,13 @@ texfolia.toml:2:1: error[invalid-value]: fmt.tabsize: Invalid value: Expected <=
 
 ## Warnings
 
-tex-fmt warns about structure it can't indent, such as an `\end` without its
-`\begin`. `texfolia fmt` prints each warning to standard error in the
+The formatter warns about what it can't format well, such as an `\end` without
+its `\begin` or a line too long to wrap. `texfolia fmt` prints each warning to standard error in the
 [diagnostics format](/developers/packages/latex/#diagnostics) every Texfolia
 tool uses, with source `fmt`, and still formats the file:
 
 ```text
-main.tex:12: warning[tex-fmt]: Line 12 (1). Indent is negative. \end{figure}
+main.tex:12: warning[fmt]: Indentation goes below zero: more environments or brackets close than open.
 ```
 
 ## Lint files
@@ -176,8 +179,6 @@ VS Code, Neovim, Helix, and generic LSP client setup.
 
 ## Use from JavaScript
 
-The package also exports `run(args, io?)`, which runs the command in-process
-and returns its exit status, `lint(io, paths, options?)` and `fmt(io, paths, options?)`, which run one command with a `CliIO`, and `fmtDiagnostics(logs, path?)`, which turns
-tex-fmt's `logs` into diagnostics. To format or lint strings, use
-[`@texfolia/fmt`](/developers/packages/fmt/) or
+The package only installs the command. To format or lint strings from
+JavaScript, use [`@texfolia/fmt`](/developers/packages/fmt/) or
 [`@texfolia/lint`](/developers/packages/lint/) directly.

@@ -1133,7 +1133,7 @@ pub(crate) fn trim<U: Unit>(text: &[U], mut span: Span) -> Span {
     span
 }
 
-fn environment_kind(name: &[u8]) -> EnvironmentKind {
+pub(crate) fn environment_kind(name: &[u8]) -> EnvironmentKind {
     match name {
         b"verbatim" | b"verbatim*" | b"lstlisting" | b"minted" | b"Verbatim" | b"BVerbatim"
         | b"LVerbatim" | b"alltt" | b"comment" => EnvironmentKind::Verbatim,
@@ -1220,7 +1220,7 @@ fn is_cite<U: Unit>(name: &[U]) -> bool {
             .all(|unit| matches!(unit.code(), 65..=90 | 97..=122))
 }
 
-fn text_in_math(name: &[u8]) -> bool {
+pub(crate) fn text_in_math(name: &[u8]) -> bool {
     matches!(
         name,
         b"text"

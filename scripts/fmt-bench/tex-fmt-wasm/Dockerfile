@@ -1,4 +1,5 @@
-# Reproducible clean-room WASM build of upstream MIT tex-fmt (WGUNDERWOOD/tex-fmt).
+# The benchmark baseline: upstream MIT tex-fmt (WGUNDERWOOD/tex-fmt) built for
+# WebAssembly exactly as @texfolia/fmt shipped it before NAT-598. Not shipped.
 FROM rust:1.88-bookworm AS builder
 
 ARG TEX_FMT_VERSION=0.5.7

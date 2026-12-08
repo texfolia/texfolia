@@ -4,7 +4,7 @@ First-party VS Code extension for the [Texfolia](https://texfolia.com) LaTeX too
 
 ## Features
 
-- **Formatting** for `.tex`, `.ltx`, `.bib`, `.sty`, and `.cls` files via `tex-fmt`, configured by the nearest `texfolia.toml`.
+- **Formatting** for `.tex`, `.ltx`, `.bib`, `.sty`, and `.cls` files, configured by the nearest `texfolia.toml`.
 - **Lint diagnostics** for `.tex` and `.ltx` files in the Problems panel, updated incrementally as you type.
 - **Quick fixes** from the lightbulb menu and **Fix all on save** (`source.fixAll.texfolia`).
 - **Live `texfolia.toml` reload** when you edit or save your project configuration.

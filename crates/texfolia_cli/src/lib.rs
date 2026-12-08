@@ -5,6 +5,7 @@ pub mod fmt;
 pub mod init;
 pub mod io;
 pub mod lint;
+mod parallel;
 
 use crate::fmt::{EXIT_ERROR, EXIT_OK, FmtOptions, run_fmt};
 use crate::init::{InitOptions, run_init};
@@ -18,7 +19,7 @@ Usage: texfolia <command> [options]
 
 Commands:
   init [folder]    Start a LaTeX project from a starter
-  fmt [paths...]   Format LaTeX with tex-fmt, configured by texfolia.toml
+  fmt [paths...]   Format LaTeX, configured by texfolia.toml
   lint [paths...]  Find and fix problems in LaTeX, configured by texfolia.toml
   lsp [options]    Start the Language Server Protocol (LSP) server over stdio
 
@@ -64,10 +65,10 @@ Options:
 const FMT_USAGE: &str = "\
 Usage: texfolia fmt [options] [paths...]
 
-Formats .tex, .bib, .sty and .cls files with upstream tex-fmt. Directories
-are searched with .gitignore support, skipping hidden files and node_modules;
-files named directly are formatted whatever their extension. With no paths,
-formats the current directory.
+Formats .tex, .bib, .sty and .cls files. Directories are searched with
+.gitignore support, skipping hidden files and node_modules; files named
+directly are formatted whatever their extension. With no paths, formats the
+current directory.
 
 Each file uses the [fmt] table of the nearest texfolia.toml in its directory
 or a parent.
@@ -77,7 +78,7 @@ Options:
   --stdin          Format standard input and write it to standard output
   --config <path>  Use this config file instead of the nearest texfolia.toml
   --no-cache       Bypass the file cache
-  -q, --quiet      Don't show tex-fmt's warnings
+  -q, --quiet      Don't show the formatter's warnings
   -h, --help       Show help
 
 Exit status: 0 when done, 1 when --check finds files to format, 2 on errors.

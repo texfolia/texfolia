@@ -81,7 +81,7 @@ pub struct FmtConfig {
 }
 
 impl FmtConfig {
-    /// Fill in the tex-fmt defaults after parsing the project's overrides.
+    /// Fill in the formatter's defaults (tex-fmt's) after parsing the project's overrides.
     pub fn with_defaults(mut self) -> Self {
         let wraplen = *self.wraplen.get_or_insert(80);
         self.wrapmin

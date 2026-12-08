@@ -1,0 +1,33 @@
+{
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The browser build; a host build of this crate has no consumer.
+    "build": {
+      "dependsOn": [],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--package=texfolia_fmt_wasm",
+        "--profile=wasm",
+        "--target=wasm32-unknown-unknown"
+      ],
+      "outputs": [
+        "$TURBO_ROOT$/target/wasm32-unknown-unknown/wasm/texfolia_fmt_wasm.wasm"
+      ]
+    },
+    // The JavaScript module around that build, for @texfolia/fmt's checked-in
+    // copy and the formatter benchmark.
+    "bindings": {
+      "dependsOn": ["build"],
+      "command": [
+        "sh",
+        "-ec",
+        "out=../../target/texfolia-fmt-wasm; rm -rf \"$out\"; wasm-bindgen --target web --out-dir \"$out\" --out-name fmt ../../target/wasm32-unknown-unknown/wasm/texfolia_fmt_wasm.wasm"
+      ],
+      "inputs": [],
+      "outputs": ["$TURBO_ROOT$/target/texfolia-fmt-wasm/**"]
+    }
+  }
+}

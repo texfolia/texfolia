@@ -1,10 +1,9 @@
 # texfolia
 
-The native `texfolia` command. `texfolia fmt` formats LaTeX with upstream
-[tex-fmt](https://github.com/WGUNDERWOOD/tex-fmt) linked natively, configured
-by the `[fmt]` table of `texfolia.toml`. `texfolia lint` finds and fixes
-problems across all cores with `.gitignore` support, `\input`/`\include`
-tracking, and file caching, configured by the `[lint]` table.
+The native `texfolia` command. `texfolia fmt` formats LaTeX, configured by the
+`[fmt]` table of `texfolia.toml`. `texfolia lint` finds and fixes problems
+across all cores with `.gitignore` support, `\input`/`\include` tracking, and
+file caching, configured by the `[lint]` table.
 
 **Documentation:** [docs.texfolia.com/developers/packages/cli](https://docs.texfolia.com/developers/packages/cli/)
 

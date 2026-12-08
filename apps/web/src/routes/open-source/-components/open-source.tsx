@@ -64,7 +64,7 @@ const tools: {
   },
   {
     name: "@texfolia/fmt",
-    description: "The tex-fmt LaTeX formatter, compiled to WebAssembly.",
+    description: "The Texfolia LaTeX formatter, compiled to WebAssembly.",
     docs: "https://docs.texfolia.com/developers/packages/fmt/",
     source: `${tree}/packages/fmt`,
   },

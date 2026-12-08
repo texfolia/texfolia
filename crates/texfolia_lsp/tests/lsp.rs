@@ -181,6 +181,33 @@ fn publishes_diagnostics_updates_incrementally_and_clears_on_close() {
     client.shutdown();
 }
 
+/// Apply LSP edits (UTF-16 positions) to `text`, last first.
+fn apply_edits(text: &str, edits: &[TextEdit]) -> String {
+    let offset = |position: lsp_types::Position| {
+        let line_start: usize = text
+            .split_inclusive('\n')
+            .take(position.line as usize)
+            .map(str::len)
+            .sum();
+        let mut units = 0;
+        let mut offset = line_start;
+        for c in text[line_start..].chars() {
+            if units >= position.character as usize {
+                break;
+            }
+            units += c.len_utf16();
+            offset += c.len_utf8();
+        }
+        offset
+    };
+    let mut output = text.to_string();
+    for edit in edits.iter().rev() {
+        let range = offset(edit.range.start)..offset(edit.range.end);
+        output.replace_range(range, &edit.new_text);
+    }
+    output
+}
+
 #[test]
 fn formats_tex_and_bib_with_workspace_texfolia_toml() {
     let dir = tempdir().unwrap();
@@ -204,11 +231,12 @@ fn formats_tex_and_bib_with_workspace_texfolia_toml() {
         work_done_progress_params: Default::default(),
     });
     let edits = edits.expect("formatting edits");
+    // Only the indentation changes: one edit, before `\item`.
     assert_eq!(edits.len(), 1);
-    assert!(
-        edits[0].new_text.contains("    \\item Hello"),
-        "expected 4-space indentation from texfolia.toml, got:\n{}",
-        edits[0].new_text
+    assert_eq!(
+        apply_edits(unformatted, &edits),
+        "\\begin{itemize}\n    \\item Hello\n\\end{itemize}\n",
+        "expected 4-space indentation from texfolia.toml"
     );
 
     // .sty and .cls files should also format without emitting LaTeX lint diagnostics.
@@ -226,8 +254,7 @@ fn formats_tex_and_bib_with_workspace_texfolia_toml() {
             work_done_progress_params: Default::default(),
         })
         .expect("sty formatting edits");
-    assert_eq!(sty_edits.len(), 1);
-    assert!(sty_edits[0].new_text.contains("    \\item Style"));
+    assert!(apply_edits(unformatted_sty, &sty_edits).contains("\n    \\item Style\n"));
 
     // BibTeX files should format without emitting LaTeX lint diagnostics.
     let bib_path = dir.path().join("refs.bib");
@@ -246,11 +273,10 @@ fn formats_tex_and_bib_with_workspace_texfolia_toml() {
             work_done_progress_params: Default::default(),
         })
         .expect("bib formatting edits");
-    assert_eq!(bib_edits.len(), 1);
-    assert!(
-        bib_edits[0].new_text.contains("    author = {Knuth},"),
-        "expected 4-space indentation in .bib, got:\n{}",
-        bib_edits[0].new_text
+    assert_eq!(
+        apply_edits(unformatted_bib, &bib_edits),
+        "@article{knuth,\n    author = {Knuth},\n}\n",
+        "expected 4-space indentation in .bib"
     );
 
     client.shutdown();

@@ -7,6 +7,7 @@ extern crate alloc;
 pub mod config;
 pub mod diagnostics;
 mod document;
+pub mod format;
 pub mod includes;
 mod messages;
 pub mod rules;

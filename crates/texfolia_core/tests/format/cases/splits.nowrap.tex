@@ -1,0 +1,8 @@
+A \begin{center} split at whitespace \end{center}
+B{\begin{tikzcd} kept: the break would add a space\end{tikzcd}}
+C\centering\begin{tabular}{c} after a control word \end{tabular}
+$x\begin{array}{c} in math \end{array}$
+D.\section{Sections end the paragraph} text
+\begin{itemize}\item items too\end{itemize}
+\begin{center}\begin{tabular}{c}after a paragraph environment\end{tabular}\end{center}
+\newcommand{\fig}{\begin{figure}}

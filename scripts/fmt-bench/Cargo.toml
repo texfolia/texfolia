@@ -1,0 +1,19 @@
+# NAT-598: benchmarks and output comparison of the Texfolia formatter against
+# its baseline, upstream tex-fmt v0.5.7. A separate workspace, so tex-fmt and
+# its dependencies never build with (or ship in) the crates under crates/.
+[package]
+name = "fmt-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+tex-fmt = "=0.5.7"
+texfolia_core = { path = "../../crates/texfolia_core" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
