@@ -6,6 +6,8 @@ import {
   compileJobSchema,
   type CompileOptions,
   compileOptionsSchema,
+  type PrewarmJob,
+  prewarmJobSchema,
   type SavedOutput,
   writeArchive,
 } from "@texfolia/contracts/compiler";
@@ -122,9 +124,11 @@ export function createCompilerFixture(
 ) {
   const cancelled: string[] = [];
   const requests: FixtureRequest[] = [];
+  const prewarms: PrewarmJob[] = [];
   const held = new Set<string>();
   return {
     requests,
+    prewarms,
     cancelled,
     /** Forgets which projects it held, as a restart or a deploy does. */
     restart() {
@@ -134,6 +138,15 @@ export function createCompilerFixture(
       const { pathname } = new URL(path, "http://compiler");
       if (init.method === "DELETE") {
         cancelled.push(pathname.split("/").at(-1) ?? "");
+        return new Response(null, { status: 204 });
+      }
+      if (pathname === "/prewarm") {
+        const job = v.parse(
+          prewarmJobSchema,
+          await new Request("http://compiler/prewarm", init).json(),
+        );
+        prewarms.push(job);
+        held.add(job.projectId);
         return new Response(null, { status: 204 });
       }
       assert.equal(pathname, "/compile");

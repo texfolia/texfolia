@@ -207,7 +207,12 @@ test("recompiling unchanged sources short-circuits on matching digest and explic
     const started = performance.now();
     const firstSubmit = await coordinator().submit(
       firstId,
-      { engine: "pdflatex", mainFile: "main.tex", version: "same" },
+      {
+        engine: "pdflatex",
+        mainFile: "main.tex",
+        version: "same",
+        sources: [],
+      },
       "digest-same",
       "pro",
       undefined,
@@ -230,7 +235,12 @@ test("recompiling unchanged sources short-circuits on matching digest and explic
     const secondId = crypto.randomUUID();
     const secondSubmit = await coordinator().submit(
       secondId,
-      { engine: "pdflatex", mainFile: "main.tex", version: "same" },
+      {
+        engine: "pdflatex",
+        mainFile: "main.tex",
+        version: "same",
+        sources: [],
+      },
       "digest-same-2",
       "pro",
       undefined,
@@ -314,7 +324,12 @@ test("succeeded snapshot is published before slow reconcileJob finishes", async 
   try {
     await runtime.submit(
       projectId,
-      { engine: "pdflatex", mainFile: "main.tex", version: "fast" },
+      {
+        engine: "pdflatex",
+        mainFile: "main.tex",
+        version: "fast",
+        sources: [],
+      },
       { id, builtBy: "Ada", immediate: true },
     );
     for (let i = 0; i < 100; i++) {
@@ -504,6 +519,7 @@ test("a compiler that fails to save publishes nothing; retention removes old art
       engine: "pdflatex" as const,
       mainFile: "main.tex",
       version: "1",
+      sources: [],
     };
     const id = crypto.randomUUID();
     // Each submission starts its build itself.

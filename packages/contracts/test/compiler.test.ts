@@ -6,6 +6,7 @@ import { collectArchive, readArchive, writeArchive } from "../src/archive";
 import {
   compileHeaders,
   compileJobSchema,
+  maxCompileSources,
   type CompileOptions,
   compileOptionsSchema,
   encodeCompileHeaders,
@@ -184,14 +185,25 @@ test("options survive their headers, and invalid ones are refused", () => {
     ).toThrow();
 });
 
-test("a job names a project, one of the TeX Live engines and a main file", () => {
-  const job = { projectId: crypto.randomUUID(), mainFile: "main.tex" };
+test("a job names a project, one of the TeX Live engines, a main file and every source", () => {
+  const job = {
+    projectId: crypto.randomUUID(),
+    mainFile: "main.tex",
+    sources: [{ path: "main.tex", key: "", size: 0 }],
+  };
   for (const engine of compileEngines)
     expect(v.parse(compileJobSchema, { ...job, engine }).engine).toBe(engine);
   for (const change of [
     { engine: undefined },
     { engine: "tectonic" },
     { projectId: "project" },
+    { sources: undefined },
+    {
+      sources: Array.from(
+        { length: maxCompileSources + 1 },
+        () => job.sources[0],
+      ),
+    },
   ])
     expect(
       v.safeParse(compileJobSchema, { ...job, engine: "pdflatex", ...change })

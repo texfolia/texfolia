@@ -7,7 +7,11 @@ import (
 
 const maxProjectBytes = 10 * 1024 * 1024
 const maxArtifactBytes = 32 * 1024 * 1024
-const maxSourceFiles = 200
+
+// The app refuses larger projects first, with the same limit and message
+// (maxCompileSources).
+const maxSourceFiles = 2000
+const tooManyFiles = "Projects can have at most 2,000 files"
 
 // A project is a set of source paths, each hard-linked from a file on disk.
 type project struct {

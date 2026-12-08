@@ -30,6 +30,7 @@ import {
   compilerUrl,
   removeProject,
   saveFiles,
+  savedSources,
   saveProject,
   storageSettings,
 } from "./compiler-client";
@@ -126,6 +127,7 @@ async function submit(
       engine: options.engine ?? "pdflatex",
       mainFile: options.mainFile ?? "main.tex",
       version: `v${++version}`,
+      sources: await savedSources(projectId),
     }),
   });
   assert.equal(response.status, 202, await response.text());
@@ -185,17 +187,24 @@ try {
   assert.equal(new TextDecoder().decode(streamed.slice(0, 5)), "%PDF-");
   const firstJob = await settled(first);
   assert.equal(firstJob.status, "succeeded", JSON.stringify(firstJob));
+  const byPath = (sources: { path: string }[] = []) =>
+    sources.toSorted((a, b) => a.path.localeCompare(b.path));
   assert.deepEqual(
-    compiles.map(({ job }) => ({ ...job, sourceDateEpoch: undefined })),
+    compiles.map(({ job }) => ({
+      ...job,
+      sources: byPath(job.sources),
+      sourceDateEpoch: undefined,
+    })),
     [
       {
         projectId,
         engine: "pdflatex",
         mainFile: "main.tex",
+        sources: byPath(await savedSources(projectId)),
         sourceDateEpoch: undefined,
       },
     ],
-    "The coordinator names the saved project, not its sources",
+    "The coordinator lists the saved sources",
   );
   // TeX dates the PDF by when the build was asked for.
   assert(Number.isInteger(compiles[0]?.job.sourceDateEpoch));
@@ -357,6 +366,7 @@ try {
           engine: "pdflatex",
           mainFile: "main.tex",
           version: "v1",
+          sources: await savedSources(starterProject),
         }),
       });
       assert.equal(response.status, 202, await response.text());

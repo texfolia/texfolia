@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
@@ -23,11 +22,6 @@ type savedFile struct {
 	size int64
 }
 
-// projects lists a project's saved sources.
-type projects interface {
-	files(ctx context.Context, projectID string) ([]savedFile, error)
-}
-
 var errNotFound = errors.New("object not found")
 
 // objects is one storage bucket.
@@ -36,59 +30,11 @@ type objects interface {
 	put(ctx context.Context, key string, body io.Reader, size int64) error
 }
 
-// projectNode is a row of the app's project_node table.
-type projectNode struct {
-	id, parentID, name, kind string
-	objectKey                string
-	size                     int64
-}
-
 var emptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 // sourceHash reads the SHA-256 that names a saved source's object, as the
 // app's sourceHashFromKey does.
 var sourceHash = regexp.MustCompile(`(?:^|-)([0-9a-f]{64})$`)
-
-// savedFiles turns the file tree into project paths, as the app's
-// projectNodePaths does: a single root folder is the project itself.
-func savedFiles(projectID string, nodes []projectNode) ([]savedFile, error) {
-	byID := make(map[string]projectNode, len(nodes))
-	var roots []projectNode
-	for _, node := range nodes {
-		byID[node.id] = node
-		if node.parentID == "" {
-			roots = append(roots, node)
-		}
-	}
-	root := ""
-	if len(roots) == 1 && roots[0].kind == "folder" {
-		root = roots[0].id
-	}
-	prefix := "projects/" + projectID + "/sources/"
-	var files []savedFile
-	for _, node := range nodes {
-		if node.kind == "folder" {
-			continue
-		}
-		segments := []string{node.name}
-		visited := map[string]bool{node.id: true}
-		for parent := node.parentID; parent != "" && parent != root && !visited[parent]; {
-			visited[parent] = true
-			folder, found := byID[parent]
-			if !found {
-				break
-			}
-			segments = append([]string{folder.name}, segments...)
-			parent = folder.parentID
-		}
-		file, err := sourceFile(prefix, strings.Join(segments, "/"), node.objectKey, node.size)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, file)
-	}
-	return files, nil
-}
 
 // sourceFile names a saved source by the hash in its object key. A file with
 // no key was never saved and compiles as empty.
@@ -105,52 +51,28 @@ func sourceFile(prefix, path, key string, size int64) (savedFile, error) {
 	return file, nil
 }
 
-// sourceEntry is one saved source as the app read it when the build was
-// asked for, so the compiler need not read the project again.
+// sourceEntry is one saved source as the app read it when the compile or
+// prewarm was asked for. The app sends every source: the compiler has no
+// other way to list a project.
 type sourceEntry struct {
 	Path string `json:"path"`
 	Key  string `json:"key"`
 	Size int64  `json:"size"`
 }
 
-// listedFiles checks the sources a job lists as savedFiles checks rows.
+// listedFiles checks the sources a request lists. Each object must be one
+// of the project's saved sources.
 func listedFiles(projectID string, entries []sourceEntry) ([]savedFile, error) {
 	prefix := "projects/" + projectID + "/sources/"
 	files := make([]savedFile, 0, len(entries))
 	for _, entry := range entries {
 		file, err := sourceFile(prefix, entry.Path, entry.Key, entry.Size)
 		if err != nil {
-			return nil, &httpError{status: 400, message: "Invalid compile job"}
+			return nil, err
 		}
 		files = append(files, file)
 	}
 	return files, nil
-}
-
-type postgresProjects struct{ pool *pgxpool.Pool }
-
-func (p postgresProjects) files(ctx context.Context, projectID string) ([]savedFile, error) {
-	rows, err := p.pool.Query(ctx, `
-		SELECT n.id::text, coalesce(n.parent_id::text, ''), n.name, n.kind::text,
-		       coalesce(n.object_key, ''), n.size_bytes
-		FROM project_node n JOIN project p ON p.id = n.project_id
-		WHERE n.project_id = $1 AND n.deleted_at IS NULL AND p.deleted_at IS NULL`, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var nodes []projectNode
-	for rows.Next() {
-		var node projectNode
-		if err := rows.Scan(&node.id, &node.parentID, &node.name, &node.kind, &node.objectKey, &node.size); err != nil {
-			return nil, err
-		}
-		nodes = append(nodes, node)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return savedFiles(projectID, nodes)
 }
 
 type bucket struct {

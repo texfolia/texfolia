@@ -75,11 +75,8 @@ services:
       - path: apps/compiler/.env
         required: false
     environment:
-      DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
       S3_ENDPOINT_URL_S3: http://storage:9000
     depends_on:
-      db:
-        condition: service_healthy
       storage-setup:
         condition: service_completed_successfully
 

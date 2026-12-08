@@ -8,6 +8,7 @@ import {
   compileArchiveType,
   compileHeaders,
   type CompileJob,
+  type CompileSource,
   encodeCompileHeaders,
   type PrewarmJob,
   readCompilePlacement,
@@ -330,6 +331,7 @@ export async function prewarmCompiler(options: {
   projectId: string;
   engine?: CompileEngine;
   mainFile?: string;
+  sources: CompileSource[];
   fetch: FetchCompiler;
   timeoutMs?: number;
 }): Promise<boolean> {
@@ -339,6 +341,7 @@ export async function prewarmCompiler(options: {
     ...(options.engine && options.mainFile
       ? { mainFile: options.mainFile }
       : {}),
+    sources: options.sources,
   };
   try {
     const response = await options.fetch("/prewarm", {
@@ -442,7 +445,7 @@ export function createCompilerEngine(options: {
       mainFile: input.mainFile,
       ...(context.clean ? { clean: true } : {}),
       ...(context.fast && !context.clean ? { fast: true } : {}),
-      ...(input.sources ? { sources: input.sources } : {}),
+      sources: input.sources,
       ...(context.sourceDateEpoch !== undefined
         ? { sourceDateEpoch: context.sourceDateEpoch }
         : {}),

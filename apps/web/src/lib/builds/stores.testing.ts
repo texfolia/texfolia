@@ -47,4 +47,5 @@ export const emptyProject: BuildInput = {
   engine: "pdflatex",
   mainFile: "main.tex",
   version: "",
+  sources: [],
 };

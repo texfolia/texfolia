@@ -11,8 +11,6 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -57,24 +55,11 @@ func main() {
 			log.Fatalf("%s is not installed: %v", program, err)
 		}
 	}
-	pool, err := pgxpool.New(context.Background(), settings.databaseURL)
-	if err != nil {
-		log.Fatalf("DATABASE_URL: %v", err)
-	}
-	defer pool.Close()
-	// Warm the Postgres connection pool in the background during container
-	// startup so the first compile avoids TCP/TLS/auth handshake latency
-	// without delaying /health readiness or bootMs.
-	go func() {
-		pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = pool.Ping(pingCtx)
-	}()
 	buckets, err := newBuckets(settings.s3Endpoint, settings.s3AccessKey, settings.s3SecretKey, settings.s3Region, settings.sourcesBucket, settings.artifactsBucket)
 	if err != nil {
 		log.Fatal(err)
 	}
-	service, err := newService(settings, storage{projects: postgresProjects{pool}, sources: buckets[0], artifacts: buckets[1]})
+	service, err := newService(settings, storage{sources: buckets[0], artifacts: buckets[1]})
 	if err != nil {
 		log.Fatalf("Preparing %s failed: %v", settings.workDir, err)
 	}

@@ -14,42 +14,33 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"os"
-	"path"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 )
 
-// These run against the compiler image with Postgres and MinIO from
-// `bun run infra:start`. Most run in parallel, each with its own projects. A
-// compile is warm only on the slot that last built its project, so CI gives
-// the compiler more slots (COMPILE_SLOTS) than the tests have projects.
+// These run against the compiler image with MinIO from `bun run infra:start`.
+// Most run in parallel, each with its own projects. A compile is warm only on
+// the slot that last built its project, so CI gives the compiler more slots
+// (COMPILE_SLOTS) than the tests have projects.
 
 // The image's COMPILE_DIR.
 const imageCompileDir = "/var/lib/texfolia-compiler"
 
 type liveEnv struct {
 	url, token         string
-	pool               *pgxpool.Pool
 	sources, artifacts bucket
 }
 
 func setting(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
 
 var connect = sync.OnceValues(func() (*liveEnv, error) {
-	pool, err := pgxpool.New(context.Background(), setting("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/postgres"))
-	if err != nil {
-		return nil, err
-	}
 	buckets, err := newBuckets(setting("S3_ENDPOINT_URL_S3", "http://127.0.0.1:9000"), setting("S3_ACCESS_KEY_ID", "local_access_key_id"),
 		setting("S3_SECRET_ACCESS_KEY", "local_secret_access_key"), setting("S3_REGION", "local_region"),
 		setting("SOURCES_BUCKET", "texfolia-sources"), setting("ARTIFACTS_BUCKET", "texfolia-compilations"))
@@ -57,9 +48,9 @@ var connect = sync.OnceValues(func() (*liveEnv, error) {
 		return nil, err
 	}
 	return &liveEnv{
-		url:   setting("COMPILER_URL", "http://127.0.0.1:8080"),
-		token: setting("COMPILER_TOKEN", "local_compiler_token"),
-		pool:  pool, sources: buckets[0].(bucket), artifacts: buckets[1].(bucket),
+		url:     setting("COMPILER_URL", "http://127.0.0.1:8080"),
+		token:   setting("COMPILER_TOKEN", "local_compiler_token"),
+		sources: buckets[0].(bucket), artifacts: buckets[1].(bucket),
 	}, nil
 })
 
@@ -71,10 +62,12 @@ func randomUUID() string {
 	return text[:8] + "-" + text[8:12] + "-" + text[12:16] + "-" + text[16:20] + "-" + text[20:]
 }
 
-// liveProject is a project saved as the app saves it, owned by its own user.
+// liveProject is a project saved as the app saves it. listed is its sources
+// as last saved, which the app sends with every compile.
 type liveProject struct {
-	env *liveEnv
-	id  string
+	env    *liveEnv
+	id     string
+	listed *[]sourceEntry
 }
 
 func newProject(t *testing.T) liveProject {
@@ -83,16 +76,9 @@ func newProject(t *testing.T) liveProject {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, id := randomUUID(), randomUUID()
-	if _, err := env.pool.Exec(t.Context(), `INSERT INTO "user" (id, name, email, created_at, updated_at) VALUES ($1, 'Compiler integration', $1 || '@integration.test', now(), now())`, user); err != nil {
-		t.Fatal(err)
-	}
+	id := randomUUID()
 	t.Cleanup(func() {
 		ctx := context.Background()
-		// Deleting the user deletes the project and its nodes.
-		if _, err := env.pool.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, user); err != nil {
-			t.Error(err)
-		}
 		for _, b := range []bucket{env.sources, env.artifacts} {
 			for object := range b.client.ListObjects(ctx, b.name, minio.ListObjectsOptions{Prefix: "projects/" + id + "/", Recursive: true}) {
 				if object.Err == nil {
@@ -101,59 +87,22 @@ func newProject(t *testing.T) liveProject {
 			}
 		}
 	})
-	if _, err := env.pool.Exec(t.Context(), `INSERT INTO project (id, owner_id, name) VALUES ($1, $2, 'Compiler integration')`, id, user); err != nil {
-		t.Fatal(err)
-	}
-	return liveProject{env: env, id: id}
+	return liveProject{env: env, id: id, listed: &[]sourceEntry{}}
 }
 
-// save replaces the project's files: one root folder, a folder per directory,
-// and each file's source in the bucket under a fresh object key.
+// save replaces the project's files: each file's source in the bucket under
+// a fresh object key, as the app names them.
 func (p liveProject) save(t *testing.T, files map[string]string) {
 	t.Helper()
-	ctx := t.Context()
-	if _, err := p.env.pool.Exec(ctx, `DELETE FROM project_node WHERE project_id = $1`, p.id); err != nil {
-		t.Fatal(err)
-	}
-	insert := func(parent *string, name, kind, key string, size int) string {
-		var id string
-		err := p.env.pool.QueryRow(ctx, `INSERT INTO project_node (project_id, parent_id, name, kind, object_key, size_bytes)
-			VALUES ($1, $2, $3, $4, nullif($5, ''), $6) RETURNING id::text`, p.id, parent, name, kind, key, size).Scan(&id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	root := insert(nil, "project", "folder", "", 0)
-	folders := map[string]string{".": root}
-	var folder func(dir string) string
-	folder = func(dir string) string {
-		if id, found := folders[dir]; found {
-			return id
-		}
-		parent := folder(path.Dir(dir))
-		folders[dir] = insert(&parent, path.Base(dir), "folder", "", 0)
-		return folders[dir]
-	}
+	listed := make([]sourceEntry, 0, len(files))
 	for name, content := range files {
 		key := "projects/" + p.id + "/sources/" + randomUUID() + "-" + hashSource(content)
-		if err := p.env.sources.put(ctx, key, strings.NewReader(content), int64(len(content))); err != nil {
+		if err := p.env.sources.put(t.Context(), key, strings.NewReader(content), int64(len(content))); err != nil {
 			t.Fatal(err)
 		}
-		parent := folder(path.Dir(name))
-		insert(&parent, path.Base(name), "text", key, len(content))
+		listed = append(listed, sourceEntry{Path: name, Key: key, Size: int64(len(content))})
 	}
-	saved, err := postgresProjects{p.env.pool}.files(ctx, p.id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	paths := []string{}
-	for _, file := range saved {
-		paths = append(paths, file.path)
-	}
-	if expected := slices.Sorted(maps.Keys(files)); !slices.Equal(slices.Sorted(slices.Values(paths)), expected) {
-		t.Fatalf("saved %v, expected %v", paths, expected)
-	}
+	*p.listed = listed
 }
 
 func (p liveProject) sources(files map[string]string) compileRequest {
@@ -169,12 +118,14 @@ func withEngine(engine string) func(*compileRequest) {
 }
 
 type liveResponse struct {
-	env     *liveEnv
-	status  int
-	timing  engineTiming
-	entries map[string][]byte
-	result  resultEntry
-	body    []byte
+	env    *liveEnv
+	status int
+	// The X-Compile-Placement header: which slot ran it, and why.
+	placement placement
+	timing    engineTiming
+	entries   map[string][]byte
+	result    resultEntry
+	body      []byte
 }
 
 // compileLive saves the request's files, when it has any, then compiles them.
@@ -182,6 +133,9 @@ func (p liveProject) compileLive(t *testing.T, request compileRequest) liveRespo
 	t.Helper()
 	if request.files != nil {
 		p.save(t, request.files)
+	}
+	if request.job.Sources == nil {
+		request.job.Sources = *p.listed
 	}
 	request.id = randomUUID()
 	httpRequest := request.http(t, p.env.url)
@@ -196,6 +150,7 @@ func (p liveProject) compileLive(t *testing.T, request compileRequest) liveRespo
 		t.Fatal(err)
 	}
 	live := liveResponse{env: p.env, status: response.StatusCode, entries: map[string][]byte{}, body: body}
+	_ = json.Unmarshal([]byte(response.Header.Get("X-Compile-Placement")), &live.placement)
 	if raw := response.Header.Get("X-Compile-Timing"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &live.timing); err != nil {
 			t.Fatal(err)
@@ -456,4 +411,48 @@ func TestIntegrationXeLaTeXDrawsPSTricks(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
 	p.compiled(t, p.source(`\documentclass{article}\usepackage{pstricks}\begin{document}\begin{pspicture}(2,2)\psline(0,0)(2,2)\pscircle(1,1){0.5}\end{pspicture}\end{document}`).with(withEngine("xelatex")))
+}
+
+func TestIntegrationAThousandFilesPrewarmAndCompile(t *testing.T) {
+	t.Parallel()
+	p := newProject(t)
+	files := map[string]string{}
+	var main strings.Builder
+	main.WriteString(`\documentclass{article}` + "\n" + `\begin{document}` + "\n")
+	for i := range 999 {
+		name := fmt.Sprintf("chapters/part-%03d/section-%03d.tex", i/50, i)
+		files[name] = fmt.Sprintf("Section %d.\n", i)
+		main.WriteString(`\input{` + strings.TrimSuffix(name, ".tex") + "}\n")
+	}
+	main.WriteString(`\end{document}` + "\n")
+	files["main.tex"] = main.String()
+	p.save(t, files)
+
+	// A prewarm downloads every listed source, so the compile needs none.
+	body, err := json.Marshal(prewarmJob{ProjectID: p.id, Engine: "pdflatex", MainFile: "main.tex", Sources: *p.listed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPost, p.env.url+"/prewarm", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+p.env.token)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Compile-Affinity", p.id)
+	response, err := (&http.Client{Timeout: time.Minute}).Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNoContent || response.Header.Get("X-Compile-Placement") == "" {
+		t.Fatalf("prewarm answered %d without a slot", response.StatusCode)
+	}
+	live := p.compiled(t, p.sources(nil))
+	if live.placement.Outcome != outcomeAffinity {
+		t.Fatalf("the compile did not reuse the prewarmed slot: %+v", live.placement)
+	}
+	if !strings.HasPrefix(string(live.artifact(t, "main.pdf")), "%PDF") {
+		t.Fatal("no PDF")
+	}
 }

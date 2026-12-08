@@ -12,10 +12,12 @@ import { project, projectNode, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { readSourceTree } from "#/lib/builds/source-tree";
 import { hashSource } from "#/lib/storage";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
 
-// Saves projects to Postgres and MinIO and compiles them through the Go service.
+// Saves projects to Postgres and MinIO and compiles them through the Go
+// service, listing their sources as the app does.
 export type Files = Record<string, string | Uint8Array<ArrayBuffer>>;
 
 const env = process.env;
@@ -189,6 +191,13 @@ export async function removeProject(projectId: string) {
   }
 }
 
+/** The saved project's sources, read from Postgres as a build reads them. */
+export async function savedSources(projectId: string) {
+  const tree = await withDb((db) => readSourceTree(db, projectId));
+  if (!tree) throw new Error(`Project ${projectId} is not saved`);
+  return (await tree.snapshot()).sources;
+}
+
 /** Compiles a saved project on the compiler, as the build coordinator does. */
 export async function compileOnCompiler(
   projectId: string,
@@ -200,6 +209,7 @@ export async function compileOnCompiler(
     engine: options.engine ?? "pdflatex",
     mainFile: options.mainFile ?? "main.tex",
     ...(options.clean ? { clean: true } : {}),
+    sources: await savedSources(projectId),
   };
   const response = await fetch(new URL("/compile", compilerUrl), {
     method: "POST",

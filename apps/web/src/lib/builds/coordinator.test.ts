@@ -530,7 +530,7 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
     const secondId = crypto.randomUUID();
     await core.submit(
       firstId,
-      { engine: "pdflatex", mainFile: "main.tex", version: "v1" },
+      { engine: "pdflatex", mainFile: "main.tex", version: "v1", sources: [] },
       "sub-1",
       "pro",
       undefined,
@@ -563,7 +563,7 @@ test("normalized recentJobs stay out of saved state blobs and wire broadcasts st
     // Submitting a second build moves the first into normalized recentJobs, not state_chunks.
     await core.submit(
       secondId,
-      { engine: "pdflatex", mainFile: "main.tex", version: "v2" },
+      { engine: "pdflatex", mainFile: "main.tex", version: "v2", sources: [] },
       "sub-2",
       "pro",
       undefined,
@@ -619,7 +619,7 @@ test("due builds start on the submitting request, and the alarm is only a watchd
     // An auto-compile has no server-side debounce either.
     await core.submit(
       crypto.randomUUID(),
-      { engine: "pdflatex", mainFile: "main.tex", version: "v1" },
+      { engine: "pdflatex", mainFile: "main.tex", version: "v1", sources: [] },
       "sub-1",
       "pro",
       undefined,
@@ -680,7 +680,7 @@ test("admission's reservation runs the first attempt, and a build that never run
   const submit = (version: string, reservation: string, immediate = false) =>
     core.submit(
       crypto.randomUUID(),
-      { engine: "pdflatex", mainFile: "main.tex", version },
+      { engine: "pdflatex", mainFile: "main.tex", version, sources: [] },
       `sub-${version}`,
       "pro",
       undefined,
@@ -761,7 +761,7 @@ test("a small finished PDF is pushed before the snapshot that names it", async (
     const id = crypto.randomUUID();
     await core.submit(
       id,
-      { engine: "pdflatex", mainFile: "main.tex", version: "v1" },
+      { engine: "pdflatex", mainFile: "main.tex", version: "v1", sources: [] },
       "sub-1",
       "pro",
       undefined,

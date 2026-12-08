@@ -23,10 +23,18 @@ import { EngineError, HttpError } from "./types";
 import type { Engine } from "./types";
 
 const projectId = crypto.randomUUID();
+const sources = [
+  {
+    path: "main.tex",
+    key: `projects/${projectId}/sources/${"a".repeat(64)}`,
+    size: 5,
+  },
+];
 const input: BuildInput = {
   engine: "pdflatex",
   mainFile: "main.tex",
   version: "v1",
+  sources,
 };
 
 function harness(
@@ -80,8 +88,14 @@ test("the compiler gets a job naming the saved project, and reports where it ran
   await run({ clean: true }, { engine: "xelatex", mainFile: "paper/a.tex" });
 
   expect(compiler.requests.map(({ job }) => job)).toEqual([
-    { projectId, engine: "pdflatex", mainFile: "main.tex" },
-    { projectId, engine: "xelatex", mainFile: "paper/a.tex", clean: true },
+    { projectId, engine: "pdflatex", mainFile: "main.tex", sources },
+    {
+      projectId,
+      engine: "xelatex",
+      mainFile: "paper/a.tex",
+      clean: true,
+      sources,
+    },
   ]);
   expect(first.timing).toMatchObject({ containerStartMs: 1, prewarmed: true });
   expect((await run()).timing.prewarmed).toBe(false);
@@ -491,6 +505,7 @@ test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from p
   expect(
     await prewarmCompiler({
       projectId,
+      sources,
       engine: "pdflatex",
       fetch: stickyFetch,
     }),
@@ -514,6 +529,7 @@ test("sticky fetch forwards X-Compile-Affinity and Cloud Run GAESA cookie from p
 test("prewarmCompiler never throws when the compiler is unreachable", async () => {
   const ok = await prewarmCompiler({
     projectId,
+    sources,
     engine: "pdflatex",
     fetch: async () => {
       throw new Error("network down");
@@ -533,6 +549,7 @@ test("prewarmCompiler sends mainFile only when engine is set", async () => {
   expect(
     await prewarmCompiler({
       projectId,
+      sources,
       engine: "pdflatex",
       mainFile: "main.tex",
       fetch,
@@ -541,14 +558,15 @@ test("prewarmCompiler sends mainFile only when engine is set", async () => {
   expect(
     await prewarmCompiler({
       projectId,
+      sources,
       mainFile: "main.tex",
       fetch,
     }),
   ).toBe(true);
 
   expect(bodies).toEqual([
-    { projectId, engine: "pdflatex", mainFile: "main.tex" },
-    { projectId },
+    { projectId, engine: "pdflatex", mainFile: "main.tex", sources },
+    { projectId, sources },
   ]);
 });
 

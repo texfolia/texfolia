@@ -16,8 +16,9 @@ import (
 	"time"
 )
 
-// Room for a list of 200 sources at the longest paths.
-const maxJobBytes = 512 * 1024
+// Room for a list of maxSourceFiles sources at the longest paths, each with
+// its JSON escapes and object key.
+const maxJobBytes = 2 * 1024 * 1024
 
 // The body of POST /compile. The compiler reads the sources the app saved.
 type job struct {
@@ -28,13 +29,16 @@ type job struct {
 	Clean bool `json:"clean"`
 	// Run a single TeX pass reusing cached auxiliary files when available.
 	Fast bool `json:"fast"`
-	// The saved sources the app read when the build was asked for. Without
-	// them the compiler reads the project from Postgres.
-	Sources []sourceEntry `json:"sources,omitempty"`
+	// Every saved source, as the app read it when the build was asked for.
+	// Required: the compiler has no other way to list a project.
+	Sources []sourceEntry `json:"sources"`
 	// Seconds since the Unix epoch that TeX writes as the PDF's creation date
 	// and derives its /ID from, so the same sources give the same bytes.
 	// TeX's date macros still read the clock (no FORCE_SOURCE_DATE).
 	SourceDateEpoch int64 `json:"sourceDateEpoch,omitempty"`
+
+	// Sources, checked.
+	files []savedFile
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)
@@ -44,7 +48,7 @@ func parseJob(body io.Reader) (*job, error) {
 	decoder := json.NewDecoder(io.LimitReader(body, maxJobBytes))
 	decoder.DisallowUnknownFields()
 	var parsed job
-	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) {
+	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) || parsed.Sources == nil {
 		return nil, invalid
 	}
 	if _, known := engines[parsed.Engine]; !known {
@@ -56,6 +60,11 @@ func parseJob(body io.Reader) (*job, error) {
 	if !sourcePath(parsed.MainFile) || !strings.HasSuffix(parsed.MainFile, ".tex") {
 		return nil, &httpError{status: 400, message: "Invalid main file"}
 	}
+	files, err := listedFiles(parsed.ProjectID, parsed.Sources)
+	if err != nil {
+		return nil, invalid
+	}
+	parsed.files = files
 	return &parsed, nil
 }
 
@@ -65,6 +74,10 @@ type prewarmJob struct {
 	ProjectID string `json:"projectId"`
 	Engine    string `json:"engine,omitempty"`
 	MainFile  string `json:"mainFile,omitempty"`
+	// Every saved source, as for a compile.
+	Sources []sourceEntry `json:"sources"`
+
+	files []savedFile
 }
 
 func parsePrewarmJob(body io.Reader) (*prewarmJob, error) {
@@ -72,7 +85,7 @@ func parsePrewarmJob(body io.Reader) (*prewarmJob, error) {
 	decoder := json.NewDecoder(io.LimitReader(body, maxJobBytes))
 	decoder.DisallowUnknownFields()
 	var parsed prewarmJob
-	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) {
+	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) || parsed.Sources == nil {
 		return nil, invalid
 	}
 	if parsed.Engine != "" {
@@ -83,6 +96,11 @@ func parsePrewarmJob(body io.Reader) (*prewarmJob, error) {
 	if parsed.MainFile != "" && (parsed.Engine == "" || !sourcePath(parsed.MainFile) || !strings.HasSuffix(parsed.MainFile, ".tex")) {
 		return nil, &httpError{status: 400, message: "Invalid main file"}
 	}
+	files, err := listedFiles(parsed.ProjectID, parsed.Sources)
+	if err != nil {
+		return nil, invalid
+	}
+	parsed.files = files
 	return &parsed, nil
 }
 
@@ -128,7 +146,7 @@ func buildKey(projectID, compileID, path string) string {
 // checkFiles holds a saved project to the limits every compile has.
 func checkFiles(mainFile string, files []savedFile) error {
 	if len(files) > maxSourceFiles {
-		return &httpError{status: 422, message: "Projects can have at most 200 files"}
+		return &httpError{status: 422, message: tooManyFiles}
 	}
 	paths := make(map[string]bool, len(files))
 	var size int64

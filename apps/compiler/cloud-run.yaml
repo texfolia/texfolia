@@ -48,11 +48,6 @@ spec:
                 secretKeyRef:
                   name: compiler-token
                   key: latest
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: compiler-database-url
-                  key: latest
             - name: S3_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:

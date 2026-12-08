@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -284,12 +282,7 @@ func TestPrewarmHydratesSlotAndNextCompileIsAffinityWarm(t *testing.T) {
 	}
 	store.artifacts.objects[cacheKey(testProject, "pdflatex")] = packed
 
-	body, _ := json.Marshal(prewarmJob{ProjectID: testProject, Engine: "pdflatex"})
-	req := httptest.NewRequest(http.MethodPost, "/prewarm", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	rec := prewarm(t, handler, prewarmJob{ProjectID: testProject, Engine: "pdflatex"})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("prewarm status = %d, body = %s", rec.Code, rec.Body)
 	}
@@ -329,12 +322,7 @@ func TestPrewarmDoesNotEvictWarmProjects(t *testing.T) {
 	}
 
 	// Prewarm for a different project when the only slot holds testProject must be a no-op.
-	body, _ := json.Marshal(prewarmJob{ProjectID: otherID, Engine: "pdflatex"})
-	req := httptest.NewRequest(http.MethodPost, "/prewarm", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	rec := prewarm(t, handler, prewarmJob{ProjectID: otherID, Engine: "pdflatex"})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("prewarm status = %d", rec.Code)
 	}

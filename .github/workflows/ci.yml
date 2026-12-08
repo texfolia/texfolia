@@ -213,6 +213,8 @@ jobs:
     env:
       COMPILER_URL: http://127.0.0.1:8080
       COMPILER_CONTAINER: texfolia-compiler
+      # The web suites' Postgres; the compiler has no database.
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/compiler-image
@@ -248,7 +250,7 @@ jobs:
           until [ -f "$RUNNER_TEMP/services.status" ]; do sleep 1; done
           cat "$RUNNER_TEMP/services.log"
           test "$(cat "$RUNNER_TEMP/services.status")" = 0
-          bun --env-file=apps/compiler/.env.example run db:push
+          bun run db:push
       - name: Wait for the compiler image
         run: |
           until [ -f "$RUNNER_TEMP/image.status" ]; do sleep 2; done
@@ -301,15 +303,10 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       # In the background, like the image: its pulls share the network with
       # the base, and dependencies needn't wait for them.
-      - name: Start Postgres and MinIO
+      - name: Start MinIO
         run: |
           grep -E '^[A-Z_][A-Z0-9_]*=' apps/compiler/.env.example >> "$GITHUB_ENV"
-          nohup sh -c '{ docker compose up --wait db storage && docker compose run --rm storage-setup; } > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.status"' > /dev/null 2>&1 &
-      # Only drizzle-kit is needed here to push the schema; installing just
-      # @texfolia/db avoids restoring the full monorepo cache while Docker pulls.
-      - uses: ./.github/actions/setup-bun
-      - name: Install database tooling
-        run: bun install --frozen-lockfile --filter=@texfolia/db
+          nohup sh -c '{ docker compose up --wait storage && docker compose run --rm storage-setup; } > "$RUNNER_TEMP/services.log" 2>&1; echo $? > "$RUNNER_TEMP/services.status"' > /dev/null 2>&1 &
       - uses: actions/setup-go@v6
         with:
           go-version-file: apps/compiler/go.mod
@@ -325,12 +322,11 @@ jobs:
             CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$RUNNER_TEMP/compiler" .
           fi
           go test -tags integration -run Integration -count=1 -c -o "$RUNNER_TEMP/integration.test" .
-      - name: Apply database schema
+      - name: Wait for MinIO
         run: |
           until [ -f "$RUNNER_TEMP/services.status" ]; do sleep 1; done
           cat "$RUNNER_TEMP/services.log"
           test "$(cat "$RUNNER_TEMP/services.status")" = 0
-          bun --env-file=apps/compiler/.env.example run db:push
       - name: Wait for the compiler image
         run: |
           until [ -f "$RUNNER_TEMP/image.status" ]; do sleep 2; done

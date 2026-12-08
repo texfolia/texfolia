@@ -4,6 +4,10 @@ import {
   defaultCompileEngine,
   jobIdSchema,
 } from "@texfolia/contracts";
+import {
+  maxCompileSources,
+  tooManyCompileSources,
+} from "@texfolia/contracts/compiler";
 import type { ProductPlan } from "@texfolia/contracts/plans";
 import { createDb, type Db } from "@texfolia/db";
 import { project } from "@texfolia/db/schema";
@@ -492,6 +496,8 @@ export class ProjectBuilds extends LiveProject {
         return reject(400, error.message);
       throw error;
     }
+    if (snapshot.sources.length > maxCompileSources)
+      return reject(422, tooManyCompileSources);
     const [resolvedPlan, engine] = await Promise.all([
       plan,
       this.engineFor(projectId, current, snapshot.configKey),
@@ -535,7 +541,10 @@ export class ProjectBuilds extends LiveProject {
   }
 
   // The tree in memory when the request agrees with it, else Postgres's.
-  private async sourceTree(projectId: string, request: CompileRequest) {
+  private async sourceTree(
+    projectId: string,
+    request: Pick<CompileRequest, "saved" | "known" | "structure"> = {},
+  ) {
     const cached =
       this.tree && Date.now() - this.tree.loadedAt < sourceTreeMs
         ? this.tree
@@ -596,6 +605,8 @@ export class ProjectBuilds extends LiveProject {
    * Single best-effort slot pre-warm on workspace open. Throttled per project
    * DO instance so refreshes or multiple tabs do not spam the compiler, and
    * never schedules timers or keepalives so Cloud Run scales back to zero.
+   * The compiler downloads the sources listed in the tree, which the next
+   * build reuses.
    */
   prewarm(projectId: string, engine?: CompileEngine, mainFile?: string) {
     const now = Date.now();
@@ -603,7 +614,21 @@ export class ProjectBuilds extends LiveProject {
     this.lastWarmAt = now;
     const stickyFetch = this.stickyCompiler(projectId);
     this.ctx.waitUntil(
-      prewarmCompiler({ projectId, engine, mainFile, fetch: stickyFetch }),
+      (async () => {
+        const tree = await this.sourceTree(projectId);
+        if (!tree) return;
+        const { sources } = await tree.snapshot();
+        if (sources.length > maxCompileSources) return;
+        await prewarmCompiler({
+          projectId,
+          engine,
+          mainFile,
+          sources,
+          fetch: stickyFetch,
+        });
+      })().catch(() => {
+        // Pre-warming is best-effort; compilation works without it.
+      }),
     );
   }
 
