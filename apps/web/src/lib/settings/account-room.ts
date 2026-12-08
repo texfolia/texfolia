@@ -150,12 +150,14 @@ export class AccountSettings extends DurableObject<Env> {
       )
       .toArray()[0];
     if (row) {
-      Y.applyUpdate(doc, readSnapshot(sql, id, row.snapshot));
       let count = 0;
-      for (const update of readUpdates(sql, id)) {
-        Y.applyUpdate(doc, update);
-        count++;
-      }
+      doc.transact(() => {
+        Y.applyUpdate(doc, readSnapshot(sql, id, row.snapshot));
+        for (const update of readUpdates(sql, id)) {
+          Y.applyUpdate(doc, update);
+          count++;
+        }
+      });
       this.updateCounts.set(id, count);
     } else {
       const owner = this.owner();

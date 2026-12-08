@@ -56,7 +56,7 @@ import {
   projectCollaborationAccess,
   scratchpadAccess,
   type SourceNode,
-  sourceNode,
+  sourceNodes,
 } from "./sources";
 import {
   appendUpdate,
@@ -106,9 +106,11 @@ type SingleAttachment = v.InferOutput<typeof singleAttachmentSchema>;
 type MultiplexAttachment = v.InferOutput<typeof multiplexAttachmentSchema>;
 type Attachment = v.InferOutput<typeof attachmentSchema>;
 type DocumentInfo = { nodeId: string; projectId: string };
+// A tab's cursor state, parsed; null when it shows none.
+type CursorState = ReturnType<typeof readAwareness>["state"];
 type AwarenessState = {
   clock: number;
-  cursor: string | null;
+  state: CursorState;
   at: number;
 };
 const multiplexTag = "multiplex";
@@ -156,7 +158,14 @@ function isPresence(message: ServerMessage) {
   return message.type === "awareness" || message.type === "people";
 }
 
-const saveDelayMs = 2000;
+// Autosave waits for typing to pause, but no longer than the max wait, so a
+// burst of typing writes one source object rather than one every few seconds.
+// Explicit saves, compiles and the last viewer leaving save at once.
+const saveIdleMs = 5000;
+const saveMaxWaitMs = 30_000;
+// The least time between save alarms, so a stuck document cannot spin them.
+const saveGapMs = 1000;
+const compactDelayMs = 2000;
 const saveRetryMs = 5000;
 const maxSaveRetryMs = 5 * 60_000;
 const compactUpdateCount = 64;
@@ -231,6 +240,10 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private failedSaves = new Map<string, { count: number; retryAt: number }>();
   // Counts a document's accepted edits, so a save knows whether more arrived.
   private edits = new Map<string, number>();
+  // When each unsaved document was first and last edited, for the autosave
+  // debounce. A dirty document missing here (after a restart, or once nobody
+  // has it open) is due at once.
+  private unsavedEdits = new Map<string, { first: number; last: number }>();
   // Documents whose row is known to be dirty, so edits skip rewriting it.
   private dirty = new Set<string>();
   // Counts changes to the object a document is saved as.
@@ -240,6 +253,12 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private access = new Map<string, { canWrite: boolean; at: number }>();
   private accessGeneration = 0;
   private verification: Promise<void> = Promise.resolve();
+  // Source node reads waiting for the next batch, by project and file.
+  private sourceReads = new Map<
+    string,
+    Map<string, ReturnType<typeof Promise.withResolvers<SourceNode>>[]>
+  >();
+  private readingSources = false;
   private alarms: DutyAlarm<"save" | "access" | "compact">;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -272,7 +291,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       if ((await ctx.storage.getAlarm()) !== null) return;
       const now = Date.now();
       if (this.dirtyDocuments().length)
-        await this.alarms.planBy("save", now + saveDelayMs);
+        await this.alarms.planBy("save", now + saveGapMs);
       await this.alarms.setNext();
     });
     ctx.setWebSocketAutoResponse(
@@ -528,6 +547,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
     this.changed(nodeId);
     this.edits.delete(nodeId);
     this.dirty.delete(nodeId);
+    this.unsavedEdits.delete(nodeId);
     this.failedSaves.delete(nodeId);
     this.needsCompaction.delete(nodeId);
     // Even when storage fails, nobody goes on editing a deleted file.
@@ -688,14 +708,17 @@ export class ProjectCollaboration extends DurableObject<Env> {
       )
       .one();
     const doc = new Y.Doc();
-    Y.applyUpdate(doc, readSnapshot(sql, nodeId, snapshot));
     let count = 0;
     let bytes = 0;
-    for (const update of readUpdates(sql, nodeId)) {
-      Y.applyUpdate(doc, update);
-      count++;
-      bytes += update.byteLength;
-    }
+    // One transaction, so Yjs cleans up and merges structs once, not per update.
+    doc.transact(() => {
+      Y.applyUpdate(doc, readSnapshot(sql, nodeId, snapshot));
+      for (const update of readUpdates(sql, nodeId)) {
+        Y.applyUpdate(doc, update);
+        count++;
+        bytes += update.byteLength;
+      }
+    });
     this.journalStats.set(nodeId, { count, bytes });
     if (count >= compactUpdateCount || bytes >= compactUpdateBytes)
       this.needsCompaction.add(nodeId);
@@ -749,6 +772,51 @@ export class ProjectCollaboration extends DurableObject<Env> {
   // Runs in the document's queue. Loading reconciles with Postgres; a document in
   // memory reconciles only when the caller already read its node, so edits do not
   // query the database.
+  // Reads a file's saved version. Reads asked for while one runs wait and go
+  // together, so tabs opening at once share a query and a connection.
+  private readSourceNode(projectId: string, nodeId: string) {
+    const waiter = Promise.withResolvers<SourceNode>();
+    let nodes = this.sourceReads.get(projectId);
+    if (!nodes) {
+      nodes = new Map();
+      this.sourceReads.set(projectId, nodes);
+    }
+    const waiters = nodes.get(nodeId);
+    if (waiters) waiters.push(waiter);
+    else nodes.set(nodeId, [waiter]);
+    if (!this.readingSources) {
+      this.readingSources = true;
+      queueMicrotask(() => void this.readSourceNodes());
+    }
+    return waiter.promise;
+  }
+
+  private async readSourceNodes() {
+    while (this.sourceReads.size) {
+      const batches = [...this.sourceReads];
+      this.sourceReads.clear();
+      await Promise.all(
+        batches.map(async ([projectId, nodes]) => {
+          try {
+            const found = await this.withDb((db) =>
+              sourceNodes(db, projectId, [...nodes.keys()]),
+            );
+            for (const [nodeId, waiters] of nodes) {
+              const node = found.get(nodeId);
+              for (const waiter of waiters)
+                if (node) waiter.resolve(node);
+                else waiter.reject(new Error("File not found"));
+            }
+          } catch (error) {
+            for (const waiters of nodes.values())
+              for (const waiter of waiters) waiter.reject(error);
+          }
+        }),
+      );
+    }
+    this.readingSources = false;
+  }
+
   private async document(info: DocumentInfo, read?: ReadNode) {
     const { nodeId, projectId } = info;
     // Nothing changes the version while this runs, but something may have since
@@ -761,8 +829,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       return cached;
     }
     if (nodeId === scratchpadId) return this.scratchpad(projectId);
-    const source =
-      node ?? (await this.withDb((db) => sourceNode(db, projectId, nodeId)));
+    const source = node ?? (await this.readSourceNode(projectId, nodeId));
     const row = this.row(nodeId);
     if (!row) {
       const object = source.objectKey
@@ -1192,16 +1259,15 @@ export class ProjectCollaboration extends DurableObject<Env> {
     const shouldCompact =
       stats.count >= compactUpdateCount || stats.bytes >= compactUpdateBytes;
     if (shouldCompact) this.needsCompaction.add(nodeId);
-    if (saves)
-      await this.alarms.planBy(
-        "save",
-        Math.max(
-          Date.now() + saveDelayMs,
-          this.failedSaves.get(nodeId)?.retryAt ?? 0,
-        ),
-      );
-    else if (shouldCompact)
-      await this.alarms.planBy("compact", Date.now() + saveDelayMs);
+    if (saves) {
+      const now = Date.now();
+      const unsaved = this.unsavedEdits.get(nodeId);
+      if (unsaved) unsaved.last = now;
+      else this.unsavedEdits.set(nodeId, { first: now, last: now });
+      // Moves only earlier, so a keystroke rarely touches the alarm.
+      await this.alarms.planBy("save", this.saveDueAt(nodeId));
+    } else if (shouldCompact)
+      await this.alarms.planBy("compact", Date.now() + compactDelayMs);
     await this.broadcast(nodeId, { type: "update", update: bytes }, from);
   }
 
@@ -1251,7 +1317,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       if (isAnonymous(info.userId)) return;
       const clientId = this.socketDocClientId(info.sessionId, nodeId);
       if (clientId === undefined) return;
-      const { clock, cursor } = readAwareness(data.update, clientId);
+      const { clock, state } = readAwareness(data.update, clientId);
       let sessionAwareness = this.awarenessState.get(info.sessionId);
       const prev = sessionAwareness?.get(nodeId);
       if (prev && clock < prev.clock) return;
@@ -1260,10 +1326,10 @@ export class ProjectCollaboration extends DurableObject<Env> {
         sessionAwareness = new Map();
         this.awarenessState.set(info.sessionId, sessionAwareness);
       }
-      sessionAwareness.set(nodeId, { clock, cursor, at: Date.now() });
+      sessionAwareness.set(nodeId, { clock, state, at: Date.now() });
       await this.broadcast(
         nodeId,
-        this.presenceFor(info, clientId, clock, cursor),
+        this.presenceFor(info, clientId, clock, state),
         ws,
       );
       if (previousActiveNodeId !== nodeId) this.broadcastPeople(ws);
@@ -1283,11 +1349,18 @@ export class ProjectCollaboration extends DurableObject<Env> {
       const access = this.verified(info.userId);
       if (!access) throw new Error("Project not found");
       if (isAnonymous(info.userId)) return;
-      const { clock, cursor } = readAwareness(data.update, info.clientId);
+      const { clock, cursor, state } = readAwareness(
+        data.update,
+        info.clientId,
+      );
       if (info.awareness && clock < info.awareness.clock) return;
       const previousActiveNodeId = this.present().get(info.userId)?.nodeId;
       info.awareness = { clock, cursor, at: Date.now() };
-      await this.broadcast(info.nodeId, this.presence(info), ws);
+      await this.broadcast(
+        info.nodeId,
+        this.presenceFor(info, info.clientId, clock, state),
+        ws,
+      );
       if (previousActiveNodeId !== info.nodeId) this.broadcastPeople(ws);
     } catch (error) {
       await this.reportError(ws, error);
@@ -1374,6 +1447,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private async sendPeerAwareness(ws: WebSocket, nodeId: string) {
     this.ensureSocketDocsLoaded();
     const cutoff = Date.now() - 30_000;
+    const messages: ServerMessage[] = [];
     for (const peer of this.openSockets(nodeId)) {
       if (peer === ws) continue;
       const other = this.info(peer);
@@ -1381,19 +1455,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
         const clientId = this.sessionDocs.get(other.sessionId)?.get(nodeId);
         const awareness = this.awarenessState.get(other.sessionId)?.get(nodeId);
         if (clientId !== undefined && awareness && awareness.at >= cutoff)
-          await this.send(
-            ws,
-            this.presenceFor(
-              other,
-              clientId,
-              awareness.clock,
-              awareness.cursor,
-            ),
-            nodeId,
+          messages.push(
+            this.presenceFor(other, clientId, awareness.clock, awareness.state),
           );
       } else if (other.awareness && other.awareness.at >= cutoff)
-        await this.send(ws, this.presence(other), nodeId);
+        messages.push(this.presence(other));
     }
+    // Each peer's presence stands alone, so the order they arrive in is moot.
+    await Promise.all(
+      messages.map((message) => this.send(ws, message, nodeId)),
+    );
   }
 
   // Handles a multiplexed message in its document's queue.
@@ -1424,6 +1495,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
           await this.broadcast(nodeId, { type: "awareness", update }, ws);
           if (!isAnonymous(info.userId)) this.broadcastPeople(ws);
         }
+        await this.saveWhenClosed(nodeId);
         return undefined;
       }
       await this.verify([ws]);
@@ -1560,23 +1632,26 @@ export class ProjectCollaboration extends DurableObject<Env> {
     info: Attachment,
     clientId: number,
     clock: number,
-    cursor: string | null,
+    state: CursorState,
   ): ServerMessage {
     return {
       type: "awareness",
       update: awarenessFrame(
         clientId,
         clock,
-        cursor === null
-          ? null
-          : { cursor: JSON.parse(cursor) as unknown, user: this.user(info) },
+        state && { cursor: state.cursor, user: this.user(info) },
       ),
     };
   }
 
   private presence(info: SingleAttachment): ServerMessage {
     const { clock, cursor } = info.awareness ?? { clock: 0, cursor: null };
-    return this.presenceFor(info, info.clientId, clock, cursor);
+    // Socket attachments keep the cursor as JSON to stay small.
+    const state =
+      cursor === null
+        ? null
+        : { cursor: JSON.parse(cursor) as NonNullable<CursorState>["cursor"] };
+    return this.presenceFor(info, info.clientId, clock, state);
   }
 
   // Saves a document's current text. Returns null when the file is gone.
@@ -1624,16 +1699,27 @@ export class ProjectCollaboration extends DurableObject<Env> {
   }
 
   private async persist(nodeId: string) {
-    const pending = await this.enqueue(nodeId, async () => {
+    const read = await this.enqueue(nodeId, async () => {
       const row = this.row(nodeId);
       if (!row) return null;
       const doc = this.documents.get(nodeId) ?? this.load(nodeId);
-      const value = doc.getText("source").toString();
-      const edits = this.edits.get(nodeId) ?? 0;
-      const upload = await prepareSourceBytes(
-        row.project_id,
-        new TextEncoder().encode(value),
-      );
+      return {
+        projectId: row.project_id,
+        value: doc.getText("source").toString(),
+        edits: this.edits.get(nodeId) ?? 0,
+        startedAt: Date.now(),
+      };
+    });
+    if (!read) return null;
+    // Encoding and hashing stay out of the queue, so edits keep flowing.
+    const upload = await prepareSourceBytes(
+      read.projectId,
+      new TextEncoder().encode(read.value),
+    );
+    const pending = await this.enqueue(nodeId, async () => {
+      const row = this.row(nodeId);
+      // Removed meanwhile.
+      if (!row) return null;
       const expectedObjectKeys = [
         row.object_key,
         ...this.unfinishedSaves(nodeId),
@@ -1644,16 +1730,11 @@ export class ProjectCollaboration extends DurableObject<Env> {
         nodeId,
         upload.objectKey,
       );
-      return {
-        projectId: row.project_id,
-        value,
-        edits,
-        upload,
-        expectedObjectKeys,
-      };
+      return expectedObjectKeys;
     });
     if (!pending) return null;
-    const { projectId, value, edits, upload, expectedObjectKeys } = pending;
+    const { projectId, value, edits, startedAt } = read;
+    const expectedObjectKeys = pending;
     let version;
     try {
       version = await this.limitSaves(() =>
@@ -1681,7 +1762,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
         const clean = (this.edits.get(nodeId) ?? 0) === edits;
         this.recordSave(nodeId, { ...version, clean, final: true });
         this.failedSaves.delete(nodeId);
-        if (!clean) await this.alarms.planBy("save", Date.now() + saveDelayMs);
+        if (clean) this.unsavedEdits.delete(nodeId);
+        else {
+          // The edits that missed this save came after it read the text.
+          const unsaved = this.unsavedEdits.get(nodeId);
+          if (unsaved) unsaved.first = Math.max(unsaved.first, startedAt);
+          await this.alarms.planBy(
+            "save",
+            Math.max(this.saveDueAt(nodeId), Date.now() + saveGapMs),
+          );
+        }
         if (this.needsCompaction.has(nodeId)) this.compactLoaded(nodeId);
       }
       return { ...version, value };
@@ -1689,10 +1779,31 @@ export class ProjectCollaboration extends DurableObject<Env> {
     return saved && { projectId, saved };
   }
 
+  // When autosave should save a dirty document.
+  private saveDueAt(nodeId: string) {
+    const unsaved = this.unsavedEdits.get(nodeId);
+    const settledAt = unsaved
+      ? Math.min(unsaved.last + saveIdleMs, unsaved.first + saveMaxWaitMs)
+      : 0;
+    return Math.max(settledAt, this.failedSaves.get(nodeId)?.retryAt ?? 0);
+  }
+
+  // Saves a dirty document soon once nobody has it open, instead of waiting
+  // out the debounce. The alarm runs it, so failures retry as usual.
+  private async saveWhenClosed(nodeId: string, closing?: WebSocket) {
+    if (nodeId === scratchpadId || !this.row(nodeId)?.dirty) return;
+    if (this.openSockets(nodeId).some((ws) => ws !== closing)) return;
+    this.unsavedEdits.delete(nodeId);
+    await this.alarms.planBy(
+      "save",
+      Math.max(Date.now(), this.saveDueAt(nodeId)),
+    );
+  }
+
   private async saveDirty() {
+    const now = Date.now();
     const due = this.dirtyDocuments().filter(
-      ({ node_id }) =>
-        (this.failedSaves.get(node_id)?.retryAt ?? 0) <= Date.now(),
+      ({ node_id }) => this.saveDueAt(node_id) <= now,
     );
     await mapLimit(due, saveConcurrency, async (row) => {
       const nodeId = row.node_id;
@@ -1753,10 +1864,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
           return dirty.length
             ? Math.min(
                 ...dirty.map(({ node_id }) =>
-                  Math.max(
-                    Date.now() + saveDelayMs,
-                    this.failedSaves.get(node_id)?.retryAt ?? 0,
-                  ),
+                  Math.max(Date.now() + saveGapMs, this.saveDueAt(node_id)),
                 ),
               )
             : null;
@@ -1986,6 +2094,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
           }),
         ),
       );
+      await Promise.all(subs.map((sub) => this.saveWhenClosed(sub.nodeId, ws)));
       if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
         this.broadcastPeople(ws, ws);
       ws.close(closeCode(code), reason);
@@ -2000,6 +2109,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
         null,
       );
       await this.broadcast(info.nodeId, { type: "awareness", update }, ws);
+      await this.saveWhenClosed(info.nodeId, ws);
       if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
         this.broadcastPeople(ws, ws);
       ws.close(closeCode(code), reason);

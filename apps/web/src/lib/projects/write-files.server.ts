@@ -258,7 +258,7 @@ async function replaceBinary({
     projectId,
     uploads: [upload],
     run: async (tx) => {
-      await lockProject({ tx, projectId, userId });
+      const locked = await lockProject({ tx, projectId, userId });
       const [row] = await tx
         .select({
           objectKey: projectNode.objectKey,
@@ -275,7 +275,7 @@ async function replaceBinary({
         .for("update");
       if (!row || row.objectKey !== existing.objectKey)
         throw new Error("File changed on the server. Try again.");
-      await checkProjectQuota(tx, projectId, {
+      await checkProjectQuota(tx, locked, {
         previousSize: row.sizeBytes,
         sizeBytes: upload.sizeBytes,
       });

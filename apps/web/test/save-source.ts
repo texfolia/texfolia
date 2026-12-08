@@ -44,7 +44,7 @@ export async function saveProjectSource({
     projectId,
     uploads: [upload],
     run: async (tx) => {
-      await lockProject({ tx, projectId, userId });
+      const locked = await lockProject({ tx, projectId, userId });
       const node = await tx.query.projectNode.findFirst({
         where: {
           id: data.nodeId,
@@ -61,7 +61,7 @@ export async function saveProjectSource({
         new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(
           bytes,
         );
-      await checkProjectQuota(tx, projectId, {
+      await checkProjectQuota(tx, locked, {
         previousSize: node.sizeBytes,
         sizeBytes,
       });
