@@ -97,3 +97,8 @@ export async function notifyProjectCommentChanged(
 export async function metadataEventsVersion(projectId: string) {
   return (await buildsFor(projectId)).metadataEventsVersion();
 }
+
+/** The metadata event version and latest build snapshot for opening a workspace. */
+export async function projectOpenState(projectId: string) {
+  return (await buildsFor(projectId)).openState(projectId);
+}

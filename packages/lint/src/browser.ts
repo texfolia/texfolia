@@ -67,6 +67,9 @@ let ready = false;
 let initialized: Promise<void> | undefined;
 /** A module the runtime already compiled, instantiated on first use. */
 let bundledModule: WebAssembly.Module | undefined;
+/** A module compiled once in this realm and shared with workers. */
+let compiledModule: WebAssembly.Module | undefined;
+let compilingModule: Promise<WebAssembly.Module> | undefined;
 
 /**
  * Supplies the compiled module for runtimes that import `.wasm` files as
@@ -75,10 +78,36 @@ let bundledModule: WebAssembly.Module | undefined;
  */
 export function provideLintWasmModule(module: WebAssembly.Module): void {
   bundledModule = module;
+  compiledModule = module;
 }
 
-async function resolveDefaultWasmInput(): Promise<InitInput> {
+async function resolveDefaultWasmInput(): Promise<URL> {
   return new URL("./wasm/texfolia_wasm_bg.wasm", import.meta.url);
+}
+
+/**
+ * Fetches and compiles the `texfolia_wasm` WebAssembly module once, caching
+ * the `WebAssembly.Module` so workers can instantiate it without re-fetching
+ * or recompiling.
+ */
+export function getLintWasmModule(): Promise<WebAssembly.Module> {
+  if (compiledModule) return Promise.resolve(compiledModule);
+  if (bundledModule) return Promise.resolve(bundledModule);
+  compilingModule ??= (async () => {
+    const url = await resolveDefaultWasmInput();
+    const mod =
+      typeof WebAssembly.compileStreaming === "function"
+        ? await WebAssembly.compileStreaming(fetch(url)).catch(async () =>
+            WebAssembly.compile(await (await fetch(url)).arrayBuffer()),
+          )
+        : await WebAssembly.compile(await (await fetch(url)).arrayBuffer());
+    compiledModule = mod;
+    return mod;
+  })().catch((error: unknown) => {
+    compilingModule = undefined;
+    throw error;
+  });
+  return compilingModule;
 }
 
 /**
@@ -92,10 +121,9 @@ export function initLint(options: LintInitOptions = {}): Promise<void> {
     return Promise.resolve();
   }
   initialized ??= (async () => {
-    const input =
-      options.wasmModule ??
-      options.wasmUrl ??
-      (await resolveDefaultWasmInput());
+    const input: InitInput =
+      options.wasmModule ?? options.wasmUrl ?? (await getLintWasmModule());
+    if (input instanceof WebAssembly.Module) compiledModule = input;
     await initWasm({ module_or_path: input });
     ready = true;
   })().catch((error: unknown) => {

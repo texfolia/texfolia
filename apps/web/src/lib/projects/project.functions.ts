@@ -230,10 +230,8 @@ export const openProject = createServerFn({ method: "GET" })
             ownerId: session.user.id,
             projectId: data.projectId,
             bucket: env.SOURCES,
-            metadataEvents: async (projectId) =>
-              (await import("#/lib/builds/client")).metadataEventsVersion(
-                projectId,
-              ),
+            openState: async (projectId) =>
+              (await import("#/lib/builds/client")).projectOpenState(projectId),
           }),
         };
       } catch (error) {

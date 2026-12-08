@@ -1,5 +1,5 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { ClientOnly, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { SidebarProvider } from "@texfolia/ui/components/sidebar";
 import { toast } from "@texfolia/ui/components/toast";
 import { cn } from "cn";
@@ -169,7 +169,14 @@ export function ProjectWorkspace({
   const uploadRef = useRef<UploadSourceHandle | null>(null);
   const exportRef = useRef<ProjectExportHandle | null>(null);
   // Each file's live and saved text, shared with the editors by reference.
-  const [drafts] = useState(() => new FileDrafts());
+  // Seed preloaded sources immediately so texfolia.toml and read-only previews
+  // are available on first render before Dockview and Yjs finish connecting.
+  const [drafts] = useState(() => {
+    const initial = new FileDrafts();
+    for (const [id, value] of Object.entries(project.sourceContents))
+      initial.set(id, { value, savedValue: value });
+    return initial;
+  });
   const [ready, setReady] = useState(false);
   const [switchingProject, setSwitchingProject] = useState(false);
   const layoutKey = workspaceLayoutKey(userId, projectId);
@@ -179,7 +186,11 @@ export function ProjectWorkspace({
   }, [userId, projectId]);
   // Requests the editor does not need to show itself wait until it is idle.
   const idle = useIdle(ready);
-  const git = useGitBranch(projectId, idle);
+  const git = useGitBranch(projectId, {
+    initialBranch: project.gitBranch,
+    initialGitVersion: project.gitVersion,
+    gitVersion: fileStatus.gitVersion ?? project.gitVersion,
+  });
   const {
     compile: compileSettings,
     open: settingsOpen,
@@ -191,7 +202,7 @@ export function ProjectWorkspace({
     setOpen,
     syncProjectConfig,
   }));
-  const toolchain = useToolchainConfig(nodes, drafts);
+  const toolchain = useToolchainConfig(nodes, drafts, project.initialConfig);
 
   const {
     paths,
@@ -246,7 +257,7 @@ export function ProjectWorkspace({
     projectId,
     userId,
     canWrite,
-    ready,
+    ready: true,
     nodes,
     deleted: fileStatus.deleted,
     connection: collaborationConnection,
@@ -292,6 +303,12 @@ export function ProjectWorkspace({
     (id: string) => (id === scratchpadId ? holdScratchpad(id) : hold(id)),
     [hold, holdScratchpad],
   );
+  // Start syncing the main document as soon as the workspace mounts, before
+  // Dockview restores tabs and DocumentEditor takes over the hold.
+  useEffect(() => {
+    if (ready || !mainId) return;
+    return holdDocument(mainId);
+  }, [ready, mainId, holdDocument]);
   const writable = canWrite;
   const compilation = useCompilation({
     projectId,
@@ -301,6 +318,7 @@ export function ProjectWorkspace({
     revision,
     afterIdle: compileSettings.afterIdle,
     fastPreview: compileSettings.fastPreview,
+    initialBuild: project.initialBuild,
     saveSources: sources.saveSources,
     saveInProgress: sources.saveInProgress,
     sourceFiles: () => sources.sourceFiles("compile"),
@@ -313,9 +331,18 @@ export function ProjectWorkspace({
   });
   const comments = useComments({
     projectId,
+    userId,
+    canComment: project.canComment,
+    canWrite: writable,
     onShow: () => updateChrome({ rightOpen: true, rightView: "comments" }),
   });
-  const mentionCandidates = useMentionCandidates(projectId, idle);
+  const [mentionsNeeded, setMentionsNeeded] = useState(false);
+  const needsMentions =
+    (chrome.rightOpen && chrome.rightView === "comments") ||
+    panels.activeId === scratchpadId ||
+    Boolean(comments.draft);
+  if (needsMentions && !mentionsNeeded) setMentionsNeeded(true);
+  const mentionCandidates = useMentionCandidates(projectId, mentionsNeeded);
   const handledDeepLink = useRef<string | null>(null);
   useEffect(() => {
     if (!ready) return;
@@ -792,16 +819,14 @@ export function ProjectWorkspace({
                 </p>
               )}
               <div className="min-h-0 flex-1">
-                <ClientOnly>
-                  <DockviewReact
-                    className="isolate size-full"
-                    theme={dockTheme}
-                    components={dockComponents}
-                    tabComponents={dockTabComponents}
-                    defaultTabComponent={FileTab}
-                    onReady={onReady}
-                  />
-                </ClientOnly>
+                <DockviewReact
+                  className="isolate size-full"
+                  theme={dockTheme}
+                  components={dockComponents}
+                  tabComponents={dockTabComponents}
+                  defaultTabComponent={FileTab}
+                  onReady={onReady}
+                />
               </div>
               {chrome.panelOpen && (
                 <WorkspacePanel

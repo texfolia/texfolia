@@ -48,13 +48,26 @@ function makeApi(
 }
 
 test("rename applies optimistically and rolls back on failure", async () => {
+  let listCalls = 0;
+  const base = makeApi();
   const gate = Promise.withResolvers<void>();
   const store = createAssistantThreadsStore(
     "proj-1",
-    makeApi({ rename: () => gate.promise }),
+    makeApi({
+      list: async (projectId, limit, signal) => {
+        listCalls++;
+        return base.list(projectId, limit, signal);
+      },
+      rename: () => gate.promise,
+    }),
   );
   cleanups.push(() => store.cleanup());
+
+  expect(listCalls).toBe(0);
+
   await store.refresh();
+
+  expect(listCalls).toBe(1);
 
   const id = "00000000-0000-4000-8000-000000000001";
   const renaming = store.rename(id, "Renamed chat");

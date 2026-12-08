@@ -1,6 +1,8 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
+import { sharedPdfFile } from "#/lib/compile/shared-pdf";
 import { openProject } from "#/lib/projects/project.functions";
+import { preloadPdfViewer } from "#/routes/project/$projectId/-components/pdf-preload";
 import {
   loadGuest,
   loadMember,
@@ -21,21 +23,14 @@ export const Route = createFileRoute("/project/$projectId")({
   }),
   loader: async ({ params, context, location }) => {
     // While the project loads, start downloading the likely shell and, for
-    // people signed in, the files store and the WebAssembly core. Loaders are
-    // part of every page's first bundle; none of these are.
+    // people signed in, the files store. Loaders are part of every page's
+    // first bundle; none of these are.
     const signedIn = context.appUser !== null;
     void (signedIn ? loadMember() : loadGuest()).catch(() => {});
     const filesStore = signedIn
       ? import("#/lib/workspace/project-files-provider")
       : undefined;
     filesStore?.catch(() => {});
-    // The WebAssembly core reads texfolia.toml, so settings apply on first
-    // render. Without it the workspace still opens, with the row's settings.
-    const loadLint = () =>
-      import("@texfolia/lint")
-        .then(({ initLint }) => initLint())
-        .catch(() => {});
-    const lint = signedIn ? loadLint() : undefined;
     const opened = await openProject({ data: { projectId: params.projectId } });
     if (opened.kind === "sign-in")
       throw redirect({
@@ -50,10 +45,13 @@ export const Route = createFileRoute("/project/$projectId")({
       return opened;
     }
     const { project, userId } = opened;
+    // Start downloading pdfjs-dist and pdf.worker in parallel with the shell
+    // and PDF binary as soon as we know a compiled PDF exists.
+    if (sharedPdfFile(project.initialBuild))
+      void preloadPdfViewer().catch(() => {});
     const [{ createProjectFilesStore }] = await Promise.all([
       filesStore ?? import("#/lib/workspace/project-files-provider"),
       loadMember(),
-      lint ?? loadLint(),
     ]);
     const files = createProjectFilesStore({
       initial: project.nodes,

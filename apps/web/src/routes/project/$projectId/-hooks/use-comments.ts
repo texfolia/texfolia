@@ -72,9 +72,15 @@ export type Comments = {
 // happen on open and whenever metadata resyncs report a new comments version.
 export function useComments({
   projectId,
+  userId,
+  canComment,
+  canWrite,
   onShow,
 }: {
   projectId: string;
+  userId: string;
+  canComment: boolean;
+  canWrite: boolean;
   // Opens the Comments view.
   onShow: () => void;
 }): Comments {
@@ -86,7 +92,15 @@ export function useComments({
     () => undefined,
   );
   const store = useMemo(
-    () => createCommentsStore(projectId, commentsApi),
+    () =>
+      createCommentsStore(projectId, commentsApi, {
+        userId,
+        canComment,
+        canModerate: canWrite,
+        mentions: {},
+      }),
+    // Initial meta seeds empty projects; subsequent role changes update via setMeta.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
     [projectId],
   );
   const { data: threads } = useLiveQuery(store.threads);
@@ -114,9 +128,20 @@ export function useComments({
   }, [store]);
 
   // Full load on open and on metadata resyncs (reconnect, role change, file deletion).
+  // Skip the RPC when commentsVersion reports 0 threads.
   useEffect(() => {
+    if (version?.startsWith("0:")) {
+      store.setMeta({
+        userId,
+        canComment,
+        canModerate: canWrite,
+        mentions: store.getMeta()?.mentions ?? {},
+      });
+      if (store.threads.size > 0) void store.clear();
+      return;
+    }
     void refresh();
-  }, [refresh, version]);
+  }, [refresh, version, store, userId, canComment, canWrite]);
 
   // Incremental single-thread updates pushed over the live WebSocket.
   useEffect(() => {

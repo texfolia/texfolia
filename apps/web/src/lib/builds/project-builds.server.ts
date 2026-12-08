@@ -147,6 +147,16 @@ export class ProjectBuilds extends LiveProject {
     return this.metadataVersion();
   }
 
+  /** Metadata event version and latest build snapshot for opening a workspace. */
+  openState(projectId: string) {
+    return {
+      eventsVersion: this.metadataVersion(),
+      build: compactWireSnapshot(this.coordinator(projectId).snapshot(), {
+        includeCurrentOutput: false,
+      }),
+    };
+  }
+
   /** Broadcasts a metadata invalidation event to connected workspace tabs. */
   notifyMetadata(
     projectId: string,

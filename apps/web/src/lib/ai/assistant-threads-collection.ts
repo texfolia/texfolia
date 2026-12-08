@@ -48,6 +48,7 @@ export function createAssistantThreadsStore(
   const { collection: threads } = createQueryCollection<AssistantThread>({
     queryClient,
     queryKey: ["assistant-threads", projectId],
+    initialData: [],
     queryFn: async () => {
       const data = await api.list(projectId, limit, activeSignal);
       setMore(data.more);

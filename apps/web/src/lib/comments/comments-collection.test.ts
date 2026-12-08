@@ -97,9 +97,24 @@ function makeApi(overrides: Partial<CommentsApi> = {}): CommentsApi {
 }
 
 test("resolving and replying apply optimistically and settle to server data", async () => {
-  const store = createCommentsStore("proj-1", makeApi());
+  let listCalls = 0;
+  const base = makeApi();
+  const store = createCommentsStore(
+    "proj-1",
+    makeApi({
+      listComments: async (projectId) => {
+        listCalls++;
+        return base.listComments(projectId);
+      },
+    }),
+  );
   cleanups.push(() => store.cleanup());
-  await store.threads.preload();
+
+  expect(listCalls).toBe(0);
+
+  await store.refresh();
+
+  expect(listCalls).toBe(1);
 
   const resolving = store.resolve("thread-1", true);
 
@@ -128,7 +143,7 @@ test("rejected comment edit rolls back optimistic body", async () => {
     }),
   );
   cleanups.push(() => store.cleanup());
-  await store.threads.preload();
+  await store.refresh();
 
   const editing = store.editComment("thread-1", "comment-1", "Forbidden edit");
 
@@ -161,9 +176,13 @@ test("WebSocket single-thread refresh writes directly into the collection", asyn
     }),
   );
   cleanups.push(() => store.cleanup());
-  await store.threads.preload();
+  await store.refresh();
 
   await store.refreshThread("thread-remote");
 
   expect(store.threads.get("thread-remote")?.quote).toBe("Lemma 2");
+
+  await store.clear();
+
+  expect(store.threads.size).toBe(0);
 });

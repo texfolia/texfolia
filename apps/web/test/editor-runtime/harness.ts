@@ -78,6 +78,9 @@ export function fixtureProject(
     ),
     commentsVersion: "0:0",
     gitVersion: "",
+    gitBranch: null,
+    initialBuild: null,
+    initialConfig: undefined,
     opened: undefined,
     assistantAvailable: true,
     sourceVersions: Object.fromEntries(

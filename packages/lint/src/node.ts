@@ -158,6 +158,11 @@ export function initLint(options: LintInitOptions = {}): Promise<void> {
   return wasmInitPromise;
 }
 
+/** Returns undefined in Node/Bun where workers don't share browser WASM modules. */
+export function getLintWasmModule(): Promise<WebAssembly.Module | undefined> {
+  return Promise.resolve(undefined);
+}
+
 /** True when the linter backend is ready to use synchronously. */
 export function isLintReady(): boolean {
   return wasmReady || loadNative() !== null;

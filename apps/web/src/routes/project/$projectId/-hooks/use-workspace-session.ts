@@ -36,9 +36,23 @@ const branch = (name: string | null): GitBranchState => ({
 const noBranch = branch(null);
 
 /** The status bar's branch; a failed lookup or Git panel load marks Git unavailable. */
-export function useGitBranch(projectId: string, ready: boolean) {
+export function useGitBranch(
+  projectId: string,
+  {
+    initialBranch,
+    initialGitVersion,
+    gitVersion,
+  }: {
+    initialBranch: string | null;
+    initialGitVersion: string;
+    gitVersion: string;
+  },
+) {
   const queryClient = useQueryClient();
-  const queryKey = useMemo(() => ["git-branch", projectId], [projectId]);
+  const queryKey = useMemo(
+    () => ["git-branch", projectId, gitVersion],
+    [projectId, gitVersion],
+  );
   const unavailable = useCallback(
     (error: unknown): GitBranchState => {
       console.error("Git status unavailable", { projectId, error });
@@ -52,12 +66,15 @@ export function useGitBranch(projectId: string, ready: boolean) {
     },
     [projectId],
   );
-  const { data: state = noBranch } = useQuery({
-    queryKey,
-    enabled: ready,
-    queryFn: (): Promise<GitBranchState> =>
-      getGitBranch({ data: { projectId } }).then(branch, unavailable),
-  });
+  const matchesInitial = gitVersion === initialGitVersion;
+  const { data: state = matchesInitial ? branch(initialBranch) : noBranch } =
+    useQuery({
+      queryKey,
+      enabled: Boolean(gitVersion) && !matchesInitial,
+      initialData: matchesInitial ? branch(initialBranch) : undefined,
+      queryFn: (): Promise<GitBranchState> =>
+        getGitBranch({ data: { projectId } }).then(branch, unavailable),
+    });
   const reportBranch = useCallback(
     (name: string | null) => queryClient.setQueryData(queryKey, branch(name)),
     [queryClient, queryKey],
@@ -66,5 +83,5 @@ export function useGitBranch(projectId: string, ready: boolean) {
     (error: unknown) => queryClient.setQueryData(queryKey, unavailable(error)),
     [queryClient, queryKey, unavailable],
   );
-  return { state, reportBranch, reportFailure };
+  return { state: gitVersion ? state : noBranch, reportBranch, reportFailure };
 }
