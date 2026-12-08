@@ -116,7 +116,7 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
    */
   protected broadcastFrame(
     projectId: string,
-    frame: string,
+    frame: string | Uint8Array,
     userIds?: readonly string[],
     filter?: (userId: string | null) => boolean,
   ) {
@@ -155,7 +155,7 @@ export abstract class LiveProject<E = Env> extends DurableObject<E> {
       for (const frame of frames) this.send(ws, frame);
   }
 
-  private send(ws: WebSocket, frame: string) {
+  private send(ws: WebSocket, frame: string | Uint8Array) {
     if (ws.readyState !== WebSocket.OPEN) return;
     try {
       ws.send(frame);

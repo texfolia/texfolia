@@ -28,7 +28,7 @@ function snapshot({
     id: string;
     status: "queued" | "running" | "succeeded" | "failed";
   };
-  artifacts?: { id: string; revision: number };
+  artifacts?: { id: string; revision: number; pdfSha256?: string };
 }): BuildSnapshot {
   return {
     revision,
@@ -69,6 +69,7 @@ describe("shared PDF reducer", () => {
       streamed: local,
       completed: local,
       displayedUrl: null,
+      displayedSha256: null,
     });
   });
 
@@ -99,6 +100,7 @@ describe("shared PDF reducer", () => {
       streamed: null,
       completed: null,
       displayedUrl: sharedUrl,
+      displayedSha256: null,
     });
   });
 
@@ -123,6 +125,7 @@ describe("shared PDF reducer", () => {
         streamed: local,
         completed: local,
         displayedUrl: sharedUrl,
+        displayedSha256: "a".repeat(64),
       },
       { type: "cleared" },
     );
@@ -245,6 +248,72 @@ describe("shared PDF transitions", () => {
     });
 
     expect(step(streamed, newer)).toEqual({ kind: "load", url: sharedUrl });
+  });
+
+  test("a convergence build with the same bytes keeps the PDF on screen", () => {
+    const hash = "a".repeat(64);
+    const done = sharedPdfReducer(initialSharedPdf, {
+      type: "preview",
+      build: local,
+      pdf: localPdf,
+    });
+    const stored = snapshot({
+      current: { id: "local", status: "succeeded" },
+      artifacts: { id: "local", revision: 3, pdfSha256: hash },
+    });
+    const adopt = step(done, stored);
+
+    expect(adopt).toEqual({ kind: "adopt", url: sharedUrl, sha256: hash });
+
+    const adopted = sharedPdfReducer(done, {
+      type: "adopted",
+      url: sharedUrl,
+      sha256: hash,
+    });
+    const converged = snapshot({
+      revision: 4,
+      current: { id: "converged", status: "succeeded" },
+      artifacts: { id: "converged", revision: 4, pdfSha256: hash },
+    });
+    const convergedUrl = "/api/compile/p?file=out.pdf&version=k2";
+
+    expect(step(adopted, converged, convergedUrl)).toEqual({
+      kind: "match",
+      url: convergedUrl,
+      sha256: hash,
+    });
+
+    const matched = sharedPdfReducer(adopted, {
+      type: "matched",
+      url: convergedUrl,
+      sha256: hash,
+    });
+
+    expect(matched.pdf).toBe(localPdf);
+    expect(step(matched, converged, convergedUrl)).toEqual({ kind: "keep" });
+    // The stored build names the PDF now, and its SyncTeX matches.
+    expect(pdfSaveState(matched, converged)).toBe("saved");
+    expect(shownPdfBuildId(matched, converged, convergedUrl)).toBe("converged");
+  });
+
+  test("a build with other bytes is loaded with its hash", () => {
+    const shown = sharedPdfReducer(initialSharedPdf, {
+      type: "loaded",
+      url: sharedUrl,
+      pdf: sharedPdf,
+      sha256: "a".repeat(64),
+    });
+    const other = snapshot({
+      revision: 4,
+      current: { id: "peer", status: "succeeded" },
+      artifacts: { id: "peer", revision: 4, pdfSha256: "b".repeat(64) },
+    });
+
+    expect(step(shown, other, "/other")).toEqual({
+      kind: "load",
+      url: "/other",
+      sha256: "b".repeat(64),
+    });
   });
 
   test("a failed local build falls back to clearing when nothing is shared", () => {

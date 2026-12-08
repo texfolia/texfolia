@@ -245,12 +245,14 @@ export function useCompilation({
     setBuild(snapshot);
     if (!snapshot.stale && edits.caughtUp()) setSourceChanged(false);
   });
+  const pdfArrived = useEffectEvent(shared.receivePushed);
   useEffect(() => {
     if (sharedEvents === null) return;
     const events = sharedEvents ?? new ProjectBuildEvents(projectId);
     buildEvents.current = events;
     const unsubscribe = events.subscribe((event) => {
       if (event.kind === "snapshot") snapshotArrived(event.snapshot);
+      else if (event.kind === "pdf") pdfArrived(event.pdf);
     });
     return () => {
       unsubscribe();

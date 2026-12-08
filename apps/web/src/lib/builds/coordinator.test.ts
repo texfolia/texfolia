@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { unknownEngineTiming } from "@texfolia/contracts";
 
+import type { PushedPdf } from "#/lib/compile/pdf-frame";
+
 import {
   compactWireSnapshot,
   type CoordinatorBuild,
@@ -12,6 +14,7 @@ import {
   type RecentJobStore,
 } from "./coordinator";
 import type { TestEngine } from "./engine.testing";
+import { LivePdf } from "./live-pdf";
 import { createBuildsRuntime } from "./runtime.testing";
 import { buildText, memoryStore } from "./stores.testing";
 
@@ -710,5 +713,120 @@ test("admission's reservation runs the first attempt, and a build that never run
     expect(reservations).toEqual(["second"]);
   } finally {
     await core.close();
+  }
+});
+
+test("a small finished PDF is pushed before the snapshot that names it", async () => {
+  const projectId = crypto.randomUUID();
+  const store = memoryStore();
+  const order: string[] = [];
+  const pushed: PushedPdf[] = [];
+  const epochs: (number | undefined)[] = [];
+  const hash = "c".repeat(64);
+  const core = new ProjectCoordinatorCore({
+    projectId,
+    saved: null,
+    save: () => {},
+    publish: (_snapshot, detail) => {
+      if (detail.currentTerminal) order.push("snapshot");
+    },
+    pushPdf: (pdf) => {
+      order.push("pdf");
+      pushed.push(pdf);
+    },
+    schedule: async () => {},
+    overflow: async () => {},
+    store,
+    engine: async (_project, context) => {
+      epochs.push(context.sourceDateEpoch);
+      const key = `projects/${projectId}/builds/${context.jobId}/main.pdf`;
+      const pdf = new TextEncoder().encode("%PDF-pushed");
+      const live = new LivePdf();
+      context.onPdf?.(live);
+      live.write(pdf);
+      live.complete();
+      await store.create(key, pdf);
+      return {
+        files: [{ path: "main.pdf", key, sizeBytes: pdf.byteLength }],
+        sizeBytes: pdf.byteLength,
+        log: "",
+        diagnostics: [],
+        omittedDiagnostics: {},
+        timing: unknownEngineTiming,
+        pdfSha256: hash,
+      };
+    },
+  });
+  try {
+    const id = crypto.randomUUID();
+    await core.submit(
+      id,
+      { engine: "pdflatex", mainFile: "main.tex", version: "v1" },
+      "sub-1",
+      "pro",
+      undefined,
+      { clean: false, builtBy: "Alice", immediate: true },
+    );
+    const done = await eventually(
+      () => core.snapshot(),
+      (value) => value.current?.status === "succeeded",
+    );
+
+    expect(order).toEqual(["pdf", "snapshot"]);
+    expect(pushed[0]?.key).toBe(`projects/${projectId}/builds/${id}/main.pdf`);
+    expect(pushed[0]?.sha256).toBe(hash);
+    expect(new TextDecoder().decode(pushed[0]?.bytes)).toBe("%PDF-pushed");
+    expect(done.artifacts?.pdfSha256).toBe(hash);
+    // TeX dates the PDF by when the build was asked for.
+    expect(epochs).toEqual([
+      Math.floor(Date.parse(done.current!.createdAt) / 1000),
+    ]);
+  } finally {
+    await core.close();
+  }
+});
+
+test("a convergence build dates its PDF like the preview it converges", async () => {
+  const root = await mkdtemp(join(tmpdir(), "coordinator-"));
+  const projectId = crypto.randomUUID();
+  const fastId = crypto.randomUUID();
+  const epochs: (number | undefined)[] = [];
+  const engine: TestEngine = async (project, context) => {
+    epochs.push(context.sourceDateEpoch);
+    // The convergence build is asked for in a later second than the preview.
+    if (context.fast) await Bun.sleep(1100);
+    if (context.fast)
+      return {
+        ...output(`${project.version}-fast`),
+        passMode: "fast",
+        needsConvergence: true,
+      };
+    return { ...output(`${project.version}-full`), passMode: "full" };
+  };
+  const runtime = createBuildsRuntime({
+    path: join(root, "state.sqlite"),
+    projectEngine: () => engine,
+    debounceMs: 60,
+  });
+  try {
+    await runtime.submit(projectId, source("with-citation"), {
+      id: fastId,
+      userId: "coordinator-user",
+      plan: "pro",
+      fast: true,
+      immediate: true,
+    });
+    await eventually(
+      () => runtime.coordinator(projectId).snapshot(),
+      (value) =>
+        value.current?.convergenceOf === fastId &&
+        value.current.status === "succeeded",
+    );
+
+    expect(epochs).toHaveLength(2);
+    expect(epochs[1]).toBe(epochs[0]);
+  } finally {
+    await runtime.close();
+    await rm(root, { recursive: true, force: true });
   }
 });

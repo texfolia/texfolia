@@ -16,6 +16,8 @@ export type SharedPdfState = {
   completed: BuildRef | null;
   /** The shared artifact URL the displayed PDF matches. */
   displayedUrl: string | null;
+  /** The SHA-256 of the displayed PDF, once a stored build names it. */
+  displayedSha256: string | null;
 };
 
 export type SharedPdfAction =
@@ -24,17 +26,20 @@ export type SharedPdfAction =
   /** This tab's build finished. */
   | { type: "compiled"; build: BuildRef; pdf: File }
   /** The shared artifact is the build already on screen. */
-  | { type: "adopted"; url: string }
+  | { type: "adopted"; url: string; sha256?: string }
+  /** The shared artifact has the same bytes as the PDF on screen. */
+  | { type: "matched"; url: string; sha256: string }
   /** The shared artifact was downloaded. */
-  | { type: "loaded"; url: string; pdf: File }
+  | { type: "loaded"; url: string; pdf: File; sha256?: string }
   /** The project has no shared PDF. */
   | { type: "cleared" };
 
 /** What the workspace should do to reconcile the state with the shared build. */
 export type SharedPdfStep =
   | { kind: "keep" }
-  | { kind: "adopt"; url: string }
-  | { kind: "load"; url: string }
+  | { kind: "adopt"; url: string; sha256?: string }
+  | { kind: "match"; url: string; sha256: string }
+  | { kind: "load"; url: string; sha256?: string }
   | { kind: "clear" };
 
 export const initialSharedPdf: SharedPdfState = {
@@ -42,6 +47,7 @@ export const initialSharedPdf: SharedPdfState = {
   streamed: null,
   completed: null,
   displayedUrl: null,
+  displayedSha256: null,
 };
 
 export function sharedPdfReducer(
@@ -55,19 +61,38 @@ export function sharedPdfReducer(
         pdf: action.pdf,
         streamed: action.build,
         completed: action.build,
+        displayedSha256: null,
       };
     case "compiled":
-      return { ...state, pdf: action.pdf, completed: action.build };
+      return {
+        ...state,
+        pdf: action.pdf,
+        completed: action.build,
+        displayedSha256: null,
+      };
     case "adopted":
       return state.displayedUrl === action.url
         ? state
-        : { ...state, displayedUrl: action.url };
+        : {
+            ...state,
+            displayedUrl: action.url,
+            displayedSha256: action.sha256 ?? null,
+          };
+    case "matched":
+      return {
+        ...state,
+        streamed: null,
+        completed: null,
+        displayedUrl: action.url,
+        displayedSha256: action.sha256,
+      };
     case "loaded":
       return {
         pdf: action.pdf,
         streamed: null,
         completed: null,
         displayedUrl: action.url,
+        displayedSha256: action.sha256 ?? null,
       };
     case "cleared":
       return isCleared(state) ? state : initialSharedPdf;
@@ -76,7 +101,11 @@ export function sharedPdfReducer(
 
 function isCleared(state: SharedPdfState) {
   return (
-    !state.pdf && !state.streamed && !state.completed && !state.displayedUrl
+    !state.pdf &&
+    !state.streamed &&
+    !state.completed &&
+    !state.displayedUrl &&
+    !state.displayedSha256
   );
 }
 
@@ -102,6 +131,7 @@ export function sharedPdfStep(
   },
 ): SharedPdfStep {
   const { completed } = state;
+  const sha256 = build?.artifacts?.pdfSha256;
   if (completed) {
     // The streamed build is still being stored; the shared PDF is older.
     if (
@@ -121,12 +151,16 @@ export function sharedPdfStep(
     if (build?.artifacts?.id === completed.id && sharedUrl)
       return state.displayedUrl === sharedUrl
         ? { kind: "keep" }
-        : { kind: "adopt", url: sharedUrl };
+        : { kind: "adopt", url: sharedUrl, ...(sha256 ? { sha256 } : {}) };
   }
   if (!sharedUrl)
     return isCleared(state) ? { kind: "keep" } : { kind: "clear" };
   if (compiling || state.displayedUrl === sharedUrl) return { kind: "keep" };
-  return { kind: "load", url: sharedUrl };
+  // A build with the same bytes, like a convergence pass that changed nothing,
+  // keeps the PDF on screen instead of downloading and drawing it again.
+  if (state.pdf && sha256 && state.displayedSha256 === sha256)
+    return { kind: "match", url: sharedUrl, sha256 };
+  return { kind: "load", url: sharedUrl, ...(sha256 ? { sha256 } : {}) };
 }
 
 /**

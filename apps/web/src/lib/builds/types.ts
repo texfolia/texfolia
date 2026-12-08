@@ -71,6 +71,8 @@ export type Engine = (
     signal?: AbortSignal;
     clean?: boolean;
     fast?: boolean;
+    /** SOURCE_DATE_EPOCH for TeX, so equal sources make equal PDF bytes. */
+    sourceDateEpoch?: number;
     // Hears about the PDF as soon as it starts to arrive.
     onPdf?: (pdf: LivePdf) => void;
   },
@@ -82,6 +84,7 @@ export type Engine = (
   timing: EngineTiming;
   passMode?: CompilePassMode;
   needsConvergence?: boolean;
+  pdfSha256?: string;
   // Every output, already saved by the compiler.
   files: SavedOutput[];
 }>;

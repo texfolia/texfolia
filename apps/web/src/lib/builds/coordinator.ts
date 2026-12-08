@@ -13,6 +13,8 @@ import {
 } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import { maxPushedPdfBytes, type PushedPdf } from "#/lib/compile/pdf-frame";
+
 import { logPath, pdfPath } from "./artifacts";
 import { buildDigest, type BuildInput, buildInputSchema } from "./build-input";
 import { emitCompileEvent } from "./compiler";
@@ -31,6 +33,9 @@ const stored = {
   clean: v.optional(v.boolean(), false),
   fast: v.optional(v.boolean(), false),
   submissionDigest: v.optional(v.string()),
+  // When the sources were asked for, which TeX writes as the PDF's date. A
+  // convergence build keeps its preview's, so equal output has equal bytes.
+  sourceDate: v.optional(v.string()),
 };
 const buildSchema = v.variant("status", [
   v.object({ ...queuedJobSchema.entries, ...stored }),
@@ -274,6 +279,9 @@ export class ProjectCoordinatorCore {
         >,
         detail: { currentTerminal: boolean },
       ) => void;
+      // Sends a small finished PDF to every viewer, just before the snapshot
+      // that names it, so they need not read it from storage.
+      pushPdf?: (pdf: PushedPdf) => void;
       // Persists terminal job results to the app database directly.
       reconcileJob?: (job: ReconcilableJob) => Promise<void>;
       // Keeps non-critical post-compile bookkeeping alive off the completion path.
@@ -1033,6 +1041,11 @@ export class ProjectCoordinatorCore {
         signal,
         clean: !cacheUsed,
         fast: Boolean(build.fast) && !build.clean && cacheUsed,
+        sourceDateEpoch: Math.max(
+          0,
+          Math.floor(Date.parse(build.sourceDate ?? build.createdAt) / 1000) ||
+            0,
+        ),
         onPdf,
         ...(reservation
           ? {
@@ -1155,6 +1168,7 @@ export class ProjectCoordinatorCore {
             builtAt: new Date().toISOString(),
             engine: output.timing.engine,
             pdf,
+            ...(output.pdfSha256 ? { pdfSha256: output.pdfSha256 } : {}),
             ...(result.passMode ? { passMode: result.passMode } : {}),
             converged: !result.needsConvergence,
           };
@@ -1224,6 +1238,20 @@ export class ProjectCoordinatorCore {
         this.state.latestBuild = kept;
         this.state.cacheValid = true;
       }
+      const live = this.livePdf?.id === build.id ? this.livePdf.pdf : null;
+      const pdfKey =
+        result.status === "succeeded" && manifest?.id === build.id
+          ? result.objectKey
+          : undefined;
+      if (pdfKey && live && live.size <= maxPushedPdfBytes) {
+        const bytes = live.bytes();
+        if (bytes)
+          this.options.pushPdf?.({
+            key: pdfKey,
+            ...(manifest?.pdfSha256 ? { sha256: manifest.pdfSha256 } : {}),
+            bytes,
+          });
+      }
       this.livePdf = null;
       this.state.artifacts = manifest;
       if (result.status === "succeeded")
@@ -1273,6 +1301,7 @@ export class ProjectCoordinatorCore {
           builtBy: build.builtBy,
           userId: build.userId,
           convergenceOf: build.id,
+          sourceDate: build.sourceDate ?? build.createdAt,
         };
         this.rememberJob(kept);
         this.state = {

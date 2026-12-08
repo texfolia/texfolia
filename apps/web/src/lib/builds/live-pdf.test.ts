@@ -111,3 +111,16 @@ test("a viewer that leaves does not block the others", async () => {
 
   expect(await staying).toEqual(join([chunk(10, 1), chunk(10, 2)]));
 });
+
+test("the whole PDF is readable as bytes only once it completed", () => {
+  const live = new LivePdf();
+  live.write(chunk(3, 1));
+
+  expect(live.bytes()).toBeNull();
+
+  live.write(chunk(2, 2));
+  live.complete();
+
+  expect(live.size).toBe(5);
+  expect(live.bytes()).toEqual(join([chunk(3, 1), chunk(2, 2)]));
+});

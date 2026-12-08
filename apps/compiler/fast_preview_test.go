@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,6 +27,10 @@ name="${name%.tex}"
 [ ! -e "$out/.texfolia-bib-digest" ] && [ ! -e "$out/.texfolia-unconverged" ]
 text=$(cat "$6")
 case "$text" in
+env)
+	printf '%%PDF-1.5 fast %s %s\n' "${SOURCE_DATE_EPOCH:-unset}" "$out" > "$out/$name.pdf"
+	echo transcript > "$out/$name.log"
+	;;
 aux-changed)
 	printf '%%PDF-1.5 fast\n' > "$out/$name.pdf"
 	echo transcript > "$out/$name.log"
@@ -212,5 +218,32 @@ func TestCleanBuildAlwaysRunsFullConvergence(t *testing.T) {
 	timing := responseTiming(t, rec)
 	if timing.PassMode != "full" || timing.NeedsConvergence {
 		t.Fatalf("clean build must run full pass, got mode=%q needsConvergence=%v", timing.PassMode, timing.NeedsConvergence)
+	}
+}
+
+func TestFastPassDatesThePDFAndNamesItsHash(t *testing.T) {
+	handler, _, _ := testService(t, testOptions{})
+	installFakeDirectEngines(t, handler)
+	project := map[string]string{"main.tex": "env"}
+	if warm := sources(project).send(t, handler); warm.Code != http.StatusOK {
+		t.Fatalf("warm build failed: %d", warm.Code)
+	}
+	fast := sources(project).with(func(r *compileRequest) {
+		r.job.Fast = true
+		r.job.SourceDateEpoch = 1765000000
+	}).send(t, handler)
+	if fast.Code != http.StatusOK {
+		t.Fatalf("fast build failed: %d %s", fast.Code, fast.Body)
+	}
+	resp := readResponse(t, handler, bytes.NewReader(fast.Body.Bytes()))
+	pdf := resp.entries["output.pdf"]
+	// latexmk names out/ relatively, and so does the fast pass, since pdfTeX
+	// derives the PDF's /ID from that name.
+	if want := "%PDF-1.5 fast 1765000000 out\n"; string(pdf) != want {
+		t.Fatalf("PDF = %q, want %q", pdf, want)
+	}
+	sum := sha256.Sum256(pdf)
+	if resp.result.PDFSha256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("pdfSha256 = %q, want the PDF's", resp.result.PDFSha256)
 	}
 }

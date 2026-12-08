@@ -443,6 +443,9 @@ export function createCompilerEngine(options: {
       ...(context.clean ? { clean: true } : {}),
       ...(context.fast && !context.clean ? { fast: true } : {}),
       ...(input.sources ? { sources: input.sources } : {}),
+      ...(context.sourceDateEpoch !== undefined
+        ? { sourceDateEpoch: context.sourceDateEpoch }
+        : {}),
     };
     try {
       context.signal?.throwIfAborted();
@@ -552,6 +555,7 @@ export function createCompilerEngine(options: {
           },
           passMode,
           needsConvergence,
+          ...(result.pdfSha256 ? { pdfSha256: result.pdfSha256 } : {}),
           files: result.files,
         };
       } finally {

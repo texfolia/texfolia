@@ -43,6 +43,7 @@ const PdfPage = memo(function PdfPage({
   target,
   marks,
   currentMatch,
+  layers,
   onReveal,
   onRendered,
   onFailed,
@@ -56,7 +57,10 @@ const PdfPage = memo(function PdfPage({
   rotation: number;
   target: SyncTexBox | undefined;
   marks: ItemMarks | undefined;
+  /** The current match, or -1 when it is on another page. */
   currentMatch: number;
+  /** Whether to add the text and link layers, not just the canvas. */
+  layers: boolean;
 } & PageActions) {
   const element = useRef<HTMLDivElement>(null);
   const totalRotation = (size.rotation + rotation) % 360;
@@ -130,6 +134,8 @@ const PdfPage = memo(function PdfPage({
           scale={drawnScale}
           rotate={totalRotation}
           suspense={false}
+          renderTextLayer={layers}
+          renderAnnotationLayer={layers}
           customTextRenderer={textRenderer}
           onRenderSuccess={handleRenderSuccess}
           onRenderError={onFailed}
@@ -175,6 +181,7 @@ export function PdfPages({
   target: SyncTexBox | null;
   marks: ReadonlyMap<number, ItemMarks> | undefined;
   currentMatch: number;
+  layers: boolean;
 } & PageActions) {
   return (
     <div
@@ -186,6 +193,13 @@ export function PdfPages({
         if (!box || index < first || index > last) return null;
         const number = index + 1;
         const pageMarks = marks?.get(number);
+        // Moving to another match redraws the text of only the pages that
+        // gain or lose it.
+        const holdsCurrent =
+          pageMarks &&
+          [...pageMarks.values()].some((items) =>
+            items.some(({ match }) => match === currentMatch),
+          );
         return (
           <PdfPage
             key={number}
@@ -194,7 +208,7 @@ export function PdfPages({
             box={box}
             target={target?.page === number ? target : undefined}
             marks={pageMarks}
-            currentMatch={pageMarks ? currentMatch : -1}
+            currentMatch={holdsCurrent ? currentMatch : -1}
             {...page}
           />
         );

@@ -9,6 +9,8 @@ export type SyncTexHandle = {
   readonly key: string;
   /** Whether the worker has finished loading and validating this artifact. */
   readonly ready: boolean;
+  /** Starts loading now, ahead of a likely jump. */
+  prefetch: () => void;
   forward: (path: string, line: number) => Promise<SyncTexBox | null>;
   inverse: (page: number, x: number, y: number) => Promise<SyncTexBox | null>;
 };

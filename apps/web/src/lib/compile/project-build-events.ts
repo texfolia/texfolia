@@ -1,6 +1,8 @@
 import { type BuildSnapshot, buildSnapshotSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import { decodePdfFrame, type PushedPdf } from "./pdf-frame";
+
 const metadataSourceSchema = v.object({
   nodeId: v.pipe(v.string(), v.minLength(1)),
   objectKey: v.nullable(v.string()),
@@ -22,6 +24,8 @@ export type MetadataSourceUpdate = v.InferOutput<typeof metadataSourceSchema>;
 
 export type BuildEvent =
   | { kind: "snapshot"; snapshot: BuildSnapshot }
+  /** A small finished PDF, sent just before the snapshot that names it. */
+  | { kind: "pdf"; pdf: PushedPdf }
   | { kind: "metadata"; version: number; source?: MetadataSourceUpdate }
   | { kind: "comment"; threadId: string }
   | { kind: "reconnected" }
@@ -31,7 +35,7 @@ export type BuildEvent =
 type BuildSocket = Pick<
   WebSocket,
   "close" | "onclose" | "onmessage" | "onopen" | "readyState" | "send"
->;
+> & { binaryType?: BinaryType };
 
 const pingMs = 15_000;
 const silentMs = 45_000;
@@ -77,6 +81,7 @@ export class ProjectBuildEvents {
   private connect() {
     const socket = this.createSocket(this.url);
     this.socket = socket;
+    socket.binaryType = "arraybuffer";
     let heardAt = Date.now();
     this.heartbeat = setInterval(() => {
       if (Date.now() - heardAt > silentMs) this.lost(socket);
@@ -107,6 +112,11 @@ export class ProjectBuildEvents {
   }
 
   private receive(data: unknown) {
+    if (data instanceof ArrayBuffer) {
+      const pdf = decodePdfFrame(data);
+      if (pdf) this.emit({ kind: "pdf", pdf });
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(String(data));

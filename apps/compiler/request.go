@@ -31,6 +31,10 @@ type job struct {
 	// The saved sources the app read when the build was asked for. Without
 	// them the compiler reads the project from Postgres.
 	Sources []sourceEntry `json:"sources,omitempty"`
+	// Seconds since the Unix epoch that TeX writes as the PDF's creation date
+	// and derives its /ID from, so the same sources give the same bytes.
+	// TeX's date macros still read the clock (no FORCE_SOURCE_DATE).
+	SourceDateEpoch int64 `json:"sourceDateEpoch,omitempty"`
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)
@@ -45,6 +49,9 @@ func parseJob(body io.Reader) (*job, error) {
 	}
 	if _, known := engines[parsed.Engine]; !known {
 		return nil, &httpError{status: 400, message: "Unknown engine"}
+	}
+	if parsed.SourceDateEpoch < 0 {
+		return nil, invalid
 	}
 	if !sourcePath(parsed.MainFile) || !strings.HasSuffix(parsed.MainFile, ".tex") {
 		return nil, &httpError{status: 400, message: "Invalid main file"}

@@ -98,7 +98,11 @@ They save each project to Postgres and MinIO. Start those services with
    paths. It runs as the slot's account with limits on memory, file size and
    processes, and that account is what keeps other projects out of reach.
    `max_print_line` is raised so the log does not wrap at 79 columns, which
-   keeps file paths and messages whole for the log parser.
+   keeps file paths and messages whole for the log parser. When the job sets
+   `sourceDateEpoch`, TeX gets it as `SOURCE_DATE_EPOCH` (without
+   `FORCE_SOURCE_DATE`, so `\today` still reads the clock): the PDF's dates
+   and pdfTeX's `/ID` stop changing between runs, and a convergence pass that
+   changes nothing makes the same bytes as its preview.
 5. When it ends, every process of that account is killed. The service reads the
    outputs through `os.Root`, so a link TeX made cannot point it elsewhere.
    It parses the whole of `main.log` and latexmk's output with
@@ -112,7 +116,8 @@ They save each project to Postgres and MinIO. Start those services with
    the service parses the log. Every output is saved under
    `projects/<project>/builds/<compile ID>/` in the artifacts bucket.
    `result.json` follows the PDF once the PDF, log and SyncTeX are saved. It
-   lists every output by key and carries the compile's timing.
+   lists every output by key and carries the compile's timing and the PDF's
+   SHA-256, hashed as it streamed.
 7. The slot is released next, with the build's auxiliary outputs in memory, so
    the project's next compile finds it warm. Only then are the auxiliary
    outputs, the next build cache (in place of the last) and any new preamble

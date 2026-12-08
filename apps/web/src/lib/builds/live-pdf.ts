@@ -46,6 +46,23 @@ export class LivePdf {
     for (const resolve of waiting) resolve();
   }
 
+  /** The whole PDF, once it has arrived. */
+  bytes(): Uint8Array | null {
+    if (this.state !== "complete") return null;
+    const whole = new Uint8Array(this.written);
+    let offset = 0;
+    for (const chunk of this.chunks) {
+      whole.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return whole;
+  }
+
+  /** The size of what has arrived. */
+  get size() {
+    return this.written;
+  }
+
   /** The PDF from its first byte, then each byte as it arrives. */
   read(): ReadableStream<Uint8Array> {
     let next = 0;

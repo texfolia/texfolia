@@ -18,6 +18,8 @@ type project struct {
 	clean     bool
 	fast      bool
 	bibDigest string
+	// SOURCE_DATE_EPOCH for TeX, when the request set one.
+	sourceDateEpoch int64
 	// The preamble the build found, and the container's formats. Either may be nil.
 	preamble *preambleInfo
 	// Waits for the preamble the sources were searched for, when set.

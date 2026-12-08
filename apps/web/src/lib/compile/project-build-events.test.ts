@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { decodePdfFrame, encodePdfFrame } from "./pdf-frame";
 import { type BuildEvent, ProjectBuildEvents } from "./project-build-events";
 
 class FakeSocket {
@@ -30,6 +31,52 @@ class FakeSocket {
 }
 
 describe("ProjectBuildEvents", () => {
+  test("delivers a pushed PDF from a binary frame", () => {
+    const sockets: FakeSocket[] = [];
+    const received: BuildEvent[] = [];
+    const events = new ProjectBuildEvents("project-1", undefined, () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as WebSocket;
+    });
+    events.subscribe((event) => received.push(event));
+    const socket = sockets[0];
+
+    expect((socket as unknown as WebSocket).binaryType).toBe("arraybuffer");
+
+    socket?.open();
+    const bytes = new TextEncoder().encode("%PDF-1.5 body");
+    const frame = encodePdfFrame({ key: "k", sha256: "a".repeat(64), bytes });
+    socket?.receive(frame.buffer);
+    // Malformed frames are ignored.
+    socket?.receive(new Uint8Array([0, 0, 0, 99, 1]).buffer);
+
+    const pdfs = received.filter((event) => event.kind === "pdf");
+
+    expect(pdfs).toHaveLength(1);
+    expect(pdfs[0]?.pdf.key).toBe("k");
+    expect(pdfs[0]?.pdf.sha256).toBe("a".repeat(64));
+    expect(new TextDecoder().decode(pdfs[0]?.pdf.bytes)).toBe("%PDF-1.5 body");
+
+    events.close();
+  });
+
+  test("PDF frames round-trip without a hash and reject other headers", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const decoded = decodePdfFrame(encodePdfFrame({ key: "k", bytes }).buffer);
+
+    expect(decoded?.key).toBe("k");
+    expect(decoded?.sha256).toBeUndefined();
+    expect([...(decoded?.bytes ?? [])]).toEqual([1, 2, 3]);
+
+    const header = new TextEncoder().encode('{"type":"other","key":"k"}');
+    const other = new Uint8Array(4 + header.byteLength);
+    new DataView(other.buffer).setUint32(0, header.byteLength);
+    other.set(header, 4);
+
+    expect(decodePdfFrame(other.buffer)).toBeNull();
+  });
+
   test("delivers monotonic metadata events alongside build snapshots", () => {
     const sockets: FakeSocket[] = [];
     const snapshots: number[] = [];
