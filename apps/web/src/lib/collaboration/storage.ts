@@ -10,10 +10,10 @@ export function initializeChunks(sql: SqlStorage) {
 }
 
 function joinChunks(head: ArrayBuffer, rest: Iterable<{ data: ArrayBuffer }>) {
-  const chunks = [
-    new Uint8Array(head),
-    ...Array.from(rest, (row) => new Uint8Array(row.data)),
-  ];
+  const first = new Uint8Array(head);
+  const tail = Array.from(rest, (row) => new Uint8Array(row.data));
+  if (tail.length === 0) return first;
+  const chunks = [first, ...tail];
   const bytes = new Uint8Array(
     chunks.reduce((length, chunk) => length + chunk.length, 0),
   );
@@ -30,6 +30,9 @@ export function readSnapshot(
   nodeId: string,
   head: ArrayBuffer,
 ) {
+  // `writeSnapshot` writes overflow chunks only behind a full head, and the
+  // documents table keeps no total, so a short head needs no chunk query.
+  if (head.byteLength < chunkBytes) return new Uint8Array(head);
   return joinChunks(
     head,
     sql.exec<{ data: ArrayBuffer }>(
@@ -82,17 +85,24 @@ export function appendUpdate(
 }
 
 export function* readUpdates(sql: SqlStorage, nodeId: string) {
-  for (const update of sql.exec<{ id: number; data: ArrayBuffer }>(
-    "SELECT id, data FROM updates WHERE node_id = ? ORDER BY id",
+  for (const update of sql.exec<{
+    id: number;
+    data: ArrayBuffer;
+    bytes: number;
+  }>(
+    "SELECT id, data, bytes FROM updates WHERE node_id = ? ORDER BY id",
     nodeId,
   ))
-    yield joinChunks(
-      update.data,
-      sql.exec<{ data: ArrayBuffer }>(
-        "SELECT data FROM update_chunks WHERE update_id = ? ORDER BY part",
-        update.id,
-      ),
-    );
+    // Only an update larger than its head has overflow chunks.
+    yield update.bytes <= update.data.byteLength
+      ? new Uint8Array(update.data)
+      : joinChunks(
+          update.data,
+          sql.exec<{ data: ArrayBuffer }>(
+            "SELECT data FROM update_chunks WHERE update_id = ? ORDER BY part",
+            update.id,
+          ),
+        );
 }
 
 export function deleteUpdates(sql: SqlStorage, nodeId: string) {

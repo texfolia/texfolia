@@ -421,7 +421,9 @@ export function awarenessFrame(
   return encoding.toUint8Array(encoder);
 }
 
-// A client's awareness state as JSON, without the user, which the room adds.
+// A client's awareness state without the user, which the room adds: `cursor` as
+// JSON for socket attachments, and `state` parsed for frames built in memory.
+// Both are null when the tab shows no cursor state.
 export function readAwareness(bytes: Uint8Array, clientId: number) {
   const decoder = decoding.createDecoder(bytes);
   if (
@@ -431,11 +433,12 @@ export function readAwareness(bytes: Uint8Array, clientId: number) {
     throw new Error("Invalid awareness identity");
   const clock = decoding.readVarUint(decoder);
   const raw: unknown = JSON.parse(decoding.readVarString(decoder));
-  const cursor =
+  const state =
     raw === null
       ? null
-      : JSON.stringify(v.parse(awarenessState, raw).cursor ?? null);
+      : { cursor: v.parse(awarenessState, raw).cursor ?? null };
+  const cursor = state && JSON.stringify(state.cursor);
   if (cursor !== null && cursor.length > maxCursorLength)
     throw new Error("Invalid collaboration message");
-  return { clock, cursor };
+  return { clock, cursor, state };
 }

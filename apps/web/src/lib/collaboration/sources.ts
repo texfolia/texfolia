@@ -4,7 +4,7 @@ import {
   projectCollaboration,
   projectNode,
 } from "@texfolia/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { lockProject, type ProjectTransaction } from "#/lib/projects/access";
 import {
@@ -101,13 +101,15 @@ export function scratchpadAccess(
 
 export type SourceNode = { objectKey: string | null; updatedAt: Date };
 
-export async function sourceNode(
+// The live text files among `nodeIds`, by id; missing ones are absent.
+export async function sourceNodes(
   db: Db,
   projectId: string,
-  nodeId: string,
-): Promise<SourceNode> {
-  const [node] = await db
+  nodeIds: readonly string[],
+): Promise<Map<string, SourceNode>> {
+  const nodes = await db
     .select({
+      id: projectNode.id,
       objectKey: projectNode.objectKey,
       updatedAt: projectNode.updatedAt,
     })
@@ -115,15 +117,14 @@ export async function sourceNode(
     .innerJoin(project, eq(project.id, projectNode.projectId))
     .where(
       and(
-        eq(projectNode.id, nodeId),
+        inArray(projectNode.id, [...nodeIds]),
         eq(projectNode.projectId, projectId),
         eq(projectNode.kind, "text"),
         isNull(projectNode.deletedAt),
         isNull(project.deletedAt),
       ),
     );
-  if (!node) throw new Error("File not found");
-  return node;
+  return new Map(nodes.map(({ id, ...node }) => [id, node]));
 }
 
 export async function persistMergedSource(options: {
@@ -155,7 +156,11 @@ export async function persistMergedSource(options: {
     committed = await withDb((db) =>
       db.transaction(async (tx) => {
         const [live] = await tx
-          .select({ id: project.id })
+          .select({
+            id: project.id,
+            ownerId: project.ownerId,
+            organizationId: project.organizationId,
+          })
           .from(project)
           .where(eq(project.id, projectId))
           .for("update");
@@ -170,7 +175,7 @@ export async function persistMergedSource(options: {
             },
           }));
         if (!node) return null;
-        await checkProjectQuota(tx, projectId, {
+        await checkProjectQuota(tx, live, {
           previousSize: node.sizeBytes,
           sizeBytes,
         });

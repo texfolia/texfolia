@@ -319,6 +319,52 @@ export async function checkRooms({
       async () => (await stored(otherId)) === "still elsewhere",
       "A reloaded document was not saved",
     );
+
+    console.log("Checking that autosave waits for typing to pause");
+    const versions = async () =>
+      (
+        await db.query.projectNode.findFirst({
+          columns: { objectKey: true },
+          where: { id: otherId },
+        })
+      )?.objectKey;
+    const savedKey = await versions();
+    // Steady typing for longer than the old fixed save delay.
+    for (let i = 0; i < 6; i++) {
+      reopened.type(`${i}`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    assert.equal(
+      await versions(),
+      savedKey,
+      "Autosave saved while typing went on",
+    );
+    await eventually(
+      async () => (await stored(otherId)) === "543210still elsewhere",
+      "Typing that paused was not saved",
+    );
+
+    console.log("Checking that the last viewer leaving saves at once");
+    reopened.type("bye ");
+    await eventually(
+      async () =>
+        (
+          await storage.exec<{ at: number }>(
+            "SELECT at FROM alarms WHERE duty = 'save'",
+          )
+        ).length === 1,
+      "Typing planned no save",
+    );
+    const closed = Date.now();
+    reopened.socket.close();
+    await eventually(
+      async () => (await stored(otherId)) === "bye 543210still elsewhere",
+      "Closing the last socket did not save",
+    );
+    assert(
+      Date.now() - closed < 4000,
+      "Closing the last socket waited out the debounce",
+    );
   } finally {
     for (const { socket, doc } of clients) {
       if (socket.readyState === 1) socket.close();

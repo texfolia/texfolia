@@ -329,12 +329,17 @@ export class CollaborativeFile {
 
   /** Reports edits still waiting for typing to pause, if there are any. */
   flushText = () => {
+    this.reportPendingText();
+  };
+
+  // Takes `value` when the caller already read the text.
+  private reportPendingText(value?: string) {
     clearTimeout(this.textTimer);
     const pending = this.pendingText;
     this.pendingText = undefined;
     if (pending && !this.destroyed)
-      this.options.onChange(this.text.toString(), pending.local);
-  };
+      this.options.onChange(value ?? this.text.toString(), pending.local);
+  }
 
   private awarenessChanged = (
     {
@@ -449,6 +454,9 @@ export class CollaborativeFile {
   private handleMessage(data: ServerMessage | MultiplexServerMessage) {
     switch (data.type) {
       case "sync": {
+        // A document with nothing before the sync has nothing to send, so the
+        // server's update need not be decoded a second time to compare.
+        const hadState = this.doc.store.clients.size > 0;
         Y.applyUpdate(this.doc, data.update, this);
         this.synchronized = true;
         this.attempts = 0;
@@ -463,7 +471,7 @@ export class CollaborativeFile {
           user: data.user,
         });
         let dirty = data.dirty;
-        if (hasUnsentEdits(this.doc, data)) {
+        if (hadState && hasUnsentEdits(this.doc, data)) {
           // Edits from the cache are unacknowledged too.
           this.localRevision++;
           if (data.canWrite) {
@@ -477,8 +485,9 @@ export class CollaborativeFile {
         this.savedRevision = dirty ? -1 : this.revision;
         this.savedObjectKey = data.objectKey;
         // Edits from before the sync keep their own report.
-        this.flushText();
-        this.options.onChange(this.text.toString());
+        const value = this.text.toString();
+        this.reportPendingText(value);
+        this.options.onChange(value);
         if (this.persistence)
           void this.persistence.set("initialized", 1).catch(() => {
             this.setStatus({

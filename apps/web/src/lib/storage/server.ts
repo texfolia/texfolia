@@ -109,34 +109,38 @@ export function checkSourceProjectSize(
     throw new Error(sourceLimitMessage(plan, "project"));
 }
 
-async function sourceProjectPlan(db: Pick<Db, "query">, projectId: string) {
-  const found = await db.query.project.findFirst({
-    columns: { ownerId: true, organizationId: true },
-    where: { id: projectId },
-  });
-  if (!found) throw new Error("Project not found");
-  return projectPlan(db, found);
-}
+/** The locked project row a quota check reads its owner from. */
+export type QuotaProject = {
+  id: string;
+  ownerId: string | null;
+  organizationId: string | null;
+};
 
-// Callers that write hold the project lock, which serializes quotas.
+// Callers that write hold the project lock, which serializes quotas, and pass
+// the locked row so the check needs no second read of it. Every plan allows at
+// least the Free limits, so a change within them skips the subscription query.
 export async function checkProjectQuota(
   tx: Pick<SourceTransaction, "select" | "query">,
-  projectId: string,
+  owner: QuotaProject,
   change: { previousSize: bigint; sizeBytes: bigint },
 ) {
   if (change.sizeBytes <= change.previousSize) return;
-  const plan = await sourceProjectPlan(tx, projectId);
-  checkSourceFileSize(plan, change.sizeBytes, change.previousSize);
   const [usage] = await tx
     .select({ bytes: sql<string>`coalesce(sum(${projectNode.sizeBytes}), 0)` })
     .from(projectNode)
     .where(
-      and(eq(projectNode.projectId, projectId), isNull(projectNode.deletedAt)),
+      and(eq(projectNode.projectId, owner.id), isNull(projectNode.deletedAt)),
     );
-  checkSourceProjectSize(
-    plan,
-    BigInt(usage?.bytes ?? 0) - change.previousSize + change.sizeBytes,
-  );
+  const total =
+    BigInt(usage?.bytes ?? 0) - change.previousSize + change.sizeBytes;
+  if (
+    change.sizeBytes <= BigInt(planLimits.free.sourceFileBytes) &&
+    total <= BigInt(planLimits.free.sourceProjectBytes)
+  )
+    return;
+  const plan = await projectPlan(tx, owner);
+  checkSourceFileSize(plan, change.sizeBytes, change.previousSize);
+  checkSourceProjectSize(plan, total);
 }
 
 /** How many source objects one operation reads or writes at once. */

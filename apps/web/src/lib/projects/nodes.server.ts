@@ -33,18 +33,19 @@ export async function createProjectNode({
   const { content, ...metadata } = data;
   const { projectId, kind } = data;
   const check = async (tx: ProjectTransaction) => {
-    await lockProject({ tx, projectId, userId: ownerId });
+    const locked = await lockProject({ tx, projectId, userId: ownerId });
     const nodes = await tx.query.projectNode.findMany({
       where: { projectId, deletedAt: { isNull: true } },
     });
     newProjectNodePath(nodes, data.parentId, data.name);
+    return locked;
   };
   const insert = async (
     tx: ProjectTransaction,
     stored: { objectKey: string | null; sizeBytes: bigint },
   ) => {
-    await check(tx);
-    await checkProjectQuota(tx, projectId, {
+    const locked = await check(tx);
+    await checkProjectQuota(tx, locked, {
       previousSize: 0n,
       sizeBytes: stored.sizeBytes,
     });
