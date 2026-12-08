@@ -34,7 +34,7 @@ const editorSettingsSchema = v.object({
   keymap: v.optional(v.picklist(editorKeymaps), "default"),
   equationPreview: v.optional(v.boolean(), true),
   /** Milliseconds to wait after typing before updating lint diagnostics; 0 is none. */
-  lintDelay: v.optional(v.picklist(editorLintDelays), 0),
+  lintDelay: v.optional(v.picklist(editorLintDelays), 150),
 });
 const compileSettingsSchema = v.object({
   onSave: v.boolean(),
@@ -80,7 +80,8 @@ export const defaultSettings: Settings = {
     wrapLines: true,
     keymap: "default",
     equationPreview: true,
-    lintDelay: 0,
+    // Lints when typing pauses: a full lint per keystroke costs time in long files.
+    lintDelay: 150,
   },
   compile: { onSave: true, fastPreview: true, afterIdle: 0 },
   shortcuts: {},

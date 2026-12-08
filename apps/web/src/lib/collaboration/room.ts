@@ -231,6 +231,8 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private failedSaves = new Map<string, { count: number; retryAt: number }>();
   // Counts a document's accepted edits, so a save knows whether more arrived.
   private edits = new Map<string, number>();
+  // Documents whose row is known to be dirty, so edits skip rewriting it.
+  private dirty = new Set<string>();
   // Counts changes to the object a document is saved as.
   private versions = new Map<string, number>();
   // Verified access per user. Revocation paths clear it through invalidateAccess.
@@ -525,6 +527,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
     this.unload(nodeId);
     this.changed(nodeId);
     this.edits.delete(nodeId);
+    this.dirty.delete(nodeId);
     this.failedSaves.delete(nodeId);
     this.needsCompaction.delete(nodeId);
     // Even when storage fails, nobody goes on editing a deleted file.
@@ -726,6 +729,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
     });
     this.journalStats.set(info.nodeId, { count: 0, bytes: 0 });
     this.needsCompaction.delete(info.nodeId);
+    this.dirty.delete(info.nodeId);
     this.changed(info.nodeId);
     return this.keep(info.nodeId, doc);
   }
@@ -840,6 +844,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
           saved.objectKey,
         );
     });
+    if (saved.clean) this.dirty.delete(nodeId);
     this.changed(nodeId);
   }
 
@@ -1150,12 +1155,13 @@ export class ProjectCollaboration extends DurableObject<Env> {
     });
   }
 
-  // Runs in the document's queue.
-  private async apply(info: DocumentInfo, bytes: Uint8Array) {
+  // Runs in the document's queue. `from` already has the edit, so it isn't sent back.
+  private async apply(info: DocumentInfo, bytes: Uint8Array, from?: WebSocket) {
     const { nodeId } = info;
     const doc = await this.document(info);
     // Sources are dirty until saved; the scratchpad's storage is this room.
     const saves = nodeId !== scratchpadId;
+    const markDirty = saves && !this.dirty.has(nodeId);
     const usage = checkUpdate(
       doc,
       this.sizes.get(doc) ?? measureUsage(doc),
@@ -1167,12 +1173,13 @@ export class ProjectCollaboration extends DurableObject<Env> {
     try {
       this.ctx.storage.transactionSync(() => {
         appendUpdate(this.ctx.storage.sql, nodeId, bytes);
-        if (saves)
+        if (markDirty)
           this.ctx.storage.sql.exec(
             "UPDATE documents SET dirty = 1 WHERE node_id = ?",
             nodeId,
           );
       });
+      if (markDirty) this.dirty.add(nodeId);
     } catch (error) {
       // Reload from storage so the room never holds an unpersisted update.
       this.unload(nodeId);
@@ -1195,7 +1202,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       );
     else if (shouldCompact)
       await this.alarms.planBy("compact", Date.now() + saveDelayMs);
-    await this.broadcast(nodeId, { type: "update", update: bytes });
+    await this.broadcast(nodeId, { type: "update", update: bytes }, from);
   }
 
   private compactLoaded(nodeId: string) {
@@ -1295,8 +1302,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
     if (isMultiplex(info)) {
       let data: MultiplexClientMessage;
       try {
-        data = decodeMultiplexClientMessage(message);
-        v.parse(documentIdSchema, data.nodeId);
+        data = decodeMultiplexClientMessage(message, documentIdSchema);
       } catch (error) {
         await this.reportError(ws, error);
         return;
@@ -1464,7 +1470,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
             throw new Error("Viewers cannot edit documents");
           if (this.socketDocClientId(info.sessionId, nodeId) === undefined)
             throw new Error("File is not synchronized");
-          await this.apply(docInfo, data.update);
+          await this.apply(docInfo, data.update, ws);
           break;
         case "save":
           if (!access.canWrite)
@@ -1527,7 +1533,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
         case "update":
           if (!access.canWrite)
             throw new Error("Viewers cannot edit documents");
-          await this.apply(info, data.update);
+          await this.apply(info, data.update, ws);
           break;
         case "save":
           if (!access.canWrite)

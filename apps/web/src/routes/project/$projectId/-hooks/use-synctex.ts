@@ -28,22 +28,23 @@ function scheduleIdle(callback: () => void) {
  *
  * - Loads lazily on idle or first jump when the PDF tab is not open; loads
  *   immediately when the PDF tab is open.
- * - Retains the last valid index across keystroke `stale` transitions and
- *   unrelated file renames, only replacing it when a newer build arrives.
+ * - Keeps the handle while edits make the PDF out of date, so the first
+ *   keystroke after a compile renders no PDF page or editor. Callers check
+ *   `stale` when they navigate: out-of-date positions don't navigate.
+ * - Survives unrelated file renames, only replacing the index when a newer
+ *   build arrives.
  */
 export function useSyncTex({
   projectId,
   build,
   pdfBuildId,
   paths,
-  stale,
   pdfOpen,
 }: {
   projectId: string;
   build: BuildSnapshot | null;
   pdfBuildId: string | null;
   paths: ReadonlyMap<string, string>;
-  stale: boolean;
   pdfOpen: boolean;
 }): SyncTexHandle | null {
   const [client] = useState(() => createSyncTexClient(createSyncTexWorker));
@@ -59,7 +60,7 @@ export function useSyncTex({
   useEffect(() => () => client.terminate(), [client]);
 
   // Clear the worker's index only when a completed build for the displayed PDF
-  // has no SyncTeX sidecar (e.g. missing artifact), not on keystroke `stale`.
+  // has no SyncTeX sidecar (e.g. missing artifact), not when edits make it stale.
   const displayedBuildHasNoSyncTex =
     Boolean(build?.artifacts?.pdf) &&
     build?.artifacts?.id === pdfBuildId &&
@@ -89,9 +90,9 @@ export function useSyncTex({
   );
 
   // Trigger loading immediately when the PDF tab is open, or lazily on idle
-  // when it is not. Never evict or re-fetch on `stale` or unrelated renames.
+  // when it is not. Never evict or re-fetch on edits or unrelated renames.
   useEffect(() => {
-    if (!url || stale) return;
+    if (!url) return;
     if (
       loadState?.url === url &&
       (loadState.status === "ready" || loadState.status === "failed")
@@ -105,7 +106,7 @@ export function useSyncTex({
     return scheduleIdle(() => {
       void startLoad(url);
     });
-  }, [url, stale, pdfOpen, loadState, startLoad]);
+  }, [url, pdfOpen, loadState, startLoad]);
 
   const ready = Boolean(
     url && loadState?.url === url && loadState.status === "ready",
@@ -115,7 +116,7 @@ export function useSyncTex({
   );
 
   return useMemo<SyncTexHandle | null>(() => {
-    if (!url || stale || failed) return null;
+    if (!url || failed) return null;
     return {
       key: url,
       ready,
@@ -128,5 +129,5 @@ export function useSyncTex({
         return client.inverse(url, pathsRef.current.values(), page, x, y);
       },
     };
-  }, [url, stale, failed, ready, startLoad, client]);
+  }, [url, failed, ready, startLoad, client]);
 }

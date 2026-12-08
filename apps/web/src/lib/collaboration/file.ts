@@ -15,6 +15,7 @@ import {
   markUnsynced,
   removeMarkers,
   stopDocumentCaching,
+  unsyncedMarker,
   unsyncedMarkers,
 } from "./cache";
 import type {
@@ -35,6 +36,13 @@ type Saved = Extract<ServerMessage, { type: "saved" }>;
 const textDelayMs = 150;
 /** The longest continuous typing waits before its text is reported. */
 const textMaxWaitMs = 1000;
+/**
+ * How long local edits and cursor moves wait to go out together, so typing
+ * sends a frame per pause rather than per keystroke.
+ */
+export const sendDelayMs = 40;
+/** Pending edits this large go out at once rather than waiting. */
+const maxPendingBytes = 256 * 1024;
 
 /** A place in the text that moves with the edits made around it. */
 export type TextPosition = Y.RelativePosition;
@@ -95,6 +103,11 @@ export class CollaborativeFile {
   // Changes not yet reported to `onChange`, while typing continues.
   private pendingText: { local: boolean; since: number } | undefined;
   private textTimer: ReturnType<typeof setTimeout> | undefined;
+  // Local updates and the cursor, waiting to be sent in one frame each.
+  private pendingUpdates: Uint8Array[] = [];
+  private pendingBytes = 0;
+  private pendingAwareness = false;
+  private sendTimer: ReturnType<typeof setTimeout> | undefined;
   private status: FileStatus;
   // Callers of `whenReady` and `whenConnected` still waiting.
   private waiting = new Set<(error: Error) => void>();
@@ -154,6 +167,7 @@ export class CollaborativeFile {
     if (this.options.canWrite === canWrite) return;
     this.options.canWrite = canWrite;
     if (!canWrite) this.setStatus({ canWrite: false });
+    this.sendPending();
     this.send({
       type: "sync",
       vector: Y.encodeStateVector(this.doc),
@@ -237,13 +251,63 @@ export class CollaborativeFile {
       this.cacheAddedAfterSync = true;
     if (local) {
       this.localRevision++;
-      if (this.persistence && !documentCachingStopped())
+      // localStorage writes block, so only the first edit since the server
+      // acknowledged the last ones writes the marker.
+      if (
+        this.persistence &&
+        !documentCachingStopped() &&
+        !this.markers.has(unsyncedMarker(this.options, this.doc.clientID))
+      )
         this.markers.add(markUnsynced(this.options, this.doc.clientID));
     }
     if (this.status.ready) this.textChanged(local);
     if (local && this.synchronized && this.status.canWrite)
-      this.send({ type: "update", update });
+      this.queueUpdate(update);
   };
+
+  private queueUpdate(update: Uint8Array) {
+    if (this.pendingBytes + update.byteLength > maxPendingBytes)
+      this.sendPending();
+    this.pendingUpdates.push(update);
+    this.pendingBytes += update.byteLength;
+    this.scheduleSend();
+  }
+
+  private scheduleSend() {
+    this.sendTimer ??= setTimeout(this.sendPending, sendDelayMs);
+  }
+
+  /**
+   * Sends local edits and the cursor that wait to go out together. Peers get
+   * the edits before the cursor that refers to them.
+   */
+  sendPending = () => {
+    clearTimeout(this.sendTimer);
+    this.sendTimer = undefined;
+    const updates = this.pendingUpdates;
+    const awareness = this.pendingAwareness;
+    this.dropPending();
+    if (!this.synchronized) return;
+    if (updates.length && this.status.canWrite)
+      this.send({
+        type: "update",
+        update: updates.length === 1 ? updates[0]! : Y.mergeUpdates(updates),
+      });
+    if (awareness)
+      this.send({
+        type: "awareness",
+        update: encodeAwarenessUpdate(this.awareness, [this.doc.clientID]),
+      });
+  };
+
+  // A sync after reconnecting sends whatever edits the server lacks.
+  private dropPending() {
+    clearTimeout(this.sendTimer);
+    this.sendTimer = undefined;
+    this.pendingUpdates = [];
+    this.pendingBytes = 0;
+    this.pendingAwareness = false;
+  }
 
   private textChanged(local: boolean) {
     if (!this.options.debounceText) {
@@ -288,10 +352,9 @@ export class CollaborativeFile {
       ![...added, ...updated, ...removed].includes(this.doc.clientID)
     )
       return;
-    this.send({
-      type: "awareness",
-      update: encodeAwarenessUpdate(this.awareness, [this.doc.clientID]),
-    });
+    // The cursor moves with each keystroke; it goes out with the edits.
+    this.pendingAwareness = true;
+    this.scheduleSend();
   };
 
   private offline = () => this.disconnect();
@@ -315,6 +378,7 @@ export class CollaborativeFile {
 
   private resetConnectionState() {
     this.synchronized = false;
+    this.dropPending();
     this.setStatus({ connected: false, people: [] });
     removeAwarenessStates(
       this.awareness,
@@ -651,8 +715,9 @@ export class CollaborativeFile {
         revision: this.revision,
         localRevision: this.localRevision,
       });
-      // While synchronized, every local update has already been sent on this
-      // ordered socket, so the server needs no payload to persist the file.
+      // While synchronized, every local update goes out on this ordered
+      // socket before the save, so the server needs no payload to persist it.
+      this.sendPending();
       this.send({ type: "save", id });
     });
   }
@@ -723,6 +788,7 @@ export class CollaborativeFile {
     this.destroyed = true;
     // Tells the room before the socket closes.
     this.awareness.setLocalState(null);
+    this.sendPending();
     if (!this.options.connection) {
       window.removeEventListener("online", this.online);
       window.removeEventListener("offline", this.offline);

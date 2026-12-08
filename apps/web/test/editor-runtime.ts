@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium, type Page } from "playwright";
 
 import type { RuntimeTest } from "./editor-runtime/browser";
+import { componentRenders } from "./editor-runtime/component-renders";
 import {
   eventually,
   fixtureProject,
@@ -14,78 +15,7 @@ declare global {
   interface Window {
     runtimeTest: RuntimeTest;
     startedWorkers: { url: string; terminated: boolean }[];
-    /** How often each component rendered, counted by `componentRenders`. */
-    componentRenders: Record<string, number>;
   }
-}
-
-/**
- * Counts each component's renders, as React DevTools does: React reports
- * every commit to this hook, and a component rendered when its fiber
- * performed work. Subtrees that bailed out keep their child fibers, so the
- * walk skips them.
- */
-function componentRenders() {
-  type Fiber = {
-    tag: number;
-    type: unknown;
-    flags: number;
-    child: Fiber | null;
-    sibling: Fiber | null;
-    alternate: Fiber | null;
-  };
-  const performedWork = 1;
-  // Function, class, forwardRef, memo and simple memo components.
-  const components = new Set([0, 1, 11, 14, 15]);
-  const counts: Record<string, number> = {};
-  window.componentRenders = counts;
-  const name = (type: unknown): string | undefined => {
-    if (!type) return undefined;
-    if (typeof type === "function")
-      return (
-        (type as { displayName?: string }).displayName ??
-        (type as { name?: string }).name
-      );
-    const inner = type as { type?: unknown; render?: unknown };
-    return name(inner.type ?? inner.render);
-  };
-  const count = (fiber: Fiber) => {
-    const key = name(fiber.type);
-    if (key) counts[key] = (counts[key] ?? 0) + 1;
-  };
-  const mounted = (fiber: Fiber | null) => {
-    for (let node = fiber; node; node = node.sibling) {
-      if (components.has(node.tag)) count(node);
-      mounted(node.child);
-    }
-  };
-  const updated = (next: Fiber, previous: Fiber) => {
-    if (components.has(next.tag) && next.flags & performedWork) count(next);
-    if (next.child === previous.child) return;
-    for (let child = next.child; child; child = child.sibling)
-      if (child.alternate) updated(child, child.alternate);
-      else {
-        if (components.has(child.tag)) count(child);
-        mounted(child.child);
-      }
-  };
-  const noop = () => {};
-  Object.assign(window, {
-    __REACT_DEVTOOLS_GLOBAL_HOOK__: {
-      supportsFiber: true,
-      renderers: new Map(),
-      inject: () => 1,
-      checkDCE: noop,
-      onScheduleFiberRoot: noop,
-      onCommitFiberUnmount: noop,
-      onPostCommitFiberRoot: noop,
-      onCommitFiberRoot(_id: number, root: { current: Fiber }) {
-        const current = root.current;
-        if (current.alternate) updated(current, current.alternate);
-        else mounted(current.child);
-      },
-    },
-  });
 }
 
 // Runs the real workspace in a browser, against a fixture of its network.
@@ -239,18 +169,40 @@ try {
         delete window.componentRenders[key];
       return taken;
     });
+  const problemCount = async () =>
+    Number(
+      (
+        await status
+          .getByRole("button", { name: /^Problems \(/ })
+          .getAttribute("aria-label")
+      )?.match(/\d+/)?.[0],
+    );
+  const problemsBefore = await problemCount();
   await takeRenders();
-  // Pauses longer than the text and report delays, as a person types.
-  for (const words of [" forty characters", " of ordinary", " typing xx"]) {
+  // Pauses longer than the text, lint and report delays, as a person types.
+  // The last words, on a line after the comment, add a lint problem, which
+  // the problem count shows.
+  const phrases = [
+    " forty characters",
+    " of ordinary",
+    " typing xx",
+    "\nso...",
+  ];
+  for (const words of phrases) {
     await page.keyboard.type(words, { delay: 10 });
     await page.waitForTimeout(400);
   }
+  await eventually(
+    async () => (await problemCount()) > problemsBefore,
+    true,
+    "The new lint problem is counted",
+  );
   // Long enough for the analysis to report the new text.
   await page.waitForTimeout(1000);
   const typed = await page.evaluate(() => window.runtimeTest.takeRendered());
   const renders = await takeRenders();
   console.info(
-    `39 keystrokes: ${typed.commits} commits, ${typed.ms.toFixed(1)} ms`,
+    `${phrases.join("").length} keystrokes: ${typed.commits} commits, ${typed.ms.toFixed(1)} ms`,
   );
   for (const component of [
     "ProjectWorkspace",

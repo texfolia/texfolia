@@ -142,11 +142,14 @@ export async function checkDeletion({
         const id = crypto.randomUUID();
         messages.length = 0;
         send({ type: "update", update });
+        // The room doesn't echo edits to their sender; a sync answered after
+        // the edit shows it was applied.
         if (save) send({ type: "save", id });
+        else send({ type: "sync", vector: Y.encodeStateVector(doc) });
         await eventually(
           () =>
             messages.some((m) =>
-              save ? m.type === "saved" && m.id === id : m.type === "update",
+              save ? m.type === "saved" && m.id === id : m.type === "sync",
             ),
           "Edit not accepted",
         );

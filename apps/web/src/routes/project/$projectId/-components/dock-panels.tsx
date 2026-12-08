@@ -13,7 +13,13 @@ import {
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from "dockview-react";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";
 import { isIncludePath } from "#/lib/editor/latex/analysis/analysis";
@@ -58,9 +64,21 @@ function FileEditor({
   params,
   api: panelApi,
 }: IDockviewPanelProps<FilePanelParams>) {
+  return <FileEditorContent node={params.node} panelApi={panelApi} />;
+}
+
+// The tab's other parameters, such as its unsaved mark set by the first edit,
+// don't render the editor.
+const FileEditorContent = memo(function FileEditorContent({
+  node,
+  panelApi,
+}: {
+  node: ProjectNode;
+  panelApi: IDockviewPanelProps["api"];
+}) {
   const actions = useWorkspaceActions();
   const { drafts } = actions;
-  const nodeId = params.node.id;
+  const nodeId = node.id;
   // Each editor selects only its own file's slices, so edits, problems and
   // jumps in other files do not render it.
   const {
@@ -93,7 +111,7 @@ function FileEditor({
       lintRules,
     }),
   );
-  const path = paths.get(nodeId) ?? params.node.name;
+  const path = paths.get(nodeId) ?? node.name;
   const hasSyncTex = useWorkspace((state) => !!state.synctex);
   const problems = useWorkspace(
     (state) => state.problems.get(path) ?? noProblems,
@@ -125,6 +143,11 @@ function FileEditor({
     () => actions.openMarkdownPreview(nodeId),
     [actions, nodeId],
   );
+  // Kept while edits make the PDF out of date, which only disables it.
+  const revealPdf = useCallback(
+    (line: number) => actions.revealPdf(path, line),
+    [actions, path],
+  );
   const floats = useMemo<FloatInsertContext>(
     () => ({
       images: [...paths.values()].filter((projectPath) =>
@@ -140,9 +163,9 @@ function FileEditor({
   const openThreads = useMemo(
     () =>
       threads?.filter(
-        (thread) => thread.nodeId === params.node.id && !thread.resolvedAt,
+        (thread) => thread.nodeId === nodeId && !thread.resolvedAt,
       ),
-    [threads, params.node.id],
+    [threads, nodeId],
   );
   const editorComments = useMemo<EditorComments | undefined>(
     () =>
@@ -152,22 +175,21 @@ function FileEditor({
             activeId: comments.activeId,
             onSelect: (id) => comments.selectThread(id, true),
             onAdd: comments.data?.canComment
-              ? (anchor) =>
-                  comments.startComment({ ...anchor, nodeId: params.node.id })
+              ? (anchor) => comments.startComment({ ...anchor, nodeId })
               : undefined,
           }
         : undefined,
-    [comments, openThreads, params.node.id],
+    [comments, openThreads, nodeId],
   );
-  if (params.node.kind === "binary") return <BinaryFile node={params.node} />;
+  if (node.kind === "binary") return <BinaryFile node={node} />;
   return (
     <DocumentEditor
-      id={params.node.id}
+      id={nodeId}
       panelApi={panelApi}
       file={collaboration}
-      preloadedContent={drafts.get(params.node.id)?.value}
+      preloadedContent={drafts.get(nodeId)?.value}
       canWrite={canWrite}
-      filename={params.node.name}
+      filename={node.name}
       completion={completion}
       problems={problems}
       onSyntaxProblems={(problems) => actions.reportSyntax(path, problems)}
@@ -182,14 +204,12 @@ function FileEditor({
       lintRules={lintRules}
       preamble={preamble}
       floats={floats}
-      onRevealPdf={
-        hasSyncTex ? (line) => actions.revealPdf(path, line) : undefined
-      }
+      onRevealPdf={hasSyncTex ? revealPdf : undefined}
       onOpenPreview={openPreview}
       comments={editorComments}
     />
   );
-}
+});
 
 function BinaryFile({ node }: { node: ProjectNode }) {
   const { projectId } = useWorkspaceActions();

@@ -185,10 +185,68 @@ impl Rule {
         self.meta().code
     }
 
+    /// The rule with this code, found by binary search: each diagnostic and
+    /// each configured level looks its rule up.
     pub fn from_code(code: &str) -> Option<Self> {
-        RULES
-            .iter()
-            .position(|meta| meta.code == code)
-            .map(|index| Self::ALL[index])
+        BY_CODE
+            .binary_search_by(|&index| RULES[index as usize].code.cmp(code))
+            .ok()
+            .map(|found| Self::ALL[BY_CODE[found] as usize])
+    }
+}
+
+/// Indexes into `RULES`, in the order of their codes.
+const BY_CODE: [u8; RULES.len()] = {
+    let mut order = [0u8; RULES.len()];
+    let mut index = 0;
+    while index < RULES.len() {
+        order[index] = index as u8;
+        index += 1;
+    }
+    // Insertion sort, since a const block can't call `sort`.
+    let mut sorted = 1;
+    while sorted < order.len() {
+        let mut at = sorted;
+        while at > 0
+            && before(
+                RULES[order[at] as usize].code,
+                RULES[order[at - 1] as usize].code,
+            )
+        {
+            let swapped = order[at];
+            order[at] = order[at - 1];
+            order[at - 1] = swapped;
+            at -= 1;
+        }
+        sorted += 1;
+    }
+    order
+};
+
+/// Whether `a` sorts before `b`, as `str::cmp` orders them.
+const fn before(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut index = 0;
+    while index < a.len() && index < b.len() {
+        if a[index] != b[index] {
+            return a[index] < b[index];
+        }
+        index += 1;
+    }
+    a.len() < b.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_code_finds_its_rule() {
+        for (index, meta) in RULES.iter().enumerate() {
+            assert_eq!(Rule::from_code(meta.code), Some(Rule::ALL[index]));
+        }
+        assert_eq!(Rule::from_code(""), None);
+        assert_eq!(Rule::from_code("ellipsis-"), None);
+        assert_eq!(Rule::from_code("zzz"), None);
     }
 }

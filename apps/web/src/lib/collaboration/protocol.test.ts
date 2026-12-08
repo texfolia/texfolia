@@ -6,6 +6,7 @@ import {
   decodeMultiplexClientMessage,
   decodeMultiplexServerMessage,
   decodeServerMessage,
+  documentIdSchema,
   encodeClientMessage,
   encodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
@@ -262,4 +263,35 @@ describe("stored awareness", () => {
       ),
     ).toThrow();
   });
+});
+
+test("a room's own node ID schema checks each frame's node ID", () => {
+  const nodeId = crypto.randomUUID();
+  const update = encodeMultiplexClientMessage({
+    type: "update",
+    nodeId,
+    update: new Uint8Array([1, 2]),
+  });
+  const save = encodeMultiplexClientMessage({
+    type: "save",
+    nodeId: "settings",
+    id: crypto.randomUUID(),
+  });
+
+  expect(decodeMultiplexClientMessage(update, documentIdSchema)).toMatchObject({
+    type: "update",
+    nodeId,
+  });
+  expect(decodeMultiplexClientMessage(save).nodeId).toBe("settings");
+  expect(() => decodeMultiplexClientMessage(save, documentIdSchema)).toThrow();
+  expect(() =>
+    decodeMultiplexClientMessage(
+      encodeMultiplexClientMessage({
+        type: "awareness",
+        nodeId: "not-a-document",
+        update: new Uint8Array([0]),
+      }),
+      documentIdSchema,
+    ),
+  ).toThrow();
 });

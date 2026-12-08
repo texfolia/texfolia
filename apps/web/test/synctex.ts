@@ -14,6 +14,10 @@ import {
 import { hashSource } from "#/lib/storage";
 
 import type { ProjectDetails } from "../src/lib/projects/project.functions";
+import {
+  componentRenders,
+  takeComponentRenders,
+} from "./editor-runtime/component-renders";
 import { createWorkspaceServer } from "./editor-runtime/workspace-server";
 
 const fixture = new URL("./fixtures/synctex/", import.meta.url);
@@ -362,6 +366,7 @@ try {
   page.setDefaultTimeout(30_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(componentRenders);
   await page.goto(vite.resolvedUrls?.local[0] ?? "");
   const modifier = process.platform === "darwin" ? "Meta" : "Control";
   const syncReady = page.locator(
@@ -437,8 +442,21 @@ try {
     .filter({ hasText: "Chapter two belongs" })
     .click();
   await page.keyboard.press("End");
+  await page.waitForTimeout(500);
+  await page.evaluate(takeComponentRenders);
   await page.keyboard.type(" ");
   await syncReady.waitFor({ state: "detached" });
+  // Past the text and lint delays.
+  await page.waitForTimeout(500);
+  const renders = await page.evaluate(takeComponentRenders);
+  // The out-of-date PDF and the tab's unsaved mark leave the pages and the
+  // editor's props alone. (The editor renders once, as Undo becomes available.)
+  for (const component of ["PdfPage", "FileEditorContent", "DocumentEditor"])
+    assert.equal(
+      renders[component] ?? 0,
+      0,
+      `The first edit after a compile renders ${component}: ${JSON.stringify(renders)}`,
+    );
   await editor
     .locator(".cm-line")
     .filter({ hasText: "Chapter two belongs" })

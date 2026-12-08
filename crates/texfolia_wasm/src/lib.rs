@@ -14,6 +14,9 @@ pub struct LatexDocument {
     doc: Document<u16>,
     packed_numbers: Vec<u32>,
     packed_strings: String,
+    /// The last rule levels passed in, as JSON and parsed: an editor passes
+    /// the same ones on every keystroke.
+    rules: Option<(String, BTreeMap<String, RuleLevel>)>,
 }
 
 #[wasm_bindgen]
@@ -24,6 +27,7 @@ impl LatexDocument {
             doc: Document::for_lint(text),
             packed_numbers: Vec::new(),
             packed_strings: String::new(),
+            rules: None,
         }
     }
 
@@ -34,6 +38,7 @@ impl LatexDocument {
             doc: Document::new(text),
             packed_numbers: Vec::new(),
             packed_strings: String::new(),
+            rules: None,
         }
     }
 
@@ -170,6 +175,19 @@ impl LatexDocument {
 }
 
 impl LatexDocument {
+    /// Parses rule levels unless they're the ones parsed last time.
+    fn cache_rules(&mut self, rules: Option<String>) -> Result<(), JsValue> {
+        match rules {
+            None => self.rules = None,
+            Some(json) if self.rules.as_ref().is_some_and(|(last, _)| *last == json) => {}
+            Some(json) => {
+                let parsed = parse_rules_json(&json).map_err(JsValue::from_str)?;
+                self.rules = Some((json, parsed));
+            }
+        }
+        Ok(())
+    }
+
     fn pack_diagnostics_impl(
         &mut self,
         rules: Option<String>,
@@ -177,13 +195,9 @@ impl LatexDocument {
         syntax_only: bool,
         with_offsets: bool,
     ) -> Result<u32, JsValue> {
-        let rules = rules
-            .as_deref()
-            .map(parse_rules_json)
-            .transpose()
-            .map_err(JsValue::from_str)?;
+        self.cache_rules(rules)?;
         let options = LintOptions {
-            rules: rules.as_ref(),
+            rules: self.rules.as_ref().map(|(_, parsed)| parsed),
             path: path.as_deref(),
         };
         let diagnostics = if syntax_only {
@@ -363,10 +377,7 @@ fn severity_id(level: RuleLevel) -> u32 {
 }
 
 fn rule_code_id(code: &str) -> Option<u32> {
-    texfolia_core::RULES
-        .iter()
-        .position(|rule| rule.code == code)
-        .map(|i| i as u32)
+    texfolia_core::Rule::from_code(code).map(|rule| rule as u32)
 }
 
 fn utf16_len_str(s: &str) -> u32 {

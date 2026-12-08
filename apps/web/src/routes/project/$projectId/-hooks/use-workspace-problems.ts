@@ -1,7 +1,18 @@
 import type { DiagnosticFix, FileDiagnostic, TextEdit } from "@texfolia/latex";
-import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useStableValue } from "#/hooks/use-stable-value";
+import { createStore, type Store } from "#/lib/external-store";
+import {
+  useWorkspace,
+  useWorkspaceActions,
+} from "#/lib/workspace/workspace-provider";
 
 function sameEdit(a: TextEdit, b: TextEdit) {
   return (
@@ -75,61 +86,74 @@ export function sameProblems(
   );
 }
 
+/** Each open editor's lint and syntax problems, by path. */
+export type SyntaxProblems = Store<ReadonlyMap<string, FileDiagnostic[]>>;
+
 /**
- * Merges analysis, compile-log, config and editor syntax problems. Syntax
- * problems of files no longer in the project are dropped.
+ * Merges analysis, compile-log and config problems. Editors report their own
+ * lint and syntax problems as they type, so those go to a store outside React
+ * that only the components listing every problem read: typing never renders
+ * the workspace.
  */
 export function useWorkspaceProblems({
   analysis: latestAnalysis,
   compile,
   config,
-  filenames,
 }: {
   analysis: FileDiagnostic[];
   compile: FileDiagnostic[];
   /** Problems in texfolia.toml. */
   config: FileDiagnostic[];
-  filenames: string[];
 }) {
   // Each analysis is a new list; most edits leave its problems as they were.
   const analysis = useStableValue(latestAnalysis, sameProblems);
-  const [syntax, setSyntax] = useState(new Map<string, FileDiagnostic[]>());
+  const [syntax] = useState<SyntaxProblems>(() => createStore(new Map()));
   const reportSyntax = useCallback(
     (path: string, problems: FileDiagnostic[]) => {
+      const previous = syntax.get();
       const next = problems.map((problem) => ({ ...problem, path }));
-      setSyntax((previous) => {
-        if (sameProblems(previous.get(path) ?? [], next)) return previous;
-        return new Map(previous).set(path, next);
-      });
+      if (sameProblems(previous.get(path) ?? [], next)) return;
+      syntax.set(new Map(previous).set(path, next));
     },
-    [],
+    [syntax],
   );
-  const filenameSet = useMemo(() => new Set(filenames), [filenames]);
-  const allProblems = useMemo(
-    () => [
-      ...analysis,
-      ...compile,
-      ...config,
-      ...[...syntax]
-        .filter(([path]) => filenameSet.has(path))
-        .flatMap(([, problems]) => problems),
-    ],
-    [analysis, compile, config, syntax, filenameSet],
+  const projectProblems = useMemo(
+    () => [...analysis, ...compile, ...config],
+    [analysis, compile, config],
   );
   // Editors show their own syntax problems; these are the rest, by file.
   const latestProblems = useMemo(() => {
     const byPath = new Map<string, FileDiagnostic[]>();
-    for (const problem of [...analysis, ...compile, ...config]) {
+    for (const problem of projectProblems) {
       const list = byPath.get(problem.path) ?? [];
       list.push(problem);
       byPath.set(problem.path, list);
     }
     return byPath;
-  }, [analysis, compile, config]);
+  }, [projectProblems]);
   // Files whose problems are unchanged keep their list, so their editors,
   // which select only their own, don't render.
   const problems = useStableEntries(latestProblems, sameProblems);
-  return { problems, allProblems, reportSyntax };
+  return { problems, projectProblems, syntax, reportSyntax };
+}
+
+/**
+ * Every problem in the project: analysis, compile, config, and each editor's
+ * lint and syntax problems, leaving out files no longer in the project.
+ */
+export function allProblems(
+  projectProblems: readonly FileDiagnostic[],
+  syntax: ReadonlyMap<string, FileDiagnostic[]>,
+  paths: ReadonlyMap<string, string>,
+) {
+  if (!syntax.size) return projectProblems;
+  const files = new Set(paths.values());
+  return [
+    ...projectProblems,
+    ...[...syntax]
+      .filter(([path]) => files.has(path))
+      .flatMap(([, problems]) => problems),
+  ];
 }
 
 /** The map, with each value that equals the previous one for its key kept. */
@@ -148,4 +172,47 @@ function useStableEntries<K, V>(
     previous.current = { input: map, output };
   }
   return previous.current.output;
+}
+
+function countProblems(
+  projectProblems: readonly FileDiagnostic[],
+  syntax: ReadonlyMap<string, FileDiagnostic[]>,
+  paths: ReadonlyMap<string, string>,
+) {
+  let count = projectProblems.length;
+  if (!syntax.size) return count;
+  const files = new Set(paths.values());
+  for (const [path, problems] of syntax)
+    if (files.has(path)) count += problems.length;
+  return count;
+}
+
+/** Every problem in the project, rendering when the list changes. */
+export function useAllProblems() {
+  const { syntaxProblems } = useWorkspaceActions();
+  const syntax = useSyncExternalStore(
+    syntaxProblems.subscribe,
+    syntaxProblems.get,
+    syntaxProblems.get,
+  );
+  const { projectProblems, paths } = useWorkspace(
+    ({ projectProblems, paths }) => ({ projectProblems, paths }),
+  );
+  return useMemo(
+    () => allProblems(projectProblems, syntax, paths),
+    [projectProblems, syntax, paths],
+  );
+}
+
+/** How many problems the project has, rendering only when that changes. */
+export function useProblemCount() {
+  const { syntaxProblems } = useWorkspaceActions();
+  const { projectProblems, paths } = useWorkspace(
+    ({ projectProblems, paths }) => ({ projectProblems, paths }),
+  );
+  const count = useCallback(
+    () => countProblems(projectProblems, syntaxProblems.get(), paths),
+    [projectProblems, syntaxProblems, paths],
+  );
+  return useSyncExternalStore(syntaxProblems.subscribe, count, count);
 }

@@ -309,13 +309,14 @@ try {
     await peer.push(gitHttp(local, "private-token"));
     await action(projectId, { kind: "checkout", name: "main" });
     const beforePull = doc.getText("source").toString();
-    // Sends an edit and waits until the room has accepted it.
+    // Sends an edit and waits until the room has accepted it. The room doesn't
+    // echo edits to their sender; a sync answered after the edit shows it.
     const edit = async (change: () => void) => {
       const vector = Y.encodeStateVector(doc);
       change();
       const accepted = new Promise<void>((resolve) => {
         const listener = (event: { data: unknown }) => {
-          if (decodeServerMessage(event.data).type !== "update") return;
+          if (decodeServerMessage(event.data).type !== "sync") return;
           socket.removeEventListener("message", listener);
           resolve();
         };
@@ -325,6 +326,12 @@ try {
         encodeClientMessage({
           type: "update",
           update: Y.encodeStateAsUpdate(doc, vector),
+        }),
+      );
+      socket.send(
+        encodeClientMessage({
+          type: "sync",
+          vector: Y.encodeStateVector(doc),
         }),
       );
       await accepted;

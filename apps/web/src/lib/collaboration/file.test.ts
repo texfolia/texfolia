@@ -3,8 +3,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import * as Y from "yjs";
 
 import { CollaborationConnection } from "./connection";
-import { CollaborativeFile } from "./file";
+import { CollaborativeFile, sendDelayMs } from "./file";
 import {
+  decodeClientMessage,
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
   encodeServerMessage,
@@ -233,4 +234,76 @@ test("multiple files multiplex over a single project WebSocket", async () => {
   expect(socket.readyState).toBe(FakeSocket.CLOSED);
 
   connection.destroy();
+});
+
+function sentMessages(socket: FakeSocket) {
+  return socket.sent.map((data) =>
+    decodeClientMessage(data as string | ArrayBuffer),
+  );
+}
+
+const afterSendDelay = () =>
+  new Promise((resolve) => setTimeout(resolve, sendDelayMs + 20));
+
+test("typing sends one merged update, then the cursor, per pause", async () => {
+  const { file, socket, sync } = await open();
+  socket.onmessage?.(sync);
+  socket.sent.length = 0;
+  const peer = new Y.Doc();
+  Y.applyUpdate(peer, Y.encodeStateAsUpdate(file.doc));
+
+  file.text.insert(4, " a");
+  file.text.insert(6, "b");
+  file.awareness.setLocalStateField("cursor", { anchor: 7 });
+  file.text.insert(7, "c");
+
+  expect(socket.sent).toEqual([]);
+
+  await afterSendDelay();
+  const sent = sentMessages(socket);
+
+  expect(sent.map(({ type }) => type)).toEqual(["update", "awareness"]);
+
+  // The merged update carries every edit made since the sync.
+  const update = sent[0];
+  if (update?.type !== "update") throw new Error("Expected an update");
+  Y.applyUpdate(peer, update.update);
+
+  expect(peer.getText("source").toString()).toBe("text abc");
+
+  file.destroy();
+});
+
+test("a save sends the edits still waiting before it", async () => {
+  const { file, socket, sync } = await open();
+  socket.onmessage?.(sync);
+  socket.sent.length = 0;
+
+  file.text.insert(0, "x");
+  void file.save().catch(() => {});
+  const types = () => sentMessages(socket).map(({ type }) => type);
+
+  // The cursor from the sync goes out with them.
+  expect(types()).toEqual(["update", "awareness", "save"]);
+
+  await afterSendDelay();
+
+  expect(types()).toEqual(["update", "awareness", "save"]);
+
+  file.destroy();
+});
+
+test("edits waiting when the connection drops go out with the next sync", async () => {
+  const { file, socket, sync } = await open();
+  socket.onmessage?.(sync);
+  socket.sent.length = 0;
+
+  file.text.insert(0, "offline ");
+  socket.onclose?.();
+  await afterSendDelay();
+
+  expect(socket.sent).toEqual([]);
+  expect(file.hasPendingEdits()).toBe(true);
+
+  file.destroy();
 });
