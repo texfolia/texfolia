@@ -36,9 +36,6 @@ export default defineConfig(({ command, mode }) => {
   );
   return {
     envPrefix: ["VITE_", "PUBLIC_"],
-    // Harper finds its WebAssembly binary next to its module, which
-    // pre-bundling would move.
-    optimizeDeps: { exclude: ["harper.js"] },
     resolve: { tsconfigPaths: true },
     plugins: [
       devtools(),

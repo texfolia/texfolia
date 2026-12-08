@@ -20,11 +20,7 @@ const vite = await createServer({
   configFile: false,
   root: webRoot,
   logLevel: "warn",
-  // Harper finds its binary next to its module, which pre-bundling would move.
-  optimizeDeps: {
-    entries: ["test/spelling/browser.tsx"],
-    exclude: ["harper.js"],
-  },
+  optimizeDeps: { entries: ["test/spelling/browser.tsx"] },
   plugins: [
     {
       name: "spelling-fixture",
@@ -63,10 +59,10 @@ try {
   assert.deepEqual(await flagged.allTextContents(), ["sentense", "Texfolia"]);
   const grammar = page.locator(".cm-lintRange.cm-grammar");
   assert.deepEqual(await grammar.allTextContents(), ["an", "the the"]);
-  // Only the slim Harper binary is fetched (the LaTeX linter WASM also loads).
+  // One Harper binary is fetched (the LaTeX linter WASM also loads).
   assert.deepEqual(
     binaries.filter((name) => name.includes("harper")),
-    ["harper_wasm_slim_bg.wasm"],
+    ["harper_bg.wasm"],
   );
 
   // Hovering shows suggestions; choosing one replaces the word.
