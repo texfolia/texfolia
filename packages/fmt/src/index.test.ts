@@ -1,19 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
 import {
-  buildTexFmtConfig,
   createTexFmt,
+  formatEdits,
   formatLatex,
   texFmtConfigKeys,
   type TexFmtOptions,
   texFmtOptionsFromConfig,
 } from "./index.js";
-import upstream from "./wasm/config-keys.json";
-
-// Keys that only tell the command-line tool what to do with files. The
-// WebAssembly entry point ignores them, so the wrapper doesn't offer them.
-const cliOnlyKeys = ["check", "fail-on-change", "print", "stdin"];
 
 const itemize = "\\begin{itemize}\n\\item Hello\n\\end{itemize}\n";
 const sentence =
@@ -23,38 +17,8 @@ async function format(input: string, options: TexFmtOptions) {
   return (await formatLatex(input, options)).output;
 }
 
-describe("upstream config keys", () => {
-  test("the wrapper covers every key of the pinned tex-fmt version", () => {
-    // config-keys.json is written by scripts/Dockerfile.wasm from upstream's
-    // config parser. When a rebuild adds, removes, or renames a key, update
-    // TexFmtOptions and texFmtConfigKeys to match.
-    const wrapped = Object.values(texFmtConfigKeys);
-
-    expect([...wrapped, ...cliOnlyKeys].sort()).toEqual(upstream.keys);
-  });
-
-  test("the WebAssembly was built from the version the Dockerfile pins", () => {
-    const dockerfile = readFileSync(
-      new URL("../scripts/Dockerfile.wasm", import.meta.url),
-      "utf8",
-    );
-
-    expect(dockerfile).toContain(`ARG TEX_FMT_VERSION=${upstream.version}\n`);
-  });
-
-  test("command-line-only keys don't change the output", async () => {
-    const input = "\\begin{itemize}\n\\item a\n\\end{itemize}\n";
-    const { initTexFmt } = await import("./index.js");
-    await initTexFmt();
-    const { main } = await import("./wasm/tex_fmt.js");
-    const config = cliOnlyKeys.map((key) => `${key} = true`).join("\n");
-
-    expect(main(input, config).output).toBe(main(input, "").output);
-  });
-});
-
 describe("texFmtOptionsFromConfig", () => {
-  test("reads every option under its tex-fmt.toml name", () => {
+  test("reads every option under its config name", () => {
     const config = {
       wrap: false,
       wraplen: 100,
@@ -80,7 +44,7 @@ describe("texFmtOptionsFromConfig", () => {
     });
   });
 
-  test("leaves out keys tex-fmt doesn't read and unset values", () => {
+  test("leaves out other keys and unset values", () => {
     expect(
       texFmtOptionsFromConfig({
         check: true,
@@ -98,49 +62,7 @@ describe("texFmtOptionsFromConfig", () => {
   });
 });
 
-describe("buildTexFmtConfig", () => {
-  test("serializes every option under its upstream key", () => {
-    expect(
-      buildTexFmtConfig({
-        wrap: true,
-        wraplen: 100,
-        wrapmin: 90,
-        tabsize: 4,
-        tabchar: "tab",
-        formatTables: true,
-        lists: ["myitemize"],
-        verbatims: ["myverbatim"],
-        noIndentEnvs: ["mydocument"],
-        wrapChars: [" ", "。"],
-        verbosity: "info",
-      }),
-    ).toBe(
-      [
-        "wrap = true",
-        "wraplen = 100",
-        "wrapmin = 90",
-        "tabsize = 4",
-        'tabchar = "tab"',
-        "format-tables = true",
-        'lists = ["myitemize"]',
-        'verbatims = ["myverbatim"]',
-        'no-indent-envs = ["mydocument"]',
-        'wrap-chars = [" ", "。"]',
-        'verbosity = "info"',
-      ].join("\n"),
-    );
-  });
-
-  test("leaves out unset options and empty lists", () => {
-    expect(buildTexFmtConfig({ lists: [], wrapChars: [] })).toBe("");
-  });
-
-  test("escapes environment names", () => {
-    expect(buildTexFmtConfig({ verbatims: ['a"b\\c'] })).toBe(
-      'verbatims = ["a\\"b\\\\c"]',
-    );
-  });
-
+describe("invalid options", () => {
   test.each<[TexFmtOptions, RegExp]>([
     [{ tabsize: 256 }, /tabsize/],
     [{ tabsize: 1.5 }, /tabsize/],
@@ -150,12 +72,10 @@ describe("buildTexFmtConfig", () => {
     [{ wrapChars: [""] }, /wrapChars/],
     [{ tabchar: "tabs" as "tab" }, /tabchar/],
     [{ verbosity: "debug" as "warn" }, /verbosity/],
-  ])("rejects %j, which tex-fmt can't read", (options, message) => {
-    expect(() => buildTexFmtConfig(options)).toThrow(message);
-  });
-
-  test("formatLatex rejects invalid options without formatting", async () => {
-    await expect(formatLatex("x", { tabsize: -1 })).rejects.toThrow(RangeError);
+    [{ lists: "itemize" as unknown as string[] }, /lists/],
+  ])("rejects %j", async (options, message) => {
+    await expect(formatLatex("x", options)).rejects.toThrow(message);
+    await expect(formatEdits("x", options)).rejects.toThrow(RangeError);
   });
 });
 
@@ -251,16 +171,42 @@ describe("each option takes effect", () => {
 
   test("verbosity", async () => {
     const unbalanced = "\\begin{itemize}\n\\item a\n\\end{itemize}\n}\n";
-    const warn = (await formatLatex(unbalanced, {})).logs;
 
-    expect(warn).toContain("Indent is negative.");
-    expect(warn).not.toContain("Formatting started.");
-    expect(
-      (await formatLatex(unbalanced, { verbosity: "info" })).logs,
-    ).toContain("Formatting started.");
+    expect((await formatLatex(unbalanced, {})).logs).toBe(
+      "Line 4: Indentation goes below zero: more environments or brackets close than open.",
+    );
+    expect((await formatLatex(unbalanced, { verbosity: "info" })).logs).toBe(
+      (await formatLatex(unbalanced, {})).logs,
+    );
     expect((await formatLatex(unbalanced, { verbosity: "error" })).logs).toBe(
       "",
     );
+  });
+});
+
+describe("formatEdits", () => {
+  test("replaces only what changes, in UTF-16 offsets", async () => {
+    const input = "😀 é\n\\begin{itemize}\n\\item Hello   \n\\end{itemize}";
+    const { edits, logs } = await formatEdits(input);
+
+    expect(logs).toBe("");
+    expect(edits).toEqual([
+      // Indent \item: after the emoji (2 units), space, é, newline.
+      { from: 21, to: 21, insert: "  " },
+      { from: 32, to: 35, insert: "" },
+      { from: 49, to: 49, insert: "\n" },
+    ]);
+
+    let output = input;
+    for (const { from, to, insert } of [...edits].reverse()) {
+      output = output.slice(0, from) + insert + output.slice(to);
+    }
+
+    expect(output).toBe(await format(input, {}));
+  });
+
+  test("returns no edits for formatted input", async () => {
+    expect((await formatEdits(itemize, { tabsize: 0 })).edits).toEqual([]);
   });
 });
 
@@ -271,4 +217,7 @@ test("createTexFmt formats with its own loader", async () => {
   expect((await formatter.format(itemize, { tabsize: 3 })).output).toBe(
     "\\begin{itemize}\n   \\item Hello\n\\end{itemize}\n",
   );
+  expect((await formatter.formatEdits(itemize, { tabsize: 3 })).edits).toEqual([
+    { from: 16, to: 16, insert: "   " },
+  ]);
 });

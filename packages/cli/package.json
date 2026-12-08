@@ -1,13 +1,12 @@
 {
   "name": "texfolia",
   "version": "0.1.0-alpha.0",
-  "description": "The native texfolia command: formats LaTeX with upstream tex-fmt and lints it with texfolia_core, configured by texfolia.toml.",
+  "description": "The native texfolia command: formats and lints LaTeX, configured by texfolia.toml.",
   "keywords": [
     "cli",
     "formatter",
     "latex",
     "linter",
-    "tex-fmt",
     "texfolia"
   ],
   "homepage": "https://docs.texfolia.com/developers/packages/cli/",

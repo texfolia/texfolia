@@ -27,7 +27,7 @@ use crate::convert::{
     CODE_ACTION_FIX_ALL_TEXFOLIA, diagnostic_to_lsp, fix_to_code_action, full_document_range,
     lsp_position_to_utf16_offset, ranges_overlap,
 };
-use crate::format::{format_latex, is_config_file, is_formattable, is_lintable};
+use crate::format::{format_text_edits, is_config_file, is_formattable, is_lintable};
 use crate::uri::uri_to_path;
 
 /// Configuration for running the Texfolia language server.
@@ -453,9 +453,6 @@ impl Server {
         }
 
         let path = open_doc.path.clone();
-        let text = open_doc.text_utf8();
-        let range = full_document_range(open_doc.doc.text());
-
         let loaded = self.configs.for_file(path.as_deref());
         let fmt_cfg = loaded
             .config
@@ -463,15 +460,8 @@ impl Server {
             .and_then(|c| c.fmt.clone())
             .unwrap_or_default();
 
-        let formatted = format_latex(&text, &fmt_cfg);
-        if formatted == text {
-            return Some(Vec::new());
-        }
-
-        Some(vec![LspTextEdit {
-            range,
-            new_text: formatted,
-        }])
+        let text = open_doc.text_utf8();
+        Some(format_text_edits(&text, &fmt_cfg))
     }
 
     fn handle_code_action(&mut self, params: CodeActionParams) -> Vec<CodeActionOrCommand> {

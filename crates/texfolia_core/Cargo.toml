@@ -1,6 +1,6 @@
 [package]
 name = "texfolia_core"
-description = "The Texfolia LaTeX toolchain's core: an incremental parser, syntax checks, lint rules, diagnostics and texfolia.toml."
+description = "The Texfolia LaTeX toolchain's core: an incremental parser, syntax checks, lint rules, diagnostics, the formatter and texfolia.toml."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,7 +20,7 @@ serde = { version = "1", default-features = false, features = [
   "alloc",
   "derive",
 ] }
-toml = { version = "0.9", optional = true, default-features = false, features = [
+toml = { version = "1", optional = true, default-features = false, features = [
   "parse",
   "preserve_order",
 ] }

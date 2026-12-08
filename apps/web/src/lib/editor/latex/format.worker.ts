@@ -1,10 +1,6 @@
-import { formatLatex } from "@texfolia/fmt";
+import { formatEdits } from "@texfolia/fmt";
 
-import {
-  formatChanges,
-  type FormatRequest,
-  type FormatResponse,
-} from "./format";
+import type { FormatRequest, FormatResponse } from "./format";
 import { texFmtOptions } from "./format-options";
 
 async function respond({
@@ -13,8 +9,10 @@ async function respond({
   settings,
 }: FormatRequest): Promise<FormatResponse> {
   try {
-    const result = await formatLatex(source, texFmtOptions(settings));
-    return { id, changes: formatChanges(source, result.output) };
+    // The formatter returns only what changes, so the editor applies it
+    // without diffing the whole document.
+    const { edits } = await formatEdits(source, texFmtOptions(settings));
+    return { id, changes: edits };
   } catch (error) {
     return {
       id,

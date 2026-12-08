@@ -16,7 +16,6 @@
     "linter",
     "lsp",
     "tex",
-    "tex-fmt",
     "texfolia"
   ],
   "homepage": "https://docs.texfolia.com/developers/lsp/",

@@ -3,7 +3,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rayon::prelude::*;
 use texfolia_core::config::lint_config_diagnostics;
 use texfolia_core::diagnostics::{Diagnostic, RuleLevel, apply_fixes, format_diagnostic};
 use texfolia_core::{LintOptions, SplicedFile, SplicedSegment, find_includes, lint, lint_spliced};
@@ -447,34 +446,31 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
     }
 
     let cwd = io.cwd.clone();
-    let reads: Vec<ReadResult> = files
-        .par_iter()
-        .enumerate()
-        .map(|(idx, file)| {
-            if cached_results[idx].is_some() {
-                return ReadResult::Cached;
-            }
-            let shown = relative_display(&cwd, file);
-            match fs::read_to_string(file) {
-                Ok(text) => {
-                    let stamp = FileStamp::from_path(file);
-                    let content_hash = *blake3::hash(text.as_bytes()).as_bytes();
-                    let has_includes = !find_includes(&text).is_empty();
-                    ReadResult::Loaded {
-                        idx,
-                        text,
-                        stamp,
-                        content_hash,
-                        has_includes,
-                    }
+    let indexed: Vec<_> = files.iter().enumerate().collect();
+    let reads: Vec<ReadResult> = crate::parallel::map(&indexed, |&(idx, file)| {
+        if cached_results[idx].is_some() {
+            return ReadResult::Cached;
+        }
+        let shown = relative_display(&cwd, file);
+        match fs::read_to_string(file) {
+            Ok(text) => {
+                let stamp = FileStamp::from_path(file);
+                let content_hash = *blake3::hash(text.as_bytes()).as_bytes();
+                let has_includes = !find_includes(&text).is_empty();
+                ReadResult::Loaded {
+                    idx,
+                    text,
+                    stamp,
+                    content_hash,
+                    has_includes,
                 }
-                Err(err) => ReadResult::Err {
-                    shown,
-                    error: err.to_string(),
-                },
             }
-        })
-        .collect();
+            Err(err) => ReadResult::Err {
+                shown,
+                error: err.to_string(),
+            },
+        }
+    });
 
     let mut failed = errors.len();
     let mut miss_texts: HashMap<usize, (String, Option<FileStamp>, [u8; 32], bool)> =
@@ -703,9 +699,8 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
         })
         .collect();
 
-    let standalone_outcomes: Vec<StandaloneOutcome> = standalone_indices
-        .par_iter()
-        .map(|&idx| {
+    let standalone_outcomes: Vec<StandaloneOutcome> =
+        crate::parallel::map(&standalone_indices, |&idx| {
             if let Some((diags, _)) = &cached_results[idx] {
                 return StandaloneOutcome {
                     diagnostics: diags.clone(),
@@ -800,8 +795,7 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
                 error: None,
                 cache_update: update,
             }
-        })
-        .collect();
+        });
 
     let mut all_diagnostics = Vec::new();
     for outcome in standalone_outcomes {

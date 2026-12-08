@@ -1,6 +1,10 @@
-import initWasm, { type InitInput, main as wasmMain } from "./wasm/tex_fmt.js";
+import initWasm, { Formatter, type InitInput } from "./wasm/fmt.js";
 
-/** Log levels tex-fmt accepts for `verbosity`. `quiet` and `verbose` are upstream aliases of `error` and `info`. */
+/**
+ * Which messages `logs` includes. The formatter only reports warnings, so
+ * `"error"` and `"quiet"` leave `logs` empty and every other level keeps the
+ * warnings. The names are tex-fmt's, so its configs keep working.
+ */
 export type TexFmtVerbosity =
   | "error"
   | "quiet"
@@ -10,62 +14,53 @@ export type TexFmtVerbosity =
   | "trace";
 
 /**
- * Every `tex-fmt.toml` option that affects formatting, with upstream's names
- * in camelCase. Leaving an option out uses upstream's default.
+ * Every formatting option of `texfolia.toml`'s `[fmt]` table (tex-fmt's
+ * `tex-fmt.toml` keys, in camelCase). Leaving an option out uses its default.
  */
 export type TexFmtOptions = {
-  /** Wrap long lines. Upstream `wrap`, default `true`. */
+  /** Wrap long lines. `wrap`, default `true`. */
   wrap?: boolean;
-  /** Line length for wrapping. Upstream `wraplen`, default `80`. */
+  /** The longest line before it is wrapped. `wraplen`, default `80`. */
   wraplen?: number;
   /**
-   * Target minimum length for wrapped lines. Upstream `wrapmin`. Defaults to
+   * The shortest line wrapping aims for. `wrapmin`. Defaults to
    * `wraplen - 10`, or `wraplen` when it is under 50, and is capped at
    * `wraplen`.
    */
   wrapmin?: number;
-  /** Indentation characters per level, from 0 to 255. Upstream `tabsize`, default `2`. */
+  /** Indentation characters per level, from 0 to 255. `tabsize`, default `2`. */
   tabsize?: number;
   /**
-   * Character to indent with. Upstream `tabchar`, default `"space"`. With
-   * `"tab"`, each level uses `tabsize` tabs.
+   * Character to indent with. `tabchar`, default `"space"`. With `"tab"`,
+   * each level uses `tabsize` tabs.
    */
   tabchar?: "space" | "tab";
-  /** Align the columns of tables. Upstream `format-tables`, default `false`. */
+  /** Align the columns of `tabular` environments. `format-tables`, default `false`. */
   formatTables?: boolean;
   /**
-   * List environments formatted like `itemize`, added to upstream's
-   * `itemize`, `enumerate`, `description`, `inlineroman` and `inventory`.
-   * Upstream `lists`.
+   * List environments formatted like `itemize`, added to `itemize`,
+   * `enumerate`, `description`, `inlineroman` and `inventory`. `lists`.
    */
   lists?: readonly string[];
   /**
-   * Environments left exactly as written, added to upstream's `verbatim`,
-   * `Verbatim`, `lstlisting`, `minted` and `comment`. Upstream `verbatims`.
+   * Environments left exactly as written, added to `verbatim`, `Verbatim`,
+   * `lstlisting`, `minted`, `comment` and the parser's own (`verbatim*`,
+   * `BVerbatim`, `LVerbatim`, `alltt`). `verbatims`.
    */
   verbatims?: readonly string[];
-  /**
-   * Environments whose bodies aren't indented, added to upstream's
-   * `document`. Upstream `no-indent-envs`.
-   */
+  /** Environments whose bodies aren't indented, added to `document`. `no-indent-envs`. */
   noIndentEnvs?: readonly string[];
   /**
-   * Single characters after which lines may be wrapped. Upstream
-   * `wrap-chars`, default `[" "]`. A non-empty list replaces the default, so
-   * include `" "` to keep wrapping at spaces.
+   * Single characters after which lines may be wrapped. `wrap-chars`,
+   * default `[" "]`. A non-empty list replaces the default, so include
+   * `" "` to keep wrapping at spaces.
    */
   wrapChars?: readonly string[];
-  /** Which messages `logs` includes. Upstream `verbosity`, default `"warn"`. */
+  /** Which messages `logs` includes. `verbosity`, default `"warn"`. */
   verbosity?: TexFmtVerbosity;
 };
 
-/**
- * The `tex-fmt.toml` key for each option.
- *
- * Upstream's `check`, `print`, `fail-on-change` and `stdin` keys aren't
- * options here: they choose what the command-line tool does with files, and
- * the WebAssembly entry point ignores them.
- */
+/** The `texfolia.toml` / `tex-fmt.toml` key for each option. */
 export const texFmtConfigKeys = {
   wrap: "wrap",
   wraplen: "wraplen",
@@ -81,8 +76,8 @@ export const texFmtConfigKeys = {
 } as const satisfies Record<keyof TexFmtOptions, string>;
 
 /**
- * Options under their `tex-fmt.toml` names, as written in a `tex-fmt.toml` or
- * in the `[fmt]` table of `texfolia.toml`.
+ * Options under their config names, as written in the `[fmt]` table of
+ * `texfolia.toml` or in a `tex-fmt.toml`.
  */
 export type TexFmtConfig = {
   -readonly [
@@ -97,9 +92,9 @@ const optionNames = new Map(
 );
 
 /**
- * Converts options under their `tex-fmt.toml` names, such as the `[fmt]`
- * table of `texfolia.toml`, into `TexFmtOptions`. Keys tex-fmt doesn't read
- * are left out. Values are checked when formatting.
+ * Converts options under their config names, such as the `[fmt]` table of
+ * `texfolia.toml`, into `TexFmtOptions`. Other keys are left out. Values are
+ * checked when formatting.
  */
 export function texFmtOptionsFromConfig(
   config: TexFmtConfig | Readonly<Record<string, unknown>>,
@@ -112,20 +107,29 @@ export function texFmtOptionsFromConfig(
   return options;
 }
 
-/**
- * Result returned by `formatLatex`.
- */
+/** Result returned by `formatLatex`. */
 export type TexFmtResult = {
   output: string;
-  /** tex-fmt's log messages at the chosen `verbosity`, one per line. */
+  /**
+   * The formatter's warnings at the chosen `verbosity`, one per line, such
+   * as `Line 4: This line is too long and has nowhere to wrap.`
+   */
   logs: string;
 };
 
-/**
- * Options for initializing the `tex-fmt` WebAssembly module.
- */
+/** Replace `from` to `to` (UTF-16 offsets into the input) with `insert`. */
+export type FormatEdit = { from: number; to: number; insert: string };
+
+/** Result returned by `formatEdits`. */
+export type FormatEditsResult = {
+  /** Sorted, non-overlapping edits; empty when the input is formatted. */
+  edits: FormatEdit[];
+  logs: string;
+};
+
+/** Options for loading the WebAssembly module. */
 export type TexFmtInitOptions = {
-  /** Custom URL to `tex_fmt_bg.wasm`. Defaults to the bundled WASM asset. */
+  /** Custom URL to `fmt_bg.wasm`. Defaults to the bundled WASM asset. */
   wasmUrl?: string | URL;
   /** Preloaded WASM bytes, Response, or compiled `WebAssembly.Module`. */
   wasmModule?: InitInput | Promise<InitInput>;
@@ -140,82 +144,95 @@ const verbosities: ReadonlySet<string> = new Set<TexFmtVerbosity>([
   "trace",
 ]);
 
-// tex-fmt stores lengths as a wasm32 usize and tabsize as a u8, and panics on
-// values that don't fit, so reject them before they reach the module.
 const maxLength = 2 ** 32 - 1;
 
-function integer(
-  name: keyof TexFmtOptions,
-  value: number,
-  max: number,
-): string {
+function integer(name: keyof TexFmtOptions, value: number, max: number) {
   if (!Number.isInteger(value) || value < 0 || value > max) {
     throw new RangeError(
-      `tex-fmt option ${name} must be an integer from 0 to ${max}.`,
+      `Format option ${name} must be an integer from 0 to ${max}.`,
     );
   }
-  return String(value);
+  return value;
 }
 
-function strings(values: readonly string[]): string {
-  return `[${values.map((value) => JSON.stringify(value)).join(", ")}]`;
+function names(name: keyof TexFmtOptions, values: readonly string[] = []) {
+  if (
+    !Array.isArray(values) ||
+    values.some((value) => typeof value !== "string")
+  ) {
+    throw new RangeError(`Format option ${name} must list environment names.`);
+  }
+  return [...values];
 }
 
-/**
- * Serializes `TexFmtOptions` into a `tex-fmt.toml` configuration string.
- * Throws a `RangeError` for a value tex-fmt can't read.
- */
-export function buildTexFmtConfig(options: TexFmtOptions = {}): string {
-  const lines: string[] = [];
-  const set = (name: keyof TexFmtOptions, value: string) =>
-    lines.push(`${texFmtConfigKeys[name]} = ${value}`);
+/** The formatter for `options`, checking them first. */
+function formatterFor(options: TexFmtOptions): Formatter {
+  const wraplen = integer("wraplen", options.wraplen ?? 80, maxLength);
+  const wrapmin =
+    options.wrapmin === undefined
+      ? undefined
+      : integer("wrapmin", options.wrapmin, maxLength);
+  const tabsize = integer("tabsize", options.tabsize ?? 2, 255);
+  if (
+    options.tabchar !== undefined &&
+    options.tabchar !== "space" &&
+    options.tabchar !== "tab"
+  ) {
+    throw new RangeError('Format option tabchar must be "space" or "tab".');
+  }
+  const wrapChars = options.wrapChars ?? [];
+  if (wrapChars.some((value) => [...value].length !== 1)) {
+    throw new RangeError(
+      "Format option wrapChars must list single characters.",
+    );
+  }
+  if (options.verbosity !== undefined && !verbosities.has(options.verbosity)) {
+    throw new RangeError(
+      `Format option verbosity must be one of ${[...verbosities].join(", ")}.`,
+    );
+  }
+  return new Formatter(
+    options.wrap ?? true,
+    wraplen,
+    wrapmin,
+    tabsize,
+    options.tabchar === "tab",
+    options.formatTables ?? false,
+    names("lists", options.lists),
+    names("verbatims", options.verbatims),
+    names("noIndentEnvs", options.noIndentEnvs),
+    wrapChars.join(""),
+  );
+}
 
-  if (options.wrap !== undefined) set("wrap", String(options.wrap));
-  if (options.wraplen !== undefined) {
-    set("wraplen", integer("wraplen", options.wraplen, maxLength));
+// Editors format with the same options over and over: keep the last ones.
+let cached: { key: string; formatter: Formatter } | undefined;
+
+function formatter(options: TexFmtOptions): Formatter {
+  const key = JSON.stringify(options);
+  if (cached?.key !== key) {
+    const created = formatterFor(options);
+    cached?.formatter.free();
+    cached = { key, formatter: created };
   }
-  if (options.wrapmin !== undefined) {
-    set("wrapmin", integer("wrapmin", options.wrapmin, maxLength));
-  }
-  if (options.tabsize !== undefined) {
-    set("tabsize", integer("tabsize", options.tabsize, 255));
-  }
-  if (options.tabchar !== undefined) {
-    if (options.tabchar !== "space" && options.tabchar !== "tab") {
-      throw new RangeError('tex-fmt option tabchar must be "space" or "tab".');
-    }
-    set("tabchar", JSON.stringify(options.tabchar));
-  }
-  if (options.formatTables !== undefined) {
-    set("formatTables", String(options.formatTables));
-  }
-  if (options.lists?.length) set("lists", strings(options.lists));
-  if (options.verbatims?.length) set("verbatims", strings(options.verbatims));
-  if (options.noIndentEnvs?.length) {
-    set("noIndentEnvs", strings(options.noIndentEnvs));
-  }
-  if (options.wrapChars?.length) {
-    // Upstream reads each entry as exactly one Unicode character.
-    if (options.wrapChars.some((value) => [...value].length !== 1)) {
-      throw new RangeError(
-        "tex-fmt option wrapChars must list single characters.",
-      );
-    }
-    set("wrapChars", strings(options.wrapChars));
-  }
-  if (options.verbosity !== undefined) {
-    if (!verbosities.has(options.verbosity)) {
-      throw new RangeError(
-        `tex-fmt option verbosity must be one of ${[...verbosities].join(", ")}.`,
-      );
-    }
-    set("verbosity", JSON.stringify(options.verbosity));
-  }
-  return lines.join("\n");
+  return cached.formatter;
+}
+
+function logs(formatter: Formatter, verbosity: TexFmtVerbosity | undefined) {
+  if (verbosity === "error" || verbosity === "quiet") return "";
+  const warnings = formatter.warnings();
+  if (!warnings) return "";
+  return warnings
+    .split("\n")
+    .map((warning) => {
+      const tab = warning.indexOf("\t");
+      return `Line ${warning.slice(0, tab)}: ${warning.slice(tab + 1)}`;
+    })
+    .join("\n");
 }
 
 async function resolveDefaultWasmInput(): Promise<InitInput> {
-  const url = new URL("./wasm/tex_fmt_bg.wasm", import.meta.url);
+  const url = new URL("./wasm/fmt_bg.wasm", import.meta.url);
   // In Node/Bun (file: URL), fetch() does not always read local files, so read
   // directly from disk when running outside a browser/worker.
   if (url.protocol === "file:") {
@@ -231,8 +248,8 @@ async function resolveDefaultWasmInput(): Promise<InitInput> {
 let initialized: Promise<void> | undefined;
 
 /**
- * Initializes the `tex-fmt` WebAssembly module. Safe to call multiple times;
- * subsequent calls reuse the initial promise.
+ * Loads the WebAssembly module. Safe to call more than once: later calls
+ * reuse the first one's promise.
  */
 export function initTexFmt(options: TexFmtInitOptions = {}): Promise<void> {
   initialized ??= (async () => {
@@ -253,18 +270,41 @@ async function runFormat(
   options: TexFmtOptions,
   initOptions?: TexFmtInitOptions,
 ): Promise<TexFmtResult> {
-  const config = buildTexFmtConfig(options);
   await initTexFmt(initOptions);
-  const raw = wasmMain(input, config) as { output?: string; logs?: string };
-  if (typeof raw?.output !== "string") {
-    throw new Error("tex-fmt returned an unexpected result.");
-  }
-  return {
-    output: raw.output,
-    logs: typeof raw.logs === "string" ? raw.logs : "",
-  };
+  const instance = formatter(options);
+  const output = instance.format(input);
+  return { output, logs: logs(instance, options.verbosity) };
 }
 
+async function runFormatEdits(
+  input: string,
+  options: TexFmtOptions,
+  initOptions?: TexFmtInitOptions,
+): Promise<FormatEditsResult> {
+  await initTexFmt(initOptions);
+  const instance = formatter(options);
+  const numbers = instance.formatEdits(input);
+  const edits: FormatEdit[] = [];
+  if (numbers.length) {
+    const inserted = instance.inserted();
+    let start = 0;
+    for (let i = 0; i < numbers.length; i += 3) {
+      const end = numbers[i + 2]!;
+      edits.push({
+        from: numbers[i]!,
+        to: numbers[i + 1]!,
+        insert: inserted.slice(start, end),
+      });
+      start = end;
+    }
+  }
+  return { edits, logs: logs(instance, options.verbosity) };
+}
+
+/**
+ * Formats LaTeX (or BibTeX, `.sty` and `.cls` source). Throws a `RangeError`
+ * for an option value that isn't valid.
+ */
 export function formatLatex(
   input: string,
   options: TexFmtOptions = {},
@@ -272,10 +312,25 @@ export function formatLatex(
   return runFormat(input, options);
 }
 
+/**
+ * The edits that format `input`, instead of the whole output: what an editor
+ * applies to keep cursors, selections and history. Only whitespace changes,
+ * plus the `% ` that starts a wrapped comment line.
+ */
+export function formatEdits(
+  input: string,
+  options: TexFmtOptions = {},
+): Promise<FormatEditsResult> {
+  return runFormatEdits(input, options);
+}
+
+/** `formatLatex` and `formatEdits` with their own way to load the module. */
 export function createTexFmt(initOptions: TexFmtInitOptions = {}) {
   return {
     init: () => initTexFmt(initOptions),
     format: (input: string, options: TexFmtOptions = {}) =>
       runFormat(input, options, initOptions),
+    formatEdits: (input: string, options: TexFmtOptions = {}) =>
+      runFormatEdits(input, options, initOptions),
   };
 }

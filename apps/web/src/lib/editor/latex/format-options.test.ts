@@ -5,7 +5,7 @@ import { formatLatex } from "@texfolia/fmt";
 import { defaultFormatSettings, withFmtConfig } from "./format";
 import { texFmtOptions } from "./format-options";
 
-test("without a config, tex-fmt gets the project's settings and spaces", () => {
+test("without a config, the formatter gets the project's settings and spaces", () => {
   expect(withFmtConfig(defaultFormatSettings, undefined)).toBe(
     defaultFormatSettings,
   );

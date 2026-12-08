@@ -1,0 +1,20 @@
+[package]
+name = "texfolia_fmt_wasm"
+description = "WebAssembly bindings for the Texfolia LaTeX formatter: the module @texfolia/fmt loads."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.121", default-features = false }
+# Only the formatter: no texfolia.toml parser, so no TOML or serde in the module.
+texfolia_core = { path = "../texfolia_core", default-features = false }
+
+[lints]
+workspace = true

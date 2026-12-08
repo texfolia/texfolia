@@ -1,4 +1,4 @@
-# JSON Schema counts code points, so "😀" is one character there. tex-fmt
-# wraps after single UTF-16 code units, so the parser rejects it.
+# JSON Schema counts code points, so "😀" is one character there. The parser
+# keeps tex-fmt's limit of one UTF-16 code unit per character, so it rejects it.
 [fmt]
 wrap-chars = ["😀"]

@@ -188,7 +188,8 @@ here.
 `texfolia.toml` replaces `tex-fmt.toml`: Texfolia's tools don't read
 `tex-fmt.toml`. To move a project over, put its formatting keys under `[fmt]`.
 [`texfolia fmt`](/developers/packages/cli/) formats files with these keys, and
-and so does **Format document** in the Texfolia editor.
+so does **Format document** in the Texfolia editor; see
+[What formatting changes](/developers/packages/fmt/#what-formatting-changes).
 
 ### [lint]
 

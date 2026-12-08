@@ -1,11 +1,10 @@
 {
   "name": "@texfolia/fmt",
   "version": "0.1.0-alpha.0",
-  "description": "WebAssembly build and TypeScript wrapper for the tex-fmt LaTeX formatter.",
+  "description": "The Texfolia LaTeX formatter in WebAssembly, with a TypeScript wrapper.",
   "keywords": [
     "formatter",
     "latex",
-    "tex-fmt",
     "texfolia",
     "wasm",
     "webassembly"
@@ -32,9 +31,9 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./tex_fmt_bg.wasm": {
-      "@texfolia/source": "./src/wasm/tex_fmt_bg.wasm",
-      "default": "./dist/wasm/tex_fmt_bg.wasm"
+    "./fmt_bg.wasm": {
+      "@texfolia/source": "./src/wasm/fmt_bg.wasm",
+      "default": "./dist/wasm/fmt_bg.wasm"
     }
   },
   "publishConfig": {
@@ -43,7 +42,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && bun run copy:wasm",
     "build:wasm": "bash scripts/build-wasm.sh",
-    "copy:wasm": "bun -e 'const fs=require(\"node:fs\"); fs.mkdirSync(\"dist/wasm\",{recursive:true}); for (const f of [\"tex_fmt.js\",\"tex_fmt.d.ts\",\"tex_fmt_bg.wasm\",\"tex_fmt_bg.wasm.d.ts\"]) fs.copyFileSync(\"src/wasm/\"+f, \"dist/wasm/\"+f);'",
+    "copy:wasm": "bun -e 'const fs=require(\"node:fs\"); fs.mkdirSync(\"dist/wasm\",{recursive:true}); for (const f of [\"fmt.js\",\"fmt.d.ts\",\"fmt_bg.wasm\",\"fmt_bg.wasm.d.ts\"]) fs.copyFileSync(\"src/wasm/\"+f, \"dist/wasm/\"+f);'",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",

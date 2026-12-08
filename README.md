@@ -14,7 +14,7 @@ A browser-based LaTeX workspace. Edit project files, check LaTeX errors, and com
 - Git commits, pushes, and pulls with a linked GitHub or GitLab repository
 - An AI assistant that edits project files, with changes to review and revert
 - Spell check in each project's language, with a personal dictionary
-- TexFmt formatting and a Problems panel for editor, project, and compiler diagnostics
+- Formatting and a Problems panel for editor, project, and compiler diagnostics
 - Side-by-side Markdown and PDF preview
 - Workspace themes, settings, and programmable shortcuts
 - Projects from a blank file, a Git repository, or uploaded files and folders
@@ -36,7 +36,7 @@ npx texfolia@alpha lint    # find and fix problems
 | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | [`texfolia`](https://www.npmjs.com/package/texfolia)                                               | The `texfolia` command: `fmt` and `lint`                       | [cli](https://docs.texfolia.com/developers/packages/cli/)                                     |
 | [`@texfolia/lint`](https://www.npmjs.com/package/@texfolia/lint)                                   | LaTeX linter with safe and unsafe fixes                        | [lint](https://docs.texfolia.com/developers/packages/lint/)                                   |
-| [`@texfolia/fmt`](https://www.npmjs.com/package/@texfolia/fmt)                                     | Upstream tex-fmt as WebAssembly                                | [fmt](https://docs.texfolia.com/developers/packages/fmt/)                                     |
+| [`@texfolia/fmt`](https://www.npmjs.com/package/@texfolia/fmt)                                     | LaTeX formatter in WebAssembly                                 | [fmt](https://docs.texfolia.com/developers/packages/fmt/)                                     |
 | [`@texfolia/latex`](https://www.npmjs.com/package/@texfolia/latex)                                 | Shared core: Lezer parser, `texfolia.toml`, diagnostics format | [latex](https://docs.texfolia.com/developers/packages/latex/)                                 |
 | [`@texfolia/codemirror-lang-latex`](https://www.npmjs.com/package/@texfolia/codemirror-lang-latex) | LaTeX and BibTeX for CodeMirror 6                              | [codemirror-lang-latex](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/) |
 
@@ -142,7 +142,7 @@ packages/
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
   contracts/           Schemas and plan prices shared by the apps
   db/                  Drizzle schema, PostgreSQL client, and migrations
-  fmt/                 LaTeX formatter: upstream tex-fmt as WebAssembly
+  fmt/                 LaTeX formatter: the Rust formatter as WebAssembly
   latex/               Toolchain core: Lezer parser, texfolia.toml config, diagnostics format
   latex-prose/         LaTeX prose extraction with source ranges, word counts
   lint/                LaTeX linter with safe and unsafe fixes

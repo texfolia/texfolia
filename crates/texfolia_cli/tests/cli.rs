@@ -4,10 +4,8 @@ use std::path::Path;
 use std::process::Command;
 
 use tempfile::TempDir;
-use texfolia_cli::fmt::fmt_diagnostics;
 use texfolia_cli::io::CliIO;
 use texfolia_cli::{VERSION, run};
-use texfolia_core::diagnostics::{Diagnostic, Location, RuleLevel};
 
 const MESSY: &str = "\\begin{itemize}\n\\item Hello\n\\end{itemize}\n";
 const TWO_SPACES: &str = "\\begin{itemize}\n  \\item Hello\n\\end{itemize}\n";
@@ -181,13 +179,13 @@ fn stdin_formats_standard_input_with_config_in_cwd() {
 }
 
 #[test]
-fn fmt_shows_tex_fmt_warnings_as_diagnostics_unless_quiet() {
+fn fmt_shows_warnings_as_diagnostics_unless_quiet() {
     let root = project(&[("main.tex", "a \\end{x}\n")]);
     let res = texfolia(root.path(), &["fmt", "--no-cache"], "");
     assert_eq!(res.code, 0);
     assert!(
         res.stderr
-            .contains("main.tex:2: warning[tex-fmt]: Line 2 (1). Indent is negative."),
+            .contains("main.tex:1: warning[fmt]: Indentation goes below zero: more environments or brackets close than open."),
         "stderr: {}",
         res.stderr
     );
@@ -195,37 +193,6 @@ fn fmt_shows_tex_fmt_warnings_as_diagnostics_unless_quiet() {
     assert_eq!(
         texfolia(root.path(), &["fmt", "--no-cache", "-q"], "").stderr,
         ""
-    );
-}
-
-#[test]
-fn fmt_diagnostics_finds_line_in_each_message() {
-    assert_eq!(
-        fmt_diagnostics(
-            "Indent does not return to zero. Last non-indented line is line 7 \nOther\n",
-            Some("a.tex"),
-        ),
-        vec![
-            Diagnostic {
-                source: "fmt",
-                code: "tex-fmt",
-                severity: RuleLevel::Warning,
-                message: "Indent does not return to zero. Last non-indented line is line 7"
-                    .to_string(),
-                path: Some("a.tex".to_string()),
-                location: Location::line(7),
-                fixes: Vec::new(),
-            },
-            Diagnostic {
-                source: "fmt",
-                code: "tex-fmt",
-                severity: RuleLevel::Warning,
-                message: "Other".to_string(),
-                path: Some("a.tex".to_string()),
-                location: Location::line(1),
-                fixes: Vec::new(),
-            },
-        ]
     );
 }
 

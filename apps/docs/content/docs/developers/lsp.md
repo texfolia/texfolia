@@ -10,7 +10,7 @@ and the Texfolia web editor.
 ## What it provides
 
 - **Formatting** (`textDocument/formatting`) for `.tex`, `.ltx`, `.bib`, `.sty`,
-  and `.cls` files via upstream `tex-fmt`, configured by the nearest
+  and `.cls` files, configured by the nearest
   [`texfolia.toml`](/developers/packages/latex/#texfoliatoml).
 - **Lint diagnostics** (`textDocument/publishDiagnostics`) for `.tex` and `.ltx`
   files in the shared diagnostics format, updated incrementally on every edit.
