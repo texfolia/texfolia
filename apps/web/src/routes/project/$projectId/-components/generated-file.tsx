@@ -156,6 +156,7 @@ export function GeneratedFile({
                       reveal,
                       target:
                         pdfJump?.key === synctex.key ? pdfJump.location : null,
+                      stale,
                     }
                   : undefined
               }

@@ -23,8 +23,11 @@ type ItemMarks = ReadonlyMap<
 >;
 
 type PageActions = {
-  /** Ctrl/Cmd-click on a point of a page, in points from its top left. */
-  onReveal?: (page: number, x: number, y: number) => void;
+  /**
+   * Ctrl/Cmd-click on a point of a page, in points from its top left. Returns
+   * false when SyncTeX can't reveal it now, leaving the click to the page.
+   */
+  onReveal?: (page: number, x: number, y: number) => boolean;
   onRendered: (page: number) => void;
   onFailed: () => void;
 };
@@ -103,14 +106,15 @@ const PdfPage = memo(function PdfPage({
           return;
         const bounds = element.current?.getBoundingClientRect();
         if (!bounds?.width || !bounds.height) return;
-        event.preventDefault();
-        event.stopPropagation();
         const point = rotatePdfPoint(
           (event.clientX - bounds.left) / bounds.width,
           (event.clientY - bounds.top) / bounds.height,
           -totalRotation,
         );
-        onReveal(number, point.x * size.width, point.y * size.height);
+        if (!onReveal(number, point.x * size.width, point.y * size.height))
+          return;
+        event.preventDefault();
+        event.stopPropagation();
       }}
     >
       <div

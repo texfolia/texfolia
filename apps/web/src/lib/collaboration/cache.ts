@@ -28,8 +28,14 @@ function storageKeys() {
   }
 }
 
+/** The key that marks a document's unsynced edits from one client. */
+export function unsyncedMarker(document: DocumentId, clientId: number) {
+  return `${projectPrefix(document)}${document.nodeId}.${clientId}`;
+}
+
+/** Writes the marker to localStorage, which blocks, so once per marker. */
 export function markUnsynced(document: DocumentId, clientId: number) {
-  const marker = `${projectPrefix(document)}${document.nodeId}.${clientId}`;
+  const marker = unsyncedMarker(document, clientId);
   try {
     localStorage.setItem(marker, "1");
   } catch {

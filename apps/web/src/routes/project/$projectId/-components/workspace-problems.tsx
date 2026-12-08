@@ -11,11 +11,12 @@ import {
   useWorkspace,
   useWorkspaceActions,
 } from "#/lib/workspace/workspace-provider";
+import { useAllProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 
 export function WorkspaceProblems() {
   const { reveal, addReference, askAi, deleteNode } = useWorkspaceActions();
   const canWrite = useWorkspace((state) => state.canWrite);
-  const allProblems = useWorkspace((state) => state.allProblems);
+  const allProblems = useAllProblems();
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
   return (

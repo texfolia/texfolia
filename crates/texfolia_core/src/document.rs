@@ -7,7 +7,7 @@ use crate::{
     messages,
     rules::Rule,
     scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
-    suppressions,
+    suppressions::{self, Directive},
     text::{is_js_space, is_word},
 };
 
@@ -29,6 +29,16 @@ impl LintOptions<'_> {
         }
         Rule::from_code(code).map_or(RuleLevel::Off, |rule| rule.meta().level)
     }
+
+    /// A known rule's level, without looking the rule up by its code.
+    pub(crate) fn rule_level(self, rule: Rule) -> RuleLevel {
+        match self.rules {
+            Some(rules) if !rules.is_empty() => {
+                rules.get(rule.code()).copied().unwrap_or(rule.meta().level)
+            }
+            _ => rule.meta().level,
+        }
+    }
 }
 
 struct Chunk {
@@ -36,7 +46,8 @@ struct Chunk {
     state: State,
     events: Vec<Event>,
     problems: Vec<Problem>,
-    comments: Vec<Span>,
+    /// `% texfolia-ignore` comments, read once when the chunk is scanned.
+    directives: Vec<Directive>,
 }
 
 impl Chunk {
@@ -46,14 +57,18 @@ impl Chunk {
             state,
             events: Vec::new(),
             problems: Vec::new(),
-            comments: Vec::new(),
+            directives: Vec::new(),
         }
     }
 
-    fn capture<U: Unit>(&mut self, scanner: &mut Scanner<U>) {
+    fn capture<U: Unit>(&mut self, text: &[U], scanner: &mut Scanner<U>) {
         self.events = mem::take(&mut scanner.events);
         self.problems = mem::take(&mut scanner.problems);
-        self.comments = mem::take(&mut scanner.comments);
+        self.directives = scanner
+            .comments
+            .drain(..)
+            .filter_map(|span| Directive::read(text, span))
+            .collect();
     }
 
     fn remap(&mut self, change: Change) {
@@ -62,8 +77,8 @@ impl Chunk {
         for problem in &mut self.problems {
             problem.remap(change).expect("reused problem");
         }
-        for comment in &mut self.comments {
-            *comment = change.span(*comment).expect("reused comment");
+        for directive in &mut self.directives {
+            directive.remap(change).expect("reused directive");
         }
     }
 }
@@ -184,9 +199,7 @@ impl<U: Unit> Document<U> {
         suppressions::apply(
             &self.text,
             &self.lines,
-            self.chunks
-                .iter()
-                .flat_map(|chunk| chunk.comments.iter().copied()),
+            self.chunks.iter().flat_map(|chunk| &chunk.directives),
             diagnostics,
             options,
         )
@@ -256,7 +269,7 @@ fn scan<U: Unit>(
         }
         let stride = CHECKPOINT_INTERVAL.max(scanner.state.checkpoint_cost());
         if offset - current.start >= stride || (old_checkpoint && stride == CHECKPOINT_INTERVAL) {
-            current.capture(scanner);
+            current.capture(text, scanner);
             chunks.push(mem::replace(
                 &mut current,
                 Chunk::new(offset, scanner.state.clone()),
@@ -268,7 +281,7 @@ fn scan<U: Unit>(
     if reused.is_none() {
         scanner.finish();
     }
-    current.capture(&mut scanner);
+    current.capture(text, &mut scanner);
     chunks.push(current);
     (chunks, end - start, reused)
 }
@@ -282,20 +295,20 @@ pub fn lint(text: &str, options: LintOptions<'_>) -> Vec<Diagnostic> {
 }
 
 impl Problem {
-    fn code(self) -> &'static str {
+    fn rule(self) -> Rule {
         use ProblemKind::*;
         match self.kind {
             UnexpectedEnvironment(_) | MismatchedEnvironment { .. } | UnclosedEnvironment(_) => {
-                "unmatched-environment"
+                Rule::UnmatchedEnvironment
             }
-            UnexpectedBrace | UnclosedBrace => "unmatched-brace",
+            UnexpectedBrace | UnclosedBrace => Rule::UnmatchedBrace,
             UnclosedMath(_) | NestedMath { .. } | UnexpectedMath(_) | MismatchedMath { .. } => {
-                "unmatched-math"
+                Rule::UnmatchedMath
             }
-            Ellipsis => "ellipsis",
-            MathOperator => "math-operator",
-            NonbreakingSpace { .. } => "nonbreaking-space",
-            Lint(rule, _) => rule.code(),
+            Ellipsis => Rule::Ellipsis,
+            MathOperator => Rule::MathOperator,
+            NonbreakingSpace { .. } => Rule::NonbreakingSpace,
+            Lint(rule, _) => rule,
         }
     }
 
@@ -317,8 +330,9 @@ impl Problem {
     ) -> Option<Diagnostic> {
         use ProblemKind::*;
 
-        let code = self.code();
-        let severity = options.level(code);
+        let rule = self.rule();
+        let code = rule.code();
+        let severity = options.rule_level(rule);
         if severity == RuleLevel::Off {
             return None;
         }

@@ -14,6 +14,7 @@ export function useWorkspaceRequests({
   activePath,
   panels,
   build,
+  stale,
   synctex,
   updateChrome,
 }: {
@@ -23,6 +24,8 @@ export function useWorkspaceRequests({
     "activeEditor" | "openGenerated"
   >;
   build: WorkspaceBuild["build"];
+  /** Edits made the PDF out of date, so its positions no longer hold. */
+  stale: boolean;
   synctex: SyncTexHandle | null;
   updateChrome: (patch: Partial<WorkspaceChrome>) => void;
 }) {
@@ -34,9 +37,10 @@ export function useWorkspaceRequests({
   synctexRef.current = synctex;
   const jumpRequest = useRef(0);
 
+  /** Shows a line in the PDF; false when SyncTeX can't now. */
   function revealPdf(path: string, line: number) {
     const pdfPath = build?.artifacts?.pdf;
-    if (!synctex || !pdfPath) return;
+    if (!synctex || !pdfPath || stale) return false;
     const active = synctex;
     const requestId = ++jumpRequest.current;
     void active.forward(path, line).then((location) => {
@@ -49,6 +53,7 @@ export function useWorkspaceRequests({
       panels.openGenerated(pdfPath, true);
       setPdfJump({ key: active.key, location });
     });
+    return true;
   }
 
   function openSearch() {

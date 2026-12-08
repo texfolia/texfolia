@@ -150,6 +150,10 @@ export async function checkRooms({
     const elsewhere = await connect(editorId, otherId);
     owner.type("saved ");
     await eventually(() => editor.text() === "saved ", "Edit missing");
+    assert(
+      !owner.messages.some((message) => message.type === "update"),
+      "The room sent an edit back to its author",
+    );
     const locked = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     // A save needs this lock to commit.
@@ -174,8 +178,17 @@ export async function checkRooms({
         "A save held up its own document",
       );
       elsewhere.type("elsewhere");
+      // Edits aren't echoed to their sender; a sync answered after the edit
+      // shows the room applied it.
+      const syncs = () =>
+        elsewhere.messages.filter((message) => message.type === "sync").length;
+      const before = syncs();
+      elsewhere.send({
+        type: "sync",
+        vector: Y.encodeStateVector(elsewhere.doc),
+      });
       await eventually(
-        () => elsewhere.messages.some((message) => message.type === "update"),
+        () => syncs() > before,
         "A save held up another document",
       );
       assert(!owner.messages.some((message) => message.type === "saved"));

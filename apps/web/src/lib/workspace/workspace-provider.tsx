@@ -17,6 +17,7 @@ import type { Store } from "#/lib/external-store";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
 import type { Comments } from "#/routes/project/$projectId/-hooks/use-comments";
+import type { SyntaxProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 
 export type { FileState } from "#/lib/workspace/file-drafts";
 
@@ -49,7 +50,8 @@ export type WorkspaceActions = {
   ) => void;
   // Opens a text file and scrolls to a range without moving its selection.
   revealRange: (nodeId: string, range: { from: number; to: number }) => void;
-  revealPdf: (path: string, line: number) => void;
+  /** Shows a source line in the PDF; false when SyncTeX can't now. */
+  revealPdf: (path: string, line: number) => boolean;
   closeTabs: (id: string, mode: "one" | "others" | "all" | "right") => void;
   keepOpen: (id: string) => void;
   openMarkdownPreview: (id: string) => void;
@@ -72,6 +74,11 @@ export type WorkspaceActions = {
     position: { line: number; column: number },
   ) => void;
   reportSyntax: (path: string, problems: FileDiagnostic[]) => void;
+  /**
+   * Each editor's lint and syntax problems, which change as people type. Read
+   * them with `useAllProblems` or `useProblemCount`.
+   */
+  syntaxProblems: SyntaxProblems;
   /** Calls the listener after each analysis, which may change `labels`. */
   subscribeAnalysis: (listener: () => void) => () => void;
   reportGitBranch: (branch: string | null) => void;
@@ -123,8 +130,10 @@ export type WorkspaceBuild = {
 
 /** Problems, which change as the analysis follows edits. */
 export type WorkspaceDiagnostics = {
+  /** Analysis, compile and config problems, by file. */
   problems: ReadonlyMap<string, FileDiagnostic[]>;
-  allProblems: FileDiagnostic[];
+  /** The same problems, in one list. Editors report the rest themselves. */
+  projectProblems: readonly FileDiagnostic[];
 };
 
 /** Everything the workspace shows that changes while it is open. */

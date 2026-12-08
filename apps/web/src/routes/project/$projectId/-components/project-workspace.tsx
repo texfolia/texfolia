@@ -206,7 +206,6 @@ export function ProjectWorkspace({
 
   const {
     paths,
-    filenames,
     mainFile,
     problems: analysisProblems,
     words,
@@ -323,12 +322,12 @@ export function ProjectWorkspace({
     saveInProgress: sources.saveInProgress,
     sourceFiles: () => sources.sourceFiles("compile"),
   });
-  const { problems, allProblems, reportSyntax } = useWorkspaceProblems({
-    analysis: analysisProblems,
-    compile: compilation.compileProblems,
-    config: toolchain.problems,
-    filenames,
-  });
+  const { problems, projectProblems, syntax, reportSyntax } =
+    useWorkspaceProblems({
+      analysis: analysisProblems,
+      compile: compilation.compileProblems,
+      config: toolchain.problems,
+    });
   const comments = useComments({
     projectId,
     userId,
@@ -361,7 +360,6 @@ export function ProjectWorkspace({
     build: compilation.build,
     pdfBuildId: compilation.pdfBuildId,
     paths,
-    stale: compilation.stale,
     pdfOpen: Boolean(
       compilation.build?.artifacts?.pdf &&
       panels.openGeneratedPaths.has(compilation.build.artifacts.pdf),
@@ -384,6 +382,7 @@ export function ProjectWorkspace({
     activePath,
     panels,
     build: compilation.build,
+    stale: compilation.stale,
     synctex,
     updateChrome,
   });
@@ -664,10 +663,13 @@ export function ProjectWorkspace({
     reportGitBranch: git.reportBranch,
     reportGitFailure: git.reportFailure,
     ensureConverged: compilation.ensureConverged,
-  } satisfies Omit<WorkspaceActions, "projectId" | "drafts" | "outline">);
+  } satisfies Omit<
+    WorkspaceActions,
+    "projectId" | "drafts" | "outline" | "syntaxProblems"
+  >);
   const workspaceActions = useMemo<WorkspaceActions>(
-    () => ({ projectId, drafts, outline, ...actions }),
-    [projectId, drafts, outline, actions],
+    () => ({ projectId, drafts, outline, syntaxProblems: syntax, ...actions }),
+    [projectId, drafts, outline, syntax, actions],
   );
   // texfolia.toml's [fmt] keys win over the project's formatting settings.
   const { formatting } = toolchain.settings;
@@ -706,7 +708,7 @@ export function ProjectWorkspace({
       synctex,
       pdfJump,
       problems,
-      allProblems,
+      projectProblems,
     }),
     [
       collaborationSnapshot,
@@ -729,7 +731,7 @@ export function ProjectWorkspace({
       synctex,
       pdfJump,
       problems,
-      allProblems,
+      projectProblems,
     ],
   );
   const [store] = useState(() => createWorkspaceStore(state));
@@ -832,7 +834,6 @@ export function ProjectWorkspace({
                 <WorkspacePanel
                   view={chrome.panelView}
                   height={chrome.panelHeight}
-                  problemCount={allProblems.length}
                   openedAt={openedAt}
                   onView={(panelView) => updateChrome({ panelView })}
                   onResize={(panelHeight) => updateChrome({ panelHeight })}
@@ -875,7 +876,6 @@ export function ProjectWorkspace({
             onChrome={updateChrome}
             onTogglePanel={togglePanel}
             assistantAvailable={assistantAvailable}
-            problemCount={allProblems.length}
             unresolvedCommentCount={
               comments.data?.threads.filter((thread) => !thread.resolvedAt)
                 .length ?? 0

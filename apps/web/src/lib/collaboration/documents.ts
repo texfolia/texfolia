@@ -108,8 +108,9 @@ export class CollaborativeDocuments {
       if (!file) throw new Error("This file is not available for editing.");
       await (latest ? file.whenConnected() : file.whenReady());
       run(file);
-      // Not typing: callers read the new text right away.
+      // Not typing: callers read the new text right away, and peers see it.
       file.flushText();
+      file.sendPending();
     } finally {
       release();
     }
@@ -129,9 +130,15 @@ export class CollaborativeDocuments {
     return new Map(current);
   }
 
-  /** Reports every document's edits that still wait for typing to pause. */
+  /**
+   * Reports every document's edits that still wait for typing to pause, and
+   * sends the ones still waiting to go out.
+   */
   flush() {
-    for (const file of this.files.values()) file.flushText();
+    for (const file of this.files.values()) {
+      file.flushText();
+      file.sendPending();
+    }
   }
 
   destroy() {

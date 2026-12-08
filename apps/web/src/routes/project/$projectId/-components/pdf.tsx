@@ -33,6 +33,11 @@ type PdfSync = {
   index: SyncTexHandle;
   reveal: (path: string, line: number) => void;
   target: SyncTexBox | null;
+  /**
+   * Edits made the PDF out of date, so neither direction navigates. The
+   * pages keep their props, so the first edit after a compile renders none.
+   */
+  stale: boolean;
 };
 type PdfViewerProps = {
   file: PdfFile;
@@ -120,12 +125,13 @@ function PdfPanel({
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const reveal = useStableCallback((page: number, x: number, y: number) => {
-    if (!sync) return;
+    if (!sync || sync.stale) return false;
     const active = sync;
     void active.index.inverse(page, x, y).then((location) => {
       if (syncRef.current?.index.key !== active.index.key || !location) return;
       active.reveal(location.path, location.line);
     });
+    return true;
   });
 
   const search = usePdfSearch({
@@ -185,7 +191,7 @@ function PdfPanel({
         data-pdf-dark={
           pdfMode === "match" && mode === "dark" ? "true" : undefined
         }
-        data-synctex={sync && current ? "ready" : undefined}
+        data-synctex={sync && !sync.stale && current ? "ready" : undefined}
         onScroll={view.scrolled}
         className="focus-visible:ring-ring/50 grid min-h-0 flex-1 overflow-auto outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-inset data-[pdf-mode=match]:bg-(--pdf-surround) data-[pdf-mode=original]:bg-(--pdf-original-surround) data-[pdf-mode=original]:text-(--pdf-original-foreground) data-[pdf-mode=original]:[--foreground:var(--pdf-original-foreground)] data-[pdf-mode=original]:[--muted-foreground:var(--pdf-original-foreground)] data-[pdf-dark=true]:[&_.react-pdf__Page]:bg-[#1a1a1a]! data-[pdf-dark=true]:[&_.react-pdf__Page__canvas]:[transform:translateZ(0)] data-[pdf-dark=true]:[&_.react-pdf__Page__canvas]:[filter:invert(0.9)_hue-rotate(180deg)] [&_mark]:bg-(--pdf-mark) [&_mark]:text-transparent [&_mark[data-current]]:bg-(--pdf-mark-current)"
       >

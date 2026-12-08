@@ -185,7 +185,8 @@ export function useEditorExtensions({
   onSyntaxProblems?: (problems: FileDiagnostic[]) => void;
   onAddReference?: (key?: string) => void;
   onFixWithAi?: (problem: { line: number; message: string }) => void;
-  onRevealPdf?: (line: number) => void;
+  /** Shows a line in the PDF; false when SyncTeX can't now. */
+  onRevealPdf?: (line: number) => boolean;
   onImageFiles?: (files: File[], dropPos?: number) => void;
   onPasteTable?: (input: TableInput) => boolean;
   scrollAnchor: RefObject<ScrollAnchor | undefined>;
@@ -339,8 +340,10 @@ export function useEditorExtensions({
             y: event.clientY,
           });
           if (position === null) return false;
+          // An out-of-date PDF leaves the click to the editor.
+          if (!revealPdf.current(view.state.doc.lineAt(position).number))
+            return false;
           event.preventDefault();
-          revealPdf.current(view.state.doc.lineAt(position).number);
           return true;
         },
         paste(event, view) {

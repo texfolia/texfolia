@@ -84,6 +84,15 @@ export function editorLanguage({
       session: LintSession | null = null;
       currentDiagnostics: Diagnostic[] = [];
       private owned = new Set<Diagnostic>();
+      // What the editor shows: the lint problems, the project's problems and
+      // whether it was read-only, which decides the problems' actions.
+      private shown:
+        | {
+            problems: readonly OffsetDiagnostic[];
+            project: readonly FileDiagnostic[];
+            readOnly: boolean;
+          }
+        | undefined;
       private generation = 0;
       private timer: ReturnType<typeof setTimeout> | null = null;
       private destroyed = false;
@@ -160,10 +169,25 @@ export function editorLanguage({
           isLatex && this.session
             ? this.session.diagnostics({ rules, path: filename })
             : [];
-
-        publishSyntax(
-          problems.map((problem) => toFileDiagnostic(problem, filename)),
-        );
+        const project = getProblems();
+        const last = this.shown;
+        const moved = !last || !sameOffsetProblems(last.problems, problems);
+        this.shown = { problems, project, readOnly: state.readOnly };
+        if (moved)
+          publishSyntax(
+            problems.map((problem) => toFileDiagnostic(problem, filename)),
+          );
+        // Most edits leave the problems as they were, only moved with the
+        // text, as the editor already moved their marks. Fixes look their
+        // edits up when applied, so they hold too.
+        if (
+          last &&
+          last.project === project &&
+          last.readOnly === state.readOnly &&
+          sameProblemsAnywhere(last.problems, problems) &&
+          this.follow(state, problems)
+        )
+          return;
 
         const fresh: Diagnostic[] = [
           ...lintActions(
@@ -178,7 +202,7 @@ export function editorLanguage({
                 : [],
             fixWithAi,
           ),
-          ...projectDiagnostics(state, getProblems(), addReference, fixWithAi),
+          ...projectDiagnostics(state, project, addReference, fixWithAi),
         ];
 
         this.currentDiagnostics = fresh;
@@ -194,6 +218,39 @@ export function editorLanguage({
             setDiagnostics(this.view.state, [...fresh, ...preserved]),
           );
         });
+      }
+
+      /**
+       * Whether the editor shows each lint problem where the lint found it,
+       * and if so, moves `currentDiagnostics` to where the editor shows them,
+       * for the linter that runs every source after typing pauses. A mark
+       * whose text was deleted and typed again collapses, though the lint
+       * finds the problem where it was.
+       */
+      private follow(
+        state: EditorState,
+        problems: readonly OffsetDiagnostic[],
+      ) {
+        const shown = new Map<Diagnostic, { from: number; to: number }>();
+        forEachDiagnostic(state, (diagnostic, from, to) => {
+          if (this.owned.has(diagnostic)) shown.set(diagnostic, { from, to });
+        });
+        const followed = problems.every((problem, index) => {
+          const diagnostic = this.currentDiagnostics[index];
+          const at = diagnostic && shown.get(diagnostic);
+          return at?.from === problem.from && at.to === problem.to;
+        });
+        if (!followed) return false;
+        this.currentDiagnostics = this.currentDiagnostics.map((diagnostic) => {
+          const at = shown.get(diagnostic);
+          if (!at || (at.from === diagnostic.from && at.to === diagnostic.to))
+            return diagnostic;
+          const moved = { ...diagnostic, ...at };
+          // The editor may show either copy until the next dispatch.
+          this.owned.add(moved);
+          return moved;
+        });
+        return true;
       }
     },
   );
@@ -265,6 +322,77 @@ function toFileDiagnostic(
   };
 }
 
+/** Whether two lint results find the same problems, wherever they are. */
+function sameProblemsAnywhere(
+  a: readonly OffsetDiagnostic[],
+  b: readonly OffsetDiagnostic[],
+) {
+  return (
+    a.length === b.length &&
+    a.every((problem, index) => {
+      const other = b[index]!;
+      return (
+        problem.code === other.code &&
+        problem.severity === other.severity &&
+        problem.message === other.message &&
+        (problem.fixes?.length ?? 0) === (other.fixes?.length ?? 0) &&
+        (problem.fixes ?? []).every((fix, i) => {
+          const otherFix = other.fixes![i]!;
+          return fix.title === otherFix.title && fix.safe === otherFix.safe;
+        })
+      );
+    })
+  );
+}
+
+/** Whether two lint results match, down to their positions and fixes. */
+export function sameOffsetProblems(
+  a: readonly OffsetDiagnostic[],
+  b: readonly OffsetDiagnostic[],
+) {
+  return (
+    a.length === b.length &&
+    a.every((problem, index) => {
+      const other = b[index]!;
+      return (
+        problem.from === other.from &&
+        problem.to === other.to &&
+        problem.line === other.line &&
+        problem.column === other.column &&
+        problem.endLine === other.endLine &&
+        problem.endColumn === other.endColumn &&
+        problem.code === other.code &&
+        problem.severity === other.severity &&
+        problem.message === other.message &&
+        sameFixes(problem.fixes, other.fixes)
+      );
+    })
+  );
+}
+
+function sameFixes(a: OffsetDiagnostic["fixes"], b: OffsetDiagnostic["fixes"]) {
+  if (!a?.length || !b?.length) return !a?.length && !b?.length;
+  return (
+    a.length === b.length &&
+    a.every((fix, index) => {
+      const other = b[index]!;
+      return (
+        fix.title === other.title &&
+        fix.safe === other.safe &&
+        fix.edits.length === other.edits.length &&
+        fix.edits.every((edit, i) => {
+          const otherEdit = other.edits[i]!;
+          return (
+            edit.from === otherEdit.from &&
+            edit.to === otherEdit.to &&
+            edit.text === otherEdit.text
+          );
+        })
+      );
+    })
+  );
+}
+
 function lintActions(
   state: EditorState,
   problems: readonly OffsetDiagnostic[],
@@ -294,11 +422,20 @@ function lintActions(
 
   return problems.map((problem) => {
     const actions: Action[] | undefined = problem.fixes?.length
-      ? problem.fixes.map((fix) => ({
+      ? problem.fixes.map((fix, index) => ({
           name: fix.safe ? fix.title : `${fix.title} (unsafe)`,
-          apply(view) {
+          // The problem may have moved with edits since this lint, so its
+          // fix comes from the latest one, where the editor shows it now.
+          apply(view, from, to) {
+            const latest = getLatestProblems(view).find(
+              (current) =>
+                current.from === from &&
+                current.to === to &&
+                current.code === problem.code,
+            )?.fixes?.[index];
+            if (latest?.title !== fix.title) return;
             view.dispatch({
-              changes: fix.edits.map(({ from, to, text: insert }) => ({
+              changes: latest.edits.map(({ from, to, text: insert }) => ({
                 from,
                 to,
                 insert,

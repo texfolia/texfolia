@@ -26,6 +26,7 @@ import type {
 } from "#/lib/workspace/workspace-layout";
 import type { CompileStatus } from "#/routes/project/$projectId/-hooks/use-compilation";
 import type { Cursor } from "#/routes/project/$projectId/-hooks/use-dock-panels";
+import { useProblemCount } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 import type { GitBranchState } from "#/routes/project/$projectId/-hooks/use-workspace-session";
 
 import { WordCountPlaceholder, WordCountStatus } from "./word-count-status";
@@ -90,7 +91,6 @@ export function WorkspaceStatusBar({
   onChrome,
   onTogglePanel,
   assistantAvailable,
-  problemCount,
   unresolvedCommentCount,
   compileStatus,
   compileDisabled,
@@ -110,7 +110,6 @@ export function WorkspaceStatusBar({
   onChrome: (patch: Partial<WorkspaceChrome>) => void;
   onTogglePanel: (view: PanelView) => void;
   assistantAvailable: boolean;
-  problemCount: number;
   unresolvedCommentCount: number;
   compileStatus: CompileStatus;
   compileDisabled: boolean;
@@ -129,6 +128,7 @@ export function WorkspaceStatusBar({
   location: string;
   cursor: Store<Cursor | undefined>;
 }) {
+  const problemCount = useProblemCount();
   return (
     <footer
       data-workspace-status=""

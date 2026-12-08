@@ -19,6 +19,7 @@ import {
   panelHeightBounds,
   type PanelView,
 } from "#/lib/workspace/workspace-layout";
+import { useProblemCount } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 
 import { ResizeHandle } from "./resize-handle";
 import { WorkspaceLogs } from "./workspace-logs";
@@ -28,7 +29,6 @@ import { WorkspaceProblems } from "./workspace-problems";
 export function WorkspacePanel({
   view,
   height,
-  problemCount,
   openedAt,
   onView,
   onResize,
@@ -36,13 +36,13 @@ export function WorkspacePanel({
 }: {
   view: PanelView;
   height: number;
-  problemCount: number;
   // performance.now() when the editor opened; Logs lists compiles since then.
   openedAt: number;
   onView: (view: PanelView) => void;
   onResize: (height: number) => void;
   onClose: () => void;
 }) {
+  const problemCount = useProblemCount();
   return (
     <>
       <ResizeHandle

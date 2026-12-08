@@ -91,6 +91,7 @@ import { hasSourcePreview, imageType } from "#/lib/storage";
 import { downloadFile } from "#/lib/storage/browser";
 import { useTheme } from "#/lib/theme/theme-provider";
 import {
+  useWorkspace,
   useWorkspaceActions,
   type Workspace,
 } from "#/lib/workspace/workspace-provider";
@@ -127,6 +128,14 @@ const VisualEditor = lazyPanel<EditorProps>("The visual editor", async () => {
 // A constant, because a new object makes CodeMirror rebuild its extensions.
 const basicSetup = { history: false };
 
+// Reads whether the PDF is out of date only while the menu is open, so the
+// first edit after a compile doesn't render the editor.
+function RevealPdfItem({ onClick }: { onClick: () => void }) {
+  const stale = useWorkspace((state) => state.stale);
+  if (stale) return null;
+  return <DropdownMenuItem onClick={onClick}>Reveal in PDF</DropdownMenuItem>;
+}
+
 function PreloadedEditor({ value }: { value: string }) {
   const theme = editorTheme(useTheme((state) => state.theme));
   return (
@@ -154,7 +163,8 @@ type EditorOptions = {
     placeholder: string;
   };
   onOpenPreview?: () => void;
-  onRevealPdf?: (line: number) => void;
+  /** Shows a line in the PDF; false when SyncTeX can't now. */
+  onRevealPdf?: (line: number) => boolean;
   completion?: CompletionSource;
   extraExtension?: Extension;
   problems?: FileDiagnostic[];
@@ -856,11 +866,7 @@ function Editor({
                 <IconDots />
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                {onRevealPdf && (
-                  <DropdownMenuItem onClick={revealLine}>
-                    Reveal in PDF
-                  </DropdownMenuItem>
-                )}
+                {onRevealPdf && <RevealPdfItem onClick={revealLine} />}
                 <DropdownMenuItem {...commandProps("undo")}>
                   Undo
                 </DropdownMenuItem>

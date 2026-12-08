@@ -3,10 +3,15 @@ import { expect, test } from "bun:test";
 import type { Action } from "@codemirror/lint";
 import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { latex } from "@texfolia/codemirror-lang-latex";
+import { createLintDocument } from "@texfolia/lint";
 
 import { analyzeProject, scanFile } from "#/lib/editor/latex/analysis/analysis";
 
-import { editorLintDiagnostics, projectDiagnostics } from "./language";
+import {
+  editorLintDiagnostics,
+  projectDiagnostics,
+  sameOffsetProblems,
+} from "./language";
 
 const state = (doc: string, readOnly = false) =>
   EditorState.create({
@@ -139,4 +144,42 @@ test("project problems the document has no room for wait for the next analysis",
     ]),
   ).toEqual([[5, 6]]);
   expect(projectDiagnostics(state("\\r"), problems)).toEqual([]);
+});
+
+test("lint results compare equal only while every problem stays put", () => {
+  const session = createLintDocument("Wait... and so.");
+  try {
+    const before = session.diagnostics();
+    session.replace(15, 15, " More");
+    const typedAfter = session.diagnostics();
+    session.replace(0, 0, "x");
+    const typedBefore = session.diagnostics();
+
+    expect(before.length).toBeGreaterThan(0);
+    expect(sameOffsetProblems(before, typedAfter)).toBe(true);
+    expect(sameOffsetProblems(typedAfter, typedBefore)).toBe(false);
+  } finally {
+    session.dispose();
+  }
+});
+
+test("a problem's fix applies where the problem is now, after edits before it", () => {
+  let current = state("Wait... done");
+  const [ellipsis] = editorLintDiagnostics(current, undefined);
+  const view = {
+    get state() {
+      return current;
+    },
+    dispatch(spec: TransactionSpec) {
+      current = current.update(spec).state;
+    },
+  } as unknown as Parameters<Action["apply"]>[0];
+  // The editor moves the problem's mark with this edit, without linting again.
+  const edit = current.update({ changes: { from: 0, insert: "Now. " } });
+  current = edit.state;
+  const from = edit.changes.mapPos(ellipsis!.from);
+  const to = edit.changes.mapPos(ellipsis!.to);
+  ellipsis!.actions![0]!.apply(view, from, to);
+
+  expect(current.doc.toString()).toBe("Now. Wait\\dots{} done");
 });

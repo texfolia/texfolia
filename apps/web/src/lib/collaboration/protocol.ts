@@ -275,22 +275,27 @@ export function encodeMultiplexClientMessage(message: MultiplexClientMessage) {
   }
 }
 
+/**
+ * Decodes a client's frame. A room that knows which IDs it holds passes their
+ * schema, which then checks each frame's node ID once.
+ */
 export function decodeMultiplexClientMessage(
   data: string | ArrayBuffer | ArrayBufferView,
+  nodeIdSchema: v.GenericSchema<string, string> = multiplexNodeIdSchema,
 ): MultiplexClientMessage {
   if (typeof data === "string") {
     if (data.length > maxControlLength)
       throw new Error("Invalid collaboration message");
-    return v.parse(multiplexClientControlSchema, JSON.parse(data));
+    const message = v.parse(multiplexClientControlSchema, JSON.parse(data));
+    if (nodeIdSchema !== multiplexNodeIdSchema)
+      v.parse(nodeIdSchema, message.nodeId);
+    return message;
   }
   if (data.byteLength < 1 || data.byteLength > maxCollaborationBytes + 64)
     throw new Error("Invalid collaboration message");
   const bytes = asBytes(data);
   const decoder = decoding.createDecoder(bytes.subarray(1));
-  const nodeId = v.parse(
-    multiplexNodeIdSchema,
-    decoding.readVarString(decoder),
-  );
+  const nodeId = v.parse(nodeIdSchema, decoding.readVarString(decoder));
   switch (bytes[0]) {
     case frameType.sync: {
       const clientId = v.parse(
