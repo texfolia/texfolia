@@ -11,6 +11,7 @@ import {
 } from "#/lib/projects/project.schema";
 import { decodeSource, encodeSource } from "#/lib/storage";
 import {
+  checkProjectFileCount,
   checkSourceFileSize,
   checkSourceProjectSize,
   commitSources,
@@ -107,6 +108,7 @@ export async function createProjectFromFiles({
       ? { ownerId: owner.ownerId, organizationId: null }
       : { ownerId: null, organizationId: owner.organizationId },
   );
+  checkProjectFileCount(files.length);
   let total = 0n;
   for (const file of files) {
     const bytes = decodeSource(file.content);

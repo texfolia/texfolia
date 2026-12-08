@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -57,5 +58,20 @@ func TestMaximumMainFilenameGeneratedArtifacts(t *testing.T) {
 			t.Fatalf("maximum main filename failed: %s", response.Body.String())
 		}
 		readResponse(t, handler, response.Body).artifact(t, strings.TrimSuffix(main, ".tex")+".synctex.gz")
+	}
+}
+
+// The app enforces the same file limit and message before it asks for a build.
+func TestSharedFileLimit(t *testing.T) {
+	raw, err := os.ReadFile("../../packages/contracts/src/paths.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(raw)
+	if !strings.Contains(source, "export const maxProjectFiles = "+strconv.Itoa(maxSourceFiles)+";") {
+		t.Fatalf("maxProjectFiles in @texfolia/contracts is not %d", maxSourceFiles)
+	}
+	if !strings.Contains(source, `export const projectFileLimitMessage = "`+tooManyFiles+`";`) {
+		t.Fatalf("projectFileLimitMessage in @texfolia/contracts is not %q", tooManyFiles)
 	}
 }

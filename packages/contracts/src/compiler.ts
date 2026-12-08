@@ -4,6 +4,7 @@ import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
 import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { compileEngineSchema } from "./engines";
+import { maxProjectFiles } from "./paths";
 import { compilePassModeSchema, engineTimingSchema } from "./telemetry";
 
 export const maxCompileTimeoutMs = 300_000;
@@ -49,14 +50,6 @@ export const compileOptionsSchema = v.object({
 export type CompileOptions = v.InferOutput<typeof compileOptionsSchema>;
 
 /**
- * The most files a project can compile with. The app refuses larger projects
- * before asking, and the compiler enforces it too (maxSourceFiles).
- */
-export const maxCompileSources = 2000;
-/** What both refuse a larger project with. */
-export const tooManyCompileSources = "Projects can have at most 2,000 files";
-
-/**
  * One saved source: its object key names its hash, and an empty key a text
  * file that was never saved.
  */
@@ -73,7 +66,7 @@ export type CompileSource = v.InferOutput<typeof compileSourceSchema>;
  */
 export const compileSourcesSchema = v.pipe(
   v.array(compileSourceSchema),
-  v.maxLength(maxCompileSources),
+  v.maxLength(maxProjectFiles),
 );
 
 /** What to build: a project as it is saved. */

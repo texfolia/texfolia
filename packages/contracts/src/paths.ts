@@ -52,3 +52,9 @@ export const nodeNameSchema = v.pipe(
     "Enter a file or folder name without slashes.",
   ),
 );
+
+// The most files (not folders) a project can hold. Adding files past it is
+// refused, and so is compiling a project already over it. The Go compiler
+// enforces the same limit and message (maxSourceFiles).
+export const maxProjectFiles = 1000;
+export const projectFileLimitMessage = "Projects can have at most 1,000 files.";

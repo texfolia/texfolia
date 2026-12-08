@@ -3,11 +3,9 @@ import {
   compileJobSchema,
   defaultCompileEngine,
   jobIdSchema,
+  maxProjectFiles,
+  projectFileLimitMessage,
 } from "@texfolia/contracts";
-import {
-  maxCompileSources,
-  tooManyCompileSources,
-} from "@texfolia/contracts/compiler";
 import type { ProductPlan } from "@texfolia/contracts/plans";
 import { createDb, type Db } from "@texfolia/db";
 import { project } from "@texfolia/db/schema";
@@ -496,8 +494,8 @@ export class ProjectBuilds extends LiveProject {
         return reject(400, error.message);
       throw error;
     }
-    if (snapshot.sources.length > maxCompileSources)
-      return reject(422, tooManyCompileSources);
+    if (snapshot.sources.length > maxProjectFiles)
+      return reject(422, projectFileLimitMessage);
     const [resolvedPlan, engine] = await Promise.all([
       plan,
       this.engineFor(projectId, current, snapshot.configKey),
@@ -618,7 +616,7 @@ export class ProjectBuilds extends LiveProject {
         const tree = await this.sourceTree(projectId);
         if (!tree) return;
         const { sources } = await tree.snapshot();
-        if (sources.length > maxCompileSources) return;
+        if (sources.length > maxProjectFiles) return;
         await prewarmCompiler({
           projectId,
           engine,

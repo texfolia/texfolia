@@ -3,11 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { buildSnapshotSchema } from "@texfolia/contracts";
 import {
-  maxCompileSources,
-  tooManyCompileSources,
-} from "@texfolia/contracts/compiler";
+  buildSnapshotSchema,
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "@texfolia/contracts";
 import {
   projectCollaborator,
   projectJob,
@@ -679,7 +679,7 @@ try {
   ).find((node) => node.kind === "folder");
   assert(crowdedRoot);
   await db.insert(projectNode).values(
-    Array.from({ length: maxCompileSources }, (_, index) => ({
+    Array.from({ length: maxProjectFiles }, (_, index) => ({
       projectId: crowded.projectId,
       parentId: crowdedRoot.id,
       name: `part-${index}.tex`,
@@ -697,7 +697,7 @@ try {
       crowdedSubmission.status,
       ((await crowdedSubmission.json()) as { error?: string }).error,
     ],
-    [422, tooManyCompileSources],
+    [422, projectFileLimitMessage],
     "Projects over the file limit are refused by the Worker",
   );
   assert.equal(compiler.requests.length, compilesBefore);

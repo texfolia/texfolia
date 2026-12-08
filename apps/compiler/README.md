@@ -84,7 +84,7 @@ buckets with `docker compose run --rm storage-setup`. The tests read
    the project, its engine, its main file, and every saved source with its
    object key and size, as the app read them when the build was asked for.
    The compiler has no database: a job without a source list is refused, and
-   so is a project over 2,000 files or 10 MiB. The wire is in
+   so is a project over 1,000 files or 10 MiB. The wire is in
    [`@texfolia/contracts/compiler`](../../packages/contracts/README.md).
 2. The scheduler gives the compile a slot. It prefers the slot that already
    holds this project's sources, then an empty one, then the one used longest ago.

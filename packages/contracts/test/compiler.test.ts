@@ -6,7 +6,6 @@ import { collectArchive, readArchive, writeArchive } from "../src/archive";
 import {
   compileHeaders,
   compileJobSchema,
-  maxCompileSources,
   type CompileOptions,
   compileOptionsSchema,
   encodeCompileHeaders,
@@ -15,6 +14,7 @@ import {
   readCompileResponse,
 } from "../src/compiler";
 import { compileEngines } from "../src/engines";
+import { maxProjectFiles } from "../src/paths";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const collect = async (stream: ReadableStream<Uint8Array>) =>
@@ -200,7 +200,7 @@ test("a job names a project, one of the TeX Live engines, a main file and every 
     { sources: undefined },
     {
       sources: Array.from(
-        { length: maxCompileSources + 1 },
+        { length: maxProjectFiles + 1 },
         () => job.sources[0],
       ),
     },

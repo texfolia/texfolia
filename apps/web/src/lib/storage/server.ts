@@ -1,3 +1,4 @@
+import { maxProjectFiles, projectFileLimitMessage } from "@texfolia/contracts";
 import { planLimits, type ProductPlan } from "@texfolia/contracts/plans";
 import type { Db } from "@texfolia/db";
 import { projectNode, sourceGarbage } from "@texfolia/db/schema";
@@ -107,6 +108,16 @@ export function checkSourceProjectSize(
 ) {
   if (bytes > previous && bytes > BigInt(planLimits[plan].sourceProjectBytes))
     throw new Error(sourceLimitMessage(plan, "project"));
+}
+
+/**
+ * Refuses a change that leaves a project with more than maxProjectFiles
+ * files. Like the size checks, a project already over the limit may keep or
+ * lower its count, so nothing that exists becomes uneditable.
+ */
+export function checkProjectFileCount(files: number, previous = 0) {
+  if (files > previous && files > maxProjectFiles)
+    throw new Error(projectFileLimitMessage);
 }
 
 /** The locked project row a quota check reads its owner from. */
