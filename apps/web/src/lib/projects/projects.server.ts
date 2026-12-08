@@ -370,8 +370,10 @@ export async function getProject({
     role,
     canWrite,
     canComment,
-    // Signed-in readers are never share-link guests.
+    // Signed-in readers are never share-link guests, and org membership is
+    // only needed by server-side billing checks.
     guest: _guest,
+    organizationMember: _organizationMember,
     ...found
   } = await lockProject({
     tx: db,

@@ -124,7 +124,8 @@ export function projectTools({
   researchFetch,
 }: {
   db: Db;
-  auth: Auth;
+  /** Reads the session in `headers` to compile. Unused with `principal`. */
+  auth?: Auth;
   env: AssistantEnv;
   projectId: string;
   userId: string;
@@ -141,6 +142,12 @@ export function projectTools({
   /** Substituted in tests for external scholarly lookups. */
   researchFetch?: typeof fetch;
 }) {
+  const compileContext = principal
+    ? { db, principal }
+    : auth
+      ? { db, auth }
+      : undefined;
+  if (!compileContext) throw new Error("Pass auth or a principal to compile");
   // Access and AI entitlement were verified once when starting the run;
   // mutating workspace operations still check write access themselves.
   async function files() {
@@ -624,7 +631,7 @@ export function projectTools({
           }),
         }),
         params: { projectId },
-        context: { db, auth, principal },
+        context: compileContext,
       });
       const result: unknown = await response.json();
       if (!response.ok)
@@ -645,7 +652,7 @@ export function projectTools({
           { headers, signal },
         ),
         params: { projectId },
-        context: { db, auth, principal },
+        context: compileContext,
       });
       if (!response.ok) throw new Error("Compile job not found");
       const result = v.parse(

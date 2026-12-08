@@ -55,12 +55,12 @@ import {
 type CompileArgs = {
   request: Request;
   params: { projectId: string };
-  context: {
-    db: Db;
-    auth: Auth;
-    /** An account the caller already authenticated, such as an MCP token's. */
-    principal?: RequestPrincipal;
-  };
+  context: { db: Db } & (
+    | { auth: Auth; principal?: RequestPrincipal }
+    // An account the caller already authenticated, such as an MCP token's
+    // or an agent run's, needs no session.
+    | { auth?: undefined; principal: RequestPrincipal }
+  );
 };
 
 // Saved sources, as the compiler reads them.
@@ -149,7 +149,14 @@ async function resolveAuthorizedPrincipal(
 ) {
   const principal =
     context.principal ??
-    (await requestPrincipal({ request, projectId, ...context }));
+    (context.auth
+      ? await requestPrincipal({
+          request,
+          projectId,
+          db: context.db,
+          auth: context.auth,
+        })
+      : null);
   if (!principal) return json({ error: "Unauthorized" }, 401);
   if (!v.safeParse(idSchema, projectId).success)
     return json({ error: "Project not found" }, 404);

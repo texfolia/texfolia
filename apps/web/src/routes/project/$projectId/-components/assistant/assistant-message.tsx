@@ -9,6 +9,7 @@ import {
   MessageHeader,
 } from "@texfolia/ui/components/message";
 import { Trace } from "@texfolia/ui/components/trace";
+import { memo } from "react";
 
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, assistantChange } from "#/lib/ai/revert";
@@ -113,7 +114,7 @@ function toolTitle(part: ToolCallPart) {
 }
 
 /** One message of a chat, with what can be done about it. */
-export function AssistantMessage({
+export const AssistantMessage = memo(function AssistantMessage({
   message,
   last,
   running,
@@ -135,11 +136,12 @@ export function AssistantMessage({
   /** Set once its changes are being undone, with outcomes when they were. */
   rollback: { outcomes?: RevertOutcome[] } | undefined;
   /** Omitted when there are no changes to undo. */
-  onUndo: (() => void) | undefined;
+  onUndo: ((messageId: string) => void) | undefined;
   /** Omitted when no reply can be written now. */
   onRetry: (() => void) | undefined;
   onError: (message: string) => void;
 }) {
+  const changes = messageChanges(message.parts);
   return (
     <Message align={message.role === "user" ? "end" : "start"}>
       <MessageContent>
@@ -165,7 +167,7 @@ export function AssistantMessage({
                       running={running && index === message.parts.length - 1}
                     />
                   );
-                const change = messageChanges(message.parts).get(part.id);
+                const change = changes.get(part.id);
                 return change && isFileChange(change) ? (
                   <ChangeCard
                     key={part.id}
@@ -225,7 +227,7 @@ export function AssistantMessage({
               aria-label="Undo changes from here"
               title="Undo the file changes made from this message on"
               disabled={disabled}
-              onClick={onUndo}
+              onClick={() => onUndo(message.id)}
             >
               <IconArrowBackUp />
             </Button>
@@ -246,7 +248,7 @@ export function AssistantMessage({
       </MessageContent>
     </Message>
   );
-}
+});
 
 function Rollback({ outcomes }: { outcomes: RevertOutcome[] | undefined }) {
   if (!outcomes)

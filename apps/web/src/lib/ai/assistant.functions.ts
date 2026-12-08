@@ -156,6 +156,12 @@ export const generateCommitMessage = createServerFn({ method: "POST" })
       context,
       sameOrigin: true,
       operation: (access) =>
-        runAssistant({ request, projectId, access, purpose: "commit-message" }),
+        runAssistant({
+          db: context.db,
+          request,
+          projectId,
+          access,
+          purpose: "commit-message",
+        }),
     });
   });

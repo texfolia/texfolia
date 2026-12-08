@@ -136,6 +136,7 @@ function createHarness({
     canWrite: true,
     canComment: true,
     guest: false,
+    organizationMember: false,
   });
 
   const bucket: SourceBucket = {

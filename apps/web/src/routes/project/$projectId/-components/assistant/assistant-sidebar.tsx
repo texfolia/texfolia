@@ -15,9 +15,14 @@ import { responseError } from "#/lib/ai/assistant-client";
 import { getAssistantConfiguration } from "#/lib/ai/assistant.functions";
 import type { AssistantEditor } from "#/lib/ai/editor";
 import { type AiConfiguration, aiConfigurationSchema } from "#/lib/ai/schema";
+import { lazyPanel } from "#/routes/project/$projectId/-components/lazy-panel";
 
-import { AssistantChat } from "./assistant-chat";
 import { AssistantHistory } from "./assistant-history";
+
+const AssistantChat = lazyPanel("The chat", async () => {
+  const { AssistantChat } = await import("./assistant-chat");
+  return AssistantChat;
+});
 
 type Availability =
   | { kind: "loading" }

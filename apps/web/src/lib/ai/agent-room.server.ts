@@ -13,7 +13,6 @@ import { DurableObject } from "cloudflare:workers";
 import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createAuth } from "#/lib/auth/auth";
 import type { AiPayer } from "#/lib/billing/entitlements";
 import { reconcileAiUsage, reserveAiRequest } from "#/lib/billing/metering";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
@@ -38,6 +37,11 @@ export const maxAgentSteps = 12;
 export const maxRunDurationMs = 5 * 60 * 1000;
 const checkpointMs = 5_000;
 const chunkRetentionMs = 10 * 60 * 1000;
+// Streamed chunks are saved for replay at most this often, or this many at a time.
+const chunkFlushMs = 250;
+const chunkBatchSize = 32;
+const chunkBatchBytes = 512 * 1024;
+const replayPageSize = 100;
 const noStore = { "Cache-Control": "no-store" };
 
 const skillsPrompt =
@@ -163,6 +167,8 @@ export type AgentRunPayload = {
   runId: string;
   clientRunId: string;
   userId: string;
+  /** The account name the run compiles as. */
+  userName: string;
   canWrite: boolean;
   canComment: boolean;
   mode: ThreadMode;
@@ -244,6 +250,7 @@ export class ProjectAgents extends DurableObject<Env> {
     const iterable: AsyncIterable<StreamChunk> = {
       [Symbol.asyncIterator]() {
         let index = Math.max(0, afterSeq);
+        let replay: { seq: number; payload: string }[] = [];
         let closed = false;
         let currentWaiter: (() => void) | undefined;
 
@@ -252,6 +259,7 @@ export class ProjectAgents extends DurableObject<Env> {
             while (!closed) {
               const live = liveRuns.get(threadId);
               if (live && live.runId === runId) {
+                replay = [];
                 if (index < live.chunks.length) {
                   const value = live.chunks[index]!;
                   index++;
@@ -265,16 +273,21 @@ export class ProjectAgents extends DurableObject<Env> {
                 currentWaiter = undefined;
                 continue;
               }
-              // Fall back to SQLite replay for a recently finished run.
-              const rows = sqlite
-                .exec<{ seq: number; payload: string }>(
-                  "SELECT seq, payload FROM agent_chunks WHERE thread_id = ? AND run_id = ? AND seq >= ? ORDER BY seq ASC LIMIT 1",
-                  threadId,
-                  runId,
-                  index,
-                )
-                .toArray();
-              const row = rows[0];
+              // Fall back to SQLite replay for a recently finished run, a page
+              // of chunks per query.
+              if (!replay.length) {
+                replay = sqlite
+                  .exec<{ seq: number; payload: string }>(
+                    "SELECT seq, payload FROM agent_chunks WHERE thread_id = ? AND run_id = ? AND seq >= ? ORDER BY seq ASC LIMIT ?",
+                    threadId,
+                    runId,
+                    index,
+                    replayPageSize,
+                  )
+                  .toArray()
+                  .reverse();
+              }
+              const row = replay.pop();
               if (!row) return { value: undefined, done: true };
               index = row.seq + 1;
               return {
@@ -384,6 +397,47 @@ export class ProjectAgents extends DurableObject<Env> {
         });
     };
 
+    // Replay copies of the chunks, which live readers get from memory. Written
+    // in batches rather than one statement per token; a run that dies before a
+    // flush could not have finished its reply anyway.
+    let flushed = 0;
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushChunks = () => {
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
+      while (flushed < live.chunks.length) {
+        const start = flushed;
+        const batch: string[] = [];
+        let bytes = 0;
+        // SQLite in a Durable Object takes at most 2 MB in one value.
+        while (
+          flushed < live.chunks.length &&
+          (!batch.length || bytes < chunkBatchBytes)
+        ) {
+          const json = JSON.stringify(live.chunks[flushed]);
+          batch.push(json);
+          bytes += json.length;
+          flushed++;
+        }
+        try {
+          this.ctx.storage.sql.exec(
+            "INSERT OR REPLACE INTO agent_chunks (thread_id, run_id, seq, payload) SELECT ?, ?, ? + key, value FROM json_each(?)",
+            payload.threadId,
+            payload.runId,
+            start,
+            `[${batch.join(",")}]`,
+          );
+        } catch (error) {
+          // Live readers still have them; only a later replay misses them.
+          console.error({
+            event: "ai_chunk_save_failed",
+            runId: payload.runId,
+            error,
+          });
+        }
+      }
+    };
+
     const headers = new Headers();
     if (payload.cookieHeader) headers.set("Cookie", payload.cookieHeader);
     if (payload.originHeader) headers.set("Origin", payload.originHeader);
@@ -456,7 +510,13 @@ export class ProjectAgents extends DurableObject<Env> {
         }),
         tools: projectTools({
           db,
-          auth: createAuth(db),
+          // Access was checked when the run started, so compiles run as this
+          // account without rebuilding Better Auth to read the session again.
+          principal: {
+            userId: payload.userId,
+            name: payload.userName,
+            share: false,
+          },
           env: bucketEnv,
           projectId: payload.projectId,
           userId: payload.userId,
@@ -470,15 +530,9 @@ export class ProjectAgents extends DurableObject<Env> {
       });
 
       for await (const chunk of stream) {
-        const seq = live.chunks.length;
         live.chunks.push(chunk);
-        this.ctx.storage.sql.exec(
-          "INSERT OR REPLACE INTO agent_chunks (thread_id, run_id, seq, payload) VALUES (?, ?, ?, ?)",
-          payload.threadId,
-          payload.runId,
-          seq,
-          JSON.stringify(chunk),
-        );
+        if (live.chunks.length - flushed >= chunkBatchSize) flushChunks();
+        else flushTimer ??= setTimeout(flushChunks, chunkFlushMs);
         this.notifyWaiters(live);
         transcript.processChunk(chunk);
         if (Date.now() - checkpointAt >= checkpointMs) {
@@ -497,6 +551,7 @@ export class ProjectAgents extends DurableObject<Env> {
       }
     } finally {
       clearTimeout(timeout);
+      flushChunks();
       live.status = outcome;
       this.ctx.storage.sql.exec(
         "UPDATE agent_runs SET status = ?, finished_at = ? WHERE thread_id = ? AND run_id = ?",

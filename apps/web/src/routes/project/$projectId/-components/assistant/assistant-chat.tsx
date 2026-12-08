@@ -1,6 +1,7 @@
 import { IconLock, IconUsers } from "@tabler/icons-react";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import { Button } from "@texfolia/ui/components/button";
+import { InputGroupAddon } from "@texfolia/ui/components/input-group";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -38,12 +39,29 @@ import {
   type ThreadVisibility,
 } from "#/lib/ai/threads";
 import { useAssistantThread } from "#/routes/project/$projectId/-components/assistant/assistant-thread";
+import { lazyPanel } from "#/routes/project/$projectId/-components/lazy-panel";
 
 import { AssistantMessage, messageChanges } from "./assistant-message";
 import { AssistantUsage } from "./assistant-usage";
 import { isFileChange } from "./change-card";
-import { PromptForm, type PromptHandle } from "./prompt-form";
+import type { PromptHandle } from "./prompt-form";
+import { PromptInput } from "./prompt-input";
 import { Suggestion } from "./suggestion";
+
+const PromptForm = lazyPanel(
+  "The message box",
+  async () => {
+    const { PromptForm } = await import("./prompt-form");
+    return PromptForm;
+  },
+  <PromptInput disabled>
+    <div className="min-h-24 p-3" />
+    <InputGroupAddon align="block-end" className="justify-between">
+      <span className="h-7" />
+      <span className="h-7" />
+    </InputGroupAddon>
+  </PromptInput>,
+);
 
 const maxMessageLength = 32 * 1024;
 
@@ -185,18 +203,50 @@ export function AssistantChat({
       abort.abort();
     };
   }, [config, isLoading, projectId, onConfiguration]);
-  /** The changes made after a message, latest first. */
-  function changesAfter(messageIndex: number): AssistantChange[] {
-    return messages
-      .slice(messageIndex + 1)
-      .flatMap(({ parts }) => [...messageChanges(parts).values()])
-      .reverse();
-  }
-  async function undoFrom(messageId: string, messageIndex: number) {
-    setRollback({ messageId });
-    const outcomes = await editor.revert(changesAfter(messageIndex));
-    setRollback({ messageId, outcomes });
-  }
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  // One backward pass so every message knows whether a later message changed
+  // a file, without scanning the tail of the conversation per message.
+  const hasFileChangesAfter = useMemo(() => {
+    const result = Array.from<boolean>({ length: messages.length });
+    let seen = false;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      result[i] = seen;
+      if (!seen) {
+        for (const change of messageChanges(messages[i]!.parts).values()) {
+          if (isFileChange(change)) {
+            seen = true;
+            break;
+          }
+        }
+      }
+    }
+    return result;
+  }, [messages]);
+  const undoFrom = useCallback(
+    async (messageId: string) => {
+      const current = messagesRef.current;
+      const messageIndex = current.findIndex((m) => m.id === messageId);
+      if (messageIndex === -1) return;
+      const changes: AssistantChange[] = current
+        .slice(messageIndex + 1)
+        .flatMap(({ parts }) => [...messageChanges(parts).values()])
+        .reverse();
+      setRollback({ messageId });
+      const outcomes = await editor.revert(changes);
+      setRollback({ messageId, outcomes });
+    },
+    [editor],
+  );
+  const handleUndo = useCallback(
+    (messageId: string) => {
+      void undoFrom(messageId);
+    },
+    [undoFrom],
+  );
+  const handleRetry = useCallback(() => {
+    void reload();
+  }, [reload]);
   const undoing = !!rollback && !rollback.outcomes;
   const selected = config.models.find((m) => m.id === (model || defaultModel));
   const remaining =
@@ -371,14 +421,12 @@ export function AssistantChat({
                     onUndo={
                       message.role === "user" &&
                       editor.canWrite &&
-                      changesAfter(messageIndex).some(isFileChange)
-                        ? () => void undoFrom(message.id, messageIndex)
+                      hasFileChangesAfter[messageIndex]
+                        ? handleUndo
                         : undefined
                     }
                     onRetry={
-                      isLoading || remaining <= 0
-                        ? undefined
-                        : () => void reload()
+                      isLoading || remaining <= 0 ? undefined : handleRetry
                     }
                     onError={setActionError}
                   />

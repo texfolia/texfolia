@@ -82,13 +82,19 @@ export async function aiEntitlement(
   db: Pick<Db, "query">,
   userId: string,
   organizationId: string | null,
+  /** Whether the user is a member of `organizationId`, when already known. */
+  member?: boolean,
 ) {
-  const membership = organizationId
-    ? await db.query.member.findFirst({
-        columns: { organizationId: true },
-        where: { userId, organizationId },
-      })
-    : undefined;
+  const membership = !organizationId
+    ? undefined
+    : member === undefined
+      ? await db.query.member.findFirst({
+          columns: { organizationId: true },
+          where: { userId, organizationId },
+        })
+      : member
+        ? { organizationId }
+        : undefined;
   const subscriptions = await db.query.subscription.findMany({
     where: {
       referenceId: {
