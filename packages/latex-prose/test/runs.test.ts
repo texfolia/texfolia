@@ -109,3 +109,64 @@ A \textbf{caf\'e}  is   \emph{very} nice.
 test("needs a document in check mode", () => {
   expect(() => proseRuns(new ProseDocument("text"))).toThrow("check mode");
 });
+
+test("incremental proseRuns matches a fresh parse across varied edits", () => {
+  const sections: string[] = [
+    String.raw`\documentclass{article}`,
+    String.raw`\title{Incremental Prose Study}`,
+    String.raw`\begin{document}`,
+  ];
+  for (let i = 0; i < 30; i++) {
+    sections.push(
+      String.raw`\section{Section ${i}}`,
+      `This is paragraph ${i} with \\emph{well-known} caf\\'e, $x_${i} + y$ and \\cite{ref${i}}.\n`,
+      `Second paragraph ${i} with\\footnote{A footnote ${i}.} continuation.\n`,
+      String.raw`\begin{itemize}
+  \item First item ${i};
+  \item Second item ${i}.
+\end{itemize}`,
+    );
+  }
+  sections.push(String.raw`\end{document}`);
+  let text = sections.join("\n\n");
+  const doc = new ProseDocument(text, { mode: "check" });
+
+  const check = () => {
+    const incremental = proseRuns(doc);
+    const fresh = proseRuns(new ProseDocument(text, { mode: "check" }));
+
+    expect(incremental).toEqual(fresh);
+  };
+
+  check();
+
+  const edits: Array<(s: string) => string> = [
+    (s) => s.replace("paragraph 15", "paragraph 15x"),
+    (s) => s.replace("Second paragraph 10 with", "Second\n\nparagraph 10 with"),
+    (s) => s.replace("Second\n\nparagraph 10 with", "Second paragraph 10 with"),
+    (s) => s.replace("paragraph 20", "\\subsection{Added}\n\nparagraph 20"),
+    (s) => s.replace("Incremental Prose Study", "Updated Title"),
+    (s) => s.replace("A footnote 5.", "An edited footnote 5!"),
+    (s) => s.replace("caf\\'e, $x_8", "% masked\ncaf\\'e, $x_8"),
+    (s) =>
+      s.replace(
+        String.raw`\begin{itemize}
+  \item First item 12;
+  \item Second item 12.
+\end{itemize}`,
+        "",
+      ),
+    (s) =>
+      s.replace(
+        "\\end{document}",
+        "Trailing paragraph with \\ref{sec:end}.\n\n\\end{document}",
+      ),
+    (s) => `${s}\n% trailing comment\n`,
+  ];
+
+  for (const edit of edits) {
+    text = edit(text);
+    doc.setText(text);
+    check();
+  }
+});

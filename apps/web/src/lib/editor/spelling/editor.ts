@@ -1,9 +1,16 @@
 import { type Diagnostic, forEachDiagnostic, linter } from "@codemirror/lint";
-import { EditorView, StateEffect, ViewPlugin } from "@uiw/react-codemirror";
+import {
+  ChangeSet,
+  EditorView,
+  StateEffect,
+  type Text,
+  ViewPlugin,
+} from "@uiw/react-codemirror";
 
 import type {
   ProseChecker,
   ProseSuggestion,
+  ProseTextDelta,
   SourceProseDiagnostic,
 } from "./checker";
 import { type SpellingDialect, spellingLanguageLabels } from "./languages";
@@ -30,22 +37,34 @@ const spellingKinds = new Set(["Spelling", "Typo"]);
 let nextDocId = 1;
 
 type CachedResult = {
-  text: string;
+  doc: Text;
   complete: boolean;
   diagnostics: SourceProseDiagnostic[];
 };
 
+function changeSetToDeltas(changes: ChangeSet): ProseTextDelta[] {
+  const deltas: ProseTextDelta[] = [];
+  let offset = 0;
+  changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    const insert = inserted.toString();
+    deltas.push({ from: fromA + offset, to: toA + offset, insert });
+    offset += insert.length - (toA - fromA);
+  });
+  return deltas;
+}
+
 /**
  * Checks the prose of a LaTeX file for spelling and grammar with Harper. Prose
  * extraction (`ProseDocument` + `proseRuns`) and Harper linting both run inside
- * `harper.worker.ts`; the main thread only receives source-mapped diagnostics
- * and filters them against the personal dictionary.
+ * `harper.worker.ts`; the main thread only sends incremental change deltas and
+ * receives source-mapped diagnostics filtered against the personal dictionary.
  */
 export function spellcheck(options: SpellcheckOptions) {
   const { language, grammar, checker } = options;
   const label = spellingLanguageLabels[language];
   const docIds = new WeakMap<EditorView, number>();
   const cached = new WeakMap<EditorView, CachedResult>();
+  const pendingChanges = new WeakMap<EditorView, ChangeSet>();
   const passes = new WeakMap<EditorView, AbortController>();
 
   function docIdOf(view: EditorView) {
@@ -59,19 +78,25 @@ export function spellcheck(options: SpellcheckOptions) {
 
   return [
     ViewPlugin.define((view) => ({
+      update(update) {
+        if (!update.docChanged) return;
+        const prev = pendingChanges.get(view);
+        if (prev) pendingChanges.set(view, prev.compose(update.changes));
+      },
       destroy() {
         passes.get(view)?.abort();
+        pendingChanges.delete(view);
         const id = docIds.get(view);
         if (id !== undefined) checker.closeDocument(id);
       },
     })),
     linter(
       async (view) => {
-        const text = view.state.doc.toString();
+        const doc = view.state.doc;
         const prev = cached.get(view);
         // Fast path: personal dictionary update or background completion on
-        // unchanged text — re-filter cached source diagnostics with zero work.
-        if (prev && prev.text === text && prev.complete) {
+        // unchanged doc — re-filter cached source diagnostics with zero work.
+        if (prev && prev.doc === doc && prev.complete) {
           return toCodeMirrorDiagnostics(prev.diagnostics);
         }
 
@@ -80,30 +105,57 @@ export function spellcheck(options: SpellcheckOptions) {
         passes.set(view, pass);
         const docId = docIdOf(view);
         const { from: viewportFrom, to: viewportTo } = view.viewport;
-        const textChanged = !prev || prev.text !== text;
+        const pending = pendingChanges.get(view);
+
+        let text: string | undefined;
+        let changes: ProseTextDelta[] | undefined;
+        if (!prev || !pending) {
+          text = doc.toString();
+          pendingChanges.set(view, ChangeSet.empty(doc.length));
+        } else if (!pending.empty) {
+          changes = changeSetToDeltas(pending);
+          pendingChanges.set(view, ChangeSet.empty(doc.length));
+        }
 
         let result: {
           diagnostics: SourceProseDiagnostic[];
           hasMore: boolean;
+          needsFullText?: boolean;
         };
         try {
           result = await checker.checkDocument({
             docId,
             language,
             grammar,
-            text: textChanged ? text : undefined,
+            text,
+            changes,
             viewportFrom,
             viewportTo,
             urgentOnly: true,
             signal: pass.signal,
           });
+          // If the worker restarted and lost this docId, resend the full text once.
+          if (result.needsFullText && text === undefined) {
+            const fullText = view.state.doc.toString();
+            pendingChanges.set(view, ChangeSet.empty(view.state.doc.length));
+            result = await checker.checkDocument({
+              docId,
+              language,
+              grammar,
+              text: fullText,
+              viewportFrom,
+              viewportTo,
+              urgentOnly: true,
+              signal: pass.signal,
+            });
+          }
         } catch (cause) {
           report(cause);
           return [];
         }
 
         cached.set(view, {
-          text,
+          doc,
           complete: !result.hasMore,
           diagnostics: result.diagnostics,
         });
@@ -122,7 +174,7 @@ export function spellcheck(options: SpellcheckOptions) {
             .then((full) => {
               if (passes.get(view) === pass && view.dom.isConnected) {
                 cached.set(view, {
-                  text,
+                  doc,
                   complete: true,
                   diagnostics: full.diagnostics,
                 });

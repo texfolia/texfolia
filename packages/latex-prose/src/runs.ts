@@ -152,9 +152,36 @@ const isLetter = (c: number) =>
 const isSpaceCode = (c: number) =>
   c === 32 || c === 9 || c === 10 || c === 13 || c === 12 || c === 0xa0;
 
-/** Builds the runs of one document, segment by segment. */
+type CachedRun = {
+  run: ProseRun;
+  from: number;
+  to: number;
+  firstItem: number;
+  startsClean: boolean;
+};
+
+type CachedRuns = {
+  entries: CachedRun[];
+  runs: ProseRun[];
+};
+
+const runsCache = new WeakMap<ProseDocument, CachedRuns>();
+
+/** `list.splice(start, count, ...inserted)`, without spreading a long list. */
+function spliceList<T>(list: T[], start: number, count: number, inserted: T[]) {
+  if (inserted.length < 4096) {
+    list.splice(start, count, ...inserted);
+    return;
+  }
+  const tail = list.slice(start + count);
+  list.length = start;
+  for (const value of inserted) list.push(value);
+  for (const value of tail) list.push(value);
+}
+
+/** Builds the runs of one document (or dirty slice), segment by segment. */
 class Runs {
-  readonly runs: ProseRun[] = [];
+  readonly entries: CachedRun[] = [];
   private pieces: string[] = [];
   private length = 0;
   private map: number[] = [];
@@ -162,12 +189,23 @@ class Runs {
   private role: ProseRole = "text";
   private continued = false;
   private words = 0;
+  private firstItem = -1;
+  private firstWordFrom = -1;
   private spaceFrom = -1;
   private spaceTo = -1;
   /** Whether the pending space is a single space in the source. */
   private spaceExact = false;
   /** The boundary before the next run: 0 none, 1 continued, 2 paragraph. */
-  private next = 2;
+  next: number;
+
+  constructor(initialNext: 1 | 2 = 2) {
+    this.next = initialNext;
+  }
+
+  /** Whether tokens have been buffered for a run that has not been flushed yet. */
+  hasPending(): boolean {
+    return this.length > 0;
+  }
 
   /** Ends the current run; the next one starts a paragraph or continues. */
   boundary(paragraph: boolean) {
@@ -192,7 +230,12 @@ class Runs {
     to: number,
     role: ProseRole,
     exact: boolean,
+    rawItemIndex: number,
   ) {
+    if (this.words === 0) {
+      this.firstItem = rawItemIndex;
+      this.firstWordFrom = from;
+    }
     this.role = role;
     this.words++;
     this.emit(text, from, to, exact);
@@ -233,28 +276,111 @@ class Runs {
   }
 
   private flush() {
-    if (this.words)
-      this.runs.push({
+    if (this.words) {
+      const map = this.map;
+      const from = map[1] as number;
+      const to = map.at(-2) as number;
+      const run: ProseRun = {
         text: this.pieces.join(""),
         role: this.role,
         continued: this.continued,
-        map: this.map,
+        map,
         placeholders: this.placeholders,
+      };
+      this.entries.push({
+        run,
+        from,
+        to,
+        firstItem: this.firstItem,
+        startsClean: from === this.firstWordFrom,
       });
+    }
     if (this.length) {
       this.pieces = [];
       this.length = 0;
       this.map = [];
       this.placeholders = [];
       this.words = 0;
+      this.firstItem = -1;
+      this.firstWordFrom = -1;
     }
     this.spaceFrom = -1;
   }
 
   finish() {
     this.flush();
-    return this.runs;
+    return this.entries;
   }
+}
+
+/**
+ * Builds cached runs for raw items `[startItem, endItem)`.
+ * When `stopGapAt >= 0`, also scans the trailing gap up to `stopGapAt` so the
+ * last dirty run gets its trailing punctuation and flushes at the boundary
+ * before the unchanged suffix.
+ */
+function buildRunsRange(
+  document: ProseDocument,
+  startItem: number,
+  endItem: number,
+  initialNext: 1 | 2,
+  stopGapAt: number,
+  suffixRole?: ProseRole,
+  suffixPreamble?: boolean,
+): { entries: CachedRun[]; cleanEnd: boolean; endNext: number } {
+  const source = document.text;
+  const rawItems = document.rawItems();
+  const [bodyStart, bodyEnd] = document.bodyRange();
+  const runs = new Runs(initialNext);
+  let previous = -1;
+  let previousPreamble = false;
+  let previousRole: ProseRole = "text";
+
+  for (let i = startItem; i < endItem; i++) {
+    const item = rawItems[i]!;
+    if (item.type !== "prose") {
+      if (previous >= 0) {
+        gap(runs, source, previous, item.from);
+        runs.boundary(true);
+        previous = -1;
+      }
+      continue;
+    }
+    if (!item.preamble && (item.from < bodyStart || item.to > bodyEnd))
+      continue;
+    const parts = document.rawWordParts(i, item);
+    for (let p = 0; p < parts.length; p += 3) {
+      const from = item.from + (parts[p] as number);
+      const to = item.from + (parts[p + 1] as number);
+      const word = parts[p + 2] as string;
+      if (previous >= 0) {
+        gap(runs, source, previous, from);
+        if (item.role !== previousRole || item.preamble !== previousPreamble)
+          runs.boundary(item.role === "headers" || previousRole === "headers");
+      }
+      const exact = word.length === to - from && source.startsWith(word, from);
+      runs.word(word, from, to, item.role, exact, i);
+      previous = to;
+      previousRole = item.role;
+      previousPreamble = item.preamble;
+    }
+  }
+
+  if (stopGapAt >= 0) {
+    if (previous >= 0) {
+      gap(runs, source, previous, stopGapAt);
+      if (
+        suffixRole !== undefined &&
+        (suffixRole !== previousRole || suffixPreamble !== previousPreamble)
+      ) {
+        runs.boundary(suffixRole === "headers" || previousRole === "headers");
+      }
+    }
+    const cleanEnd = !runs.hasPending();
+    return { entries: runs.entries, cleanEnd, endNext: runs.next };
+  }
+
+  return { entries: runs.finish(), cleanEnd: true, endNext: runs.next };
 }
 
 /**
@@ -265,41 +391,123 @@ class Runs {
  * become dashes, and markup such as `\emph{` disappears. Math, citations and
  * references become placeholders (see `ProseRun.placeholders`); labels,
  * index entries and other invisible macros are dropped.
+ *
+ * Results are cached per `ProseDocument` and updated incrementally for dirty
+ * blocks after `setText`.
  */
 export function proseRuns(document: ProseDocument): ProseRun[] {
   if (document.mode !== "check")
     throw new Error("proseRuns needs a ProseDocument in check mode.");
-  const source = document.text;
-  const items = document.items();
-  const { words } = document.words();
-  const runs = new Runs();
-  let index = 0;
-  let previous = -1;
-  let previousPreamble = false;
-  let previousRole: ProseRole = "text";
-  for (const item of items) {
-    if (item.type !== "prose") {
-      if (previous >= 0) {
-        gap(runs, source, previous, item.from);
-        runs.boundary(true);
-        previous = -1;
+
+  const dirty = document.consumeRunsDirty();
+  const cached = runsCache.get(document);
+  if (cached && !dirty) return cached.runs;
+
+  const rawItems = document.rawItems();
+
+  if (cached && dirty && !dirty.full && cached.entries.length > 0) {
+    const entries = cached.entries;
+    // First run whose end reaches or passes `dirty.from`.
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (entries[mid]!.to < dirty.from) low = mid + 1;
+      else high = mid;
+    }
+    // Step back at least 1 run so the gap before `dirty.from` is re-scanned.
+    let keepPrefix = Math.max(0, low - 1);
+    while (keepPrefix > 0 && !entries[keepPrefix]!.startsClean) keepPrefix--;
+
+    // First run strictly after `dirty.toOld` whose preceding gap is also after `dirty.toOld`.
+    low = keepPrefix;
+    high = entries.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (entries[mid]!.from <= dirty.toOld) low = mid + 1;
+      else high = mid;
+    }
+    let keepSuffix = low;
+    if (keepSuffix > 0 && entries[keepSuffix - 1]!.to <= dirty.toOld) {
+      keepSuffix++;
+    }
+    while (keepSuffix < entries.length && !entries[keepSuffix]!.startsClean) {
+      keepSuffix++;
+    }
+
+    const startItem = keepPrefix === 0 ? 0 : entries[keepPrefix]!.firstItem;
+    const hasSuffix = keepSuffix < entries.length;
+    const endItem = hasSuffix
+      ? entries[keepSuffix]!.firstItem + dirty.itemDelta
+      : rawItems.length;
+
+    if (startItem >= 0 && startItem <= endItem && endItem <= rawItems.length) {
+      const initialNext: 1 | 2 =
+        keepPrefix === 0 ? 2 : entries[keepPrefix]!.run.continued ? 1 : 2;
+      const suffixNext = hasSuffix
+        ? entries[keepSuffix]!.run.continued
+          ? 1
+          : 2
+        : 2;
+      const stopGapAt = hasSuffix
+        ? entries[keepSuffix]!.from + dirty.delta
+        : -1;
+      const suffixItem = hasSuffix ? rawItems[endItem] : undefined;
+      const rebuilt = buildRunsRange(
+        document,
+        startItem,
+        endItem,
+        initialNext,
+        stopGapAt,
+        suffixItem?.type === "prose" ? suffixItem.role : undefined,
+        suffixItem?.type === "prose" ? suffixItem.preamble : undefined,
+      );
+
+      if (
+        rebuilt.cleanEnd &&
+        (!hasSuffix ||
+          rebuilt.endNext === suffixNext ||
+          (rebuilt.endNext === 0 && !entries[keepSuffix]!.run.continued))
+      ) {
+        const delta = dirty.delta;
+        const itemDelta = dirty.itemDelta;
+        if (delta !== 0 || itemDelta !== 0) {
+          for (let i = keepSuffix; i < entries.length; i++) {
+            const entry = entries[i]!;
+            entry.from += delta;
+            entry.to += delta;
+            entry.firstItem += itemDelta;
+            if (delta !== 0) {
+              const map = entry.run.map;
+              for (let m = 0; m < map.length; m += 4) {
+                (map[m + 1] as number) += delta;
+                (map[m + 2] as number) += delta;
+              }
+            }
+          }
+        }
+        const replacedRuns = rebuilt.entries.map((e) => e.run);
+        spliceList(
+          entries,
+          keepPrefix,
+          keepSuffix - keepPrefix,
+          rebuilt.entries,
+        );
+        spliceList(
+          cached.runs,
+          keepPrefix,
+          keepSuffix - keepPrefix,
+          replacedRuns,
+        );
+        return cached.runs;
       }
-      continue;
     }
-    const word = words[index++] as string;
-    if (previous >= 0) {
-      gap(runs, source, previous, item.from);
-      if (item.role !== previousRole || item.preamble !== previousPreamble)
-        runs.boundary(item.role === "headers" || previousRole === "headers");
-    }
-    const exact =
-      word.length === item.to - item.from && source.startsWith(word, item.from);
-    runs.word(word, item.from, item.to, item.role, exact);
-    previous = item.to;
-    previousRole = item.role;
-    previousPreamble = item.preamble;
   }
-  return runs.finish();
+
+  const full = buildRunsRange(document, 0, rawItems.length, 2, -1);
+  const runs = full.entries.map((e) => e.run);
+  runsCache.set(document, { entries: full.entries, runs });
+  return runs;
 }
 
 /** Reads the LaTeX between two words, or before a marker. */

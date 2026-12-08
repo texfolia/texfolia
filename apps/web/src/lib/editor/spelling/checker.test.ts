@@ -151,3 +151,40 @@ test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
 
   await linter.dispose();
 }, 30_000);
+
+test("aborting checkDocument sends a cancel-document message to the worker", async () => {
+  const sent: ProseRequest[] = [];
+  const worker = {
+    onmessage: null as ((event: { data: ProseResponse }) => void) | null,
+    onerror: null as (() => void) | null,
+    terminate() {},
+    postMessage(data: ProseRequest) {
+      sent.push(data);
+      if ("type" in data && data.type === "cancel-document") {
+        queueMicrotask(() => {
+          worker.onmessage?.({ data: { id: data.id, cancelled: true } });
+        });
+      }
+    },
+  };
+  const checker = createProseChecker(() => worker as unknown as Worker);
+  const controller = new AbortController();
+  void checker.checkDocument({
+    docId: 42,
+    language: "en-US",
+    grammar: true,
+    text: "\\begin{document}\nHello.\n\\end{document}",
+    viewportFrom: 0,
+    viewportTo: 40,
+    urgentOnly: false,
+    signal: controller.signal,
+  });
+  controller.abort();
+  await Promise.resolve();
+
+  expect(sent.map((m) => ("type" in m ? m.type : "texts"))).toEqual([
+    "check-document",
+    "cancel-document",
+  ]);
+  expect(sent[1]).toMatchObject({ type: "cancel-document", docId: 42 });
+});

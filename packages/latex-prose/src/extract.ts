@@ -686,6 +686,18 @@ function parse(
  * the first line start after the edit where the old parse had a checkpoint
  * too. The old items after that are reused, shifted by the edit's length.
  */
+/**
+ * Incremental edit summary for `proseRuns`.
+ * @internal
+ */
+export type RunsDirty = {
+  from: number;
+  toOld: number;
+  delta: number;
+  itemDelta: number;
+  full: boolean;
+};
+
 export class ProseDocument {
   #text = "";
   #masked = "";
@@ -699,6 +711,8 @@ export class ProseDocument {
   #known: Signatures;
   #check: boolean;
   #reparsed = 0;
+  #bodyRange: [number, number] = [0, Infinity];
+  #dirtyRuns: RunsDirty | null = null;
 
   constructor(text: string, { mode = "count", macros }: ProseOptions = {}) {
     this.#check = mode === "check";
@@ -708,6 +722,7 @@ export class ProseDocument {
     for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1))
       this.#lineStarts.push(i + 1);
     this.#parse(0, 0, undefined, 0);
+    this.#bodyRange = this.#computeBody();
   }
 
   /** The mode the document was made with. */
@@ -806,7 +821,33 @@ export class ProseDocument {
       commonPrefix(oldMasked, masked, resume),
     );
     const keep = partition(this.#checkpoints, (c) => c.horizon < unchanged);
-    this.#parse(keep, delta, Math.max(stop, stable), lines);
+    const oldItemsLen = this.#items.length;
+    const oldBody = this.#bodyRange;
+    const { parseStart, convergedOldIndex } = this.#parse(
+      keep,
+      delta,
+      Math.max(stop, stable),
+      lines,
+    );
+    const newBody = this.#computeBody();
+    this.#bodyRange = newBody;
+    const bodyChanged =
+      newBody[0] !== oldBody[0] || newBody[1] !== oldBody[1] + delta;
+    const itemDelta = this.#items.length - oldItemsLen;
+    if (this.#dirtyRuns) {
+      this.#dirtyRuns.full = true;
+    } else {
+      const converged = convergedOldIndex !== -1;
+      this.#dirtyRuns = {
+        from: Math.min(prefix, resume, parseStart),
+        toOld: converged
+          ? Math.max(oldLength - suffix, stop - delta, convergedOldIndex)
+          : oldLength,
+        delta,
+        itemDelta,
+        full: bodyChanged || !converged,
+      };
+    }
   }
 
   /**
@@ -819,7 +860,7 @@ export class ProseDocument {
     delta: number,
     stable: number | undefined,
     lines: number,
-  ) {
+  ): { parseStart: number; convergedOldIndex: number } {
     const checkpoints = this.#checkpoints;
     const restart = checkpoints[keep - 1];
     const start = restart?.index ?? 0;
@@ -846,10 +887,11 @@ export class ProseDocument {
       parts.length = items.length;
       checkpoints.length = keep;
       for (const c of result.checkpoints) checkpoints.push(c);
-      return;
+      return { parseStart: start, convergedOldIndex: -1 };
     }
     // Reuse the old parse after the checkpoint it converged at.
     const at = checkpoints[result.converged] as Checkpoint;
+    const convergedOldIndex = at.index;
     replace(items, base, at.items - base, result.items);
     replace(parts, base, at.items - base, Array.from({ length: added }));
     if (delta || lines)
@@ -870,10 +912,11 @@ export class ProseDocument {
       // such as an unclosed group that now runs to the end.
       c.horizon = Math.max(c.horizon + delta, result.horizon);
     }
+    return { parseStart: start, convergedOldIndex };
   }
 
   /** Check mode: the document body, outside which words are dropped. */
-  #body(): [number, number] {
+  #computeBody(): [number, number] {
     if (!this.#check) return [0, Infinity];
     let start = 0;
     let end = this.#text.length;
@@ -901,7 +944,7 @@ export class ProseDocument {
 
   /** The words and structure, as `extractProse` returns them. */
   items(): ProseItem[] {
-    const [bodyStart, bodyEnd] = this.#body();
+    const [bodyStart, bodyEnd] = this.#bodyRange;
     const out: ProseItem[] = [];
     const items = this.#items;
     for (let i = 0; i < items.length; i++) {
@@ -931,7 +974,7 @@ export class ProseDocument {
 
   /** The words `items` reports, as ranges and decoded text. */
   words(): ProseWords {
-    const [bodyStart, bodyEnd] = this.#body();
+    const [bodyStart, bodyEnd] = this.#bodyRange;
     const items = this.#items;
     let ranges = new Uint32Array(Math.max(16, items.length * 2));
     let n = 0;
@@ -967,6 +1010,32 @@ export class ProseDocument {
    */
   rawItems(): readonly ProseItem[] {
     return this.#items;
+  }
+
+  /**
+   * Cached check-mode body range `[bodyStart, bodyEnd]`.
+   * @internal
+   */
+  bodyRange(): readonly [number, number] {
+    return this.#bodyRange;
+  }
+
+  /**
+   * Cached decoded parts for one raw prose item.
+   * @internal
+   */
+  rawWordParts(index: number, item: ProseSpan): readonly (number | string)[] {
+    return this.#wordParts(index, item);
+  }
+
+  /**
+   * Returns and clears the dirty range accumulated since last read.
+   * @internal
+   */
+  consumeRunsDirty(): RunsDirty | null {
+    const dirty = this.#dirtyRuns;
+    this.#dirtyRuns = null;
+    return dirty;
   }
 }
 
