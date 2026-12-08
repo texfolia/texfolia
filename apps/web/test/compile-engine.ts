@@ -19,6 +19,8 @@ import { starters } from "@texfolia/templates";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
+import { decodePdfFrame, type PushedPdf } from "#/lib/compile/pdf-frame";
+
 import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
 import {
@@ -153,10 +155,18 @@ const buildFile = async (path: string) => {
 try {
   // Completion is pushed: one socket reports every transition.
   const events: string[] = [];
+  // Small finished PDFs arrive as binary frames before their snapshot.
+  const pushed: PushedPdf[] = [];
   const socket = new WebSocket(
     `${origin.replace("http", "ws")}/projects/${projectId}/events`,
   );
+  socket.binaryType = "arraybuffer";
   socket.onmessage = ({ data }) => {
+    if (data instanceof ArrayBuffer) {
+      const pdf = decodePdfFrame(data);
+      if (pdf) pushed.push(pdf);
+      return;
+    }
     const parsed = v.safeParse(buildSnapshotSchema, JSON.parse(String(data)));
     if (parsed.success && parsed.output.current)
       events.push(parsed.output.current.status);
@@ -176,10 +186,19 @@ try {
   const firstJob = await settled(first);
   assert.equal(firstJob.status, "succeeded", JSON.stringify(firstJob));
   assert.deepEqual(
-    compiles.map(({ job }) => job),
-    [{ projectId, engine: "pdflatex", mainFile: "main.tex" }],
+    compiles.map(({ job }) => ({ ...job, sourceDateEpoch: undefined })),
+    [
+      {
+        projectId,
+        engine: "pdflatex",
+        mainFile: "main.tex",
+        sourceDateEpoch: undefined,
+      },
+    ],
     "The coordinator names the saved project, not its sources",
   );
+  // TeX dates the PDF by when the build was asked for.
+  assert(Number.isInteger(compiles[0]?.job.sourceDateEpoch));
   assert.deepEqual(
     new Uint8Array(
       await (await request(`/compilations/${first}.pdf`)).arrayBuffer(),
@@ -188,6 +207,18 @@ try {
   );
   const built = (await snapshot()).artifacts;
   assert.equal(built?.id, first);
+  // The compiler hashed the PDF it streamed, and viewers were sent it whole.
+  assert.equal(
+    built.pdfSha256,
+    new Bun.CryptoHasher("sha256").update(streamed).digest("hex"),
+  );
+  const pushedPdf = pushed.find(
+    (pdf) =>
+      pdf.key === built.files.find((file) => file.path === "main.pdf")?.key,
+  );
+  assert(pushedPdf, "The finished PDF was not pushed to the events socket");
+  assert.equal(pushedPdf.sha256, built.pdfSha256);
+  assert.deepEqual(new Uint8Array(pushedPdf.bytes), streamed);
   assert.equal(built.pdf, "main.pdf");
   const paths = built.files.map((file) => file.path);
   for (const path of ["main.pdf", "main.aux", "main.log", "main.synctex.gz"])
