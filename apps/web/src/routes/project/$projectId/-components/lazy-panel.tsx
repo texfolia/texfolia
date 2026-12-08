@@ -18,6 +18,7 @@ class LoadError extends Error {}
 export function lazyPanel<Props extends object>(
   name: string,
   load: () => Promise<ComponentType<Props>>,
+  fallback?: ReactNode,
 ) {
   const create = () =>
     lazy(async () => {
@@ -45,9 +46,11 @@ export function lazyPanel<Props extends object>(
       >
         <Suspense
           fallback={
-            <p role="status" className="sr-only">
-              Loading {name}…
-            </p>
+            fallback ?? (
+              <p role="status" className="sr-only">
+                Loading {name}…
+              </p>
+            )
           }
         >
           <Panel {...props} />

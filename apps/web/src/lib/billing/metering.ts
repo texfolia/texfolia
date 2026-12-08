@@ -143,12 +143,23 @@ export async function forgetAiSubscription(db: Db, subscriptionId: string) {
     .where(eq(aiMeterAttachment.stripeSubscriptionId, subscriptionId));
 }
 
+/** The user's AI settings. Reads first and creates the defaults only on a miss. */
 export async function getAiSettings(db: Db, userId: string) {
-  await db.insert(aiSettings).values({ userId }).onConflictDoNothing();
-  const [settings] = await db
-    .select()
-    .from(aiSettings)
-    .where(eq(aiSettings.userId, userId));
+  const read = () =>
+    db
+      .select()
+      .from(aiSettings)
+      .where(eq(aiSettings.userId, userId))
+      .then((rows) => rows[0]);
+  const found = await read();
+  if (found) return found;
+  // A concurrent first request may insert the row between the two statements.
+  const [inserted] = await db
+    .insert(aiSettings)
+    .values({ userId })
+    .onConflictDoNothing()
+    .returning();
+  const settings = inserted ?? (await read());
   if (!settings) throw new Error("AI settings not found");
   return settings;
 }
@@ -158,14 +169,20 @@ export async function getOrganizationAiSettings(
   db: Db,
   organizationId: string,
 ) {
-  await db
+  const read = () =>
+    db
+      .select()
+      .from(aiOrganizationSettings)
+      .where(eq(aiOrganizationSettings.organizationId, organizationId))
+      .then((rows) => rows[0]);
+  const found = await read();
+  if (found) return found;
+  const [inserted] = await db
     .insert(aiOrganizationSettings)
     .values({ organizationId })
-    .onConflictDoNothing();
-  const [settings] = await db
-    .select()
-    .from(aiOrganizationSettings)
-    .where(eq(aiOrganizationSettings.organizationId, organizationId));
+    .onConflictDoNothing()
+    .returning();
+  const settings = inserted ?? (await read());
   if (!settings) throw new Error("Organization AI settings not found");
   return settings;
 }

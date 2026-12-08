@@ -253,15 +253,18 @@ async function resolveProject({
   const granted = result?.granted.get(userId);
   if (!result || !granted || !roleAllows(granted.role, access))
     throw new Error("Project not found");
+  const membership = result.grants.find(
+    (grant) => grant.kind === "member" && grant.principal === userId,
+  );
   const manager = result.found.organizationId
-    ? result.grants.some(
-        (grant) =>
-          grant.kind === "member" &&
-          grant.principal === userId &&
-          isOrgAdmin(grant.role),
-      )
+    ? !!membership && isOrgAdmin(membership.role)
     : result.found.ownerId === userId;
-  return { found: result.found, granted, manager };
+  return {
+    found: result.found,
+    granted,
+    manager,
+    organizationMember: !!membership,
+  };
 }
 
 /**
@@ -269,10 +272,12 @@ async function resolveProject({
  * live project, locking it as `lock` says, in one round trip.
  */
 export async function lockProject(request: ProjectAccessRequest) {
-  const { found, granted } = await resolveProject(request);
+  const { found, granted, organizationMember } = await resolveProject(request);
   return {
     ...found,
     ...projectPermissions(granted.role, granted.guest),
+    /** The user is a member of the organization that owns the project. */
+    organizationMember,
   };
 }
 

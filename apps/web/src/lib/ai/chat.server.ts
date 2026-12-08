@@ -14,7 +14,7 @@ import {
   user as userTable,
 } from "@texfolia/db/schema";
 import { env, waitUntil } from "cloudflare:workers";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, getColumns, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth/auth";
@@ -36,7 +36,12 @@ import {
   gatewayModels,
   gatewayRequestCost,
 } from "./gateway.server";
-import { AiError, aiPreferencesSchema, maxOutputTokens } from "./schema";
+import {
+  AiError,
+  type AiModel,
+  aiPreferencesSchema,
+  maxOutputTokens,
+} from "./schema";
 import {
   type StoredMessage,
   storedMessageSchema,
@@ -95,9 +100,11 @@ export async function aiAccess({
     db,
     session.user.id,
     project.organizationId,
+    project.organizationMember,
   );
   return {
     userId: session.user.id,
+    userName: session.user.name,
     canWrite: project.canWrite,
     canComment: project.canComment,
     organizationId: project.organizationId,
@@ -264,11 +271,17 @@ export async function cancelAssistantRun({
  * message directly in the Worker, for a caller `aiAccess` let in.
  */
 export async function runAssistant({
+  db,
   request,
   projectId,
-  access: { userId, canWrite, canComment, payer },
+  access: { userId, userName, canWrite, canComment, payer },
   purpose,
 }: {
+  /**
+   * The request's pool. A chat reply streams from `ProjectAgents`, which has
+   * its own, so nothing here uses it once the response is returned.
+   */
+  db: Db;
   request: Request;
   projectId: string;
   access: Awaited<ReturnType<typeof aiAccess>>;
@@ -282,7 +295,6 @@ export async function runAssistant({
       { kind: "reconcile-ai-usage", runId },
       { delaySeconds },
     );
-  const db = createDb(env.HYPERDRIVE.connectionString);
   let claimedThread: string | undefined;
   let claimedRunId: string | undefined;
   const releaseClaim = (client: Db, threadId: string, activeRunId: string) =>
@@ -366,48 +378,56 @@ export async function runAssistant({
     );
     if (!purpose && !threadIdentifier.success)
       throw new AiError("Invalid chat identifier.", 400);
-    const savedThread =
-      !purpose && threadIdentifier.success
-        ? await db
-            .select()
-            .from(aiThread)
-            .where(threadVisible(projectId, userId, threadIdentifier.output))
-            .then((rows) => rows[0])
-        : undefined;
-    if (!purpose && !savedThread) throw new AiError("Chat not found.", 404);
-    const priorRun = await db
-      .select({ id: aiRun.id })
-      .from(aiRun)
-      .where(
-        and(eq(aiRun.userId, userId), eq(aiRun.clientRunId, params.runId)),
-      );
-    if (priorRun.length)
-      throw new AiError(
-        "This request already ran. Retry with a new request.",
-        409,
-      );
-    const settings = await getAiSettings(db, userId);
-    const models = await gatewayModels(config);
-    const modelId =
-      override.model ??
-      savedThread?.model ??
-      settings.defaultModel ??
-      models[0]?.id;
-    const model = models.find((m) => m.id === modelId);
-    if (!model) throw new AiError("Choose an available model.", 400);
-    if (settings.monthlyCapNanos === 0)
-      throw new AiError(
-        "AI spending is paused. Raise your cap to continue.",
-        402,
-      );
-    await ensureAiSubscription({ db, config, payer });
     const clientRunId = v.safeParse(
       v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
       params.runId,
     );
     if (!clientRunId.success || params.threadId.length > 200)
       throw new AiError("Invalid chat identifier", 400);
+    // Stripe is asked, rarely, before any transaction opens.
+    const [settings, models] = await Promise.all([
+      getAiSettings(db, userId),
+      gatewayModels(config),
+      ensureAiSubscription({ db, config, payer }),
+    ]);
+    if (settings.monthlyCapNanos === 0)
+      throw new AiError(
+        "AI spending is paused. Raise your cap to continue.",
+        402,
+      );
+    const chooseModel = (threadModel: string | null) => {
+      const modelId =
+        override.model ?? threadModel ?? settings.defaultModel ?? models[0]?.id;
+      const chosen = models.find((m) => m.id === modelId);
+      if (!chosen) throw new AiError("Choose an available model.", 400);
+      return chosen;
+    };
+    const insertRun = async (client: Pick<Db, "insert">, chosen: AiModel) => {
+      const [inserted] = await client
+        .insert(aiRun)
+        .values({
+          clientRunId: clientRunId.output,
+          userId,
+          projectId,
+          model: chosen.id,
+          stripeCustomerId: payer.customerId,
+          stripeSubscriptionId: payer.subscriptionId,
+          accountId: config.accountId,
+          gatewayId: config.gatewayId,
+          meterEventName: config.meterEventName,
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!inserted)
+        throw new AiError(
+          "This request already ran. Start a new message to continue.",
+          409,
+        );
+      return inserted;
+    };
 
+    let run: typeof aiRun.$inferSelect;
+    let model: AiModel;
     if (!purpose) {
       if (!threadIdentifier.success)
         throw new AiError("Invalid chat identifier.", 400);
@@ -430,12 +450,19 @@ export async function runAssistant({
         userMessage.output.parts.some((part) => part.type !== "text")
       )
         throw new AiError("Only text messages are supported.", 400);
-      await db.transaction(async (tx) => {
+      ({ run, model } = await db.transaction(async (tx) => {
+        // Locks the chat and reads its messages in one statement.
         const [thread] = await tx
-          .select()
+          .select({
+            ...getColumns(aiThread),
+            messages: sql<unknown[]>`(
+              select coalesce(json_agg(${aiMessage.message} order by ${aiMessage.position}), '[]'::json)
+              from ${aiMessage} where ${aiMessage.threadId} = ${aiThread.id}
+            )`,
+          })
           .from(aiThread)
           .where(threadVisible(projectId, userId, threadId))
-          .for("update");
+          .for("update", { of: aiThread });
         if (!thread) throw new AiError("Chat not found.", 404);
         if (
           thread.activeRunId &&
@@ -443,20 +470,18 @@ export async function runAssistant({
           Date.now() - thread.activeRunAt.getTime() < activeRunLeaseMs
         )
           throw new AiError("This chat already has a reply in progress.", 409);
-        const [stored] = await tx
-          .select({
-            bytes: sql<string>`coalesce(sum(octet_length(${aiMessage.message}::text)), 0)`,
-          })
-          .from(aiMessage)
-          .where(eq(aiMessage.threadId, thread.id));
-        if (Number(stored?.bytes ?? 0) > maxThreadBytes)
+        const encoder = new TextEncoder();
+        let bytes = 0;
+        for (const message of thread.messages)
+          bytes += encoder.encode(JSON.stringify(message)).byteLength;
+        if (bytes > maxThreadBytes)
           throw new AiError("This chat is full. Start a new chat.", 413);
-        const rows = await tx
-          .select()
-          .from(aiMessage)
-          .where(eq(aiMessage.threadId, thread.id))
-          .orderBy(aiMessage.position);
-        history = rows.map((row) => v.parse(storedMessageSchema, row.message));
+        history = thread.messages.map((message) =>
+          v.parse(storedMessageSchema, message),
+        );
+        const chosen = chooseModel(thread.model);
+        // Before any message changes, so a replayed request cannot rewrite the chat.
+        const inserted = await insertRun(tx, chosen);
         const retryAt = history.findIndex(
           (message) =>
             message.id === userMessage.output.id && message.role === "user",
@@ -473,6 +498,8 @@ export async function runAssistant({
             );
         } else {
           history.push(userMessage.output);
+          if (history.length > maxThreadMessages)
+            throw new AiError("This chat is full. Start a new chat.", 413);
           await tx.insert(aiMessage).values({
             threadId: thread.id,
             id: userMessage.output.id,
@@ -480,8 +507,6 @@ export async function runAssistant({
             message: userMessage.output,
           });
         }
-        if (history.length > maxThreadMessages)
-          throw new AiError("This chat is full. Start a new chat.", 413);
         const title =
           thread.title === "New chat"
             ? userMessage.output.parts
@@ -502,31 +527,14 @@ export async function runAssistant({
             model: override.model ?? thread.model,
           })
           .where(eq(aiThread.id, thread.id));
-        claimedThread = thread.id;
-        claimedRunId = params.runId;
-      });
+        return { run: inserted, model: chosen };
+      }));
+      claimedThread = threadId;
+      claimedRunId = params.runId;
+    } else {
+      model = chooseModel(null);
+      run = await insertRun(db, model);
     }
-
-    const [run] = await db
-      .insert(aiRun)
-      .values({
-        clientRunId: clientRunId.output,
-        userId,
-        projectId,
-        model: model.id,
-        stripeCustomerId: payer.customerId,
-        stripeSubscriptionId: payer.subscriptionId,
-        accountId: config.accountId,
-        gatewayId: config.gatewayId,
-        meterEventName: config.meterEventName,
-      })
-      .onConflictDoNothing()
-      .returning();
-    if (!run)
-      throw new AiError(
-        "This request already ran. Start a new message to continue.",
-        409,
-      );
 
     if (!purpose) {
       const payload: AgentRunPayload = {
@@ -535,6 +543,7 @@ export async function runAssistant({
         runId: run.id,
         clientRunId: clientRunId.output,
         userId,
+        userName,
         canWrite,
         canComment,
         mode: threadMode,
@@ -559,10 +568,8 @@ export async function runAssistant({
           .update(aiRun)
           .set({ status: "aborted", finishedAt: new Date() })
           .where(eq(aiRun.id, run.id));
-        await db.$client.end();
         return doResponse;
       }
-      await db.$client.end();
       const headers = new Headers(doResponse.headers);
       headers.set("X-AI-Run-Id", run.id);
       return new Response(doResponse.body, {
@@ -645,7 +652,9 @@ export async function runAssistant({
     } finally {
       clearTimeout(timeout);
       request.signal.removeEventListener("abort", disconnect);
+      // After the response, when the request's pool is closing.
       const settle = async () => {
+        const db = createDb(env.HYPERDRIVE.connectionString);
         try {
           await db
             .update(aiRun)
@@ -677,7 +686,6 @@ export async function runAssistant({
   } catch (error) {
     if (claimedThread && claimedRunId)
       await releaseClaim(db, claimedThread, claimedRunId).catch(() => {});
-    await db.$client.end().catch(() => {});
     throw error;
   }
 }

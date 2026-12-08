@@ -34,7 +34,8 @@ export const Route = createFileRoute("/api/ai/$projectId")({
           projectId,
           context,
           sameOrigin: true,
-          operation: (access) => runAssistant({ request, projectId, access }),
+          operation: (access) =>
+            runAssistant({ db: context.db, request, projectId, access }),
         }),
       DELETE: ({ request, params: { projectId }, context }) => {
         const url = new URL(request.url);
