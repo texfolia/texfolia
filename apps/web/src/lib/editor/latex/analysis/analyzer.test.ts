@@ -5,9 +5,11 @@ import { emptyWordCount } from "@texfolia/latex-prose";
 import {
   type AnalyzeRequest,
   type AnalyzeResponse,
+  type AnalyzeWorkerResponse,
   emptyAnalysis,
 } from "./analysis";
 import { LatexAnalyzer } from "./analyzer";
+import { createProjectAnalysisWorker } from "./worker";
 
 function setup() {
   const workers: {
@@ -140,4 +142,54 @@ test("closing stops the worker and reopening starts another", () => {
   analyzer.setProject(["main.tex"], "main.tex");
 
   expect(workers[1]!.requests[0]!.updates).toEqual([["main.tex", "main"]]);
+});
+
+test("subsequent edits send incremental deltas and worker omits unchanged package commands", async () => {
+  const responses: AnalyzeResponse[] = [];
+  const wireResponses: AnalyzeWorkerResponse[] = [];
+  const requests: AnalyzeRequest[] = [];
+  const analyzer = new LatexAnalyzer(() => {
+    const worker = {
+      onmessage: null as
+        | ((event: { data: AnalyzeWorkerResponse }) => void)
+        | null,
+      onerror: null as (() => void) | null,
+      postMessage(data: AnalyzeRequest) {
+        requests.push(data);
+        inner.update(data);
+      },
+      terminate() {},
+    };
+    const inner = createProjectAnalysisWorker((res) => {
+      wireResponses.push(res);
+      worker.onmessage?.({ data: res });
+    });
+    inner.setPackageCommands({ amsmath: ["align", "gather"] });
+    return worker as unknown as Worker;
+  });
+
+  analyzer.open((res) => responses.push(res));
+  analyzer.update(
+    "main.tex",
+    "\\usepackage{amsmath}\n\\section{One}\nHello world.\n",
+  );
+  analyzer.setProject(["main.tex"], "main.tex");
+
+  expect(requests[0]!.updates).toHaveLength(1);
+  expect(requests[0]!.deltas).toBeUndefined();
+  expect(wireResponses[0]!.analysis.commands).toEqual(["align", "gather"]);
+  expect(responses[0]!.analysis.commands).toEqual(["align", "gather"]);
+
+  analyzer.update(
+    "main.tex",
+    "\\usepackage{amsmath}\n\\section{One}\nHello there world.\n",
+  );
+  await wait(300);
+
+  expect(requests[1]!.updates).toEqual([]);
+  expect(requests[1]!.deltas).toEqual([
+    ["main.tex", [{ from: 41, to: 41, insert: "there " }]],
+  ]);
+  expect(wireResponses[1]!.analysis.commands).toBeUndefined();
+  expect(responses[1]!.analysis.commands).toEqual(["align", "gather"]);
 });

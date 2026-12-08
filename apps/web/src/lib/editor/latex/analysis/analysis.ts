@@ -165,6 +165,8 @@ function normalizeRelativePath(path: string) {
   return parts.join("/");
 }
 
+const fileLineIndexes = new WeakMap<FileSymbols, LineIndex>();
+
 /**
  * Checks the project's files against each other: references to labels,
  * citations of bibliography keys, included files, and unused bibliography
@@ -175,7 +177,9 @@ export function analyzeProject(
   files: ReadonlyMap<string, FileSymbols>,
   paths: readonly string[],
   catalog: Readonly<Record<string, readonly string[]>>,
+  options?: { includeCommands?: boolean },
 ): LatexAnalysis {
+  const includeCommands = options?.includeCommands ?? true;
   const labels = new Set<string>();
   const keys = new Set<string>();
   const cited = new Set<string>();
@@ -204,18 +208,21 @@ export function analyzeProject(
     }
     for (const citation of file.citations) cited.add(citation.key);
     for (const gp of file.graphicsPaths) graphicsPaths.add(gp);
-    for (const pkg of file.packages)
-      if (Object.hasOwn(catalog, pkg))
-        for (const command of catalog[pkg] ?? []) commands.add(command);
+    if (includeCommands) {
+      for (const pkg of file.packages)
+        if (Object.hasOwn(catalog, pkg))
+          for (const command of catalog[pkg] ?? []) commands.add(command);
+    }
   }
 
   const sortedKeys = [...keys].sort();
-  const indexes = new Map<string, LineIndex>();
   const indexOf = (path: string) => {
-    let index = indexes.get(path);
+    const file = files.get(path);
+    if (!file) return new LineIndex("");
+    let index = fileLineIndexes.get(file);
     if (!index) {
-      index = new LineIndex(files.get(path)?.text ?? "");
-      indexes.set(path, index);
+      index = new LineIndex(file.text);
+      fileLineIndexes.set(file, index);
     }
     return index;
   };
@@ -345,16 +352,30 @@ export function analyzeProject(
   };
 }
 
+export type TextDelta = {
+  from: number;
+  to: number;
+  insert: string;
+};
+
 export type AnalyzeRequest = {
   revision: number;
   paths: string[];
   /** Root file for the word count. */
   main?: string;
   updates: Array<[path: string, text: string]>;
+  /** Incremental UTF-16 change deltas for files the worker already holds. */
+  deltas?: Array<[path: string, changes: TextDelta[]]>;
 };
 export type AnalyzeResponse = {
   revision: number;
   analysis: LatexAnalysis;
   words: WordCount;
   outline: OutlineEntry[];
+};
+export type AnalyzeWorkerResponse = Omit<AnalyzeResponse, "analysis"> & {
+  analysis: Omit<LatexAnalysis, "commands"> & {
+    /** Omitted when package commands are unchanged since the previous response. */
+    commands?: string[];
+  };
 };

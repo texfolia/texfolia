@@ -1,7 +1,7 @@
 use alloc::{string::String, vec::Vec};
 
 use crate::{
-    Document, EventKind, Span, Unit,
+    Document, Event, EventKind, Span, Unit,
     text::{ascii, at, is_js_space},
 };
 
@@ -55,75 +55,155 @@ const SECTION_COMMANDS: [&[u8]; 7] = [
     b"subparagraph",
 ];
 
+/// Cached symbols extracted from one chunk's events, with chunk-relative offsets.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ChunkSymbols {
+    pub labels: Vec<String>,
+    pub citations: Vec<SymbolAt>,
+    pub references: Vec<SymbolAt>,
+    pub includes: Vec<IncludeSymbol>,
+    pub graphics_paths: Vec<String>,
+    pub packages: Vec<String>,
+    pub outline: Vec<ChunkOutlineItem>,
+    /// Furthest text offset read when extracting this chunk's symbols, relative to `chunk.start`.
+    pub read_rel: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ChunkOutlineItem {
+    Section {
+        /// Command start offset relative to `chunk.start`.
+        offset: usize,
+        level: u8,
+        title: String,
+    },
+    Include {
+        target: String,
+    },
+}
+
+pub(crate) fn extract_chunk_symbols<U: Unit>(
+    text: &[U],
+    chunk_start: usize,
+    events: &[Event],
+) -> ChunkSymbols {
+    let mut out = ChunkSymbols::default();
+    let mut max_read = chunk_start;
+
+    for event in events {
+        if event.kind != EventKind::Command {
+            continue;
+        }
+        let abs_from = chunk_start + event.span.from;
+        let abs_to = chunk_start + event.span.to;
+        if abs_from + 1 >= abs_to || abs_to > text.len() {
+            continue;
+        }
+        max_read = max_read.max(abs_to);
+        let raw_name = &text[abs_from + 1..abs_to];
+        let mut buf = [0u8; 32];
+        let Some(full_name) = ascii(raw_name, &mut buf) else {
+            continue;
+        };
+        let (base_name, starred) = match full_name.strip_suffix(b"*") {
+            Some(stripped) => (stripped, true),
+            None => (full_name, false),
+        };
+        if base_name.is_empty() {
+            continue;
+        }
+
+        if !starred && base_name == b"graphicspath" {
+            let read_end = extract_graphics_path(text, abs_to, &mut out.graphics_paths);
+            max_read = max_read.max(read_end);
+            continue;
+        }
+
+        // Outline sections: \part, \chapter, \section, \subsection, \subsubsection, \paragraph, \subparagraph
+        if let Some(level) = section_level(base_name) {
+            let (title, read_end) = extract_section_title(text, abs_to, base_name);
+            max_read = max_read.max(read_end);
+            if let Some(title) = title {
+                out.outline.push(ChunkOutlineItem::Section {
+                    offset: event.span.from,
+                    level,
+                    title,
+                });
+            }
+            continue;
+        }
+
+        // Outline includes (\input / \include) may be braced or unbraced (\input foo).
+        let is_input_or_include = matches!(base_name, b"input" | b"include");
+        if is_input_or_include {
+            let (target, read_end) = extract_outline_include(text, abs_to, base_name == b"input");
+            max_read = max_read.max(read_end);
+            if let Some(target) = target {
+                out.outline.push(ChunkOutlineItem::Include { target });
+            }
+        }
+
+        // Project-analysis single-line braced commands:
+        // \cmd [opt1] [opt2] {arg1, arg2}
+        if let Some(kind) = classify_symbol_command(base_name, starred) {
+            let (arg, read_end) = scan_command_arg(text, abs_to);
+            max_read = max_read.max(read_end);
+            if let Some((arg_from, arg_to)) = arg {
+                emit_comma_separated(text, chunk_start, arg_from, arg_to, kind, &mut out);
+            }
+        }
+    }
+
+    out.read_rel = max_read.saturating_sub(chunk_start);
+    out
+}
+
 impl<U: Unit> Document<U> {
     /// Extracts labels, references, citations, includes, graphics paths,
-    /// packages, and outline markers from the document's incremental event stream.
+    /// packages, and outline markers from the document's per-chunk cached symbols.
     ///
     /// Requires a document created with `Document::new` (`keep_events = true`).
     pub fn symbols(&self) -> DocumentSymbols {
         let mut out = DocumentSymbols::default();
-        let text = self.text();
-        let mut line = 1usize;
-        let mut counted = 0usize;
-
-        for event in self.events() {
-            if event.kind != EventKind::Command {
-                continue;
-            }
-            if event.span.from + 1 >= event.span.to {
-                continue;
-            }
-            let raw_name = &text[event.span.from + 1..event.span.to];
-            let mut buf = [0u8; 32];
-            let Some(full_name) = ascii(raw_name, &mut buf) else {
-                continue;
-            };
-            let (base_name, starred) = match full_name.strip_suffix(b"*") {
-                Some(stripped) => (stripped, true),
-                None => (full_name, false),
-            };
-            if base_name.is_empty() {
-                continue;
-            }
-
-            if !starred && base_name == b"graphicspath" {
-                extract_graphics_path(text, event.span.to, &mut out.graphics_paths);
-                continue;
-            }
-
-            // Outline sections: \part, \chapter, \section, \subsection, \subsubsection, \paragraph, \subparagraph
-            if let Some(level) = section_level(base_name) {
-                if let Some(title) = extract_section_title(text, event.span.to, base_name) {
-                    while counted < event.span.from {
-                        if text[counted].code() == 10 {
-                            line += 1;
-                        }
-                        counted += 1;
-                    }
-                    out.outline
-                        .push(OutlineItem::Section { line, level, title });
-                }
-                continue;
-            }
-
-            // Outline includes (\input / \include) may be braced or unbraced (\input foo).
-            let is_input_or_include = matches!(base_name, b"input" | b"include");
-            if is_input_or_include
-                && let Some(target) =
-                    extract_outline_include(text, event.span.to, base_name == b"input")
-            {
-                out.outline.push(OutlineItem::Include { target });
-            }
-
-            // Project-analysis single-line braced commands:
-            // \cmd [opt1] [opt2] {arg1, arg2}
-            if let Some(kind) = classify_symbol_command(base_name, starred)
-                && let Some((arg_from, arg_to)) = scan_command_arg(text, event.span.to)
-            {
-                emit_comma_separated(text, arg_from, arg_to, kind, &mut out);
-            }
+        for chunk in &self.chunks {
+            let start = chunk.start;
+            let syms = &chunk.symbols;
+            out.labels.extend(syms.labels.iter().cloned());
+            out.citations
+                .extend(syms.citations.iter().map(|s| SymbolAt {
+                    key: s.key.clone(),
+                    span: s.span.offset(start),
+                }));
+            out.references
+                .extend(syms.references.iter().map(|s| SymbolAt {
+                    key: s.key.clone(),
+                    span: s.span.offset(start),
+                }));
+            out.includes
+                .extend(syms.includes.iter().map(|inc| IncludeSymbol {
+                    command: inc.command,
+                    key: inc.key.clone(),
+                    span: inc.span.offset(start),
+                }));
+            out.graphics_paths
+                .extend(syms.graphics_paths.iter().cloned());
+            out.packages.extend(syms.packages.iter().cloned());
+            out.outline
+                .extend(syms.outline.iter().map(|item| match item {
+                    ChunkOutlineItem::Section {
+                        offset,
+                        level,
+                        title,
+                    } => OutlineItem::Section {
+                        line: self.lines.line_at(start + *offset),
+                        level: *level,
+                        title: title.clone(),
+                    },
+                    ChunkOutlineItem::Include { target } => OutlineItem::Include {
+                        target: target.clone(),
+                    },
+                }));
         }
-
         out
     }
 }
@@ -254,7 +334,8 @@ fn scan_balanced<U: Unit>(
 }
 
 /// Scans `\cmd [opt1] [opt2] {arg}` matching the single-line braced argument rule of `scanFile`.
-fn scan_command_arg<U: Unit>(text: &[U], from: usize) -> Option<(usize, usize)> {
+/// Returns `(Option<(arg_from, arg_to)>, furthest_read_offset)`.
+fn scan_command_arg<U: Unit>(text: &[U], from: usize) -> (Option<(usize, usize)>, usize) {
     let mut i = skip_ws(text, from);
     for _ in 0..2 {
         if at(text, i) != u32::from(b'[') {
@@ -268,43 +349,44 @@ fn scan_command_arg<U: Unit>(text: &[U], from: usize) -> Option<(usize, usize)> 
                 break;
             }
             if matches!(c, 10 | 13) {
-                return None;
+                return (None, j + 1);
             }
             j += 1;
         }
         if j >= text.len() {
-            return None;
+            return (None, text.len());
         }
     }
     if at(text, i) != u32::from(b'{') {
-        return None;
+        return (None, (i + 1).min(text.len()));
     }
     let arg_from = i + 1;
     let mut j = arg_from;
     while j < text.len() {
         let c = text[j].code();
         if c == u32::from(b'}') {
-            return Some((arg_from, j));
+            return (Some((arg_from, j)), j + 1);
         }
         if matches!(c, 10 | 13 | 123) {
             // `{`, `\n`, `\r` not allowed in single-line braced symbol argument
-            return None;
+            return (None, j + 1);
         }
         if c == u32::from(b'%') {
             // Masked comment: rest of line is comment, so no closing `}` on this line
-            return None;
+            return (None, j + 1);
         }
         j += 1;
     }
-    None
+    (None, text.len())
 }
 
 fn emit_comma_separated<U: Unit>(
     text: &[U],
+    chunk_start: usize,
     arg_from: usize,
     arg_to: usize,
     kind: SymbolCommand,
-    out: &mut DocumentSymbols,
+    out: &mut ChunkSymbols,
 ) {
     let mut part_start = arg_from;
     let mut i = arg_from;
@@ -320,7 +402,7 @@ fn emit_comma_separated<U: Unit>(
             }
             if from < to {
                 let key = U::to_string(&text[from..to]);
-                let span = Span::new(from, to);
+                let span = Span::new(from - chunk_start, to - chunk_start);
                 match kind {
                     SymbolCommand::Label => out.labels.push(key),
                     SymbolCommand::Reference => out.references.push(SymbolAt { key, span }),
@@ -337,10 +419,10 @@ fn emit_comma_separated<U: Unit>(
     }
 }
 
-fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>) {
+fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>) -> usize {
     let i = skip_ws(text, from);
-    let Some((body_from, body_to, _)) = scan_balanced(text, i, b'{', b'}') else {
-        return;
+    let Some((body_from, body_to, end_after)) = scan_balanced(text, i, b'{', b'}') else {
+        return text.len();
     };
     let mut cur = skip_ws(text, body_from);
     while cur < body_to {
@@ -355,12 +437,12 @@ fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>
                 break;
             }
             if matches!(c, 10 | 13 | 123) {
-                return;
+                return end_after;
             }
             dir_end += 1;
         }
         if dir_end >= body_to || at(text, dir_end) != u32::from(b'}') {
-            return;
+            return end_after;
         }
         let raw = U::to_string(&text[dir_start..dir_end]);
         let mut cleaned = raw.trim();
@@ -374,40 +456,62 @@ fn extract_graphics_path<U: Unit>(text: &[U], from: usize, out: &mut Vec<String>
         out.push(dir);
         cur = skip_ws(text, dir_end + 1);
     }
+    end_after
 }
 
-fn extract_section_title<U: Unit>(text: &[U], from: usize, fallback: &[u8]) -> Option<String> {
+fn extract_section_title<U: Unit>(
+    text: &[U],
+    from: usize,
+    fallback: &[u8],
+) -> (Option<String>, usize) {
     let mut start = skip_ws(text, from);
     let short = scan_balanced(text, start, b'[', b']');
     if let Some((_, _, end)) = short {
         start = skip_ws(text, end);
+    } else if at(text, start) == u32::from(b'[') {
+        return (None, text.len());
     }
-    let value = scan_balanced(text, start, b'{', b'}')?;
+    let Some(value) = scan_balanced(text, start, b'{', b'}') else {
+        return (
+            None,
+            if at(text, start) == u32::from(b'{') {
+                text.len()
+            } else {
+                (start + 1).min(text.len())
+            },
+        );
+    };
     let (raw_from, raw_to) = match short {
         Some((s_from, s_to, _)) => (s_from, s_to),
         None => (value.0, value.1),
     };
     let raw = strip_comments(text, raw_from, raw_to);
     let cleaned = clean_heading_title(&raw);
-    if cleaned.is_empty() {
-        Some(String::from_utf8_lossy(fallback).into_owned())
+    let title = if cleaned.is_empty() {
+        String::from_utf8_lossy(fallback).into_owned()
     } else {
-        Some(cleaned)
-    }
+        cleaned
+    };
+    (Some(title), value.2)
 }
 
 fn extract_outline_include<U: Unit>(
     text: &[U],
     from: usize,
     allow_unbraced: bool,
-) -> Option<String> {
+) -> (Option<String>, usize) {
     let mut start = skip_ws(text, from);
     if let Some((_, _, end)) = scan_balanced(text, start, b'[', b']') {
         start = skip_ws(text, end);
+    } else if at(text, start) == u32::from(b'[') {
+        return (None, text.len());
     }
-    if let Some((v_from, v_to, _)) = scan_balanced(text, start, b'{', b'}') {
+    if let Some((v_from, v_to, end_after)) = scan_balanced(text, start, b'{', b'}') {
         let target = strip_comments(text, v_from, v_to);
-        return Some(String::from(target.trim()));
+        return (Some(String::from(target.trim())), end_after);
+    }
+    if at(text, start) == u32::from(b'{') {
+        return (None, text.len());
     }
     if allow_unbraced && start < text.len() {
         let mut end = start;
@@ -419,10 +523,13 @@ fn extract_outline_include<U: Unit>(
             end += 1;
         }
         if end > start {
-            return Some(U::to_string(&text[start..end]));
+            return (
+                Some(U::to_string(&text[start..end])),
+                (end + 1).min(text.len()),
+            );
         }
     }
-    None
+    (None, (start + 1).min(text.len()))
 }
 
 fn strip_comments<U: Unit>(text: &[U], from: usize, to: usize) -> String {
@@ -571,5 +678,33 @@ mod tests {
                 title: String::from("Second"),
             }
         );
+    }
+
+    #[test]
+    fn cached_chunk_symbols_match_fresh_parse_across_chunks() {
+        let mut src = String::from("\\section{Start}\n\\label{l0}\n");
+        for i in 1..60 {
+            src.push_str(&alloc::format!(
+                "Paragraph {i} with some filler text to span multiple checkpoints and \\ref{{l{}}} and \\cite{{k{i}}}.\n",
+                i - 1
+            ));
+            if i % 10 == 0 {
+                src.push_str(&alloc::format!("\\section{{Sec {i}}}\n\\label{{l{i}}}\n"));
+            }
+        }
+        let mut doc = Document::new(utf16(&src));
+        assert_eq!(doc.symbols(), Document::new(utf16(&src)).symbols());
+
+        let insert = "\\subsection{Inserted}\nLine 2\nLine 3\n";
+        let pos = src.find("\\label{l0}").unwrap();
+        doc.replace(Span::new(pos, pos), &utf16(insert)).unwrap();
+        src.insert_str(pos, insert);
+        assert_eq!(doc.symbols(), Document::new(utf16(&src)).symbols());
+
+        let mid = src.find("Paragraph 30").unwrap();
+        let edit = "\\label{mid} ";
+        doc.replace(Span::new(mid, mid), &utf16(edit)).unwrap();
+        src.insert_str(mid, edit);
+        assert_eq!(doc.symbols(), Document::new(utf16(&src)).symbols());
     }
 }

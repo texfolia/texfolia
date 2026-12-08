@@ -157,9 +157,13 @@ impl LineIndex {
         self.breaks.splice(first..last, updated);
     }
 
+    pub fn line_at(&self, offset: usize) -> usize {
+        self.breaks.partition_point(|&start| start <= offset) + 1
+    }
+
     pub fn position<U: Unit>(&self, text: &[U], offset: usize) -> (usize, usize) {
         let offset = offset.min(text.len());
-        let line = self.breaks.partition_point(|&start| start <= offset) + 1;
+        let line = self.line_at(offset);
         (line, U::utf16_len(&text[self.start(line)..offset]) + 1)
     }
 
