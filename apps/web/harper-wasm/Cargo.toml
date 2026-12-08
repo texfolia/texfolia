@@ -1,12 +1,16 @@
 [package]
 name = "texfolia_harper"
 description = "Harper's English spelling and grammar checks as a small WebAssembly module."
-version.workspace = true
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
-publish.workspace = true
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/texfolia/texfolia"
+publish = false
+
+# Standalone workspace so Harper's dependency tree stays out of the root
+# Cargo.lock and default Rust CI jobs. Rebuild with `bun run build:harper-wasm`.
+[workspace]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -18,12 +22,22 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wasm-bindgen = { version = "=0.2.121", default-features = false }
 
-[lints]
-workspace = true
-
 # Burn, which harper-pos-utils depends on, needs a random source to build for
 # wasm32. Nothing calls it.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3", default-features = false, features = [
   "wasm_js",
 ] }
+
+# opt-level "s" checks prose about 25% slower for about 9% less download.
+[profile.harper-wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"
+opt-level = 3
+strip = true
+
+# Keeps Harper's neural chunker out of the browser bundle; see harper_brill/.
+[patch.crates-io]
+harper-brill = { path = "harper_brill" }

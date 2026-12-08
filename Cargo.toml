@@ -29,13 +29,3 @@ panic = "abort"
 inherits = "release"
 opt-level = "s"
 strip = true
-
-# Harper's checks: opt-level "s" checks prose about 25% slower for about 9% less
-# download.
-[profile.harper-wasm]
-inherits = "wasm"
-opt-level = 3
-
-# Keeps Harper's neural chunker out of texfolia_harper; see crates/harper_brill.
-[patch.crates-io]
-harper-brill = { path = "crates/harper_brill" }
