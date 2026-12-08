@@ -1,8 +1,22 @@
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
 
+import { clientLazy } from "#/lib/client-lazy";
 import { getConsentRequest } from "#/lib/mcp/consent.functions";
 
-import { ConsentError, ConsentPage } from "./-components/consent-page";
+const ConsentPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () => (await import("./-components/consent-page")).ConsentPage,
+);
+
+const ConsentError = clientLazy<ErrorComponentProps>(
+  import.meta.env.SSR
+    ? null
+    : async () => (await import("./-components/consent-page")).ConsentError,
+);
 
 // Where Texfolia's OAuth server asks the user to let an MCP client act for
 // them. The query is the signed authorization request; nothing else in it is

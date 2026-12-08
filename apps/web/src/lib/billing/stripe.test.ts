@@ -9,6 +9,7 @@ import { createOrganizationPlugin } from "#/lib/organizations/organization-auth"
 
 import {
   createBillingPlugin,
+  getLazyStripeClient,
   isStripeAutomaticTaxEnabled,
   stripeTaxCodes,
   validateAiPrice,
@@ -353,4 +354,25 @@ test("validateAiPrice enforces exclusive tax_behavior and SaaS tax_code when aut
       { automaticTax: true },
     ),
   ).toThrow(/SaaS tax_code/);
+});
+
+test("getLazyStripeClient exposes callable async methods and is not thenable", async () => {
+  const client = getLazyStripeClient("sk_test_lazy_proxy_unit");
+
+  expect((client as unknown as { then?: unknown }).then).toBeUndefined();
+  expect(typeof client.webhooks.constructEventAsync).toBe("function");
+
+  const payload = JSON.stringify({ id: "evt_lazy", type: "ping" });
+  const secret = "whsec_lazy_proxy_unit";
+  const header = await Stripe.webhooks.generateTestHeaderStringAsync({
+    payload,
+    secret,
+  });
+  const event = await client.webhooks.constructEventAsync(
+    payload,
+    header,
+    secret,
+  );
+
+  expect(event.id).toBe("evt_lazy");
 });

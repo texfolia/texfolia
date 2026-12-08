@@ -2,10 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { getUsageDashboard } from "#/lib/billing/billing.functions";
 import { type UsagePeriod, usagePeriods } from "#/lib/billing/usage-analytics";
-import {
-  UsageError,
-  UsagePage,
-} from "#/routes/settings/usage/-components/usage-page";
+import { clientLazy } from "#/lib/client-lazy";
+
+const UsagePage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/settings/usage/-components/usage-page"))
+          .UsagePage,
+);
+
+const UsageError = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/settings/usage/-components/usage-page"))
+          .UsageError,
+);
 
 type UsageSearch = {
   organizationId?: string;

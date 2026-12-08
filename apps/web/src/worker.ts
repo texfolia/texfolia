@@ -2,17 +2,9 @@ import handler from "@tanstack/react-start/server-entry";
 import { createDb, type Db } from "@texfolia/db";
 import { withEnv } from "cloudflare:workers";
 
-import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
-import { expireOrganizationInvitations } from "#/lib/audit/audit.server";
-import { reconcileAiUsage } from "#/lib/billing/metering";
-import { reconcileTeamSeats } from "#/lib/billing/seats";
-import { getStripeClient } from "#/lib/billing/stripe";
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
-import { collectGitObjects } from "#/lib/git/actions";
 import { withBuckets } from "#/lib/storage/buckets";
 
-import { collectProjectSources } from "./lib/projects/project-source.server";
-import { deleteExpiredProjects } from "./lib/projects/trash.server";
 import {
   createCspNonce,
   cspNonceHeader,
@@ -72,30 +64,56 @@ export default {
     const env = withBuckets(unwrapped);
     const { SOURCES: bucket, COLLABORATION: collaboration } = env;
     const jobs: (() => Promise<unknown>)[] = [
-      () => withDb(env, (db) => deleteExpiredProjects({ db, collaboration })),
-      () => withDb(env, (db) => expireOrganizationInvitations(db)),
       () =>
-        withDb(env, (db) =>
-          collectProjectSources({ db, bucket, collaboration }),
-        ),
-      () => withDb(env, (db) => collectGitObjects({ db, bucket })),
+        withDb(env, async (db) => {
+          const { deleteExpiredProjects } =
+            await import("./lib/projects/trash.server");
+          await deleteExpiredProjects({ db, collaboration });
+        }),
+      () =>
+        withDb(env, async (db) => {
+          const { expireOrganizationInvitations } =
+            await import("#/lib/audit/audit.server");
+          await expireOrganizationInvitations(db);
+        }),
+      () =>
+        withDb(env, async (db) => {
+          const { collectProjectSources } =
+            await import("./lib/projects/project-source.server");
+          await collectProjectSources({ db, bucket, collaboration });
+        }),
+      () =>
+        withDb(env, async (db) => {
+          const { collectGitObjects } = await import("#/lib/git/actions");
+          await collectGitObjects({ db, bucket });
+        }),
     ];
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
     // Repairs Team seat quantities after a seat sync failed or never ran.
     if (stripeKey && teamPriceId)
       jobs.push(() =>
-        withDb(env, (db) =>
-          reconcileTeamSeats({
+        withDb(env, async (db) => {
+          const [{ reconcileTeamSeats }, { getStripeClient }] =
+            await Promise.all([
+              import("#/lib/billing/seats"),
+              import("#/lib/billing/stripe"),
+            ]);
+          await reconcileTeamSeats({
             db,
-            stripe: getStripeClient(stripeKey),
+            stripe: await getStripeClient(stripeKey),
             teamPriceId,
-          }),
-        ),
+          });
+        }),
       );
     if (process.env.CLOUDFLARE_AI_API_TOKEN)
       jobs.push(() =>
         withDb(env, async (db) => {
+          const [{ aiConfig, gatewayRequestCost }, { reconcileAiUsage }] =
+            await Promise.all([
+              import("#/lib/ai/gateway.server"),
+              import("#/lib/billing/metering"),
+            ]);
           const config = aiConfig();
           const { retryAfterSeconds } = await reconcileAiUsage({
             db,

@@ -1,8 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 
-import { handleMcpRequest } from "#/lib/mcp/handler.server";
-
 const notAllowed = () =>
   new Response(null, { status: 405, headers: { Allow: "POST" } });
 
@@ -11,15 +9,17 @@ const notAllowed = () =>
 export const Route = createFileRoute("/mcp")({
   server: {
     handlers: {
-      POST: ({ request, context }) =>
-        handleMcpRequest({
+      POST: async ({ request, context }) => {
+        const { handleMcpRequest } = await import("#/lib/mcp/handler.server");
+        return handleMcpRequest({
           request,
           db: context.db,
           auth: context.auth,
           env,
           baseURL: process.env.BETTER_AUTH_URL!,
           secret: process.env.BETTER_AUTH_SECRET!,
-        }),
+        });
+      },
       GET: notAllowed,
       DELETE: notAllowed,
     },

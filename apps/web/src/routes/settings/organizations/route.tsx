@@ -1,10 +1,28 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { getOrganizations } from "#/lib/organizations/organization.functions";
 import {
-  OrganizationError,
-  OrganizationsPage,
-} from "#/routes/settings/organizations/-components/organizations-page";
+  createFileRoute,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
+
+import { clientLazy } from "#/lib/client-lazy";
+import { getOrganizations } from "#/lib/organizations/organization.functions";
+
+const OrganizationsPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (
+          await import("#/routes/settings/organizations/-components/organizations-page")
+        ).OrganizationsPage,
+);
+
+const OrganizationError = clientLazy<ErrorComponentProps>(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (
+          await import("#/routes/settings/organizations/-components/organizations-page")
+        ).OrganizationError,
+);
 
 export const Route = createFileRoute("/settings/organizations")({
   // The router keeps raw search values that a validator omits.

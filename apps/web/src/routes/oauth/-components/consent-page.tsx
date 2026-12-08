@@ -1,7 +1,7 @@
 import { type ErrorComponentProps, getRouteApi } from "@tanstack/react-router";
 import { Button } from "@texfolia/ui/components/button";
 import { Checkbox } from "@texfolia/ui/components/checkbox";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 
 import { authClient } from "#/lib/auth/auth-client";
 import { AuthMessages, AuthShell } from "#/lib/auth/auth-shell";
@@ -23,7 +23,7 @@ export function ConsentError({ error }: ErrorComponentProps) {
   );
 }
 
-export function ConsentPage() {
+export function ConsentPage(): ReactNode {
   const request = route.useLoaderData();
   useEffect(() => {
     // The login page keeps the signed request and resumes it after sign-in.

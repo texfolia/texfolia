@@ -4,7 +4,7 @@ import { stripe, type SubscriptionOptions } from "@better-auth/stripe";
 import { paidPlans } from "@texfolia/contracts/plans";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { Member } from "better-auth/plugins/organization";
-import Stripe from "stripe";
+import type Stripe from "stripe";
 
 import type { AuditWriter } from "#/lib/audit/audit.server";
 import { isOrgAdmin } from "#/lib/organizations/roles";
@@ -129,20 +129,62 @@ export function isValidAiMeter(meter: Stripe.Billing.Meter, eventName: string) {
 }
 
 const stripeApiVersion = "2026-10-28.endive" as const;
-const stripeClients = new Map<string, Stripe>();
+const stripeClients = new Map<string, Promise<Stripe>>();
 
-/** Shared Stripe client per API key, reused across auth and AI metering. */
-export function getStripeClient(apiKey: string) {
+/** Shared Stripe client per API key, loaded lazily on first billing call. */
+export function getStripeClient(apiKey: string): Promise<Stripe> {
   let client = stripeClients.get(apiKey);
   if (!client) {
-    client = new Stripe(apiKey, {
-      apiVersion: stripeApiVersion,
-      maxNetworkRetries: 0,
-      timeout: 15_000,
-    });
+    client = import("stripe").then(
+      ({ default: StripeCtor }) =>
+        new StripeCtor(apiKey, {
+          apiVersion: stripeApiVersion,
+          maxNetworkRetries: 0,
+          timeout: 15_000,
+        }),
+    );
     stripeClients.set(apiKey, client);
   }
   return client;
+}
+
+/**
+ * Synchronous Stripe client stand-in for Better Auth's Stripe plugin. Defers
+ * importing the `stripe` SDK until an endpoint actually invokes a Stripe API
+ * method, supporting both `await` and `for await` auto-pagination.
+ */
+export function getLazyStripeClient(apiKey: string): Stripe {
+  const build = (path: readonly (string | symbol)[]): unknown =>
+    new Proxy(function stripeMethod() {}, {
+      get(_, key) {
+        if (key === "then" || key === "catch" || key === "finally")
+          return undefined;
+        return build([...path, key]);
+      },
+      apply(_, _thisArg, args: unknown[]) {
+        // Box the return value so `then` does not unwrap a Stripe ApiListPromise
+        // before `[Symbol.asyncIterator]` can iterate all pages.
+        const boxed = getStripeClient(apiKey).then((client) => {
+          let parent: unknown = client;
+          for (let i = 0; i < path.length - 1; i++)
+            parent = Reflect.get(parent as object, path[i]!);
+          const fn = Reflect.get(parent as object, path.at(-1)!);
+          if (typeof fn !== "function")
+            throw new TypeError(
+              `Stripe.${path.map(String).join(".")} is not a function`,
+            );
+          return { value: Reflect.apply(fn, parent, args) };
+        });
+        const unwrapped = boxed.then(({ value }) => value);
+        return Object.assign(unwrapped, {
+          async *[Symbol.asyncIterator]() {
+            const { value } = await boxed;
+            yield* value as AsyncIterable<unknown>;
+          },
+        });
+      },
+    });
+  return build([]) as Stripe;
 }
 
 type BillingRequest = {

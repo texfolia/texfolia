@@ -19,7 +19,7 @@ import { forgetAiSubscription } from "#/lib/billing/metering";
 import {
   assertBillingScope,
   createBillingPlugin,
-  getStripeClient,
+  getLazyStripeClient,
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
 import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
@@ -29,7 +29,6 @@ import {
   signInCodeEmail,
   verifyEmailEmail,
 } from "#/lib/email/messages";
-import { lazy } from "#/lib/lazy";
 import {
   createClientMetadataFetch,
   mcpResource,
@@ -241,7 +240,7 @@ function configureAuth(current: () => AuthRequestState) {
     throw new Error("Turnstile test keys only work on localhost.");
   // Most requests never reach Stripe.
   const stripeKey = process.env.STRIPE_SECRET_KEY!;
-  const stripeClient = lazy(() => getStripeClient(stripeKey));
+  const stripeClient = getLazyStripeClient(stripeKey);
 
   const deleting = forward(() => current().deleting);
   const teams = forward(() => current().teams);

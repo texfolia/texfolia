@@ -1,10 +1,29 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-
-import { getOrganizationInvitation } from "#/lib/organizations/organization.functions";
 import {
-  InvitationError,
-  InvitationPage,
-} from "#/routes/accept-invitation/$invitationId/-components/invitation-page";
+  createFileRoute,
+  type ErrorComponentProps,
+  redirect,
+} from "@tanstack/react-router";
+
+import { clientLazy } from "#/lib/client-lazy";
+import { getOrganizationInvitation } from "#/lib/organizations/organization.functions";
+
+const InvitationPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (
+          await import("#/routes/accept-invitation/$invitationId/-components/invitation-page")
+        ).InvitationPage,
+);
+
+const InvitationError = clientLazy<ErrorComponentProps>(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (
+          await import("#/routes/accept-invitation/$invitationId/-components/invitation-page")
+        ).InvitationError,
+);
 
 export const Route = createFileRoute("/accept-invitation/$invitationId")({
   ssr: false,

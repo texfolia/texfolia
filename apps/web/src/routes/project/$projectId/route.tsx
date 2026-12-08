@@ -1,13 +1,21 @@
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
+import { clientLazy } from "#/lib/client-lazy";
 import { sharedPdfFile } from "#/lib/compile/shared-pdf";
 import { openProject } from "#/lib/projects/project.functions";
 import {
   loadGuest,
   loadMember,
   ProjectNotFound,
-  ProjectPage,
 } from "#/routes/project/$projectId/-components/project-page";
+
+const ProjectPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/project/$projectId/-components/project-page"))
+          .ProjectPage,
+);
 
 export const Route = createFileRoute("/project/$projectId")({
   ssr: false,
@@ -21,6 +29,7 @@ export const Route = createFileRoute("/project/$projectId")({
     view: search.view === "scratchpad" ? "scratchpad" : undefined,
   }),
   loader: async ({ params, context, location }) => {
+    if (import.meta.env.SSR) throw new Error("Client-only route");
     // While the project loads, start downloading the likely shell and, for
     // people signed in, the files store. Loaders are part of every page's
     // first bundle; none of these are.

@@ -1,5 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { SidebarProvider, useSidebar } from "@texfolia/ui/components/sidebar";
+import { useEffect, useState } from "react";
 
 import { SettingsProvider } from "#/lib/settings/settings-provider";
 import {
@@ -13,9 +14,21 @@ import { ProjectsProvider } from "#/routes/projects/-components/projects-provide
 const route = getRouteApi("/projects");
 
 export function ProjectsPage() {
-  const { store, paymentIssues } = route.useLoaderData();
+  const { store, paymentIssues: paymentIssuesPromise } = route.useLoaderData();
   const { user } = route.useRouteContext();
   const { view, template } = route.useSearch();
+  const [paymentIssues, setPaymentIssues] = useState<
+    Awaited<typeof paymentIssuesPromise>
+  >([]);
+  useEffect(() => {
+    let active = true;
+    void paymentIssuesPromise.then((issues) => {
+      if (active) setPaymentIssues(issues);
+    });
+    return () => {
+      active = false;
+    };
+  }, [paymentIssuesPromise]);
   return (
     <ThemeProvider userId={user.id}>
       <ProjectsProvider store={store}>

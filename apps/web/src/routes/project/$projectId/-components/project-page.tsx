@@ -8,18 +8,28 @@ const route = getRouteApi("/project/$projectId");
 
 // The project's one URL, for editors, commenters, viewers, anonymous guests
 // with a view link, and people without access alike. Each shell is its own
-// chunk, so guests never download the editor.
-export const loadMember = () => import("./member-workspace");
+// chunk, so guests never download the editor and the server never bundles it.
+export const loadMember = () =>
+  import.meta.env.SSR
+    ? Promise.reject(new Error("Client-only workspace"))
+    : import("./member-workspace");
 
-export const loadGuest = () => import("./guest-workspace");
+export const loadGuest = () =>
+  import.meta.env.SSR
+    ? Promise.reject(new Error("Client-only workspace"))
+    : import("./guest-workspace");
 
-const MemberWorkspace = lazy(async () => ({
-  default: (await loadMember()).MemberWorkspace,
-}));
+const MemberWorkspace = import.meta.env.SSR
+  ? () => null
+  : lazy(async () => ({
+      default: (await loadMember()).MemberWorkspace,
+    }));
 
-const GuestWorkspace = lazy(async () => ({
-  default: (await loadGuest()).GuestWorkspace,
-}));
+const GuestWorkspace = import.meta.env.SSR
+  ? () => null
+  : lazy(async () => ({
+      default: (await loadGuest()).GuestWorkspace,
+    }));
 
 export function ProjectPage() {
   const opened = route.useLoaderData();

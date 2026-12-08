@@ -1,6 +1,14 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { SettingsLayout } from "#/routes/settings/-components/settings-layout";
+import { clientLazy } from "#/lib/client-lazy";
+
+const SettingsLayout = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/settings/-components/settings-layout"))
+          .SettingsLayout,
+);
 
 export const Route = createFileRoute("/settings")({
   ssr: false,

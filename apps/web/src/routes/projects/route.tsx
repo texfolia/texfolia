@@ -1,8 +1,16 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { getPaymentIssues } from "#/lib/billing/billing.functions";
+import { clientLazy } from "#/lib/client-lazy";
 import { getProjects } from "#/lib/projects/project.functions";
-import { ProjectsPage } from "#/routes/projects/-components/projects-page";
+
+const ProjectsPage = clientLazy(
+  import.meta.env.SSR
+    ? null
+    : async () =>
+        (await import("#/routes/projects/-components/projects-page"))
+          .ProjectsPage,
+);
 
 export const Route = createFileRoute("/projects")({
   ssr: false,
@@ -38,15 +46,14 @@ export const Route = createFileRoute("/projects")({
     return { user };
   },
   loader: async ({ context }) => {
+    if (import.meta.env.SSR) throw new Error("Client-only route");
+    // A billing outage or slow check must not block people from their projects.
+    const paymentIssues = getPaymentIssues().catch(() => []);
     // Loaders are part of every page's first bundle; the store is not.
-    const [initial, { createProjectsStore }, paymentIssues] = await Promise.all(
-      [
-        getProjects(),
-        import("#/routes/projects/-components/projects-provider"),
-        // A billing outage must not keep people from their projects.
-        getPaymentIssues().catch(() => []),
-      ],
-    );
+    const [initial, { createProjectsStore }] = await Promise.all([
+      getProjects(),
+      import("#/routes/projects/-components/projects-provider"),
+    ]);
     const store = createProjectsStore({ initial, ownerId: context.user.id });
     await store.projects.preload();
     return { store, paymentIssues };
