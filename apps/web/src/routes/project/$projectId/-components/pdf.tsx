@@ -19,7 +19,7 @@ import {
 } from "#/routes/project/$projectId/-hooks/use-pdf-view";
 
 import { PdfPassword } from "./pdf-password";
-import { pdfWorkerUrl } from "./pdf-preload";
+import { getPdfWorkerUrl } from "./pdf-preload";
 import { PdfSearch } from "./pdf-search";
 import { PdfToolbar } from "./pdf-toolbar";
 import { PdfVersion } from "./pdf-version";
@@ -27,7 +27,7 @@ import { PdfVersion } from "./pdf-version";
 import "react-pdf/dist/Page/TextLayer.css";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 
-pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+pdfjs.GlobalWorkerOptions.workerSrc = getPdfWorkerUrl();
 
 type PdfSync = {
   index: SyncTexHandle;

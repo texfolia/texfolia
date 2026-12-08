@@ -2,7 +2,6 @@ import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
 import { sharedPdfFile } from "#/lib/compile/shared-pdf";
 import { openProject } from "#/lib/projects/project.functions";
-import { preloadPdfViewer } from "#/routes/project/$projectId/-components/pdf-preload";
 import {
   loadGuest,
   loadMember,
@@ -48,7 +47,9 @@ export const Route = createFileRoute("/project/$projectId")({
     // Start downloading pdfjs-dist and pdf.worker in parallel with the shell
     // and PDF binary as soon as we know a compiled PDF exists.
     if (sharedPdfFile(project.initialBuild))
-      void preloadPdfViewer().catch(() => {});
+      void import("#/routes/project/$projectId/-components/pdf-preload")
+        .then(({ preloadPdfViewer }) => preloadPdfViewer())
+        .catch(() => {});
     const [{ createProjectFilesStore }] = await Promise.all([
       filesStore ?? import("#/lib/workspace/project-files-provider"),
       loadMember(),
