@@ -85,12 +85,17 @@ for (const file of files) {
   }
 }
 
+const workspaceStylesheet =
+  "apps/web/src/routes/project/$projectId/-components/workspace.css";
+
 for (const file of files.filter(
   (file) =>
     file.startsWith("apps/web/src/") &&
     file.endsWith(".css") &&
     existsSync(resolve(root, file)),
 )) {
+  // Workspace-only Dockview and Tiptap/ProseMirror rules stay out of global styles.css.
+  if (file === workspaceStylesheet) continue;
   if (file !== "apps/web/src/styles.css") {
     errors.push(
       `${file}: put styles in Tailwind classes, theme tokens, or @utility in styles.css`,

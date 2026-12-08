@@ -28,7 +28,7 @@ import {
 import { Input } from "@texfolia/ui/components/input";
 import { Label } from "@texfolia/ui/components/label";
 import { toast } from "@texfolia/ui/components/toast";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import * as v from "valibot";
 
 import { projectPaths } from "#/lib/projects/paths";
@@ -42,12 +42,16 @@ import {
   renameProjectSchema,
 } from "#/lib/projects/project.schema";
 import { downloadFile, fetchSource } from "#/lib/storage/browser";
-import { createZip } from "#/lib/storage/zip";
-import { ProjectAccessPanel } from "#/routes/project/$projectId/-components/project-collaboration";
 import { useProjects } from "#/routes/projects/-components/projects-provider";
 
 import { DeleteProjectButton } from "./delete-project-button";
 import { TransferProject } from "./transfer-project";
+
+const ProjectAccessPanel = lazy(async () => ({
+  default: (
+    await import("#/routes/project/$projectId/-components/project-collaboration")
+  ).ProjectAccessPanel,
+}));
 
 type Action = "rename" | "tags" | "share" | "transfer" | "delete";
 function EditProject({
@@ -173,6 +177,7 @@ export function ProjectActions({ project }: { project: Project }) {
         const response = await fetchSource(project.id, nodeId, path);
         files.push({ path, blob: await response.blob() });
       }
+      const { createZip } = await import("#/lib/storage/zip");
       downloadFile(await createZip(files), `${project.name}.zip`);
     } catch {
       toast.add({
@@ -298,7 +303,15 @@ export function ProjectActions({ project }: { project: Project }) {
                 Manage access to “{project.name}”.
               </DialogDescription>
             </DialogHeader>
-            <ProjectAccessPanel projectId={project.id} />
+            <Suspense
+              fallback={
+                <p className="text-muted-foreground py-4 text-sm">
+                  Loading sharing settings…
+                </p>
+              }
+            >
+              <ProjectAccessPanel projectId={project.id} />
+            </Suspense>
           </DialogContent>
         </Dialog>
       )}

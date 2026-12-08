@@ -54,11 +54,11 @@ export function useMainDocument({
       return;
     }
     collaboration
-      .edit(mainId, (file) => {
+      .edit(mainId, async (file) => {
         const value = file.text.toString();
         const insertion = packageInsertion(value, packageName);
         if (insertion)
-          file.replace(
+          await file.replace(
             value.slice(0, insertion.from) +
               insertion.insert +
               value.slice(insertion.from),

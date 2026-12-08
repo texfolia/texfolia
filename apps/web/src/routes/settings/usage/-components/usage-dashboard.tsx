@@ -27,7 +27,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@texfolia/ui/components/toggle-group";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
 import { formatBytes } from "#/lib/billing/format-bytes";
@@ -37,14 +37,31 @@ import type {
 } from "#/lib/billing/usage-analytics";
 import { saveAccountAiSettings } from "#/lib/settings/account-settings.functions";
 
-import {
-  AiBreakdownBarChart,
-  AiSpendChart,
-  CompileActivityChart,
-  formatUsd,
-  InvoiceHistoryChart,
-  SeatHistoryChart,
-} from "./usage-charts";
+const AiBreakdownBarChart = lazy(async () => ({
+  default: (await import("./usage-charts")).AiBreakdownBarChart,
+}));
+const AiSpendChart = lazy(async () => ({
+  default: (await import("./usage-charts")).AiSpendChart,
+}));
+const CompileActivityChart = lazy(async () => ({
+  default: (await import("./usage-charts")).CompileActivityChart,
+}));
+const InvoiceHistoryChart = lazy(async () => ({
+  default: (await import("./usage-charts")).InvoiceHistoryChart,
+}));
+const SeatHistoryChart = lazy(async () => ({
+  default: (await import("./usage-charts")).SeatHistoryChart,
+}));
+
+const formatUsd = (amount: number, maxFractionDigits = 4) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: maxFractionDigits,
+  }).format(amount);
+
+const chartFallback = <div className="bg-muted/30 h-56 rounded-lg" />;
 
 const PERIOD_OPTIONS: { id: UsagePeriod; label: string }[] = [
   { id: "current_month", label: "This month" },
@@ -89,7 +106,9 @@ function AiBreakdownTab({
         <p className="text-muted-foreground text-sm">{emptyText}</p>
       ) : (
         <>
-          <AiBreakdownBarChart ariaLabel={ariaLabel} data={rows} />
+          <Suspense fallback={chartFallback}>
+            <AiBreakdownBarChart ariaLabel={ariaLabel} data={rows} />
+          </Suspense>
           <Table>
             <TableHeader>
               <TableRow>
@@ -424,12 +443,14 @@ export function UsageDashboardView({
           </ToggleGroup>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <AiSpendChart
-            data={dashboard.ai.daily}
-            monthlyCapDollars={dashboard.ai.monthlyCapDollars}
-            showCapLine={dashboard.period.isCalendarMonth}
-            mode={aiChartMode}
-          />
+          <Suspense fallback={chartFallback}>
+            <AiSpendChart
+              data={dashboard.ai.daily}
+              monthlyCapDollars={dashboard.ai.monthlyCapDollars}
+              showCapLine={dashboard.period.isCalendarMonth}
+              mode={aiChartMode}
+            />
+          </Suspense>
 
           {dashboard.ai.needsReview && (
             <p role="status" className="text-warning text-sm">
@@ -595,10 +616,12 @@ export function UsageDashboardView({
           </ToggleGroup>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <CompileActivityChart
-            data={dashboard.compiles.daily}
-            metric={compileMetric}
-          />
+          <Suspense fallback={chartFallback}>
+            <CompileActivityChart
+              data={dashboard.compiles.daily}
+              metric={compileMetric}
+            />
+          </Suspense>
           {dashboard.compiles.byProject.length > 0 && (
             <Table>
               <TableHeader>
@@ -692,7 +715,9 @@ export function UsageDashboardView({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <SeatHistoryChart data={dashboard.seats.history} />
+              <Suspense fallback={chartFallback}>
+                <SeatHistoryChart data={dashboard.seats.history} />
+              </Suspense>
             </CardContent>
           </Card>
         )}
@@ -817,9 +842,11 @@ export function UsageDashboardView({
             {dashboard.billing.invoices.status === "ok" &&
             dashboard.billing.invoices.items.length > 0 ? (
               <>
-                <InvoiceHistoryChart
-                  invoices={dashboard.billing.invoices.items}
-                />
+                <Suspense fallback={chartFallback}>
+                  <InvoiceHistoryChart
+                    invoices={dashboard.billing.invoices.items}
+                  />
+                </Suspense>
                 <Table>
                   <TableHeader>
                     <TableRow>

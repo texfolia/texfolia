@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { type FormatChange, formatChanges } from "./format";
+import type { FormatChange } from "./format";
+import { formatChanges } from "./format-changes";
 
 function applyChanges(source: string, changes: readonly FormatChange[]) {
   let out = "";

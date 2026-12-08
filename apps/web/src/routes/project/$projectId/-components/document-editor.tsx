@@ -41,6 +41,8 @@ import CodeMirror, {
 } from "@uiw/react-codemirror";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -109,15 +111,23 @@ import { useEditorShortcuts } from "#/routes/project/$projectId/-hooks/use-edito
 import { useEditorSpellcheck } from "#/routes/project/$projectId/-hooks/use-editor-spellcheck";
 import { useLatexFormatter } from "#/routes/project/$projectId/-hooks/use-latex-formatter";
 
-import {
-  type FloatInsertContext,
-  InsertFigureForm,
-  InsertTableForm,
-} from "./insert-float";
+import type { FloatInsertContext } from "./insert-float";
 import { lazyPanel } from "./lazy-panel";
 import { PackageSuggestions } from "./package-suggestions";
 import { PanelAction, PanelActions, PanelHeader } from "./panel-header";
-import { SymbolPalette, type SymbolPreambleSource } from "./symbol-palette";
+import type { SymbolPreambleSource } from "./symbol-palette";
+
+const InsertFigureForm = lazy(async () => ({
+  default: (await import("./insert-float")).InsertFigureForm,
+}));
+
+const InsertTableForm = lazy(async () => ({
+  default: (await import("./insert-float")).InsertTableForm,
+}));
+
+const SymbolPalette = lazy(async () => ({
+  default: (await import("./symbol-palette")).SymbolPalette,
+}));
 
 // Tiptap and ProseMirror load only when a file is shown in visual mode.
 const VisualEditor = lazyPanel<EditorProps>("The visual editor", async () => {
@@ -843,15 +853,23 @@ function Editor({
                       const Form =
                         kind === "figure" ? InsertFigureForm : InsertTableForm;
                       return (
-                        <Form
-                          context={{
-                            ...(floats ?? noFloats),
-                            upload: onUploadImages,
-                          }}
-                          indent={" ".repeat(formatSettings.indent)}
-                          onInsert={insertSnippet}
-                          onCancel={() => setInsertForm(null)}
-                        />
+                        <Suspense
+                          fallback={
+                            <p className="text-muted-foreground py-4 text-xs">
+                              Loading…
+                            </p>
+                          }
+                        >
+                          <Form
+                            context={{
+                              ...(floats ?? noFloats),
+                              upload: onUploadImages,
+                            }}
+                            indent={" ".repeat(formatSettings.indent)}
+                            onInsert={insertSnippet}
+                            onCancel={() => setInsertForm(null)}
+                          />
+                        </Suspense>
                       );
                     })()}
                   </PopoverContent>
@@ -906,20 +924,22 @@ function Editor({
           </PanelActions>
         </PanelHeader>
         {isLatex && !readOnly && showSymbols && (
-          <SymbolPalette
-            preamble={preamble ?? ownPreamble}
-            onInsert={(symbol) => {
-              const view = editor.current?.view;
-              if (view) {
-                insertLatexSymbol(symbol)(view);
-                view.focus();
-              }
-            }}
-            onClose={() => {
-              setShowSymbols(false);
-              editor.current?.view?.focus();
-            }}
-          />
+          <Suspense fallback={null}>
+            <SymbolPalette
+              preamble={preamble ?? ownPreamble}
+              onInsert={(symbol) => {
+                const view = editor.current?.view;
+                if (view) {
+                  insertLatexSymbol(symbol)(view);
+                  view.focus();
+                }
+              }}
+              onClose={() => {
+                setShowSymbols(false);
+                editor.current?.view?.focus();
+              }}
+            />
+          </Suspense>
         )}
         {uploadingImages > 0 && (
           <p
