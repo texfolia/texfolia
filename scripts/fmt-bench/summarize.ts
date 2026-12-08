@@ -84,7 +84,9 @@ for (const file of files) {
       pair.ours &&
       !(pair.ours[0]! < pair.base[0]! && pair.ours[1]! < pair.base[1]!)
     ) {
-      console.log(`not faster: ${key} ${pair.base} vs ${pair.ours}`);
+      console.log(
+        `not faster: ${key} ${pair.base.join(",")} vs ${pair.ours.join(",")}`,
+      );
     }
   }
 }
