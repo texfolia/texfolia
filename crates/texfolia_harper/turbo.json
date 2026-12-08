@@ -1,0 +1,33 @@
+{
+  "$schema": "https://v2-11-13.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The browser build; a host build of this crate has no consumer.
+    "build": {
+      "dependsOn": [],
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "--package=texfolia_harper",
+        "--profile=harper-wasm",
+        "--target=wasm32-unknown-unknown"
+      ],
+      "outputs": [
+        "$TURBO_ROOT$/target/wasm32-unknown-unknown/harper-wasm/texfolia_harper.wasm"
+      ]
+    },
+    // The JavaScript module around that build, for the web app's checked-in
+    // copy.
+    "bindings": {
+      "dependsOn": ["build"],
+      "command": [
+        "sh",
+        "-ec",
+        "out=../../target/texfolia-harper; rm -rf \"$out\"; wasm-bindgen --target web --out-dir \"$out\" --out-name harper ../../target/wasm32-unknown-unknown/harper-wasm/texfolia_harper.wasm"
+      ],
+      "inputs": [],
+      "outputs": ["$TURBO_ROOT$/target/texfolia-harper/**"]
+    }
+  }
+}

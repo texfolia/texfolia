@@ -1,0 +1,15 @@
+# Harper's harper-brill 3.2.0 with its neural noun-phrase chunker swapped for
+# the rule-based one it also ships, so Burn and its 1.4 MB model stay out of
+# the browser build. The root Cargo.toml patches crates.io's harper-brill with
+# this crate; drop it along with that patch when upgrading harper-core.
+[package]
+name = "harper-brill"
+version = "3.2.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/automattic/harper"
+publish = false
+
+[dependencies]
+harper-pos-utils = "=3.2.0"
+serde_json = "1"

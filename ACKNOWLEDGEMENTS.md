@@ -30,8 +30,8 @@ license is in `node_modules`, the Go module cache, or the engine image.
 - [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0) and
   [react-pdf](https://github.com/wojtekmaj/react-pdf) (MIT): the PDF preview.
 - [Dockview](https://dockview.dev): the panel layout (MIT).
-- [Harper](https://writewithharper.com) (`harper.js`): spelling and grammar
-  checking (Apache-2.0).
+- [Harper](https://writewithharper.com) (`harper-core`): spelling and grammar
+  checking (Apache-2.0), built into our own WebAssembly module.
 - [isomorphic-git](https://isomorphic-git.org): Git in the Worker (MIT).
 
 ## Platform
