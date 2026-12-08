@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { AnalyzeResponse } from "./analysis";
+import type { AnalyzeWorkerResponse } from "./analysis";
 import { projectOutline } from "./outline";
 import { createProjectAnalysisWorker } from "./worker";
 
@@ -63,7 +63,7 @@ test("unbraced input and repeated includes retain document order without recursi
 });
 
 test("analysis worker emits document outline incrementally via texfolia_core", () => {
-  const responses: AnalyzeResponse[] = [];
+  const responses: AnalyzeWorkerResponse[] = [];
   const worker = createProjectAnalysisWorker((response) =>
     responses.push(response),
   );

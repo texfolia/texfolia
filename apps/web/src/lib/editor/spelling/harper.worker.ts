@@ -13,6 +13,7 @@ import type {
   ProseRequest,
   ProseResponse,
   ProseSuggestion,
+  ProseTextDelta,
   SourceProseDiagnostic,
 } from "./checker";
 import type { SpellingDialect } from "./languages";
@@ -108,6 +109,56 @@ const documents = new Map<
   number,
   { prose: ProseDocument; text: string; runs: ProseRun[] }
 >();
+const generations = new Map<number, number>();
+
+function bumpGeneration(docId: number): number {
+  const next = (generations.get(docId) ?? 0) + 1;
+  generations.set(docId, next);
+  return next;
+}
+
+function applyTextDeltas(text: string, changes: readonly ProseTextDelta[]) {
+  let next = text;
+  for (const { from, to, insert } of changes) {
+    next = next.slice(0, from) + insert + next.slice(to);
+  }
+  return next;
+}
+
+/**
+ * Applies incoming text or delta updates synchronously in arrival order so
+ * cancelling/superseding a queued check never drops a delta.
+ */
+function syncDocumentState(
+  request: Extract<ProseRequest, { type: "check-document" }>,
+): boolean {
+  let state = documents.get(request.docId);
+  if (request.text !== undefined) {
+    if (state) {
+      if (state.text !== request.text) {
+        state.prose.setText(request.text);
+        state.text = request.text;
+        state.runs = proseRuns(state.prose);
+      }
+    } else {
+      const prose = new ProseDocument(request.text, { mode: "check" });
+      state = { prose, text: request.text, runs: proseRuns(prose) };
+      documents.set(request.docId, state);
+    }
+    return true;
+  }
+  if (request.changes && request.changes.length > 0) {
+    if (!state) return false;
+    const nextText = applyTextDeltas(state.text, request.changes);
+    if (nextText !== state.text) {
+      state.prose.setText(nextText);
+      state.text = nextText;
+      state.runs = proseRuns(state.prose);
+    }
+    return true;
+  }
+  return state !== undefined;
+}
 
 /** Whether a flagged word is worth reporting: acronyms and numbers aren't. */
 function checkable(word: string) {
@@ -167,23 +218,20 @@ function mapRunLint(
 
 async function checkDocument(
   request: Extract<ProseRequest, { type: "check-document" }>,
+  generation: number,
 ): Promise<Extract<ProseResponse, { diagnostics: SourceProseDiagnostic[] }>> {
-  let state = documents.get(request.docId);
-  if (request.text !== undefined) {
-    if (state) {
-      if (state.text !== request.text) {
-        state.prose.setText(request.text);
-        state.text = request.text;
-        state.runs = proseRuns(state.prose);
-      }
-    } else {
-      const prose = new ProseDocument(request.text, { mode: "check" });
-      state = { prose, text: request.text, runs: proseRuns(prose) };
-      documents.set(request.docId, state);
-    }
-  }
-  if (!state) {
+  const isStale = () => generations.get(request.docId) !== generation;
+  if (isStale()) {
     return { id: request.id, diagnostics: [], hasMore: false };
+  }
+  const state = documents.get(request.docId);
+  if (!state) {
+    return {
+      id: request.id,
+      diagnostics: [],
+      hasMore: false,
+      needsFullText: true,
+    };
   }
 
   const { text, runs } = state;
@@ -207,10 +255,17 @@ async function checkDocument(
   if (toLint.length > 0) {
     const activeLinter = await harper(language);
     for (const runText of toLint) {
+      if (isStale()) {
+        return { id: request.id, diagnostics: [], hasMore: false };
+      }
       const key = `${language}\u0000${runText}`;
       if (runCache.get(key) !== undefined) continue;
       runCache.set(key, await lintText(activeLinter, runText));
     }
+  }
+
+  if (isStale()) {
+    return { id: request.id, diagnostics: [], hasMore: false };
   }
 
   const diagnostics: SourceProseDiagnostic[] = [];
@@ -230,28 +285,105 @@ async function checkDocument(
   };
 }
 
-self.onmessage = async ({ data }: MessageEvent<ProseRequest>) => {
-  let response: ProseResponse;
-  try {
-    if ("type" in data) {
-      if (data.type === "close-document") {
-        documents.delete(data.docId);
-        response = { id: data.id, closed: true };
-      } else {
-        response = await checkDocument(data);
-      }
-    } else {
-      const activeLinter = await harper(data.language);
-      const lints: ProseLint[][] = [];
-      for (const text of data.texts)
-        lints.push(await lintText(activeLinter, text));
-      response = { id: data.id, lints };
+type QueuedWork =
+  | {
+      kind: "check";
+      request: Extract<ProseRequest, { type: "check-document" }>;
+      generation: number;
     }
-  } catch (cause) {
-    response = {
-      id: data.id,
-      error: cause instanceof Error ? cause.message : "Harper failed to load.",
+  | {
+      kind: "texts";
+      request: Extract<ProseRequest, { texts: string[] }>;
     };
+
+const urgentQueue: QueuedWork[] = [];
+const backgroundQueue: QueuedWork[] = [];
+let pumping = false;
+
+function cancelQueuedChecks(docId: number) {
+  for (const queue of [urgentQueue, backgroundQueue]) {
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const item = queue[i]!;
+      if (item.kind === "check" && item.request.docId === docId) {
+        queue.splice(i, 1);
+        self.postMessage({
+          id: item.request.id,
+          diagnostics: [],
+          hasMore: false,
+        } satisfies ProseResponse);
+      }
+    }
   }
-  self.postMessage(response);
+}
+
+async function pumpQueue() {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (urgentQueue.length > 0 || backgroundQueue.length > 0) {
+      const item = urgentQueue.shift() ?? backgroundQueue.shift()!;
+      let response: ProseResponse;
+      try {
+        if (item.kind === "check") {
+          response = await checkDocument(item.request, item.generation);
+        } else {
+          const activeLinter = await harper(item.request.language);
+          const lints: ProseLint[][] = [];
+          for (const text of item.request.texts)
+            lints.push(await lintText(activeLinter, text));
+          response = { id: item.request.id, lints };
+        }
+      } catch (cause) {
+        response = {
+          id: item.request.id,
+          error:
+            cause instanceof Error ? cause.message : "Harper failed to load.",
+        };
+      }
+      self.postMessage(response);
+    }
+  } finally {
+    pumping = false;
+  }
+}
+
+self.onmessage = ({ data }: MessageEvent<ProseRequest>) => {
+  if ("type" in data) {
+    if (data.type === "cancel-document") {
+      bumpGeneration(data.docId);
+      cancelQueuedChecks(data.docId);
+      self.postMessage({
+        id: data.id,
+        cancelled: true,
+      } satisfies ProseResponse);
+      return;
+    }
+    if (data.type === "close-document") {
+      bumpGeneration(data.docId);
+      cancelQueuedChecks(data.docId);
+      documents.delete(data.docId);
+      generations.delete(data.docId);
+      self.postMessage({ id: data.id, closed: true } satisfies ProseResponse);
+      return;
+    }
+    // Apply text/delta immediately in arrival order, then supersede older queued checks.
+    const hasDoc = syncDocumentState(data);
+    const generation = bumpGeneration(data.docId);
+    cancelQueuedChecks(data.docId);
+    if (!hasDoc) {
+      self.postMessage({
+        id: data.id,
+        diagnostics: [],
+        hasMore: false,
+        needsFullText: true,
+      } satisfies ProseResponse);
+      return;
+    }
+    const target = data.urgentOnly ? urgentQueue : backgroundQueue;
+    target.push({ kind: "check", request: data, generation });
+    void pumpQueue();
+    return;
+  }
+  urgentQueue.push({ kind: "texts", request: data });
+  void pumpQueue();
 };

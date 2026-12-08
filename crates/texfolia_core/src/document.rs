@@ -8,6 +8,7 @@ use crate::{
     rules::Rule,
     scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
     suppressions::{self, Directive},
+    symbols::{ChunkSymbols, extract_chunk_symbols},
     text::{is_js_space, is_word},
 };
 
@@ -41,13 +42,15 @@ impl LintOptions<'_> {
     }
 }
 
-struct Chunk {
-    start: usize,
+pub(crate) struct Chunk {
+    pub(crate) start: usize,
     state: State,
     events: Vec<Event>,
     problems: Vec<Problem>,
     /// `% texfolia-ignore` comments, read once when the chunk is scanned.
     directives: Vec<Directive>,
+    /// Cached symbols extracted from this chunk's events, with chunk-relative offsets.
+    pub(crate) symbols: ChunkSymbols,
 }
 
 impl Chunk {
@@ -58,10 +61,11 @@ impl Chunk {
             events: Vec::new(),
             problems: Vec::new(),
             directives: Vec::new(),
+            symbols: ChunkSymbols::default(),
         }
     }
 
-    fn capture<U: Unit>(&mut self, text: &[U], scanner: &mut Scanner<U>) {
+    fn capture<U: Unit>(&mut self, text: &[U], scanner: &mut Scanner<U>, keep_events: bool) {
         self.events = mem::take(&mut scanner.events);
         self.problems = mem::take(&mut scanner.problems);
         self.directives = scanner
@@ -69,6 +73,11 @@ impl Chunk {
             .drain(..)
             .filter_map(|span| Directive::read(text, span))
             .collect();
+        self.symbols = if keep_events {
+            extract_chunk_symbols(text, self.start, &self.events)
+        } else {
+            ChunkSymbols::default()
+        };
     }
 
     fn remap(&mut self, change: Change) {
@@ -90,8 +99,8 @@ pub struct InvalidEdit;
 /// editor offsets. Diagnostic columns use UTF-16 in both cases.
 pub struct Document<U> {
     text: Vec<U>,
-    lines: LineIndex,
-    chunks: Vec<Chunk>,
+    pub(crate) lines: LineIndex,
+    pub(crate) chunks: Vec<Chunk>,
     scanned: usize,
     keep_events: bool,
 }
@@ -176,6 +185,15 @@ impl<U: Unit> Document<U> {
         } else {
             self.chunks.truncate(restart);
             self.chunks.extend(updated);
+        }
+        if self.keep_events {
+            // Re-extract symbols for any preceding chunk whose symbol scan read
+            // into or up to the edited region (e.g. a multi-line \section{...}).
+            for chunk in &mut self.chunks[..restart] {
+                if chunk.start + chunk.symbols.read_rel >= span.from {
+                    chunk.symbols = extract_chunk_symbols(&self.text, chunk.start, &chunk.events);
+                }
+            }
         }
         Ok(())
     }
@@ -269,7 +287,7 @@ fn scan<U: Unit>(
         }
         let stride = CHECKPOINT_INTERVAL.max(scanner.state.checkpoint_cost());
         if offset - current.start >= stride || (old_checkpoint && stride == CHECKPOINT_INTERVAL) {
-            current.capture(text, scanner);
+            current.capture(text, scanner, keep_events);
             chunks.push(mem::replace(
                 &mut current,
                 Chunk::new(offset, scanner.state.clone()),
@@ -281,7 +299,7 @@ fn scan<U: Unit>(
     if reused.is_none() {
         scanner.finish();
     }
-    current.capture(text, &mut scanner);
+    current.capture(text, &mut scanner, keep_events);
     chunks.push(current);
     (chunks, end - start, reused)
 }

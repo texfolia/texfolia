@@ -31,16 +31,39 @@ export type MathPreviewOptions = {
   getMacros?: () => LatexMacroMap;
 };
 
+function isCommentedOut(source: string, index: number): boolean {
+  const lineStart = source.lastIndexOf("\n", index - 1) + 1;
+  for (let i = lineStart; i < index; i++) {
+    const c = source.charCodeAt(i);
+    if (c === 92) i++;
+    else if (c === 37) return true;
+  }
+  return false;
+}
+
+function preambleOf(source: string): string {
+  let pos = source.indexOf("\\begin{document}");
+  while (pos !== -1) {
+    if (!isCommentedOut(source, pos)) return source.slice(0, pos);
+    pos = source.indexOf("\\begin{document}", pos + 16);
+  }
+  const match = /\\begin\s+\{document\}/.exec(source);
+  if (match && !isCommentedOut(source, match.index)) {
+    return source.slice(0, match.index);
+  }
+  return source;
+}
+
 export function cachedLatexMacros(
   getSource: () => string,
 ): () => LatexMacroMap {
-  let cachedSource = "";
+  let cachedPreamble = "";
   let macros: LatexMacroMap = {};
   return () => {
-    const source = getSource();
-    if (source !== cachedSource) {
-      cachedSource = source;
-      macros = extractLatexMacros(source);
+    const preamble = preambleOf(getSource());
+    if (preamble !== cachedPreamble) {
+      cachedPreamble = preamble;
+      macros = extractLatexMacros(preamble);
     }
     return macros;
   };

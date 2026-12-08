@@ -17,7 +17,7 @@ import type { WordCount } from "@texfolia/latex-prose";
 import { Badge } from "@texfolia/ui/components/badge";
 import { Button } from "@texfolia/ui/components/button";
 import { Spinner } from "@texfolia/ui/components/spinner";
-import { useSyncExternalStore } from "react";
+import { memo, useSyncExternalStore } from "react";
 
 import type { Store } from "#/lib/external-store";
 import type {
@@ -86,7 +86,7 @@ function CursorPosition({ cursor }: { cursor: Store<Cursor | undefined> }) {
   );
 }
 
-export function WorkspaceStatusBar({
+export const WorkspaceStatusBar = memo(function WorkspaceStatusBar({
   chrome,
   onChrome,
   onTogglePanel,
@@ -314,4 +314,4 @@ export function WorkspaceStatusBar({
       </div>
     </footer>
   );
-}
+});

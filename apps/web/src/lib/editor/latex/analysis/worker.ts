@@ -14,9 +14,10 @@ import {
 import {
   analyzeProject,
   type AnalyzeRequest,
-  type AnalyzeResponse,
+  type AnalyzeWorkerResponse,
   type FileSymbols,
   scanFile,
+  type TextDelta,
 } from "./analysis";
 import { projectOutline, projectOutlineFromItems } from "./outline";
 
@@ -37,6 +38,14 @@ export type ProjectAnalysisWorker = {
 
 const texFile = /\.(?:tex|ltx|sty|cls)$/i;
 
+function applyDeltas(text: string, changes: readonly TextDelta[]): string {
+  let next = text;
+  for (const { from, to, insert } of changes) {
+    next = next.slice(0, from) + insert + next.slice(to);
+  }
+  return next;
+}
+
 /**
  * The state and answers of an analysis worker, without the worker: wire
  * `update` to its messages and `respond` to `postMessage`. It keeps each file's
@@ -45,7 +54,7 @@ const texFile = /\.(?:tex|ltx|sty|cls)$/i;
  * that leave the project.
  */
 export function createProjectAnalysisWorker(
-  respond: (response: AnalyzeResponse) => void,
+  respond: (response: AnalyzeWorkerResponse) => void,
 ): ProjectAnalysisWorker {
   const files = new Map<string, FileSymbols>();
   const analysisDocs = new Map<string, AnalysisDocument>();
@@ -55,6 +64,8 @@ export function createProjectAnalysisWorker(
   const prose = new Map<string, ProseDocument>();
   let latest: AnalyzeRequest | undefined;
   let packages: PackageCommands = {};
+  let catalogVersion = 0;
+  let lastPackagesKey: string | undefined;
 
   function computeOutline(main: string | undefined) {
     if (!main) return [];
@@ -66,13 +77,40 @@ export function createProjectAnalysisWorker(
     return projectOutline(sources, main);
   }
 
+  function currentPackagesKey() {
+    const used = new Set<string>();
+    for (const file of files.values()) {
+      for (const pkg of file.packages) used.add(pkg);
+    }
+    return `${catalogVersion}\u0000${[...used].sort().join("\u0000")}`;
+  }
+
   function answer({ paths, revision, main }: AnalyzeRequest) {
+    const packagesKey = currentPackagesKey();
+    const includeCommands = packagesKey !== lastPackagesKey;
+    lastPackagesKey = packagesKey;
+    const result = analyzeProject(files, paths, packages, { includeCommands });
+    const analysis = includeCommands
+      ? result
+      : {
+          labels: result.labels,
+          citations: result.citations,
+          problems: result.problems,
+        };
     respond({
       revision,
-      analysis: analyzeProject(files, paths, packages),
+      analysis,
       words: countWords(words, main),
       outline: computeOutline(main),
     });
+  }
+
+  function updateProse(path: string, text: string) {
+    if (!/\.(?:tex|ltx)$/i.test(path)) return;
+    let document = prose.get(path);
+    if (document) document.setText(text);
+    else prose.set(path, (document = new ProseDocument(text)));
+    words.set(path, wordEvents(document));
   }
 
   return {
@@ -111,11 +149,41 @@ export function createProjectAnalysisWorker(
           outlineItems.delete(path);
           files.set(path, scanFile(path, text));
         }
-        if (/\.(?:tex|ltx)$/i.test(path)) {
-          let document = prose.get(path);
-          if (document) document.setText(text);
-          else prose.set(path, (document = new ProseDocument(text)));
-          words.set(path, wordEvents(document));
+        updateProse(path, text);
+      }
+      if (request.deltas) {
+        for (const [path, changes] of request.deltas) {
+          const prev = files.get(path);
+          if (!prev || changes.length === 0) continue;
+          const text = applyDeltas(prev.text, changes);
+          if (useWasm && texFile.test(path)) {
+            let doc = analysisDocs.get(path);
+            if (doc) {
+              for (const { from, to, insert } of changes) {
+                doc.replace(from, to, insert);
+              }
+            } else {
+              analysisDocs.set(path, (doc = createAnalysisDocument(text)));
+            }
+            const syms = doc.symbols();
+            files.set(path, {
+              text,
+              labels: syms.labels,
+              citations: syms.citations,
+              references: syms.references,
+              bibliography: [],
+              includes: syms.includes,
+              graphicsPaths: syms.graphicsPaths,
+              packages: syms.packages,
+            });
+            outlineItems.set(path, syms.outline);
+          } else {
+            analysisDocs.get(path)?.dispose();
+            analysisDocs.delete(path);
+            outlineItems.delete(path);
+            files.set(path, scanFile(path, text));
+          }
+          updateProse(path, text);
         }
       }
       latest = request;
@@ -123,6 +191,7 @@ export function createProjectAnalysisWorker(
     },
     setPackageCommands(catalog) {
       packages = catalog;
+      catalogVersion++;
       if (latest) answer(latest);
     },
     dispose() {
@@ -132,6 +201,7 @@ export function createProjectAnalysisWorker(
       files.clear();
       words.clear();
       prose.clear();
+      lastPackagesKey = undefined;
     },
   };
 }

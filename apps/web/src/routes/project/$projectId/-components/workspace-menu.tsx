@@ -13,7 +13,7 @@ import {
 } from "@texfolia/ui/components/menubar";
 import { Separator } from "@texfolia/ui/components/separator";
 import { Spinner } from "@texfolia/ui/components/spinner";
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 
 import type { EditorCommand } from "#/lib/editor/position";
 import { NotificationsMenu } from "#/lib/notifications/notifications-menu";
@@ -40,7 +40,7 @@ const editorKeys = { undo: "Mod+Z", redo: "Mod+Shift+Z", find: "Mod+F" };
 // add the same keyboard focus ring as buttons.
 const triggerFocus = "focus-visible:ring-3 focus-visible:ring-ring/50";
 
-export function WorkspaceMenu({
+export const WorkspaceMenu = memo(function WorkspaceMenu({
   projectId,
   userId,
   name,
@@ -399,4 +399,4 @@ export function WorkspaceMenu({
       </div>
     </header>
   );
-}
+});

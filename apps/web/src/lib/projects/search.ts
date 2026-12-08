@@ -150,6 +150,99 @@ function resolveReplacement(
 }
 
 /**
+ * Searches one file for a literal query using whole-string `indexOf` and lazy
+ * line lookup, avoiding per-line regex execution and slicing on non-matching
+ * lines. Returns `null` if case-folding changes string length (rare Unicode
+ * characters like `İ`), in which case the caller falls back to the regex path.
+ */
+function searchLiteralInFile(
+  path: string,
+  text: string,
+  query: string,
+  matchCase: boolean,
+  replacement: string | undefined,
+  result: ProjectSearchResult,
+  limit: number,
+): boolean | null {
+  const needle = matchCase ? query : query.toLowerCase();
+  if (!matchCase && needle.length !== query.length) return null;
+  const haystack = matchCase ? text : text.toLowerCase();
+  if (!matchCase && haystack.length !== text.length) return null;
+
+  let hit = haystack.indexOf(needle, 0);
+  if (hit === -1) return false;
+
+  const matches: ProjectSearchMatch[] = [];
+  const queryLen = needle.length;
+  let line = 1;
+  let lineStart = 0;
+  let scanned = 0;
+
+  while (hit !== -1) {
+    if (result.total === limit) {
+      result.truncated = true;
+      if (matches.length) result.files.push({ path, matches });
+      return true;
+    }
+
+    // Lazily advance line number and lineStart from `scanned` to `hit`.
+    while (scanned < hit) {
+      const c = text.charCodeAt(scanned);
+      if (c === 13) {
+        line++;
+        scanned += text.charCodeAt(scanned + 1) === 10 ? 2 : 1;
+        lineStart = scanned;
+      } else if (c === 10) {
+        line++;
+        scanned++;
+        lineStart = scanned;
+      } else {
+        scanned++;
+      }
+    }
+
+    // Find end of the current line.
+    let lineEnd = hit + queryLen;
+    while (lineEnd < text.length) {
+      const c = text.charCodeAt(lineEnd);
+      if (c === 10 || c === 13) break;
+      lineEnd++;
+    }
+
+    const fromInLine = hit - lineStart;
+    const lineLength = lineEnd - lineStart;
+    const sliceStart = Math.max(0, fromInLine - previewContext);
+    const sliceEnd = Math.min(
+      lineLength,
+      fromInLine + queryLen + previewContext,
+    );
+    const prefix = sliceStart > 0 ? "…" : "";
+    const matched = text.slice(hit, hit + queryLen);
+    const matchEntry: ProjectSearchMatch = {
+      path,
+      line,
+      column: fromInLine + 1,
+      from: hit,
+      to: hit + queryLen,
+      match: matched,
+      preview: `${prefix}${text.slice(lineStart + sliceStart, lineStart + sliceEnd)}${sliceEnd < lineLength ? "…" : ""}`,
+      start: prefix.length + fromInLine - sliceStart,
+      end: prefix.length + fromInLine - sliceStart + queryLen,
+    };
+    if (replacement !== undefined) {
+      matchEntry.replacement = replacement;
+    }
+    matches.push(matchEntry);
+    result.total++;
+
+    hit = haystack.indexOf(needle, hit + queryLen);
+  }
+
+  if (matches.length) result.files.push({ path, matches });
+  return false;
+}
+
+/**
  * Finds literal or regex occurrences of `query` in project text files. Matches
  * do not span lines, and `limit` caps the total so a short query stays
  * responsive. Invalid regex patterns are reported in `result.error`.
@@ -165,15 +258,41 @@ export function searchProject(
   }: ProjectSearchOptions = {},
 ): ProjectSearchResult {
   const result: ProjectSearchResult = { files: [], total: 0, truncated: false };
-  const compiled = compileSearchPattern(query, { matchCase, regex });
-  if (!compiled) return result;
-  if ("error" in compiled) return { ...result, error: compiled.error };
-  const { pattern } = compiled;
+  if (!query || query.includes("\n") || query.includes("\r")) return result;
+  let pattern: RegExp | undefined;
+  if (regex) {
+    const compiled = compileSearchPattern(query, { matchCase, regex: true });
+    if (!compiled) return result;
+    if ("error" in compiled) return { ...result, error: compiled.error };
+    pattern = compiled.pattern;
+  }
   const sorted = [...sources].sort(([a], [b]) => a.localeCompare(b));
   for (const [path, text] of sorted) {
+    if (!regex) {
+      const truncated = searchLiteralInFile(
+        path,
+        text,
+        query,
+        matchCase,
+        replacement,
+        result,
+        limit,
+      );
+      if (truncated === true) return result;
+      if (truncated === false) continue;
+      // Unicode case-folding length mismatch: lazily compile regex fallback.
+      if (!pattern) {
+        const compiled = compileSearchPattern(query, {
+          matchCase,
+          regex: false,
+        });
+        if (!compiled || "error" in compiled) return result;
+        pattern = compiled.pattern;
+      }
+    }
     const matches: ProjectSearchMatch[] = [];
     for (const { line, offset, content } of eachLine(text)) {
-      for (const found of content.matchAll(pattern)) {
+      for (const found of content.matchAll(pattern!)) {
         const fromInLine = found.index;
         const matched = found[0];
         const length = matched.length;

@@ -32,12 +32,21 @@ export type SourceProseDiagnostic = {
   suggestions: ProseSuggestion[];
 };
 
+/** One incremental UTF-16 replacement sent to the Harper worker. */
+export type ProseTextDelta = {
+  from: number;
+  to: number;
+  insert: string;
+};
+
 export type DocumentCheckOptions = {
   docId: number;
   language: SpellingDialect;
   grammar: boolean;
-  /** Sent when the document text changed; omitted on background continuation. */
+  /** Sent on initial sync or after a worker restart; omitted when sending deltas or continuing. */
   text?: string;
+  /** Incremental UTF-16 deltas since the last sync for `docId`. */
+  changes?: ProseTextDelta[];
   viewportFrom: number;
   viewportTo: number;
   urgentOnly: boolean;
@@ -47,6 +56,8 @@ export type DocumentCheckOptions = {
 export type DocumentCheckResult = {
   diagnostics: SourceProseDiagnostic[];
   hasMore: boolean;
+  /** True when the worker had no cached document for `docId` (e.g. after a restart). */
+  needsFullText?: boolean;
 };
 
 export type ProseRequest =
@@ -62,9 +73,15 @@ export type ProseRequest =
       language: SpellingDialect;
       grammar: boolean;
       text?: string;
+      changes?: ProseTextDelta[];
       viewportFrom: number;
       viewportTo: number;
       urgentOnly: boolean;
+    }
+  | {
+      id: number;
+      type: "cancel-document";
+      docId: number;
     }
   | {
       id: number;
@@ -74,7 +91,13 @@ export type ProseRequest =
 
 export type ProseResponse =
   | { id: number; lints: ProseLint[][] }
-  | { id: number; diagnostics: SourceProseDiagnostic[]; hasMore: boolean }
+  | {
+      id: number;
+      diagnostics: SourceProseDiagnostic[];
+      hasMore: boolean;
+      needsFullText?: boolean;
+    }
+  | { id: number; cancelled: true }
   | { id: number; closed: true }
   | { id: number; error: string };
 
@@ -237,18 +260,30 @@ export function createProseChecker(
     },
     checkDocument({ signal, ...options }) {
       if (signal?.aborted) return new Promise(() => {});
+      const onAbort = () => {
+        void request({
+          type: "cancel-document",
+          docId: options.docId,
+        }).catch(() => {});
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
       const done = request({
         type: "check-document",
         ...options,
-      }).then((response) => {
-        if ("error" in response) throw new Error(response.error);
-        if (!("diagnostics" in response))
-          throw new Error("Unexpected response from grammar checker.");
-        return {
-          diagnostics: response.diagnostics,
-          hasMore: response.hasMore,
-        };
-      });
+      })
+        .then((response) => {
+          if ("error" in response) throw new Error(response.error);
+          if (!("diagnostics" in response))
+            throw new Error("Unexpected response from grammar checker.");
+          return {
+            diagnostics: response.diagnostics,
+            hasMore: response.hasMore,
+            ...(response.needsFullText && { needsFullText: true }),
+          };
+        })
+        .finally(() => {
+          signal?.removeEventListener("abort", onAbort);
+        });
       return signal
         ? done.then((value) =>
             signal.aborted ? new Promise<never>(() => {}) : value,

@@ -5,6 +5,7 @@ import { toast } from "@texfolia/ui/components/toast";
 import { cn } from "cn";
 import { DockviewReact, type DockviewReadyEvent } from "dockview-react";
 import {
+  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -166,6 +167,7 @@ export function ProjectWorkspace({
   const { id: projectId, name, assistantAvailable } = project;
   const { data: nodes } = useLiveQuery(files.nodes);
   const container = useRef<HTMLDivElement>(null);
+  const rightSidebarRef = useRef<HTMLDivElement>(null);
   const createRef = useRef<CreateNodeHandle | null>(null);
   const uploadRef = useRef<UploadSourceHandle | null>(null);
   const exportRef = useRef<ProjectExportHandle | null>(null);
@@ -734,6 +736,21 @@ export function ProjectWorkspace({
   const [store] = useState(() => createWorkspaceStore(state));
   useLayoutEffect(() => store.setState(state), [store, state]);
 
+  const closeRightSidebar = useCallback(
+    () => updateChrome({ rightOpen: false }),
+    [updateChrome],
+  );
+  const previewRightWidth = useCallback((width: number) => {
+    rightSidebarRef.current?.style.setProperty(
+      "--right-sidebar-width",
+      `${width}px`,
+    );
+  }, []);
+  const commitRightWidth = useCallback(
+    (rightWidth: number) => updateChrome({ rightWidth }),
+    [updateChrome],
+  );
+
   function onReady({ api: dock }: DockviewReadyEvent) {
     panels.connect(dock);
     for (const [id, value] of Object.entries(project.sourceContents)) {
@@ -842,12 +859,19 @@ export function ProjectWorkspace({
               <SidebarResize
                 side="right"
                 width={chrome.rightWidth}
-                onResize={(rightWidth) => updateChrome({ rightWidth })}
+                onPreview={previewRightWidth}
+                onResize={commitRightWidth}
               />
             )}
             <div
+              ref={rightSidebarRef}
               hidden={!chrome.rightOpen}
-              style={{ width: chrome.rightWidth }}
+              style={
+                {
+                  "--right-sidebar-width": `${chrome.rightWidth}px`,
+                  width: "var(--right-sidebar-width)",
+                } as CSSProperties
+              }
               className="z-30 h-full min-w-0 shrink-0 max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:max-w-[85%] [&[hidden]]:hidden"
             >
               <ProjectSidebar
@@ -860,7 +884,7 @@ export function ProjectWorkspace({
                 onOpenGenerated={panels.openGenerated}
                 sources={sources.sourceFiles}
                 view={chrome.rightView}
-                onClose={() => updateChrome({ rightOpen: false })}
+                onClose={closeRightSidebar}
                 createRef={createRef}
                 uploadRef={uploadRef}
                 exportRef={exportRef}
