@@ -165,6 +165,7 @@ function FileEditor({
       id={params.node.id}
       panelApi={panelApi}
       file={collaboration}
+      preloadedContent={drafts.get(params.node.id)?.value}
       canWrite={canWrite}
       filename={params.node.name}
       completion={completion}

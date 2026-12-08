@@ -1,3 +1,4 @@
+import type { BuildSnapshot } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import {
   member,
@@ -25,7 +26,7 @@ import type { SourceBucket } from "#/lib/storage/server";
 import { lockProject } from "./access";
 import { projectMainFile } from "./main-file";
 import { projectMetadataHash } from "./metadata";
-import { gitVersion, liveNodes, metadataOf } from "./metadata.server";
+import { gitState, liveNodes, metadataOf } from "./metadata.server";
 import { projectPaths } from "./paths";
 import { projectSettings } from "./project-config";
 import type {
@@ -360,16 +361,23 @@ export async function getProject({
   ownerId,
   projectId,
   bucket,
-  metadataEvents,
+  openState,
 }: ProjectOwner & {
   projectId: string;
   bucket?: SourceBucket;
   /**
-   * Reads the version of the project's metadata events, for a workspace
-   * opening: it skips its first metadata request when no event is newer.
+   * Reads the metadata events version and latest build snapshot from the
+   * project's coordinator in parallel with access checking, so opening skips
+   * its first metadata request and knows the compiled PDF URL immediately.
    */
-  metadataEvents?: (projectId: string) => Promise<number | undefined>;
+  openState?: (
+    projectId: string,
+  ) => Promise<{ eventsVersion: number; build: BuildSnapshot } | undefined>;
 }) {
+  // Start the BUILDS coordinator RPC in parallel with lockProject; if access is
+  // denied lockProject throws and the result is discarded. Reading before
+  // liveNodes guarantees any change those reads miss has a newer eventsVersion.
+  const openStatePromise = openState?.(projectId).catch(() => undefined);
   // Reads without locks, like the metadata a workspace polls: a save holds
   // the project row lock every few seconds, and opening must not queue behind
   // it. A change these reads miss bumps the events version read first.
@@ -387,20 +395,17 @@ export async function getProject({
     access: "read",
     lock: "none",
   });
-  // Read before the files, so any change they miss is newer than it.
-  const eventsVersion = await metadataEvents?.(projectId).catch(
-    () => undefined,
-  );
+  const openedState = await openStatePromise;
   const [rows, comments, git, assistantAvailable] = await Promise.all([
     liveNodes(db, projectId),
     commentsVersion(db, projectId, canComment),
-    gitVersion(db, projectId),
+    gitState(db, projectId),
     hasAiEntitlement(db, ownerId, found.organizationId),
   ]);
   const metadata = {
     ...metadataOf(rows, { canWrite, canComment }),
     commentsVersion: comments,
-    gitVersion: git,
+    gitVersion: git.gitVersion,
   };
   // Preload texfolia.toml, which says which file is the main one, and the main
   // file, at the same time: the main file is the default one unless the
@@ -427,10 +432,15 @@ export async function getProject({
   const defaultMain = textNode(projectMainFile(paths, null)?.id);
   await Promise.all([preload(configNode), preload(defaultMain)]);
   const configText = configNode ? sourceContents[configNode.id] : undefined;
-  const config =
-    configText !== undefined ? parseConfig(configText).config : undefined;
+  const parsedConfig =
+    configText !== undefined
+      ? parseConfig(configText, CONFIG_FILENAME)
+      : undefined;
   await preload(
-    textNode(projectMainFile(paths, projectSettings(config).mainFile)?.id),
+    textNode(
+      projectMainFile(paths, projectSettings(parsedConfig?.config).mainFile)
+        ?.id,
+    ),
   );
   return {
     ...found,
@@ -441,13 +451,16 @@ export async function getProject({
     sourceVersions: metadata.sourceVersions,
     sourceContents,
     commentsVersion: comments,
-    gitVersion: git,
+    gitVersion: git.gitVersion,
+    gitBranch: git.gitBranch,
+    initialBuild: openedState?.build ?? null,
+    initialConfig: parsedConfig?.config,
     assistantAvailable,
     // What the workspace's metadata requests would answer now, for opening.
-    opened: metadataEvents
+    opened: openState
       ? {
           etag: weakEtag(await projectMetadataHash(metadata)),
-          eventsVersion,
+          eventsVersion: openedState?.eventsVersion,
         }
       : undefined,
   };

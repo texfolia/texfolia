@@ -33,7 +33,7 @@ import {
   recordPreviewTiming,
   reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
-import { readBuildFile } from "#/lib/builds/storage";
+import { buildFileResponse, readBuildFileObject } from "#/lib/builds/storage";
 import { lockProject } from "#/lib/projects/access";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
@@ -578,7 +578,7 @@ export const compileHandlers = {
       return compileHistory(context.db, params.projectId, url);
     if (url.searchParams.has("job"))
       return readJob({ request, params, context }, url, denied.userId);
-    return readProjectBuild(params.projectId, url);
+    return readProjectBuild(request, params.projectId, url);
   },
 };
 
@@ -620,30 +620,37 @@ async function compileHistory(db: Db, projectId: string, url: URL) {
   });
 }
 
-async function readProjectBuild(projectId: string, url: URL) {
+async function readProjectBuild(request: Request, projectId: string, url: URL) {
   try {
     const file = url.searchParams.get("file");
     if (file !== null) {
       const version = url.searchParams.get("version") ?? undefined;
-      // A version names a saved output, which storage serves directly. Without
-      // one, the coordinator knows which output is the latest.
+      const contentType = file.endsWith(".pdf")
+        ? "application/pdf"
+        : file.endsWith(".log")
+          ? "text/plain; charset=utf-8"
+          : "application/octet-stream";
+      const baseHeaders = {
+        "Content-Type": contentType,
+        "Cache-Control": version ? immutableArtifact : "no-store",
+        "X-Content-Type-Options": "nosniff",
+      };
+      // A version names a saved output, which storage serves directly with
+      // Content-Length, ETag, and Range pass-through. Without one, the
+      // coordinator knows which output is the latest.
+      if (file && version !== undefined) {
+        const object = await readBuildFileObject(projectId, version, {
+          path: file,
+          range: request.headers.has("Range") ? request.headers : undefined,
+        });
+        return object
+          ? buildFileResponse(object, baseHeaders, request.headers)
+          : json({ error: "Build file not found" }, 404);
+      }
       const body =
-        file &&
-        (version === undefined
-          ? await (await buildsFor(projectId)).file(projectId, file)
-          : await readBuildFile(projectId, version, { path: file }));
+        file && (await (await buildsFor(projectId)).file(projectId, file));
       return body
-        ? new Response(body, {
-            headers: {
-              "Content-Type": file.endsWith(".pdf")
-                ? "application/pdf"
-                : file.endsWith(".log")
-                  ? "text/plain; charset=utf-8"
-                  : "application/octet-stream",
-              "Cache-Control": version ? immutableArtifact : "no-store",
-              "X-Content-Type-Options": "nosniff",
-            },
-          })
+        ? new Response(body, { headers: baseHeaders })
         : json({ error: "Build file not found" }, 404);
     }
     return json(await (await buildsFor(projectId)).snapshot(projectId));
@@ -694,22 +701,29 @@ async function readPreview(
 }
 
 async function readArtifact(
+  request: Request,
   projectId: string,
   job: Pick<typeof projectJob.$inferSelect, "id" | "status" | "objectKey">,
 ) {
+  const baseHeaders = {
+    "Cache-Control": immutableArtifact,
+    "Content-Type": "application/pdf",
+  };
   // Postgres names a finished build's PDF, so storage serves it directly. Until
   // the coordinator's result reaches Postgres, the coordinator serves it.
-  const body =
-    job.status === "succeeded"
-      ? job.objectKey && (await readBuildFile(projectId, job.objectKey))
-      : await (await buildsFor(projectId)).artifact(projectId, job.id);
+  if (job.status === "succeeded") {
+    const object =
+      job.objectKey &&
+      (await readBuildFileObject(projectId, job.objectKey, {
+        range: request.headers.has("Range") ? request.headers : undefined,
+      }));
+    return object
+      ? buildFileResponse(object, baseHeaders, request.headers)
+      : json({ error: "PDF not found" }, 404);
+  }
+  const body = await (await buildsFor(projectId)).artifact(projectId, job.id);
   return body
-    ? new Response(body, {
-        headers: {
-          "Cache-Control": immutableArtifact,
-          "Content-Type": "application/pdf",
-        },
-      })
+    ? new Response(body, { headers: baseHeaders })
     : json({ error: "PDF not found" }, 404);
 }
 
@@ -743,7 +757,7 @@ async function readJob(
       return await readPreview(request, projectId, id, userId);
     if (url.searchParams.get("artifact") === "pdf")
       return job.status !== "failed"
-        ? await readArtifact(projectId, job)
+        ? await readArtifact(request, projectId, job)
         : json({ error: "PDF not found" }, 404);
     return await readJobStatus(db, projectId, job);
   } catch (error) {

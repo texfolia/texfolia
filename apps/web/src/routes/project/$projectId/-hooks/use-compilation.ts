@@ -61,7 +61,10 @@ const missedEditMs = 1000;
  * One report marks the shared build stale until another build starts, so
  * edits after the first are reported again only once a new build appears.
  */
-function useEditNotifications(projectId: string) {
+function useEditNotifications(
+  projectId: string,
+  initialBuildId?: string | null,
+) {
   const editorId = useRef(crypto.randomUUID());
   const sequence = useRef(0);
   const notified = useRef(0);
@@ -71,7 +74,7 @@ function useEditNotifications(projectId: string) {
   const unreportedAt = useRef<number | undefined>(undefined);
   // Identifies the report being sent, so a superseded one stops retrying.
   const attempt = useRef(0);
-  const lastBuild = useRef<string | null | undefined>(undefined);
+  const lastBuild = useRef<string | null | undefined>(initialBuildId);
   const closed = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -162,6 +165,7 @@ export function useCompilation({
   revision,
   afterIdle,
   fastPreview,
+  initialBuild,
   saveSources,
   saveInProgress,
   sourceFiles,
@@ -174,11 +178,15 @@ export function useCompilation({
   revision: RefObject<number>;
   afterIdle: number;
   fastPreview: boolean;
+  /** Latest build snapshot returned by `openProject`, before the WS connects. */
+  initialBuild?: BuildSnapshot | null;
   saveSources: () => Promise<boolean>;
   saveInProgress: () => boolean;
   sourceFiles: () => Promise<{ metadataVersion: string }>;
 }) {
-  const [build, setBuild] = useState<BuildSnapshot | null>(null);
+  const [build, setBuild] = useState<BuildSnapshot | null>(
+    () => initialBuild ?? null,
+  );
   const [compiling, setCompiling] = useState(false);
   const [compileError, setCompileError] = useState("");
   const [compileProblems, setCompileProblems] = useState<FileDiagnostic[]>([]);
@@ -194,14 +202,17 @@ export function useCompilation({
   const compilation = useRef<AbortController | null>(null);
   const buildEvents = useRef<ProjectBuildEvents | null>(null);
   // The newest snapshot, read by compiles that finish after it arrives.
-  const latestBuild = useRef<BuildSnapshot | null>(null);
+  const latestBuild = useRef<BuildSnapshot | null>(initialBuild ?? null);
   const lastEditAt = useRef<number | null>(null);
   const autoCompileTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   // Set when a usage limit rejects a build; a manual compile resumes.
   const autoCompilePaused = useRef(false);
-  const edits = useEditNotifications(projectId);
+  const edits = useEditNotifications(
+    projectId,
+    initialBuild ? (initialBuild.current?.id ?? null) : undefined,
+  );
   const shared = useSharedPdf({
     projectId,
     build,

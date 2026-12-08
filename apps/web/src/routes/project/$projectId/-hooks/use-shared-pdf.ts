@@ -12,6 +12,7 @@ import {
   sharedPdfStep,
   shownPdfBuildId,
 } from "#/lib/compile/shared-pdf";
+import { preloadPdfViewer } from "#/routes/project/$projectId/-components/pdf-preload";
 
 /**
  * Follows the project's shared PDF, showing this tab's own builds until the
@@ -41,6 +42,10 @@ export function useSharedPdf({
     build.artifacts?.id === build.current.id
       ? build.current.id
       : null;
+  useEffect(() => {
+    if (sharedUrl) void preloadPdfViewer().catch(() => {});
+  }, [sharedUrl]);
+
   useEffect(() => {
     if (step.kind === "clear") dispatch({ type: "cleared" });
     if (!stepUrl) return;

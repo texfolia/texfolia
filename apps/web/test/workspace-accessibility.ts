@@ -87,6 +87,7 @@ const workspace = await startWorkspace({
   },
 });
 threads = [thread("first", "Line 2."), thread("second", "Line 5.")];
+project.commentsVersion = "2:1:c";
 
 const browser = await chromium.launch({ headless: true });
 const screenshots = process.env.SCREENSHOT_DIR;

@@ -14,7 +14,9 @@ import {
   useWorkspaceActions,
 } from "#/lib/workspace/workspace-provider";
 
-const PdfViewer = lazy(() => import("./pdf"));
+import { preloadPdfViewer } from "./pdf-preload";
+
+const PdfViewer = lazy(preloadPdfViewer);
 export function GeneratedFile({
   params,
 }: IDockviewPanelProps<{ path: string }>) {

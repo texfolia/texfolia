@@ -35,13 +35,13 @@ export const newConfigText = `# Texfolia project settings, shared by everyone in
 `;
 
 /**
- * Whether the WebAssembly core that reads texfolia.toml has loaded. The
- * project route starts loading it, so it's usually ready on first render.
+ * Whether the WebAssembly core that reads texfolia.toml has loaded. Only
+ * triggers WASM loading when a project actually has a `texfolia.toml`.
  */
-function useConfigParserReady() {
+function useConfigParserReady(needed: boolean) {
   const [ready, setReady] = useState(isLintReady);
   useEffect(() => {
-    if (ready) return;
+    if (ready || !needed) return;
     let live = true;
     initLint().then(
       () => live && setReady(true),
@@ -50,7 +50,7 @@ function useConfigParserReady() {
     return () => {
       live = false;
     };
-  }, [ready]);
+  }, [ready, needed]);
   return ready;
 }
 
@@ -64,6 +64,7 @@ function useConfigParserReady() {
 export function useToolchainConfig(
   nodes: readonly ProjectNode[],
   drafts: FileDrafts,
+  initialConfig?: Config,
 ): {
   id: string | undefined;
   text: string | undefined;
@@ -78,16 +79,25 @@ export function useToolchainConfig(
   const text = useSyncExternalStore(drafts.subscribe, () =>
     id === undefined ? undefined : drafts.get(id)?.value,
   );
-  const ready = useConfigParserReady();
+  const ready = useConfigParserReady(id !== undefined);
   return useMemo(() => {
-    // Until the parser loads, the defaults apply, as they do with no file.
-    if (text === undefined || !ready)
+    if (text === undefined)
       return {
         id,
         text,
         config: undefined,
         problems: noProblems,
         settings: projectSettings(undefined),
+      };
+    // Before WASM finishes initializing in the browser, use the config parsed
+    // server-side by `openProject` so settings apply on first render.
+    if (!ready)
+      return {
+        id,
+        text,
+        config: initialConfig,
+        problems: noProblems,
+        settings: projectSettings(initialConfig),
       };
     const { config, diagnostics } = parseConfig(text, CONFIG_FILENAME);
     return {
@@ -100,7 +110,7 @@ export function useToolchainConfig(
       })),
       settings: projectSettings(config),
     };
-  }, [id, text, ready]);
+  }, [id, text, ready, initialConfig]);
 }
 
 /**

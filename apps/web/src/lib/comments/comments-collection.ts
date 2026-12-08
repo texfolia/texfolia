@@ -61,9 +61,13 @@ type PendingInsertAction = {
   resolveId: (threadId: string) => void;
 };
 
-export function createCommentsStore(projectId: string, api: CommentsApi) {
+export function createCommentsStore(
+  projectId: string,
+  api: CommentsApi,
+  initialMeta?: CommentsMeta,
+) {
   const queryClient = createCollectionQueryClient();
-  let meta: CommentsMeta | undefined;
+  let meta: CommentsMeta | undefined = initialMeta;
   const listeners = new Set<() => void>();
   const pendingInserts = new Map<string, PendingInsertAction>();
   const pendingUpdates = new Map<string, PendingUpdateAction[]>();
@@ -99,6 +103,7 @@ export function createCommentsStore(projectId: string, api: CommentsApi) {
   const { collection: threads } = createQueryCollection<CommentThread>({
     queryClient,
     queryKey: ["project-comments", projectId],
+    initialData: [],
     queryFn: async () => {
       const response = await api.listComments(projectId);
       emitMeta({
@@ -185,6 +190,13 @@ export function createCommentsStore(projectId: string, api: CommentsApi) {
       return () => {
         listeners.delete(listener);
       };
+    },
+    setMeta(next: CommentsMeta) {
+      emitMeta(next);
+    },
+    async clear() {
+      const keys = [...threads.keys()];
+      for (const key of keys) await threads.utils.writeDelete(key);
     },
     async refresh() {
       await threads.utils.refetch({ throwOnError: true });

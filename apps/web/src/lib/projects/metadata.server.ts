@@ -6,15 +6,25 @@ import { commentsVersion } from "#/lib/comments/project-comments.server";
 
 import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
 
+export async function gitState(tx: ProjectTransaction | Db, projectId: string) {
+  const [linked] = await tx
+    .select({
+      objectKey: projectGit.objectKey,
+      branch: projectGit.branch,
+    })
+    .from(projectGit)
+    .where(eq(projectGit.projectId, projectId));
+  return {
+    gitVersion: linked?.objectKey ?? "",
+    gitBranch: linked?.branch ?? null,
+  };
+}
+
 export async function gitVersion(
   tx: ProjectTransaction | Db,
   projectId: string,
 ) {
-  const [linked] = await tx
-    .select({ objectKey: projectGit.objectKey })
-    .from(projectGit)
-    .where(eq(projectGit.projectId, projectId));
-  return linked?.objectKey ?? "";
+  return (await gitState(tx, projectId)).gitVersion;
 }
 
 export function liveNodes(tx: ProjectTransaction | Db, projectId: string) {

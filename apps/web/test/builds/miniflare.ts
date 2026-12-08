@@ -12,6 +12,12 @@ export class ProjectBuilds extends DurableObject {
   metadataEventsVersion() {
     return this.metadataVersion;
   }
+  async openState(projectId) {
+    return {
+      eventsVersion: this.metadataVersion,
+      build: await this.snapshot(projectId),
+    };
+  }
   invalidateAccess(userIds) {
     this.notifyMetadata();
   }

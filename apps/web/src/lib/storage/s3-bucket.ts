@@ -81,25 +81,44 @@ export function s3Bucket(config: S3BucketConfig): R2Bucket {
 
   const bucket = {
     async get(key: string, options?: R2GetOptions) {
-      const offset =
-        options?.range && "offset" in options.range
-          ? options.range.offset
-          : undefined;
+      let rangeHeader: string | undefined;
+      const range = options?.range;
+      if (range instanceof Headers) {
+        rangeHeader = range.get("Range") ?? undefined;
+      } else if (range && "suffix" in range && range.suffix !== undefined) {
+        rangeHeader = `bytes=-${range.suffix}`;
+      } else if (range && "offset" in range && range.offset !== undefined) {
+        const end =
+          "length" in range && range.length !== undefined
+            ? range.offset + range.length - 1
+            : "";
+        rangeHeader = `bytes=${range.offset}-${end}`;
+      }
       const response = await send(
         objectUrl(key),
-        { headers: offset ? { Range: `bytes=${offset}-` } : {} },
+        { headers: rangeHeader ? { Range: rangeHeader } : {} },
         [404],
       );
       if (response.status === 404) {
         await response.body?.cancel();
         return null;
       }
+      const contentRange = response.headers.get("Content-Range");
+      const rangeMatch = contentRange?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
       const total =
-        response.headers.get("Content-Range")?.split("/")[1] ??
+        rangeMatch?.[3] ??
+        contentRange?.split("/")[1] ??
         response.headers.get("Content-Length");
+      const resolvedRange = rangeMatch
+        ? {
+            offset: Number(rangeMatch[1]),
+            length: Number(rangeMatch[2]) - Number(rangeMatch[1]) + 1,
+          }
+        : undefined;
       const object: R2ObjectBody = Object.assign(
         objectHead(key, response.headers, Number(total)),
         {
+          ...(resolvedRange ? { range: resolvedRange } : {}),
           body: response.body!,
           get bodyUsed() {
             return response.bodyUsed;

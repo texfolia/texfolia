@@ -127,6 +127,22 @@ const VisualEditor = lazyPanel<EditorProps>("The visual editor", async () => {
 // A constant, because a new object makes CodeMirror rebuild its extensions.
 const basicSetup = { history: false };
 
+function PreloadedEditor({ value }: { value: string }) {
+  const theme = editorTheme(useTheme((state) => state.theme));
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <CodeMirror
+        value={value}
+        theme={theme}
+        basicSetup={basicSetup}
+        readOnly
+        editable={false}
+        className="min-h-0 flex-1 overflow-hidden text-sm [&_.cm-editor]:h-full [&_.cm-scroller]:overflow-auto"
+      />
+    </div>
+  );
+}
+
 /** What a dock tab passes through to its editor. */
 type EditorOptions = {
   filename: string;
@@ -189,6 +205,7 @@ export function DocumentEditor({
   id,
   panelApi,
   file,
+  preloadedContent,
   canWrite,
   jump: requestedJump,
   onAddReference,
@@ -199,6 +216,8 @@ export function DocumentEditor({
   id: string;
   panelApi: IDockviewPanelProps["api"];
   file: CollaborativeFile | undefined;
+  /** Preloaded source text shown read-only while Yjs syncs. */
+  preloadedContent?: string;
   canWrite: boolean;
   jump?: Workspace["jump"];
 }) {
@@ -282,12 +301,16 @@ export function DocumentEditor({
   }, [visible, file, mode]);
   const jump =
     requestedJump !== appliedJump.current ? requestedJump : undefined;
-  if (!file || !status?.ready)
+  if (!file || !status?.ready) {
+    if (!visible) return null;
+    if (!status?.error && preloadedContent !== undefined)
+      return <PreloadedEditor value={preloadedContent} />;
     return (
       <p role="status" className="p-4 text-sm">
         {status?.error || "Connecting to collaboration…"}
       </p>
     );
+  }
   if (!visible) return null;
   const readOnly = !canWrite || !status.canWrite;
   const Mode = mode === "visual" ? VisualEditor : Editor;
