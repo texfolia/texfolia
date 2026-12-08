@@ -20,6 +20,29 @@ export type SourceEditing = {
 };
 
 const openers = new WeakMap<Node, () => void>();
+const pendingMathRenders = new WeakMap<Element, () => void>();
+let mathObserver: IntersectionObserver | null = null;
+
+function getMathObserver(): IntersectionObserver | null {
+  if (typeof IntersectionObserver === "undefined") return null;
+  if (!mathObserver) {
+    mathObserver = new IntersectionObserver(
+      (entries, observer) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const run = pendingMathRenders.get(entry.target);
+          if (run) {
+            pendingMathRenders.delete(entry.target);
+            observer.unobserve(entry.target);
+            run();
+          }
+        }
+      },
+      { rootMargin: "300px 0px" },
+    );
+  }
+  return mathObserver;
+}
 
 /** Opens the source of the selected raw or math node for editing. */
 export function openSelectedSource(view: EditorView) {
@@ -104,6 +127,8 @@ class SourceView implements NodeView {
   private editor: HTMLTextAreaElement | null = null;
   private renders = 0;
   private expanded = false;
+  private mathVisible = false;
+  private observedMath = false;
 
   constructor(
     private node: ProseMirrorNode,
@@ -126,6 +151,40 @@ class SourceView implements NodeView {
     this.render();
   }
 
+  private unobserveMath() {
+    if (!this.observedMath) return;
+    this.observedMath = false;
+    pendingMathRenders.delete(this.dom);
+    mathObserver?.unobserve(this.dom);
+  }
+
+  private scheduleMathRender(target: HTMLElement, raw: string, render: number) {
+    const observer = this.mathVisible ? null : getMathObserver();
+    if (!observer) {
+      renderMath(
+        target,
+        raw,
+        this.editing.macros?.(),
+        () => render === this.renders,
+      );
+      return;
+    }
+    target.textContent = raw;
+    pendingMathRenders.set(this.dom, () => {
+      this.observedMath = false;
+      if (render !== this.renders) return;
+      this.mathVisible = true;
+      renderMath(
+        target,
+        raw,
+        this.editing.macros?.(),
+        () => render === this.renders,
+      );
+    });
+    this.observedMath = true;
+    observer.observe(this.dom);
+  }
+
   private get raw() {
     return String(this.node.attrs.raw ?? "");
   }
@@ -137,6 +196,7 @@ class SourceView implements NodeView {
   }
 
   private render() {
+    this.unobserveMath();
     const raw = this.raw;
     const kind = this.kind;
     const render = ++this.renders;
@@ -150,12 +210,7 @@ class SourceView implements NodeView {
     if (this.node.isInline) {
       switch (kind) {
         case "math":
-          renderMath(
-            body,
-            raw,
-            this.editing.macros?.(),
-            () => render === this.renders,
-          );
+          this.scheduleMathRender(body, raw, render);
           return;
         case "cite":
           body.textContent = `[${lastArgument(raw)
@@ -195,12 +250,7 @@ class SourceView implements NodeView {
     if (kind === "math") {
       const formula = document.createElement("div");
       formula.className = "rt-formula";
-      renderMath(
-        formula,
-        raw,
-        this.editing.macros?.(),
-        () => render === this.renders,
-      );
+      this.scheduleMathRender(formula, raw, render);
       body.appendChild(formula);
       return;
     }
@@ -260,6 +310,7 @@ class SourceView implements NodeView {
 
   open() {
     if (this.editor || this.editing.readOnly()) return;
+    this.unobserveMath();
     const textarea = document.createElement("textarea");
     textarea.className = "rt-source";
     textarea.value = this.raw;
@@ -337,6 +388,7 @@ class SourceView implements NodeView {
   }
 
   destroy() {
+    this.unobserveMath();
     openers.delete(this.dom);
   }
 }

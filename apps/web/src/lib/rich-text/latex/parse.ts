@@ -4,6 +4,7 @@ import { SourceWriter } from "../source-map";
 import { type LatexInlineKind, latexSchema, type RawBlockKind } from "./schema";
 import {
   blockSource,
+  latexBlockSeparator,
   serializeLatex,
   unescapeUrl,
   writeInline,
@@ -705,13 +706,37 @@ class Parser {
   }
 }
 
+/**
+ * Verifies that every adjacent top-level block pair keeps its exact source gap
+ * under `latexBlockSeparator`, avoiding a redundant full-document serialization.
+ */
+function separatorsMatch(doc: ProseMirrorNode): boolean {
+  const count = doc.childCount;
+  for (let i = 0; i < count - 1; i++) {
+    const child = doc.child(i);
+    const next = doc.child(i + 1);
+    if (latexBlockSeparator(child, next) !== String(child.attrs.gap ?? "")) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** The visual document of some LaTeX source. */
 export function parseLatex(source: string, schema: Schema = latexSchema) {
   const parser = new Parser(source, schema);
   try {
     const doc = schema.nodes.doc!.create(null, parser.document());
     doc.check();
-    if (serializeLatex(doc) === source) return doc;
+    // Every block is already verified by `checked()` or kept raw; checking
+    // block separators is O(blocks) and avoids a redundant 3rd full-doc
+    // serialization in production (still assert full round-trip in DEV).
+    if (
+      separatorsMatch(doc) &&
+      (!import.meta.env?.DEV || serializeLatex(doc) === source)
+    ) {
+      return doc;
+    }
   } catch {
     // Falls back to one raw block.
   }

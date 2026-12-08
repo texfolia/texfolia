@@ -28,14 +28,17 @@ export function useSourceEditor({
   editorProps?: EditorProps;
 }) {
   // Read once per editor; the binding keeps it current from then on.
-  const content = useMemo(
-    () => format.parse(file.text.toString(), getSchema(extensions)).toJSON(),
-    [file, format, extensions],
-  );
+  const initial = useMemo(() => {
+    const source = file.text.toString();
+    return {
+      source,
+      content: format.parse(source, getSchema(extensions)).toJSON(),
+    };
+  }, [file, format, extensions]);
   const editor = useEditor(
     {
       extensions,
-      content,
+      content: initial.content,
       editable: !readOnly,
       immediatelyRender: false,
       shouldRerenderOnTransaction: false,
@@ -46,13 +49,19 @@ export function useSourceEditor({
   const [binding, setBinding] = useState<SourceBinding | null>(null);
   useEffect(() => {
     if (!editor) return;
-    const created = new SourceBinding(editor, file, format);
+    const created = new SourceBinding(
+      editor,
+      file,
+      format,
+      undefined,
+      initial.source,
+    );
     setBinding(created);
     return () => {
       created.destroy();
       setBinding(null);
     };
-  }, [editor, file, format]);
+  }, [editor, file, format, initial.source]);
   useEffect(() => {
     if (editor && !editor.isDestroyed && editor.isEditable === readOnly)
       editor.setEditable(!readOnly);

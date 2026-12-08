@@ -244,92 +244,135 @@ function blockMap(entry: BlockEntry, format: SourceFormat) {
   return entry.map;
 }
 
+type BlockIndex = {
+  entries: BlockEntry[];
+  /** Cumulative ProseMirror start offset of each block. */
+  docStarts: number[];
+  /** Cumulative source start offset of each block. */
+  srcStarts: number[];
+  /** 1-based line number at the start of each block. */
+  lineStarts: number[];
+  /** Global source offset of the last `\n` strictly before each block, or -1. */
+  prevNewlines: number[];
+};
+
+function recomputePrefixArrays(index: BlockIndex, from = 0) {
+  const { entries, docStarts, srcStarts, lineStarts, prevNewlines } = index;
+  const count = entries.length;
+  docStarts.length = count;
+  srcStarts.length = count;
+  lineStarts.length = count;
+  prevNewlines.length = count;
+  let docPos =
+    from > 0 ? docStarts[from - 1]! + entries[from - 1]!.node.nodeSize : 0;
+  let srcPos =
+    from > 0 ? srcStarts[from - 1]! + entries[from - 1]!.srcLength : 0;
+  let line = from > 0 ? lineStarts[from - 1]! + entries[from - 1]!.newlines : 1;
+  let lastNl =
+    from > 0
+      ? entries[from - 1]!.lastNewline >= 0
+        ? srcStarts[from - 1]! + entries[from - 1]!.lastNewline
+        : prevNewlines[from - 1]!
+      : -1;
+  for (let i = from; i < count; i++) {
+    const entry = entries[i]!;
+    docStarts[i] = docPos;
+    srcStarts[i] = srcPos;
+    lineStarts[i] = line;
+    prevNewlines[i] = lastNl;
+    docPos += entry.node.nodeSize;
+    if (entry.lastNewline >= 0) lastNl = srcPos + entry.lastNewline;
+    srcPos += entry.srcLength;
+    line += entry.newlines;
+  }
+}
+
+/** Last index `i` in sorted `starts` with `starts[i] <= target`, clamped to `[0, n - 1]`. */
+function findBlockIndex(starts: readonly number[], target: number): number {
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (starts[mid]! <= target) low = mid + 1;
+    else high = mid;
+  }
+  return Math.max(0, low - 1);
+}
+
 function blocksToSource(
-  blocks: readonly BlockEntry[],
+  index: BlockIndex,
   pos: number,
   bias: -1 | 1,
   format: SourceFormat,
 ) {
-  if (!blocks.length) return 0;
-  let docPos = 0;
-  let srcPos = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    const entry = blocks[i]!;
-    const blockEnd = docPos + entry.node.nodeSize;
-    if (pos < blockEnd) {
-      if (pos === docPos && i > 0 && bias < 0)
-        return srcPos - blocks[i - 1]!.sep.length;
-      return srcPos + blockMap(entry, format).toSource(pos - docPos, bias);
-    }
-    docPos = blockEnd;
-    srcPos += entry.srcLength;
+  const { entries, docStarts, srcStarts } = index;
+  if (!entries.length) return 0;
+  const i = findBlockIndex(docStarts, pos);
+  const entry = entries[i]!;
+  const docPos = docStarts[i]!;
+  const srcPos = srcStarts[i]!;
+  if (pos < docPos + entry.node.nodeSize) {
+    if (pos === docPos && i > 0 && bias < 0)
+      return srcPos - entries[i - 1]!.sep.length;
+    return srcPos + blockMap(entry, format).toSource(pos - docPos, bias);
   }
-  return srcPos - blocks.at(-1)!.sep.length;
+  const last = entries.at(-1)!;
+  return srcStarts.at(-1)! + last.srcLength - last.sep.length;
 }
 
 function blocksToPosition(
-  blocks: readonly BlockEntry[],
+  index: BlockIndex,
   src: number,
   format: SourceFormat,
 ) {
-  if (!blocks.length) return 0;
-  let docPos = 0;
-  let srcPos = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    const entry = blocks[i]!;
-    const blockSrcEnd = srcPos + entry.srcLength;
-    if (src < blockSrcEnd || i === blocks.length - 1)
-      return docPos + blockMap(entry, format).toPosition(src - srcPos);
-    docPos += entry.node.nodeSize;
-    srcPos = blockSrcEnd;
-  }
-  return docPos;
+  const { entries, docStarts, srcStarts } = index;
+  if (!entries.length) return 0;
+  const i = findBlockIndex(srcStarts, src);
+  return (
+    docStarts[i]! +
+    blockMap(entries[i]!, format).toPosition(src - srcStarts[i]!)
+  );
 }
 
-function blocksLineColumn(blocks: readonly BlockEntry[], offset: number) {
-  let line = 1;
-  let srcPos = 0;
-  let lastNewlineGlobal = -1;
-  for (let i = 0; i < blocks.length; i++) {
-    const entry = blocks[i]!;
-    const blockEnd = srcPos + entry.srcLength;
-    if (offset < blockEnd || i === blocks.length - 1) {
-      const localOffset = Math.min(offset - srcPos, entry.srcLength);
-      const bodyLimit = Math.min(localOffset, entry.body.length);
-      for (
-        let at = entry.body.indexOf("\n");
-        at >= 0 && at < bodyLimit;
-        at = entry.body.indexOf("\n", at + 1)
-      ) {
-        line++;
-        lastNewlineGlobal = srcPos + at;
-      }
-      if (localOffset > entry.body.length) {
-        const sepLimit = localOffset - entry.body.length;
-        for (
-          let at = entry.sep.indexOf("\n");
-          at >= 0 && at < sepLimit;
-          at = entry.sep.indexOf("\n", at + 1)
-        ) {
-          line++;
-          lastNewlineGlobal = srcPos + entry.body.length + at;
-        }
-      }
-      return { line, column: offset - lastNewlineGlobal };
-    }
-    line += entry.newlines;
-    if (entry.lastNewline >= 0) lastNewlineGlobal = srcPos + entry.lastNewline;
-    srcPos = blockEnd;
+function blocksLineColumn(index: BlockIndex, offset: number) {
+  const { entries, srcStarts, lineStarts, prevNewlines } = index;
+  if (!entries.length) return { line: 1, column: 1 };
+  const i = findBlockIndex(srcStarts, offset);
+  const entry = entries[i]!;
+  const srcPos = srcStarts[i]!;
+  let line = lineStarts[i]!;
+  let lastNewlineGlobal = prevNewlines[i]!;
+  const localOffset = Math.min(Math.max(0, offset - srcPos), entry.srcLength);
+  const bodyLimit = Math.min(localOffset, entry.body.length);
+  for (
+    let at = entry.body.indexOf("\n");
+    at >= 0 && at < bodyLimit;
+    at = entry.body.indexOf("\n", at + 1)
+  ) {
+    line++;
+    lastNewlineGlobal = srcPos + at;
   }
-  return { line: 1, column: 1 };
+  if (localOffset > entry.body.length) {
+    const sepLimit = localOffset - entry.body.length;
+    for (
+      let at = entry.sep.indexOf("\n");
+      at >= 0 && at < sepLimit;
+      at = entry.sep.indexOf("\n", at + 1)
+    ) {
+      line++;
+      lastNewlineGlobal = srcPos + entry.body.length + at;
+    }
+  }
+  return { line, column: offset - lastNewlineGlobal };
 }
 
 const markdownFenceLine = /^[ ]{0,3}(?:`{3,}|~{3,})/m;
 
 export class SourceBinding {
   private settle: ReturnType<typeof setTimeout> | undefined;
+  private remoteTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
-  private blocks: BlockEntry[] | null = null;
+  private blocks: BlockIndex | null = null;
   private blocksDoc: ProseMirrorNode | null = null;
 
   constructor(
@@ -337,16 +380,29 @@ export class SourceBinding {
     readonly source: SourceText,
     readonly format: SourceFormat,
     private readonly settleMs = 800,
+    initialSource?: string,
+    private readonly remoteReconcileMs = 120,
   ) {
     source.undoManager?.addTrackedOrigin(this);
     source.text.observe(this.textChanged);
     editor.on("update", this.editorChanged);
-    this.reconcile();
+    // Skip the redundant mount parse when the editor was just initialized from
+    // the exact same source string.
+    if (
+      initialSource !== undefined &&
+      initialSource === source.text.toString()
+    ) {
+      this.rebuildBlockIndex(this.editor.state.doc);
+    } else {
+      this.reconcile();
+    }
   }
 
   destroy() {
     this.destroyed = true;
     clearTimeout(this.settle);
+    clearTimeout(this.remoteTimer);
+    this.remoteTimer = undefined;
     this.source.text.unobserve(this.textChanged);
     this.editor.off("update", this.editorChanged);
     this.source.undoManager?.removeTrackedOrigin(this);
@@ -444,7 +500,8 @@ export class SourceBinding {
     }
     const prevByNode = new Map<ProseMirrorNode, BlockEntry>();
     if (this.blocks) {
-      for (const entry of this.blocks) prevByNode.set(entry.node, entry);
+      for (const entry of this.blocks.entries)
+        prevByNode.set(entry.node, entry);
     }
     const count = doc.childCount;
     const next: BlockEntry[] = [];
@@ -464,7 +521,15 @@ export class SourceBinding {
       totalLength += entry.srcLength;
     }
     if (totalLength === this.source.text.length) {
-      this.blocks = next;
+      const index: BlockIndex = {
+        entries: next,
+        docStarts: [],
+        srcStarts: [],
+        lineStarts: [],
+        prevNewlines: [],
+      };
+      recomputePrefixArrays(index, 0);
+      this.blocks = index;
       this.blocksDoc = doc;
     } else {
       this.blocks = null;
@@ -475,6 +540,20 @@ export class SourceBinding {
   private textChanged = (_event: Y.YTextEvent, transaction: Y.Transaction) => {
     if (transaction.origin === this || this.destroyed) return;
     clearTimeout(this.settle);
+    if (!transaction.local && this.remoteReconcileMs > 0) {
+      // Coalesce bursts of remote peer keystrokes so Visual Editor doesn't run
+      // a full synchronous parse on every remote character.
+      this.blocks = null;
+      this.blocksDoc = null;
+      clearTimeout(this.remoteTimer);
+      this.remoteTimer = setTimeout(() => {
+        this.remoteTimer = undefined;
+        this.reconcile();
+      }, this.remoteReconcileMs);
+      return;
+    }
+    clearTimeout(this.remoteTimer);
+    this.remoteTimer = undefined;
     this.reconcile();
   };
 
@@ -510,7 +589,8 @@ export class SourceBinding {
   };
 
   private syncIncremental(nextDoc: ProseMirrorNode) {
-    const blocks = this.blocks!;
+    const index = this.blocks!;
+    const blocks = index.entries;
     const prevCount = blocks.length;
     const nextCount = nextDoc.childCount;
     const minCount = Math.min(prevCount, nextCount);
@@ -538,8 +618,12 @@ export class SourceBinding {
       const nextSep = this.format.blockSeparator!(prevEntry.node, nextSibling);
       if (nextSep !== prevEntry.sep) dirtyStart = start - 1;
     }
-    let srcStart = 0;
-    for (let i = 0; i < dirtyStart; i++) srcStart += blocks[i]!.srcLength;
+    const srcStart =
+      dirtyStart < index.srcStarts.length
+        ? index.srcStarts[dirtyStart]!
+        : blocks.length > 0
+          ? index.srcStarts.at(-1)! + blocks.at(-1)!.srcLength
+          : 0;
 
     let oldSlice = "";
     for (let i = dirtyStart; i < endPrev; i++) {
@@ -579,6 +663,7 @@ export class SourceBinding {
     }
 
     blocks.splice(dirtyStart, endPrev - dirtyStart, ...added);
+    recomputePrefixArrays(index, dirtyStart);
     this.blocksDoc = nextDoc;
   }
 
@@ -591,11 +676,12 @@ export class SourceBinding {
       this.settle = setTimeout(() => this.reconcileDirtyBlocks(), 300);
       return;
     }
-    const blocks = this.blocks;
-    if (!blocks || this.blocksDoc !== this.editor.state.doc) {
+    const blockIndex = this.blocks;
+    if (!blockIndex || this.blocksDoc !== this.editor.state.doc) {
       this.reconcile();
       return;
     }
+    const blocks = blockIndex.entries;
     const runs: { start: number; end: number }[] = [];
     let index = 0;
     while (index < blocks.length) {
@@ -623,12 +709,7 @@ export class SourceBinding {
 
     const state = this.editor.state;
     const kept = cursorParagraph(state);
-    const docStarts: number[] = [];
-    let docPos = 0;
-    for (const entry of blocks) {
-      docStarts.push(docPos);
-      docPos += entry.node.nodeSize;
-    }
+    const docStarts = blockIndex.docStarts;
 
     const tr = state.tr;
     let changed = false;

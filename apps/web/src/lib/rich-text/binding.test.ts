@@ -551,4 +551,56 @@ describe("SourceDecorations", () => {
 
     awareness.destroy();
   });
+
+  test("skips duplicate mount parse when initialSource matches and throttles remote Yjs edits", async () => {
+    const docA = new Y.Doc();
+    const textA = docA.getText("source");
+    const initial = "\\section{Intro}\nHello world.\n";
+    textA.insert(0, initial);
+
+    const docB = new Y.Doc();
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+    const textB = docB.getText("source");
+
+    let parseCalls = 0;
+    const countedFormat: SourceFormat = {
+      ...latex,
+      parse(src, schema) {
+        parseCalls++;
+        return latex.parse(src, schema);
+      },
+    };
+
+    const editor = new FakeEditor(countedFormat.parse(initial, latexSchema));
+
+    expect(parseCalls).toBe(1);
+
+    const binding = new SourceBinding(
+      editor as unknown as Editor,
+      { doc: docA, text: textA },
+      countedFormat,
+      800,
+      initial,
+      20,
+    );
+
+    expect(parseCalls).toBe(1);
+
+    for (const ch of ["!", "?", "."]) {
+      const sv = Y.encodeStateVector(docA);
+      textB.insert(textB.length, ch);
+      Y.applyUpdate(docA, Y.encodeStateAsUpdate(docB, sv));
+    }
+
+    expect(parseCalls).toBe(1);
+
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    expect(parseCalls).toBe(2);
+    expect(serializeLatex(editor.state.doc)).toBe(`${initial}!?.`);
+
+    binding.destroy();
+    docA.destroy();
+    docB.destroy();
+  });
 });
