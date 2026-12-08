@@ -3,6 +3,11 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { type BuildSnapshot, previewTimingSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import type {
+  CompileMessage,
+  CompileReply,
+} from "#/lib/collaboration/protocol";
+
 import { requestCompilation } from "./compile-project";
 import { reportCompilePreview, trackCompilePreview } from "./compile-telemetry";
 import { ProjectBuildEvents } from "./project-build-events";
@@ -18,6 +23,36 @@ const diagnostic = {
 } as const;
 
 const originalFetch = globalThis.fetch;
+
+// Asks the mocked fetch for a POST, which stands in for the collaboration room
+// that answers a compile request in the editor.
+async function submitThroughFetch(
+  message: CompileMessage,
+): Promise<CompileReply | null> {
+  const response = await fetch("/api/compile/project", {
+    method: "POST",
+    headers: {
+      "X-Compilation-Id": message.id,
+      ...(message.fast ? { "X-Fast-Preview": "1" } : {}),
+    },
+    body: JSON.stringify(message),
+  });
+  const body = v.parse(
+    v.object({
+      revision: v.optional(v.number()),
+      error: v.optional(v.string()),
+    }),
+    await response.json(),
+  );
+  return response.ok
+    ? { type: "compiled", id: message.id, revision: body.revision }
+    : {
+        type: "compile-failed",
+        id: message.id,
+        status: response.status,
+        error: body.error ?? "Compilation failed",
+      };
+}
 const streams: ProjectBuildEvents[] = [];
 
 // Stands in for every socket a build stream opens, in turn.
@@ -105,13 +140,13 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
           reportReady.resolve(JSON.parse(String(init.body)));
           return new Response(null, { status: 204 });
         }
-        if (url === "/preview") {
+        if (url.includes("preview=pdf")) {
           downloads++;
           return new Response("%PDF-streamed", {
             headers: { "Content-Type": "application/pdf" },
           });
         }
-        if (url === "/status")
+        if (url.endsWith(`?job=${jobId}`))
           return Response.json({
             id: jobId,
             revision: 1,
@@ -129,6 +164,7 @@ for (const saveStatus of ["succeeded", "failed"] as const) {
       projectId: "project",
       events,
       mainFile: "main.tex",
+      submit: submitThroughFetch,
       signal: new AbortController().signal,
       onPreview: ({ pdf }) => {
         previewReady.resolve(pdf);
@@ -210,6 +246,9 @@ async function compilation(uncertainSubmission = false) {
         downloads++;
         return new Response("%PDF-push");
       }
+      // No streamed preview.
+      if (String(input).includes("preview=pdf"))
+        return new Response(null, { status: 404 });
       reads++;
       if (recoveryFailure === "network") throw new Error("offline");
       if (recoveryFailure === "server")
@@ -231,6 +270,7 @@ async function compilation(uncertainSubmission = false) {
     projectId: "project",
     events,
     mainFile: "main.tex",
+    submit: submitThroughFetch,
     signal: controller.signal,
   });
   let settled = false;
@@ -297,7 +337,14 @@ test("submission carries the browser job ID and preview reports only once after 
         jobId = request.headers.get("X-Compilation-Id") ?? "";
 
         expect(jobId).toMatch(/^[a-f0-9-]{36}$/);
-        expect(await request.json()).toEqual({ mainFile: "main.tex" });
+        expect(await request.json()).toEqual({
+          type: "compile",
+          id: jobId,
+          mainFile: "main.tex",
+          clean: false,
+          fast: false,
+          auto: false,
+        });
 
         source.message(snapshot(jobId, "succeeded"));
         return Response.json(
@@ -316,6 +363,8 @@ test("submission carries the browser job ID and preview reports only once after 
         reportReady.resolve();
         return new Response(null, { status: 204 });
       }
+      if (request.url.includes("preview=pdf"))
+        return new Response(null, { status: 404 });
       if (request.url.includes("artifact=pdf"))
         return new Response("%PDF-1.5", {
           headers: { "Content-Type": "application/pdf" },
@@ -334,6 +383,7 @@ test("submission carries the browser job ID and preview reports only once after 
       projectId: "project",
       events,
       mainFile: "main.tex",
+      submit: submitThroughFetch,
       signal: new AbortController().signal,
       startedAt,
       lastEditAt,
@@ -685,6 +735,7 @@ for (const status of [429, 503]) {
       projectId: "project",
       events,
       mainFile: "main.tex",
+      submit: submitThroughFetch,
       signal: new AbortController().signal,
     });
 
@@ -731,6 +782,7 @@ test("terminal WS snapshots with log/error complete without an extra status GET"
     projectId: "project",
     events,
     mainFile: "main.tex",
+    submit: submitThroughFetch,
     signal: new AbortController().signal,
   });
   await Bun.sleep(0);
@@ -782,7 +834,7 @@ test("fast preview sends X-Fast-Preview header and reports passMode and converge
         reportReady.resolve(JSON.parse(String(init.body)));
         return new Response(null, { status: 204 });
       }
-      if (url === "/preview") {
+      if (url.includes("preview=pdf")) {
         return new Response("%PDF-fast", {
           headers: { "Content-Type": "application/pdf" },
         });
@@ -795,6 +847,7 @@ test("fast preview sends X-Fast-Preview header and reports passMode and converge
     projectId: "project",
     events,
     mainFile: "main.tex",
+    submit: submitThroughFetch,
     fast: true,
     signal: new AbortController().signal,
   });

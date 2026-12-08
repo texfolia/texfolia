@@ -5,8 +5,12 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
+  type CompileMessage,
+  type CompileReply,
   decodeClientMessage,
+  decodeCompileMessage,
   decodeMultiplexClientMessage,
+  encodeCompileReply,
   encodeMultiplexServerMessage,
   encodeServerMessage,
   multiplexCollaborationProtocol,
@@ -113,6 +117,45 @@ function event() {
 // The network boundary is a fixture; React, upload, collection, collaboration
 // client, workspace, compile request, the compiler with TeX Live, and PDF.js
 // all run for real.
+// What the room does on Cmd+S: build the project as saved.
+async function compileProject(message: CompileMessage): Promise<CompileReply> {
+  submissions.push({ mainFile: message.mainFile });
+  if (failCompile) {
+    failCompile = false;
+    return {
+      type: "compile-failed",
+      id: message.id,
+      status: 503,
+      error: "Compiler unavailable",
+    };
+  }
+  // Saves the project as acknowledged, so the compiler reads only what the
+  // workspace saved.
+  const files: Files = {};
+  const paths = projectNodePaths(project.nodes);
+  for (const node of project.nodes) {
+    const path = paths.get(node.id);
+    if (node.kind === "folder" || !path) continue;
+    const hash = sourceHashFromKey(project.sourceVersions[node.id]?.objectKey);
+    const bytes = hash ? sourceObjects.get(hash) : undefined;
+    assert(hash === null || bytes, `${path} names an unsaved object`);
+    files[path] =
+      node.kind === "text"
+        ? new TextDecoder().decode(bytes)
+        : new Uint8Array(bytes ?? []);
+  }
+  if (compiled) await removeProject(projectId);
+  await saveProject({ projectId, files, mainFile: message.mainFile });
+  compiled = files;
+  jobId = message.id;
+  const output = await compileOnCompiler(projectId, {
+    mainFile: message.mainFile,
+  });
+  assert(output.pdf, output.result.error);
+  pdf = new Blob([output.pdf]);
+  for (const subscriber of subscribers) subscriber.send(event());
+  return { type: "compiled", id: message.id, revision: 1 };
+}
 const backend = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -133,6 +176,11 @@ const backend = Bun.serve({
         return;
       }
       if (socket.data.multiplex) {
+        const compile = decodeCompileMessage(raw);
+        if (compile) {
+          socket.send(encodeCompileReply(await compileProject(compile)));
+          return;
+        }
         const message = decodeMultiplexClientMessage(raw);
         if (message.type === "close") return;
         const { nodeId } = message;
@@ -291,49 +339,13 @@ const backend = Bun.serve({
       return new Response(pdf, {
         headers: { "Content-Type": "application/pdf" },
       });
-    if (request.method === "POST") {
-      const body: unknown = await request.json();
-      submissions.push(body);
-      if (failCompile) {
-        failCompile = false;
-        return Response.json(
-          { error: "Compiler unavailable" },
-          { status: 503 },
-        );
-      }
-      const { mainFile } = v.parse(v.object({ mainFile: v.string() }), body);
-      // Saves the project as acknowledged, so the compiler reads only what
-      // the workspace saved.
-      const files: Files = {};
-      const paths = projectNodePaths(project.nodes);
-      for (const node of project.nodes) {
-        const path = paths.get(node.id);
-        if (node.kind === "folder" || !path) continue;
-        const hash = sourceHashFromKey(
-          project.sourceVersions[node.id]?.objectKey,
-        );
-        const bytes = hash ? sourceObjects.get(hash) : undefined;
-        assert(hash === null || bytes, `${path} names an unsaved object`);
-        files[path] =
-          node.kind === "text"
-            ? new TextDecoder().decode(bytes)
-            : new Uint8Array(bytes ?? []);
-      }
-      if (compiled) await removeProject(projectId);
-      await saveProject({ projectId, files, mainFile });
-      compiled = files;
-      jobId = request.headers.get("X-Compilation-Id") ?? "";
-      const output = await compileOnCompiler(projectId, { mainFile });
-      assert(output.pdf, output.result.error);
-      pdf = new Blob([output.pdf]);
-      for (const subscriber of subscribers) subscriber.send(event());
-      return Response.json({
-        id: jobId,
-        revision: 1,
-        statusUrl: `/api/status/${jobId}`,
+    if (url.searchParams.get("preview") === "pdf")
+      return new Response(null, { status: 404 });
+    if (url.searchParams.get("artifact") === "pdf")
+      return new Response(pdf, {
+        headers: { "Content-Type": "application/pdf" },
       });
-    }
-    if (url.pathname.startsWith("/api/status/"))
+    if (url.searchParams.has("job"))
       return Response.json({
         id: jobId,
         revision: 1,

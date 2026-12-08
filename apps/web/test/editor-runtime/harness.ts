@@ -5,8 +5,12 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
+  type CompileMessage,
+  type CompileReply,
   decodeClientMessage,
+  decodeCompileMessage,
   decodeMultiplexClientMessage,
+  encodeCompileReply,
   encodeMultiplexServerMessage,
   encodeServerMessage,
   multiplexCollaborationProtocol,
@@ -138,9 +142,17 @@ export async function startWorkspace({
   project,
   pdf,
   handle,
+  compile = ({ id }) => ({
+    type: "compile-failed",
+    id,
+    status: 503,
+    error: "Not compiled here",
+  }),
 }: {
   project: ProjectDetails;
   pdf: () => Uint8Array<ArrayBuffer>;
+  /** Answers Cmd+S, which the room would save and build. */
+  compile?: (message: CompileMessage) => CompileReply;
   handle?: (
     request: Request,
     url: URL,
@@ -194,6 +206,9 @@ export async function startWorkspace({
         if (socket.data.account) return account.message(socket, raw);
         if (raw === "ping") return void socket.send("pong");
         if (socket.data.multiplex) {
+          const request = decodeCompileMessage(raw);
+          if (request)
+            return void socket.send(encodeCompileReply(compile(request)));
           const message = decodeMultiplexClientMessage(raw);
           if (message.type === "close") return;
           const doc = documents.get(message.nodeId);

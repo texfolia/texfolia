@@ -2,7 +2,9 @@ import { createDb } from "@texfolia/db";
 import * as v from "valibot";
 
 import { projectTools } from "#/lib/ai/tools.server";
+import { editorVersionSchema } from "#/lib/builds/coordinator";
 import type { BuildSubmission } from "#/lib/builds/submission";
+import { lockProject } from "#/lib/projects/access";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import {
@@ -70,6 +72,17 @@ export default {
           },
         });
       }
+      const forgetPlan = new URL(request.url).searchParams.get("forget-plan");
+      if (forgetPlan) {
+        // What the billing hooks do after a subscription changes.
+        await env.COMPILE_USAGE.getByName(forgetPlan).forgetPlan();
+        return new Response(null, { status: 204 });
+      }
+      if (new URL(request.url).searchParams.has("tree")) {
+        // What saving files through the app tells the coordinator.
+        await env.BUILDS.getByName(projectId).notifyMetadata(projectId);
+        return new Response(null, { status: 204 });
+      }
       if (new URL(request.url).searchParams.has("wipe")) {
         await env.BUILDS.getByName(projectId).clear(projectId);
         return new Response(null, { status: 204 });
@@ -95,6 +108,8 @@ export default {
         );
         return Response.json(await compile.execute(input));
       }
+      if (request.method === "POST" && request.headers.has("X-Compilation-Id"))
+        return await roomCompile(request, env, db, auth, projectId);
       const handlers = Route.options.server?.handlers;
       if (!handlers || typeof handlers === "function")
         throw new Error("Missing compile handlers");
@@ -120,3 +135,68 @@ export default {
     }
   },
 };
+
+// Stands in for the collaboration room's compile request, which the editor
+// sends on its socket: the HTTP shape keeps these tests close to the wire.
+async function roomCompile(
+  request: Request,
+  env: Env,
+  db: ReturnType<typeof createDb>,
+  auth: ReturnType<typeof createAuth>,
+  projectId: string,
+) {
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session)
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    await lockProject({
+      tx: db,
+      projectId,
+      userId: session.user.id,
+      access: "write",
+      lock: "none",
+    });
+  } catch {
+    return Response.json({ error: "Project not found" }, { status: 404 });
+  }
+  const { headers } = request;
+  const body = v.parse(
+    v.object({ mainFile: v.string() }),
+    await request.json(),
+  );
+  const id = headers.get("X-Compilation-Id") ?? crypto.randomUUID();
+  const editorId = headers.get("X-Editor-Id");
+  const editor = editorId
+    ? v.parse(editorVersionSchema, {
+        editorId,
+        sequence: Number(headers.get("X-Editor-Sequence")),
+      })
+    : undefined;
+  let result;
+  try {
+    result = await env.BUILDS.getByName(projectId).compile(projectId, {
+      id,
+      userId: session.user.id,
+      builtBy: session.user.name,
+      mainFile: body.mainFile,
+      clean: headers.get("X-Clean-Build") === "1",
+      fast: headers.get("X-Fast-Preview") === "1",
+      auto: headers.get("X-Auto-Compile") === "1",
+      editor,
+      structure: headers.get("X-Source-Metadata") ?? undefined,
+    });
+  } catch {
+    // As the room answers: the build may still have been accepted.
+    result = { ok: true as const, revision: undefined };
+  }
+  if (!result.ok)
+    return Response.json(
+      { error: result.error, log: result.log },
+      { status: result.status },
+    );
+  const statusUrl = `/api/compile/${projectId}?job=${id}`;
+  return Response.json(
+    { id, revision: result.revision, statusUrl },
+    { status: 202, headers: { Location: statusUrl } },
+  );
+}

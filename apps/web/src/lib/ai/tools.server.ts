@@ -11,7 +11,10 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth/auth";
-import type { RequestPrincipal } from "#/lib/auth/request-principal.server";
+import {
+  type RequestPrincipal,
+  requestPrincipal,
+} from "#/lib/auth/request-principal.server";
 import {
   createCommentThread,
   listComments,
@@ -19,6 +22,7 @@ import {
   resolveCommentThread,
 } from "#/lib/comments/project-comments.server";
 import { compileHandlers } from "#/lib/compile/route";
+import { submitCompile } from "#/lib/compile/submit.server";
 import { type GitAction, gitActionSchema } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
 import { projectMainFile } from "#/lib/projects/main-file";
@@ -613,30 +617,24 @@ export function projectTools({
       ),
     }).server(async ({ mainFile }) => {
       const { main } = await files();
-      const requestHeaders = new Headers(headers);
-      requestHeaders.set("Content-Type", "application/json");
-      // Without editor metadata, the route snapshots every saved source under lock.
-      requestHeaders.delete("X-Source-Metadata");
-      const response = await compileHandlers.POST({
-        request: new Request(`https://internal/api/compile/${projectId}`, {
-          method: "POST",
-          headers: requestHeaders,
-          signal,
-          body: JSON.stringify({
-            mainFile: mainFile ?? requireMain(main),
-            baseRevision: 0,
-            revision: 1,
-            files: {},
-            deleted: [],
-          }),
-        }),
-        params: { projectId },
-        context: compileContext,
+      const compiler =
+        principal ??
+        (auth &&
+          (await requestPrincipal({
+            request: new Request(`https://internal/api/compile/${projectId}`, {
+              headers,
+            }),
+            auth,
+            db,
+            projectId,
+          })));
+      if (!compiler) throw new Error("Sign in to compile");
+      return submitCompile({
+        db,
+        projectId,
+        principal: compiler,
+        mainFile: mainFile ?? requireMain(main),
       });
-      const result: unknown = await response.json();
-      if (!response.ok)
-        throw new Error(`Compile submission failed: ${JSON.stringify(result)}`);
-      return result;
     }),
     toolDefinition({
       name: "read_compile_logs",

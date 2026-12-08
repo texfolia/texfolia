@@ -22,6 +22,7 @@ import {
   getLazyStripeClient,
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
+import { forgetCompilePlans } from "#/lib/builds/plans.server";
 import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
@@ -339,6 +340,7 @@ function configureAuth(current: () => AuthRequestState) {
         deleting,
         teams,
         audit,
+        joined: (userId) => forgetCompilePlans(db, userId),
       }),
       captcha({
         provider: "cloudflare-turnstile",
@@ -396,6 +398,7 @@ function configureAuth(current: () => AuthRequestState) {
         teamPriceId: process.env.STRIPE_TEAM_PRICE_ID!,
         automaticTax: isStripeAutomaticTaxEnabled(),
         onSubscriptionChange: (id) => forgetAiSubscription(db, id),
+        onPlanChange: (referenceId) => forgetCompilePlans(db, referenceId),
         onAuditEvent: audit,
         resolveOrganizationByCustomerId: async (stripeCustomerId) => {
           const found = await db.query.organization.findFirst({

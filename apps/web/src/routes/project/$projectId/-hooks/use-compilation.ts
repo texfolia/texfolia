@@ -10,11 +10,15 @@ import {
 } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
+import type {
+  CompileMessage,
+  CompileReply,
+} from "#/lib/collaboration/protocol";
 import { requestCompilation } from "#/lib/compile/compile-project";
 import { toToolchainDiagnostic } from "#/lib/compile/diagnostics";
 import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
 import { isCurrentBuild } from "#/lib/compile/shared-pdf";
-import { invalidProjectPaths } from "#/lib/projects/paths";
+import { invalidProjectPaths, projectPaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { InvalidSourcePathError } from "#/lib/storage";
 import { useProjectBuildEvents } from "#/lib/workspace/project-files-provider";
@@ -169,6 +173,7 @@ export function useCompilation({
   saveSources,
   saveInProgress,
   sourceFiles,
+  requestBuild,
 }: {
   projectId: string;
   canWrite: boolean;
@@ -180,9 +185,15 @@ export function useCompilation({
   fastPreview: boolean;
   /** Latest build snapshot returned by `openProject`, before the WS connects. */
   initialBuild?: BuildSnapshot | null;
-  saveSources: () => Promise<boolean>;
+  /** Saves this tab's files; `afterSent` runs once the saves are sent. */
+  saveSources: (afterSent?: () => void) => Promise<boolean>;
   saveInProgress: () => boolean;
-  sourceFiles: () => Promise<{ metadataVersion: string }>;
+  sourceFiles: () => Promise<{ structure: string }>;
+  /** Asks the collaboration room to save everything and build. */
+  requestBuild: (
+    message: CompileMessage,
+    signal: AbortSignal,
+  ) => Promise<CompileReply | null>;
 }) {
   const [build, setBuild] = useState<BuildSnapshot | null>(
     () => initialBuild ?? null,
@@ -279,6 +290,49 @@ export function useCompilation({
     structureChanged();
   }, [structure]);
 
+  // One trip: this tab's saves, then the compile, on the same socket.
+  async function saveAndBuild(
+    message: CompileMessage,
+    signal: AbortSignal,
+  ): Promise<CompileReply | null> {
+    const failed = (status: number, error: string): CompileReply => ({
+      type: "compile-failed",
+      id: message.id,
+      status,
+      error,
+    });
+    let reply: Promise<CompileReply | null> | undefined;
+    await saveSources(() => {
+      reply = requestBuild(message, signal);
+      // Read below, once this tab's saves are answered.
+      reply.catch(() => {});
+    });
+    if (!reply)
+      return failed(
+        409,
+        "Sources could not be saved. Your local edits are still cached.",
+      );
+    let answer;
+    try {
+      answer = await reply;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return failed(
+        503,
+        error instanceof Error
+          ? error.message
+          : "The compiler could not be reached. Try again.",
+      );
+    }
+    const path =
+      answer?.type === "compile-failed" && answer.fileId
+        ? projectPaths(nodes).get(answer.fileId)
+        : undefined;
+    return path && answer?.type === "compile-failed"
+      ? { ...answer, error: `Could not save ${path}: ${answer.error}` }
+      : answer;
+  }
+
   async function compile(
     cleanOrOptions: boolean | CompileOptions = false,
     autoArg = false,
@@ -297,8 +351,12 @@ export function useCompilation({
     }
     const snapshot = revision.current;
     const events = buildEvents.current;
-    // Save first so the default save path persists even when compiling isn't possible.
-    if (!canWrite || !(await saveSources()) || !main || !events) return null;
+    if (!canWrite) return null;
+    if (!main || !events) {
+      // The save shortcut still saves where there is nothing to compile.
+      await saveSources();
+      return null;
+    }
     compilation.current?.abort();
     const startedAt = performance.now();
     const editedAt = lastEditAt.current;
@@ -309,10 +367,16 @@ export function useCompilation({
     setCompileProblems([]);
     const sequence = edits.claim();
     try {
-      const { metadataVersion } = await sourceFiles();
+      const { structure } = await sourceFiles();
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(10 * 60_000),
+      ]);
       const result = await requestCompilation({
         projectId,
         events,
+        structure,
+        submit: (message) => saveAndBuild(message, signal),
         clean,
         fast,
         auto,
@@ -320,11 +384,7 @@ export function useCompilation({
         startedAt,
         lastEditAt: editedAt,
         mainFile: main,
-        metadataVersion,
-        signal: AbortSignal.any([
-          controller.signal,
-          AbortSignal.timeout(10 * 60_000),
-        ]),
+        signal,
         onPreview: ({ pdf, jobId, revision }) => {
           const build = { id: jobId, revision };
           if (
