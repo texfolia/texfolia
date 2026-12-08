@@ -56,9 +56,12 @@ export const project = pgTable(
     // plus the people and teams granted access. Every member could edit before
     // roles existed, hence the default. Personal projects ignore it.
     organizationRole: projectRole("organization_role").default("editor"),
-    // Cached compile engine from root texfolia.toml, keyed by its object_key
-    // so POST /api/compile skips a serial R2 GET on every build.
+    // Cached from root texfolia.toml, keyed by its object_key: the compile
+    // engine, so POST /api/compile skips a serial R2 GET on every build, and
+    // the main file (null for the default), so opening the project preloads it
+    // alongside the config instead of after it.
     engine: text("engine"),
+    mainFile: text("main_file"),
     engineConfigKey: text("engine_config_key"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

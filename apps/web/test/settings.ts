@@ -259,6 +259,18 @@ try {
   assert.equal(personalDash.compiles.total, 2);
   assert.equal(personalDash.compiles.totalMinutes, 0.75);
   assert.equal(personalDash.ai.byMember.length, 0);
+  assert.equal(personalDash.ai.pendingRequests, 3);
+  assert.equal(personalDash.ai.totalInputTokens, 0);
+  assert.equal(
+    personalDash.ai.daily.reduce((sum, day) => sum + day.requests, 0),
+    3,
+  );
+  assert.equal(personalDash.ai.byProject[0]?.requests, 3);
+  assert.equal(personalDash.compiles.byProject[0]?.total, 2);
+  assert.equal(
+    personalDash.compiles.daily.reduce((sum, day) => sum + day.total, 0),
+    2,
+  );
   const personalCsv = formatUsageCsv(personalDash);
   assert(personalCsv.includes("record_type,date,payer"));
   assert(
@@ -303,6 +315,28 @@ try {
   assert.equal(orgDash.ai.monthlyCapDollars, 50);
   assert.equal(orgDash.ai.spentDollars, 0);
   assert.equal(orgDash.seats?.memberCount, 2);
+  assert.equal(orgDash.ai.byMember.length, 0);
+  // Runs billed to the organization's customer count for it, per member.
+  await db
+    .update(organization)
+    .set({ stripeCustomerId: "cus" })
+    .where(eq(organization.id, orgId));
+  const billedDash = await getUsageDashboard(db, {
+    userId: viewer,
+    organizationId: orgId,
+    stripe: null,
+  });
+  assert.equal(billedDash.ai.spentDollars, 0.75);
+  assert.deepEqual(
+    billedDash.ai.byMember.map(({ userId, name, requests }) => ({
+      userId,
+      name,
+      requests,
+    })),
+    [{ userId: owner, name: "Settings test", requests: 3 }],
+  );
+  assert.equal(billedDash.ai.byProject[0]?.projectName, "Settings access");
+  assert.equal(billedDash.ai.byModel[0]?.chargedDollars, 0.75);
   await db.delete(aiRequest).where(eq(aiRequest.runId, runId));
   await db.delete(aiRun).where(eq(aiRun.id, runId));
   console.info(

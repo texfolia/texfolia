@@ -163,7 +163,12 @@ export function useSourceSave({
       return node.kind === "binary" && path ? [{ id: node.id, path }] : [];
     });
     await mapLimit(binaries, binaryFetchLimit, async ({ id, path }) => {
-      const response = await fetchSource(projectId, id, path);
+      const response = await fetchSource(
+        projectId,
+        id,
+        path,
+        files.sourceVersions[id]?.objectKey,
+      );
       sources[path] = {
         base64: encodeSource(new Uint8Array(await response.arrayBuffer())),
       };

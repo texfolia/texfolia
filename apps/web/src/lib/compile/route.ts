@@ -170,18 +170,18 @@ async function checkProject(
   );
   if (principal instanceof Response) return principal;
   try {
-    await context.db.transaction((tx) =>
-      lockProject({
-        tx,
-        projectId,
-        userId: principal.userId,
-        access:
-          request.method === "GET" || request.method === "PATCH"
-            ? "read"
-            : "write",
-        lock: "share",
-      }),
-    );
+    // An access check only: a lock would end with its transaction anyway,
+    // and waiting behind a save holding the project lock adds latency.
+    await lockProject({
+      tx: context.db,
+      projectId,
+      userId: principal.userId,
+      access:
+        request.method === "GET" || request.method === "PATCH"
+          ? "read"
+          : "write",
+      lock: "none",
+    });
   } catch (error) {
     if (error instanceof Error && error.message === "Project not found")
       return json({ error: "Project not found" }, 404);
@@ -243,15 +243,13 @@ export const compileHandlers = {
       if (principal instanceof Response) return principal;
       let engine: CompileEngine = defaultCompileEngine;
       try {
-        const row = await db.transaction((tx) =>
-          lockProject({
-            tx,
-            projectId: params.projectId,
-            userId: principal.userId,
-            access: "write",
-            lock: "share",
-          }),
-        );
+        const row = await lockProject({
+          tx: db,
+          projectId: params.projectId,
+          userId: principal.userId,
+          access: "write",
+          lock: "none",
+        });
         if (v.is(compileEngineSchema, row.engine)) engine = row.engine;
       } catch (error) {
         if (error instanceof Error && error.message === "Project not found")
@@ -410,13 +408,13 @@ export const compileHandlers = {
         v.is(compileEngineSchema, prep.row.engine)
       )
         return prep.row.engine;
-      const { engine } = await savedProjectSettings(
+      const { engine, mainFile } = await savedProjectSettings(
         await sourceBucket(),
         prep.configKey,
       );
       await db
         .update(project)
-        .set({ engine, engineConfigKey: prep.configKey })
+        .set({ engine, mainFile, engineConfigKey: prep.configKey })
         .where(eq(project.id, params.projectId))
         .catch((error: unknown) => {
           console.error("Failed to cache project engine", {
@@ -735,30 +733,59 @@ async function readJob(
   const parsedId = v.safeParse(idSchema, url.searchParams.get("job"));
   if (!parsedId.success) return json({ error: "Job not found" }, 404);
   const id = parsedId.output;
-  const job = await db.query.projectJob.findFirst({
-    columns: {
-      id: true,
-      status: true,
-      createdAt: true,
-      log: true,
-      diagnostics: true,
-      omittedDiagnostics: true,
-      error: true,
-      sizeBytes: true,
-      objectKey: true,
-    },
-    where: { id, projectId },
-  });
-  if (!job) return json({ error: "Job not found" }, 404);
-  if (url.searchParams.get("log") === "1")
-    return json({ id, status: job.status, log: job.log ?? "" });
+  const where = { id, projectId };
+  const mode =
+    url.searchParams.get("log") === "1"
+      ? "log"
+      : url.searchParams.get("preview") === "pdf"
+        ? "preview"
+        : url.searchParams.get("artifact") === "pdf"
+          ? "artifact"
+          : "status";
+  // Each mode reads only its own columns: log and diagnostics can be large.
+  if (mode === "log") {
+    const job = await db.query.projectJob.findFirst({
+      columns: { status: true, log: true },
+      where,
+    });
+    return job
+      ? json({ id, status: job.status, log: job.log ?? "" })
+      : json({ error: "Job not found" }, 404);
+  }
   try {
-    if (url.searchParams.get("preview") === "pdf")
-      return await readPreview(request, projectId, id, userId);
-    if (url.searchParams.get("artifact") === "pdf")
+    if (mode === "preview") {
+      const job = await db.query.projectJob.findFirst({
+        columns: { id: true },
+        where,
+      });
+      return job
+        ? await readPreview(request, projectId, id, userId)
+        : json({ error: "Job not found" }, 404);
+    }
+    if (mode === "artifact") {
+      const job = await db.query.projectJob.findFirst({
+        columns: { id: true, status: true, objectKey: true },
+        where,
+      });
+      if (!job) return json({ error: "Job not found" }, 404);
       return job.status !== "failed"
         ? await readArtifact(request, projectId, job)
         : json({ error: "PDF not found" }, 404);
+    }
+    const job = await db.query.projectJob.findFirst({
+      columns: {
+        id: true,
+        status: true,
+        createdAt: true,
+        log: true,
+        diagnostics: true,
+        omittedDiagnostics: true,
+        error: true,
+        sizeBytes: true,
+      },
+      where,
+    });
+    if (!job) return json({ error: "Job not found" }, 404);
     return await readJobStatus(db, projectId, job);
   } catch (error) {
     console.error("Compile status or artifact fetch failed", {

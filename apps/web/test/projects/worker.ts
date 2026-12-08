@@ -119,6 +119,10 @@ async function checkProjectConfig({
       content: text(config),
     },
   });
+  const beforeOpen = await db.query.project.findFirst({
+    columns: { updatedAt: true },
+    where: { id: projectId },
+  });
   const opened = await getProject({ db, bucket, ownerId, projectId });
   const paths = projectPaths(opened.nodes);
   const id = (path: string) =>
@@ -128,6 +132,23 @@ async function checkProjectConfig({
     opened.sourceContents[id("thesis/book.tex")!],
     "\\documentclass{book}",
     "The main document texfolia.toml names opens with the project",
+  );
+  // Opening caches the main file next to the engine, keyed by the config's
+  // object, so the next open reads both at once.
+  const cached = await db.query.project.findFirst({
+    columns: { mainFile: true, engineConfigKey: true, updatedAt: true },
+    where: { id: projectId },
+  });
+  assert.equal(cached?.mainFile, "thesis/book.tex");
+  assert.deepEqual(cached?.updatedAt, beforeOpen?.updatedAt);
+  assert.equal(
+    cached?.engineConfigKey,
+    opened.sourceVersions[id(CONFIG_FILENAME)!]?.objectKey,
+  );
+  const reopened = await getProject({ db, bucket, ownerId, projectId });
+  assert.equal(
+    reopened.sourceContents[id("thesis/book.tex")!],
+    "\\documentclass{book}",
   );
   const link = await createShareLink({
     db,

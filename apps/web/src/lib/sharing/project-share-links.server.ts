@@ -19,9 +19,8 @@ import type {
 } from "#/lib/email/delivery";
 import { projectShareLinkEmail } from "#/lib/email/messages";
 import {
-  isProjectManager,
   lockManagedProject as lockManaged,
-  lockProject,
+  readProjectAccess,
   type ProjectTransaction,
   sharePrincipal,
 } from "#/lib/projects/access";
@@ -73,7 +72,7 @@ function lockManagedProject(
   );
 }
 
-function listLinks(tx: ProjectTransaction, projectId: string) {
+function listLinks(tx: ProjectTransaction | Db, projectId: string) {
   return tx
     .select({
       id: projectShareLink.id,
@@ -94,12 +93,14 @@ export async function listShareLinks({
   userId: string;
   projectId: string;
 }) {
-  return db.transaction(async (tx) => {
-    const found = await lockProject({ tx, projectId, userId, access: "read" });
-    if (!(await isProjectManager(tx, found, userId)))
-      return { canManage: false, links: [] };
-    return { canManage: true, links: await listLinks(tx, projectId) };
+  const { manager } = await readProjectAccess({
+    tx: db,
+    projectId,
+    userId,
+    access: "read",
   });
+  if (!manager) return { canManage: false, links: [] };
+  return { canManage: true, links: await listLinks(db, projectId) };
 }
 
 export async function createShareLink({
@@ -369,11 +370,15 @@ export async function getSharedProject({
 }) {
   if (!v.safeParse(shareTokenSchema, token).success) return null;
   const tokenHash = await hashShareToken(token);
-  const shared = await db.transaction(async (tx) => {
-    const [found] = await tx
+  // Read-only, so no transaction or locks. The nodes are read alongside and
+  // used only once the link checks out.
+  const [[found], nodes] = await Promise.all([
+    db
       .select({
         id: project.id,
         name: project.name,
+        mainFile: project.mainFile,
+        configKey: project.engineConfigKey,
       })
       .from(projectShareLink)
       .innerJoin(
@@ -389,10 +394,8 @@ export async function getSharedProject({
           eq(projectShareLink.projectId, projectId),
           eq(projectShareLink.role, "viewer"),
         ),
-      )
-      .for("share");
-    if (!found) return null;
-    const nodes = await tx.query.projectNode.findMany({
+      ),
+    db.query.projectNode.findMany({
       columns: {
         id: true,
         parentId: true,
@@ -401,23 +404,24 @@ export async function getSharedProject({
         objectKey: true,
       },
       where: { projectId, deletedAt: { isNull: true } },
-    });
-    return { found, nodes };
-  });
-  if (!shared) return null;
-  const { found, nodes } = shared;
+    }),
+  ]);
+  if (!found) return null;
   const paths = projectPaths(nodes);
   const configKey = nodes.find(
     (node) => node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
   )?.objectKey;
-  const configObject = configKey && bucket ? await bucket.get(configKey) : null;
+  // The project row caches the main file for this version of the config.
+  const cached = !!configKey && found.configKey === configKey;
+  const configObject =
+    configKey && bucket && !cached ? await bucket.get(configKey) : null;
   const config = configObject
     ? parseConfig(await configObject.text()).config
     : undefined;
   return {
     projectId: found.id,
     name: found.name,
-    mainFile: config?.compile?.main ?? null,
+    mainFile: cached ? found.mainFile : (config?.compile?.main ?? null),
     nodes: nodes.map(({ id, parentId, name, kind }) => ({
       id,
       parentId,

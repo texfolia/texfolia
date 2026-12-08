@@ -1,13 +1,9 @@
 import type { BuildSnapshot } from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import {
-  member,
   project,
-  projectCollaborator,
   projectNode,
-  projectShareGrant,
   projectTag,
-  projectTeam,
   tag,
   teamMember,
   user,
@@ -23,7 +19,7 @@ import { weakEtag } from "#/lib/etag";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { SourceBucket } from "#/lib/storage/server";
 
-import { lockProject } from "./access";
+import { accessibleProjectIds, lockProject } from "./access";
 import { projectMainFile } from "./main-file";
 import { projectMetadataHash } from "./metadata";
 import { gitState, liveNodes, metadataOf } from "./metadata.server";
@@ -99,15 +95,7 @@ export async function createProject({
 const projectPageSize = 100;
 const maxProjectPageSize = 200;
 
-// Projects the viewer may open: live personal projects they own or collaborate
-// on; organization projects open to every member, or shared with them or one
-// of their teams, or any project when they manage the organization; and any
-// project whose share link they redeemed. Mirrors `lockProject`.
-//
-// Each branch of the union finds candidates through an index on the viewer's
-// own rows (ownership, grants, memberships), so the cost follows how many
-// projects the viewer can open rather than how many exist. A single filter
-// with ORed EXISTS subqueries instead made Postgres walk every live project.
+// Live projects the viewer may open; see `accessibleProjectIds`.
 type ProjectFilter = Extract<
   NonNullable<Parameters<Db["query"]["project"]["findMany"]>[0]>["where"],
   object
@@ -116,34 +104,7 @@ type ProjectFilter = Extract<
 export function accessibleProjects(userId: string): ProjectFilter {
   return {
     deletedAt: { isNull: true },
-    RAW: (t) => sql`${t.id} in (
-      select ${project.id} from ${project}
-      where ${project.ownerId} = ${userId} and ${project.organizationId} is null
-      union all
-      select ${projectCollaborator.projectId} from ${projectCollaborator}
-      inner join ${project} on ${project.id} = ${projectCollaborator.projectId}
-      where ${projectCollaborator.userId} = ${userId} and (
-        ${project.organizationId} is null
-        or exists (select 1 from ${member} where ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId})
-      )
-      union all
-      select ${project.id} from ${member}
-      inner join ${project} on ${project.organizationId} = ${member.organizationId}
-      where ${member.userId} = ${userId} and (
-        ${project.organizationRole} is not null
-        -- Better Auth stores roles comma-separated, e.g. "admin,member".
-        or string_to_array(replace(${member.role}, ' ', ''), ',') && array['owner', 'admin']
-      )
-      union all
-      select ${projectTeam.projectId} from ${teamMember}
-      inner join ${projectTeam} on ${projectTeam.teamId} = ${teamMember.teamId}
-      inner join ${project} on ${project.id} = ${projectTeam.projectId}
-      inner join ${member} on ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId}
-      where ${teamMember.userId} = ${userId}
-      union all
-      select ${projectShareGrant.projectId} from ${projectShareGrant}
-      where ${projectShareGrant.userId} = ${userId}
-    )`,
+    RAW: (t) => sql`${t.id} in (${accessibleProjectIds(userId)})`,
   };
 }
 
@@ -432,8 +393,9 @@ export async function getProject({
     gitVersion: git.gitVersion,
   };
   // Preload texfolia.toml, which says which file is the main one, and the main
-  // file, at the same time: the main file is the default one unless the
-  // config names another. Other files load on demand.
+  // file, at the same time: the main file is the one the project row cached
+  // for this version of the config, else the default one. Only a stale cache
+  // that guessed wrong costs a second, serial read. Other files load on demand.
   const paths = projectPaths(rows);
   const textNode = (id: string | undefined) =>
     rows.find((node) => node.id === id && node.kind === "text");
@@ -453,19 +415,43 @@ export async function getProject({
     const text = await read(node);
     if (text !== undefined) sourceContents[node.id] = text;
   };
-  const defaultMain = textNode(projectMainFile(paths, null)?.id);
-  await Promise.all([preload(configNode), preload(defaultMain)]);
+  const configKey = configNode?.objectKey ?? null;
+  const cached = configKey !== null && found.engineConfigKey === configKey;
+  const guessedMain = textNode(
+    projectMainFile(paths, cached ? found.mainFile : null)?.id,
+  );
+  await Promise.all([preload(configNode), preload(guessedMain)]);
   const configText = configNode ? sourceContents[configNode.id] : undefined;
   const parsedConfig =
     configText !== undefined
       ? parseConfig(configText, CONFIG_FILENAME)
       : undefined;
-  await preload(
-    textNode(
-      projectMainFile(paths, projectSettings(parsedConfig?.config).mainFile)
-        ?.id,
-    ),
-  );
+  const settings = projectSettings(parsedConfig?.config);
+  await Promise.all([
+    preload(textNode(projectMainFile(paths, settings.mainFile)?.id)),
+    configKey !== null &&
+    configText !== undefined &&
+    (!cached ||
+      found.mainFile !== settings.mainFile ||
+      found.engine !== settings.engine)
+      ? db
+          .update(project)
+          .set({
+            engine: settings.engine,
+            mainFile: settings.mainFile,
+            engineConfigKey: configKey,
+            // A cache fill is not activity: keep the dashboard order.
+            updatedAt: sql`${project.updatedAt}`,
+          })
+          .where(eq(project.id, projectId))
+          .catch((error: unknown) => {
+            console.error("Failed to cache project settings", {
+              projectId,
+              error,
+            });
+          })
+      : undefined,
+  ]);
   return {
     ...found,
     nodes: metadata.nodes,

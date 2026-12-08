@@ -276,6 +276,66 @@ export async function lockProject(request: ProjectAccessRequest) {
   };
 }
 
+/**
+ * `lockProject` for a read-only request, which takes no locks, plus whether
+ * the user manages the project, from the same statement.
+ */
+export async function readProjectAccess(
+  request: Omit<ProjectAccessRequest, "tx" | "lock"> & { tx: Db },
+) {
+  const { found, granted, manager } = await resolveProject({
+    ...request,
+    lock: "none",
+  });
+  return {
+    ...found,
+    ...projectPermissions(granted.role, granted.guest),
+    manager,
+  };
+}
+
+/**
+ * The ids of projects `userId` may open, live or not: ones they own or
+ * collaborate on; organization projects open to every member, shared with them
+ * or one of their teams, or any when they manage the organization; and any
+ * whose share link they redeemed. Mirrors `lockProject`.
+ *
+ * Each branch of the union finds candidates through an index on the viewer's
+ * own rows (ownership, grants, memberships), so the cost follows how many
+ * projects the viewer can open rather than how many exist. A single filter
+ * with ORed EXISTS subqueries instead made Postgres walk every live project.
+ */
+export function accessibleProjectIds(userId: string) {
+  return sql`
+    select ${project.id} from ${project}
+    where ${project.ownerId} = ${userId} and ${project.organizationId} is null
+    union all
+    select ${projectCollaborator.projectId} from ${projectCollaborator}
+    inner join ${project} on ${project.id} = ${projectCollaborator.projectId}
+    where ${projectCollaborator.userId} = ${userId} and (
+      ${project.organizationId} is null
+      or exists (select 1 from ${member} where ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId})
+    )
+    union all
+    select ${project.id} from ${member}
+    inner join ${project} on ${project.organizationId} = ${member.organizationId}
+    where ${member.userId} = ${userId} and (
+      ${project.organizationRole} is not null
+      -- Better Auth stores roles comma-separated, e.g. "admin,member".
+      or string_to_array(replace(${member.role}, ' ', ''), ',') && array['owner', 'admin']
+    )
+    union all
+    select ${projectTeam.projectId} from ${teamMember}
+    inner join ${projectTeam} on ${projectTeam.teamId} = ${teamMember.teamId}
+    inner join ${project} on ${project.id} = ${projectTeam.projectId}
+    inner join ${member} on ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId}
+    where ${teamMember.userId} = ${userId}
+    union all
+    select ${projectShareGrant.projectId} from ${projectShareGrant}
+    where ${projectShareGrant.userId} = ${userId}
+  `;
+}
+
 export async function lockProjectReaders({
   tx,
   projectId,

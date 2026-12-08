@@ -11,6 +11,7 @@ import {
   ProjectBuilds as Builds,
 } from "../../src/lib/builds/project-builds.server";
 import { Route } from "../../src/routes/api/compile/$projectId";
+import { Route as SourceRoute } from "../../src/routes/api/sources/$projectId/$nodeId";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 
@@ -48,9 +49,27 @@ export class ProjectBuilds extends Builds {
 export default {
   queue: handleBuildQueue,
   async fetch(request: Request, env: Env) {
-    const projectId = new URL(request.url).pathname.split("/").at(-1) ?? "";
+    const { pathname } = new URL(request.url);
+    const projectId = pathname.split("/").at(-1) ?? "";
     const db = createDb(env.HYPERDRIVE.connectionString);
     try {
+      if (pathname.startsWith("/api/sources/")) {
+        const [, , , sourceProjectId = "", nodeId = ""] = pathname.split("/");
+        const handlers = SourceRoute.options.server?.handlers;
+        if (!handlers || typeof handlers === "function" || !handlers.GET)
+          throw new Error("Missing source handler");
+        if (typeof handlers.GET !== "function")
+          throw new Error("Missing source handler");
+        return await handlers.GET({
+          request,
+          context: { db, auth: createAuth(db) },
+          params: { projectId: sourceProjectId, nodeId },
+          pathname: "/api/sources/$projectId/$nodeId",
+          next: () => {
+            throw new Error("Unexpected route chaining");
+          },
+        });
+      }
       if (new URL(request.url).searchParams.has("wipe")) {
         await env.BUILDS.getByName(projectId).clear(projectId);
         return new Response(null, { status: 204 });

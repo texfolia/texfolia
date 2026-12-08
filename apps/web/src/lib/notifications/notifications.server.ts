@@ -1,12 +1,12 @@
 import type { Db } from "@texfolia/db";
 import { project, user, userNotification } from "@texfolia/db/schema";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 
 import type { EmailDelivery, EmailMessage } from "#/lib/email/delivery";
 import { mentionEmail } from "#/lib/email/messages";
 import type { AccessibleProjectPerson } from "#/lib/mentions/people.server";
 import type { ProjectTransaction } from "#/lib/projects/access";
-import { lockProjectReaders, shareLinkIdOf } from "#/lib/projects/access";
+import { accessibleProjectIds, shareLinkIdOf } from "#/lib/projects/access";
 import { tryTakeSharingEmail } from "#/lib/sharing/sharing-limit.server";
 
 export type NotificationKind = "comment_mention" | "scratchpad_mention";
@@ -135,62 +135,43 @@ export async function listNotifications({
   limit?: number;
 }): Promise<{ items: NotificationItem[]; unreadCount: number }> {
   if (shareLinkIdOf(userId) !== null) return { items: [], unreadCount: 0 };
-  return db.transaction(async (tx) => {
-    const rows = await tx
-      .select({
-        id: userNotification.id,
-        kind: userNotification.kind,
-        projectId: userNotification.projectId,
-        projectName: project.name,
-        threadId: userNotification.threadId,
-        commentId: userNotification.commentId,
-        actorId: userNotification.actorId,
-        actorName: user.name,
-        actorImage: user.image,
-        excerpt: userNotification.excerpt,
-        readAt: userNotification.readAt,
-        createdAt: userNotification.createdAt,
-      })
-      .from(userNotification)
-      .innerJoin(project, eq(project.id, userNotification.projectId))
-      .leftJoin(user, eq(user.id, userNotification.actorId))
-      .where(
-        and(eq(userNotification.userId, userId), isNull(project.deletedAt)),
-      )
-      .orderBy(desc(userNotification.createdAt))
-      .limit(Math.min(Math.max(limit, 1), 100));
+  // One query, without locks: only notifications for live projects the user
+  // can still open.
+  const rows = await db
+    .select({
+      id: userNotification.id,
+      kind: userNotification.kind,
+      projectId: userNotification.projectId,
+      projectName: project.name,
+      threadId: userNotification.threadId,
+      commentId: userNotification.commentId,
+      actorId: userNotification.actorId,
+      actorName: user.name,
+      actorImage: user.image,
+      excerpt: userNotification.excerpt,
+      readAt: userNotification.readAt,
+      createdAt: userNotification.createdAt,
+    })
+    .from(userNotification)
+    .innerJoin(project, eq(project.id, userNotification.projectId))
+    .leftJoin(user, eq(user.id, userNotification.actorId))
+    .where(
+      and(
+        eq(userNotification.userId, userId),
+        isNull(project.deletedAt),
+        sql`${project.id} in (${accessibleProjectIds(userId)})`,
+      ),
+    )
+    .orderBy(desc(userNotification.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 100));
 
-    // Only expose notifications for projects the user still has access to.
-    const distinctProjects = [...new Set(rows.map((row) => row.projectId))];
-    const accessibleProjects = new Set<string>();
-    for (const projectId of distinctProjects) {
-      const readers = await lockProjectReaders({
-        tx,
-        projectId,
-        userIds: [userId],
-      });
-      if (readers.has(userId)) accessibleProjects.add(projectId);
-    }
-
-    const items: NotificationItem[] = rows
-      .filter((row) => accessibleProjects.has(row.projectId))
-      .map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        projectId: row.projectId,
-        projectName: row.projectName,
-        threadId: row.threadId,
-        commentId: row.commentId,
-        actorId: row.actorId,
-        actorName: row.actorName ?? "Deleted user",
-        actorImage: row.actorImage ?? null,
-        excerpt: row.excerpt,
-        readAt: row.readAt,
-        createdAt: row.createdAt,
-      }));
-    const unreadCount = items.filter((item) => item.readAt === null).length;
-    return { items, unreadCount };
-  });
+  const items: NotificationItem[] = rows.map((row) => ({
+    ...row,
+    actorName: row.actorName ?? "Deleted user",
+    actorImage: row.actorImage ?? null,
+  }));
+  const unreadCount = items.filter((item) => item.readAt === null).length;
+  return { items, unreadCount };
 }
 
 export async function markNotificationRead({

@@ -28,7 +28,7 @@ export type AccessibleProjectPerson = MentionCandidate & {
  * Anonymous share-link guests have no user account and are never included.
  */
 export async function listProjectAccessiblePeople(
-  tx: ProjectTransaction,
+  tx: ProjectTransaction | Db,
   found: Pick<
     ProjectRow,
     "id" | "ownerId" | "organizationId" | "organizationRole"
@@ -158,14 +158,18 @@ export async function listProjectMentionCandidates({
   projectId: string;
 }): Promise<{ people: MentionCandidate[] }> {
   if (shareLinkIdOf(userId) !== null) throw new Error("Project not found");
-  return db.transaction(async (tx) => {
-    const found = await lockProject({ tx, projectId, userId, access: "read" });
-    const accessible = await listProjectAccessiblePeople(tx, found);
-    const people = [...accessible.values()]
-      .map(({ id, name, image }) => ({ id, name, image }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    return { people };
+  const found = await lockProject({
+    tx: db,
+    projectId,
+    userId,
+    access: "read",
+    lock: "none",
   });
+  const accessible = await listProjectAccessiblePeople(db, found);
+  const people = [...accessible.values()]
+    .map(({ id, name, image }) => ({ id, name, image }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  return { people };
 }
 
 /**
@@ -174,7 +178,7 @@ export async function listProjectMentionCandidates({
  * people who lost access or deleted their accounts.
  */
 export async function resolveProjectMentions(
-  tx: ProjectTransaction,
+  tx: ProjectTransaction | Db,
   found: Pick<
     ProjectRow,
     "id" | "ownerId" | "organizationId" | "organizationRole"

@@ -10,7 +10,18 @@ import {
   projectNode,
   user,
 } from "@texfolia/db/schema";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getColumns,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+} from "drizzle-orm";
 import type Stripe from "stripe";
 
 import { isOrgAdmin } from "#/lib/organizations/roles";
@@ -39,6 +50,8 @@ import {
   type UsagePeriod,
   utcDayKey,
 } from "./usage-analytics";
+
+type AiSlice = "total" | "day" | "model" | "project" | "member";
 
 export type UsageStripeClient = Pick<Stripe, "invoices" | "prices" | "billing">;
 
@@ -353,9 +366,6 @@ export async function getUsageDashboard(
     outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
     requests: sql<number>`count(*)::int`,
   };
-  const aiSpendOrder = desc(
-    sql`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
-  );
   const compileMetricColumns = {
     total: sql<number>`count(*)::int`,
     succeeded: sql<number>`count(*) filter (where ${projectJob.status} = 'succeeded')::int`,
@@ -370,15 +380,76 @@ export async function getUsageDashboard(
   const aiDayExpr = sql<string>`to_char(${aiRequest.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
   const compileDayExpr = sql<string>`to_char(${projectJob.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
 
+  // One scan each of the period's AI requests and compiles: GROUPING SETS
+  // aggregates every breakdown in one pass, and `slice` names each row's set.
+  // Names are joined to the aggregated rows, not to every request.
+  const aiAggregate = db.$with("ai_usage").as(
+    db
+      .select({
+        slice: sql<AiSlice>`case
+          when grouping(${aiDayExpr}) = 0 then 'day'
+          when grouping(${aiRequest.model}) = 0 then 'model'
+          when grouping(${aiRun.projectId}) = 0 then 'project'
+          when grouping(${aiRun.userId}) = 0 then 'member'
+          else 'total'
+        end`.as("slice"),
+        day: aiDayExpr.as("day"),
+        model: aiRequest.model,
+        projectId: aiRun.projectId,
+        userId: aiRun.userId,
+        chargedNanos: aiMetricColumns.chargedNanos.as("charged_nanos"),
+        reservedNanos: aiMetricColumns.reservedNanos.as("reserved_nanos"),
+        inputTokens: aiMetricColumns.inputTokens.as("input_tokens"),
+        outputTokens: aiMetricColumns.outputTokens.as("output_tokens"),
+        requests: aiMetricColumns.requests.as("requests"),
+        pendingRequests:
+          sql<number>`count(*) filter (where ${aiRequest.status} in ('pending', 'priced'))::int`.as(
+            "pending_requests",
+          ),
+        needsReview:
+          sql<boolean>`coalesce(bool_or(${aiRequest.status} = 'needs_review'), false)`.as(
+            "needs_review",
+          ),
+      })
+      .from(aiRequest)
+      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
+      .where(and(aiScopeCondition, aiDateCondition))
+      .groupBy(
+        sql`grouping sets ((), (${aiDayExpr}), (${aiRequest.model}), (${aiRun.projectId}), (${aiRun.userId}))`,
+      ),
+  );
+  const aiQuery = db
+    .with(aiAggregate)
+    .select({
+      ...getColumns(aiAggregate),
+      projectName: project.name,
+      name: user.name,
+      email: user.email,
+    })
+    .from(aiAggregate)
+    .leftJoin(project, eq(project.id, aiAggregate.projectId))
+    .leftJoin(user, eq(user.id, aiAggregate.userId));
+  const compileQuery = projectIds.length
+    ? db
+        .select({
+          slice: sql<
+            "day" | "project"
+          >`case when grouping(${compileDayExpr}) = 0 then 'day' else 'project' end`,
+          day: compileDayExpr,
+          projectId: projectJob.projectId,
+          ...compileMetricColumns,
+        })
+        .from(projectJob)
+        .where(compilePeriodWhere)
+        .groupBy(
+          sql`grouping sets ((${compileDayExpr}), (${projectJob.projectId}))`,
+        )
+    : Promise.resolve([]);
+
   const [
     capSettings,
-    aiTotalsRows,
-    aiDailyRows,
-    aiModelRows,
-    aiProjectRows,
-    aiMemberRows,
-    compileDailyRows,
-    compileProjectRows,
+    aiRows,
+    compileRows,
     storageProjectRows,
     orgMembers,
     orgAuditEvents,
@@ -388,75 +459,8 @@ export async function getUsageDashboard(
     selectedOrg
       ? getOrganizationAiSettings(db, selectedOrg.id)
       : getAiSettings(db, userId),
-    db
-      .select({
-        chargedNanos: aiMetricColumns.chargedNanos,
-        reservedNanos: aiMetricColumns.reservedNanos,
-        inputTokens: aiMetricColumns.inputTokens,
-        outputTokens: aiMetricColumns.outputTokens,
-        pendingRequests: sql<number>`count(*) filter (where ${aiRequest.status} in ('pending', 'priced'))::int`,
-        needsReview: sql<boolean>`coalesce(bool_or(${aiRequest.status} = 'needs_review'), false)`,
-      })
-      .from(aiRequest)
-      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-      .where(and(aiScopeCondition, aiDateCondition)),
-    db
-      .select({ day: aiDayExpr, ...aiMetricColumns })
-      .from(aiRequest)
-      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-      .where(and(aiScopeCondition, aiDateCondition))
-      .groupBy(aiDayExpr)
-      .orderBy(aiDayExpr),
-    db
-      .select({ model: aiRequest.model, ...aiMetricColumns })
-      .from(aiRequest)
-      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-      .where(and(aiScopeCondition, aiDateCondition))
-      .groupBy(aiRequest.model)
-      .orderBy(aiSpendOrder),
-    db
-      .select({
-        projectId: aiRun.projectId,
-        projectName: project.name,
-        ...aiMetricColumns,
-      })
-      .from(aiRequest)
-      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-      .leftJoin(project, eq(project.id, aiRun.projectId))
-      .where(and(aiScopeCondition, aiDateCondition))
-      .groupBy(aiRun.projectId, project.name)
-      .orderBy(aiSpendOrder),
-    selectedOrg
-      ? db
-          .select({
-            userId: aiRun.userId,
-            name: user.name,
-            email: user.email,
-            ...aiMetricColumns,
-          })
-          .from(aiRequest)
-          .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-          .leftJoin(user, eq(user.id, aiRun.userId))
-          .where(and(aiScopeCondition, aiDateCondition))
-          .groupBy(aiRun.userId, user.name, user.email)
-          .orderBy(aiSpendOrder)
-      : Promise.resolve([]),
-    projectIds.length
-      ? db
-          .select({ day: compileDayExpr, ...compileMetricColumns })
-          .from(projectJob)
-          .where(compilePeriodWhere)
-          .groupBy(compileDayExpr)
-          .orderBy(compileDayExpr)
-      : Promise.resolve([]),
-    projectIds.length
-      ? db
-          .select({ projectId: projectJob.projectId, ...compileMetricColumns })
-          .from(projectJob)
-          .where(compilePeriodWhere)
-          .groupBy(projectJob.projectId)
-          .orderBy(desc(sql`count(*)`))
-      : Promise.resolve([]),
+    aiQuery,
+    compileQuery,
     projectIds.length
       ? db
           .select({
@@ -510,7 +514,25 @@ export async function getUsageDashboard(
     }),
   ]);
 
-  const aiTotals = aiTotalsRows[0];
+  const bySpend = (
+    a: { chargedNanos: string; reservedNanos: string },
+    b: { chargedNanos: string; reservedNanos: string },
+  ) =>
+    Number(b.chargedNanos) +
+    Number(b.reservedNanos) -
+    Number(a.chargedNanos) -
+    Number(a.reservedNanos);
+  const aiSlice = (slice: AiSlice) =>
+    aiRows.filter((row) => row.slice === slice);
+  const aiTotals = aiSlice("total")[0];
+  const aiDailyRows = aiSlice("day");
+  const aiModelRows = aiSlice("model").sort(bySpend);
+  const aiProjectRows = aiSlice("project").sort(bySpend);
+  const aiMemberRows = selectedOrg ? aiSlice("member").sort(bySpend) : [];
+  const compileDailyRows = compileRows.filter((row) => row.slice === "day");
+  const compileProjectRows = compileRows
+    .filter((row) => row.slice === "project")
+    .sort((a, b) => b.total - a.total);
   const monthlyCapDollars = roundDollars(
     capSettings.monthlyCapNanos / nanoDollars,
   );

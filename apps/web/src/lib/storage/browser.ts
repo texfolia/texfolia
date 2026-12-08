@@ -1,7 +1,16 @@
 export type DroppedFile = { path: string[]; file: File };
 
-export function sourceUrl(projectId: string, nodeId: string) {
-  return `/api/sources/${projectId}/${nodeId}`;
+/**
+ * A stored source's URL. `objectKey`, the version the caller expects, lets
+ * the browser cache it for good: storage keys never change.
+ */
+export function sourceUrl(
+  projectId: string,
+  nodeId: string,
+  objectKey?: string | null,
+) {
+  const url = `/api/sources/${projectId}/${nodeId}`;
+  return objectKey ? `${url}?v=${encodeURIComponent(objectKey)}` : url;
 }
 
 /** A project file's stored source. Rejects with `Could not load <label>`. */
@@ -9,8 +18,9 @@ export async function fetchSource(
   projectId: string,
   nodeId: string,
   label: string,
+  objectKey?: string | null,
 ) {
-  const response = await fetch(sourceUrl(projectId, nodeId));
+  const response = await fetch(sourceUrl(projectId, nodeId, objectKey));
   if (!response.ok) throw new Error(`Could not load ${label}`);
   return response;
 }

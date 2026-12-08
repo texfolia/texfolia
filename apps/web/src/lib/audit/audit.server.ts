@@ -139,8 +139,11 @@ export async function listOrganizationAuditEvents(
   });
   if (!membership || !isOrgAdmin(membership.role)) throw new AuditAccessError();
 
-  // Sweep any newly expired invitations for this org so they appear promptly.
-  await expireOrganizationInvitations(db, { organizationId });
+  // Sweep newly expired invitations for this org so they appear promptly, on
+  // the first page of a list that shows them. Later pages, and the scheduled
+  // sweep, need no write.
+  if (!cursor && (category === "all" || category === "invitations"))
+    await expireOrganizationInvitations(db, { organizationId });
 
   const pageSize = Math.min(Math.max(Math.trunc(limit), 1), 100);
   const conditions = [

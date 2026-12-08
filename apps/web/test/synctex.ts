@@ -40,6 +40,7 @@ const project: ProjectDetails = {
   deletedAt: null,
   organizationRole: null,
   engine: null,
+  mainFile: null,
   engineConfigKey: null,
   role: "editor",
   canWrite: true,
