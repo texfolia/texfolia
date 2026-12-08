@@ -7,7 +7,12 @@ import (
 
 const maxProjectBytes = 10 * 1024 * 1024
 const maxArtifactBytes = 32 * 1024 * 1024
-const maxSourceFiles = 200
+
+// The app refuses to add files past this, and to compile a project over it,
+// with the same limit and message (maxProjectFiles in
+// @texfolia/contracts; TestSharedFileLimit compares them).
+const maxSourceFiles = 1000
+const tooManyFiles = "Projects can have at most 1,000 files."
 
 // A project is a set of source paths, each hard-linked from a file on disk.
 type project struct {

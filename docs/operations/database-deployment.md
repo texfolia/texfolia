@@ -74,7 +74,9 @@ Edit `apps/web/wrangler.jsonc` before building the production deployment artifac
    bucket `texfolia-compilations`, and the `compile-pro`, `compile-free`,
    `compile-dlq`, and `background` queues. The product app consumes the queues.
 5. Run the compiler image from `apps/compiler/Dockerfile` behind https with a
-   long random `COMPILER_TOKEN`. It has no storage of its own. Keep it off any
+   long random `COMPILER_TOKEN` and S3 credentials for both buckets. It has no
+   storage of its own and no database: the web app lists every source in each
+   job. Keep it off any
    internal network, since biber and LuaTeX run code a document controls. Set
    `env.production.vars.COMPILER_URL` to its address, and set the same token on
    the web Worker with `wrangler secret put COMPILER_TOKEN --env production`.
@@ -96,7 +98,8 @@ The local Hyperdrive placeholder is not a cloud configuration ID.
    `db:push` accepts only local databases.
 3. Run `bun run deploy` after the migration succeeds. Turbo builds the web app
    for `env.production` and deploys it. Deploy a new compiler image before a web
-   deploy that needs it.
+   deploy that needs it, because the compiler refuses job fields it does not
+   know.
    Both Worker deploy scripts explicitly pass `--env production`.
    `bun run --cwd apps/web build` explicitly sets `CLOUDFLARE_ENV=production`.
    Inspect the generated Worker name, Hyperdrive ID, source bucket, and

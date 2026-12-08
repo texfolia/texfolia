@@ -3,10 +3,7 @@ import {
   defaultCompileEngine,
   sourcePathSchema,
 } from "@texfolia/contracts";
-import {
-  compileSourceSchema,
-  maxCompileSources,
-} from "@texfolia/contracts/compiler";
+import { compileSourcesSchema } from "@texfolia/contracts/compiler";
 import * as v from "valibot";
 
 import { hashSource } from "#/lib/storage";
@@ -19,13 +16,11 @@ export const buildInputSchema = v.object({
   /** The saved sources' version when the build was asked for. */
   version: v.optional(v.pipe(v.string(), v.maxLength(128)), ""),
   /**
-   * The saved sources that version names, so the compiler need not read the
-   * project again. Without them, as for builds saved before this or projects
-   * over the file limit, it reads Postgres.
+   * The saved sources that version names, which the compiler downloads. A
+   * pending build saved when projects over 200 files listed none has none,
+   * and the compiler refuses it.
    */
-  sources: v.optional(
-    v.pipe(v.array(compileSourceSchema), v.maxLength(maxCompileSources)),
-  ),
+  sources: v.optional(compileSourcesSchema, []),
 });
 export type BuildInput = v.InferOutput<typeof buildInputSchema>;
 

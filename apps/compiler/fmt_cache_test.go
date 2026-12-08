@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -176,14 +175,9 @@ func TestPrewarmBringsTheFormatFromR2(t *testing.T) {
 	handler.scheduler.mu.Unlock()
 	store.artifacts.takeGets()
 
-	body, _ := json.Marshal(prewarmJob{ProjectID: testProject, Engine: "pdflatex", MainFile: "main.tex"})
-	req := httptest.NewRequest(http.MethodPost, "/prewarm", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set("Content-Type", "application/json")
-	prewarm := httptest.NewRecorder()
-	handler.ServeHTTP(prewarm, req)
-	if prewarm.Code != http.StatusNoContent {
-		t.Fatalf("prewarm status = %d, body = %s", prewarm.Code, prewarm.Body)
+	warmed := prewarm(t, handler, prewarmJob{ProjectID: testProject, Engine: "pdflatex", MainFile: "main.tex"})
+	if warmed.Code != http.StatusNoContent {
+		t.Fatalf("prewarm status = %d, body = %s", warmed.Code, warmed.Body)
 	}
 	if gets := fmtGets(store.artifacts.takeGets()); len(gets) != 1 {
 		t.Fatalf("prewarm format reads = %v, want 1", gets)

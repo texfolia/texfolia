@@ -4,6 +4,7 @@ import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
 import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { compileEngineSchema } from "./engines";
+import { maxProjectFiles } from "./paths";
 import { compilePassModeSchema, engineTimingSchema } from "./telemetry";
 
 export const maxCompileTimeoutMs = 300_000;
@@ -48,9 +49,6 @@ export const compileOptionsSchema = v.object({
 });
 export type CompileOptions = v.InferOutput<typeof compileOptionsSchema>;
 
-/** The most sources a compile takes, which the compiler enforces. */
-export const maxCompileSources = 200;
-
 /**
  * One saved source: its object key names its hash, and an empty key a text
  * file that was never saved.
@@ -62,6 +60,15 @@ export const compileSourceSchema = v.object({
 });
 export type CompileSource = v.InferOutput<typeof compileSourceSchema>;
 
+/**
+ * Every saved source of a project, as the app read it. The compiler has no
+ * other way to list a project.
+ */
+export const compileSourcesSchema = v.pipe(
+  v.array(compileSourceSchema),
+  v.maxLength(maxProjectFiles),
+);
+
 /** What to build: a project as it is saved. */
 export const compileJobSchema = v.object({
   projectId: compileIdSchema,
@@ -71,13 +78,8 @@ export const compileJobSchema = v.object({
   clean: v.optional(v.boolean()),
   /** Run a single TeX pass reusing cached auxiliary files when available. */
   fast: v.optional(v.boolean()),
-  /**
-   * The sources the app read when the build was asked for. Without them the
-   * compiler reads the project from Postgres.
-   */
-  sources: v.optional(
-    v.pipe(v.array(compileSourceSchema), v.maxLength(maxCompileSources)),
-  ),
+  /** The sources the app read when the build was asked for. */
+  sources: compileSourcesSchema,
   /**
    * Seconds since the Unix epoch, for SOURCE_DATE_EPOCH: TeX writes it as the
    * PDF's dates and derives its /ID from it, so the same sources make the same
@@ -93,6 +95,8 @@ export const prewarmJobSchema = v.object({
   engine: v.optional(compileEngineSchema),
   /** The main file, so the compiler can bring in its preamble format. Needs `engine`. */
   mainFile: v.optional(v.string()),
+  /** The sources to download, as for a compile. */
+  sources: compileSourcesSchema,
 });
 export type PrewarmJob = v.InferOutput<typeof prewarmJobSchema>;
 

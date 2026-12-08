@@ -3,7 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { buildSnapshotSchema } from "@texfolia/contracts";
+import {
+  buildSnapshotSchema,
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "@texfolia/contracts";
 import {
   projectCollaborator,
   projectJob,
@@ -16,6 +20,7 @@ import { eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
+import { readSourceTree } from "#/lib/builds/source-tree";
 import {
   compileHistoryLimit,
   compileHistorySchema,
@@ -638,6 +643,64 @@ try {
     204,
   );
   await assistantCompile("assistant compile after build wipe", version);
+  // Opening a project prewarms the compiler with the saved sources, which the
+  // compiler cannot list itself.
+  const warmed = await fixture();
+  const warmedSources = await readSourceTree(db, warmed.projectId).then(
+    async (tree) => (await tree!.snapshot()).sources,
+  );
+  assert(warmedSources.length > 0);
+  const warmedPrewarm = await mf.dispatchFetch(
+    `${(await mf.ready).origin}/api/compile/${warmed.projectId}?prewarm=1&mainFile=main.tex`,
+    { method: "POST", headers: { Cookie: cookies.get(warmed.userId) ?? "" } },
+  );
+  assert.equal(warmedPrewarm.status, 202, await warmedPrewarm.clone().text());
+  const prewarmDeadline = Date.now() + 10_000;
+  while (!compiler.prewarms.some((job) => job.projectId === warmed.projectId)) {
+    assert(Date.now() < prewarmDeadline, "The compiler was never prewarmed");
+    await Bun.sleep(10);
+  }
+  assert.deepEqual(
+    compiler.prewarms.find((job) => job.projectId === warmed.projectId),
+    {
+      projectId: warmed.projectId,
+      engine: "pdflatex",
+      mainFile: "main.tex",
+      sources: warmedSources,
+    },
+    "The prewarm lists the saved sources",
+  );
+  // A project over the file limit is refused before the compiler is asked.
+  const crowded = await fixture();
+  const crowdedRoot = (
+    await db.query.projectNode.findMany({
+      where: { projectId: crowded.projectId },
+    })
+  ).find((node) => node.kind === "folder");
+  assert(crowdedRoot);
+  await db.insert(projectNode).values(
+    Array.from({ length: maxProjectFiles }, (_, index) => ({
+      projectId: crowded.projectId,
+      parentId: crowdedRoot.id,
+      name: `part-${index}.tex`,
+      kind: "text" as const,
+      sizeBytes: 0n,
+    })),
+  );
+  const compilesBefore = compiler.requests.length;
+  const crowdedSubmission = await submit({
+    ...crowded,
+    id: crypto.randomUUID(),
+  });
+  assert.deepEqual(
+    [
+      crowdedSubmission.status,
+      ((await crowdedSubmission.json()) as { error?: string }).error,
+    ],
+    [422, projectFileLimitMessage],
+    "Projects over the file limit are refused by the Worker",
+  );
+  assert.equal(compiler.requests.length, compilesBefore);
   assert.equal(
     engineCalls,
     5,
@@ -1111,7 +1174,7 @@ try {
     "A tab that knows a newer tree makes the build read it",
   );
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed, prewarms that list the saved sources, and the file limit",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

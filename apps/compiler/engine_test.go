@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -59,8 +60,8 @@ func TestCompileRequestValidation(t *testing.T) {
 func TestSavedProjectsAreHeldToTheLimits(t *testing.T) {
 	handler, _, _ := testEngine(t, 1)
 	many := map[string]string{"main.tex": "hello"}
-	for i := range 200 {
-		many[strings.Repeat("x", i+1)] = "x"
+	for i := range maxSourceFiles {
+		many["figures/"+strconv.Itoa(i)+".tex"] = strconv.Itoa(i)
 	}
 	for name, test := range map[string]struct {
 		request compileRequest
@@ -89,29 +90,30 @@ func TestSavedProjectsAreHeldToTheLimits(t *testing.T) {
 	}
 }
 
-func TestSavedFilePaths(t *testing.T) {
-	key := func(content string) string { return "projects/" + testProject + "/sources/" + hashSource(content) }
-	nodes := []projectNode{
-		{id: "root", name: "Thesis", kind: "folder"},
-		{id: "chapters", parentID: "root", name: "chapters", kind: "folder"},
-		{id: "main", parentID: "root", name: "main.tex", kind: "text", objectKey: key("main"), size: 4},
-		{id: "one", parentID: "chapters", name: "one.tex", kind: "text", objectKey: "projects/" + testProject + "/sources/0f8c1b9a-2d3e-4f50-8a6b-7c8d9e0f1a2b-" + hashSource("one"), size: 3},
-		{id: "empty", parentID: "chapters", name: "draft.tex", kind: "text"},
+func TestCompilesAThousandFileProject(t *testing.T) {
+	handler, _, _ := testEngine(t, 1)
+	files := map[string]string{"main.tex": "main"}
+	for i := range 999 {
+		files["chapters/"+strings.Repeat("section-", 25)+strconv.Itoa(i)+".tex"] = strconv.Itoa(i)
 	}
-	files, err := savedFiles(testProject, nodes)
-	if err != nil {
-		t.Fatal(err)
+	if body, _ := json.Marshal(listing(testProject, files)); len(body) < 256*1024 {
+		t.Fatalf("the listing is only %d bytes; use longer paths", len(body))
 	}
-	got := map[string]savedFile{}
-	for _, file := range files {
-		got[file.path] = file
+	storage := testStorageOf(handler)
+	storage.save(testProject, files)
+	prewarmed := prewarm(t, handler, prewarmJob{ProjectID: testProject, Engine: "pdflatex", MainFile: "main.tex"})
+	if prewarmed.Code != http.StatusNoContent {
+		t.Fatalf("prewarm of 1,000 files: %d %s", prewarmed.Code, prewarmed.Body)
 	}
-	if len(got) != 3 || got["main.tex"].hash != hashSource("main") || got["chapters/one.tex"].hash != hashSource("one") || got["chapters/draft.tex"].hash != emptyHash || got["chapters/draft.tex"].key != "" {
-		t.Fatalf("paths: %+v", got)
+	if gets := storage.sources.takeGets(); len(gets) != len(files) {
+		t.Fatalf("prewarm downloaded %d of %d sources", len(gets), len(files))
 	}
-	nodes[2].objectKey = "projects/" + otherID + "/sources/" + hashSource("main")
-	if _, err := savedFiles(testProject, nodes); err == nil {
-		t.Fatal("a source in another project's folder was accepted")
+	response := sources(files).send(t, handler)
+	if response.Code != 200 {
+		t.Fatalf("1,000 files: %d %s", response.Code, response.Body)
+	}
+	if gets := storage.sources.takeGets(); len(gets) != 0 {
+		t.Fatalf("the compile after the prewarm downloaded %d sources", len(gets))
 	}
 }
 
@@ -119,18 +121,8 @@ func TestJobsListTheirSources(t *testing.T) {
 	handler, _, _ := testEngine(t, 1)
 	storage := testStorageOf(handler)
 	storage.save(testProject, map[string]string{"main.tex": "listed", "draft.tex": "x"})
-	// Postgres has moved on; the job compiles what it lists.
-	storage.projects.mu.Lock()
-	saved := storage.projects.saved[testProject]
-	storage.projects.saved[testProject] = nil
-	storage.projects.mu.Unlock()
-	var listed []sourceEntry
-	for _, file := range saved {
-		if file.path == "main.tex" {
-			listed = append(listed, sourceEntry{Path: file.path, Key: file.key, Size: file.size})
-		}
-	}
-	listed = append(listed, sourceEntry{Path: "empty.tex"})
+	// The job compiles what it lists, not the project as last saved.
+	listed := []sourceEntry{listing(testProject, map[string]string{"main.tex": "listed"})[0], {Path: "empty.tex"}}
 	request := compileRequest{timeoutMs: 1000, job: job{ProjectID: testProject, Engine: "pdflatex", MainFile: "main.tex", Sources: listed}}
 	response := request.send(t, handler)
 	if response.Code != 200 {
@@ -148,6 +140,30 @@ func TestJobsListTheirSources(t *testing.T) {
 		if response := bad.send(t, handler); response.Code != 400 {
 			t.Fatalf("%s accepted: %d", name, response.Code)
 		}
+		if response := prewarm(t, handler, prewarmJob{ProjectID: testProject, Sources: []sourceEntry{entry}}); response.Code != 400 {
+			t.Fatalf("prewarm with %s accepted: %d", name, response.Code)
+		}
+	}
+	// The compiler has no other way to list a project.
+	for _, body := range []string{
+		`{"projectId":"` + testProject + `","engine":"pdflatex","mainFile":"main.tex"}`,
+		`{"projectId":"` + testProject + `","engine":"pdflatex","mainFile":"main.tex","sources":null}`,
+	} {
+		httpRequest := request.http(t, "")
+		httpRequest.Body = io.NopCloser(strings.NewReader(body))
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httpRequest)
+		if response.Code != 400 {
+			t.Fatalf("a job without sources was accepted: %d", response.Code)
+		}
+	}
+	httpRequest := httptest.NewRequest(http.MethodPost, "/prewarm", strings.NewReader(`{"projectId":"`+testProject+`"}`))
+	httpRequest.Header.Set("Authorization", "Bearer "+testToken)
+	httpRequest.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httpRequest)
+	if response.Code != 400 {
+		t.Fatalf("a prewarm without sources was accepted: %d", response.Code)
 	}
 }
 

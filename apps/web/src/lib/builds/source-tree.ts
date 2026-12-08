@@ -3,10 +3,7 @@ import {
   compileEngineSchema,
   defaultCompileEngine,
 } from "@texfolia/contracts";
-import {
-  type CompileSource,
-  maxCompileSources,
-} from "@texfolia/contracts/compiler";
+import type { CompileSource } from "@texfolia/contracts/compiler";
 import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
@@ -158,17 +155,13 @@ export class SourceTree {
         (node) =>
           node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
       )?.objectKey ?? null;
-    // The compiler reads these instead of querying the project again. Over
-    // the limit it queries, and refuses the project with its own message.
-    const sources: CompileSource[] | undefined =
-      files.length > maxCompileSources
-        ? undefined
-        : files.flatMap((node) => {
-            const path = paths.get(node.id);
-            return path
-              ? [{ path, key: node.objectKey ?? "", size: node.sizeBytes }]
-              : [];
-          });
+    // The compiler downloads these; it has no other way to list the project.
+    const sources: CompileSource[] = files.flatMap((node) => {
+      const path = paths.get(node.id);
+      return path
+        ? [{ path, key: node.objectKey ?? "", size: node.sizeBytes }]
+        : [];
+    });
     return {
       configKey,
       sources,

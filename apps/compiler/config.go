@@ -24,7 +24,6 @@ type config struct {
 	// Each slot's TeX runs as uidBase+slot. Zero runs TeX as the service user.
 	uidBase int
 
-	databaseURL     string
 	s3Endpoint      string
 	s3AccessKey     string
 	s3SecretKey     string
@@ -48,11 +47,10 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if len(c.token) < minTokenLength {
 		return c, fmt.Errorf("COMPILER_TOKEN must have at least %d characters", minTokenLength)
 	}
-	// The app's database and buckets, which the compiler reads projects from.
-	c.databaseURL = getenv("DATABASE_URL")
+	// The app's buckets, which the compiler reads sources from.
 	c.s3Endpoint = cmp.Or(getenv("S3_ENDPOINT_URL_S3"), getenv("S3_ENDPOINT"))
 	c.s3AccessKey, c.s3SecretKey = getenv("S3_ACCESS_KEY_ID"), getenv("S3_SECRET_ACCESS_KEY")
-	for name, value := range map[string]string{"DATABASE_URL": c.databaseURL, "S3_ENDPOINT_URL_S3": c.s3Endpoint, "S3_ACCESS_KEY_ID": c.s3AccessKey, "S3_SECRET_ACCESS_KEY": c.s3SecretKey} {
+	for name, value := range map[string]string{"S3_ENDPOINT_URL_S3": c.s3Endpoint, "S3_ACCESS_KEY_ID": c.s3AccessKey, "S3_SECRET_ACCESS_KEY": c.s3SecretKey} {
 		if value == "" {
 			return c, fmt.Errorf("set %s", name)
 		}

@@ -36,7 +36,6 @@ type service struct {
 	bootMs    *float64
 	warmed    atomic.Bool
 
-	projects  projects
 	sources   objects
 	artifacts objects
 
@@ -86,9 +85,8 @@ func (c *cancellations) take(id string) bool {
 
 var errCancelled = &httpError{status: 409, message: "Compilation cancelled", code: "cancelled"}
 
-// storage is where the service reads projects and keeps their builds.
+// storage is where the service reads sources and keeps their builds.
 type storage struct {
-	projects  projects
 	sources   objects
 	artifacts objects
 }
@@ -107,7 +105,6 @@ func newService(c config, store storage) (*service, error) {
 	}
 	s := &service{
 		config:         c,
-		projects:       store.projects,
 		sources:        store.sources,
 		artifacts:      store.artifacts,
 		bootID:         fmt.Sprintf("%x", identity),
@@ -344,11 +341,7 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 	if err := slot.assign(request.ProjectID); err != nil {
 		return nil, err
 	}
-	files, err := s.sourcesFor(ctx, request)
-	if err != nil {
-		return nil, err
-	}
-	paths, preamble, err := slot.fetch(ctx, request, files, s.sources, s.artifacts, timing, s.lookupPreamble(request.Engine, request.MainFile, request.Clean))
+	paths, preamble, err := slot.fetch(ctx, request, request.files, s.sources, s.artifacts, timing, s.lookupPreamble(request.Engine, request.MainFile, request.Clean))
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +355,7 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 		cache:           slot.cache,
 		clean:           request.Clean,
 		fast:            request.Fast && !request.Clean,
-		bibDigest:       bibDigest(files),
+		bibDigest:       bibDigest(request.files),
 		sourceDateEpoch: request.SourceDateEpoch,
 		awaitPreamble:   preamble,
 		fmt:             s.fmt,
@@ -377,15 +370,6 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 		timing.InputPrepMs = &prepared
 	}
 	return result, err
-}
-
-// sourcesFor is what a job compiles: the sources it lists, or else the
-// project as Postgres has it.
-func (s *service) sourcesFor(ctx context.Context, request *job) ([]savedFile, error) {
-	if request.Sources != nil {
-		return listedFiles(request.ProjectID, request.Sources)
-	}
-	return s.projects.files(ctx, request.ProjectID)
 }
 
 func (s *service) engineRelease(engine string) string {
@@ -442,17 +426,11 @@ func (s *service) prewarm(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	files, err := s.projects.files(ctx, request.ProjectID)
-	if err != nil {
-		log.Printf("Prewarm project lookup failed: %v", err)
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
 	var lookup preambleLookup
 	if request.MainFile != "" {
 		lookup = s.lookupPreamble(request.Engine, request.MainFile, false)
 	}
-	if err := slot.hydrate(ctx, request.ProjectID, request.Engine, files, s.sources, s.artifacts, lookup); err != nil {
+	if err := slot.hydrate(ctx, request.ProjectID, request.Engine, request.files, s.sources, s.artifacts, lookup); err != nil {
 		log.Printf("Prewarm hydration failed: %v", err)
 	}
 	w.WriteHeader(http.StatusNoContent)

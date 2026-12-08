@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { projectPlan } from "#/lib/billing/entitlements";
 import { mapLimit } from "#/lib/map-limit";
 import {
+  checkProjectFileCount,
   checkSourceFileSize,
   checkSourceProjectSize,
   copySource,
@@ -41,6 +42,7 @@ export async function duplicateProject({
     });
     return { source, nodes };
   });
+  checkProjectFileCount(nodes.filter((node) => node.kind !== "folder").length);
   const plan = await projectPlan(db, { ownerId: userId, organizationId: null });
   let total = 0n;
   for (const node of nodes) {

@@ -8,6 +8,7 @@ import {
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
 import {
+  checkProjectFileCount,
   checkProjectQuota,
   commitSources,
   prepareSource,
@@ -38,6 +39,10 @@ export async function createProjectNode({
       where: { projectId, deletedAt: { isNull: true } },
     });
     newProjectNodePath(nodes, data.parentId, data.name);
+    if (kind !== "folder") {
+      const files = nodes.filter((node) => node.kind !== "folder").length;
+      checkProjectFileCount(files + 1, files);
+    }
     return locked;
   };
   const insert = async (

@@ -88,20 +88,14 @@ func (m *memoryObjects) takeGets() []string {
 	return gets
 }
 
-// memoryProjects is the app's database: each project's saved files.
-type memoryProjects struct {
+// memoryListings is what the app would list: each project's saved sources.
+type memoryListings struct {
 	mu    sync.Mutex
-	saved map[string][]savedFile
-}
-
-func (m *memoryProjects) files(_ context.Context, projectID string) ([]savedFile, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return slices.Clone(m.saved[projectID]), nil
+	saved map[string][]sourceEntry
 }
 
 type testStorage struct {
-	projects  *memoryProjects
+	listings  *memoryListings
 	sources   *memoryObjects
 	artifacts *memoryObjects
 }
@@ -111,22 +105,55 @@ func hashSource(content string) string {
 	return hex.EncodeToString(digest[:])
 }
 
-// save stores a project as the app does: each file under its hash.
-func (s testStorage) save(projectID string, files map[string]string) {
-	saved := make([]savedFile, 0, len(files))
+// listing names each file by its hash, as the app lists a saved project.
+func listing(projectID string, files map[string]string) []sourceEntry {
+	entries := make([]sourceEntry, 0, len(files))
 	for path, content := range files {
-		key := "projects/" + projectID + "/sources/" + hashSource(content)
-		s.sources.mu.Lock()
-		s.sources.objects[key] = []byte(content)
-		s.sources.mu.Unlock()
-		saved = append(saved, savedFile{path: path, hash: hashSource(content), key: key, size: int64(len(content))})
+		entries = append(entries, sourceEntry{Path: path, Key: "projects/" + projectID + "/sources/" + hashSource(content), Size: int64(len(content))})
 	}
-	s.projects.mu.Lock()
-	s.projects.saved[projectID] = saved
-	s.projects.mu.Unlock()
+	return entries
 }
 
-// One compile request. files, when set, is saved as the project first.
+// save stores a project as the app does: each file under its hash.
+func (s testStorage) save(projectID string, files map[string]string) {
+	s.sources.mu.Lock()
+	for _, content := range files {
+		s.sources.objects["projects/"+projectID+"/sources/"+hashSource(content)] = []byte(content)
+	}
+	s.sources.mu.Unlock()
+	s.listings.mu.Lock()
+	s.listings.saved[projectID] = listing(projectID, files)
+	s.listings.mu.Unlock()
+}
+
+// listed is the project's sources as last saved, as the app would send them.
+func (s testStorage) listed(projectID string) []sourceEntry {
+	s.listings.mu.Lock()
+	defer s.listings.mu.Unlock()
+	return append([]sourceEntry{}, s.listings.saved[projectID]...)
+}
+
+// prewarm asks the service to warm a slot for the project as last saved,
+// unless the request lists its own sources.
+func prewarm(t *testing.T, handler *service, request prewarmJob) *httptest.ResponseRecorder {
+	t.Helper()
+	if request.Sources == nil {
+		request.Sources = testStorageOf(handler).listed(request.ProjectID)
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpRequest := httptest.NewRequest(http.MethodPost, "/prewarm", bytes.NewReader(body))
+	httpRequest.Header.Set("Authorization", "Bearer "+testToken)
+	httpRequest.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httpRequest)
+	return response
+}
+
+// One compile request. files, when set, is saved as the project first, and
+// they are the sources the job lists unless it lists its own.
 type compileRequest struct {
 	id        string
 	priority  int
@@ -164,6 +191,9 @@ func (c compileRequest) with(change func(*compileRequest)) compileRequest {
 
 func (c compileRequest) http(t *testing.T, url string) *http.Request {
 	t.Helper()
+	if c.job.Sources == nil && c.files != nil {
+		c.job.Sources = listing(c.job.ProjectID, c.files)
+	}
 	body, err := json.Marshal(c.job)
 	if err != nil {
 		t.Fatal(err)
@@ -184,11 +214,14 @@ func (c compileRequest) http(t *testing.T, url string) *http.Request {
 	return request
 }
 
-// send saves the request's files, then compiles them.
+// send saves the request's files, then compiles them. Without files it
+// compiles the project as last saved.
 func (c compileRequest) send(t *testing.T, handler *service) *httptest.ResponseRecorder {
 	t.Helper()
 	if c.files != nil {
 		testStorageOf(handler).save(c.job.ProjectID, c.files)
+	} else if c.job.Sources == nil {
+		c.job.Sources = testStorageOf(handler).listed(c.job.ProjectID)
 	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, c.http(t, ""))
@@ -406,12 +439,12 @@ func testService(t *testing.T, options testOptions) (*service, string, string) {
 		t.Cleanup(func() { limiter = original })
 	}
 	store := testStorage{
-		projects:  &memoryProjects{saved: map[string][]savedFile{}},
+		listings:  &memoryListings{saved: map[string][]sourceEntry{}},
 		sources:   &memoryObjects{objects: map[string][]byte{}},
 		artifacts: &memoryObjects{objects: map[string][]byte{}},
 	}
 	s, err := newService(config{token: testToken, slots: options.slots, maxQueued: options.maxQueued, queueWait: options.queueWait, workDir: work, uidBase: options.uidBase},
-		storage{projects: store.projects, sources: store.sources, artifacts: store.artifacts})
+		storage{sources: store.sources, artifacts: store.artifacts})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,7 @@
 # Compiler
 
 The compile service. One Go program reads a saved project from the app's
-database and sources bucket, compiles it, and saves the PDF, SyncTeX data and
+sources bucket, compiles it, and saves the PDF, SyncTeX data and
 logs to the artifacts bucket. It runs latexmk with TeX Live
 2025 for pdfLaTeX, XeLaTeX or LuaLaTeX, whichever the project chose. The web app owns
 build history.
@@ -17,8 +17,7 @@ From the repository root, run:
 bun dev:compiler
 ```
 
-Compose starts the compiler at `http://localhost:8080` alongside Postgres and
-MinIO. The local image builds the Go binary and uses the TeX tools already
+Compose starts the compiler at `http://localhost:8080` alongside MinIO. The local image builds the Go binary and uses the TeX tools already
 installed in `texlive/texlive:latest-medium`. The production image installs
 full TeX Live, so a document that compiles in production can still miss a
 package locally. Compose uses `apps/compiler/.env.example` for defaults and reads
@@ -54,10 +53,10 @@ with every engine and exercise process and file isolation:
 go test -tags integration -run Integration -count=1 .
 ```
 
-They save each project to Postgres and MinIO. Start those services with
-`docker compose up --wait db storage` and create the buckets with
-`docker compose run --rm storage-setup`. The tests read
-`COMPILER_URL`, `COMPILER_TOKEN`, `DATABASE_URL`, `S3_ENDPOINT_URL_S3`,
+They save each project to MinIO and list its sources in every job, as the app
+does. Start MinIO with `docker compose up --wait storage` and create the
+buckets with `docker compose run --rm storage-setup`. The tests read
+`COMPILER_URL`, `COMPILER_TOKEN`, `S3_ENDPOINT_URL_S3`,
 `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `SOURCES_BUCKET` and
 `ARTIFACTS_BUCKET`, and default to the local ones in `.env.example`.
 
@@ -73,7 +72,6 @@ They save each project to Postgres and MinIO. Start those services with
 | `COMPILE_DIR`                              | `$TMPDIR/texfolia-compiler`  | Where slots keep sources                                               |
 | `COMPILE_SANDBOX`                          | `none`; the image sets `uid` | `uid` runs each slot's TeX as its own account                          |
 | `COMPILE_UID_BASE`                         | `20000`                      | Slot _n_ runs as account `COMPILE_UID_BASE + n`                        |
-| `DATABASE_URL`                             | required                     | Postgres with the app's schema: Neon, or Compose locally               |
 | `S3_ENDPOINT_URL_S3`                       | required                     | The S3 API of R2 or MinIO. Existing deployments can use `S3_ENDPOINT`. |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | required                     | Credentials for that S3 API                                            |
 | `S3_REGION`                                | `auto`                       | `auto` for R2; MinIO's region locally                                  |
@@ -83,13 +81,16 @@ They save each project to Postgres and MinIO. Start those services with
 ## How a compile runs
 
 1. `POST /compile` carries the options in headers and a JSON job in the body:
-   the project, its engine and its main file. The wire is in
+   the project, its engine, its main file, and every saved source with its
+   object key and size, as the app read them when the build was asked for.
+   The compiler has no database: a job without a source list is refused, and
+   so is a project over 1,000 files or 10 MiB. The wire is in
    [`@texfolia/contracts/compiler`](../../packages/contracts/README.md).
 2. The scheduler gives the compile a slot. It prefers the slot that already
    holds this project's sources, then an empty one, then the one used longest ago.
    Waiting compiles go by priority, then age.
-3. The slot lists the project's saved files in Postgres and downloads from the
-   sources bucket each one it does not hold yet, by content hash. Unless the
+3. The slot downloads from the sources bucket each listed source it does not
+   hold yet, by content hash. A key must sit under the project's own prefix. Unless the
    build is clean, it restores the engine's last build cache from
    `projects/<project>/caches/<engine>.tar.zst` in the artifacts bucket.
 4. latexmk runs from the main file's directory with `-norc`, shell escape off, and
@@ -125,7 +126,7 @@ They save each project to Postgres and MinIO. Start those services with
    never lands over a newer.
 
 `DELETE /compilations/{id}` stops a compile, waiting or running. `POST /prewarm`
-accepts `{ "projectId", "engine" }` and performs best-effort slot hydration
+accepts `{ "projectId", "engine", "mainFile", "sources" }` and performs best-effort slot hydration
 (downloading missing blobs and unpacking the engine cache without running TeX,
 queuing, or evicting another project's warm slot). `GET /health` needs no token
 and fails when the disk is nearly full.
@@ -184,8 +185,14 @@ placeholders before you deploy.
    gcloud run services replace apps/compiler/cloud-run.yaml
    ```
 
+Deploy the compiler before the web Worker. The compiler refuses a job with a
+field it does not know, so a Worker that sends a new field needs a compiler
+that reads it. A compiler that requires a new field breaks only the older
+Worker's prewarms until the Worker deploys: a prewarm is best effort, and every
+older Worker's compile of up to 200 files already lists its sources.
+
 The service runs as its own service account. Give that account no project
-roles. It needs `roles/secretmanager.secretAccessor` on the four secrets the
+roles. It needs `roles/secretmanager.secretAccessor` on the three secrets the
 manifest names, and nothing else. The web app authenticates with
 `COMPILER_TOKEN`, so the service must allow unauthenticated invocation
 (`roles/run.invoker` for `allUsers`).
@@ -214,7 +221,7 @@ where compiles cannot reach internal services.
 
 On Cloud Run, a compile can reach the metadata server and get the service
 account's token. With that token, code a document controls can read the
-secrets the account may access, including `DATABASE_URL` and the S3 keys, even
+secrets the account may access, including the S3 keys, even
 though TeX's account cannot read the service's environment.
 
 ## Layout

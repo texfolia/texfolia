@@ -21,6 +21,7 @@ import {
 import { projectPaths } from "#/lib/projects/paths";
 import { sourceHashFromKey } from "#/lib/storage";
 import {
+  checkProjectFileCount,
   checkSourceFileSize,
   checkSourceProjectSize,
   commitSources,
@@ -249,6 +250,7 @@ async function storeFiles({
       total += source.sizeBytes;
       checkSourceProjectSize(plan, total, previousTotal);
       files.set(path, source);
+      checkProjectFileCount(files.size, current.size);
     }
     await Promise.all(writes);
     if (failure) throw failure.error;
@@ -469,6 +471,7 @@ export async function runGit({
             throw new Error(changedMessage);
           const plan = await projectPlan(tx, found);
           const previousFiles = projectFiles(bucket, latest, blobs);
+          checkProjectFileCount(stored.files.size, previousFiles.size);
           let total = 0n;
           for (const [path, source] of stored.files) {
             checkSourceFileSize(
