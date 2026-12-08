@@ -23,7 +23,7 @@ import {
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export async function reserveProjectJob(
-  tx: Transaction,
+  tx: Db | Transaction,
   job: {
     id: string;
     projectId: string;
@@ -188,7 +188,7 @@ export async function reconcileProjectJob(
   }).returning({ id: projectJob.id });
   let recorded = updated.length > 0;
   // Background convergence jobs are spawned by the coordinator without a prior
-  // POST /api/compile reservation, so insert their terminal row directly.
+  // compile request's reservation, so insert their terminal row directly.
   if (!recorded && job.convergenceOf) {
     const inserted = await db
       .insert(projectJob)

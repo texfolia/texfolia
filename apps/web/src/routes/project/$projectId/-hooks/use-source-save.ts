@@ -70,11 +70,15 @@ export function useSourceSave({
     return true;
   }
 
-  /** A save requested during another waits for it, then saves later edits. */
-  async function saveSources(): Promise<boolean> {
+  /**
+   * A save requested during another waits for it, then saves later edits.
+   * `afterSent` runs once every save is on the socket, so a message it sends
+   * reaches the room after them.
+   */
+  async function saveSources(afterSent?: () => void): Promise<boolean> {
     if (!canWrite || !ready) return false;
     while (running.current) await running.current;
-    const run = persist();
+    const run = persist(afterSent);
     running.current = run;
     try {
       return await run;
@@ -83,7 +87,7 @@ export function useSourceSave({
     }
   }
 
-  async function persist() {
+  async function persist(afterSent?: () => void) {
     setSaving(true);
     setSourceError("");
     try {
@@ -94,18 +98,21 @@ export function useSourceSave({
       // Files without a live document have no edits here, and the room saves
       // collaborators' edits by itself.
       const live = await collaboration.synchronize();
-      await Promise.all(
-        [...live].map(async ([id, file]) => {
-          // Skip files the server has already persisted at the known version.
-          if (
-            file.isSaved(files.sourceVersions[id]?.objectKey) &&
-            file.text.toString() === drafts.get(id)?.savedValue
-          )
-            return;
-          const saved = await file.save();
-          recordSaved(id, saved, file.text.toString());
-        }),
-      );
+      const saves = [...live].flatMap(([id, file]) => {
+        // Skip files the server has already persisted at the known version.
+        if (
+          file.isSaved(files.sourceVersions[id]?.objectKey) &&
+          file.text.toString() === drafts.get(id)?.savedValue
+        )
+          return [];
+        // Sends the file's edits and the save now; the answer comes later.
+        const saving = file.save();
+        return [
+          saving.then((saved) => recordSaved(id, saved, file.text.toString())),
+        ];
+      });
+      afterSent?.();
+      await Promise.all(saves);
       return true;
     } catch (error) {
       setSourceError(
@@ -120,24 +127,22 @@ export function useSourceSave({
   }
 
   async function sourceFiles(): Promise<SourceFiles>;
-  async function sourceFiles(
-    mode: "compile",
-  ): Promise<{ metadataVersion: string }>;
+  async function sourceFiles(mode: "compile"): Promise<{ structure: string }>;
   async function sourceFiles(
     mode?: "compile",
-  ): Promise<SourceFiles | { metadataVersion: string }> {
+  ): Promise<SourceFiles | { structure: string }> {
     const saved = mode === "compile";
-    // Compile always runs right after saveSources(), which recorded every
-    // version it saved; pushed events carry everyone else's.
+    // Pushed events keep the tree current for a compile, which the room saves.
     if (!saved) await files.refresh();
     const nodes = files.nodes.toArray;
     if (saved) assertProjectSourcePaths(nodes);
     const paths = projectPaths(nodes);
     const versions = files.snapshotSourceVersions();
+    // With live text, so a compile's matches the tree before its saves.
     const metadataVersion = await projectMetadataVersion({
       nodes,
       sourceVersions: versions,
-      textSource: saved ? "saved" : "live",
+      textSource: "live",
     });
     if (saved) {
       // The compiler reads the saved project, so every upload must be in.
@@ -147,7 +152,7 @@ export function useSourceSave({
         if (node.kind === "binary" && path && !sourceHashFromKey(objectKey))
           throw new Error(`Save ${path} before compiling`);
       }
-      return { metadataVersion };
+      return { structure: metadataVersion };
     }
     const live = await collaboration.synchronize();
     await refreshSaved();

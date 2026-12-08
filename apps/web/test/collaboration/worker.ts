@@ -4,6 +4,10 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { liveUserHeader } from "#/lib/builds/client";
+import type {
+  CompileRequest,
+  CompileResult,
+} from "#/lib/builds/compile-request";
 import { LiveProject } from "#/lib/builds/live-object.server";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
 import { invalidateOrganizationAccess } from "#/lib/projects/live";
@@ -341,6 +345,17 @@ export class BuildsFixture extends LiveProject {
 
   notifyMetadata() {}
 
+  private compiles: CompileRequest[] = [];
+
+  // Records what the room asks for; some main files stand for outcomes.
+  compile(_projectId: string, request: CompileRequest): CompileResult {
+    this.compiles.push(request);
+    if (request.mainFile === "limited.tex")
+      return { ok: false, status: 429, error: "Limited", retryAfter: 10 };
+    if (request.mainFile === "lost.tex") throw new Error("Lost answer");
+    return { ok: true, revision: this.compiles.length };
+  }
+
   protected override liveFrame() {
     return this.frame;
   }
@@ -378,6 +393,7 @@ export class BuildsFixture extends LiveProject {
       await this.plan("access", Date.now());
       return Response.json({});
     }
+    if (parts[1] === "compiles") return Response.json(this.compiles);
     if (parts[1] === "subscribers")
       return Response.json({
         recipients:

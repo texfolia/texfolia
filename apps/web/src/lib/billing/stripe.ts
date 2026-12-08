@@ -268,6 +268,7 @@ export function createBillingPlugin({
   createCustomerOnSignUp = true,
   automaticTax = false,
   onSubscriptionChange,
+  onPlanChange,
   onAuditEvent,
   resolveOrganizationByCustomerId,
 }: {
@@ -280,6 +281,8 @@ export function createBillingPlugin({
   automaticTax?: boolean;
   /** Called after a webhook reports a changed or deleted subscription. */
   onSubscriptionChange?: (stripeSubscriptionId: string) => Promise<void>;
+  /** Called with the user or organization whose subscription changed. */
+  onPlanChange?: (referenceId: string) => Promise<void>;
   /** Records organization-scoped billing events in the audit log. */
   onAuditEvent?: AuditWriter;
   /** Maps a Stripe customer ID to an organization ID (for invoice webhooks). */
@@ -366,9 +369,11 @@ export function createBillingPlugin({
         { name: "team", priceId: teamPriceId, seatPriceId: teamPriceId },
       ],
       async onSubscriptionComplete(args) {
+        await onPlanChange?.(args.subscription.referenceId);
         await recordSubscriptionStarted(args);
       },
       async onSubscriptionCreated(args) {
+        await onPlanChange?.(args.subscription.referenceId);
         await recordSubscriptionStarted(args);
       },
       async onSubscriptionCancel({
@@ -377,6 +382,7 @@ export function createBillingPlugin({
         subscription,
         cancellationDetails,
       }) {
+        await onPlanChange?.(subscription.referenceId);
         if (!onAuditEvent || subscription.plan !== "team") return;
         await onAuditEvent({
           organizationId: subscription.referenceId,
@@ -395,6 +401,7 @@ export function createBillingPlugin({
         });
       },
       async onSubscriptionUpdate({ event, stripeSubscription, subscription }) {
+        await onPlanChange?.(subscription.referenceId);
         if (!onAuditEvent || subscription.plan !== "team") return;
         const previous =
           event.data && "previous_attributes" in event.data
@@ -430,6 +437,7 @@ export function createBillingPlugin({
         });
       },
       async onSubscriptionDeleted({ event, stripeSubscription, subscription }) {
+        await onPlanChange?.(subscription.referenceId);
         if (!onAuditEvent || subscription.plan !== "team") return;
         await onAuditEvent({
           organizationId: subscription.referenceId,

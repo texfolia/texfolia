@@ -324,6 +324,8 @@ export function ProjectWorkspace({
     saveSources: sources.saveSources,
     saveInProgress: sources.saveInProgress,
     sourceFiles: () => sources.sourceFiles("compile"),
+    requestBuild: (message, signal) =>
+      collaborationConnection.compile(message, signal),
   });
   const { problems, projectProblems, syntax, reportSyntax } =
     useWorkspaceProblems({

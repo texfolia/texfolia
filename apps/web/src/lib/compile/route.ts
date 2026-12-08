@@ -5,13 +5,8 @@ import {
   previewTimingSchema,
   sourcePathSchema,
 } from "@texfolia/contracts";
-import {
-  type CompileSource,
-  maxCompileSources,
-} from "@texfolia/contracts/compiler";
 import type { Db } from "@texfolia/db";
-import { project, projectJob } from "@texfolia/db/schema";
-import { CONFIG_FILENAME } from "@texfolia/latex";
+import { projectJob } from "@texfolia/db/schema";
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -20,7 +15,6 @@ import {
   type RequestPrincipal,
   requestPrincipal,
 } from "#/lib/auth/request-principal.server";
-import { compilePlan } from "#/lib/billing/entitlements";
 import {
   buildsFor,
   connectBuilds,
@@ -31,18 +25,9 @@ import { editorVersionSchema } from "#/lib/builds/coordinator";
 import {
   reconcileProjectJob,
   recordPreviewTiming,
-  reserveProjectJob,
 } from "#/lib/builds/job-persistence.server";
 import { buildFileResponse, readBuildFileObject } from "#/lib/builds/storage";
 import { lockProject } from "#/lib/projects/access";
-import { projectMetadataVersion } from "#/lib/projects/metadata";
-import {
-  assertProjectSourcePaths,
-  projectNodePaths,
-} from "#/lib/projects/paths";
-import { savedProjectSettings } from "#/lib/projects/project-config.server";
-import { hashSource } from "#/lib/storage";
-import { withBuckets } from "#/lib/storage/buckets";
 
 import {
   compileHistoryLimit,
@@ -63,83 +48,12 @@ type CompileArgs = {
   );
 };
 
-// Saved sources, as the compiler reads them.
-async function sourceBucket() {
-  const { env } = await import("cloudflare:workers");
-  return withBuckets(env).SOURCES;
-}
-
 const idSchema = v.pipe(v.string(), v.uuid());
 const prewarmMainFileSchema = v.pipe(sourcePathSchema, v.endsWith(".tex"));
 const noStore = { "Cache-Control": "no-store" };
 
 function json(data: unknown, status = 200, headers: HeadersInit = noStore) {
   return Response.json(data, { status, headers });
-}
-
-function submissionResponse({
-  id,
-  projectId,
-  revision,
-  sourceRevision,
-  serverMs,
-}: {
-  id: string;
-  projectId: string;
-  revision?: number;
-  sourceRevision?: number;
-  serverMs?: number;
-}) {
-  const statusUrl = `/api/compile/${projectId}?job=${id}`;
-  return json(
-    {
-      id,
-      revision,
-      sourceRevision,
-      // Lets the browser subtract route processing from its round trip when it
-      // maps its own measurements onto receivedAt.
-      serverMs,
-      status: "queued",
-      statusUrl,
-      previewUrl: `${statusUrl}&preview=pdf`,
-    },
-    202,
-    { ...noStore, Location: statusUrl, "Retry-After": "1" },
-  );
-}
-
-// The browser names the main file; the compiler reads the saved project.
-const compileRequestSchema = v.object({
-  mainFile: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
-});
-
-function compileRequestDigest({
-  request,
-  projectId,
-  userId,
-  body,
-}: {
-  request: Request;
-  projectId: string;
-  userId: string;
-  body: v.InferOutput<typeof compileRequestSchema>;
-}) {
-  return hashSource(
-    new TextEncoder().encode(
-      JSON.stringify({
-        projectId,
-        userId,
-        clean: request.headers.get("X-Clean-Build") === "1",
-        fast:
-          request.headers.get("X-Fast-Preview") === "1" &&
-          request.headers.get("X-Clean-Build") !== "1",
-        metadata: request.headers.get("X-Source-Metadata") ?? "",
-        editorId: request.headers.get("X-Editor-Id"),
-        editorSequence: request.headers.get("X-Editor-Sequence"),
-        mainFile: body.mainFile,
-      }),
-    ),
-  );
 }
 
 async function resolveAuthorizedPrincipal(
@@ -237,8 +151,6 @@ const sessionClockSlackMs = 5_000;
 
 export const compileHandlers = {
   POST: async ({ request, params, context }: CompileArgs) => {
-    const started = performance.now();
-    const receivedAt = new Date().toISOString();
     const { db } = context;
     const url = new URL(request.url);
     if (url.searchParams.get("prewarm") === "1") {
@@ -288,236 +200,9 @@ export const compileHandlers = {
         return json({ error: "Compilation service failed" }, 503);
       }
     }
-    const denied = await resolveAuthorizedPrincipal(
-      request,
-      params.projectId,
-      context,
-    );
-    if (denied instanceof Response) return denied;
-    if (!request.headers.get("Content-Type")?.startsWith("application/json"))
-      return json({ error: "Expected application/json" }, 415);
-    const parsedBody = await readJsonBody(request, compileRequestSchema);
-    if (!parsedBody.ok) return json({ error: "Invalid compile request" }, 400);
-    const body = parsedBody.data;
-
-    const header = request.headers.get("X-Compilation-Id");
-    const id = v.is(idSchema, header) ? header : crypto.randomUUID();
-    const requestDigest = await compileRequestDigest({
-      request,
-      projectId: params.projectId,
-      userId: denied.userId,
-      body,
-    });
-    // One query, on its own connection while the transaction runs.
-    const planQuery = compilePlan(db, denied.userId);
-    planQuery.catch(() => {});
-    let prep:
-      | { kind: "retry" | "conflict" }
-      | {
-          kind: "reserved";
-          row: Awaited<ReturnType<typeof lockProject>>;
-          configKey: string | null;
-          version: string;
-          sources: CompileSource[] | undefined;
-        };
-    try {
-      prep = await db.transaction(async (tx) => {
-        const row = await lockProject({
-          tx,
-          projectId: params.projectId,
-          userId: denied.userId,
-          access: "write",
-          lock: "share",
-        });
-        const kind = await reserveProjectJob(tx, {
-          id,
-          projectId: params.projectId,
-          requestDigest,
-          receivedAt,
-        });
-        if (kind !== "reserved") return { kind };
-        const rows = await tx.query.projectNode.findMany({
-          columns: {
-            id: true,
-            projectId: true,
-            parentId: true,
-            name: true,
-            kind: true,
-            objectKey: true,
-            sizeBytes: true,
-            updatedAt: true,
-          },
-          where: { projectId: params.projectId, deletedAt: { isNull: true } },
-        });
-        assertProjectSourcePaths(rows);
-        const paths = projectNodePaths(rows);
-        const configKey =
-          rows.find(
-            (node) =>
-              node.kind === "text" && paths.get(node.id) === CONFIG_FILENAME,
-          )?.objectKey ?? null;
-        const version = await projectMetadataVersion({
-          nodes: rows.map(({ id, projectId, parentId, name, kind }) => ({
-            id,
-            projectId,
-            parentId,
-            name,
-            kind,
-          })),
-          sourceVersions: Object.fromEntries(
-            rows
-              .filter((node) => node.kind !== "folder")
-              .map((node) => [
-                node.id,
-                {
-                  objectKey: node.objectKey,
-                  updatedAt: node.updatedAt.getTime(),
-                },
-              ]),
-          ),
-        });
-        // The compiler reads these instead of querying the project again. Over
-        // the limit it queries, and refuses the project with its own message.
-        const files = rows.filter((node) => node.kind !== "folder");
-        const sources =
-          files.length > maxCompileSources
-            ? undefined
-            : files.flatMap((node) => {
-                const path = paths.get(node.id);
-                return path
-                  ? [
-                      {
-                        path,
-                        key: node.objectKey ?? "",
-                        size: Number(node.sizeBytes),
-                      },
-                    ]
-                  : [];
-              });
-        return { kind, row, configKey, version, sources };
-      });
-    } catch (error) {
-      if (error instanceof Error && error.message === "Project not found")
-        return json({ error: "Project not found" }, 404);
-      throw error;
-    }
-    if (prep.kind !== "reserved") {
-      if (prep.kind === "conflict")
-        return json({ error: "Compilation ID already used" }, 409);
-      // The reserving request owns submission, even while its response is
-      // uncertain. Reconcile through GET without resubmitting newer sources.
-      return submissionResponse({ id, projectId: params.projectId });
-    }
-    const resolveEngine = async (): Promise<CompileEngine> => {
-      if (!prep.configKey) return defaultCompileEngine;
-      if (
-        prep.row.engineConfigKey === prep.configKey &&
-        v.is(compileEngineSchema, prep.row.engine)
-      )
-        return prep.row.engine;
-      const { engine, mainFile } = await savedProjectSettings(
-        await sourceBucket(),
-        prep.configKey,
-      );
-      await db
-        .update(project)
-        .set({ engine, mainFile, engineConfigKey: prep.configKey })
-        .where(eq(project.id, params.projectId))
-        .catch((error: unknown) => {
-          console.error("Failed to cache project engine", {
-            projectId: params.projectId,
-            error,
-          });
-        });
-      return engine;
-    };
-    const [plan, engine] = await Promise.all([planQuery, resolveEngine()]);
-
-    let revision: number | undefined;
-    try {
-      const projectId = params.projectId;
-      const editorId = request.headers.get("X-Editor-Id");
-      const sequence = request.headers.get("X-Editor-Sequence");
-      const editor =
-        editorId || sequence
-          ? v.safeParse(editorVersionSchema, {
-              editorId,
-              sequence: Number(sequence ?? ""),
-            })
-          : undefined;
-      const result =
-        editor && !editor.success
-          ? {
-              ok: false as const,
-              status: 400,
-              error: "Invalid editor revision",
-              log: undefined,
-              retryAfter: undefined,
-            }
-          : await (
-              await buildsFor(projectId)
-            ).submit(projectId, {
-              id,
-              input: {
-                engine,
-                mainFile: body.mainFile,
-                version: prep.version,
-                sources: prep.sources,
-              },
-              digest: requestDigest,
-              plan,
-              userId: denied.userId,
-              builtBy: denied.name,
-              clean: request.headers.get("X-Clean-Build") === "1",
-              fast:
-                request.headers.get("X-Fast-Preview") === "1" &&
-                request.headers.get("X-Clean-Build") !== "1",
-              immediate: request.headers.get("X-Auto-Compile") !== "1",
-              editor: editor?.output,
-            });
-      if (result.ok) {
-        revision = result.revision;
-      } else {
-        const { status, error, log, retryAfter } = result;
-        await reconcileProjectJob(db, projectId, {
-          id,
-          status: "failed",
-          error,
-          log,
-        });
-        const headers = new Headers(noStore);
-        if (retryAfter) headers.set("Retry-After", String(retryAfter));
-        console.info({
-          telemetryVersion: 1,
-          event: "compile_web_submission",
-          jobId: id,
-          plan,
-          outcome: "rejected",
-          submissionMs: performance.now() - started,
-        });
-        return json({ error, log }, status, headers);
-      }
-    } catch (error) {
-      // A lost response can follow a successful submission. Let the client
-      // check the reserved ID before asking the user to submit new work.
-      console.error("Compile submission response failed", {
-        jobId: id,
-        error,
-      });
-    }
-    console.info({
-      telemetryVersion: 1,
-      event: "compile_web_submission",
-      jobId: id,
-      plan,
-      submissionMs: performance.now() - started,
-    });
-    return submissionResponse({
-      id,
-      projectId: params.projectId,
-      revision,
-      serverMs: performance.now() - started,
-    });
+    // Builds start on the collaboration socket, which saves first, or through
+    // submitCompile for the assistant and MCP.
+    return json({ error: "Not found" }, 404);
   },
   PATCH: async ({ request, params, context }: CompileArgs) => {
     const denied = await checkProject(request, params.projectId, context);

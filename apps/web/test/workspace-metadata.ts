@@ -511,19 +511,14 @@ try {
     await editor.getByRole("tab", { name: /chapter.tex/ }).count(),
     1,
   );
-  // A stale client still builds the saved project, with the new source and
-  // without the deleted one.
-  const staleCompile = await ownerContext.request.post(
-    `${origin}/api/compile/${projectId}`,
-    {
-      headers: {
-        "X-Compilation-Id": crypto.randomUUID(),
-        "X-Source-Metadata": await projectMetadataVersion(staleMetadata),
-      },
-      data: { mainFile: "main.tex" },
-    },
+  // A compile builds the saved project, with the new source and without the
+  // deleted one, whatever the tab saw before.
+  const beforeCompile = submissions.length;
+  await editor.getByRole("button", { name: /^Compile status:/ }).click();
+  await eventually(
+    () => submissions.length > beforeCompile,
+    "Compile after the tree changed did not start",
   );
-  assert.equal(staleCompile.status(), 202);
   const canonical = await savedProject();
   assert.equal(submissions.at(-1)?.version, canonical.version);
   assert.notEqual(

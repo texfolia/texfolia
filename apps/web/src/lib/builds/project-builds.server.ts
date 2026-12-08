@@ -1,20 +1,32 @@
 import {
   type CompileEngine,
   compileJobSchema,
+  defaultCompileEngine,
   jobIdSchema,
 } from "@texfolia/contracts";
-import { createDb } from "@texfolia/db";
+import type { ProductPlan } from "@texfolia/contracts/plans";
+import { createDb, type Db } from "@texfolia/db";
+import { project } from "@texfolia/db/schema";
 import { DurableObject } from "cloudflare:workers";
+import { eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
+import { compilePlan } from "#/lib/billing/entitlements";
 import { reconcileAiUsage } from "#/lib/billing/metering";
 import { encodePdfFrame } from "#/lib/compile/pdf-frame";
 import { sendEmail } from "#/lib/email/delivery";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
+import { savedProjectSettings } from "#/lib/projects/project-config.server";
+import { InvalidSourcePathError } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import { liveUserHeader, type MetadataSourceUpdate } from "./client";
+import {
+  type CompileRequest,
+  compileRequestDigest,
+  type CompileResult,
+} from "./compile-request";
 import {
   createCompilerEngine,
   createStickyCompilerFetch,
@@ -27,7 +39,10 @@ import {
   parseCoordinatorBuild,
   ProjectCoordinatorCore,
 } from "./coordinator";
-import { reconcileProjectJob } from "./job-persistence.server";
+import {
+  reconcileProjectJob,
+  reserveProjectJob,
+} from "./job-persistence.server";
 import {
   checkCompileAdmission,
   CompileUsageCore,
@@ -36,6 +51,7 @@ import {
 } from "./limits";
 import { LiveProject } from "./live-object.server";
 import { compileQueue, processQueueMessage } from "./queues";
+import { readSourceTree, type SourceTree } from "./source-tree";
 import { artifactStore } from "./storage";
 import { type BuildSubmission, submitBuild } from "./submission";
 
@@ -77,9 +93,39 @@ export class CompileUsage extends DurableObject<Env> {
   async finish(id: string, compileMs: number) {
     this.usage.finish(id, compileMs);
   }
+
+  private plan: { value: ProductPlan; at: number } | null = null;
+  private planGeneration = 0;
+
+  /**
+   * The user's plan. Billing and membership changes forget it; the expiry
+   * covers a change whose hook failed.
+   */
+  async planFor(userId: string) {
+    if (this.plan && Date.now() - this.plan.at < planCacheMs)
+      return this.plan.value;
+    const generation = this.planGeneration;
+    const at = Date.now();
+    const db = createDb(this.env.HYPERDRIVE.connectionString);
+    try {
+      const value = await compilePlan(db, userId);
+      if (generation === this.planGeneration) this.plan = { value, at };
+      return value;
+    } finally {
+      await db.$client.end();
+    }
+  }
+
+  forgetPlan() {
+    this.plan = null;
+    this.planGeneration++;
+  }
 }
 
+const planCacheMs = 5 * 60_000;
 const prewarmCooldownMs = 5 * 60_000;
+// A backstop for a tree change whose notification was lost.
+const sourceTreeMs = 10 * 60_000;
 
 /** One project's builds: admission, debounce, history, artifacts, and push. */
 export class ProjectBuilds extends LiveProject {
@@ -87,6 +133,10 @@ export class ProjectBuilds extends LiveProject {
   private cachedMetadataVersion: number | null = null;
   private compilerFetch: FetchCompiler | undefined;
   private lastWarmAt = 0;
+  // The project's files as of the last build. Saves update it; other changes
+  // to the tree drop it.
+  private tree: SourceTree | null = null;
+  private treeGeneration = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
@@ -158,8 +208,31 @@ export class ProjectBuilds extends LiveProject {
     };
   }
 
-  /** Broadcasts a metadata invalidation event to connected workspace tabs. */
+  /**
+   * Broadcasts a change to the project's files to connected workspace tabs.
+   * `source` names a text file's new saved version; without one, anything
+   * may have changed.
+   */
   notifyMetadata(
+    projectId: string,
+    userIds?: readonly string[],
+    source?: MetadataSourceUpdate,
+  ) {
+    // A tree being read now may predate the change, so it is not kept.
+    this.treeGeneration++;
+    if (!source || !this.tree?.apply(source)) this.tree = null;
+    this.broadcastMetadata(
+      projectId,
+      userIds,
+      source && {
+        nodeId: source.nodeId,
+        objectKey: source.objectKey,
+        updatedAt: source.updatedAt,
+      },
+    );
+  }
+
+  private broadcastMetadata(
     projectId: string,
     userIds?: readonly string[],
     source?: MetadataSourceUpdate,
@@ -360,6 +433,165 @@ export class ProjectBuilds extends LiveProject {
     );
   }
 
+  private async withDb<T>(operation: (db: Db) => Promise<T>) {
+    const db = createDb(this.env.HYPERDRIVE.connectionString);
+    try {
+      return await operation(db);
+    } finally {
+      await db.$client.end();
+    }
+  }
+
+  /**
+   * Builds the saved project. Callers check that the user may write to it.
+   * The job's row, the user's plan and the file tree are read together, and
+   * the tree usually comes from memory.
+   */
+  async compile(
+    projectId: string,
+    request: CompileRequest,
+  ): Promise<CompileResult> {
+    const started = performance.now();
+    const receivedAt = new Date().toISOString();
+    const { id } = request;
+    if (!v.is(jobIdSchema, id))
+      return { ok: false, status: 400, error: "Invalid compilation ID" };
+    const digest = await compileRequestDigest(projectId, request);
+    const plan = usageFor(this.env)(request.userId).planFor(request.userId);
+    const tree = this.sourceTree(projectId, request);
+    // Settled below, whichever way the reservation goes.
+    plan.catch(() => {});
+    tree.catch(() => {});
+    const kind = await this.withDb((db) =>
+      reserveProjectJob(db, {
+        id,
+        projectId,
+        requestDigest: digest,
+        receivedAt,
+      }),
+    );
+    if (kind === "conflict")
+      return { ok: false, status: 409, error: "Compilation ID already used" };
+    // The reserving request owns submission, even while its answer is
+    // uncertain. Callers reconcile through the job's status.
+    if (kind === "retry") return { ok: true };
+    const reject = async (status: number, error: string) => {
+      await this.withDb((db) =>
+        reconcileProjectJob(db, projectId, { id, status: "failed", error }),
+      );
+      return { ok: false as const, status, error };
+    };
+    let snapshot;
+    let current;
+    try {
+      current = await tree;
+      if (!current) return await reject(404, "Project not found");
+      snapshot = await current.snapshot();
+    } catch (error) {
+      if (error instanceof InvalidSourcePathError)
+        return reject(400, error.message);
+      throw error;
+    }
+    const [resolvedPlan, engine] = await Promise.all([
+      plan,
+      this.engineFor(projectId, current, snapshot.configKey),
+    ]);
+    const clean = Boolean(request.clean);
+    const result = await this.submit(projectId, {
+      id,
+      input: {
+        engine,
+        mainFile: request.mainFile,
+        version: snapshot.version,
+        sources: snapshot.sources,
+      },
+      digest,
+      plan: resolvedPlan,
+      userId: request.userId,
+      builtBy: request.builtBy,
+      clean,
+      fast: Boolean(request.fast) && !clean,
+      immediate: !request.auto,
+      editor: request.editor,
+    });
+    console.info({
+      telemetryVersion: 1,
+      event: "compile_web_submission",
+      jobId: id,
+      plan: resolvedPlan,
+      ...(result.ok ? {} : { outcome: "rejected" }),
+      submissionMs: performance.now() - started,
+    });
+    if (result.ok) return { ok: true, revision: result.revision };
+    await this.withDb((db) =>
+      reconcileProjectJob(db, projectId, {
+        id,
+        status: "failed",
+        error: result.error,
+        log: result.log,
+      }),
+    );
+    return result;
+  }
+
+  // The tree in memory when the request agrees with it, else Postgres's.
+  private async sourceTree(projectId: string, request: CompileRequest) {
+    const cached =
+      this.tree && Date.now() - this.tree.loadedAt < sourceTreeMs
+        ? this.tree
+        : null;
+    if (
+      cached &&
+      (request.saved ?? []).every((source) => cached.apply(source)) &&
+      // Files the tree lacks, such as deleted ones a room still holds, are
+      // left to the structure check.
+      (request.known ?? []).every(
+        (source) => !cached.has(source.nodeId) || cached.apply(source),
+      ) &&
+      (!request.structure ||
+        request.structure === (await cached.structureVersion()))
+    )
+      return cached;
+    const generation = ++this.treeGeneration;
+    this.tree = null;
+    const loaded = await this.withDb((db) => readSourceTree(db, projectId));
+    if (loaded && generation === this.treeGeneration) this.tree = loaded;
+    return loaded;
+  }
+
+  // The engine the saved texfolia.toml chooses, read once per version of it.
+  private async engineFor(
+    projectId: string,
+    tree: SourceTree,
+    configKey: string | null,
+  ): Promise<CompileEngine> {
+    if (!configKey) return defaultCompileEngine;
+    if (tree.engine?.configKey === configKey) return tree.engine.engine;
+    const { engine, mainFile } = await savedProjectSettings(
+      this.env.SOURCES,
+      configKey,
+    );
+    tree.engine = { configKey, engine };
+    // Opening the project reads this cache too.
+    this.ctx.waitUntil(
+      this.withDb((db) =>
+        db
+          .update(project)
+          .set({
+            engine,
+            mainFile,
+            engineConfigKey: configKey,
+            // A cache fill is not activity: keep the dashboard order.
+            updatedAt: sql`${project.updatedAt}`,
+          })
+          .where(eq(project.id, projectId)),
+      ).catch((error: unknown) => {
+        console.error("Failed to cache project engine", { projectId, error });
+      }),
+    );
+    return engine;
+  }
+
   /**
    * Single best-effort slot pre-warm on workspace open. Throttled per project
    * DO instance so refreshes or multiple tabs do not spam the compiler, and
@@ -388,6 +620,8 @@ export class ProjectBuilds extends LiveProject {
   }
 
   clear(projectId: string) {
+    this.tree = null;
+    this.treeGeneration++;
     return this.coordinator(projectId).clear();
   }
 
@@ -453,7 +687,7 @@ export class ProjectBuilds extends LiveProject {
   }
 
   protected override onAccessVerified(projectId: string, userIds?: string[]) {
-    this.notifyMetadata(projectId, userIds);
+    this.broadcastMetadata(projectId, userIds);
   }
 
   protected override async checkLiveAccess(projectId: string, userId: string) {

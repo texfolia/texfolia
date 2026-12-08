@@ -10,10 +10,13 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
+  buildsFor,
   invalidateSourceBuild,
   type MetadataSourceUpdate,
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
+import type { CompileResult } from "#/lib/builds/compile-request";
+import type { SavedSource } from "#/lib/builds/source-tree";
 import { createCommentAnchor } from "#/lib/comments/anchor";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { formatChanges } from "#/lib/editor/latex/format-changes";
@@ -37,9 +40,13 @@ import { deletePrefix, prepareSourceBytes } from "#/lib/storage/server";
 import {
   awarenessFrame,
   type ClientMessage,
+  type CompileMessage,
+  type CompileReply,
   decodeClientMessage,
+  decodeCompileMessage,
   decodeMultiplexClientMessage,
   documentIdSchema,
+  encodeCompileReply,
   encodeMultiplexServerMessage,
   encodeServerMessage,
   maxNameLength,
@@ -134,6 +141,7 @@ type DocumentRow = {
   object_key: string | null;
   dirty: number;
   updated_at: number;
+  size_bytes: number | null;
 };
 // A node read from Postgres, and the document's version before the read. It is
 // only worth applying while the document is still at that version.
@@ -193,7 +201,13 @@ function hashText(value: string) {
   return hashSource(new TextEncoder().encode(value));
 }
 
-type Saved = { objectKey: string; updatedAt: number; value: string };
+type Saved = {
+  objectKey: string;
+  updatedAt: number;
+  value: string;
+  // Known when this room wrote the object.
+  sizeBytes?: number;
+};
 
 const isAnonymous = (userId: string) => shareLinkIdOf(userId) !== null;
 
@@ -237,6 +251,8 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private activeSaves = 0;
   private waitingSaves: (() => void)[] = [];
   private failedSaves = new Map<string, { count: number; retryAt: number }>();
+  // Saves' notifications to the project's builds that are still on their way.
+  private notifying = new Set<Promise<void>>();
   // Counts a document's accepted edits, so a save knows whether more arrived.
   private edits = new Map<string, number>();
   // When each unsaved document was first and last edited, for the autosave
@@ -266,6 +282,13 @@ export class ProjectCollaboration extends DurableObject<Env> {
     sql.exec(`CREATE TABLE IF NOT EXISTS documents (
       node_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, snapshot BLOB NOT NULL,
       object_key TEXT, dirty INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)`);
+    // The saved object's size, when this room wrote it. Rooms from before it
+    // get the column here.
+    try {
+      sql.exec("ALTER TABLE documents ADD COLUMN size_bytes INTEGER");
+    } catch {
+      // Already there.
+    }
     sql.exec(`CREATE TABLE IF NOT EXISTS updates (
       id INTEGER PRIMARY KEY AUTOINCREMENT, node_id TEXT NOT NULL, data BLOB NOT NULL, bytes INTEGER NOT NULL)`);
     // Objects that unfinished saves may have made the saved version.
@@ -351,7 +374,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private row(nodeId: string): DocumentRow | undefined {
     return this.ctx.storage.sql
       .exec<DocumentRow>(
-        "SELECT node_id, project_id, object_key, dirty, updated_at FROM documents WHERE node_id = ?",
+        "SELECT node_id, project_id, object_key, dirty, updated_at, size_bytes FROM documents WHERE node_id = ?",
         nodeId,
       )
       .toArray()[0];
@@ -889,14 +912,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
       updatedAt: number;
       clean: boolean;
       final: boolean;
+      sizeBytes?: number;
     },
   ) {
     this.ctx.storage.transactionSync(() => {
       const { sql } = this.ctx.storage;
       sql.exec(
-        "UPDATE documents SET object_key = ?, updated_at = ? WHERE node_id = ?",
+        "UPDATE documents SET object_key = ?, updated_at = ?, size_bytes = ? WHERE node_id = ?",
         saved.objectKey,
         saved.updatedAt,
+        saved.sizeBytes ?? null,
         nodeId,
       );
       if (saved.clean)
@@ -1372,11 +1397,17 @@ export class ProjectCollaboration extends DurableObject<Env> {
   ) {
     const info = this.info(ws);
     if (isMultiplex(info)) {
-      let data: MultiplexClientMessage;
+      let data: MultiplexClientMessage | CompileMessage;
       try {
-        data = decodeMultiplexClientMessage(message, documentIdSchema);
+        data =
+          decodeCompileMessage(message) ??
+          decodeMultiplexClientMessage(message, documentIdSchema);
       } catch (error) {
         await this.reportError(ws, error);
+        return;
+      }
+      if (data.type === "compile") {
+        await this.compile(ws, info, data);
         return;
       }
       if (data.type === "awareness") {
@@ -1423,6 +1454,133 @@ export class ProjectCollaboration extends DurableObject<Env> {
     } catch (error) {
       await this.reportError(ws, error, saveId);
     }
+  }
+
+  // Saves every unsaved document, collaborators' too, and then builds the
+  // saved project, so a compile takes one trip from the browser.
+  private async compile(
+    ws: WebSocket,
+    info: MultiplexAttachment,
+    message: CompileMessage,
+  ) {
+    const { id } = message;
+    const { projectId } = info;
+    const reply = (frame: CompileReply) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(encodeCompileReply(frame));
+    };
+    const fail = (status: number, error: string, fileId?: string) =>
+      reply({
+        type: "compile-failed",
+        id,
+        status,
+        error,
+        ...(fileId ? { fileId } : {}),
+      });
+    // A socket whose access is gone is closed.
+    await this.verify([ws]);
+    const access = this.verified(info.userId);
+    if (!access) return;
+    if (!access.canWrite || isAnonymous(info.userId)) {
+      fail(403, "Viewers cannot compile this project");
+      return;
+    }
+    // Edits sent before this message are in their documents' queues.
+    await Promise.all(this.queues.values());
+    const saved: SavedSource[] = [];
+    const failures: { nodeId: string; error: unknown }[] = [];
+    await Promise.all(
+      this.dirtyDocuments().map(async ({ node_id: nodeId }) => {
+        try {
+          const result = await this.save(nodeId);
+          if (result)
+            saved.push({
+              nodeId,
+              objectKey: result.objectKey,
+              updatedAt: result.updatedAt,
+              sizeBytes: result.sizeBytes,
+            });
+        } catch (error) {
+          failures.push({ nodeId, error });
+        }
+      }),
+    );
+    const [failed] = failures;
+    if (failed) {
+      const { error, nodeId } = failed;
+      fail(
+        409,
+        error instanceof Error ? error.message : "Sources could not be saved",
+        nodeId,
+      );
+      return;
+    }
+    // A save's notice reaching the builds after the build would mark it stale.
+    await Promise.all(this.notifying);
+    const savedIds = new Set(saved.map((source) => source.nodeId));
+    const known = this.ctx.storage.sql
+      .exec<
+        Pick<
+          DocumentRow,
+          "node_id" | "object_key" | "updated_at" | "size_bytes"
+        >
+      >(
+        "SELECT node_id, object_key, updated_at, size_bytes FROM documents WHERE dirty = 0 AND node_id <> ?",
+        scratchpadId,
+      )
+      .toArray()
+      .flatMap((row) =>
+        savedIds.has(row.node_id)
+          ? []
+          : [
+              {
+                nodeId: row.node_id,
+                objectKey: row.object_key,
+                updatedAt: row.updated_at,
+                ...(row.size_bytes === null
+                  ? {}
+                  : { sizeBytes: row.size_bytes }),
+              },
+            ],
+      );
+    let result: CompileResult;
+    try {
+      result = await (
+        await buildsFor(projectId, this.env.BUILDS)
+      ).compile(projectId, {
+        id,
+        userId: info.userId,
+        builtBy: info.name,
+        mainFile: message.mainFile,
+        clean: message.clean,
+        fast: message.fast,
+        auto: message.auto,
+        editor: message.editor,
+        structure: message.structure,
+        saved,
+        known,
+      });
+    } catch (error) {
+      // The answer is lost, not necessarily the build: the tab checks the job.
+      console.error("Compile submission failed", { projectId, id, error });
+      reply({ type: "compiled", id });
+      return;
+    }
+    if (result.ok)
+      reply({
+        type: "compiled",
+        id,
+        ...(result.revision === undefined ? {} : { revision: result.revision }),
+      });
+    else
+      reply({
+        type: "compile-failed",
+        id,
+        status: result.status,
+        error: result.error,
+        ...(result.retryAfter === undefined
+          ? {}
+          : { retryAfter: result.retryAfter }),
+      });
   }
 
   private reportError(
@@ -1673,14 +1831,18 @@ export class ProjectCollaboration extends DurableObject<Env> {
     });
     const result = await next;
     if (!result) return null;
-    this.ctx.waitUntil(
-      this.sourcesChanged(result.projectId, {
+    const { saved } = result;
+    if (!result.unchanged) {
+      const notified = this.sourcesChanged(result.projectId, {
         nodeId,
-        objectKey: result.saved.objectKey,
-        updatedAt: result.saved.updatedAt,
-      }),
-    );
-    return result.saved;
+        objectKey: saved.objectKey,
+        updatedAt: saved.updatedAt,
+        sizeBytes: saved.sizeBytes,
+      }).finally(() => this.notifying.delete(notified));
+      this.notifying.add(notified);
+      this.ctx.waitUntil(notified);
+    }
+    return saved;
   }
 
   private async limitSaves<T>(operation: () => Promise<T>) {
@@ -1702,14 +1864,32 @@ export class ProjectCollaboration extends DurableObject<Env> {
       const row = this.row(nodeId);
       if (!row) return null;
       const doc = this.documents.get(nodeId) ?? this.load(nodeId);
+      const value = doc.getText("source").toString();
+      // Saved by this room with no edit since, as when a compile saved it.
+      const current: Saved | undefined =
+        !row.dirty && row.updated_at > 0 && row.object_key
+          ? {
+              objectKey: row.object_key,
+              updatedAt: row.updated_at,
+              value,
+              ...(row.size_bytes === null ? {} : { sizeBytes: row.size_bytes }),
+            }
+          : undefined;
       return {
         projectId: row.project_id,
-        value: doc.getText("source").toString(),
+        value,
+        current,
         edits: this.edits.get(nodeId) ?? 0,
         startedAt: Date.now(),
       };
     });
     if (!read) return null;
+    if (read.current)
+      return {
+        projectId: read.projectId,
+        saved: read.current,
+        unchanged: true,
+      };
     // Encoding and hashing stay out of the queue, so edits keep flowing.
     const upload = await prepareSourceBytes(
       read.projectId,
@@ -1759,7 +1939,12 @@ export class ProjectCollaboration extends DurableObject<Env> {
       // Otherwise the document was removed meanwhile.
       if (this.unfinishedSaves(nodeId).includes(upload.objectKey)) {
         const clean = (this.edits.get(nodeId) ?? 0) === edits;
-        this.recordSave(nodeId, { ...version, clean, final: true });
+        this.recordSave(nodeId, {
+          ...version,
+          clean,
+          final: true,
+          sizeBytes: Number(upload.sizeBytes),
+        });
         this.failedSaves.delete(nodeId);
         if (clean) this.unsavedEdits.delete(nodeId);
         else {
@@ -1773,9 +1958,9 @@ export class ProjectCollaboration extends DurableObject<Env> {
         }
         if (this.needsCompaction.has(nodeId)) this.compactLoaded(nodeId);
       }
-      return { ...version, value };
+      return { ...version, value, sizeBytes: Number(upload.sizeBytes) };
     });
-    return saved && { projectId, saved };
+    return saved && { projectId, saved, unchanged: false };
   }
 
   // When autosave should save a dirty document.
@@ -2062,7 +2247,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       writeSnapshot(this.ctx.storage.sql, nodeId, Y.encodeStateAsUpdate(doc));
       deleteUpdates(this.ctx.storage.sql, nodeId);
       this.ctx.storage.sql.exec(
-        "UPDATE documents SET object_key = ?, updated_at = ? WHERE node_id = ?",
+        "UPDATE documents SET object_key = ?, updated_at = ?, size_bytes = NULL WHERE node_id = ?",
         node.objectKey,
         node.updatedAt.getTime(),
         nodeId,

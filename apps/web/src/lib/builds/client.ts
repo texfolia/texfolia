@@ -59,6 +59,8 @@ export type MetadataSourceUpdate = {
   nodeId: string;
   objectKey: string | null;
   updatedAt: number;
+  // Sent by the room, which just wrote it, so builds need not read it.
+  sizeBytes?: number;
 };
 
 export async function notifyProjectMetadataChanged(

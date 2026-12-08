@@ -178,6 +178,15 @@ let compiled: string | undefined;
 const workspace = await startWorkspace({
   project,
   pdf: () => pdf,
+  compile({ id, mainFile }) {
+    compiled = mainFile;
+    return {
+      type: "compile-failed",
+      id,
+      status: 503,
+      error: "Not compiled here",
+    };
+  },
   async handle(request, url) {
     if (url.pathname.startsWith("/api/sources/")) {
       const id = url.pathname.split("/").at(-1);
@@ -194,15 +203,6 @@ const workspace = await startWorkspace({
       const renamed = project.nodes.find(({ id }) => id === nodeId);
       if (renamed) renamed.name = name;
       return new Response(null, { status: 204 });
-    }
-    if (
-      url.pathname.startsWith("/api/compile/") &&
-      request.method === "POST" &&
-      request.headers.get("Content-Type")?.startsWith("application/json")
-    ) {
-      const body = await request.json<{ mainFile?: string }>();
-      compiled = body.mainFile ?? compiled;
-      return Response.json({ error: "Not compiled here" }, { status: 503 });
     }
     if (url.pathname.startsWith("/fixture/assistant/")) {
       if (url.pathname.endsWith("/thread"))

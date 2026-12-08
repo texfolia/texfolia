@@ -1,4 +1,18 @@
-import { convertV4MiniflareOptions } from "miniflare";
+import { defaultCompileEngine } from "@texfolia/contracts";
+import { createDb } from "@texfolia/db";
+import {
+  convertV4MiniflareOptions,
+  Request as RuntimeRequest,
+  Response as RuntimeResponse,
+} from "miniflare";
+
+import {
+  type CompileRequest,
+  compileRequestDigest,
+  type CompileResult,
+} from "#/lib/builds/compile-request";
+import { reserveProjectJob } from "#/lib/builds/job-persistence.server";
+import { readSourceTree } from "#/lib/builds/source-tree";
 
 type Options = Parameters<typeof convertV4MiniflareOptions>[0];
 type WorkerOptions = Exclude<Options, { workers: unknown }>;
@@ -28,16 +42,13 @@ export class ProjectBuilds extends DurableObject {
       if (ws.readyState === 1) ws.send(frame);
     }
   }
-  async submit(projectId, submission) {
-    const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compile", {
+  async compile(projectId, request) {
+    const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compile-request", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Compilation-Id": submission.id },
-      body: JSON.stringify(submission.input),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
     });
-    const body = await response.json();
-    return response.ok
-      ? { ok: true, revision: body.revision }
-      : { ok: false, status: response.status, error: body.error, log: body.log };
+    return response.json();
   }
   async snapshot(projectId) {
     return (await this.env.HANDLER.fetch("http://fixture/projects/" + projectId)).json();
@@ -114,6 +125,19 @@ export default { fetch: () => new Response(null, { status: 404 }) };
  * `/events` answers with one JSON snapshot per line, and viewers get a socket.
  */
 export function withBuildsFixture(options: WorkerOptions, handler: Service) {
+  const connectionString = options.hyperdrives?.HYPERDRIVE;
+  const handle: Service =
+    typeof handler === "function" && typeof connectionString === "string"
+      ? async (request, mf) => {
+          if (!new URL(request.url).pathname.endsWith("/compile-request"))
+            return handler(request, mf);
+          return RuntimeResponse.json(
+            await compileThroughFixture(connectionString, request, (input) =>
+              handler(input, mf),
+            ),
+          );
+        }
+      : handler;
   const converted = convertV4MiniflareOptions({
     ...options,
     durableObjects: {
@@ -127,7 +151,7 @@ export function withBuildsFixture(options: WorkerOptions, handler: Service) {
     script: fixtureScript,
     compatibilityDate: "2026-10-31",
     durableObjects: { BUILDS: "ProjectBuilds" },
-    serviceBindings: { HANDLER: handler },
+    serviceBindings: { HANDLER: handle },
   });
   return {
     ...converted,
@@ -167,3 +191,67 @@ export const buildsBindings = {
     background: { maxBatchSize: 20, maxBatchTimeout: 5 },
   },
 } satisfies Partial<WorkerOptions>;
+
+/**
+ * Does what `ProjectBuilds.compile` does before it submits, reserving the
+ * job's row and reading the saved project, then hands `/compile` the build
+ * input, as the fixture's `submit` once did.
+ */
+async function compileThroughFixture(
+  connectionString: string,
+  request: RuntimeRequest,
+  submit: (input: RuntimeRequest) => RuntimeResponse | Promise<RuntimeResponse>,
+): Promise<CompileResult> {
+  const projectId = new URL(request.url).pathname.split("/")[2] ?? "";
+  const compile = (await request.json()) as CompileRequest;
+  const db = createDb(connectionString);
+  let input;
+  try {
+    const kind = await reserveProjectJob(db, {
+      id: compile.id,
+      projectId,
+      requestDigest: await compileRequestDigest(projectId, compile),
+      receivedAt: new Date().toISOString(),
+    });
+    if (kind === "retry") return { ok: true };
+    if (kind === "conflict")
+      return { ok: false, status: 409, error: "Compilation ID already used" };
+    const tree = await readSourceTree(db, projectId);
+    if (!tree) return { ok: false, status: 404, error: "Project not found" };
+    const { configKey, version, sources } = await tree.snapshot();
+    input = {
+      engine:
+        configKey && tree.engine?.configKey === configKey
+          ? tree.engine.engine
+          : defaultCompileEngine,
+      mainFile: compile.mainFile,
+      version,
+      sources,
+    };
+  } finally {
+    await db.$client.end();
+  }
+  const response = await submit(
+    new RuntimeRequest(`http://fixture/projects/${projectId}/compile`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Compilation-Id": compile.id,
+      },
+      body: JSON.stringify(input),
+    }),
+  );
+  const body = (await response.json()) as {
+    revision?: number;
+    error?: string;
+    log?: string;
+  };
+  return response.ok
+    ? { ok: true, revision: body.revision }
+    : {
+        ok: false,
+        status: response.status,
+        error: body.error ?? "Compilation failed",
+        log: body.log,
+      };
+}

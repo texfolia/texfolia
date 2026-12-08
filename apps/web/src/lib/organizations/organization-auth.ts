@@ -4,6 +4,7 @@ import { organization } from "better-auth/plugins/organization";
 import * as v from "valibot";
 
 import type { AuditWriter } from "#/lib/audit/audit.server";
+import { forgetCompilePlans } from "#/lib/builds/plans.server";
 import type { DeliverEmail } from "#/lib/email/delivery";
 import { invitationEmail } from "#/lib/email/messages";
 import {
@@ -31,12 +32,15 @@ export function createOrganizationPlugin({
   deleting,
   teams,
   audit,
+  joined,
 }: {
   baseURL: string;
   sendInvitationEmail: DeliverEmail;
   deleting?: ReturnType<typeof deletionNotice>;
   teams?: ReturnType<typeof teamAccessNotice>;
   audit?: AuditWriter;
+  /** Called after a user joins an organization, whose plan they now share. */
+  joined?: (userId: string) => Promise<void>;
 }) {
   return organization({
     roles: organizationRoles,
@@ -76,6 +80,7 @@ export function createOrganizationPlugin({
         });
       },
       async afterAcceptInvitation({ invitation, member, user, organization }) {
+        await joined?.(member.userId);
         await audit?.({
           organizationId: organization.id,
           actorUserId: user.id,
@@ -116,6 +121,7 @@ export function createOrganizationPlugin({
         });
       },
       async afterAddMember({ member, user, organization }) {
+        await joined?.(member.userId);
         await audit?.({
           organizationId: organization.id,
           actorUserId: null,
@@ -389,6 +395,7 @@ export async function afterOrganizationAuth(
   const removed = v.safeParse(memberResponseSchema, ctx.context.returned);
   if (!removed.success) return;
   await invalidateOrganizationAccess({ db, live, ...removed.output });
+  await forgetCompilePlans(db, removed.output.userId);
   if (leaving)
     await syncSeats(ctx, { id: removed.output.userId }, [
       removed.output.organizationId,

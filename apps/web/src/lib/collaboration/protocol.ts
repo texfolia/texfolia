@@ -120,6 +120,78 @@ const multiplexServerControlSchema = v.variant("type", [
 ]);
 export type Person = { name: string; color: string; nodeId?: string };
 
+// Project-wide requests on a multiplexed socket, answered by ID. They travel
+// beside the documents' messages, which each name a document.
+const uuidSchema = v.pipe(v.string(), v.uuid());
+/**
+ * Saves every unsaved document, then builds the saved project. Edits sent
+ * before it are in the build.
+ */
+const compileMessageSchema = v.strictObject({
+  type: v.literal("compile"),
+  id: uuidSchema,
+  mainFile: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+  clean: v.boolean(),
+  fast: v.boolean(),
+  auto: v.boolean(),
+  editor: v.optional(
+    v.strictObject({
+      editorId: uuidSchema,
+      sequence: v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(0),
+        v.maxValue(Number.MAX_SAFE_INTEGER),
+      ),
+    }),
+  ),
+  // The tab's metadata version with live text.
+  structure: v.optional(v.pipe(v.string(), v.maxLength(128))),
+});
+export type CompileMessage = v.InferOutput<typeof compileMessageSchema>;
+const compileReplySchema = v.variant("type", [
+  v.object({
+    type: v.literal("compiled"),
+    id: uuidSchema,
+    // Absent when whether the build was accepted is unknown.
+    revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  }),
+  v.object({
+    type: v.literal("compile-failed"),
+    id: uuidSchema,
+    status: v.pipe(v.number(), v.integer()),
+    error: v.string(),
+    retryAfter: v.optional(v.number()),
+    // The file that could not be saved.
+    fileId: v.optional(multiplexNodeIdSchema),
+  }),
+]);
+export type CompileReply = v.InferOutput<typeof compileReplySchema>;
+
+/** A compile request, or null for a document's message. */
+export function decodeCompileMessage(data: unknown): CompileMessage | null {
+  if (typeof data !== "string" || !data.startsWith('{"type":"compile"'))
+    return null;
+  if (data.length > maxControlLength)
+    throw new Error("Invalid collaboration message");
+  return v.parse(compileMessageSchema, JSON.parse(data));
+}
+
+/** A compile request's answer, or null for a document's message. */
+export function decodeCompileReply(data: unknown): CompileReply | null {
+  if (typeof data !== "string" || !data.startsWith('{"type":"compile'))
+    return null;
+  return v.parse(compileReplySchema, JSON.parse(data));
+}
+
+// Both start with their type, which the decoders above look for.
+export function encodeCompileMessage({ type, ...rest }: CompileMessage) {
+  return JSON.stringify({ type, ...rest });
+}
+export function encodeCompileReply({ type, ...rest }: CompileReply) {
+  return JSON.stringify({ type, ...rest });
+}
+
 export type ClientMessage =
   | { type: "sync"; vector: Uint8Array }
   | { type: "update"; update: Uint8Array }

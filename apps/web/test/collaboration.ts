@@ -30,6 +30,7 @@ import { hashSource, sourceHashFromKey } from "#/lib/storage";
 import { createProject } from "../src/lib/projects/projects.server";
 import { checkAccountSettings } from "./collaboration/account-settings";
 import type { BrowserApi } from "./collaboration/browser";
+import { checkCompile } from "./collaboration/compile";
 import { checkDeletion } from "./collaboration/deletion";
 import { checkRevocation } from "./collaboration/revocation";
 import { checkRooms } from "./collaboration/rooms";
@@ -781,8 +782,17 @@ try {
     viewerId,
     cookies,
   });
+  await checkCompile({
+    mf,
+    db,
+    origin,
+    ownerId,
+    editorId,
+    viewerId,
+    cookies,
+  });
   console.log(
-    "Collaboration passed: convergence, offline merge/reload, viewers, cursors, undo, formatting, hibernation, compaction, R2, fresh browser, permission changes, saves beside edits, lost acknowledgements, document eviction, batched access checks, live edit, build event and PDF revocation, share-link guests, the scratchpad, and account settings",
+    "Collaboration passed: convergence, offline merge/reload, viewers, cursors, undo, formatting, hibernation, compaction, R2, fresh browser, permission changes, saves beside edits, lost acknowledgements, document eviction, batched access checks, live edit, build event and PDF revocation, share-link guests, the scratchpad, account settings, and save-and-compile",
   );
 } finally {
   await Promise.all(contexts.map((context) => context.close()));

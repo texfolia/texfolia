@@ -6,18 +6,15 @@ import {
 } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import type {
+  CompileMessage,
+  CompileReply,
+} from "#/lib/collaboration/protocol";
+
 import { trackCompilePreview } from "./compile-telemetry";
 import type { ProjectBuildEvents } from "./project-build-events";
 
 const failure = v.object({ error: v.string(), log: v.optional(v.string()) });
-const submission = v.object({
-  id: v.pipe(v.string(), v.uuid()),
-  revision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
-  statusUrl: v.string(),
-  previewUrl: v.optional(v.string()),
-  sourceRevision: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
-  serverMs: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0))),
-});
 const status = v.variant("status", [
   v.object({ id: v.pipe(v.string(), v.uuid()), status: v.literal("queued") }),
   v.object({ id: v.pipe(v.string(), v.uuid()), status: v.literal("running") }),
@@ -203,7 +200,10 @@ export async function requestCompilation(options: {
   projectId: string;
   events: ProjectBuildEvents;
   mainFile: string;
-  metadataVersion?: string;
+  // The tab's metadata version with live text.
+  structure?: string;
+  /** Sends the request, on the collaboration socket. Null when lost. */
+  submit: (message: CompileMessage) => Promise<CompileReply | null>;
   signal: AbortSignal;
   startedAt?: number;
   lastEditAt?: number | null;
@@ -221,38 +221,30 @@ export async function requestCompilation(options: {
   const startedAt = options.startedAt ?? performance.now();
   const jobId = crypto.randomUUID();
   const requestSentMs = performance.now() - startedAt;
-  const response = await fetch(
-    `/api/compile/${encodeURIComponent(projectId)}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Compilation-Id": jobId,
-        "X-Clean-Build": options.clean ? "1" : "0",
-        ...(options.fast && !options.clean ? { "X-Fast-Preview": "1" } : {}),
-        "X-Auto-Compile": options.auto ? "1" : "0",
-        ...(options.metadataVersion
-          ? { "X-Source-Metadata": options.metadataVersion }
-          : {}),
-        ...(options.editorVersion
-          ? {
-              "X-Editor-Id": options.editorVersion.editorId,
-              "X-Editor-Sequence": String(options.editorVersion.sequence),
-            }
-          : {}),
-      },
-      // The compiler reads the project as saved.
-      body: JSON.stringify({ mainFile }),
-      signal,
-    },
-  );
-  if (!response.ok) return failureResult(response);
-  const { id, revision, statusUrl, previewUrl, serverMs } = v.parse(
-    submission,
-    await response.json(),
-  );
-  if (id !== jobId) throw new Error("Invalid compiler job ID");
+  const clean = Boolean(options.clean);
+  // The room saves every unsaved document, then builds the saved project.
+  const reply = await options.submit({
+    type: "compile",
+    id: jobId,
+    mainFile,
+    clean,
+    fast: Boolean(options.fast) && !clean,
+    auto: Boolean(options.auto),
+    ...(options.editorVersion ? { editor: options.editorVersion } : {}),
+    ...(options.structure ? { structure: options.structure } : {}),
+  });
   signal.throwIfAborted();
+  if (reply?.type === "compile-failed")
+    return {
+      error: reply.error,
+      diagnostics: [],
+      // Usage limits and fair-use caps reject the submission with 429.
+      ...(reply.status === 429 ? { limited: true } : {}),
+    };
+  // Without an answer, the job's status tells whether it was accepted.
+  const revision = reply?.revision;
+  const statusUrl = `/api/compile/${encodeURIComponent(projectId)}?job=${jobId}`;
+  const previewUrl = `${statusUrl}&preview=pdf`;
   const submittedAt = performance.now();
   let notifiedAt: number | undefined;
   let completedPassMode: CompilePassMode | undefined;
@@ -308,7 +300,6 @@ export async function requestCompilation(options: {
       pollingMs: downloadAt - submittedAt,
       downloadMs: performance.now() - downloadAt,
       requestSentMs,
-      serverMs,
       notifiedAt: () => notifiedAt,
       passMode: () => completedPassMode,
       converged: () => completedConverged,

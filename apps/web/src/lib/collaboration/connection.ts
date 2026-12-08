@@ -1,5 +1,9 @@
 import {
+  type CompileMessage,
+  type CompileReply,
+  decodeCompileReply,
   decodeMultiplexServerMessage,
+  encodeCompileMessage,
   encodeMultiplexClientMessage,
   type MultiplexClientMessage,
   multiplexCollaborationProtocol,
@@ -33,6 +37,10 @@ export class CollaborationConnection {
   private attempts = 0;
   private destroyed = false;
   private channels = new Map<string, CollaborationChannelHandlers>();
+  // Compile requests keep the socket open, like channels, until answered.
+  private requests = 0;
+  private compiles = new Map<string, (reply: CompileReply | null) => void>();
+  private opening = new Set<() => void>();
 
   constructor(
     projectId: string,
@@ -70,9 +78,69 @@ export class CollaborationConnection {
         if (this.channels.get(nodeId) !== handlers) return;
         this.send({ type: "close", nodeId });
         this.channels.delete(nodeId);
-        if (!this.channels.size) this.closeIdle();
+        if (!this.channels.size && !this.requests) this.closeIdle();
       },
     };
+  }
+
+  /**
+   * Asks the room to save every unsaved document and build the saved
+   * project. Resolves with null when the socket closes before the answer, so
+   * whether the build was accepted is unknown.
+   */
+  async compile(
+    message: CompileMessage,
+    signal?: AbortSignal,
+  ): Promise<CompileReply | null> {
+    this.requests++;
+    try {
+      if (this.destroyed) throw new Error("Project closed");
+      if (!this.socket && navigator.onLine !== false) this.connect();
+      await this.whenOpen(signal);
+      const reply = Promise.withResolvers<CompileReply | null>();
+      this.compiles.set(message.id, reply.resolve);
+      const abort = () => reply.reject(signal?.reason);
+      signal?.addEventListener("abort", abort, { once: true });
+      try {
+        const { socket } = this;
+        if (socket?.readyState !== WebSocket.OPEN)
+          throw new Error("Collaboration disconnected. Try compiling again.");
+        socket.send(encodeCompileMessage(message));
+        return await reply.promise;
+      } finally {
+        signal?.removeEventListener("abort", abort);
+        this.compiles.delete(message.id);
+      }
+    } finally {
+      this.requests--;
+      if (!this.channels.size && !this.requests) this.closeIdle();
+    }
+  }
+
+  private whenOpen(signal?: AbortSignal) {
+    if (this.isOpen()) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const done = (error?: unknown) => {
+        clearTimeout(timer);
+        this.opening.delete(opened);
+        signal?.removeEventListener("abort", aborted);
+        if (error === undefined) resolve();
+        else reject(error);
+      };
+      const opened = () => done();
+      const aborted = () => done(signal?.reason);
+      const timer = setTimeout(
+        () =>
+          done(
+            new Error(
+              "Connect to collaboration before compiling. Your edits are kept in this browser.",
+            ),
+          ),
+        15_000,
+      );
+      this.opening.add(opened);
+      signal?.addEventListener("abort", aborted, { once: true });
+    });
   }
 
   private send(message: MultiplexClientMessage) {
@@ -84,7 +152,7 @@ export class CollaborationConnection {
   private offline = () => this.disconnect();
 
   private online = () => {
-    if (this.destroyed || !this.channels.size) return;
+    if (this.destroyed || (!this.channels.size && !this.requests)) return;
     if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
       clearTimeout(this.reconnect);
       this.connect();
@@ -113,16 +181,32 @@ export class CollaborationConnection {
     this.detachSocket();
     clearInterval(this.heartbeat);
     for (const handlers of this.channels.values()) handlers.onDisconnect();
+    this.settleCompiles();
     clearTimeout(this.reconnect);
-    if (!this.destroyed && this.channels.size && navigator.onLine !== false)
+    if (
+      !this.destroyed &&
+      (this.channels.size || this.requests) &&
+      navigator.onLine !== false
+    )
       this.reconnect = setTimeout(
         () => this.connect(),
         Math.min(10_000, 250 * 2 ** this.attempts++) + Math.random() * 250,
       );
   }
 
+  // Requests sent on a socket that closed may or may not have arrived.
+  private settleCompiles() {
+    for (const settle of this.compiles.values()) settle(null);
+    this.compiles.clear();
+  }
+
   private connect() {
-    if (this.destroyed || this.socket || !this.channels.size) return;
+    if (
+      this.destroyed ||
+      this.socket ||
+      (!this.channels.size && !this.requests)
+    )
+      return;
     const url = new URL(this.path, window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
@@ -134,6 +218,7 @@ export class CollaborationConnection {
       this.pongAt = Date.now();
       this.attempts = 0;
       for (const handlers of this.channels.values()) handlers.onOpen();
+      for (const opened of this.opening) opened();
       this.heartbeat = setInterval(() => {
         if (
           Date.now() - this.pongAt > 45_000 ||
@@ -150,6 +235,11 @@ export class CollaborationConnection {
         return;
       }
       try {
+        const reply = decodeCompileReply(event.data);
+        if (reply) {
+          this.compiles.get(reply.id)?.(reply);
+          return;
+        }
         const data = decodeMultiplexServerMessage(event.data);
         if (data.type === "people") {
           for (const handlers of this.channels.values())
@@ -192,5 +282,6 @@ export class CollaborationConnection {
     clearInterval(this.heartbeat);
     this.detachSocket();
     this.channels.clear();
+    this.settleCompiles();
   }
 }

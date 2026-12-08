@@ -1016,6 +1016,11 @@ try {
     objectKey: configKey,
     sizeBytes: BigInt(configBytes.length),
   });
+  // The app tells the coordinator when it adds a file.
+  await mf.dispatchFetch(
+    `${(await mf.ready).origin}/api/compile/${lua.projectId}?tree=1`,
+    { method: "POST" },
+  );
   const configuredSubmission = await submit({
     ...configured,
     body: { ...compileRequest, engine: "pdflatex" },
@@ -1050,6 +1055,10 @@ try {
     referenceId: lua.userId,
     status: "active",
   });
+  await mf.dispatchFetch(
+    `${(await mf.ready).origin}/api/compile/${lua.projectId}?forget-plan=${lua.userId}`,
+    { method: "POST" },
+  );
   const cachedRun = { ...lua, id: crypto.randomUUID() };
   const cachedSubmission = await submit({
     ...cachedRun,
@@ -1067,8 +1076,42 @@ try {
     "xelatex",
     "Subsequent compiles reuse the Postgres-cached engine without reading R2",
   );
+  // A file added without telling the coordinator: the tab's view of the
+  // tree differs from the cached one, so the build reads the tree again.
+  const extraBytes = new TextEncoder().encode("Unannounced.");
+  const extraKey = `projects/${lua.projectId}/sources/${await hashSource(extraBytes)}`;
+  await (await mf.getR2Bucket("SOURCES")).put(extraKey, extraBytes);
+  await db.insert(projectNode).values({
+    projectId: lua.projectId,
+    parentId: luaRoot.id,
+    name: "extra.tex",
+    kind: "text",
+    objectKey: extraKey,
+    sizeBytes: BigInt(extraBytes.length),
+  });
+  const tabView = await db.transaction((tx) =>
+    readProjectMetadata({ tx, projectId: lua.projectId, userId: lua.userId }),
+  );
+  const unannounced = { ...lua, id: crypto.randomUUID() };
+  const unannouncedSubmission = await submit({
+    ...unannounced,
+    headers: {
+      "X-Source-Metadata": await projectMetadataVersion({
+        ...tabView,
+        textSource: "live",
+      }),
+    },
+  });
+  assert.equal(unannouncedSubmission.status, 202);
+  await completed(unannounced.projectId, unannounced.userId, unannounced.id);
+  assert(
+    compiler.requests
+      .at(-1)
+      ?.job.sources?.some((source) => source.path === "extra.tex"),
+    "A tab that knows a newer tree makes the build read it",
+  );
   console.info(
-    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, and the engine the saved texfolia.toml chooses",
+    "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed",
   );
 } finally {
   for (const id of cookies.keys()) await db.delete(user).where(eq(user.id, id));

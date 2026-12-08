@@ -4,9 +4,11 @@ import { chromium } from "playwright";
 import * as Y from "yjs";
 
 import {
+  decodeCompileMessage,
   decodeClientMessage,
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
+  encodeCompileReply,
   encodeServerMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
@@ -191,6 +193,19 @@ const backend = Bun.serve({
         return;
       }
       if (socket.data.multiplex) {
+        // Cmd+S: the room saves, then starts the build.
+        const compile = decodeCompileMessage(raw);
+        if (compile) {
+          buildId = compile.id;
+          revision++;
+          running = true;
+          previewRequested = false;
+          publish();
+          socket.send(
+            encodeCompileReply({ type: "compiled", id: compile.id, revision }),
+          );
+          return;
+        }
         const message = decodeMultiplexClientMessage(raw);
         if (message.type === "close") return;
         const { nodeId } = message;
@@ -301,13 +316,21 @@ const backend = Bun.serve({
         ? undefined
         : new Response(null, { status: 426 });
     }
-    if (url.pathname === "/fixture/preview.pdf") {
+    const job =
+      url.pathname === `/api/compile/${projectId}` &&
+      url.searchParams.has("job");
+    if (
+      url.pathname === "/fixture/preview.pdf" ||
+      (job &&
+        (url.searchParams.get("preview") === "pdf" ||
+          url.searchParams.get("artifact") === "pdf"))
+    ) {
       previewRequested = true;
       return new Response(pdf, {
         headers: { "Content-Type": "application/pdf" },
       });
     }
-    if (url.pathname === "/fixture/status")
+    if (job)
       return Response.json({
         id: buildId,
         revision,
@@ -315,24 +338,6 @@ const backend = Bun.serve({
         artifactUrl: "/fixture/preview.pdf",
         log: "",
       });
-    if (
-      url.pathname === `/api/compile/${projectId}` &&
-      !url.searchParams.has("changed") &&
-      !url.searchParams.has("prewarm") &&
-      request.method === "POST"
-    ) {
-      buildId = request.headers.get("X-Compilation-Id") ?? crypto.randomUUID();
-      revision++;
-      running = true;
-      previewRequested = false;
-      publish();
-      return Response.json({
-        id: buildId,
-        revision,
-        statusUrl: "/fixture/status",
-        previewUrl: "/fixture/preview.pdf",
-      });
-    }
     if (url.searchParams.has("file")) {
       if (url.searchParams.get("file") === "main.pdf")
         return new Response(pdf, {
@@ -478,7 +483,7 @@ try {
     "Streamed PDF waits for its own sidecar, then enables navigation",
   );
   const previewResponse = page.waitForResponse((response) =>
-    response.url().includes("/fixture/preview.pdf"),
+    response.url().includes("preview=pdf"),
   );
   const savesBefore = saveRequests.length;
   await page.getByRole("button", { name: /^Compile status:/ }).click();
