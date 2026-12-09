@@ -1,20 +1,33 @@
 import { createFileRoute } from "@tanstack/react-router";
-import * as v from "valibot";
 
+import type { UsageRunsSearch } from "#/components/settings/usage-format";
 import { UsageRunsView } from "#/components/settings/usage-runs";
 import { getUsageRuns } from "#/lib/billing/billing.functions";
 import {
+  type UsagePeriod,
   usagePeriods,
-  usageRunFiltersSchema,
+  usageRunFilterKeys,
 } from "#/lib/billing/usage-analytics";
 
-const searchSchema = v.object({
-  organizationId: v.optional(
-    v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
-  ),
-  period: v.optional(v.picklist(usagePeriods)),
-  ...usageRunFiltersSchema.entries,
-});
+const text = (value: unknown) =>
+  typeof value === "string" && value.length > 0 && value.length <= 200
+    ? value
+    : undefined;
+
+// Drops what does not parse rather than failing the page. Plain checks, not
+// Valibot: route options load on every page.
+function validateRunsSearch(search: Record<string, unknown>) {
+  const result: UsageRunsSearch = {};
+  const organizationId = text(search.organizationId);
+  if (organizationId) result.organizationId = organizationId;
+  if ((usagePeriods as readonly unknown[]).includes(search.period))
+    result.period = search.period as UsagePeriod;
+  for (const key of usageRunFilterKeys) {
+    const value = text(search[key]);
+    if (value) result[key] = value;
+  }
+  return result;
+}
 
 function UsageRunsPage() {
   const page = Route.useLoaderData();
@@ -30,16 +43,7 @@ function UsageRunsPage() {
 }
 
 export const Route = createFileRoute("/settings/usage_/runs")({
-  // Drops what does not parse rather than failing the page.
-  validateSearch: (search: Record<string, unknown>) =>
-    Object.fromEntries(
-      Object.entries(searchSchema.entries).flatMap(([key, schema]) => {
-        const parsed = v.safeParse(schema, search[key]);
-        return parsed.success && parsed.output !== undefined
-          ? [[key, parsed.output]]
-          : [];
-      }),
-    ) as v.InferOutput<typeof searchSchema>,
+  validateSearch: validateRunsSearch,
   loaderDeps: ({ search }) => search,
   loader: ({ deps: { organizationId, period, ...filters } }) =>
     getUsageRuns({ data: { organizationId, period, filters } }),

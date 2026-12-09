@@ -1,5 +1,3 @@
-import * as v from "valibot";
-
 import type { AiModel } from "#/lib/ai/schema";
 
 import { aiMarkupPercent, nanoDollars } from "./usage";
@@ -102,19 +100,20 @@ export type OrganizationAiControls = {
   }[];
 };
 
-const filterValue = v.optional(
-  v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
-);
-
-/** Narrows the detail view; each matches one breakdown row or a chat. */
-export const usageRunFiltersSchema = v.object({
-  memberId: filterValue,
-  projectId: filterValue,
-  model: filterValue,
-  provider: filterValue,
-  threadId: filterValue,
-});
-export type UsageRunFilters = v.InferOutput<typeof usageRunFiltersSchema>;
+/**
+ * Narrows the detail view; each matches one breakdown row or a chat. Kept free
+ * of Valibot: the usage routes import this module, and every page loads them.
+ */
+export const usageRunFilterKeys = [
+  "memberId",
+  "projectId",
+  "model",
+  "provider",
+  "threadId",
+] as const;
+export type UsageRunFilters = Partial<
+  Record<(typeof usageRunFilterKeys)[number], string>
+>;
 
 /** One assistant turn, with its requests' totals. */
 export type UsageRun = {

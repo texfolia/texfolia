@@ -4,7 +4,8 @@ import * as v from "valibot";
 import { dollarCapSchema } from "#/lib/ai/schema";
 import { ensureSession } from "#/lib/auth/auth.functions";
 
-import { usagePeriods, usageRunFiltersSchema } from "./usage-analytics";
+import { usagePeriods } from "./usage-analytics";
+import { usageRunFiltersSchema } from "./usage-run-filters";
 
 export const getBilling = createServerFn({ method: "GET" })
   .validator(

@@ -5,8 +5,8 @@ import { BillingError } from "#/lib/billing/usage";
 import {
   formatUsageRunsCsv,
   usagePeriods,
-  usageRunFiltersSchema,
 } from "#/lib/billing/usage-analytics";
+import { usageRunFiltersSchema } from "#/lib/billing/usage-run-filters";
 import { exportUsageRuns } from "#/lib/billing/usage-runs.server";
 
 export const Route = createFileRoute("/api/usage/runs/export")({
