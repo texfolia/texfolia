@@ -1,13 +1,13 @@
 import interLatin from "@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2?url";
 import { createRootRoute } from "@tanstack/react-router";
 
+import { RootDocument, RouteNotice } from "#/components/root-document";
 import { appSession } from "#/lib/auth/app-session";
 import {
   isAppPath,
   siteThemeBootstrap,
   themeBootstrap,
 } from "#/lib/theme/theme-bootstrap";
-import { RootDocument, RouteNotice } from "#/routes/-components/root-document";
 
 import appCss from "../styles.css?url";
 

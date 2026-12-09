@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { chromium, type Locator, type Page } from "playwright";
 
 import { createCommentAnchor } from "#/lib/comments/anchor";
-import type { CommentThread } from "#/routes/project/$projectId/-hooks/use-comments";
 
+import type { CommentThread } from "../src/hooks/project/use-comments";
 import {
   eventually,
   fixtureProject,

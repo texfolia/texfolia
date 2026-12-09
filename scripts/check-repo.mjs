@@ -85,8 +85,7 @@ for (const file of files) {
   }
 }
 
-const workspaceStylesheet =
-  "apps/web/src/routes/project/$projectId/-components/workspace.css";
+const workspaceStylesheet = "apps/web/src/components/project/workspace.css";
 
 for (const file of files.filter(
   (file) =>

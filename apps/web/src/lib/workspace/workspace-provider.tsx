@@ -5,6 +5,8 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
+import type { Comments } from "#/hooks/project/use-comments";
+import type { SyntaxProblems } from "#/hooks/project/use-workspace-problems";
 import type { CollaborativeFile } from "#/lib/collaboration/file";
 import type { EditorHandle } from "#/lib/editor/handle";
 import type { latexCompletion } from "#/lib/editor/latex/analysis/completion";
@@ -16,8 +18,6 @@ import type { EditorCommand } from "#/lib/editor/position";
 import type { Store } from "#/lib/external-store";
 import type { MentionCandidate } from "#/lib/mentions/tokens";
 import type { FileDrafts } from "#/lib/workspace/file-drafts";
-import type { Comments } from "#/routes/project/$projectId/-hooks/use-comments";
-import type { SyntaxProblems } from "#/routes/project/$projectId/-hooks/use-workspace-problems";
 
 export type { FileState } from "#/lib/workspace/file-drafts";
 

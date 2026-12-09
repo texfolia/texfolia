@@ -1,16 +1,60 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { SidebarProvider, useSidebar } from "@texfolia/ui/components/sidebar";
+import { useEffect, useState } from "react";
 
+import { ProjectList } from "#/components/projects/project-list";
+import { ProjectsProvider } from "#/components/projects/projects-provider";
 import { getPaymentIssues } from "#/lib/billing/billing.functions";
-import { clientLazy } from "#/lib/client-lazy";
 import { getProjects } from "#/lib/projects/project.functions";
+import { SettingsProvider } from "#/lib/settings/settings-provider";
+import {
+  ShortcutScope,
+  useAppShortcut,
+} from "#/lib/shortcuts/shortcuts-provider";
+import { ThemeProvider } from "#/lib/theme/theme-provider";
 
-const ProjectsPage = clientLazy(
-  import.meta.env.SSR
-    ? null
-    : async () =>
-        (await import("#/routes/projects/-components/projects-page"))
-          .ProjectsPage,
-);
+function ProjectsPage() {
+  const { store, paymentIssues: paymentIssuesPromise } = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
+  const { view, template } = Route.useSearch();
+  const [paymentIssues, setPaymentIssues] = useState<
+    Awaited<typeof paymentIssuesPromise>
+  >([]);
+  useEffect(() => {
+    let active = true;
+    void paymentIssuesPromise.then((issues) => {
+      if (active) setPaymentIssues(issues);
+    });
+    return () => {
+      active = false;
+    };
+  }, [paymentIssuesPromise]);
+  return (
+    <ThemeProvider userId={user.id}>
+      <ProjectsProvider store={store}>
+        <SettingsProvider userId={user.id}>
+          <ShortcutScope scope="projects">
+            <SidebarProvider>
+              <SidebarShortcut />
+              <ProjectList
+                user={user}
+                view={view}
+                template={template}
+                paymentIssues={paymentIssues}
+              />
+            </SidebarProvider>
+          </ShortcutScope>
+        </SettingsProvider>
+      </ProjectsProvider>
+    </ThemeProvider>
+  );
+}
+
+function SidebarShortcut() {
+  const { toggleSidebar } = useSidebar();
+  useAppShortcut("sidebar", toggleSidebar);
+  return null;
+}
 
 export const Route = createFileRoute("/projects")({
   ssr: false,
@@ -52,7 +96,7 @@ export const Route = createFileRoute("/projects")({
     // Loaders are part of every page's first bundle; the store is not.
     const [initial, { createProjectsStore }] = await Promise.all([
       getProjects(),
-      import("#/routes/projects/-components/projects-provider"),
+      import("#/components/projects/projects-provider"),
     ]);
     const store = createProjectsStore({ initial, ownerId: context.user.id });
     await store.projects.preload();
