@@ -9,13 +9,15 @@ import { getConsentRequest } from "#/lib/mcp/consent.functions";
 const ConsentPage = clientLazy(
   import.meta.env.SSR
     ? null
-    : async () => (await import("./-components/consent-page")).ConsentPage,
+    : async () =>
+        (await import("./oauth/-components/consent-page")).ConsentPage,
 );
 
 const ConsentError = clientLazy<ErrorComponentProps>(
   import.meta.env.SSR
     ? null
-    : async () => (await import("./-components/consent-page")).ConsentError,
+    : async () =>
+        (await import("./oauth/-components/consent-page")).ConsentError,
 );
 
 // Where Texfolia's OAuth server asks the user to let an MCP client act for

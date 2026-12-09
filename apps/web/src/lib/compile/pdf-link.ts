@@ -1,9 +1,9 @@
 import type { Db } from "@texfolia/db";
-import { project, projectJob } from "@texfolia/db/schema";
-import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
 import { readBuildFile } from "#/lib/builds/storage";
+
+import { findSuccessfulCompile } from "./jobs.server";
 
 /**
  * Short-lived signed links to one build's PDF or SyncTeX file, for MCP
@@ -201,18 +201,7 @@ async function serveArtifactLink(
     }))
   )
     return refused(kind);
-  const [job] = await db
-    .select({ objectKey: projectJob.objectKey })
-    .from(projectJob)
-    .innerJoin(project, eq(project.id, projectJob.projectId))
-    .where(
-      and(
-        eq(projectJob.id, jobId),
-        eq(projectJob.projectId, projectId),
-        eq(projectJob.status, "succeeded"),
-        isNull(project.deletedAt),
-      ),
-    );
+  const job = await findSuccessfulCompile(db, projectId, jobId);
   const artifact = artifacts[kind];
   const objectKey = job?.objectKey ? artifact.key(job.objectKey) : null;
   // A finished build's outputs never change, so storage serves them directly.

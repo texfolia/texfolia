@@ -480,12 +480,25 @@ try {
     projectId,
     path: "chapters/intro.tex",
   });
-  await ok(editor, "edit_file", {
+  const edit = await ok(editor, "edit_file", {
     projectId,
     path: "chapters/intro.tex",
     version: read.version,
     edits: [{ oldText: "every comment", newText: "each comment" }],
   });
+  assert.equal(edit.saved, true);
+  assert.equal("context" in edit, false);
+  await denied(
+    editor,
+    "edit_file",
+    {
+      projectId,
+      path: "chapters/intro.tex",
+      version: read.version,
+      edits: [{ oldText: "each comment", newText: "an unsafe retry" }],
+    },
+    /File changed/,
+  );
   const edited = await ok(editor, "read_file", {
     projectId,
     path: "chapters/intro.tex",
@@ -548,7 +561,8 @@ try {
     },
     /role is commenter/,
   );
-  await denied(commenting, "compile", { projectId }, /role is commenter/);
+  for (let attempt = 0; attempt < 4; attempt++)
+    await denied(commenting, "compile", { projectId }, /role is commenter/);
 
   // The viewer reads files and comments but writes neither.
   const viewing = await mcp((await connect(viewer)).access_token);
@@ -598,6 +612,14 @@ try {
   ])
     assert(!readOnlyTools.has(name), `${name} offered without write`);
   assert(readOnlyTools.has("read_file"));
+  await assert.rejects(
+    readOnly.callTool({
+      name: "delete_file",
+      arguments: { projectId, path: "chapters/intro.tex" },
+    }),
+    /Tool delete_file not found/,
+  );
+  await ok(readOnly, "read_file", { projectId, path: "chapters/intro.tex" });
 
   // Someone without access sees nothing.
   const stranger = await mcp((await connect(outsider)).access_token);
@@ -819,6 +841,12 @@ try {
 
   const agentCompile = await ok(agent, "compile", { projectId: agentProject });
   const agentJob = String(agentCompile.id);
+  await denied(
+    agent,
+    "read_compile_logs",
+    { projectId: agentProject, jobId },
+    /Compile job not found/,
+  );
   const agentLogs = await ok(agent, "read_compile_logs", {
     projectId: agentProject,
     jobId: agentJob,

@@ -1,22 +1,14 @@
 import { requireMcpAuth } from "@better-auth/mcp";
-import { createMcpHandler } from "@modelcontextprotocol/server";
 import { createDb, type Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
-import { type Auth, createAuth } from "#/lib/auth/auth";
+import type { Auth } from "#/lib/auth/auth";
 import { createEmailDelivery } from "#/lib/email/delivery";
-import { lazy } from "#/lib/lazy";
 
 import { isConnected } from "./connected-apps.server";
 import { mcpResource, mcpScopes, readScope } from "./oauth";
 import { createMcpServer, type McpEnv } from "./server";
-
-/**
- * Room for one largest source file (10 MiB, about 13.4 MiB as base64) in a
- * write_files or create_project call. The SDK's default is 4 MiB.
- */
-export const maxMcpRequestBytes = 16 * 1024 * 1024;
 
 export type McpHandlerEnv = McpEnv &
   Pick<Env, "BACKGROUND" | "MCP_REQUESTS" | "HYPERDRIVE">;
@@ -44,8 +36,11 @@ function whenSent(response: Response, done: () => Promise<void>) {
       }
     },
     async cancel(reason) {
-      await reader.cancel(reason);
-      await finish();
+      try {
+        await reader.cancel(reason);
+      } finally {
+        await finish();
+      }
     },
   });
   return new Response(body, response);
@@ -116,30 +111,25 @@ export function handleMcpRequest({
       // A tool can still be running while the response streams, after the
       // request's own connection has closed.
       const toolDb = createDb(env.HYPERDRIVE.connectionString);
-      const handler = createMcpHandler(
-        () =>
-          createMcpServer({
-            db: toolDb,
-            auth: lazy(() => createAuth(toolDb)),
-            env,
-            user,
-            clientId,
-            scopes: new Set(scopes),
-            links: { baseURL, secret },
-            email: createEmailDelivery(env.BACKGROUND, baseURL),
-            signal: verified.signal,
-          }),
-        // Clients still on the 2025 protocol revisions are served too.
-        { legacy: "stateless", maxRequestBodySize: maxMcpRequestBytes },
-      );
       const close = () => toolDb.$client.end();
       try {
-        const response = await handler.fetch(verified, {
+        const server = createMcpServer({
+          db: toolDb,
+          env,
+          user,
+          clientId,
+          scopes: new Set(scopes),
+          links: { baseURL, secret },
+          email: createEmailDelivery(env.BACKGROUND, baseURL),
+          signal: verified.signal,
+        });
+        const response = await server.handle(verified, {
           authInfo: {
             token: "",
             clientId,
             scopes,
             expiresAt: claims.exp,
+            extra: { sub: userId },
           },
         });
         return whenSent(response, close);

@@ -1,8 +1,4 @@
 import { toolDefinition } from "@tanstack/ai";
-import {
-  diagnosticSchema,
-  omittedDiagnosticsSchema,
-} from "@texfolia/contracts";
 import type { Db } from "@texfolia/db";
 import { user as userTable } from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
@@ -10,29 +6,28 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Auth } from "#/lib/auth/auth";
 import {
-  type RequestPrincipal,
-  requestPrincipal,
-} from "#/lib/auth/request-principal.server";
-import {
-  createCommentThread,
-  listComments,
+  commentOnPassage,
+  listCommentsWithPaths,
   replyToCommentThread,
   resolveCommentThread,
 } from "#/lib/comments/project-comments.server";
-import { compileHandlers } from "#/lib/compile/route";
+import { readCompileJob } from "#/lib/compile/jobs.server";
 import { submitCompile } from "#/lib/compile/submit.server";
 import { type GitAction, gitActionSchema } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
+import { requireProjectAccess } from "#/lib/projects/access";
 import { projectMainFile } from "#/lib/projects/main-file";
 import {
   createProjectNode,
+  ensureProjectFileParent,
+  indexProjectFileTree,
   renameProjectNode,
 } from "#/lib/projects/nodes.server";
 import { projectNodePaths, projectPaths } from "#/lib/projects/paths";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { deleteProjectNode } from "#/lib/projects/project-source.server";
+import type { ProjectAccessLevel } from "#/lib/projects/roles";
 import { encodeSource } from "#/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
@@ -55,42 +50,35 @@ import {
 export type AssistantEnv = Pick<Env, "SOURCES" | "COLLABORATION"> &
   Partial<Pick<Env, "REFERENCE_LOOKUPS">>;
 
-type ToolCategory = "read" | "research" | "review" | "write";
+type ToolCategory = ProjectAccessLevel | "research";
 
 /**
  * Capability table mapping every server tool to its permission category.
  * Review mode withholds write tools even for editors so a review never
  * silently rewrites the manuscript.
  */
-const toolCategories: Record<string, ToolCategory> = {
-  list_files: "read",
-  list_skills: "read",
-  search_project: "read",
-  read_file: "read",
-  read_scratchpad: "read",
-  git_status: "read",
-  git_diff: "read",
-  read_compile_logs: "read",
-  list_comments: "read",
-  list_findings: "read",
-  read_finding: "read",
-  lookup_reference: "research",
-  search_scholarly: "research",
-  save_finding: "research",
-  add_review_comment: "review",
-  reply_review_comment: "review",
-  resolve_review_comment: "review",
-  edit_file: "write",
-  create_file: "write",
-  rename_file: "write",
-  delete_file: "write",
-  compile: "write",
-  git_commit: "write",
-  git_push: "write",
-  git_pull: "write",
-  git_create_branch: "write",
-  git_checkout: "write",
-};
+const toolCategories = new Map<string, ToolCategory>(
+  Object.entries({
+    list_skills: "read",
+    read_scratchpad: "read",
+    git_status: "read",
+    git_diff: "read",
+    list_comments: "read",
+    list_findings: "read",
+    read_finding: "read",
+    lookup_reference: "research",
+    search_scholarly: "research",
+    save_finding: "research",
+    add_review_comment: "comment",
+    reply_review_comment: "comment",
+    resolve_review_comment: "comment",
+    git_commit: "write",
+    git_push: "write",
+    git_pull: "write",
+    git_create_branch: "write",
+    git_checkout: "write",
+  } satisfies Record<string, ToolCategory>),
+);
 
 export function isToolAllowed(
   name: string,
@@ -100,9 +88,9 @@ export function isToolAllowed(
     mode,
   }: { canWrite: boolean; canComment: boolean; mode: ThreadMode },
 ) {
-  const category = toolCategories[name] ?? "write";
+  const category = toolCategories.get(name) ?? "write";
   if (category === "read" || category === "research") return true;
-  if (category === "review") return canComment;
+  if (category === "comment") return canComment;
   return canWrite && mode !== "review";
 }
 
@@ -111,49 +99,17 @@ const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
 const maxSkills = 100;
 const maxAgentsFiles = 100;
 
-export function projectTools({
-  db,
-  auth,
-  env,
-  projectId,
-  userId,
-  canWrite,
-  canComment = canWrite,
-  mode = "edit",
-  threadId,
-  headers,
-  signal,
-  principal,
-  agentName = "Texfolia assistant",
-  researchFetch,
-}: {
+type ProjectToolContext = {
   db: Db;
-  /** Reads the session in `headers` to compile. Unused with `principal`. */
-  auth?: Auth;
   env: AssistantEnv;
   projectId: string;
   userId: string;
-  canWrite: boolean;
-  canComment?: boolean;
-  mode?: ThreadMode;
-  threadId?: string;
-  headers: Headers;
+  userName: string;
   signal: AbortSignal;
-  /** Compiles as this account instead of the session in `headers`. */
-  principal?: RequestPrincipal;
-  /** Who collaborators see making edits. */
-  agentName?: string;
-  /** Substituted in tests for external scholarly lookups. */
-  researchFetch?: typeof fetch;
-}) {
-  const compileContext = principal
-    ? { db, principal }
-    : auth
-      ? { db, auth }
-      : undefined;
-  if (!compileContext) throw new Error("Pass auth or a principal to compile");
-  // Access and AI entitlement were verified once when starting the run;
-  // mutating workspace operations still check write access themselves.
+  agentName: string;
+};
+
+function workspaceFiles({ db, env, projectId, signal }: ProjectToolContext) {
   async function files() {
     signal.throwIfAborted();
     const [project, nodes] = await Promise.all([
@@ -202,46 +158,6 @@ export function projectTools({
     if (!node) throw new Error("File or folder not found");
     return node;
   }
-  /** Resolves a path's parent folder, creating missing folders on the way. */
-  async function parentFolder(
-    { nodes }: Awaited<ReturnType<typeof tree>>,
-    path: string,
-  ) {
-    const segments = path.split("/");
-    const name = segments.pop() ?? "";
-    let parent = nodes.find((n) => n.parentId === null && n.kind === "folder");
-    if (!parent) throw new Error("Project root not found");
-    for (const segment of segments) {
-      const parentId: string = parent.id;
-      const existing = nodes.find(
-        (n) =>
-          n.parentId === parentId &&
-          n.name.toLowerCase() === segment.toLowerCase(),
-      );
-      if (existing && existing.kind !== "folder")
-        throw new Error(`${segment} is a file, not a folder`);
-      if (existing) {
-        parent = existing;
-        continue;
-      }
-      signal.throwIfAborted();
-      const created = await createProjectNode({
-        db,
-        ownerId: userId,
-        bucket: env.SOURCES,
-        data: {
-          id: crypto.randomUUID(),
-          projectId,
-          parentId,
-          name: segment,
-          kind: "folder",
-        },
-      });
-      parent = { ...parent, id: created.id, parentId, name: segment };
-      nodes.push(parent);
-    }
-    return { parentId: parent.id, name };
-  }
   async function readFile(path: string) {
     signal.throwIfAborted();
     const nodes = await db.query.projectNode.findMany({
@@ -260,6 +176,351 @@ export function projectTools({
     if (node.objectKey && !object) throw new Error("Saved source is missing");
     return { node, content: object ? await object.text() : "" };
   }
+  return { files, tree, findPath, readFile, requireMain };
+}
+
+function defineProjectTool<
+  const Name extends string,
+  T extends v.ObjectEntries,
+  Result,
+>(
+  name: Name,
+  description: string,
+  access: ProjectAccessLevel,
+  input: T,
+  execute: (
+    context: ProjectToolContext,
+    input: v.InferOutput<v.ObjectSchema<T, undefined>>,
+  ) => Promise<Result>,
+) {
+  async function run(
+    context: ProjectToolContext,
+    args: unknown,
+    afterAuthorization?: () => Promise<void>,
+  ) {
+    context.signal.throwIfAborted();
+    const parsed = v.parse(v.object(input), args);
+    await requireProjectAccess({
+      tx: context.db,
+      projectId: context.projectId,
+      userId: context.userId,
+      access,
+    });
+    await afterAuthorization?.();
+    return execute(context, parsed);
+  }
+
+  return {
+    name,
+    description,
+    access,
+    input,
+    run,
+    assistant(context: ProjectToolContext) {
+      return toolDefinition({
+        name,
+        description,
+        inputSchema: toStandardJsonSchema(v.object(input)),
+      }).server((args) => run(context, args));
+    },
+  };
+}
+
+export const sharedProjectTools = {
+  list_files: defineProjectTool(
+    "list_files",
+    "List the project's saved source files. The main document is marked.",
+    "read",
+    {},
+    async (context) => {
+      const { files } = workspaceFiles(context);
+      const { nodes, main } = await files();
+      return nodes.map((n) => ({
+        path: n.path,
+        kind: n.kind,
+        bytes: Number(n.sizeBytes),
+        ...(n.path === main ? { main: true } : {}),
+      }));
+    },
+  ),
+  read_file: defineProjectTool(
+    "read_file",
+    "Read a saved text file before editing. Returns a version for conflict detection.",
+    "read",
+    { path: pathSchema },
+    async (context, { path }) => {
+      const { readFile } = workspaceFiles(context);
+      const { node, content } = await readFile(path);
+      return { path, content, version: node.objectKey };
+    },
+  ),
+  search_project: defineProjectTool(
+    "search_project",
+    "Find literal text across the project's saved text files. Returns matching lines with their paths and line numbers; use it to locate passages instead of reading every file.",
+    "read",
+    {
+      query: v.pipe(v.string(), v.minLength(1), v.maxLength(1000)),
+      matchCase: v.optional(v.boolean()),
+    },
+    async (context, { query, matchCase }) => {
+      const { env, signal } = context;
+      const { files } = workspaceFiles(context);
+      const { nodes } = await files();
+      return searchSources({
+        files: nodes.filter((node) => node.kind === "text"),
+        async read({ objectKey }) {
+          signal.throwIfAborted();
+          const object = objectKey ? await env.SOURCES.get(objectKey) : null;
+          return object ? object.text() : "";
+        },
+        query,
+        matchCase,
+      });
+    },
+  ),
+  edit_file: defineProjectTool(
+    "edit_file",
+    "Apply one or more replacements to a file in a single save. Each oldText must match exactly once in the file as last read, and replacements must not overlap. Requires the version from read_file. Edits are saved and shared with collaborators immediately.",
+    "write",
+    {
+      path: pathSchema,
+      version: v.nullable(v.string()),
+      edits: v.pipe(
+        v.array(
+          v.object({
+            oldText: v.pipe(
+              v.string(),
+              v.minLength(1),
+              v.maxLength(maxEditBytes),
+            ),
+            newText: v.pipe(v.string(), v.maxLength(maxEditBytes)),
+          }),
+        ),
+        v.minLength(1),
+        v.maxLength(50),
+      ),
+    },
+    async (context, { path, version: expected, edits }) => {
+      const { env, projectId, userId, signal, agentName } = context;
+      const { readFile } = workspaceFiles(context);
+      const { node, content } = await readFile(path);
+      if (node.objectKey !== expected)
+        throw new Error("File changed. Read it again before editing.");
+      const ranges = edits
+        .map(({ oldText, newText }, index) => {
+          const from = content.indexOf(oldText);
+          if (from === -1 || content.includes(oldText, from + oldText.length))
+            throw new Error(
+              `Edit ${index + 1}: oldText must match exactly once. Read the file and choose a unique passage.`,
+            );
+          return { from, to: from + oldText.length, newText, index };
+        })
+        .sort((a, b) => a.from - b.from);
+      let updated = "";
+      let cursor = 0;
+      const saved: { from: number; to: number }[] = [];
+      for (const range of ranges) {
+        if (range.from < cursor)
+          throw new Error(
+            `Edit ${range.index + 1} overlaps another edit. Combine them into one.`,
+          );
+        updated += content.slice(cursor, range.from);
+        saved[range.index] = {
+          from: updated.length,
+          to: updated.length + range.newText.length,
+        };
+        updated += range.newText;
+        cursor = range.to;
+      }
+      updated += content.slice(cursor);
+      if (new TextEncoder().encode(updated).byteLength > maxEditBytes)
+        throw new Error("Edited file exceeds 64 KiB");
+      signal.throwIfAborted();
+      const version = await env.COLLABORATION.getByName(projectId).saveSource({
+        userId,
+        name: agentName,
+        data: {
+          projectId,
+          nodeId: node.id,
+          expectedObjectKey: expected,
+          content: encodeSource(new TextEncoder().encode(updated)),
+        },
+      });
+      return {
+        path,
+        nodeId: node.id,
+        version: version.objectKey,
+        saved: true,
+        // Finds the edits again to undo them. The model is not sent this.
+        context: editContext(updated, saved),
+      };
+    },
+  ),
+  create_file: defineProjectTool(
+    "create_file",
+    "Create a text file, and any missing folders on its path. Fails if the path already exists. The file is saved and shared with collaborators immediately.",
+    "write",
+    {
+      path: pathSchema,
+      content: v.optional(v.pipe(v.string(), v.maxLength(maxEditBytes)), ""),
+    },
+    async (context, { path, content }) => {
+      const { db, env, projectId, userId, signal } = context;
+      const { tree } = workspaceFiles(context);
+      const project = await tree();
+      if (
+        [...project.paths.values()].some(
+          (other) => other.toLowerCase() === path.toLowerCase(),
+        )
+      )
+        throw new Error("A file or folder already exists at this path.");
+      const bytes = new TextEncoder().encode(content);
+      if (bytes.byteLength > maxEditBytes)
+        throw new Error("File exceeds 64 KiB");
+      const { parentId, name } = await ensureProjectFileParent({
+        db,
+        projectId,
+        userId,
+        path,
+        tree: indexProjectFileTree(project.nodes),
+        signal,
+      });
+      signal.throwIfAborted();
+      const created = await createProjectNode({
+        db,
+        ownerId: userId,
+        bucket: env.SOURCES,
+        data: {
+          id: crypto.randomUUID(),
+          projectId,
+          parentId,
+          name,
+          kind: "text",
+          content: encodeSource(bytes),
+        },
+      });
+      return {
+        path,
+        nodeId: created.id,
+        version: created.sourceVersion.objectKey,
+        created: true,
+      };
+    },
+  ),
+  rename_file: defineProjectTool(
+    "rename_file",
+    "Rename or move a file or folder to a new path, creating missing destination folders. Update LaTeX references to it separately.",
+    "write",
+    { path: pathSchema, newPath: pathSchema },
+    async (context, { path, newPath }) => {
+      const { db, projectId, userId, signal } = context;
+      const { tree, findPath } = workspaceFiles(context);
+      const project = await tree();
+      const node = findPath(project, path);
+      const { parentId, name } = await ensureProjectFileParent({
+        db,
+        projectId,
+        userId,
+        path: newPath,
+        tree: indexProjectFileTree(project.nodes),
+        signal,
+      });
+      signal.throwIfAborted();
+      await renameProjectNode({
+        db,
+        userId,
+        data: { projectId, nodeId: node.id, parentId, name },
+      });
+      return { path, newPath, nodeId: node.id, renamed: true };
+    },
+  ),
+  delete_file: defineProjectTool(
+    "delete_file",
+    "Delete a file, or a folder and everything in it. Only when the user explicitly asks to delete it.",
+    "write",
+    { path: pathSchema },
+    async (context, { path }) => {
+      const { db, env, projectId, userId, signal } = context;
+      const { tree, findPath } = workspaceFiles(context);
+      const node = findPath(await tree(), path);
+      signal.throwIfAborted();
+      await deleteProjectNode({
+        db,
+        userId,
+        projectId,
+        nodeId: node.id,
+        collaboration: env.COLLABORATION,
+      });
+      return { path, deleted: true };
+    },
+  ),
+  compile: defineProjectTool(
+    "compile",
+    "Compile saved project sources. Returns a job ID; use read_compile_logs to read its status and diagnostics. Leave out mainFile to compile the project's main document.",
+    "write",
+    {
+      mainFile: v.optional(
+        v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+      ),
+    },
+    async (context, { mainFile }) => {
+      const { db, projectId, userId, userName } = context;
+      const { files, requireMain } = workspaceFiles(context);
+      const main = mainFile ?? requireMain((await files()).main);
+      return submitCompile({
+        db,
+        projectId,
+        principal: { userId, name: userName, share: false },
+        mainFile: main,
+      });
+    },
+  ),
+  read_compile_logs: defineProjectTool(
+    "read_compile_logs",
+    "Read a project's compilation status and its LaTeX, BibTeX and Biber diagnostics, read by the compiler from the build's whole log: errors first, then warnings, then info, with the file, line, source context and a hint for each, and counts of those left out, by kind. Does not return the raw log.",
+    "read",
+    { jobId: v.pipe(v.string(), v.uuid()) },
+    async ({ db, projectId }, { jobId }) => {
+      const result = await readCompileJob(db, projectId, jobId);
+      if (!result) throw new Error("Compile job not found");
+      const terminal =
+        result.status === "succeeded" || result.status === "failed";
+      return {
+        jobId,
+        status: result.status,
+        error: "error" in result ? result.error : undefined,
+        ...("diagnostics" in result && result.diagnostics
+          ? chooseDiagnostics(result.diagnostics, result.omittedDiagnostics)
+          : terminal
+            ? {
+                diagnostics: [],
+                note: "This build has no diagnostics: it ran before they were kept, or it stopped before TeX ran. Compile again to get them.",
+              }
+            : {}),
+      };
+    },
+  ),
+};
+
+for (const tool of Object.values(sharedProjectTools))
+  toolCategories.set(tool.name, tool.access);
+
+export function projectTools({
+  canWrite,
+  canComment = canWrite,
+  mode = "edit",
+  threadId,
+  researchFetch,
+  ...context
+}: ProjectToolContext & {
+  canWrite: boolean;
+  canComment?: boolean;
+  mode?: ThreadMode;
+  threadId?: string;
+  researchFetch?: typeof fetch;
+}) {
+  const { db, env, projectId, userId, signal } = context;
+  const { files } = workspaceFiles(context);
   let cachedUser: Promise<{ name: string; email: string }> | undefined;
   const loadUser = () =>
     (cachedUser ??= db
@@ -337,29 +598,8 @@ export function projectTools({
         }),
       ),
     }).server(({ name }) => gitAction({ kind: "checkout", name })),
-    toolDefinition({
-      name: "list_files",
-      description:
-        "List the project's saved source files. The main document is marked.",
-      inputSchema: toStandardJsonSchema(v.object({})),
-    }).server(async () => {
-      const { nodes, main } = await files();
-      return nodes.map((n) => ({
-        path: n.path,
-        kind: n.kind,
-        bytes: Number(n.sizeBytes),
-        ...(n.path === main ? { main: true } : {}),
-      }));
-    }),
-    toolDefinition({
-      name: "read_file",
-      description:
-        "Read a saved text file before editing. Returns a version for conflict detection.",
-      inputSchema: toStandardJsonSchema(v.object({ path: pathSchema })),
-    }).server(async ({ path }) => {
-      const { node, content } = await readFile(path);
-      return { path, content, version: node.objectKey };
-    }),
+    sharedProjectTools.list_files.assistant(context),
+    sharedProjectTools.read_file.assistant(context),
     toolDefinition({
       name: "list_skills",
       description:
@@ -394,7 +634,6 @@ export function projectTools({
             a.split("/").length - b.split("/").length || a.localeCompare(b),
         );
       return {
-        // Shallowest first: a nested AGENTS.md applies only to its folder.
         agentsFiles: agentsFiles.slice(0, maxAgentsFiles),
         skills,
         truncated:
@@ -422,264 +661,13 @@ export function projectTools({
         truncated: bytes.byteLength > maxEditBytes,
       };
     }),
-    toolDefinition({
-      name: "search_project",
-      description:
-        "Find literal text across the project's saved text files. Returns matching lines with their paths and line numbers; use it to locate passages instead of reading every file.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          query: v.pipe(v.string(), v.minLength(1), v.maxLength(1000)),
-          matchCase: v.optional(v.boolean()),
-        }),
-      ),
-    }).server(async ({ query, matchCase }) => {
-      const { nodes } = await files();
-      return searchSources({
-        files: nodes.filter((node) => node.kind === "text"),
-        async read({ objectKey }) {
-          signal.throwIfAborted();
-          const object = objectKey ? await env.SOURCES.get(objectKey) : null;
-          return object ? object.text() : "";
-        },
-        query,
-        matchCase,
-      });
-    }),
-    toolDefinition({
-      name: "edit_file",
-      description:
-        "Apply one or more replacements to a file in a single save. Each oldText must match exactly once in the file as last read, and replacements must not overlap. Requires the version from read_file. Edits are saved and shared with collaborators immediately.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          path: pathSchema,
-          version: v.nullable(v.string()),
-          edits: v.pipe(
-            v.array(
-              v.object({
-                oldText: v.pipe(
-                  v.string(),
-                  v.minLength(1),
-                  v.maxLength(maxEditBytes),
-                ),
-                newText: v.pipe(v.string(), v.maxLength(maxEditBytes)),
-              }),
-            ),
-            v.minLength(1),
-            v.maxLength(50),
-          ),
-        }),
-      ),
-    }).server(async ({ path, version: expected, edits }) => {
-      const { node, content } = await readFile(path);
-      if (node.objectKey !== expected)
-        throw new Error("File changed. Read it again before editing.");
-      const ranges = edits
-        .map(({ oldText, newText }, index) => {
-          const from = content.indexOf(oldText);
-          if (from === -1 || content.includes(oldText, from + oldText.length))
-            throw new Error(
-              `Edit ${index + 1}: oldText must match exactly once. Read the file and choose a unique passage.`,
-            );
-          return { from, to: from + oldText.length, newText, index };
-        })
-        .sort((a, b) => a.from - b.from);
-      let updated = "";
-      let cursor = 0;
-      const saved: { from: number; to: number }[] = [];
-      for (const range of ranges) {
-        if (range.from < cursor)
-          throw new Error(
-            `Edit ${range.index + 1} overlaps another edit. Combine them into one.`,
-          );
-        updated += content.slice(cursor, range.from);
-        saved[range.index] = {
-          from: updated.length,
-          to: updated.length + range.newText.length,
-        };
-        updated += range.newText;
-        cursor = range.to;
-      }
-      updated += content.slice(cursor);
-      if (new TextEncoder().encode(updated).byteLength > maxEditBytes)
-        throw new Error("Edited file exceeds 64 KiB");
-      signal.throwIfAborted();
-      const version = await env.COLLABORATION.getByName(projectId).saveSource({
-        userId,
-        name: agentName,
-        data: {
-          projectId,
-          nodeId: node.id,
-          expectedObjectKey: expected,
-          content: encodeSource(new TextEncoder().encode(updated)),
-        },
-      });
-      return {
-        path,
-        nodeId: node.id,
-        version: version.objectKey,
-        saved: true,
-        // Finds the edits again to undo them. The model is not sent this.
-        context: editContext(updated, saved),
-      };
-    }),
-    toolDefinition({
-      name: "create_file",
-      description:
-        "Create a text file, and any missing folders on its path. Fails if the path already exists. The file is saved and shared with collaborators immediately.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          path: pathSchema,
-          content: v.optional(
-            v.pipe(v.string(), v.maxLength(maxEditBytes)),
-            "",
-          ),
-        }),
-      ),
-    }).server(async ({ path, content }) => {
-      const project = await tree();
-      if (
-        [...project.paths.values()].some(
-          (other) => other.toLowerCase() === path.toLowerCase(),
-        )
-      )
-        throw new Error("A file or folder already exists at this path.");
-      const bytes = new TextEncoder().encode(content);
-      if (bytes.byteLength > maxEditBytes)
-        throw new Error("File exceeds 64 KiB");
-      const { parentId, name } = await parentFolder(project, path);
-      signal.throwIfAborted();
-      const created = await createProjectNode({
-        db,
-        ownerId: userId,
-        bucket: env.SOURCES,
-        data: {
-          id: crypto.randomUUID(),
-          projectId,
-          parentId,
-          name,
-          kind: "text",
-          content: encodeSource(bytes),
-        },
-      });
-      return {
-        path,
-        nodeId: created.id,
-        version: created.sourceVersion.objectKey,
-        created: true,
-      };
-    }),
-    toolDefinition({
-      name: "rename_file",
-      description:
-        "Rename or move a file or folder to a new path, creating missing destination folders. Update LaTeX references to it separately.",
-      inputSchema: toStandardJsonSchema(
-        v.object({ path: pathSchema, newPath: pathSchema }),
-      ),
-    }).server(async ({ path, newPath }) => {
-      const project = await tree();
-      const node = findPath(project, path);
-      const { parentId, name } = await parentFolder(project, newPath);
-      signal.throwIfAborted();
-      await renameProjectNode({
-        db,
-        userId,
-        data: { projectId, nodeId: node.id, parentId, name },
-      });
-      return { path, newPath, nodeId: node.id, renamed: true };
-    }),
-    toolDefinition({
-      name: "delete_file",
-      description:
-        "Delete a file, or a folder and everything in it. Only when the user explicitly asks to delete it.",
-      inputSchema: toStandardJsonSchema(v.object({ path: pathSchema })),
-    }).server(async ({ path }) => {
-      const node = findPath(await tree(), path);
-      signal.throwIfAborted();
-      await deleteProjectNode({
-        db,
-        userId,
-        projectId,
-        nodeId: node.id,
-        collaboration: env.COLLABORATION,
-      });
-      return { path, deleted: true };
-    }),
-    toolDefinition({
-      name: "compile",
-      description:
-        "Compile saved project sources. Returns a job ID; use read_compile_logs to read its status and diagnostics. Leave out mainFile to compile the project's main document.",
-      inputSchema: toStandardJsonSchema(
-        v.object({
-          mainFile: v.optional(
-            v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
-          ),
-        }),
-      ),
-    }).server(async ({ mainFile }) => {
-      const { main } = await files();
-      const compiler =
-        principal ??
-        (auth &&
-          (await requestPrincipal({
-            request: new Request(`https://internal/api/compile/${projectId}`, {
-              headers,
-            }),
-            auth,
-            db,
-            projectId,
-          })));
-      if (!compiler) throw new Error("Sign in to compile");
-      return submitCompile({
-        db,
-        projectId,
-        principal: compiler,
-        mainFile: mainFile ?? requireMain(main),
-      });
-    }),
-    toolDefinition({
-      name: "read_compile_logs",
-      description:
-        "Read a project's compilation status and its LaTeX, BibTeX and Biber diagnostics, read by the compiler from the build's whole log: errors first, then warnings, then info, with the file, line, source context and a hint for each, and counts of those left out, by kind. Does not return the raw log.",
-      inputSchema: toStandardJsonSchema(
-        v.object({ jobId: v.pipe(v.string(), v.uuid()) }),
-      ),
-    }).server(async ({ jobId }) => {
-      const response = await compileHandlers.GET({
-        request: new Request(
-          `https://internal/api/compile/${projectId}?job=${jobId}`,
-          { headers, signal },
-        ),
-        params: { projectId },
-        context: compileContext,
-      });
-      if (!response.ok) throw new Error("Compile job not found");
-      const result = v.parse(
-        v.looseObject({
-          status: v.string(),
-          error: v.optional(v.string()),
-          // What the compiler read in the build's whole log. Builds from before it
-          // did that have none.
-          diagnostics: v.optional(v.array(diagnosticSchema)),
-          omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
-        }),
-        await response.json(),
-      );
-      const terminal =
-        result.status === "succeeded" || result.status === "failed";
-      return {
-        jobId,
-        status: result.status,
-        error: result.error,
-        ...(result.diagnostics
-          ? chooseDiagnostics(result.diagnostics, result.omittedDiagnostics)
-          : terminal
-            ? {
-                diagnostics: [],
-                note: "This build has no diagnostics: it ran before they were kept, or it stopped before TeX ran. Compile again to get them.",
-              }
-            : {}),
-      };
-    }),
+    sharedProjectTools.search_project.assistant(context),
+    sharedProjectTools.edit_file.assistant(context),
+    sharedProjectTools.create_file.assistant(context),
+    sharedProjectTools.rename_file.assistant(context),
+    sharedProjectTools.delete_file.assistant(context),
+    sharedProjectTools.compile.assistant(context),
+    sharedProjectTools.read_compile_logs.assistant(context),
     toolDefinition({
       name: "search_scholarly",
       description:
@@ -811,28 +799,25 @@ export function projectTools({
       ),
     }).server(async ({ includeResolved }) => {
       signal.throwIfAborted();
-      const [project, result] = await Promise.all([
-        files(),
-        listComments({ db, userId, projectId }),
-      ]);
-      const pathByNode = new Map(
-        project.nodes.map((node) => [node.id, node.path]),
-      );
-      const threads = result.threads
-        .filter((thread) => includeResolved || !thread.resolvedAt)
-        .map((thread) => ({
-          id: thread.id,
-          path: pathByNode.get(thread.nodeId) ?? null,
-          quote: thread.quote,
-          resolved: Boolean(thread.resolvedAt),
-          resolvedByName: thread.resolvedByName,
-          comments: thread.comments.map((comment) => ({
-            id: comment.id,
-            authorName: comment.authorName,
-            body: comment.body,
-            createdAt: comment.createdAt,
-          })),
-        }));
+      const result = await listCommentsWithPaths({
+        db,
+        userId,
+        projectId,
+        includeResolved,
+      });
+      const threads = result.threads.map((thread) => ({
+        id: thread.id,
+        path: thread.path,
+        quote: thread.quote,
+        resolved: Boolean(thread.resolvedAt),
+        resolvedByName: thread.resolvedByName,
+        comments: thread.comments.map((comment) => ({
+          id: comment.id,
+          authorName: comment.authorName,
+          body: comment.body,
+          createdAt: comment.createdAt,
+        })),
+      }));
       return { threads };
     }),
     toolDefinition({
@@ -850,32 +835,14 @@ export function projectTools({
       signal.throwIfAborted();
       const trimmedBody = body.trim();
       if (!trimmedBody) throw new Error("Comment body cannot be empty.");
-      const project = await files();
-      const node = project.nodes.find((entry) => entry.path === path);
-      if (!node) throw new Error(`File not found: ${path}`);
-      if (node.kind !== "text")
-        throw new Error(
-          `Cannot anchor a review comment on binary file: ${path}`,
-        );
-      const anchor = await env.COLLABORATION.getByName(projectId).commentAnchor(
-        {
-          projectId,
-          nodeId: node.id,
-          userId,
-          quote,
-        },
-      );
-      const { threadId: commentThreadId } = await createCommentThread({
+      const { threadId: commentThreadId } = await commentOnPassage({
         db,
+        collaboration: env.COLLABORATION,
         userId,
-        data: {
-          projectId,
-          nodeId: node.id,
-          anchorStart: anchor.anchorStart,
-          anchorEnd: anchor.anchorEnd,
-          quote,
-          body: trimmedBody,
-        },
+        projectId,
+        path,
+        quote,
+        body: trimmedBody,
       });
       return { commentThreadId, path, quote, created: true };
     }),

@@ -551,8 +551,6 @@ export async function runAssistant({
         model,
         config,
         history,
-        cookieHeader: request.headers.get("Cookie"),
-        originHeader: request.headers.get("Origin"),
       };
       const doResponse = await env.AGENTS.getByName(projectId).fetch(
         new Request("https://agents/start", {
