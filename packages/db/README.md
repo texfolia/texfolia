@@ -27,8 +27,8 @@ Set `DATABASE_URL` to a loopback database. From the repository root, run
 | `bun run db:generate` | Generate a reviewed migration for deployment                |
 | `bun run db:migrate`  | Apply generated migrations                                  |
 
-`bun run dev` starts Postgres but never pushes the schema. Run
-`db:push` after every schema change. Local development and CI use `db:push`; no
+`bun dev` starts Postgres and runs `db:push` before the apps start. Run
+`db:push` after a schema change while the app runs. Local development and CI use `db:push`; no
 migrations are tracked until the v1 schema settles. Production must use
 committed migrations: see the
 [Neon and Hyperdrive deployment guide](../../docs/operations/database-deployment.md).

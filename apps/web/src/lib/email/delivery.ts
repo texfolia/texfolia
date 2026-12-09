@@ -23,10 +23,31 @@ export type EmailDelivery = {
 export type EmailNotificationStatus = "queued" | "failed" | "none";
 
 export async function sendEmail(
-  { EMAIL, EMAIL_FROM }: { EMAIL: SendEmail; EMAIL_FROM: string },
+  {
+    EMAIL,
+    EMAIL_FROM,
+    MAILPIT_URL,
+  }: { EMAIL: SendEmail; EMAIL_FROM: string; MAILPIT_URL?: string },
   message: EmailMessage,
 ) {
-  await EMAIL.send({ from: EMAIL_FROM, ...message });
+  if (!MAILPIT_URL) {
+    await EMAIL.send({ from: EMAIL_FROM, ...message });
+    return;
+  }
+  // Local development delivers to Mailpit (compose.yaml) through its send API.
+  const response = await fetch(new URL("/api/v1/send", MAILPIT_URL), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      From: { Email: EMAIL_FROM },
+      To: [{ Email: message.to }],
+      Subject: message.subject,
+      HTML: message.html,
+      Text: message.text,
+    }),
+  });
+  if (!response.ok)
+    throw new Error(`Mailpit refused the email (${response.status}).`);
 }
 
 export function createEmailDelivery(

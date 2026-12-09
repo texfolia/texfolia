@@ -137,6 +137,8 @@
   "vars": {
     "EMAIL_FROM": "noreply@texfolia.com",
     "TURNSTILE_HOSTNAMES": "localhost",
+    // Local email goes to Mailpit (compose.yaml) instead of EMAIL.
+    "MAILPIT_URL": "http://localhost:8025",
   },
   "hyperdrive": [
     {

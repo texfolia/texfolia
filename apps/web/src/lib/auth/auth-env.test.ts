@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { createDb } from "@texfolia/db";
 
 import { createAuth } from "./auth";
-import { readAuthEnv } from "./auth-env";
+import { localAuthSecret, readAuthEnv } from "./auth-env";
 
 const local = {
   BETTER_AUTH_SECRET: "secret",
@@ -56,6 +56,28 @@ test("every OAuth provider is required off localhost", () => {
   expect(
     Object.keys(readAuthEnv({ ...deployed, ...providers }).socialProviders),
   ).toEqual(["github", "google", "gitlab", "microsoft"]);
+});
+
+test("the example's local secret works only on localhost", async () => {
+  const example = await Bun.file(
+    new URL("../../../.env.example", import.meta.url),
+  ).text();
+
+  expect(example).toContain(`BETTER_AUTH_SECRET=${localAuthSecret}\n`);
+
+  const secret = { BETTER_AUTH_SECRET: localAuthSecret };
+
+  expect(readAuthEnv({ ...local, ...secret }).BETTER_AUTH_SECRET).toBe(
+    localAuthSecret,
+  );
+  expect(() =>
+    readAuthEnv({
+      ...local,
+      ...providers,
+      ...secret,
+      BETTER_AUTH_URL: "https://app.texfolia.com",
+    }),
+  ).toThrow("BETTER_AUTH_SECRET is the public local default");
 });
 
 test("createAuth refuses to build without sign-in settings", () => {

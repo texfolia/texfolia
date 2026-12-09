@@ -11,13 +11,15 @@ R2.
 From the repository root, after [first-time setup](../../README.md#quick-start):
 
 ```sh
-bun run dev:web   # Postgres and this app at localhost:3000
-bun run dev       # every app, including the compiler that builds PDFs
+bun run dev:web   # local services, the schema, and this app at localhost:3000
+bun run dev       # the same, plus the docs app
 ```
 
-Secrets live in `apps/web/.env` (copied from `.env.example`). The
+Settings live in `apps/web/.env`, which `bun dev` copies from `.env.example`
+with working local defaults. Local email goes to Mailpit at
+[localhost:8025](http://localhost:8025). The
 [local development guide](../../docs/development/local-development.md) covers
-Stripe, Turnstile and OAuth credentials.
+the optional Stripe, OAuth and assistant credentials.
 
 ## Commands
 
