@@ -57,6 +57,13 @@ services:
           "local/$${SOURCES_BUCKET:-texfolia-sources}" \
           "local/$${ARTIFACTS_BUCKET:-texfolia-compilations}"
 
+  # Catches local email; read it at http://localhost:8025. The web app sends
+  # through Mailpit's HTTP API (MAILPIT_URL in apps/web/wrangler.jsonc).
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+
   compiler:
     build:
       context: .

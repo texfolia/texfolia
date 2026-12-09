@@ -45,18 +45,20 @@ Report a problem with one of them using the
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) `1.4.5`, [Docker](https://www.docker.com) with Compose, and the [Stripe CLI](https://docs.stripe.com/stripe-cli).
+Requires [Bun](https://bun.sh) `1.4.5` and [Docker](https://www.docker.com) with Compose. No cloud accounts or credentials.
 
 ```sh
 git clone https://github.com/texfolia/texfolia.git
 cd texfolia
 bun install
+bun dev
 ```
 
-Follow the [first-run setup](docs/development/local-development.md) to
-configure the app and initialize local storage. Start the apps with
-`bun dev`. Create a project and press Cmd/Ctrl+S to save
-and compile.
+`bun dev` creates local `.env` files from the examples, starts Postgres,
+MinIO, Mailpit, and the compiler in Docker, applies the schema, and runs the
+apps. Sign in at [localhost:3000](http://localhost:3000) with an email code from
+[Mailpit](http://localhost:8025), create a project, and press Cmd/Ctrl+S to
+save and compile. See the [local development guide](docs/development/local-development.md).
 
 | App                                 | Run on its own         | URL                                     |
 | ----------------------------------- | ---------------------- | --------------------------------------- |

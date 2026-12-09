@@ -188,6 +188,41 @@ test("messages go out from the configured address and delivery errors reject", a
   ).rejects.toThrow("unavailable");
 });
 
+test("local email goes to Mailpit's send API instead of the binding", async () => {
+  const requests: { path: string; body: unknown }[] = [];
+  using mailpit = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      requests.push({ path, body: await request.json() });
+      return requests.length === 1
+        ? Response.json({ ID: "1" })
+        : new Response("no", { status: 500 });
+    },
+  });
+  const env = {
+    EMAIL: {
+      send: () => Promise.reject(new Error("binding used")),
+    } as SendEmail,
+    EMAIL_FROM: "mail@example.com",
+    MAILPIT_URL: mailpit.url.origin,
+  };
+
+  await sendEmail(env, message);
+
+  expect(requests[0]!.path).toBe("/api/v1/send");
+  expect(requests[0]!.body).toEqual({
+    From: { Email: "mail@example.com" },
+    To: [{ Email: message.to }],
+    Subject: message.subject,
+    HTML: message.html,
+    Text: message.text,
+  });
+  await expect(sendEmail(env, message)).rejects.toThrow(
+    "Mailpit refused the email (500).",
+  );
+});
+
 test("createEmailDelivery queues emails and requires a queue and baseURL", async () => {
   const sent: unknown[] = [];
   const queue = {

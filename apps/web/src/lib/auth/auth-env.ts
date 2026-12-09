@@ -19,6 +19,9 @@ export type OAuthProvider = (typeof oauthProviders)[number];
 
 const localHostnames = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
+/** The public secret in apps/web/.env.example, accepted only on localhost. */
+export const localAuthSecret = "local-development-secret-not-for-deployment";
+
 export type AuthEnv = Record<(typeof authEnvNames)[number], string> & {
   /** Providers with credentials. Locally, any may be left out. */
   socialProviders: Partial<
@@ -57,6 +60,10 @@ export function readAuthEnv(
     else if (clientId || clientSecret || !local)
       missing.push(...[idName, secretName].filter((name) => !value(name)));
   }
+  if (!local && value("BETTER_AUTH_SECRET") === localAuthSecret)
+    throw new Error(
+      "BETTER_AUTH_SECRET is the public local default. Generate one with: openssl rand -base64 32",
+    );
   if (missing.length > 0)
     throw new Error(
       `Sign-in is not configured. Set ${missing.join(", ")} (see apps/web/.env.example).`,
