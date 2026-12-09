@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { planSchema, unknownEngineTiming } from "@texfolia/contracts";
 import * as v from "valibot";
 
-import { buildInputSchema } from "./build-input";
+import { type BuildInput, buildInputSchema } from "./build-input";
 import {
   type CoordinatorSnapshot,
   ProjectCoordinatorCore,
@@ -24,7 +24,7 @@ import { createBuildsRuntime } from "./runtime.testing";
 import { memoryStore, type StoredObject } from "./stores.testing";
 import { HttpError } from "./types";
 
-const project = {
+const project: BuildInput = {
   engine: "pdflatex",
   mainFile: "main.tex",
   version: "source",
