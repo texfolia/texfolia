@@ -38,7 +38,7 @@ Run with `bun run --cwd apps/web <command>`.
 ## Layout
 
 ```text
-src/routes/         Flat, dot-named route files and API endpoints, nothing else
+src/routes/         Route files only: flat, dot-named pages, plus api/ and settings/
 src/lib/<feature>/  Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
 src/lib/            Helpers shared across features (lazy, map-limit, etag, head, ...)
 src/components/     Components: app chrome, plus a folder per area (project, projects, settings, ...)
@@ -49,9 +49,12 @@ scripts/            Asset copying, route generation and billing setup
 
 ### Where code goes
 
-- **Routes** are flat files named with dots (`settings.billing.tsx` is
-  `/settings/billing`; `api.pdf.$projectId.$jobId.ts` is an API route). A
-  page used by one route is written in its route file: TanStack Start splits
+- **Routes** are files named with dots (`templates.$templateId.tsx` is
+  `/templates/$templateId`). Only two groups of routes get a folder: `api/`
+  for API endpoints (`api/pdf.$projectId.$jobId.ts`) and `settings/`, whose
+  `route.tsx` is the layout its pages share. Nothing but route files lives
+  in `src/routes/`; there are no `-components` folders. A page used by one
+  route is written in its route file: TanStack Start splits
   each route's `component`, `errorComponent` and `notFoundComponent` into
   their own chunk, so it is not in every page's bundle. Code a route's
   `loader`, `beforeLoad` or `validateSearch` imports is in every page's
