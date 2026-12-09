@@ -1,6 +1,6 @@
 {
   "name": "@texfolia/codemirror-lang-latex",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "LaTeX, BibTeX, and BibTeX style language support for CodeMirror 6, with the Lezer grammars for LaTeX and BibTeX.",
   "keywords": [
     "bibtex",
