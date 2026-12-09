@@ -24,7 +24,12 @@ import { createBuildsRuntime } from "./runtime.testing";
 import { memoryStore, type StoredObject } from "./stores.testing";
 import { HttpError } from "./types";
 
-const project = { mainFile: "main.tex", version: "source" };
+const project = {
+  engine: "pdflatex",
+  mainFile: "main.tex",
+  version: "source",
+  sources: [],
+};
 const output = {
   pdf: new TextEncoder().encode("%PDF-test"),
   log: "compiled",

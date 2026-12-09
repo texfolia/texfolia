@@ -31,7 +31,8 @@ export const activeRunLeaseMs = 6 * 60_000;
 
 /** How many chats one user can keep in one project. */
 const maxThreads = 200;
-// Chats from before the limit stay reachable.
+// The most one list request returns. Shared chats count too, so this is more
+// than one person can keep.
 const maxListedThreads = 1000;
 
 function formatActiveRun(row: {

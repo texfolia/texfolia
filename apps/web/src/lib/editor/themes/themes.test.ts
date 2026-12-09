@@ -13,7 +13,7 @@ import * as v from "valibot";
 import {
   appearanceSchema,
   defaultAppearance,
-  migrateAppearance,
+  parseSavedAppearance,
   selectedTheme,
 } from "./appearance";
 import { editorTheme, themeExtension } from "./theme-extensions";
@@ -21,7 +21,6 @@ import {
   appearanceStorageKey,
   catalogTheme,
   contrast,
-  legacyAppearanceStorageKey,
   resolveTheme,
   themeCatalog,
 } from "./themes";
@@ -107,9 +106,6 @@ test("appearance v2 is account-scoped, follows GitHub system modes, and has no i
     "githubDark",
   );
   expect(appearanceStorageKey("alice")).not.toBe(appearanceStorageKey("bob"));
-  expect(appearanceStorageKey("alice")).not.toBe(
-    legacyAppearanceStorageKey("alice"),
-  );
 
   const saved = {
     selection: { kind: "theme", id: "dracula" },
@@ -131,27 +127,22 @@ test("appearance v2 is account-scoped, follows GitHub system modes, and has no i
   ).toBe(false);
 });
 
-test("migration keeps surviving ids and PDF mode, and defaults imported or removed themes", () => {
-  for (const selection of [
-    { kind: "imported", theme: { name: "Old" } },
-    { kind: "bundled", id: "texfolia" },
-    { kind: "bundled", id: "oneDark" },
-    { kind: "theme", id: "removed" },
-  ]) {
-    expect(migrateAppearance({ selection, pdfMode: "match" })).toEqual({
+test("a saved appearance keeps its PDF mode and defaults removed themes", () => {
+  for (const selection of [{ kind: "theme", id: "removed" }]) {
+    expect(parseSavedAppearance({ selection, pdfMode: "match" })).toEqual({
       selection: { kind: "system" },
       pdfMode: "match",
     });
   }
 
   expect(
-    migrateAppearance({
-      selection: { kind: "bundled", id: "dracula" },
+    parseSavedAppearance({
+      selection: { kind: "theme", id: "dracula" },
       pdfMode: "match",
     }),
   ).toEqual({ selection: { kind: "theme", id: "dracula" }, pdfMode: "match" });
-  expect(migrateAppearance(null)).toEqual(defaultAppearance);
-  expect(migrateAppearance({ selection: { kind: "system" } })).toEqual(
+  expect(parseSavedAppearance(null)).toEqual(defaultAppearance);
+  expect(parseSavedAppearance({ selection: { kind: "system" } })).toEqual(
     defaultAppearance,
   );
 });

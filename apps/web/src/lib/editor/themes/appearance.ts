@@ -16,7 +16,9 @@ export const defaultAppearance: Appearance = {
   selection: { kind: "system" },
   pdfMode: "original",
 };
-export function migrateAppearance(value: unknown): Appearance {
+// A saved appearance. A theme since removed from the catalog falls back to the
+// system theme, keeping the PDF mode.
+export function parseSavedAppearance(value: unknown): Appearance {
   const saved = v.safeParse(
     v.object({
       selection: v.unknown(),
@@ -29,16 +31,9 @@ export function migrateAppearance(value: unknown): Appearance {
     appearanceSchema.entries.selection,
     saved.output.selection,
   );
-  if (current.success) return { ...saved.output, selection: current.output };
-  const legacy = v.safeParse(
-    v.object({ kind: v.literal("bundled"), id: themeIdSchema }),
-    saved.output.selection,
-  );
   return {
     pdfMode: saved.output.pdfMode,
-    selection: legacy.success
-      ? { kind: "theme", id: legacy.output.id }
-      : defaultAppearance.selection,
+    selection: current.success ? current.output : defaultAppearance.selection,
   };
 }
 

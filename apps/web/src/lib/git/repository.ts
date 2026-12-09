@@ -155,8 +155,7 @@ export class GitRepository {
   private addMetadata(path: string, value: Uint8Array<ArrayBuffer>) {
     if (path.split("/").some((part) => part === ".." || part === "." || !part))
       throw new Error("Invalid repository data");
-    // Clones saved before the index went unused still carry one.
-    if (path !== "index") this.fs.add(`${this.gitdir}/${path}`, value);
+    this.fs.add(`${this.gitdir}/${path}`, value);
   }
   static async restore(body: ReadableStream<Uint8Array>) {
     const repo = new GitRepository();

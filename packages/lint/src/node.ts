@@ -1,6 +1,8 @@
 import type { Diagnostic, ParseConfigResult, RuleLevel } from "@texfolia/latex";
 
 import {
+  createWasmAnalysisDocument,
+  createWasmLintDocument,
   decodePackedDiagnostics,
   decodePackedOffsetDiagnostics,
   offsetFixEdits,
@@ -8,13 +10,14 @@ import {
   rules,
   rulesByCode,
   runFix,
-  serializeRules,
   stringToUtf16,
   unknownRules,
+  wasmLint,
+  wasmLintSplicedFiles,
+  wasmParseConfigFile,
 } from "./shared.js";
 import type {
   AnalysisDocument,
-  DocumentSymbols,
   FixOptions,
   FixResult,
   LintInitOptions,
@@ -24,12 +27,7 @@ import type {
   SplicedFileInput,
   SplicedSegment,
 } from "./types.js";
-import initWasm, {
-  initSync,
-  LatexDocument as WasmLatexDocument,
-  lintSpliced as wasmLintSpliced,
-  parseConfig as wasmParseConfig,
-} from "./wasm/texfolia_wasm.js";
+import initWasm, { initSync } from "./wasm/texfolia_wasm.js";
 
 export {
   decodePackedDiagnostics,
@@ -213,50 +211,7 @@ export function createLintDocument(text: string): LintSession {
   }
 
   ensureWasmSync();
-  const doc = new WasmLatexDocument(stringToUtf16(text));
-  let disposed = false;
-  return {
-    replace(from, to, replacement) {
-      if (disposed) return;
-      doc.replace(from, to, stringToUtf16(replacement));
-    },
-    diagnostics(options = {}) {
-      if (disposed) return [];
-      const count = doc.packOffsetDiagnostics(
-        serializeRules(options.rules),
-        options.path,
-      );
-      if (count === 0) return [];
-      return decodePackedOffsetDiagnostics(
-        count,
-        doc.packedNumbers(),
-        doc.packedStrings(),
-        options.path,
-      );
-    },
-    syntaxDiagnostics(options = {}) {
-      if (disposed) return [];
-      const count = doc.packOffsetSyntaxDiagnostics(
-        serializeRules(options.rules),
-        options.path,
-      );
-      if (count === 0) return [];
-      return decodePackedOffsetDiagnostics(
-        count,
-        doc.packedNumbers(),
-        doc.packedStrings(),
-        options.path,
-      );
-    },
-    scannedUnits() {
-      return disposed ? 0 : doc.scannedUnits();
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      doc.free();
-    },
-  };
+  return createWasmLintDocument(text);
 }
 
 /**
@@ -265,37 +220,7 @@ export function createLintDocument(text: string): LintSession {
  */
 export function createAnalysisDocument(text: string): AnalysisDocument {
   ensureWasmSync();
-  const doc = WasmLatexDocument.forAnalysis(stringToUtf16(text));
-  let disposed = false;
-  return {
-    setText(next) {
-      if (disposed) return;
-      doc.setText(stringToUtf16(next));
-    },
-    replace(from, to, replacement) {
-      if (disposed) return;
-      doc.replace(from, to, stringToUtf16(replacement));
-    },
-    symbols() {
-      if (disposed) {
-        return {
-          labels: [],
-          citations: [],
-          references: [],
-          includes: [],
-          graphicsPaths: [],
-          packages: [],
-          outline: [],
-        };
-      }
-      return JSON.parse(doc.symbols()) as DocumentSymbols;
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      doc.free();
-    },
-  };
+  return createWasmAnalysisDocument(text);
 }
 
 /**
@@ -308,7 +233,7 @@ export function parseConfig(text: string, path?: string): ParseConfigResult {
   if (nativeBindings?.parseConfig)
     return nativeBindings.parseConfig(text, path);
   ensureWasmSync();
-  return JSON.parse(wasmParseConfig(text, path)) as ParseConfigResult;
+  return wasmParseConfigFile(text, path);
 }
 
 /** Lints a LaTeX document and returns its problems in source order. */
@@ -319,22 +244,7 @@ export function lint(text: string, options: LintOptions = {}): Diagnostic[] {
     return doc.diagnostics(cleanRules(options.rules), options.path);
   }
   ensureWasmSync();
-  const doc = new WasmLatexDocument(stringToUtf16(text));
-  try {
-    const count = doc.packDiagnostics(
-      serializeRules(options.rules),
-      options.path,
-    );
-    if (count === 0) return [];
-    return decodePackedDiagnostics(
-      count,
-      doc.packedNumbers(),
-      doc.packedStrings(),
-      options.path,
-    );
-  } finally {
-    doc.free();
-  }
+  return wasmLint(text, options);
 }
 
 /**
@@ -347,21 +257,7 @@ export function lintSpliced(
   files: readonly SplicedFileInput[],
 ): Diagnostic[] {
   ensureWasmSync();
-  if (!files.length || !segments.length) return [];
-  const flatSegments = new Uint32Array(segments.length * 4);
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i]!;
-    flatSegments[i * 4] = seg.fileIndex;
-    flatSegments[i * 4 + 1] = seg.combinedFrom;
-    flatSegments[i * 4 + 2] = seg.combinedTo;
-    flatSegments[i * 4 + 3] = seg.fileOffset;
-  }
-  const fileTexts = files.map((file) => file.text);
-  const filePaths = files.map((file) => file.path ?? "");
-  const fileRules = files.map((file) => serializeRules(file.rules) ?? "");
-  return JSON.parse(
-    wasmLintSpliced(combined, flatSegments, fileTexts, filePaths, fileRules),
-  ) as Diagnostic[];
+  return wasmLintSplicedFiles(combined, segments, files);
 }
 
 /** Lints and applies fixes until none apply, at most ten rounds. */

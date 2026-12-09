@@ -41,8 +41,6 @@ export function catalogTheme(id: ThemeId) {
 
 export const appearanceStorageKey = (userId: string) =>
   `texfolia.appearance.v2:${userId}`;
-export const legacyAppearanceStorageKey = (userId: string) =>
-  `texfolia.appearance.v1:${userId}`;
 
 /** WCAG contrast ratio of two hex colors (#rgb, #rrggbb, alpha ignored). */
 export function contrast(a: string, b: string) {
