@@ -176,8 +176,6 @@ export type AgentRunPayload = {
   model: AiModel;
   config: AiConfig;
   history: StoredMessage[];
-  cookieHeader: string | null;
-  originHeader: string | null;
 };
 
 export type ActiveAgentRunSummary = {
@@ -438,10 +436,6 @@ export class ProjectAgents extends DurableObject<Env> {
       }
     };
 
-    const headers = new Headers();
-    if (payload.cookieHeader) headers.set("Cookie", payload.cookieHeader);
-    if (payload.originHeader) headers.set("Origin", payload.originHeader);
-
     const middleware: ChatMiddleware = {
       name: "texfolia-usage",
       onConfig: (_ctx, config) => ({
@@ -510,13 +504,8 @@ export class ProjectAgents extends DurableObject<Env> {
         }),
         tools: projectTools({
           db,
-          // Access was checked when the run started, so compiles run as this
-          // account without rebuilding Better Auth to read the session again.
-          principal: {
-            userId: payload.userId,
-            name: payload.userName,
-            share: false,
-          },
+          userName: payload.userName,
+          agentName: "Texfolia assistant",
           env: bucketEnv,
           projectId: payload.projectId,
           userId: payload.userId,
@@ -524,7 +513,6 @@ export class ProjectAgents extends DurableObject<Env> {
           canComment: payload.canComment,
           mode: payload.mode,
           threadId: payload.threadId,
-          headers,
           signal: live.abort.signal,
         }),
       });

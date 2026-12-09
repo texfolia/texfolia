@@ -28,10 +28,16 @@ import {
   recordMentionNotifications,
 } from "#/lib/notifications/notifications.server";
 import type { ProjectTransaction } from "#/lib/projects/access";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
+import {
+  lockProject,
+  requireProjectAccess,
+  shareLinkIdOf,
+} from "#/lib/projects/access";
+import { projectPaths } from "#/lib/projects/paths";
 
 import { decodeCommentPosition } from "./anchor";
 import {
+  commentQuote,
   type createCommentThreadSchema,
   type deleteCommentSchema,
   type deleteCommentThreadSchema,
@@ -287,6 +293,75 @@ export async function listComments({
     mentions,
     threads,
   };
+}
+
+async function commentFilePaths(db: Db, projectId: string) {
+  const nodes = await db.query.projectNode.findMany({
+    columns: { id: true, parentId: true, name: true, kind: true },
+    where: { projectId, deletedAt: { isNull: true } },
+  });
+  return { nodes, paths: projectPaths(nodes) };
+}
+
+export async function listCommentsWithPaths({
+  db,
+  userId,
+  projectId,
+  includeResolved = false,
+}: Parameters<typeof listComments>[0] & { includeResolved?: boolean }) {
+  const result = await listComments({ db, userId, projectId });
+  const { paths } = await commentFilePaths(db, projectId);
+  return {
+    ...result,
+    threads: result.threads
+      .filter((thread) => includeResolved || !thread.resolvedAt)
+      .map((thread) => ({ ...thread, path: paths.get(thread.nodeId) ?? null })),
+  };
+}
+
+export async function commentOnPassage({
+  db,
+  collaboration,
+  projectId,
+  userId,
+  path,
+  quote,
+  body,
+  email,
+}: {
+  db: Db;
+  collaboration: Env["COLLABORATION"];
+  projectId: string;
+  userId: string;
+  path: string;
+  quote: string;
+  body: string;
+  email?: EmailDelivery;
+}) {
+  await requireProjectAccess({ tx: db, projectId, userId, access: "comment" });
+  const { nodes, paths } = await commentFilePaths(db, projectId);
+  const node = nodes.find(
+    (node) => node.kind === "text" && paths.get(node.id) === path,
+  );
+  if (!node) throw new Error("Text file not found.");
+  const anchor = await collaboration.getByName(projectId).commentAnchor({
+    projectId,
+    nodeId: node.id,
+    userId,
+    quote,
+  });
+  return createCommentThread({
+    db,
+    userId,
+    data: {
+      projectId,
+      nodeId: node.id,
+      ...anchor,
+      quote: commentQuote(quote),
+      body,
+    },
+    email,
+  });
 }
 
 type CommentThreads = Awaited<ReturnType<typeof listComments>>;

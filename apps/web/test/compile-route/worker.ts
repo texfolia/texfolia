@@ -13,8 +13,8 @@ import {
   handleBuildQueue,
   ProjectBuilds as Builds,
 } from "../../src/lib/builds/project-builds.server";
-import { Route } from "../../src/routes/api/compile/$projectId";
-import { Route as SourceRoute } from "../../src/routes/api/sources/$projectId/$nodeId";
+import { Route } from "../../src/routes/api.compile.$projectId";
+import { Route as SourceRoute } from "../../src/routes/api.sources.$projectId.$nodeId";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 
@@ -99,12 +99,12 @@ export default {
         if (!session) return new Response(null, { status: 401 });
         const compile = projectTools({
           db,
-          auth,
+          userName: session.user.name,
+          agentName: "Texfolia assistant",
           env,
           projectId,
           userId: session.user.id,
           canWrite: true,
-          headers: request.headers,
           signal: request.signal,
         }).find((tool) => tool.name === "compile");
         if (!compile?.execute) throw new Error("Missing compile tool");

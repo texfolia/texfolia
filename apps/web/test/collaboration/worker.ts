@@ -33,9 +33,9 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../../src/lib/sharing/project-sharing.server";
-import { Route as accountSettingsRoute } from "../../src/routes/api/account/settings";
-import { Route as collaborationMultiplexRoute } from "../../src/routes/api/collaboration/$projectId/index";
-import { Route as compileRoute } from "../../src/routes/api/compile/$projectId";
+import { Route as accountSettingsRoute } from "../../src/routes/api.account.settings";
+import { Route as collaborationMultiplexRoute } from "../../src/routes/api.collaboration.$projectId.index";
+import { Route as compileRoute } from "../../src/routes/api.compile.$projectId";
 import { collectProjectSources } from "../collection";
 
 export { AccountSettings } from "../../src/lib/settings/account-room";

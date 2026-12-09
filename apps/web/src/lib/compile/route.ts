@@ -11,20 +11,14 @@ import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth/auth";
-import {
-  type RequestPrincipal,
-  requestPrincipal,
-} from "#/lib/auth/request-principal.server";
+import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import {
   buildsFor,
   immutableArtifact,
   previewBuild,
 } from "#/lib/builds/client";
 import { editorVersionSchema } from "#/lib/builds/coordinator";
-import {
-  reconcileProjectJob,
-  recordPreviewTiming,
-} from "#/lib/builds/job-persistence.server";
+import { recordPreviewTiming } from "#/lib/builds/job-persistence.server";
 import { buildFileResponse, readBuildFileObject } from "#/lib/builds/storage";
 import { lockProject } from "#/lib/projects/access";
 
@@ -35,16 +29,12 @@ import {
   sessionHistoryLimit,
   sessionHistoryParam,
 } from "./compile-history";
+import { readCompileJob } from "./jobs.server";
 
 type CompileArgs = {
   request: Request;
   params: { projectId: string };
-  context: { db: Db } & (
-    | { auth: Auth; principal?: RequestPrincipal }
-    // An account the caller already authenticated, such as an MCP token's
-    // or an agent run's, needs no session.
-    | { auth?: undefined; principal: RequestPrincipal }
-  );
+  context: { db: Db; auth: Auth };
 };
 
 const idSchema = v.pipe(v.string(), v.uuid());
@@ -60,16 +50,12 @@ async function resolveAuthorizedPrincipal(
   projectId: string,
   context: CompileArgs["context"],
 ) {
-  const principal =
-    context.principal ??
-    (context.auth
-      ? await requestPrincipal({
-          request,
-          projectId,
-          db: context.db,
-          auth: context.auth,
-        })
-      : null);
+  const principal = await requestPrincipal({
+    request,
+    projectId,
+    db: context.db,
+    auth: context.auth,
+  });
   if (!principal) return json({ error: "Unauthorized" }, 401);
   if (!v.safeParse(idSchema, projectId).success)
     return json({ error: "Project not found" }, 404);
@@ -428,21 +414,14 @@ async function readJob(
         ? await readArtifact(request, projectId, job)
         : json({ error: "PDF not found" }, 404);
     }
-    const job = await db.query.projectJob.findFirst({
-      columns: {
-        id: true,
-        status: true,
-        createdAt: true,
-        log: true,
-        diagnostics: true,
-        omittedDiagnostics: true,
-        error: true,
-        sizeBytes: true,
-      },
-      where,
-    });
-    if (!job) return json({ error: "Job not found" }, 404);
-    return await readJobStatus(db, projectId, job);
+    const status = await readCompileJob(db, projectId, id);
+    if (!status) return json({ error: "Job not found" }, 404);
+    const pending = status.status === "queued" || status.status === "running";
+    return json(
+      status,
+      200,
+      pending ? { ...noStore, "Retry-After": "1" } : noStore,
+    );
   } catch (error) {
     console.error("Compile status or artifact fetch failed", {
       jobId: id,
@@ -450,84 +429,4 @@ async function readJob(
     });
     return json({ error: "Compilation service failed" }, 502);
   }
-}
-
-function artifactUrl(projectId: string, id: string) {
-  return `/api/compile/${projectId}?job=${id}&artifact=pdf`;
-}
-
-// What the compiler read in the build's whole log. Builds from before it did
-// that have none, which is not the same as no diagnostics.
-function storedDiagnostics(
-  job: Pick<
-    typeof projectJob.$inferSelect,
-    "diagnostics" | "omittedDiagnostics"
-  >,
-) {
-  return job.diagnostics == null
-    ? {}
-    : {
-        diagnostics: job.diagnostics,
-        ...(job.omittedDiagnostics == null
-          ? {}
-          : { omittedDiagnostics: job.omittedDiagnostics }),
-      };
-}
-
-async function readJobStatus(
-  db: Db,
-  projectId: string,
-  job: Pick<
-    typeof projectJob.$inferSelect,
-    | "id"
-    | "status"
-    | "log"
-    | "diagnostics"
-    | "omittedDiagnostics"
-    | "error"
-    | "sizeBytes"
-    | "createdAt"
-  >,
-) {
-  const { id } = job;
-  if (job.status === "succeeded") {
-    return json({
-      id,
-      status: "succeeded",
-      log: job.log ?? "",
-      ...storedDiagnostics(job),
-      sizeBytes: Number(job.sizeBytes),
-      artifactUrl: artifactUrl(projectId, id),
-    });
-  }
-  if (job.status === "failed") {
-    return json({
-      id,
-      status: "failed",
-      error: job.error ?? "Compilation failed",
-      log: job.log ?? "",
-      ...storedDiagnostics(job),
-    });
-  }
-
-  const result = await (await buildsFor(projectId)).get(projectId, id);
-  const retry = { ...noStore, "Retry-After": "1" };
-  if (!result) {
-    if (Date.now() - job.createdAt.getTime() < 30_000)
-      return json({ id, status: "queued" }, 200, retry);
-    const error = "The compiler did not receive this job. Try again.";
-    await reconcileProjectJob(db, projectId, { id, status: "failed", error });
-    return json({ id, status: "failed", error, log: "" });
-  }
-  if (result.status === "queued" || result.status === "running") {
-    if (result.status === "running" && job.status === "queued")
-      await reconcileProjectJob(db, projectId, result);
-    return json(result, 200, retry);
-  }
-  await reconcileProjectJob(db, projectId, result);
-  return json(
-    result.status === "succeeded"
-      ? { ...result, artifactUrl: artifactUrl(projectId, id) }
-      : result,
-  );
 }

@@ -440,3 +440,29 @@ export async function availableProjectName(
     name = `${requested} (${suffix})`;
   return name;
 }
+
+const accessVerbs: Record<ProjectAccessLevel, string> = {
+  read: "view",
+  comment: "comment on",
+  write: "edit",
+};
+
+export async function requireProjectAccess({
+  access,
+  ...request
+}: {
+  tx: Db;
+  projectId: string;
+  userId: string;
+  access: ProjectAccessLevel;
+}) {
+  const project = await readProjectAccess({ ...request, access: "read" });
+  if (
+    (access === "write" && !project.canWrite) ||
+    (access === "comment" && !project.canComment)
+  )
+    throw new Error(
+      `You can't ${accessVerbs[access]} this project: your role is ${project.role}.`,
+    );
+  return project;
+}

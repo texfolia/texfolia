@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 
 import { createDb } from "@texfolia/db";
 
-import type { Auth } from "#/lib/auth/auth";
-
 import type { ThreadMode } from "./threads";
 import { type AssistantEnv, projectTools } from "./tools.server";
 
@@ -18,14 +16,14 @@ function toolNames({
 }) {
   return projectTools({
     db: createDb("postgres://localhost/unused"),
-    auth: {} as Auth,
     env: {} as AssistantEnv,
     projectId: crypto.randomUUID(),
     userId: "user",
     canWrite,
     canComment,
     mode,
-    headers: new Headers(),
+    userName: "User",
+    agentName: "Texfolia assistant",
     signal: new AbortController().signal,
   })
     .map((tool): string => tool.name)
@@ -95,14 +93,14 @@ test("review mode withholds write tools even for editors", () => {
 test("every tool inputSchema converts cleanly to JSON Schema", () => {
   const tools = projectTools({
     db: createDb("postgres://localhost/unused"),
-    auth: {} as Auth,
     env: {} as AssistantEnv,
     projectId: crypto.randomUUID(),
     userId: "user",
     canWrite: true,
     canComment: true,
     mode: "edit",
-    headers: new Headers(),
+    userName: "User",
+    agentName: "Texfolia assistant",
     signal: new AbortController().signal,
   });
   for (const tool of tools) {

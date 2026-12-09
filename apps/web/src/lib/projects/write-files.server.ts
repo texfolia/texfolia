@@ -21,8 +21,11 @@ import {
 } from "#/lib/storage/server";
 
 import { lockProject } from "./access";
-import { createProjectNode } from "./nodes.server";
-import { projectNodePaths } from "./paths";
+import {
+  createProjectNode,
+  ensureProjectFileParent,
+  indexProjectFileTree,
+} from "./nodes.server";
 
 export type ProjectFileWrite = {
   path: string;
@@ -103,16 +106,8 @@ export async function writeProjectFiles({
   const nodes = await db.query.projectNode.findMany({
     where: { projectId, deletedAt: { isNull: true } },
   });
-  const root = nodes.find(
-    (node) => node.parentId === null && node.kind === "folder",
-  );
-  if (!root) throw new Error("Project root not found");
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const byPath = new Map<string, Node>();
-  for (const [id, path] of projectNodePaths(nodes)) {
-    const node = byId.get(id);
-    if (node?.parentId) byPath.set(path.toLowerCase(), node);
-  }
+  const tree = indexProjectFileTree(nodes);
+  const { root, byPath } = tree;
   for (const file of files) {
     const segments = file.path.split("/");
     for (let depth = 1; depth < segments.length; depth++) {
@@ -131,43 +126,6 @@ export async function writeProjectFiles({
       throw new Error(
         `${file.path}: A ${existing.kind} file exists at this path. Delete it first to replace it with a ${file.kind} file.`,
       );
-  }
-
-  /** Resolves a path's parent folder, creating missing folders on the way. */
-  async function parentOf(path: string) {
-    const segments = path.split("/");
-    let parentId = root!.id;
-    for (let depth = 1; depth < segments.length; depth++) {
-      const folderPath = segments.slice(0, depth).join("/");
-      const existing = byPath.get(folderPath.toLowerCase());
-      if (existing) {
-        parentId = existing.id;
-        continue;
-      }
-      const created = await createProjectNode({
-        db,
-        ownerId: userId,
-        bucket: env.SOURCES,
-        data: {
-          id: crypto.randomUUID(),
-          projectId,
-          parentId,
-          name: segments[depth - 1]!,
-          kind: "folder",
-        },
-      });
-      byPath.set(folderPath.toLowerCase(), {
-        ...root!,
-        id: created.id,
-        parentId,
-        name: created.name,
-        kind: "folder",
-        objectKey: null,
-        sizeBytes: 0n,
-      });
-      parentId = created.id;
-    }
-    return { parentId, name: segments.at(-1)! };
   }
 
   const written: ProjectFileWritten[] = [];
@@ -200,7 +158,14 @@ export async function writeProjectFiles({
         await replaceBinary({ db, env, projectId, userId, existing, file });
         written.push({ path: file.path, status: "updated" });
       } else {
-        const { parentId, name } = await parentOf(file.path);
+        const { parentId, name } = await ensureProjectFileParent({
+          db,
+          projectId,
+          userId,
+          path: file.path,
+          tree,
+          signal,
+        });
         const created = await createProjectNode({
           db,
           ownerId: userId,

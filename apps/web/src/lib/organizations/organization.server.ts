@@ -1,8 +1,21 @@
 import type { Db } from "@texfolia/db";
-import { project } from "@texfolia/db/schema";
-import { count, eq } from "drizzle-orm";
+import { member, organization, project } from "@texfolia/db/schema";
+import { asc, count, eq } from "drizzle-orm";
 
 import { isOrgAdmin } from "#/lib/organizations/roles";
+
+export function listUserOrganizations(
+  db: Db,
+  userId: string,
+  order: "name" | "joined",
+) {
+  return db
+    .select({ id: organization.id, name: organization.name, role: member.role })
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(eq(member.userId, userId))
+    .orderBy(asc(order === "name" ? organization.name : member.createdAt));
+}
 
 /**
  * The organization settings page: the user's organizations, and the selected
@@ -12,14 +25,7 @@ export async function organizationOverview(
   db: Db,
   { userId, organizationId }: { userId: string; organizationId?: string },
 ) {
-  const memberships = await db.query.member.findMany({
-    where: { userId },
-    with: { organization: { columns: { id: true, name: true } } },
-    orderBy: { createdAt: "asc" },
-  });
-  const organizations = memberships.flatMap(({ organization, role }) =>
-    organization ? [{ ...organization, role }] : [],
-  );
+  const organizations = await listUserOrganizations(db, userId, "joined");
   const current = organizationId
     ? organizations.find(({ id }) => id === organizationId)
     : organizations[0];
