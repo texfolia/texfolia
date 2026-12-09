@@ -1,21 +1,31 @@
-import {
-  applyFixes,
-  type ApplyFixesOptions,
-  type Diagnostic,
-  type DiagnosticFix,
-  type OffsetEdit,
-  type RuleLevel,
-  type TextEdit,
+import type {
+  Diagnostic,
+  DiagnosticFix,
+  OffsetEdit,
+  ParseConfigResult,
+  RuleLevel,
+  TextEdit,
 } from "@texfolia/latex";
 
 import { rules, rulesByCode } from "./rules.js";
 import type {
+  AnalysisDocument,
+  DocumentSymbols,
   FixOptions,
   FixResult,
   LintOptions,
+  LintSession,
   OffsetDiagnostic,
   OffsetFix,
+  SplicedFileInput,
+  SplicedSegment,
 } from "./types.js";
+import {
+  fix as wasmFixText,
+  LatexDocument as WasmLatexDocument,
+  lintSpliced as wasmLintSpliced,
+  parseConfig as wasmParseConfig,
+} from "./wasm/texfolia_wasm.js";
 
 export { rules, rulesByCode };
 
@@ -37,52 +47,6 @@ export function ruleLevel(
 /** The codes in a `[lint.rules]` table that no rule has. */
 export function unknownRules(configured: LintOptions["rules"]): string[] {
   return Object.keys(configured ?? {}).filter((code) => !rulesByCode.has(code));
-}
-
-/**
- * Computes non-overlapping offset edits for the first applicable fix of each
- * diagnostic, sorted by position. Avoids line/column conversion for editors
- * that already have `OffsetDiagnostic[]`.
- */
-export function offsetFixEdits(
-  diagnostics: readonly OffsetDiagnostic[],
-  options: ApplyFixesOptions = {},
-): { edits: OffsetEdit[]; applied: number } {
-  const chosen: OffsetEdit[] = [];
-  const overlap = (a: OffsetEdit, b: OffsetEdit) =>
-    a.from === b.from || (a.from < b.to && b.from < a.to);
-  let applied = 0;
-  for (const diagnostic of diagnostics) {
-    const fix = diagnostic.fixes?.find((fix) => fix.safe || options.unsafe);
-    if (!fix || !fix.edits.length) continue;
-    if (fix.edits.some((edit) => chosen.some((other) => overlap(edit, other))))
-      continue;
-    chosen.push(...fix.edits);
-    applied++;
-  }
-  return { edits: chosen.sort((a, b) => a.from - b.from), applied };
-}
-
-/**
- * Lints and applies fixes until none apply, at most ten rounds: one fix can
- * reveal another, and overlapping fixes wait for the next round.
- */
-export function runFix(
-  lintFn: (text: string, options?: LintOptions) => Diagnostic[],
-  text: string,
-  options: FixOptions = {},
-): FixResult {
-  let output = text;
-  let fixed = 0;
-  let diagnostics = lintFn(output, options);
-  for (let round = 0; round < 10; round++) {
-    const result = applyFixes(output, diagnostics, { unsafe: options.unsafe });
-    if (!result.applied || result.output === output) break;
-    output = result.output;
-    fixed += result.applied;
-    diagnostics = lintFn(output, options);
-  }
-  return { output, fixed, diagnostics };
 }
 
 const serializedRulesCache = new WeakMap<object, string | undefined>();
@@ -279,4 +243,169 @@ export function decodePackedDiagnostics(
     result.push(diag);
   }
   return result;
+}
+
+// The WebAssembly backend, shared by the browser and Node entries. Callers
+// initialize the module first.
+
+/** An incremental UTF-16 lint document in WebAssembly memory. */
+export function createWasmLintDocument(text: string): LintSession {
+  const doc = new WasmLatexDocument(stringToUtf16(text));
+  let disposed = false;
+  return {
+    replace(from, to, replacement) {
+      if (disposed) return;
+      doc.replace(from, to, stringToUtf16(replacement));
+    },
+    diagnostics(options = {}) {
+      if (disposed) return [];
+      const count = doc.packOffsetDiagnostics(
+        serializeRules(options.rules),
+        options.path,
+      );
+      if (count === 0) return [];
+      return decodePackedOffsetDiagnostics(
+        count,
+        doc.packedNumbers(),
+        doc.packedStrings(),
+        options.path,
+      );
+    },
+    syntaxDiagnostics(options = {}) {
+      if (disposed) return [];
+      const count = doc.packOffsetSyntaxDiagnostics(
+        serializeRules(options.rules),
+        options.path,
+      );
+      if (count === 0) return [];
+      return decodePackedOffsetDiagnostics(
+        count,
+        doc.packedNumbers(),
+        doc.packedStrings(),
+        options.path,
+      );
+    },
+    fixEdits(options = {}) {
+      if (disposed) return [];
+      return JSON.parse(
+        doc.fixEdits(
+          serializeRules(options.rules),
+          options.path,
+          options.unsafe ?? false,
+        ),
+      ) as OffsetEdit[];
+    },
+    scannedUnits() {
+      return disposed ? 0 : doc.scannedUnits();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      doc.free();
+    },
+  };
+}
+
+/**
+ * An incremental UTF-16 analysis document in WebAssembly memory that keeps
+ * the event stream for symbol and outline extraction.
+ */
+export function createWasmAnalysisDocument(text: string): AnalysisDocument {
+  const doc = WasmLatexDocument.forAnalysis(stringToUtf16(text));
+  let disposed = false;
+  return {
+    setText(next) {
+      if (disposed) return;
+      doc.setText(stringToUtf16(next));
+    },
+    replace(from, to, replacement) {
+      if (disposed) return;
+      doc.replace(from, to, stringToUtf16(replacement));
+    },
+    symbols() {
+      if (disposed) {
+        return {
+          labels: [],
+          citations: [],
+          references: [],
+          includes: [],
+          graphicsPaths: [],
+          packages: [],
+          outline: [],
+        };
+      }
+      return JSON.parse(doc.symbols()) as DocumentSymbols;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      doc.free();
+    },
+  };
+}
+
+/** Lints a document with WebAssembly. */
+export function wasmLint(
+  text: string,
+  options: LintOptions = {},
+): Diagnostic[] {
+  const doc = new WasmLatexDocument(stringToUtf16(text));
+  try {
+    const count = doc.packDiagnostics(
+      serializeRules(options.rules),
+      options.path,
+    );
+    if (count === 0) return [];
+    return decodePackedDiagnostics(
+      count,
+      doc.packedNumbers(),
+      doc.packedStrings(),
+      options.path,
+    );
+  } finally {
+    doc.free();
+  }
+}
+
+/** Lints and applies fixes with WebAssembly. */
+export function wasmFix(text: string, options: FixOptions = {}): FixResult {
+  return JSON.parse(
+    wasmFixText(
+      text,
+      serializeRules(options.rules),
+      options.path,
+      options.unsafe ?? false,
+    ),
+  ) as FixResult;
+}
+
+/** Lints a spliced multi-file buffer with WebAssembly. */
+export function wasmLintSplicedFiles(
+  combined: string,
+  segments: readonly SplicedSegment[],
+  files: readonly SplicedFileInput[],
+): Diagnostic[] {
+  if (!files.length || !segments.length) return [];
+  const flatSegments = new Uint32Array(segments.length * 4);
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i]!;
+    flatSegments[i * 4] = seg.fileIndex;
+    flatSegments[i * 4 + 1] = seg.combinedFrom;
+    flatSegments[i * 4 + 2] = seg.combinedTo;
+    flatSegments[i * 4 + 3] = seg.fileOffset;
+  }
+  const fileTexts = files.map((file) => file.text);
+  const filePaths = files.map((file) => file.path ?? "");
+  const fileRules = files.map((file) => serializeRules(file.rules) ?? "");
+  return JSON.parse(
+    wasmLintSpliced(combined, flatSegments, fileTexts, filePaths, fileRules),
+  ) as Diagnostic[];
+}
+
+/** Reads a `texfolia.toml` with WebAssembly. */
+export function wasmParseConfigFile(
+  text: string,
+  path?: string,
+): ParseConfigResult {
+  return JSON.parse(wasmParseConfig(text, path)) as ParseConfigResult;
 }

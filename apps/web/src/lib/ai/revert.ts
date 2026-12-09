@@ -40,7 +40,6 @@ const callSchemas = {
   delete_file: v.object({ path: v.string() }),
 };
 const resultSchemas = {
-  // Edits of chats from before this feature have no context.
   edit_file: v.object({
     nodeId: v.string(),
     context: v.array(contextSchema),

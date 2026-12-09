@@ -157,11 +157,54 @@ impl LatexDocument {
             self.0.syntax_diagnostics(options),
         ))
     }
+
+    /// The edits that apply the first eligible fix of each problem, in UTF-16
+    /// offsets sorted by position.
+    #[napi]
+    pub fn fix_edits(
+        &self,
+        rules: Option<Value>,
+        path: Option<String>,
+        unsafe_fixes: bool,
+    ) -> Result<Value> {
+        let rules = levels(rules)?;
+        let options = LintOptions {
+            rules: rules.as_ref(),
+            path: path.as_deref(),
+        };
+        json(
+            self.0
+                .fix_edits(options, unsafe_fixes)
+                .into_iter()
+                .map(|(span, text)| OffsetEdit {
+                    from: span.from,
+                    to: span.to,
+                    text,
+                })
+                .collect::<Vec<_>>(),
+        )
+    }
 }
 
 #[napi]
 pub fn rules() -> Result<Value> {
     json(texfolia_core::RULES)
+}
+
+/// Lints and applies fixes until none apply, at most ten rounds.
+#[napi]
+pub fn fix(
+    text: String,
+    rules: Option<Value>,
+    path: Option<String>,
+    unsafe_fixes: bool,
+) -> Result<Value> {
+    let rules = levels(rules)?;
+    let options = LintOptions {
+        rules: rules.as_ref(),
+        path: path.as_deref(),
+    };
+    json(texfolia_core::fix(&text, options, unsafe_fixes))
 }
 
 #[napi]

@@ -4,9 +4,8 @@ import {
   CodeBlockContent,
   CodeBlockLine,
 } from "@texfolia/ui/components/code-block";
+import { useHighlightedCode } from "@texfolia/ui/hooks/use-highlighted-code";
 import { type ComponentProps, isValidElement } from "react";
-
-import { useHighlightedCode } from "#/hooks/project/use-highlighted-code";
 
 function HighlightedCode({
   language,

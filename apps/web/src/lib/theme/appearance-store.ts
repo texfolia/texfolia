@@ -3,14 +3,10 @@ import { createStore } from "zustand/vanilla";
 import {
   type Appearance,
   defaultAppearance,
-  migrateAppearance,
+  parseSavedAppearance,
   selectedTheme,
 } from "#/lib/editor/themes/appearance";
-import {
-  appearanceStorageKey,
-  legacyAppearanceStorageKey,
-  resolveTheme,
-} from "#/lib/editor/themes/themes";
+import { appearanceStorageKey, resolveTheme } from "#/lib/editor/themes/themes";
 
 import { appearanceSnapshot } from "./theme-bootstrap";
 
@@ -61,12 +57,10 @@ export type AppearanceStore = ReturnType<typeof createAppearanceStore>;
 
 function readAppearance(storage: AppearanceStorage, userId: string) {
   try {
-    const saved =
-      storage.getItem(appearanceStorageKey(userId)) ??
-      storage.getItem(legacyAppearanceStorageKey(userId));
+    const saved = storage.getItem(appearanceStorageKey(userId));
     return {
       appearance: saved
-        ? migrateAppearance(JSON.parse(saved))
+        ? parseSavedAppearance(JSON.parse(saved))
         : defaultAppearance,
       error: null,
     };

@@ -24,8 +24,8 @@ function compileArtifactUrl(projectId: string, id: string) {
   return `/api/compile/${projectId}?job=${id}&artifact=pdf`;
 }
 
-// What the compiler read in the build's whole log. Builds from before it did
-// that have none, which is not the same as no diagnostics.
+// What the compiler read in the build's whole log. A build that stopped before
+// TeX ran has none, which is not the same as no diagnostics.
 function storedDiagnostics(
   job: Pick<StoredJob, "diagnostics" | "omittedDiagnostics">,
 ) {

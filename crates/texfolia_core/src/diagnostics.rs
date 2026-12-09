@@ -220,6 +220,31 @@ impl LineIndex {
 /// A fix with conflicting edits is skipped as a unit.
 pub fn apply_fixes(text: &str, diagnostics: &[Diagnostic], unsafe_fixes: bool) -> (String, usize) {
     let index = LineIndex::new(text.as_bytes());
+    let (chosen, applied) = choose_fixes(diagnostics, unsafe_fixes, |location| {
+        let from = index.offset(text, location.line, location.column?)?;
+        let to = index.offset(text, location.end_line?, location.end_column?)?;
+        (from <= to).then_some(Span::new(from, to))
+    });
+    let mut output = String::with_capacity(text.len());
+    let mut from = 0;
+    for (span, replacement) in chosen {
+        output.push_str(&text[from..span.from]);
+        output.push_str(replacement);
+        from = span.to;
+    }
+    output.push_str(&text[from..]);
+    (output, applied)
+}
+
+/// The first eligible fix of each diagnostic, in the supplied order, as edits
+/// sorted by position, and how many fixes they come from. A fix whose edits
+/// overlap each other or an edit already chosen is skipped as a unit, and so
+/// is one with an edit `span` can't place.
+pub(crate) fn choose_fixes(
+    diagnostics: &[Diagnostic],
+    unsafe_fixes: bool,
+    span: impl Fn(&Location) -> Option<Span>,
+) -> (Vec<(Span, &str)>, usize) {
     let mut chosen: Vec<(Span, &str)> = Vec::new();
     let mut applied = 0;
     for diagnostic in diagnostics {
@@ -229,16 +254,10 @@ pub fn apply_fixes(text: &str, diagnostics: &[Diagnostic], unsafe_fixes: bool) -
         let edits: Option<Vec<_>> = fix
             .edits
             .iter()
-            .map(|edit| {
-                let location = &edit.location;
-                let from = index.offset(text, location.line, location.column?)?;
-                let to = index.offset(text, location.end_line?, location.end_column?)?;
-                (from <= to).then_some((Span::new(from, to), edit.text.as_str()))
-            })
+            .map(|edit| Some((span(&edit.location)?, edit.text.as_str())))
             .collect();
-        let Some(edits) = edits else { continue };
+        let Some(mut edits) = edits else { continue };
         let mut previous = None;
-        let mut edits = edits;
         edits.sort_unstable_by_key(|(span, _)| span.from);
         let conflicts = edits.iter().any(|&(span, _)| {
             let overlaps = previous
@@ -252,13 +271,21 @@ pub fn apply_fixes(text: &str, diagnostics: &[Diagnostic], unsafe_fixes: bool) -
         }
     }
     chosen.sort_unstable_by_key(|(span, _)| span.from);
-    let mut output = String::with_capacity(text.len());
-    let mut from = 0;
-    for (span, replacement) in chosen {
-        output.push_str(&text[from..span.from]);
-        output.push_str(replacement);
-        from = span.to;
-    }
-    output.push_str(&text[from..]);
-    (output, applied)
+    (chosen, applied)
+}
+
+/// Sorts diagnostics into source order: by line, column, then rule code.
+pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
+    diagnostics.sort_by(|a, b| {
+        a.location
+            .line
+            .cmp(&b.location.line)
+            .then_with(|| {
+                a.location
+                    .column
+                    .unwrap_or(0)
+                    .cmp(&b.location.column.unwrap_or(0))
+            })
+            .then_with(|| a.code.cmp(b.code))
+    });
 }

@@ -148,7 +148,6 @@ export function restoreWorkspaceDock(
             "generated",
             "markdown",
             "scratchpad",
-            "problems",
           ]),
           params: v.optional(v.record(v.string(), v.unknown())),
         }),
@@ -198,18 +197,10 @@ export function restoreWorkspaceDock(
       if (panel.id !== scratchpadId) return false;
       panel.params = {};
     }
-    if (
-      panel.contentComponent === "problems" &&
-      panel.id !== panel.contentComponent
-    )
-      return false;
   }
   try {
     // Dockview owns and validates the opaque grid format; panel inputs above belong to us.
     dock.fromJSON(value as SerializedDockview);
-    // Problems moved from a dock tab to the bottom panel.
-    const legacy = dock.getPanel("problems");
-    if (legacy) dock.removePanel(legacy);
     return true;
   } catch {
     dock.clear();

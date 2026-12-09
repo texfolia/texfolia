@@ -26,7 +26,7 @@ const jobFields = {
   createdAt: v.string(),
   log: v.optional(v.string(), ""),
   // What the compiler read in the whole log. Absent for a build that didn't
-  // get that far, and for builds from before the compiler parsed logs.
+  // get that far.
   diagnostics: v.optional(v.array(diagnosticSchema)),
   omittedDiagnostics: v.optional(omittedDiagnosticsSchema),
   passMode: v.optional(compilePassModeSchema),

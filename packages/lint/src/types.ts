@@ -1,5 +1,4 @@
 import type {
-  ApplyFixesOptions,
   Diagnostic,
   LintConfig,
   OffsetEdit,
@@ -8,7 +7,7 @@ import type {
 
 import type { InitInput } from "./wasm/texfolia_wasm.js";
 
-export type { ApplyFixesOptions, OffsetEdit };
+export type { OffsetEdit };
 
 /** What kind of problem a rule finds, as in oxlint and Biome. */
 export type RuleCategory =
@@ -97,6 +96,12 @@ export type LintSession = {
   diagnostics(options?: LintOptions): OffsetDiagnostic[];
   /** Current syntax-only diagnostics with UTF-16 offsets. */
   syntaxDiagnostics(options?: LintOptions): OffsetDiagnostic[];
+  /**
+   * The edits that apply the first eligible fix of each current problem, in
+   * UTF-16 offsets sorted by position, to apply as one change: "Fix all".
+   * Overlapping fixes wait for the next call.
+   */
+  fixEdits(options?: FixOptions): OffsetEdit[];
   /** Number of UTF-16 units rescanned by the last edit or initial parse. */
   scannedUnits(): number;
   /** Release the underlying document memory. */

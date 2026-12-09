@@ -1,12 +1,8 @@
-import * as React from "react";
-import {
-  createHighlighterCore,
-  type GrammarState,
-  type HighlighterCore,
-} from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import type * as React from "react";
+import type { GrammarState, HighlighterCore } from "shiki/core";
 
-// Add the languages you need. Each one loads the first time it is used.
+// Shiki and each language load the first time they are used, so pages that
+// never show code never download them.
 const languages = {
   bash: () => import("shiki/langs/shellscript.mjs"),
   css: () => import("shiki/langs/css.mjs"),
@@ -14,6 +10,7 @@ const languages = {
   html: () => import("shiki/langs/html.mjs"),
   javascript: () => import("shiki/langs/javascript.mjs"),
   json: () => import("shiki/langs/json.mjs"),
+  latex: () => import("shiki/langs/latex.mjs"),
   jsx: () => import("shiki/langs/jsx.mjs"),
   markdown: () => import("shiki/langs/markdown.mjs"),
   python: () => import("shiki/langs/python.mjs"),
@@ -30,6 +27,7 @@ const aliases: Record<string, keyof typeof languages> = {
   sh: "bash",
   shell: "bash",
   shellscript: "bash",
+  tex: "latex",
   ts: "typescript",
   yml: "yaml",
   zsh: "bash",
@@ -38,14 +36,24 @@ const aliases: Record<string, keyof typeof languages> = {
 let highlighter: Promise<HighlighterCore> | undefined;
 
 function getHighlighter() {
-  highlighter ??= createHighlighterCore({
-    themes: [
-      import("shiki/themes/github-light.mjs"),
-      import("shiki/themes/github-dark.mjs"),
-    ],
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  });
+  highlighter ??= Promise.all([
+    import("shiki/core"),
+    import("shiki/engine/javascript"),
+  ])
+    .then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+      createHighlighterCore({
+        themes: [
+          import("shiki/themes/github-light.mjs"),
+          import("shiki/themes/github-dark.mjs"),
+        ],
+        langs: [],
+        engine: createJavaScriptRegexEngine({ forgiving: true }),
+      }),
+    )
+    .catch((error: unknown) => {
+      highlighter = undefined;
+      throw error;
+    });
 
   return highlighter;
 }
@@ -114,11 +122,4 @@ export async function loadHighlighter(language: string) {
       };
     },
   };
-}
-
-// Returns one React node per line, or null for a language that is not listed.
-export async function highlightCode(code: string, language: string) {
-  const highlighter = await loadHighlighter(language);
-
-  return highlighter ? highlighter.highlight(code).lines : null;
 }

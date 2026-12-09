@@ -256,10 +256,21 @@ export function createBuildsRuntime(options: {
     coordinator: (projectId: string) => coordinatorFor(projectId).core,
     async submit(
       projectId: string,
-      input: v.InferInput<typeof buildInputSchema>,
+      // Tests leave out the engine and sources when they don't matter.
+      input: Omit<
+        v.InferInput<typeof buildInputSchema>,
+        "engine" | "sources"
+      > & {
+        engine?: v.InferInput<typeof buildInputSchema>["engine"] | undefined;
+        sources?: v.InferInput<typeof buildInputSchema>["sources"];
+      },
       options: Partial<Omit<BuildSubmission, "input" | "digest">> = {},
     ) {
-      const build = v.parse(buildInputSchema, input);
+      const build = v.parse(buildInputSchema, {
+        ...input,
+        engine: input.engine ?? "pdflatex",
+        sources: input.sources ?? [],
+      });
       const submission = {
         id: crypto.randomUUID(),
         input: build,

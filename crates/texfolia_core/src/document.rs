@@ -1,9 +1,17 @@
-use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
+use alloc::{
+    collections::BTreeMap,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use core::mem;
+
+use serde::Serialize;
 
 use crate::{
     Diagnostic, Event, Fix, Location, RuleLevel, Span, TextEdit, Unit,
-    diagnostics::LineIndex,
+    diagnostics::{LineIndex, apply_fixes, choose_fixes, sort_diagnostics},
     messages,
     rules::Rule,
     scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
@@ -246,6 +254,23 @@ impl Document<u16> {
         };
         Span::new(from, to.max(from))
     }
+
+    /// The edits that apply the first eligible fix of each problem, in UTF-16
+    /// offsets sorted by position, as one change: an editor's "Fix all".
+    /// Overlapping fixes are left for the next time.
+    pub fn fix_edits(&self, options: LintOptions<'_>, unsafe_fixes: bool) -> Vec<(Span, String)> {
+        let diagnostics = self.diagnostics(options);
+        let (chosen, _) = choose_fixes(&diagnostics, unsafe_fixes, |location| {
+            location.column?;
+            location.end_line?;
+            location.end_column?;
+            Some(self.location_span(location))
+        });
+        chosen
+            .into_iter()
+            .map(|(span, text)| (span, text.into()))
+            .collect()
+    }
 }
 
 fn scan<U: Unit>(
@@ -310,6 +335,41 @@ pub fn check_syntax(text: &str, options: LintOptions<'_>) -> Vec<Diagnostic> {
 
 pub fn lint(text: &str, options: LintOptions<'_>) -> Vec<Diagnostic> {
     Document::for_lint(text.as_bytes().to_vec()).diagnostics(options)
+}
+
+/// A document after its fixes, and the problems left in it.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct FixRun {
+    pub output: String,
+    /// How many fixes were applied.
+    pub fixed: usize,
+    /// The problems in `output`, in source order.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// Lints and applies fixes until none apply, at most ten rounds: one fix can
+/// reveal another, and overlapping fixes wait for the next round. Unsafe fixes
+/// apply only with `unsafe_fixes`.
+pub fn fix(text: &str, options: LintOptions<'_>, unsafe_fixes: bool) -> FixRun {
+    let mut output = text.to_string();
+    let mut fixed = 0;
+    let mut diagnostics = lint(&output, options);
+    sort_diagnostics(&mut diagnostics);
+    for _ in 0..10 {
+        let (next, applied) = apply_fixes(&output, &diagnostics, unsafe_fixes);
+        if applied == 0 || next == output {
+            break;
+        }
+        output = next;
+        fixed += applied;
+        diagnostics = lint(&output, options);
+        sort_diagnostics(&mut diagnostics);
+    }
+    FixRun {
+        output,
+        fixed,
+        diagnostics,
+    }
 }
 
 impl Problem {

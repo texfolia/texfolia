@@ -19,8 +19,9 @@ mod unicode;
 
 pub use diagnostics::{
     Diagnostic, Fix, Location, RuleLevel, TextEdit, apply_fixes, format_diagnostic,
+    sort_diagnostics,
 };
-pub use document::{Document, InvalidEdit, LintOptions, check_syntax, lint};
+pub use document::{Document, FixRun, InvalidEdit, LintOptions, check_syntax, fix, lint};
 pub use includes::{IncludeDirective, SplicedFile, SplicedSegment, find_includes, lint_spliced};
 pub use rules::{Category, FixKind, RULES, Rule, RuleMeta};
 pub use scanner::{Delimiter, EnvironmentKind, Event, EventKind, Mode, Span};
