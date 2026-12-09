@@ -20,7 +20,6 @@ import {
   getAiSettings,
   getOrganizationAiMember,
   getOrganizationAiSettings,
-  modelNotAllowedMessage,
   organizationAllowsModel,
   reconcileAiUsage,
   recordRunUsage,
@@ -42,6 +41,7 @@ import {
   type AiModel,
   aiPreferencesSchema,
   maxOutputTokens,
+  modelNotAllowedMessage,
 } from "./schema";
 import {
   type StoredMessage,
@@ -153,16 +153,31 @@ export async function organizationAiPolicy(
   userId: string,
   models: AiModel[],
 ) {
-  if (!payer.organizationId) return { disabledReason: null, models };
-  const [organization, member] = await Promise.all([
+  if (!payer.organizationId)
+    return {
+      disabledReason: null,
+      models,
+      catalog: models,
+      organization: null,
+    };
+  const [settings, member, organization] = await Promise.all([
     getOrganizationAiSettings(db, payer.organizationId),
     getOrganizationAiMember(db, payer.organizationId, userId),
+    db.query.organization.findFirst({
+      columns: { name: true },
+      where: { id: payer.organizationId },
+    }),
   ]);
   return {
     disabledReason: member.assistantEnabled ? null : assistantOffMessage,
     models: models.filter((model) =>
-      organizationAllowsModel(organization.allowedModels, model.id),
+      organizationAllowsModel(settings.allowedModels, model.id),
     ),
+    catalog: models,
+    organization: {
+      name: organization?.name ?? "Your organization",
+      privateChatTitlesVisible: settings.privateChatTitlesVisible,
+    },
   };
 }
 
@@ -179,7 +194,7 @@ export async function assistantConfiguration({
   config: AiConfig;
 }) {
   const settings = await getAiSettings(db, userId);
-  const [{ models, disabledReason }, spend] = await Promise.all([
+  const [{ models, disabledReason, organization }, spend] = await Promise.all([
     gatewayModels(config).then((models) =>
       organizationAiPolicy(db, payer, userId, models),
     ),
@@ -188,6 +203,7 @@ export async function assistantConfiguration({
   return {
     enabled: disabledReason === null,
     disabledReason,
+    organization,
     models,
     defaultModel: settings.defaultModel,
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
@@ -415,13 +431,14 @@ export async function runAssistant({
     if (!clientRunId.success || params.threadId.length > 200)
       throw new AiError("Invalid chat identifier", 400);
     // Stripe is asked, rarely, before any transaction opens.
-    const [settings, { models, disabledReason }] = await Promise.all([
-      getAiSettings(db, userId),
-      gatewayModels(config).then((models) =>
-        organizationAiPolicy(db, payer, userId, models),
-      ),
-      ensureAiSubscription({ db, config, payer }),
-    ]);
+    const [settings, { models, catalog, disabledReason, organization }] =
+      await Promise.all([
+        getAiSettings(db, userId),
+        gatewayModels(config).then((models) =>
+          organizationAiPolicy(db, payer, userId, models),
+        ),
+        ensureAiSubscription({ db, config, payer }),
+      ]);
     if (disabledReason) throw new AiError(disabledReason, 403);
     if (settings.monthlyCapNanos === 0)
       throw new AiError(
@@ -429,29 +446,28 @@ export async function runAssistant({
         402,
       );
     const chooseModel = (threadModel: string | null) => {
-      if (override.model) {
-        const chosen = models.find((m) => m.id === override.model);
-        if (chosen) return chosen;
+      const modelId =
+        override.model ?? threadModel ?? settings.defaultModel ?? models[0]?.id;
+      const chosen = models.find((m) => m.id === modelId);
+      if (chosen) return chosen;
+      // Say which model and why, rather than quietly switching models.
+      const offered = modelId && catalog.find((m) => m.id === modelId);
+      if (organization && offered)
         throw new AiError(
-          payer.organizationId
-            ? modelNotAllowedMessage
-            : "Choose an available model.",
-          400,
+          modelNotAllowedMessage(offered.name, organization.name),
+          403,
         );
-      }
-      const modelId = threadModel ?? settings.defaultModel ?? models[0]?.id;
-      // A saved choice the organization does not allow falls back to one it does.
-      const chosen =
-        models.find((m) => m.id === modelId) ??
-        (payer.organizationId ? models[0] : undefined);
-      if (!chosen)
+      if (organization && !models.length)
         throw new AiError(
-          payer.organizationId
-            ? "Your organization does not allow any of the available models."
-            : "Choose an available model.",
-          400,
+          `${organization.name} doesn't allow any of the available models. Ask an organization owner or admin to allow one.`,
+          403,
         );
-      return chosen;
+      throw new AiError(
+        modelId
+          ? "This model is no longer available. Choose another model."
+          : "No models are available. Try again later.",
+        400,
+      );
     };
     const insertRun = async (
       client: Pick<Db, "insert">,

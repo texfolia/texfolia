@@ -151,7 +151,6 @@ function RunRequests({
           <TableHead className="text-right">Cache writes</TableHead>
           <TableHead className="text-right">Output</TableHead>
           <TableHead className="text-right">Cost</TableHead>
-          <TableHead className="text-right">Duration</TableHead>
           <TableHead>Status</TableHead>
         </TableRow>
       </TableHeader>
@@ -179,9 +178,6 @@ function RunRequests({
               {request.chargedDollars === null
                 ? `${formatUsd(request.reservedDollars)} reserved`
                 : formatUsd(request.chargedDollars)}
-            </TableCell>
-            <TableCell className="text-right text-xs tabular-nums">
-              {formatDuration(request.durationMs)}
             </TableCell>
             <TableCell className="text-xs">
               {requestStatusLabels[request.status]}

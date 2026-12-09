@@ -87,14 +87,19 @@ the organization pays for:
 - set a monthly cap for each member;
 - turn the assistant off for a member. Their next request stops, even in the
   middle of a reply;
-- limit which models members can use.
+- limit which models members can use. A chat using a model that isn't
+  allowed says so, and the member chooses another;
+- let owners and admins see the titles of members' private chats on the usage
+  page. While that's on, members see a notice in their private chats.
 
-Admins can change these for members. Only owners can change them for admins
-and owners. The controls don't apply where members pay for themselves, such
+Owners and admins can change a member's controls, as with roles. Only owners
+can change an owner's. The controls don't apply where members pay for themselves, such
 as their personal projects.
 
 A request can be refused shortly before you reach a cap, because Texfolia
 reserves its highest possible cost before running it. You're charged only for
 what the request actually costs.
+
+Usage details, each assistant run and its requests, are kept for 90 days.
 
 See [Settings → Usage](/settings/#usage) for charts of your spending.

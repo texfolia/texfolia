@@ -22,6 +22,7 @@ import {
 import { useId, useState } from "react";
 
 import {
+  saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
   saveOrganizationAiModels,
 } from "#/lib/billing/billing.functions";
@@ -335,6 +336,68 @@ function AllowedModels({
   );
 }
 
+function PrivateChatTitles({
+  organizationId,
+  visible,
+}: {
+  organizationId: string;
+  visible: boolean;
+}) {
+  const router = useRouter();
+  const id = useId();
+  const [checked, setChecked] = useState(visible);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(next: boolean) {
+    setChecked(next);
+    setPending(true);
+    setError("");
+    try {
+      await saveOrganizationAiChatTitles({
+        data: { organizationId, privateChatTitlesVisible: next },
+      });
+      await router.invalidate();
+    } catch (cause: unknown) {
+      setChecked(!next);
+      setError(failure(cause, "Could not save chat privacy. Try again."));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
+      <div>
+        <h3 id={`${id}-title`} className="text-sm font-medium">
+          Chat privacy
+        </h3>
+        <p className="text-muted-foreground text-xs">
+          Owners and admins always see the titles of shared chats. Private chats
+          show as “Private chat” unless this is on. While it is on, members see
+          a notice in their private chats.
+        </p>
+      </div>
+      <Field orientation="horizontal">
+        <Checkbox
+          id={`${id}-visible`}
+          checked={checked}
+          onCheckedChange={(next) => void save(next)}
+          disabled={pending}
+        />
+        <FieldLabel htmlFor={`${id}-visible`}>
+          Owners and admins can see the titles of members' private chats
+        </FieldLabel>
+      </Field>
+      {error && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /**
  * An organization's AI controls beside its usage: spend against the shared
  * cap this month, which models members may use, and each member's cap and
@@ -422,6 +485,12 @@ export function OrganizationAiControlsCard({
           key={(controls.allowedModels ?? ["*"]).join("\n")}
           organizationId={organizationId}
           controls={controls}
+        />
+
+        <PrivateChatTitles
+          key={String(controls.privateChatTitlesVisible)}
+          organizationId={organizationId}
+          visible={controls.privateChatTitlesVisible}
         />
       </CardContent>
     </Card>

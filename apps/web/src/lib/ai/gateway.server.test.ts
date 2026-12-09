@@ -215,7 +215,7 @@ describe("model catalog cache", () => {
 });
 
 describe("AI Gateway logs", () => {
-  test("price a request with its provider and duration", async () => {
+  test("price a request with its provider", async () => {
     const fetcher: AiFetch = async () =>
       Response.json({
         success: true,
@@ -223,7 +223,6 @@ describe("AI Gateway logs", () => {
           id: "log-1",
           model: "claude-sonnet-4-5",
           provider: "anthropic",
-          duration: 2300,
           cost: 0.002,
           tokens_in: 1200,
           tokens_out: 80,
@@ -245,7 +244,6 @@ describe("AI Gateway logs", () => {
       tokensIn: 1200,
       tokensOut: 80,
       provider: "anthropic",
-      durationMs: 2300,
     });
   });
 });

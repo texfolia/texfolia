@@ -14,7 +14,7 @@ import {
   subscription,
   user,
 } from "@texfolia/db/schema";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
   type AiConfig,
@@ -22,12 +22,14 @@ import {
   gatewayRequestCost,
 } from "#/lib/ai/gateway.server";
 import {
+  saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
   saveOrganizationAiModels,
 } from "#/lib/billing/ai-controls";
 import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
 import {
   aiSpend,
+  deleteOldAiUsage,
   ensureAiSubscription,
   forgetAiSubscription,
   getAiSettings,
@@ -88,7 +90,6 @@ const fetcher: AiFetch = async (input) => {
       id: logId,
       model: "@cf/test/model",
       provider: "workers-ai",
-      duration: 1234,
       tokens_in: 100,
       tokens_out: 50,
       ...(missingCost ? {} : { cost: 0.01 }),
@@ -796,14 +797,19 @@ try {
     "members cannot change AI controls",
   );
   await assert.rejects(
-    controlsFor(userId, userId, true, null),
-    (e) => e instanceof BillingError && e.status === 403,
-    "only owners change an admin's AI controls",
-  );
-  await assert.rejects(
     controlsFor(userId, freeId, true, null),
     (e) => e instanceof BillingError && e.status === 404,
   );
+  // As Better Auth does for member updates, admins manage anyone but owners.
+  await controlsFor(userId, userId, true, null);
+  await insertMember(freeId, "owner");
+  await assert.rejects(
+    controlsFor(userId, freeId, true, null),
+    (e) => e instanceof BillingError && e.status === 403,
+    "only owners change an owner's AI controls",
+  );
+  await controlsFor(freeId, userId, true, null);
+  await db.delete(member).where(eq(member.userId, freeId));
   await getAiSettings(db, teamId);
   const orgProject = crypto.randomUUID();
   await db
@@ -860,8 +866,12 @@ try {
   ]);
   await assert.rejects(
     reserveFor(1),
-    (e) => e instanceof BillingError && e.status === 403,
-    "a model outside the organization's list cannot be used",
+    (e) =>
+      e instanceof BillingError &&
+      e.status === 403 &&
+      e.message.includes("@cf/test/model") &&
+      e.message.includes("owner or admin"),
+    "a model outside the organization's list is refused, naming the model",
   );
   await reserveFor(1, "@cf/test/other");
   assert(organizationAllowsModel(null, "anything"));
@@ -892,8 +902,8 @@ try {
   assert(auditActions.has("billing.ai_member_updated"));
   assert(auditActions.has("billing.ai_models_updated"));
 
-  // Pricing records the provider and duration; the stream records the cache
-  // counts the provider reported. Nothing derived is stored.
+  // Pricing records the provider; the stream records the cache counts the
+  // provider reported. Nothing derived is stored.
   await recordRunUsage(db, {
     runId: teamRun,
     requestId: capped.id,
@@ -914,7 +924,6 @@ try {
   await reconcileAiUsage({ db, config, runId: teamRun, requestCost, report });
   const priced = await row(capped.id);
   assert.equal(priced.provider, "workers-ai");
-  assert.equal(priced.durationMs, 1234);
   assert.equal(priced.cachedInputTokens, 1000);
   assert.equal(priced.cacheWriteInputTokens, 100);
 
@@ -1001,6 +1010,35 @@ try {
   assert.equal(privateRun?.provider, "workers-ai");
   assert.equal(privateRun?.cachedInputTokens, 1000);
   assert(seen.some((r) => r.chatTitle === "Shared notes"));
+  // An owner or admin can show private chat titles; members are told in chat.
+  const chatTitles = (actor: string, privateChatTitlesVisible: boolean) =>
+    saveOrganizationAiChatTitles(db, {
+      userId: actor,
+      organizationId: orgId,
+      privateChatTitlesVisible,
+    });
+  await assert.rejects(
+    chatTitles(teamId, true),
+    (e) => e instanceof BillingError && e.status === 403,
+  );
+  await chatTitles(userId, true);
+  assert.equal(
+    (await runsPage(undefined, { threadId: privateChat.id })).runs[0]
+      ?.chatTitle,
+    "Secret plans",
+  );
+  await chatTitles(userId, false);
+  const [titlesEvent] = await db
+    .select({ metadata: organizationAuditEvent.metadata })
+    .from(organizationAuditEvent)
+    .where(
+      and(
+        eq(organizationAuditEvent.organizationId, orgId),
+        eq(organizationAuditEvent.action, "billing.ai_chat_titles_updated"),
+      ),
+    )
+    .limit(1);
+  assert(titlesEvent);
   assert.equal(
     (await runsPage(undefined, { provider: "workers-ai" })).runs.length,
     1,
@@ -1194,6 +1232,37 @@ try {
     { organizationId: orgId, organizationName: "AI team", status: "unpaid" },
   ]);
   assert.deepEqual(await paymentIssues(db, teamId), []);
+
+  // Settled runs older than 90 days go with their requests; unsettled ones stay.
+  const now = new Date();
+  const old = new Date(now.getTime() - 91 * 86_400_000);
+  const oldSettled = await run("succeeded", undefined, { createdAt: old });
+  await request(oldSettled, { status: "reported", createdAt: old });
+  const oldUnreported = await run("succeeded", undefined, { createdAt: old });
+  await request(oldUnreported, { status: "priced", createdAt: old });
+  const oldRunning = await run("running", undefined, { createdAt: old });
+  const recent = await run("succeeded");
+  assert.equal(await deleteOldAiUsage(db, { now, batchSize: 1 }), 1);
+  const kept = new Set(
+    (
+      await db
+        .select({ id: aiRun.id })
+        .from(aiRun)
+        .where(
+          inArray(aiRun.id, [oldSettled, oldUnreported, oldRunning, recent]),
+        )
+    ).map((row) => row.id),
+  );
+  assert.deepEqual(kept, new Set([oldUnreported, oldRunning, recent]));
+  assert.equal(
+    (
+      await db
+        .select({ id: aiRequest.id })
+        .from(aiRequest)
+        .where(eq(aiRequest.runId, oldSettled))
+    ).length,
+    0,
+  );
 
   assert.equal(
     outbound.mock.calls.length,

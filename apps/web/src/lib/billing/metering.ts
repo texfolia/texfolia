@@ -10,6 +10,8 @@ import {
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
+import { modelNotAllowedMessage } from "#/lib/ai/schema";
+
 import type { AiPayer } from "./entitlements";
 import { getStripeClient, isValidAiMeter } from "./stripe";
 import { entitledStatuses } from "./subscription-status";
@@ -30,7 +32,6 @@ type UsageCost = {
   tokensOut?: number;
   /** The provider that served the request, as the Gateway names it. */
   provider?: string;
-  durationMs?: number;
 };
 
 /**
@@ -214,8 +215,6 @@ export async function getOrganizationAiMember(
 
 export const assistantOffMessage =
   "Your organization has turned the assistant off for you. Ask an organization owner or admin to turn it on.";
-export const modelNotAllowedMessage =
-  "Your organization does not allow this model. Choose another.";
 
 /** Whether an organization's model list lets members use a model. */
 export function organizationAllowsModel(
@@ -334,7 +333,7 @@ export async function reserveAiRequest({
       if (!memberSettings.assistantEnabled)
         throw new BillingError(assistantOffMessage, 403);
       if (!organizationAllowsModel(organizationSettings.allowedModels, model))
-        throw new BillingError(modelNotAllowedMessage, 403);
+        throw new BillingError(modelNotAllowedMessage(model), 403);
       if (memberSettings.monthlyCapNanos !== null) {
         const [memberUsage] = await tx
           .select({
@@ -505,7 +504,6 @@ export async function reconcileAiUsage({
             inputTokens: log.tokensIn,
             outputTokens: log.tokensOut,
             provider: log.provider,
-            durationMs: log.durationMs,
           })
           .where(eq(aiRequest.id, current.id));
       }
@@ -613,4 +611,44 @@ export async function recordRunUsage(
         cacheWriteInputTokens: usage.promptTokensDetails?.cacheWriteTokens ?? 0,
       })
       .where(eq(aiRequest.id, requestId));
+}
+
+/** How long the usage page keeps each run and request. */
+export const aiUsageRetentionDays = 90;
+
+/**
+ * Deletes runs older than the retention period with their requests, in
+ * batches. Runs still running, or with a request not yet reported to Stripe
+ * or waiting for review, are kept until they settle.
+ */
+export async function deleteOldAiUsage(
+  db: Db,
+  { now = new Date(), batchSize = 1000, maxBatches = 20 } = {},
+) {
+  const cutoff = new Date(now.getTime() - aiUsageRetentionDays * 86_400_000);
+  let deleted = 0;
+  for (let batch = 0; batch < maxBatches; batch++) {
+    const result = await db.execute(sql`
+      with doomed as (
+        select ${aiRun.id} as id from ${aiRun}
+        where ${aiRun.status} in ('succeeded', 'failed', 'aborted')
+          and ${aiRun.createdAt} < ${cutoff}
+          and not exists (
+            select 1 from ${aiRequest}
+            where ${aiRequest.runId} = ${aiRun.id}
+              and ${aiRequest.status} in ('pending', 'priced', 'needs_review')
+          )
+        order by ${aiRun.createdAt}
+        limit ${batchSize}
+        for update skip locked
+      ), requests as (
+        delete from ${aiRequest} where ${aiRequest.runId} in (select id from doomed)
+      )
+      delete from ${aiRun} where ${aiRun.id} in (select id from doomed)
+    `);
+    const count = result.rowCount ?? 0;
+    deleted += count;
+    if (count < batchSize) break;
+  }
+  return deleted;
 }

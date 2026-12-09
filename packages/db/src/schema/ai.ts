@@ -79,6 +79,13 @@ export const aiOrganizationSettings = pgTable(
       .default(100_000_000_000),
     /** Models members may use when the organization pays; null allows all. */
     allowedModels: text("allowed_models").array(),
+    /**
+     * Whether owners and admins see the titles of members' private chats on
+     * the usage page. Members are told in the chat while it is on.
+     */
+    privateChatTitlesVisible: boolean("private_chat_titles_visible")
+      .notNull()
+      .default(false),
   },
   (t) => [
     check(
@@ -104,7 +111,6 @@ export const aiOrganizationMember = pgTable(
     assistantEnabled: boolean("assistant_enabled").notNull().default(true),
     /** Null leaves the member bounded only by the shared cap and their own. */
     monthlyCapNanos: money("monthly_cap_nanos"),
-    updatedAt: time("updated_at").notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.organizationId, t.userId] }),
@@ -296,8 +302,6 @@ export const aiRequest = pgTable(
     cachedInputTokens: integer("cached_input_tokens"),
     /** Input tokens written to the provider's prompt cache, where it reports them. */
     cacheWriteInputTokens: integer("cache_write_input_tokens"),
-    /** How long the provider took, from the Gateway log. */
-    durationMs: integer("duration_ms"),
     attempts: integer("attempts").notNull().default(0),
     nextAttemptAt: time("next_attempt_at").notNull().defaultNow(),
     error: text("error"),

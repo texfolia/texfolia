@@ -17,12 +17,16 @@ AI usage is billed separately from your plan. See
 
 ## Chats
 
-Chats are saved privately, for you and the project. Nobody else sees them. The
+Chats are saved for you and the project, and are private unless you share
+them. In an organization's projects, the organization can let its owners and
+admins see the titles of your private chats on its usage page. A private chat
+says so while that's on. The
 history button at the bottom left opens your chat list, where you can start,
 rename, delete, and switch chats.
 
 - Choose a model for each chat from the model picker. Set your default model in
-  **Settings → AI**.
+  **Settings → AI**. If an organization doesn't allow the chat's model in its
+  projects, the chat says so and you choose another.
 - **Retry** replaces the last answer.
 - You can keep 200 chats per project. A chat holds up to 1,000 messages.
 

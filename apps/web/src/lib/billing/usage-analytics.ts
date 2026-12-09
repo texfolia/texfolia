@@ -85,6 +85,8 @@ export type OrganizationAiControls = {
   monthSpentDollars: number;
   /** Null allows every model. */
   allowedModels: string[] | null;
+  /** Whether owners and admins see members' private chat titles. */
+  privateChatTitlesVisible: boolean;
   /** The models on offer; null when the catalog could not be loaded. */
   models: { id: string; name: string }[] | null;
   members: {
@@ -161,7 +163,6 @@ export type UsageRunRequest = {
   outputTokens: number | null;
   chargedDollars: number | null;
   reservedDollars: number;
-  durationMs: number | null;
 };
 
 export type DailyCompilePoint = {

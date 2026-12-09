@@ -208,7 +208,6 @@ const gatewayLogSchema = v.object({
     tokens_in: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
     tokens_out: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
     provider: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(100))),
-    duration: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   }),
 });
 
@@ -234,7 +233,6 @@ export function gatewayRequestCost(
       tokensIn: log.tokens_in,
       tokensOut: log.tokens_out,
       provider: log.provider,
-      durationMs: log.duration,
     };
   };
 }

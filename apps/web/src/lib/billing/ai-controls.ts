@@ -136,6 +136,7 @@ export async function organizationAiControls(
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
     monthSpentDollars: roundDollars(monthSpentNanos / nanoDollars),
     allowedModels: settings.allowedModels,
+    privateChatTitlesVisible: settings.privateChatTitlesVisible,
     models: models && models.map(({ id, name }) => ({ id, name })),
     members: rows,
   };
@@ -143,8 +144,9 @@ export async function organizationAiControls(
 
 /**
  * Sets one member's AI controls in an organization: whether the assistant is
- * on for them, and their monthly cap (null for none). Admins manage plain
- * members; only owners manage admins and owners, as with roles.
+ * on for them, and their monthly cap (null for none). As Better Auth does for
+ * member updates, owners and admins manage anyone but owners, whom only owners
+ * manage.
  */
 export async function saveOrganizationAiMember(
   db: Db,
@@ -169,9 +171,9 @@ export async function saveOrganizationAiMember(
     with: { user: { columns: { email: true } } },
   });
   if (!target) throw new BillingError("Member not found.", 404);
-  if (isOrgAdmin(target.role) && !hasOrgRole(role, "owner"))
+  if (hasOrgRole(target.role, "owner") && !hasOrgRole(role, "owner"))
     throw new BillingError(
-      "Only an organization owner can change an admin's or owner's AI controls.",
+      "Only an organization owner can change an owner's AI controls.",
       403,
     );
   const monthlyCapNanos =
@@ -191,7 +193,7 @@ export async function saveOrganizationAiMember(
         aiOrganizationMember.organizationId,
         aiOrganizationMember.userId,
       ],
-      set: { assistantEnabled, monthlyCapNanos, updatedAt: new Date() },
+      set: { assistantEnabled, monthlyCapNanos },
     });
   await recordOrganizationAuditEvent(db, {
     organizationId,
@@ -233,5 +235,37 @@ export async function saveOrganizationAiModels(
     targetType: "organization",
     targetId: organizationId,
     metadata: { modelCount: allowedModels?.length ?? null },
+  });
+}
+
+/**
+ * Whether owners and admins see the titles of members' private chats on the
+ * usage page. Members are told in the chat while it is on.
+ */
+export async function saveOrganizationAiChatTitles(
+  db: Db,
+  {
+    userId,
+    organizationId,
+    privateChatTitlesVisible,
+  }: {
+    userId: string;
+    organizationId: string;
+    privateChatTitlesVisible: boolean;
+  },
+) {
+  await adminRole(db, userId, organizationId);
+  await getOrganizationAiSettings(db, organizationId);
+  await db
+    .update(aiOrganizationSettings)
+    .set({ privateChatTitlesVisible })
+    .where(eq(aiOrganizationSettings.organizationId, organizationId));
+  await recordOrganizationAuditEvent(db, {
+    organizationId,
+    actorUserId: userId,
+    action: "billing.ai_chat_titles_updated",
+    targetType: "organization",
+    targetId: organizationId,
+    metadata: { privateChatTitlesVisible },
   });
 }

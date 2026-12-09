@@ -145,6 +145,24 @@ export const saveOrganizationAiModels = createServerFn({ method: "POST" })
     });
   });
 
+export const saveOrganizationAiChatTitles = createServerFn({
+  method: "POST",
+})
+  .validator(
+    v.object({
+      organizationId: v.pipe(v.string(), v.minLength(1)),
+      privateChatTitlesVisible: v.boolean(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const session = await ensureSession();
+    const { saveOrganizationAiChatTitles } = await import("./ai-controls");
+    await saveOrganizationAiChatTitles(context.db, {
+      userId: session.user.id,
+      ...data,
+    });
+  });
+
 export const saveOrganizationCap = createServerFn({ method: "POST" })
   .validator(
     v.object({

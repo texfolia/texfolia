@@ -30,6 +30,7 @@ const organizationAuditActions = [
   "billing.ai_cap_updated",
   "billing.ai_member_updated",
   "billing.ai_models_updated",
+  "billing.ai_chat_titles_updated",
   "project.share_link_created",
   "project.share_link_revoked",
   "project.organization_role_updated",
@@ -354,6 +355,12 @@ export function describeAuditEvent(
           : `Limited AI to ${count} ${count === 1 ? "model" : "models"}`,
       );
     }
+    case "billing.ai_chat_titles_updated":
+      return out(
+        m.privateChatTitlesVisible === true
+          ? "Showed private AI chat titles to owners and admins"
+          : "Hid private AI chat titles from owners and admins",
+      );
     case "project.share_link_created":
       return out(
         projectName

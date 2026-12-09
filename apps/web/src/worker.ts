@@ -87,6 +87,11 @@ export default {
           const { collectGitObjects } = await import("#/lib/git/actions");
           await collectGitObjects({ db, bucket });
         }),
+      () =>
+        withDb(env, async (db) => {
+          const { deleteOldAiUsage } = await import("#/lib/billing/metering");
+          await deleteOldAiUsage(db);
+        }),
     ];
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;

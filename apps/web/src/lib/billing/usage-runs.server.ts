@@ -3,6 +3,7 @@ import { aiRequest, aiRun, aiThread, project, user } from "@texfolia/db/schema";
 import { and, asc, desc, eq, exists, gte, lt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { getOrganizationAiSettings } from "./metering";
 import { BillingError, nanoDollars } from "./usage";
 import {
   resolveUsagePeriod,
@@ -183,6 +184,10 @@ export async function getUsageRuns(
     )
     .orderBy(desc(aiRun.createdAt), desc(aiRun.id))
     .limit(size + 1);
+  const privateTitlesVisible = selectedOrg
+    ? (await getOrganizationAiSettings(db, selectedOrg.id))
+        .privateChatTitlesVisible
+    : false;
   const page = rows.slice(0, size);
   const last = page.at(-1);
   const runs: UsageRun[] = page.map((row) => ({
@@ -198,12 +203,15 @@ export async function getUsageRuns(
     projectId: row.projectId,
     projectName: row.projectName ?? "Deleted project",
     threadId: row.threadId,
-    // An organization's admins see its usage, not members' private chats.
+    // Members' private chat titles show only while the organization says so,
+    // and members are told in the chat.
     chatTitle: !row.threadId
       ? null
       : row.threadTitle === null
         ? "Deleted chat"
-        : row.threadVisibility === "shared" || row.threadOwner === userId
+        : row.threadVisibility === "shared" ||
+            row.threadOwner === userId ||
+            privateTitlesVisible
           ? row.threadTitle
           : "Private chat",
     model: row.model,
@@ -276,7 +284,6 @@ export async function getUsageRunRequests(
       outputTokens: aiRequest.outputTokens,
       chargedNanos: aiRequest.chargedNanos,
       reservedNanos: aiRequest.reservedNanos,
-      durationMs: aiRequest.durationMs,
     })
     .from(aiRequest)
     .where(eq(aiRequest.runId, runId))
