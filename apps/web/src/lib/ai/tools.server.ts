@@ -1,9 +1,7 @@
 import { toolDefinition } from "@tanstack/ai";
 import type { Db } from "@texfolia/db";
-import { user as userTable } from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
-import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { maxCommentLength } from "#/lib/comments/project-comments.schema";
@@ -16,7 +14,8 @@ import {
 import { readCompileJob } from "#/lib/compile/jobs.server";
 import { submitCompile } from "#/lib/compile/submit.server";
 import type { EmailDelivery } from "#/lib/email/delivery";
-import { type GitAction, gitActionSchema } from "#/lib/git/schema";
+import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
+import type { GitAction } from "#/lib/git/schema";
 import { mapLimit } from "#/lib/map-limit";
 import { requireProjectAccess } from "#/lib/projects/access";
 import { projectMainFile } from "#/lib/projects/main-file";
@@ -223,24 +222,19 @@ function defineProjectTool<
   };
 }
 
-// JSON Schema cannot carry trimming or ref-name rules, so they apply here.
 async function gitAction(
   { db, env, projectId, userId, signal }: ProjectToolContext,
-  input: GitAction,
+  action: GitAction,
 ) {
   signal.throwIfAborted();
-  const action = v.parse(gitActionSchema, input);
-  const [user] = await db
-    .select({ name: userTable.name, email: userTable.email })
-    .from(userTable)
-    .where(eq(userTable.id, userId));
+  const user = await gitIdentity(db, userId);
   if (!user) throw new Error("Sign in again.");
-  const result = await env.COLLABORATION.getByName(projectId).gitAction({
+  return runGitAction({
+    collaboration: env.COLLABORATION,
     projectId,
-    user: { id: userId, name: user.name, email: user.email },
+    user,
     action,
   });
-  return { status: result.status, diff: result.diff };
 }
 
 async function limitReferenceLookups(

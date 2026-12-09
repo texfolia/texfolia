@@ -37,15 +37,13 @@ export const gitAction = createServerFn({ method: "POST" })
     const session = await ensureSession();
     if (data.action.kind === "import")
       throw new Error("Import a repository as a new project.");
-    const result = await env.COLLABORATION.getByName(data.projectId).gitAction({
-      ...data,
-      user: {
-        id: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
-      },
+    const { runGitAction } = await import("./git-action.server");
+    return runGitAction({
+      collaboration: env.COLLABORATION,
+      projectId: data.projectId,
+      user: session.user,
+      action: data.action,
     });
-    return { status: result.status, diff: result.diff };
   });
 
 export const importGitProject = createServerFn({ method: "POST" })
@@ -60,14 +58,12 @@ export const importGitProject = createServerFn({ method: "POST" })
       ownerId: session.user.id,
       data: { id: crypto.randomUUID(), name: data.name },
     });
+    const { runGitAction } = await import("./git-action.server");
     try {
-      await env.COLLABORATION.getByName(created.id).gitAction({
+      await runGitAction({
+        collaboration: env.COLLABORATION,
         projectId: created.id,
-        user: {
-          id: session.user.id,
-          name: session.user.name,
-          email: session.user.email,
-        },
+        user: session.user,
         action: { kind: "import", remote: data.remote },
       });
       return { projectId: created.id };

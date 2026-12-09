@@ -6,13 +6,7 @@ import {
 } from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
 import { createDb, type Db } from "@texfolia/db";
-import {
-  aiMessage,
-  aiRun,
-  aiSettings,
-  aiThread,
-  user as userTable,
-} from "@texfolia/db/schema";
+import { aiMessage, aiRun, aiSettings, aiThread } from "@texfolia/db/schema";
 import { env, waitUntil } from "cloudflare:workers";
 import { and, eq, getColumns, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
@@ -26,6 +20,7 @@ import {
   reconcileAiUsage,
 } from "#/lib/billing/metering";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
+import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import { lockProject } from "#/lib/projects/access";
 
 import { type AgentRunPayload, meteredGatewayFetch } from "./agent-room.server";
@@ -312,14 +307,12 @@ export async function runAssistant({
   let threadMode: ThreadMode = canWrite ? "edit" : "research";
   try {
     if (purpose === "commit-message") {
-      const [identity] = await db
-        .select()
-        .from(userTable)
-        .where(eq(userTable.id, userId));
+      const identity = await gitIdentity(db, userId);
       if (!identity) throw new AiError("Sign in again.", 401);
-      const result = await env.COLLABORATION.getByName(projectId).gitAction({
+      const result = await runGitAction({
+        collaboration: env.COLLABORATION,
         projectId,
-        user: { id: userId, name: identity.name, email: identity.email },
+        user: identity,
         action: { kind: "diff" },
       });
       if (!result.diff) throw new AiError("No changes to describe.", 400);
