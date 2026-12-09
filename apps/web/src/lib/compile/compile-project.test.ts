@@ -3,6 +3,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { type BuildSnapshot, previewTimingSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import type { ProjectEventHandlers } from "#/lib/collaboration/connection";
 import type {
   CompileMessage,
   CompileReply,
@@ -55,56 +56,37 @@ async function submitThroughFetch(
 }
 const streams: ProjectBuildEvents[] = [];
 
-// Stands in for every socket a build stream opens, in turn.
-class FakeSocket {
-  static latest: FakeSocket;
-  readyState = 1 as const;
-  onopen: WebSocket["onopen"] = null;
-  onmessage: WebSocket["onmessage"] = null;
-  onclose: WebSocket["onclose"] = null;
-  sent: string[] = [];
-  closed = false;
-  constructor(readonly url: string) {
-    FakeSocket.latest = this;
-  }
-  send(data: string) {
-    this.sent.push(data);
-  }
-  close() {
-    this.closed = true;
-  }
-}
+// Stands in for the project's collaboration connection, which carries events.
+let handlers: ProjectEventHandlers | null = null;
 const source = {
-  get closed() {
-    return FakeSocket.latest.closed;
+  closed: false,
+  listen(next: ProjectEventHandlers) {
+    handlers = next;
+    source.closed = false;
+    next.onOpen();
+    return () => {
+      source.closed = true;
+    };
   },
+  // Snapshots go out as build events; strings go as they are.
   message(value: unknown) {
-    FakeSocket.latest.onmessage?.call(
-      FakeSocket.latest as unknown as WebSocket,
-      new MessageEvent("message", {
-        data: typeof value === "string" ? value : JSON.stringify(value),
-      }),
+    handlers?.onEvent(
+      typeof value === "string"
+        ? value
+        : JSON.stringify({ type: "build", snapshot: value }),
     );
   },
   drop() {
-    FakeSocket.latest.onclose?.call(
-      FakeSocket.latest as unknown as WebSocket,
-      new CloseEvent("close"),
-    );
+    handlers?.onDisconnect(false);
   },
   async reconnect() {
-    const dropped = FakeSocket.latest;
-    while (FakeSocket.latest === dropped) await Bun.sleep(5);
+    await Bun.sleep(5);
+    handlers?.onOpen();
   },
 };
 
 function openEvents(onSnapshot: (snapshot: BuildSnapshot) => void = () => {}) {
-  const events = new ProjectBuildEvents(
-    "project",
-    onSnapshot,
-    (url) => new FakeSocket(url),
-    () => 5,
-  );
+  const events = new ProjectBuildEvents(source, onSnapshot);
   streams.push(events);
   return { events, source };
 }
@@ -649,45 +631,42 @@ test("shared metadata permits retry queues but rejects older snapshots and termi
   expect(source.closed).toBe(true);
 });
 
-test("a lost socket reconnects until the stream is closed and reports each outage once", async () => {
+test("a stream reports each outage and reconnect once, until it is closed", async () => {
   const snapshots: BuildSnapshot[] = [];
   const { events } = openEvents((value) => snapshots.push(value));
   const kinds: string[] = [];
   events.subscribe((event) => kinds.push(event.kind));
-  const first = FakeSocket.latest;
 
-  expect(first.url).toBe("/api/compile/project?events=1");
-
-  source.message("pong");
+  source.message("not json");
   source.message(snapshot(crypto.randomUUID(), "running", 1));
   source.drop();
   source.drop();
   await source.reconnect();
   source.drop();
   await source.reconnect();
-  // A late frame from a replaced socket is not this stream's any more.
-  first.onmessage?.call(
-    first as unknown as WebSocket,
-    new MessageEvent("message", {
-      data: JSON.stringify(snapshot(crypto.randomUUID(), "running", 9)),
-    }),
-  );
   source.message(snapshot(crypto.randomUUID(), "running", 2));
   source.drop();
 
   expect(kinds).toEqual([
     "snapshot",
     "disconnected",
+    "reconnected",
+    "disconnected",
+    "reconnected",
     "snapshot",
     "disconnected",
   ]);
   expect(snapshots.map(({ revision }) => revision)).toEqual([1, 2]);
 
-  const last = FakeSocket.latest;
   events.close();
-  await Bun.sleep(25);
 
-  expect(FakeSocket.latest).toBe(last);
+  expect(source.closed).toBe(true);
+
+  // A closed stream hears nothing more.
+  await source.reconnect();
+  source.message(snapshot(crypto.randomUUID(), "running", 3));
+
+  expect(kinds).toHaveLength(7);
 });
 
 test("superseding a job during its completion read prevents an old PDF download", async () => {

@@ -16,9 +16,11 @@ import * as v from "valibot";
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { compilePlan } from "#/lib/billing/entitlements";
 import { reconcileAiUsage } from "#/lib/billing/metering";
+import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
 import { encodePdfFrame } from "#/lib/compile/pdf-frame";
+import { DutyAlarm } from "#/lib/duty-alarm";
 import { sendEmail } from "#/lib/email/delivery";
-import { lockProject, shareLinkIdOf } from "#/lib/projects/access";
+import { lockProject } from "#/lib/projects/access";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { InvalidSourcePathError } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";
@@ -51,7 +53,7 @@ import {
   type Plan,
   withCompileUsage,
 } from "./limits";
-import { LiveProject } from "./live-object.server";
+import { LiveAccess } from "./live-access";
 import { compileQueue, processQueueMessage } from "./queues";
 import { readSourceTree, type SourceTree } from "./source-tree";
 import { artifactStore } from "./storage";
@@ -129,9 +131,24 @@ const prewarmCooldownMs = 5 * 60_000;
 // A backstop for a tree change whose notification was lost.
 const sourceTreeMs = 10 * 60_000;
 
-/** One project's builds: admission, debounce, history, artifacts, and push. */
-export class ProjectBuilds extends LiveProject {
+// Attempts to hand events to the room before they are dropped. A tab that
+// misses one catches up when it reconnects.
+const publishAttempts = 3;
+
+/**
+ * One project's builds: admission, debounce, history, artifacts, and push.
+ * Events reach the project's tabs through its collaboration room, which owns
+ * their sockets.
+ */
+export class ProjectBuilds extends DurableObject<Env> {
   private core: ProjectCoordinatorCore | undefined;
+  private alarms: DutyAlarm<"work">;
+  // Who may read preview streams, and the streams each user is reading.
+  private access: LiveAccess | undefined;
+  private streams = new Map<string, Set<() => void>>();
+  // Events waiting for the room, sent in order, in batches.
+  private outbox: ProjectEventDelivery[] = [];
+  private publishing = false;
   private cachedMetadataVersion: number | null = null;
   private compilerFetch: FetchCompiler | undefined;
   private lastWarmAt = 0;
@@ -142,6 +159,7 @@ export class ProjectBuilds extends LiveProject {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, withBuckets(env));
+    this.alarms = new DutyAlarm(ctx.storage);
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS identity (projectId TEXT PRIMARY KEY)",
     );
@@ -195,7 +213,55 @@ export class ProjectBuilds extends LiveProject {
     );
   }
 
-  /** The version the next connecting workspace tab would be sent. */
+  private buildFrame(
+    projectId: string,
+    snapshot = this.coordinator(projectId).snapshot(),
+    includeCurrentOutput = false,
+  ) {
+    return JSON.stringify({
+      type: "build",
+      snapshot: compactWireSnapshot(snapshot, { includeCurrentOutput }),
+    });
+  }
+
+  // Hands events to the room in the order they were made. Events made while
+  // a batch is on its way go in the next one.
+  private publish(projectId: string, event: ProjectEventDelivery) {
+    this.outbox.push(event);
+    if (this.publishing) return;
+    this.publishing = true;
+    this.ctx.waitUntil(this.flush(projectId));
+  }
+
+  private async flush(projectId: string) {
+    // Events made in the same turn, like a PDF and its snapshot, go together.
+    await Promise.resolve();
+    try {
+      while (this.outbox.length) {
+        const batch = this.outbox.splice(0);
+        for (let attempt = 1; ; attempt++)
+          try {
+            // A stub that has thrown may stay broken, so each try gets one.
+            await this.env.COLLABORATION.getByName(projectId).publishEvents(
+              batch,
+            );
+            break;
+          } catch (error) {
+            if (attempt < publishAttempts) continue;
+            console.error("Project events could not be published", {
+              projectId,
+              count: batch.length,
+              error,
+            });
+            break;
+          }
+      }
+    } finally {
+      this.publishing = false;
+    }
+  }
+
+  /** The version the next listening workspace tab would be sent. */
   metadataEventsVersion(): number {
     return this.metadataVersion();
   }
@@ -208,6 +274,14 @@ export class ProjectBuilds extends LiveProject {
         includeCurrentOutput: false,
       }),
     };
+  }
+
+  /** What a tab is sent when it starts listening: the build and file versions. */
+  openingEvents(projectId: string): ProjectEventDelivery[] {
+    return [
+      { frame: this.buildFrame(projectId) },
+      { frame: this.metadataFrame() },
+    ];
   }
 
   /**
@@ -240,19 +314,27 @@ export class ProjectBuilds extends LiveProject {
     source?: MetadataSourceUpdate,
   ) {
     const version = this.bumpMetadataVersion();
-    this.broadcastFrame(
-      projectId,
-      this.metadataFrame(version, source),
-      userIds,
-    );
+    this.publish(projectId, {
+      frame: this.metadataFrame(version, source),
+      ...(userIds ? { userIds } : {}),
+    });
+  }
+
+  /**
+   * Tells the tabs of people whose access changed, or everyone's, to reload
+   * the project and what they may do in it. The room calls this once it has
+   * closed the sockets of people who lost access.
+   */
+  notifyAccessChanged(projectId: string, userIds?: readonly string[]) {
+    this.broadcastMetadata(projectId, userIds);
   }
 
   /** Broadcasts a single-thread comment update to signed-in workspace tabs. */
   notifyComment(projectId: string, threadId: string) {
-    const frame = JSON.stringify({ type: "comment", threadId });
-    this.broadcastFrame(projectId, frame, undefined, (userId) =>
-      userId === null ? false : shareLinkIdOf(userId) === null,
-    );
+    this.publish(projectId, {
+      frame: JSON.stringify({ type: "comment", threadId }),
+      signedIn: true,
+    });
   }
 
   private stickyCompiler(projectId: string): FetchCompiler {
@@ -373,15 +455,10 @@ export class ProjectBuilds extends LiveProject {
         lastSaved = value;
       },
       publish: (snapshot, detail) =>
-        this.publish(
-          projectId,
-          JSON.stringify(
-            compactWireSnapshot(snapshot, {
-              includeCurrentOutput: detail.currentTerminal,
-            }),
-          ),
-        ),
-      pushPdf: (pdf) => this.broadcastFrame(projectId, encodePdfFrame(pdf)),
+        this.publish(projectId, {
+          frame: this.buildFrame(projectId, snapshot, detail.currentTerminal),
+        }),
+      pushPdf: (pdf) => this.publish(projectId, { frame: encodePdfFrame(pdf) }),
       reconcileJob: async (job) => {
         const connectionString = this.env.HYPERDRIVE?.connectionString;
         if (!connectionString) return;
@@ -392,7 +469,7 @@ export class ProjectBuilds extends LiveProject {
           await db.$client.end();
         }
       },
-      schedule: (at) => this.plan("work", at),
+      schedule: (at) => this.alarms.plan("work", at),
       waitUntil: (task) => this.ctx.waitUntil(task),
       overflow: async (message, plan) => {
         await (
@@ -667,9 +744,6 @@ export class ProjectBuilds extends LiveProject {
     if (!project.success)
       return Response.json({ error: "Invalid project ID" }, { status: 400 });
     const projectId = project.output;
-    if (path === `/projects/${projectId}/events`)
-      return this.openSocket(request, projectId);
-
     // Fetch carries cancellation while a preview waits for its first byte.
     const id = v.safeParse(jobIdSchema, path.split("/")[4]);
     if (
@@ -687,7 +761,7 @@ export class ProjectBuilds extends LiveProject {
       const viewer = request.headers.get(liveUserHeader);
       return viewer === null
         ? response
-        : await this.guard(response, projectId, viewer);
+        : this.guard(response, projectId, viewer);
     } catch (error) {
       console.error("Project coordinator failed", { error });
       return Response.json(
@@ -697,41 +771,72 @@ export class ProjectBuilds extends LiveProject {
     }
   }
 
-  protected override liveFrame(projectId: string) {
-    return JSON.stringify(
-      compactWireSnapshot(this.coordinator(projectId).snapshot(), {
-        includeCurrentOutput: false,
+  private accessFor(projectId: string) {
+    return (this.access ??= new LiveAccess((userId) =>
+      // One statement: a check that locks nothing needs no transaction.
+      this.withDb(async (db) => {
+        await lockProject({
+          tx: db,
+          projectId,
+          userId,
+          access: "read",
+          lock: "none",
+        });
       }),
+    ));
+  }
+
+  /** Ends a preview's body when the user it is for loses access. */
+  private guard(response: Response, projectId: string, userId: string) {
+    if (!response.ok || !response.body) return response;
+    const streams = this.streams.get(userId) ?? new Set();
+    this.streams.set(userId, streams);
+    const { body, stop } = this.accessFor(projectId).guard(
+      response.body,
+      userId,
+      () => {
+        streams.delete(stop);
+        if (!streams.size) this.streams.delete(userId);
+      },
+    );
+    streams.add(stop);
+    return new Response(body, response);
+  }
+
+  /**
+   * Revocation paths call this after committing the access change. Previews
+   * being read check access before their next chunk, and those of people who
+   * lost it end. The collaboration room closes their tabs' sockets.
+   */
+  async invalidateAccess(userIds?: string[]) {
+    const { access } = this;
+    if (!access) return;
+    access.invalidate(userIds);
+    const readers = [...this.streams.keys()].filter(
+      (userId) => !userIds || userIds.includes(userId),
+    );
+    this.ctx.waitUntil(
+      Promise.all(
+        readers.map(async (userId) => {
+          try {
+            await access.verify(userId);
+          } catch {
+            for (const stop of this.streams.get(userId) ?? []) stop();
+          }
+        }),
+      ),
     );
   }
 
-  protected override extraLiveFrames() {
-    return [this.metadataFrame()];
-  }
-
-  protected override onAccessVerified(projectId: string, userIds?: string[]) {
-    this.broadcastMetadata(projectId, userIds);
-  }
-
-  protected override async checkLiveAccess(projectId: string, userId: string) {
-    const db = createDb(this.env.HYPERDRIVE.connectionString);
-    try {
-      // One statement: a check that locks nothing needs no transaction. The
-      // events route leaves this as the only access check on connect.
-      await lockProject({
-        tx: db,
-        projectId,
-        userId,
-        access: "read",
-        lock: "none",
-      });
-    } finally {
-      await db.$client.end();
+  override async alarm() {
+    const { alarms } = this;
+    const now = Date.now();
+    // A failure keeps the duty due, so the runtime's retry runs it again.
+    if (alarms.idle() || alarms.due("work", now)) {
+      await this.project()?.wake();
+      alarms.done("work", now);
     }
-  }
-
-  protected override async work() {
-    await this.project()?.wake();
+    await alarms.setNext();
   }
 
   // Null until the project's state is first saved, so there is nothing to do.

@@ -1,12 +1,32 @@
+import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
 import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
+import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
 
 export {
   CompileUsage,
   ProjectBuilds,
 } from "#/lib/builds/project-builds.server";
+
+/**
+ * Stands in for the project's collaboration room: it passes the builds'
+ * events to every socket, as the room does for tabs that may read them.
+ */
+export class EventsRoom extends DurableObject {
+  publishEvents(events: ProjectEventDelivery[]) {
+    for (const ws of this.ctx.getWebSockets())
+      for (const { frame } of events) ws.send(frame);
+  }
+
+  override fetch() {
+    const [client, server] = Object.values(new WebSocketPair());
+    if (!client || !server) throw new Error("No socket pair");
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+}
 
 export default {
   queue: handleBuildQueue,
@@ -16,7 +36,9 @@ export default {
       url.pathname.split("/");
     const builds = env.BUILDS.getByName(projectId);
     if (!resource) return Response.json(await builds.snapshot(projectId));
-    if (resource === "events" || suffix === "pdf") return builds.fetch(request);
+    if (resource === "events")
+      return env.COLLABORATION.getByName(projectId).fetch(request);
+    if (suffix === "pdf") return builds.fetch(request);
     if (resource === "compile") {
       const { id, ...body } = await request.json<Record<string, unknown>>();
       if (typeof id !== "string") return new Response(null, { status: 400 });

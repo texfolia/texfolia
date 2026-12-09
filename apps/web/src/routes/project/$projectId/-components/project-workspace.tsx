@@ -21,7 +21,6 @@ import "./workspace.css";
 import { useIdle } from "#/hooks/use-idle";
 import { useStableActions } from "#/hooks/use-stable-callback";
 import { planUpgradePrompt } from "#/lib/billing/plan-limit-messages";
-import { CollaborationConnection } from "#/lib/collaboration/connection";
 import { scratchpadId } from "#/lib/collaboration/protocol";
 import { withFmtConfig } from "#/lib/editor/latex/format";
 import { invalidProjectPaths, projectPaths } from "#/lib/projects/paths";
@@ -33,7 +32,10 @@ import {
   useAppShortcut,
 } from "#/lib/shortcuts/shortcuts-provider";
 import { FileDrafts } from "#/lib/workspace/file-drafts";
-import { useProjectFiles } from "#/lib/workspace/project-files-provider";
+import {
+  useCollaborationConnection,
+  useProjectFiles,
+} from "#/lib/workspace/project-files-provider";
 import { recordRecentProject } from "#/lib/workspace/recent-projects";
 import { workspaceLayoutKey } from "#/lib/workspace/workspace-layout";
 import {
@@ -247,14 +249,8 @@ export function ProjectWorkspace({
       ready,
       assistantAvailable,
     });
-  // One multiplexed collaboration WebSocket shared by open files and scratchpad.
-  const [collaborationConnection] = useState(
-    () => new CollaborationConnection(projectId),
-  );
-  useEffect(
-    () => () => collaborationConnection.destroy(),
-    [collaborationConnection],
-  );
+  // The tab's one socket, shared by open files, the scratchpad and events.
+  const collaborationConnection = useCollaborationConnection();
   const collaboration = useCollaborationFiles({
     projectId,
     userId,

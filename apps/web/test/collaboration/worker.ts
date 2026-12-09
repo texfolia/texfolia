@@ -1,5 +1,6 @@
 import { createDb } from "@texfolia/db";
 import { project } from "@texfolia/db/schema";
+import { DurableObject } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -8,8 +9,9 @@ import type {
   CompileRequest,
   CompileResult,
 } from "#/lib/builds/compile-request";
-import { LiveProject } from "#/lib/builds/live-object.server";
+import { LiveAccess } from "#/lib/builds/live-access";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
+import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
 import { invalidateOrganizationAccess } from "#/lib/projects/live";
 
 import { createAuth } from "../../src/lib/auth/auth";
@@ -32,7 +34,6 @@ import {
   revokeProjectAccess,
 } from "../../src/lib/sharing/project-sharing.server";
 import { Route as accountSettingsRoute } from "../../src/routes/api/account/settings";
-import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";
 import { Route as collaborationMultiplexRoute } from "../../src/routes/api/collaboration/$projectId/index";
 import { Route as compileRoute } from "../../src/routes/api/compile/$projectId";
 import { collectProjectSources } from "../collection";
@@ -257,7 +258,7 @@ export default {
         '<!doctype html><html><head><title>Collaboration integration</title></head><body><script type="module" src="/client.js"></script></body></html>',
         { headers: { "Content-Type": "text/html" } },
       );
-    const [, , channel, projectId = "", nodeId = ""] = url.pathname.split("/");
+    const [, , channel, projectId = ""] = url.pathname.split("/");
     const db = createDb(env.HYPERDRIVE.connectionString);
     const context = { db, auth: createAuth(db, live) };
     try {
@@ -281,23 +282,7 @@ export default {
         });
       }
       if (channel === "collaboration") {
-        if (!nodeId) {
-          const handlers = collaborationMultiplexRoute.options.server?.handlers;
-          if (
-            !handlers ||
-            typeof handlers === "function" ||
-            typeof handlers.GET !== "function"
-          )
-            throw new Error("Missing multiplex collaboration GET route");
-          return await handlers.GET({
-            request,
-            context,
-            params: { projectId },
-            pathname: "/api/collaboration/$projectId",
-            next,
-          });
-        }
-        const handlers = collaborationRoute.options.server?.handlers;
+        const handlers = collaborationMultiplexRoute.options.server?.handlers;
         if (
           !handlers ||
           typeof handlers === "function" ||
@@ -307,8 +292,8 @@ export default {
         return await handlers.GET({
           request,
           context,
-          params: { projectId, nodeId },
-          pathname: "/api/collaboration/$projectId/$nodeId",
+          params: { projectId },
+          pathname: "/api/collaboration/$projectId",
           next,
         });
       }
@@ -332,18 +317,31 @@ export default {
   },
 };
 
-// Stands in for a project's build coordinator. Its live channel and access
-// checks are the real ones; only the data is made up.
-export class BuildsFixture extends LiveProject {
-  private frame = "attached";
+// Stands in for a project's build coordinator. Its events reach tabs through
+// the real room, and its preview streams use the real access checks; only the
+// data is made up. Tests read an event's `label`.
+export class BuildsFixture extends DurableObject<Env> {
+  private label = "attached";
   private bodies = new Set<ReadableStreamDefaultController<Uint8Array>>();
   private checks = 0;
+  private access: LiveAccess | undefined;
+  private streams = new Map<string, Set<() => void>>();
 
   changed() {}
 
   clear() {}
 
   notifyMetadata() {}
+
+  notifyAccessChanged() {}
+
+  private frame(label = this.label) {
+    return JSON.stringify({ type: "build", label });
+  }
+
+  openingEvents(): ProjectEventDelivery[] {
+    return [{ frame: this.frame() }];
+  }
 
   private compiles: CompileRequest[] = [];
 
@@ -356,55 +354,70 @@ export class BuildsFixture extends LiveProject {
     return { ok: true, revision: this.compiles.length };
   }
 
-  protected override liveFrame() {
-    return this.frame;
+  private accessFor(projectId: string) {
+    return (this.access ??= new LiveAccess(async (userId) => {
+      this.checks++;
+      const db = createDb(this.env.HYPERDRIVE.connectionString);
+      try {
+        await db.transaction((tx) =>
+          lockProject({ tx, projectId, userId, access: "read" }),
+        );
+      } finally {
+        await db.$client.end();
+      }
+    }));
   }
 
-  protected override async checkLiveAccess(projectId: string, userId: string) {
-    this.checks++;
-    const db = createDb(this.env.HYPERDRIVE.connectionString);
-    try {
-      await db.transaction((tx) =>
-        lockProject({
-          tx,
-          projectId,
-          userId,
-          access: "read",
+  // As ProjectBuilds does: previews end when their reader loses access.
+  async invalidateAccess(userIds?: string[]) {
+    const { access } = this;
+    if (!access) return;
+    access.invalidate(userIds);
+    await Promise.all(
+      [...this.streams.keys()]
+        .filter((userId) => !userIds || userIds.includes(userId))
+        .map(async (userId) => {
+          try {
+            await access.verify(userId);
+          } catch {
+            for (const stop of this.streams.get(userId) ?? []) stop();
+          }
         }),
-      );
-    } finally {
-      await db.$client.end();
-    }
+    );
   }
 
   override async fetch(request: Request) {
     const url = new URL(request.url);
     const parts = url.pathname.split("/");
     const { bodies } = this;
+    const projectId = parts[2] ?? "";
     if (parts[1] === "emit") {
-      this.frame = await request.text();
-      this.publish(parts[2] ?? "");
-      const bytes = new TextEncoder().encode(this.frame);
+      this.label = await request.text();
+      await this.env.COLLABORATION.getByName(projectId).publishEvents([
+        { frame: this.frame() },
+      ]);
+      const bytes = new TextEncoder().encode(this.label);
       for (const controller of bodies) controller.enqueue(bytes);
       return Response.json({});
     }
-    // Runs the periodic check now rather than after a minute.
+    if (parts[1] === "comment") {
+      const threadId = await request.text();
+      await this.env.COLLABORATION.getByName(projectId).publishEvents([
+        {
+          frame: JSON.stringify({ type: "comment", threadId }),
+          signedIn: true,
+        },
+      ]);
+      return Response.json({});
+    }
+    // Checks every reader now, as the access cache's expiry would.
     if (parts[1] === "backstop") {
-      await this.plan("access", Date.now());
+      await this.invalidateAccess();
       return Response.json({});
     }
     if (parts[1] === "compiles") return Response.json(this.compiles);
     if (parts[1] === "subscribers")
-      return Response.json({
-        recipients:
-          bodies.size +
-          this.ctx
-            .getWebSockets()
-            .filter((ws) => ws.readyState === WebSocket.OPEN).length,
-        checks: this.checks,
-      });
-    if (url.pathname.endsWith("/events"))
-      return this.openSocket(request, parts[2] ?? "");
+      return Response.json({ recipients: bodies.size, checks: this.checks });
     if (url.pathname.endsWith("/pdf")) {
       let subscription: ReadableStreamDefaultController<Uint8Array>;
       const response = new Response(
@@ -420,11 +433,19 @@ export class BuildsFixture extends LiveProject {
         }),
         { headers: { "Content-Type": "application/pdf" } },
       );
-      return this.guard(
-        response,
-        parts[2] ?? "",
-        request.headers.get(liveUserHeader) ?? "",
+      const userId = request.headers.get(liveUserHeader) ?? "";
+      const streams = this.streams.get(userId) ?? new Set();
+      this.streams.set(userId, streams);
+      const { body, stop } = this.accessFor(projectId).guard(
+        response.body!,
+        userId,
+        () => {
+          streams.delete(stop);
+          if (!streams.size) this.streams.delete(userId);
+        },
       );
+      streams.add(stop);
+      return new Response(body, response);
     }
     return new Response(null, { status: 204 });
   }

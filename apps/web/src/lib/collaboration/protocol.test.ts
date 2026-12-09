@@ -1,22 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
+import { encodePdfFrame } from "#/lib/compile/pdf-frame";
+
 import {
   awarenessFrame,
-  decodeClientMessage,
   decodeMultiplexClientMessage,
   decodeMultiplexServerMessage,
-  decodeServerMessage,
   documentIdSchema,
-  encodeClientMessage,
+  encodeCompileReply,
   encodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
-  encodeServerMessage,
+  isProjectEvent,
   maxCollaborationBytes,
   maxNameLength,
+  multiplexCollaborationProtocol,
   type MultiplexClientMessage,
   type MultiplexServerMessage,
   readAwareness,
-  type ServerMessage,
 } from "./protocol";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
@@ -26,114 +26,65 @@ const buffer = (frame: string | Uint8Array) => {
 };
 
 describe("collaboration protocol", () => {
-  test("Yjs traffic is binary with a one-byte type and raw payload", () => {
-    const update = bytes(1, 2, 3);
-    for (const [message, type] of [
-      [{ type: "sync", vector: update }, 0],
-      [{ type: "update", update }, 1],
-      [{ type: "awareness", update }, 2],
-    ] as const) {
-      const frame = encodeClientMessage(message);
-
-      expect(frame).toEqual(bytes(type, 1, 2, 3));
-      expect(decodeClientMessage(buffer(frame))).toEqual(message);
-    }
-  });
-
-  test("Bun buffers and offset views decode", () => {
-    const backing = bytes(9, 1, 7, 8);
-
-    expect(decodeClientMessage(backing.subarray(1))).toEqual({
-      type: "update",
-      update: bytes(7, 8),
-    });
-    expect(decodeClientMessage(Buffer.from([0, 5]))).toEqual({
-      type: "sync",
-      vector: bytes(5),
-    });
-  });
-
-  test("saves stay JSON control messages", () => {
-    const save = { type: "save", id: crypto.randomUUID() } as const;
-    const frame = encodeClientMessage(save);
-
-    expect(typeof frame).toBe("string");
-    expect(decodeClientMessage(frame)).toEqual(save);
-  });
-
   test("old base64 JSON Yjs messages are rejected", () => {
+    const nodeId = crypto.randomUUID();
     for (const message of [
-      { type: "sync", vector: "AA==" },
-      { type: "update", update: "AA==" },
-      { type: "awareness", update: "AA==" },
-      { type: "save", id: crypto.randomUUID(), update: "AA==" },
+      { type: "sync", nodeId, vector: "AA==" },
+      { type: "update", nodeId, update: "AA==" },
+      { type: "awareness", nodeId, update: "AA==" },
+      { type: "save", nodeId, id: crypto.randomUUID(), update: "AA==" },
     ])
-      expect(() => decodeClientMessage(JSON.stringify(message))).toThrow();
+      expect(() =>
+        decodeMultiplexClientMessage(JSON.stringify(message)),
+      ).toThrow();
   });
 
   test("malformed and oversized frames are rejected", () => {
-    expect(() => decodeClientMessage(new ArrayBuffer(0))).toThrow();
-    expect(() => decodeClientMessage(bytes(7, 1).buffer)).toThrow();
+    const nodeId = crypto.randomUUID();
+
+    expect(() => decodeMultiplexClientMessage(bytes(7, 1).buffer)).toThrow();
     expect(() =>
-      decodeClientMessage(new ArrayBuffer(maxCollaborationBytes + 2)),
+      decodeMultiplexClientMessage(
+        new ArrayBuffer(maxCollaborationBytes + 100),
+      ),
     ).toThrow();
     expect(() =>
-      decodeClientMessage(new Uint8Array(8000).fill(2).buffer),
+      decodeMultiplexClientMessage(
+        buffer(
+          encodeMultiplexClientMessage({
+            type: "awareness",
+            nodeId,
+            update: new Uint8Array(2049),
+          }),
+        ),
+      ),
     ).toThrow();
-    expect(() => decodeClientMessage("x".repeat(2000))).toThrow();
   });
 
-  test("server sync carries update, vector and metadata in one frame", () => {
-    const sync = {
-      type: "sync",
-      update: bytes(4, 5, 6),
-      vector: bytes(0),
-      dirty: true,
-      objectKey: null,
-      canWrite: false,
-      user: { name: "Ada", color: "#123456" },
-    } as const;
-    const frame = encodeServerMessage(sync);
-
-    expect(frame).toBeInstanceOf(Uint8Array);
-    expect(decodeServerMessage(buffer(frame))).toEqual(sync);
-  });
-
-  test("server updates, awareness and control messages round-trip", () => {
-    const awareness = awarenessFrame(3, 1, null);
+  test("project events are told apart from documents' messages", () => {
+    for (const event of [
+      JSON.stringify({ type: "build", snapshot: {} }),
+      JSON.stringify({ type: "metadata", version: 1 }),
+      JSON.stringify({ type: "comment", threadId: "t" }),
+      encodePdfFrame({ key: "k", bytes: bytes(1) }).slice().buffer,
+    ])
+      expect(isProjectEvent(event)).toBe(true);
+    const nodeId = crypto.randomUUID();
     for (const message of [
-      { type: "update", update: bytes(1) },
-      { type: "awareness", update: awareness },
-      {
-        type: "saved",
-        id: crypto.randomUUID(),
-        value: "text",
-        objectKey: "key",
-        updatedAt: 1,
-      },
-      {
-        type: "saved",
-        id: crypto.randomUUID(),
-        value: "notes",
-        objectKey: null,
-        updatedAt: 1,
-      },
-      { type: "error", message: "nope" },
-      {
-        type: "people",
-        people: [
-          { name: "Ada", color: "#123456" },
-          { name: "Grace", color: "#2563eb", nodeId: crypto.randomUUID() },
-          { name: "Alan", color: "#dc2626", nodeId: "scratchpad" },
-        ],
-      },
-    ] satisfies ServerMessage[])
-      expect(decodeServerMessage(buffer(encodeServerMessage(message)))).toEqual(
-        message,
-      );
+      encodeMultiplexServerMessage({ type: "error", message: "nope" }),
+      encodeMultiplexServerMessage({ type: "people", people: [] }),
+      encodeMultiplexServerMessage({
+        type: "update",
+        nodeId,
+        update: bytes(1),
+      }),
+      encodeCompileReply({ type: "compiled", id: crypto.randomUUID() }),
+      "pong",
+    ])
+      expect(isProjectEvent(buffer(message))).toBe(false);
 
-    expect(() => decodeServerMessage(new Blob())).toThrow();
-    expect(() => decodeServerMessage(bytes(9).buffer)).toThrow();
+    // A tab that has never heard of them would read events as errors.
+    expect(Number(multiplexCollaborationProtocol)).toBeGreaterThanOrEqual(4);
   });
 
   test("multiplex client messages round-trip with nodeId framing", () => {
@@ -207,7 +158,7 @@ describe("stored awareness", () => {
     assoc: -1,
   };
 
-  test("keeps only the cursor, well under the attachment limit", () => {
+  test("keeps only the cursor, and attachments stay well under their limit", () => {
     const { clock, cursor } = readAwareness(
       frame({
         user: { name: "n".repeat(1000), color: "#000" },
@@ -223,17 +174,13 @@ describe("stored awareness", () => {
       head: position,
     });
 
-    // The rest of an attachment: two-byte names, IDs, and flags.
+    // A socket's attachment: two-byte names and IDs. Cursors are kept apart.
     const name = "名".repeat(maxNameLength);
     const attachment = JSON.stringify({
+      sessionId: crypto.randomUUID(),
       projectId: crypto.randomUUID(),
-      nodeId: crypto.randomUUID(),
       userId: `share:${crypto.randomUUID()}`,
       name: "",
-      clientId: 0xffffffff,
-      awareness: { clock: Number.MAX_SAFE_INTEGER, cursor, at: Date.now() },
-      binary: true,
-      people: true,
     });
 
     expect(attachment.length + 2 * name.length).toBeLessThan(1024);
@@ -252,16 +199,6 @@ describe("stored awareness", () => {
       ),
     ).toThrow();
     expect(() => readAwareness(frame(null), 8)).toThrow(/identity/);
-    expect(() =>
-      decodeClientMessage(
-        buffer(
-          encodeClientMessage({
-            type: "awareness",
-            update: new Uint8Array(2049),
-          }),
-        ),
-      ),
-    ).toThrow();
   });
 });
 

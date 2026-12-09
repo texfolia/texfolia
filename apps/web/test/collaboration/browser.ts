@@ -2,14 +2,22 @@ import { EditorState, EditorView, keymap } from "@uiw/react-codemirror";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
+import { CollaborationConnection } from "#/lib/collaboration/connection";
 import { CollaborativeFile } from "#/lib/collaboration/file";
-import { encodeClientMessage } from "#/lib/collaboration/protocol";
+import {
+  encodeMultiplexClientMessage,
+  multiplexCollaborationProtocol,
+  protocolSearchParam,
+} from "#/lib/collaboration/protocol";
 import { formatChanges } from "#/lib/editor/latex/format-changes";
 
 const parameters = new URLSearchParams(location.search);
+const projectId = parameters.get("projectId") ?? "";
+const nodeId = parameters.get("nodeId") ?? "";
 const file = new CollaborativeFile({
-  projectId: parameters.get("projectId") ?? "",
-  nodeId: parameters.get("nodeId") ?? "",
+  projectId,
+  connection: new CollaborationConnection(projectId),
+  nodeId,
   userId: parameters.get("userId") ?? "",
   canWrite: parameters.get("viewer") !== "1",
   onChange: () => {},
@@ -73,16 +81,19 @@ const api = {
   save: () => file.save(),
   undo: () => undoManager?.undo(),
   maliciousUpdate: () => {
-    const socket = new WebSocket(
-      `${location.origin.replace("http", "ws")}/api/collaboration/${parameters.get("projectId")}/${parameters.get("nodeId")}?clientId=${file.doc.clientID}`,
-    );
+    // A socket of its own that skips the client's checks.
+    const url = new URL(`/api/collaboration/${projectId}`, location.href);
+    url.protocol = url.protocol.replace("http", "ws");
+    url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
+    const socket = new WebSocket(url);
     return new Promise<string>((resolve, reject) => {
       socket.onopen = () => {
         const doc = new Y.Doc();
         doc.getText("source").insert(0, "FORBIDDEN");
         socket.send(
-          encodeClientMessage({
+          encodeMultiplexClientMessage({
             type: "update",
+            nodeId,
             update: Y.encodeStateAsUpdate(doc),
           }),
         );

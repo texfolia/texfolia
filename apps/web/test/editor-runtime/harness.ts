@@ -7,14 +7,11 @@ import * as Y from "yjs";
 import {
   type CompileMessage,
   type CompileReply,
-  decodeClientMessage,
   decodeCompileMessage,
   decodeMultiplexClientMessage,
   encodeCompileReply,
   encodeMultiplexServerMessage,
-  encodeServerMessage,
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
+  projectEventsRequest,
 } from "#/lib/collaboration/protocol";
 import { createNodeSchema } from "#/lib/projects/project.schema";
 import { decodeSource } from "#/lib/storage";
@@ -110,6 +107,9 @@ export function fixtureProject(
 }
 
 /** A build's snapshot, with the PDF at `output.pdf`. */
+const buildEvent = (snapshot: BuildSnapshot) =>
+  JSON.stringify({ type: "build", snapshot });
+
 function fixtureBuild(revision: number): BuildSnapshot {
   const build = {
     id: crypto.randomUUID(),
@@ -190,12 +190,9 @@ export async function startWorkspace({
     hostname: "127.0.0.1",
     port: 0,
     websocket: {
-      data: { nodeId: "", events: false, multiplex: false, account: false },
+      data: { account: false },
       open(socket) {
         if (socket.data.account) return account.open(socket);
-        if (!socket.data.events) return;
-        eventSockets.add(socket);
-        socket.send(JSON.stringify(snapshot));
       },
       close(socket) {
         account.close(socket);
@@ -205,64 +202,39 @@ export async function startWorkspace({
       message(socket, raw) {
         if (socket.data.account) return account.message(socket, raw);
         if (raw === "ping") return void socket.send("pong");
-        if (socket.data.multiplex) {
-          const request = decodeCompileMessage(raw);
-          if (request)
-            return void socket.send(encodeCompileReply(compile(request)));
-          const message = decodeMultiplexClientMessage(raw);
-          if (message.type === "close") return;
-          const doc = documents.get(message.nodeId);
-          assert(doc);
-          if (message.type === "awareness")
-            for (const other of listeners.get(message.nodeId) ?? [])
-              if (other !== socket)
-                other.send(
-                  encodeMultiplexServerMessage({
-                    type: "awareness",
-                    nodeId: message.nodeId,
-                    update: message.update,
-                  }),
-                );
-          if (message.type === "sync") {
-            let sockets = listeners.get(message.nodeId);
-            if (!sockets) listeners.set(message.nodeId, (sockets = new Set()));
-            sockets.add(socket);
-          }
-          if (message.type === "sync")
-            socket.send(
-              encodeMultiplexServerMessage({
-                type: "sync",
-                nodeId: message.nodeId,
-                update: Y.encodeStateAsUpdate(doc, message.vector),
-                vector: Y.encodeStateVector(doc),
-                dirty: true,
-                objectKey: null,
-                canWrite: project.canWrite,
-                user: { name: "Runtime test", color: "#123456" },
-              }),
-            );
-          if (message.type === "update")
-            Y.applyUpdate(doc, message.update, socket);
-          if (message.type === "save")
-            socket.send(
-              encodeMultiplexServerMessage({
-                type: "saved",
-                nodeId: message.nodeId,
-                id: message.id,
-                value: doc.getText("source").toString(),
-                objectKey: null,
-                updatedAt: Date.now(),
-              }),
-            );
+        // The tab follows builds on the same socket.
+        if (raw === projectEventsRequest) {
+          eventSockets.add(socket);
+          socket.send(buildEvent(snapshot));
           return;
         }
-        const message = decodeClientMessage(raw);
-        const doc = documents.get(socket.data.nodeId);
+        const request = decodeCompileMessage(raw);
+        if (request)
+          return void socket.send(encodeCompileReply(compile(request)));
+        const message = decodeMultiplexClientMessage(raw);
+        if (message.type === "close") return;
+        const doc = documents.get(message.nodeId);
         assert(doc);
+        if (message.type === "awareness")
+          for (const other of listeners.get(message.nodeId) ?? [])
+            if (other !== socket)
+              other.send(
+                encodeMultiplexServerMessage({
+                  type: "awareness",
+                  nodeId: message.nodeId,
+                  update: message.update,
+                }),
+              );
+        if (message.type === "sync") {
+          let sockets = listeners.get(message.nodeId);
+          if (!sockets) listeners.set(message.nodeId, (sockets = new Set()));
+          sockets.add(socket);
+        }
         if (message.type === "sync")
           socket.send(
-            encodeServerMessage({
+            encodeMultiplexServerMessage({
               type: "sync",
+              nodeId: message.nodeId,
               update: Y.encodeStateAsUpdate(doc, message.vector),
               vector: Y.encodeStateVector(doc),
               dirty: true,
@@ -271,11 +243,13 @@ export async function startWorkspace({
               user: { name: "Runtime test", color: "#123456" },
             }),
           );
-        if (message.type === "update") Y.applyUpdate(doc, message.update);
+        if (message.type === "update")
+          Y.applyUpdate(doc, message.update, socket);
         if (message.type === "save")
           socket.send(
-            encodeServerMessage({
+            encodeMultiplexServerMessage({
               type: "saved",
+              nodeId: message.nodeId,
               id: message.id,
               value: doc.getText("source").toString(),
               objectKey: null,
@@ -290,22 +264,12 @@ export async function startWorkspace({
       if (handled) return handled;
       if (url.pathname === account.path)
         return server.upgrade(request, {
-          data: { nodeId: "", events: false, multiplex: true, account: true },
+          data: { account: true },
         })
           ? undefined
           : new Response(null, { status: 400 });
       if (url.pathname.startsWith("/api/collaboration/")) {
-        const multiplex =
-          url.searchParams.get(protocolSearchParam) ===
-          multiplexCollaborationProtocol;
-        return server.upgrade(request, {
-          data: {
-            nodeId: multiplex ? "" : (url.pathname.split("/").at(-1) ?? ""),
-            events: false,
-            multiplex,
-            account: false,
-          },
-        })
+        return server.upgrade(request, { data: { account: false } })
           ? undefined
           : new Response(null, { status: 400 });
       }
@@ -336,12 +300,6 @@ export async function startWorkspace({
         : undefined;
       if (saved && request.method === "GET")
         return new Response(saved.getText("source").toString());
-      if (url.searchParams.has("events"))
-        return server.upgrade(request, {
-          data: { nodeId: "", events: true, multiplex: false, account: false },
-        })
-          ? undefined
-          : new Response(null, { status: 426 });
       if (url.searchParams.has("file"))
         return new Response(pdf(), {
           headers: { "Content-Type": "application/pdf" },
@@ -367,7 +325,7 @@ export async function startWorkspace({
     /** Tells open tabs about the next finished build. */
     publishBuild() {
       snapshot = fixtureBuild(snapshot.revision + 1);
-      for (const socket of eventSockets) socket.send(JSON.stringify(snapshot));
+      for (const socket of eventSockets) socket.send(buildEvent(snapshot));
     },
     async stop() {
       await vite.close();

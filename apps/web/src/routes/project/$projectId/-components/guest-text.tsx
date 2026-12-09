@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import type { CollaborationConnection } from "#/lib/collaboration/connection";
 import { CollaborativeFile } from "#/lib/collaboration/file";
 import { markdownSupport } from "#/lib/editor/markdown";
 import { cachedLatexMacros, mathPreview } from "#/lib/editor/math/preview";
@@ -23,9 +24,11 @@ import type { GuestNode } from "./guest-workspace";
 
 export function GuestText({
   projectId,
+  connection,
   node,
 }: {
   projectId: string;
+  connection: CollaborationConnection;
   node: GuestNode;
 }) {
   const theme = editorTheme(useTheme((state) => state.theme));
@@ -35,6 +38,7 @@ export function GuestText({
     () =>
       new CollaborativeFile({
         projectId,
+        connection,
         nodeId: node.id,
         userId: "share-guest",
         canWrite: false,

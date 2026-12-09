@@ -15,26 +15,10 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
-import {
-  type ClientMessage,
-  decodeServerMessage,
-  encodeClientMessage,
-  type ServerMessage,
-} from "#/lib/collaboration/protocol";
 import { hashSource } from "#/lib/storage";
 
 import { createProject } from "../../src/lib/projects/projects.server";
-
-async function eventually(
-  check: () => Promise<boolean> | boolean,
-  label: string,
-) {
-  const deadline = Date.now() + 12_000;
-  while (!(await check())) {
-    assert(Date.now() < deadline, label);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
+import { connectDocument, eventually } from "./client";
 
 export async function checkDeletion({
   mf,
@@ -104,37 +88,17 @@ export async function checkDeletion({
     return { projectId: created.id, node };
   }
   async function connect(projectId: string, nodeId: string) {
-    const url = `${origin}/api/collaboration/${projectId}/${nodeId}?clientId=123`;
-    const response = await mf.dispatchFetch(url, {
-      headers: { Upgrade: "websocket", Cookie: cookie, Origin: origin },
+    const { doc, socket, messages, send, closeCode } = await connectDocument({
+      mf,
+      origin,
+      projectId,
+      nodeId,
+      headers: { Cookie: cookie, Origin: origin },
     });
-    assert.equal(response.status, 101);
-    const socket = response.webSocket;
-    assert(socket);
-    const messages: ServerMessage[] = [];
-    const doc = new Y.Doc();
-    let closeCode = 0;
-    socket.addEventListener("close", (event) => {
-      closeCode = event.code;
-    });
-    socket.addEventListener("message", (event) => {
-      const message = decodeServerMessage(event.data);
-      messages.push(message);
-      if (message.type === "sync" || message.type === "update")
-        Y.applyUpdate(doc, message.update);
-    });
-    socket.accept();
-    const send = (message: ClientMessage) =>
-      socket.send(encodeClientMessage(message));
-    send({ type: "sync", vector: Y.encodeStateVector(doc) });
-    await eventually(
-      () => messages.some((m) => m.type === "sync"),
-      "Initial sync missing",
-    );
     return {
       doc,
       socket,
-      closeCode: () => closeCode,
+      closeCode,
       async edit(value: string, save = false) {
         const vector = Y.encodeStateVector(doc);
         doc.getText("source").insert(0, value);

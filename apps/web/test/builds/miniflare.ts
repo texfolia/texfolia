@@ -20,9 +20,13 @@ type Service = NonNullable<WorkerOptions["serviceBindings"]>[string];
 
 const fixtureScript = `
 import { DurableObject } from "cloudflare:workers";
+// Snapshots go to the project's tabs as build events.
+const buildFrame = (line) =>
+  line.startsWith('{"type":') ? line : '{"type":"build","snapshot":' + line + "}";
 export class ProjectBuilds extends DurableObject {
-  sockets = new Set();
   metadataVersion = 0;
+  following = null;
+  latest = null;
   metadataEventsVersion() {
     return this.metadataVersion;
   }
@@ -32,15 +36,52 @@ export class ProjectBuilds extends DurableObject {
       build: await this.snapshot(projectId),
     };
   }
-  invalidateAccess(userIds) {
-    this.notifyMetadata();
+  // Sends events through the project's room, as ProjectBuilds does.
+  publish(projectId, events) {
+    const room = this.env.COLLABORATION?.getByName(projectId);
+    if (room) this.ctx.waitUntil(room.publishEvents(events));
   }
-  notifyMetadata() {
+  // Follows the handler's snapshots, one per line, from the first tab on.
+  follow(projectId) {
+    if (this.following) return;
+    this.following = (async () => {
+      const { body } = await this.env.HANDLER.fetch(
+        "http://fixture/projects/" + projectId + "/events",
+      );
+      const reader = body.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        text += decoder.decode(value, { stream: true });
+        const lines = text.split("\\n");
+        text = lines.pop();
+        for (const line of lines) {
+          this.latest = buildFrame(line);
+          this.publish(projectId, [{ frame: this.latest }]);
+        }
+      }
+    })().finally(() => {
+      this.following = null;
+    });
+    this.ctx.waitUntil(this.following.catch(() => {}));
+  }
+  async openingEvents(projectId) {
+    this.follow(projectId);
+    const metadata = {
+      frame: JSON.stringify({ type: "metadata", version: this.metadataVersion }),
+    };
+    return this.latest ? [{ frame: this.latest }, metadata] : [metadata];
+  }
+  invalidateAccess() {}
+  notifyAccessChanged(projectId, userIds) {
+    this.notifyMetadata(projectId, userIds);
+  }
+  notifyMetadata(projectId, userIds) {
     this.metadataVersion++;
     const frame = JSON.stringify({ type: "metadata", version: this.metadataVersion });
-    for (const ws of this.sockets) {
-      if (ws.readyState === 1) ws.send(frame);
-    }
+    this.publish(projectId, [{ frame, ...(userIds ? { userIds } : {}) }]);
   }
   async compile(projectId, request) {
     const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compile-request", {
@@ -73,47 +114,17 @@ export class ProjectBuilds extends DurableObject {
     const response = await this.env.HANDLER.fetch("http://fixture/projects/" + projectId + "/compilations/" + id + ".pdf");
     return response.ok ? response.body : null;
   }
-  notifyComment(_projectId, threadId) {
+  notifyComment(projectId, threadId) {
     const frame = JSON.stringify({ type: "comment", threadId });
-    for (const ws of this.sockets) {
-      if (ws.readyState === 1) ws.send(frame);
-    }
+    this.publish(projectId, [{ frame, signedIn: true }]);
   }
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (request.method === "POST" && path.endsWith("/metadata-changed")) {
-      this.notifyMetadata();
+      this.notifyMetadata(path.split("/")[2]);
       return new Response(null, { status: 204 });
     }
-    if (!path.endsWith("/events")) return this.env.HANDLER.fetch(request);
-    // The handler streams one snapshot per line; a viewer gets one per message.
-    const { body } = await this.env.HANDLER.fetch(request.url);
-    const [client, server] = Object.values(new WebSocketPair());
-    server.accept();
-    this.sockets.add(server);
-    server.send(JSON.stringify({ type: "metadata", version: this.metadataVersion }));
-    const reader = body.getReader();
-    server.addEventListener("message", () => server.send("pong"));
-    server.addEventListener("close", () => {
-      this.sockets.delete(server);
-      void reader.cancel();
-    });
-    void (async () => {
-      const decoder = new TextDecoder();
-      let text = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) return;
-        text += decoder.decode(value, { stream: true });
-        const lines = text.split("\\n");
-        text = lines.pop();
-        for (const line of lines) server.send(line);
-      }
-    })().catch(() => {
-      this.sockets.delete(server);
-      server.close();
-    });
-    return new Response(null, { status: 101, webSocket: client });
+    return this.env.HANDLER.fetch(request);
   }
 }
 export default { fetch: () => new Response(null, { status: 404 }) };
@@ -122,9 +133,12 @@ export default { fetch: () => new Response(null, { status: 404 }) };
 /**
  * Options for a Worker whose `BUILDS` binding answers with `handler`, in place
  * of real build coordinators. Requests keep their `/projects/<id>/...` paths.
- * `/events` answers with one JSON snapshot per line, and viewers get a socket.
+ * `/events` answers with one JSON snapshot per line, which reach the project's
+ * tabs through the Worker's own collaboration rooms, when it has them.
  */
 export function withBuildsFixture(options: WorkerOptions, handler: Service) {
+  const room = options.durableObjects?.COLLABORATION;
+  const roomClass = typeof room === "string" ? room : room?.className;
   const connectionString = options.hyperdrives?.HYPERDRIVE;
   const handle: Service =
     typeof handler === "function" && typeof connectionString === "string"
@@ -150,7 +164,14 @@ export function withBuildsFixture(options: WorkerOptions, handler: Service) {
     modules: true,
     script: fixtureScript,
     compatibilityDate: "2026-10-31",
-    durableObjects: { BUILDS: "ProjectBuilds" },
+    durableObjects: {
+      BUILDS: "ProjectBuilds",
+      ...(roomClass && options.name
+        ? {
+            COLLABORATION: { className: roomClass, scriptName: options.name },
+          }
+        : {}),
+    },
     serviceBindings: { HANDLER: handle },
   });
   return {

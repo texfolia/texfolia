@@ -22,7 +22,8 @@ type LiveChannel = {
 export type LiveProjects = {
   // Document sockets, in the project's collaboration room.
   collaboration: LiveChannel;
-  // Build events and PDF streams, in the project's build coordinator.
+  // PDF previews being streamed, in the project's build coordinator. Build
+  // events go through the collaboration room's sockets.
   builds: LiveChannel;
 };
 

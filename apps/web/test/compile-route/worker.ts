@@ -1,4 +1,5 @@
 import { createDb } from "@texfolia/db";
+import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
 import { projectTools } from "#/lib/ai/tools.server";
@@ -18,6 +19,11 @@ import { Route as SourceRoute } from "../../src/routes/api/sources/$projectId/$n
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 
 export { CompileUsage };
+
+// Takes the coordinator's events for tabs, which this suite does not open.
+export class EventsRoom extends DurableObject {
+  publishEvents() {}
+}
 
 // The real coordinator, reporting each submission and output read to the test.
 export class ProjectBuilds extends Builds {

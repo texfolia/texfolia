@@ -13,18 +13,6 @@ export async function buildsFor(
   return builds.getByName(projectId);
 }
 
-export async function connectBuilds(projectId: string, userId: string | null) {
-  return (await buildsFor(projectId)).fetch(
-    `http://builds/projects/${projectId}/events`,
-    {
-      headers: {
-        Upgrade: "websocket",
-        ...(userId === null ? {} : { [liveUserHeader]: userId }),
-      },
-    },
-  );
-}
-
 export async function previewBuild(
   projectId: string,
   id: string,

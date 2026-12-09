@@ -5,13 +5,10 @@ import * as Y from "yjs";
 
 import {
   decodeCompileMessage,
-  decodeClientMessage,
   decodeMultiplexClientMessage,
-  encodeMultiplexServerMessage,
   encodeCompileReply,
-  encodeServerMessage,
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
+  encodeMultiplexServerMessage,
+  projectEventsRequest,
 } from "#/lib/collaboration/protocol";
 import { hashSource } from "#/lib/storage";
 
@@ -160,7 +157,7 @@ function snapshot() {
   };
 }
 function event() {
-  return JSON.stringify(snapshot());
+  return JSON.stringify({ type: "build", snapshot: snapshot() });
 }
 function publish() {
   for (const subscriber of subscribers) subscriber.send(event());
@@ -178,12 +175,6 @@ const backend = Bun.serve({
   port: 0,
   idleTimeout: 120,
   websocket: {
-    data: { nodeId: "", events: false, multiplex: false },
-    open(socket) {
-      if (!socket.data.events) return;
-      subscribers.add(socket);
-      socket.send(event());
-    },
     close(socket) {
       subscribers.delete(socket);
     },
@@ -192,70 +183,36 @@ const backend = Bun.serve({
         socket.send("pong");
         return;
       }
-      if (socket.data.multiplex) {
-        // Cmd+S: the room saves, then starts the build.
-        const compile = decodeCompileMessage(raw);
-        if (compile) {
-          buildId = compile.id;
-          revision++;
-          running = true;
-          previewRequested = false;
-          publish();
-          socket.send(
-            encodeCompileReply({ type: "compiled", id: compile.id, revision }),
-          );
-          return;
-        }
-        const message = decodeMultiplexClientMessage(raw);
-        if (message.type === "close") return;
-        const { nodeId } = message;
-        const doc = documents.get(nodeId);
-        const state = persisted.get(nodeId);
-        assert(doc && state);
-        if (message.type === "sync")
-          socket.send(
-            encodeMultiplexServerMessage({
-              type: "sync",
-              nodeId,
-              update: Y.encodeStateAsUpdate(doc),
-              vector: Y.encodeStateVector(doc),
-              ...state,
-              canWrite: true,
-              user: { name: "SyncTeX test", color: "#123456" },
-            }),
-          );
-        if (message.type === "update") {
-          Y.applyUpdate(doc, message.update);
-          state.dirty = true;
-        }
-        if (message.type === "save") {
-          saveRequests.push({ nodeId });
-          const value = doc.getText("source").toString();
-          const objectKey = `projects/${projectId}/sources/${await hashSource(new TextEncoder().encode(value))}`;
-          const updatedAt = Date.now();
-          project.sourceVersions[nodeId] = { objectKey, updatedAt };
-          Object.assign(state, { dirty: false, objectKey });
-          socket.send(
-            encodeMultiplexServerMessage({
-              type: "saved",
-              nodeId,
-              id: message.id,
-              value,
-              objectKey,
-              updatedAt,
-            }),
-          );
-        }
+      // The tab follows builds on the same socket.
+      if (raw === projectEventsRequest) {
+        subscribers.add(socket);
+        socket.send(event());
         return;
       }
-      const message = decodeClientMessage(raw);
-      const doc = documents.get(socket.data.nodeId);
-      const state = persisted.get(socket.data.nodeId);
+      // Cmd+S: the room saves, then starts the build.
+      const compile = decodeCompileMessage(raw);
+      if (compile) {
+        buildId = compile.id;
+        revision++;
+        running = true;
+        previewRequested = false;
+        publish();
+        socket.send(
+          encodeCompileReply({ type: "compiled", id: compile.id, revision }),
+        );
+        return;
+      }
+      const message = decodeMultiplexClientMessage(raw);
+      if (message.type === "close") return;
+      const { nodeId } = message;
+      const doc = documents.get(nodeId);
+      const state = persisted.get(nodeId);
       assert(doc && state);
       if (message.type === "sync")
         socket.send(
-          encodeServerMessage({
+          encodeMultiplexServerMessage({
             type: "sync",
+            nodeId,
             update: Y.encodeStateAsUpdate(doc),
             vector: Y.encodeStateVector(doc),
             ...state,
@@ -268,15 +225,16 @@ const backend = Bun.serve({
         state.dirty = true;
       }
       if (message.type === "save") {
-        saveRequests.push({ nodeId: socket.data.nodeId });
+        saveRequests.push({ nodeId });
         const value = doc.getText("source").toString();
         const objectKey = `projects/${projectId}/sources/${await hashSource(new TextEncoder().encode(value))}`;
         const updatedAt = Date.now();
-        project.sourceVersions[socket.data.nodeId] = { objectKey, updatedAt };
+        project.sourceVersions[nodeId] = { objectKey, updatedAt };
         Object.assign(state, { dirty: false, objectKey });
         socket.send(
-          JSON.stringify({
+          encodeMultiplexServerMessage({
             type: "saved",
+            nodeId,
             id: message.id,
             value,
             objectKey,
@@ -289,19 +247,7 @@ const backend = Bun.serve({
   async fetch(request, server) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/collaboration/")) {
-      const multiplex =
-        url.searchParams.get(protocolSearchParam) ===
-        multiplexCollaborationProtocol;
-      if (
-        server.upgrade(request, {
-          data: {
-            nodeId: multiplex ? "" : (url.pathname.split("/").at(-1) ?? ""),
-            events: false,
-            multiplex,
-          },
-        })
-      )
-        return;
+      if (server.upgrade(request)) return;
       return new Response(null, { status: 400 });
     }
     if (
@@ -309,13 +255,6 @@ const backend = Bun.serve({
       url.pathname.endsWith("/metadata")
     )
       return Response.json(project);
-    if (url.searchParams.has("events")) {
-      return server.upgrade(request, {
-        data: { nodeId: "", events: true, multiplex: false },
-      })
-        ? undefined
-        : new Response(null, { status: 426 });
-    }
     const job =
       url.pathname === `/api/compile/${projectId}` &&
       url.searchParams.has("job");

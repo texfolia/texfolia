@@ -42,7 +42,6 @@ export const Route = createFileRoute("/api/collaboration/$projectId/")({
         headers.set(
           "X-Collaboration-Session",
           JSON.stringify({
-            multiplex: true,
             sessionId: crypto.randomUUID(),
             projectId: parsed.output,
             userId: principal.userId,

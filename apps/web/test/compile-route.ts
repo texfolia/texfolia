@@ -120,6 +120,10 @@ const mf = new Miniflare({
     compatibilityFlags: ["nodejs_compat", "enable_nodejs_fs_module"],
     hyperdrives: { HYPERDRIVE: connectionString },
     ...buildsBindings,
+    durableObjects: {
+      ...buildsBindings.durableObjects,
+      COLLABORATION: { className: "EventsRoom", useSQLite: true },
+    },
     bindings: {
       BETTER_AUTH_SECRET: secret,
       BETTER_AUTH_URL: "http://localhost",

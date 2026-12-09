@@ -9,23 +9,16 @@ import * as Y from "yjs";
 
 import {
   awarenessFrame,
-  type ClientMessage,
-  decodeServerMessage,
-  encodeClientMessage,
-  type ServerMessage,
+  type MultiplexServerMessage,
 } from "#/lib/collaboration/protocol";
 import { shareCookieName } from "#/lib/sharing/share-token";
 
-async function eventually(
-  check: () => Promise<boolean> | boolean,
-  label: string,
-) {
-  const deadline = Date.now() + 12_000;
-  while (!(await check())) {
-    assert(Date.now() < deadline, label);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
+import {
+  connectDocument,
+  type DocumentClient,
+  eventually,
+  projectSocketUrl,
+} from "./client";
 
 const createdLink = v.object({
   id: v.pipe(v.string(), v.uuid()),
@@ -57,10 +50,8 @@ export async function checkShareLinks({
   console.log("Checking share-link collaboration access");
   const projectId = crypto.randomUUID();
   const nodeId = crypto.randomUUID();
-  const sockets: NonNullable<
-    Awaited<ReturnType<Miniflare["dispatchFetch"]>>["webSocket"]
-  >[] = [];
-  const socketUrl = `${origin}/api/collaboration/${projectId}/${nodeId}`;
+  const clients: DocumentClient[] = [];
+  const socketUrl = projectSocketUrl(origin, projectId);
   try {
     await db
       .insert(project)
@@ -100,49 +91,37 @@ export async function checkShareLinks({
     const shareCookie = (token: string) =>
       `${shareCookieName(projectId)}=${token}`;
 
+    // Every tab follows the project's events on its socket, as the browser does.
     async function connect(
       clientId: number,
       auth: { userId: string } | { token: string },
     ) {
-      const url = `${socketUrl}?clientId=${clientId}`;
-      const response = await mf.dispatchFetch(url, {
+      const client = await connectDocument({
+        mf,
+        origin,
+        projectId,
+        nodeId,
+        clientId,
+        listen: true,
         headers: {
           Origin: origin,
-          Upgrade: "websocket",
           Cookie:
             "userId" in auth
               ? (cookies.get(auth.userId) ?? "")
               : shareCookie(auth.token),
         },
       });
-      assert.equal(response.status, 101, "Socket did not upgrade");
-      const socket = response.webSocket;
-      assert(socket);
-      sockets.push(socket);
-      socket.accept();
-      const messages: ServerMessage[] = [];
-      const doc = new Y.Doc();
-      let closeCode = 0;
-      socket.addEventListener("close", (event) => {
-        closeCode = event.code;
-      });
-      socket.addEventListener("message", (event) => {
-        const message = decodeServerMessage(event.data);
-        messages.push(message);
-        if (message.type === "sync" || message.type === "update")
-          Y.applyUpdate(doc, message.update);
-      });
-      const send = (message: ClientMessage) =>
-        socket.send(encodeClientMessage(message));
-      send({ type: "sync", vector: Y.encodeStateVector(doc) });
+      clients.push(client);
       await eventually(
-        () => messages.some((m) => m.type === "sync"),
-        "Socket did not synchronize",
+        () => client.events.length > 0,
+        "Opening events timed out",
       );
-      return { messages, doc, send, closeCode: () => closeCode };
+      return client;
     }
-    const awareness = (messages: ServerMessage[]) =>
+    const awareness = (messages: MultiplexServerMessage[]) =>
       messages.filter((m) => m.type === "awareness").length;
+    const includes = (client: DocumentClient, text: string) =>
+      client.events.some((frame) => frame.includes(text));
 
     const owner = await connect(1, { userId: ownerId });
     const editor = await connect(2, { userId: editorId });
@@ -216,10 +195,9 @@ export async function checkShareLinks({
     ] as const)
       assert.equal(
         (
-          await mf.dispatchFetch(
-            `${socketUrl}?clientId=4&share=${link.token}`,
-            { headers: { Origin: origin, Upgrade: "websocket", ...headers } },
-          )
+          await mf.dispatchFetch(`${socketUrl}&share=${link.token}`, {
+            headers: { Origin: origin, Upgrade: "websocket", ...headers },
+          })
         ).status,
         401,
         `Anonymous ${label} opened a source`,
@@ -232,42 +210,46 @@ export async function checkShareLinks({
     assert(linkedSync?.type === "sync");
     assert.equal(linkedSync.canWrite, true, "Edit link did not grant editing");
 
-    // Guests follow the live build stream.
-    const [guestEvents, otherEvents] = await Promise.all(
-      [link.token, otherLink.token].map(async (token) => {
-        const response = await mf.dispatchFetch(
-          `${origin}/api/compile/${projectId}?events=1`,
-          {
-            headers: {
-              Origin: origin,
-              Upgrade: "websocket",
-              Cookie: shareCookie(token),
-            },
-          },
-        );
-        assert.equal(response.status, 101);
-        const socket = response.webSocket;
-        assert(socket);
-        sockets.push(socket);
-        const frames: string[] = [];
-        let closeCode = 0;
-        socket.addEventListener("message", (event) => {
-          if (event.data !== "pong") frames.push(String(event.data));
-        });
-        socket.addEventListener("close", (event) => {
-          closeCode = event.code;
-        });
-        socket.accept();
-        // As the browser does when the socket opens.
-        socket.send("ping");
-        await eventually(() => frames.length > 0, "Initial frame timed out");
-        return { frames, closeCode: () => closeCode };
-      }),
+    // Guests follow the live build stream on the same socket, but comments
+    // reach only signed-in people.
+    const other = await connect(6, { token: otherLink.token });
+    // A tab that never asks for events gets none.
+    const quiet = await connectDocument({
+      mf,
+      origin,
+      projectId,
+      nodeId,
+      clientId: 7,
+      headers: { Origin: origin, Cookie: cookies.get(editorId) ?? "" },
+    });
+    clients.push(quiet);
+    const comment = `comment-${crypto.randomUUID()}`;
+    await fetch(`${origin}/fixture/comment/${projectId}`, {
+      method: "POST",
+      body: comment,
+    });
+    const build = `build-${crypto.randomUUID()}`;
+    await fetch(`${origin}/fixture/emit/${projectId}`, {
+      method: "POST",
+      body: build,
+    });
+    await eventually(
+      () =>
+        [owner, editor, guest, other].every((client) =>
+          includes(client, build),
+        ) && [owner, editor].every((client) => includes(client, comment)),
+      "Tabs missed project events",
     );
-    assert(guestEvents && otherEvents);
+    assert(
+      ![guest, other].some((client) => includes(client, comment)),
+      "Guests received a comment event",
+    );
+    assert.deepEqual(quiet.events, [], "A tab that never listened got events");
 
-    // Revocation closes the guest's socket and stream; other links keep working.
+    // Revocation closes the guest's socket, which carried both; other links
+    // keep working.
     const before = guest.messages.length;
+    const eventsBefore = guest.events.length;
     await access("share-revoke", { linkId: link.id });
     const secret = `secret-${crypto.randomUUID()}`;
     owner.doc.getText("source").insert(0, secret);
@@ -290,18 +272,13 @@ export async function checkShareLinks({
       body: secret,
     });
     await eventually(
-      () => otherEvents.frames.includes(secret),
+      () => includes(other, secret),
       "Another link lost build updates",
     );
-    await eventually(
-      () => guestEvents.closeCode() !== 0,
-      "Revoked guest events stayed open",
-    );
-    assert.equal(guestEvents.closeCode(), 1008);
-    assert.equal(guestEvents.frames.length, 1, "Revoked guest got events");
+    assert.equal(guest.events.length, eventsBefore, "Revoked guest got events");
     assert.equal(
       (
-        await mf.dispatchFetch(`${socketUrl}?clientId=3`, {
+        await mf.dispatchFetch(socketUrl, {
           headers: {
             Origin: origin,
             Upgrade: "websocket",
@@ -321,7 +298,7 @@ export async function checkShareLinks({
     assert.equal(linked.closeCode(), 1008);
     assert.equal(
       (
-        await mf.dispatchFetch(`${socketUrl}?clientId=5`, {
+        await mf.dispatchFetch(socketUrl, {
           headers: {
             Origin: origin,
             Upgrade: "websocket",
@@ -332,9 +309,10 @@ export async function checkShareLinks({
       404,
       "Revoked link grant reconnected",
     );
-    for (const client of [owner, editor, guest, linked]) client.doc.destroy();
+    for (const client of clients) client.doc.destroy();
   } finally {
-    for (const socket of sockets) if (socket?.readyState === 1) socket.close();
+    for (const { socket } of clients)
+      if (socket.readyState === 1) socket.close();
     await db.delete(project).where(eq(project.id, projectId));
   }
 }

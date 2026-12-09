@@ -39,22 +39,20 @@ import { deletePrefix, prepareSourceBytes } from "#/lib/storage/server";
 
 import {
   awarenessFrame,
-  type ClientMessage,
   type CompileMessage,
   type CompileReply,
-  decodeClientMessage,
   decodeCompileMessage,
   decodeMultiplexClientMessage,
   documentIdSchema,
   encodeCompileReply,
   encodeMultiplexServerMessage,
-  encodeServerMessage,
   maxNameLength,
   type MultiplexClientMessage,
   type MultiplexServerMessage,
+  type ProjectEventDelivery,
+  projectEventsRequest,
   readAwareness,
   scratchpadId,
-  type ServerMessage,
 } from "./protocol";
 import {
   collaborationAccess,
@@ -74,28 +72,9 @@ import {
 } from "./storage";
 import { checkUpdate, measureUsage, type Usage } from "./usage";
 
-// Stored with each socket, which Durable Objects limit to 2 KiB.
-const singleAttachmentSchema = v.object({
-  multiplex: v.optional(v.literal(false)),
-  projectId: v.pipe(v.string(), v.uuid()),
-  nodeId: documentIdSchema,
-  userId: v.string(),
-  name: v.pipe(
-    v.string(),
-    v.transform((name) => name.slice(0, maxNameLength)),
-  ),
-  clientId: v.pipe(v.number(), v.integer(), v.minValue(0)),
-  // The cursor is JSON, or null when the tab shows none.
-  awareness: v.nullable(
-    v.object({
-      clock: v.number(),
-      cursor: v.nullable(v.string()),
-      at: v.number(),
-    }),
-  ),
-});
-const multiplexAttachmentSchema = v.object({
-  multiplex: v.literal(true),
+// Stored with each socket, which Durable Objects limit to 2 KiB. A tab's open
+// documents are kept in SQLite instead.
+const attachmentSchema = v.object({
   sessionId: v.pipe(v.string(), v.uuid()),
   projectId: v.pipe(v.string(), v.uuid()),
   userId: v.string(),
@@ -103,13 +82,9 @@ const multiplexAttachmentSchema = v.object({
     v.string(),
     v.transform((name) => name.slice(0, maxNameLength)),
   ),
+  // Set once the tab asks for the project's events.
+  events: v.optional(v.literal(true)),
 });
-const attachmentSchema = v.union([
-  multiplexAttachmentSchema,
-  singleAttachmentSchema,
-]);
-type SingleAttachment = v.InferOutput<typeof singleAttachmentSchema>;
-type MultiplexAttachment = v.InferOutput<typeof multiplexAttachmentSchema>;
 type Attachment = v.InferOutput<typeof attachmentSchema>;
 type DocumentInfo = { nodeId: string; projectId: string };
 // A tab's cursor state, parsed; null when it shows none.
@@ -121,12 +96,14 @@ type AwarenessState = {
 };
 const multiplexTag = "multiplex";
 
-function isMultiplex(info: Attachment): info is MultiplexAttachment {
-  return info.multiplex === true;
-}
+type WithoutNode<T> = T extends unknown ? Omit<T, "nodeId"> : never;
+// A message as the room writes it; `deliver` adds the document it is about.
+type RoomMessage = WithoutNode<
+  Exclude<MultiplexServerMessage, { type: "closed" }>
+>;
 
 function toMultiplexServerMessage(
-  message: ServerMessage,
+  message: RoomMessage,
   nodeId?: string,
 ): MultiplexServerMessage {
   if (message.type === "people") return message;
@@ -161,7 +138,7 @@ function closeCode(code: number) {
 }
 
 // Messages about who else is in the project.
-function isPresence(message: ServerMessage) {
+function isPresence(message: RoomMessage) {
   return message.type === "awareness" || message.type === "people";
 }
 
@@ -184,6 +161,8 @@ const saveConcurrency = 3;
 const idleDocumentMs = 5 * 60_000;
 // The queue for messages that no document owns.
 const peopleQueue = "people";
+// The queue for project events, which keeps them in the order sent.
+const eventsQueue = "events";
 const ignore = () => {};
 
 // Changes the document's text with minimal edits.
@@ -212,9 +191,10 @@ type Saved = {
 const isAnonymous = (userId: string) => shareLinkIdOf(userId) !== null;
 
 // The Yjs room for one project: a Durable Object that syncs, persists, and
-// flushes collaborative sources. Work on one document runs in that document's
-// queue, so documents never wait for each other. Saving a document and checking
-// access happen outside the queues.
+// flushes collaborative sources. It owns the project's tab sockets, so it also
+// passes the project's build, file and comment events to them. Work on one
+// document runs in that document's queue, so documents never wait for each
+// other. Saving a document and checking access happen outside the queues.
 export class ProjectCollaboration extends DurableObject<Env> {
   private async sourcesChanged(
     projectId: string,
@@ -268,6 +248,8 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private access = new Map<string, { canWrite: boolean; at: number }>();
   private accessGeneration = 0;
   private verification: Promise<void> = Promise.resolve();
+  // Whose access changed since the access duty last ran, for `announceAccess`.
+  private accessChanged: Set<string> | "all" | null = null;
   // Source node reads waiting for the next batch, by project and file.
   private sourceReads = new Map<
     string,
@@ -388,12 +370,6 @@ export class ProjectCollaboration extends DurableObject<Env> {
       .toArray();
   }
 
-  private openMultiplexSockets() {
-    return this.ctx
-      .getWebSockets(multiplexTag)
-      .filter((ws) => ws.readyState === WebSocket.OPEN);
-  }
-
   private ensureSocketDocsLoaded() {
     if (this.socketDocsLoaded) return;
     const rows = this.ctx.storage.sql
@@ -480,11 +456,9 @@ export class ProjectCollaboration extends DurableObject<Env> {
 
   private pruneSocketDocs() {
     this.ensureSocketDocsLoaded();
-    const active = new Set<string>();
-    for (const ws of this.openMultiplexSockets()) {
-      const info = this.info(ws);
-      if (isMultiplex(info)) active.add(info.sessionId);
-    }
+    const active = new Set(
+      this.openSockets().map((ws) => this.info(ws).sessionId),
+    );
     for (const sessionId of this.sessionDocs.keys()) {
       if (!active.has(sessionId)) {
         this.ctx.storage.sql.exec(
@@ -496,22 +470,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
     }
   }
 
+  // Open tabs, or those with this document open.
   private openSockets(nodeId?: string) {
-    if (!nodeId)
-      return this.ctx
-        .getWebSockets()
-        .filter((ws) => ws.readyState === WebSocket.OPEN);
-    const legacy = this.ctx
-      .getWebSockets(nodeId)
+    const open = this.ctx
+      .getWebSockets(multiplexTag)
       .filter((ws) => ws.readyState === WebSocket.OPEN);
+    if (!nodeId) return open;
     this.ensureSocketDocsLoaded();
     const sessions = this.nodeSessions.get(nodeId);
-    if (!sessions?.size) return legacy;
-    const multiplexed = this.openMultiplexSockets().filter((ws) => {
-      const info = this.info(ws);
-      return isMultiplex(info) && sessions.has(info.sessionId);
-    });
-    return [...legacy, ...multiplexed];
+    if (!sessions?.size) return [];
+    return open.filter((ws) => sessions.has(this.info(ws).sessionId));
   }
 
   private info(ws: WebSocket): Attachment {
@@ -578,16 +546,12 @@ export class ProjectCollaboration extends DurableObject<Env> {
       nodeId,
       reason: "File removed",
     });
-    for (const ws of this.openSockets(nodeId)) {
-      const info = this.info(ws);
-      if (isMultiplex(info)) {
-        try {
-          ws.send(closedFrame);
-        } catch {
-          // Socket already closed.
-        }
-      } else ws.close(1008, "File removed");
-    }
+    for (const ws of this.openSockets(nodeId))
+      try {
+        ws.send(closedFrame);
+      } catch {
+        // Socket already closed.
+      }
     this.ctx.storage.transactionSync(() => {
       const { sql } = this.ctx.storage;
       sql.exec("DELETE FROM socket_docs WHERE node_id = ?", nodeId);
@@ -602,17 +566,12 @@ export class ProjectCollaboration extends DurableObject<Env> {
   // Every document this room stores or has open.
   private knownDocuments() {
     this.ensureSocketDocsLoaded();
-    const legacy = this.ctx.getWebSockets().flatMap((ws) => {
-      const info = this.info(ws);
-      return isMultiplex(info) ? [] : [info.nodeId];
-    });
     return new Set([
       ...this.ctx.storage.sql
         .exec<Pick<DocumentRow, "node_id">>("SELECT node_id FROM documents")
         .toArray()
         .map((row) => row.node_id),
       ...this.nodeSessions.keys(),
-      ...legacy,
     ]);
   }
 
@@ -692,12 +651,9 @@ export class ProjectCollaboration extends DurableObject<Env> {
     this.ensureSocketDocsLoaded();
     const open = new Set([
       ...this.documents.keys(),
-      ...this.openSockets().flatMap((ws) => {
-        const info = this.info(ws);
-        return isMultiplex(info)
-          ? [...(this.sessionDocs.get(info.sessionId)?.keys() ?? [])]
-          : [info.nodeId];
-      }),
+      ...this.openSockets().flatMap((ws) => [
+        ...(this.sessionDocs.get(this.info(ws).sessionId)?.keys() ?? []),
+      ]),
     ]);
     for (const nodeId of open) {
       const node = nodes.get(nodeId);
@@ -1018,14 +974,19 @@ export class ProjectCollaboration extends DurableObject<Env> {
 
   // Revocation paths call this after committing the access change. Later
   // deliveries re-verify, and the alarm closes revoked sockets that receive
-  // nothing.
+  // nothing and tells the others' tabs to reload what they may do.
   async invalidateAccess(userIds?: string[]) {
     this.accessGeneration++;
     if (userIds) for (const userId of userIds) this.access.delete(userId);
     else this.access.clear();
+    if (!this.openSockets().length) return;
+    if (!userIds) this.accessChanged = "all";
+    else if (this.accessChanged !== "all") {
+      this.accessChanged ??= new Set();
+      for (const userId of userIds) this.accessChanged.add(userId);
+    }
     // An alarm running now forgets duties planned until it started.
-    if (this.openSockets().length)
-      await this.alarms.plan("access", Date.now() + 1);
+    await this.alarms.plan("access", Date.now() + 1);
   }
 
   // Verifies everyone connected, which closes sockets of people whose revocation
@@ -1033,6 +994,8 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private async checkProject() {
     this.releaseIdle();
     this.pruneSocketDocs();
+    const changed = this.accessChanged;
+    this.accessChanged = null;
     const users = new Set<string>();
     let projectId: string | undefined;
     for (const ws of this.openSockets()) {
@@ -1049,7 +1012,91 @@ export class ProjectCollaboration extends DurableObject<Env> {
       await this.purge(project, nodes, db);
       return nodes;
     });
+    if (changed) this.ctx.waitUntil(this.announceAccess(project, changed));
     if (read) await this.reconcile(project, read.nodes);
+  }
+
+  // Tells the tabs of people who kept access after a change that the project
+  // changed, so they reload what they may do in it.
+  private async announceAccess(
+    projectId: string,
+    changed: Set<string> | "all",
+  ) {
+    const connected = new Set(
+      this.openSockets().map((ws) => this.info(ws).userId),
+    );
+    const userIds =
+      changed === "all"
+        ? undefined
+        : [...changed].filter((userId) => connected.has(userId));
+    if (userIds?.length === 0) return;
+    try {
+      await (
+        await buildsFor(projectId, this.env.BUILDS)
+      ).notifyAccessChanged(projectId, userIds);
+    } catch (error) {
+      console.error("Access change notification failed", { projectId, error });
+    }
+  }
+
+  /**
+   * Sends events from the project's builds to the tabs that listen for them,
+   * in the order they arrive. Only tabs whose user may still read the project
+   * receive them.
+   */
+  async publishEvents(events: ProjectEventDelivery[]) {
+    this.ctx.waitUntil(
+      this.enqueue(eventsQueue, () => this.deliverEvents(events)).catch(
+        (error: unknown) => console.error("Project events failed", { error }),
+      ),
+    );
+  }
+
+  private async deliverEvents(
+    events: readonly ProjectEventDelivery[],
+    to = this.openSockets().filter((ws) => this.info(ws).events),
+  ) {
+    const recipients = events.map(({ userIds, signedIn }) =>
+      to.filter((ws) => {
+        const { userId } = this.info(ws);
+        if (userIds && !userIds.includes(userId)) return false;
+        return !(signedIn && isAnonymous(userId));
+      }),
+    );
+    const all = [...new Set(recipients.flat())];
+    if (!all.length) return;
+    await this.verify(all);
+    events.forEach(({ frame }, index) => {
+      for (const ws of recipients[index] ?? [])
+        if (ws.readyState === WebSocket.OPEN)
+          try {
+            ws.send(frame);
+          } catch {
+            // The socket closed first. Its tab asks again when it reconnects.
+          }
+    });
+  }
+
+  // Subscribes a tab to the project's events and sends it the current build
+  // and file versions, which it asks for whenever it starts listening. Later
+  // events may overtake these; tabs keep the newest.
+  private async sendOpeningEvents(ws: WebSocket, info: Attachment) {
+    const { projectId } = info;
+    if (!info.events) {
+      info.events = true;
+      // Kept with the socket, so it survives hibernation.
+      ws.serializeAttachment(info);
+    }
+    let events: ProjectEventDelivery[];
+    try {
+      events = await (
+        await buildsFor(projectId, this.env.BUILDS)
+      ).openingEvents(projectId);
+    } catch (error) {
+      console.error("Project opening events failed", { projectId, error });
+      return;
+    }
+    await this.enqueue(eventsQueue, () => this.deliverEvents(events, [ws]));
   }
 
   private receives(ws: WebSocket, presence: boolean) {
@@ -1060,47 +1107,25 @@ export class ProjectCollaboration extends DurableObject<Env> {
 
   private async deliver(
     sockets: readonly WebSocket[],
-    message: ServerMessage,
+    message: RoomMessage,
     nodeId?: string,
   ) {
     const presence = isPresence(message);
-    let legacyFrame: string | Uint8Array | undefined;
-    let multiplexFrame: string | Uint8Array | undefined;
-    const legacyRecipients: WebSocket[] = [];
-    const multiplexRecipients: WebSocket[] = [];
-    for (const ws of sockets) {
-      if (ws.readyState !== WebSocket.OPEN) continue;
-      const info = this.info(ws);
-      if (isMultiplex(info)) {
-        multiplexFrame ??= encodeMultiplexServerMessage(
-          toMultiplexServerMessage(message, nodeId),
-        );
-        if (this.receives(ws, presence)) multiplexRecipients.push(ws);
-      } else {
-        legacyFrame ??= encodeServerMessage(message);
-        if (this.receives(ws, presence)) legacyRecipients.push(ws);
-      }
-    }
-    const recipients = [...legacyRecipients, ...multiplexRecipients];
+    const recipients = sockets.filter((ws) => this.receives(ws, presence));
     if (!recipients.length) return;
+    const frame = encodeMultiplexServerMessage(
+      toMultiplexServerMessage(message, nodeId),
+    );
     await this.verify(recipients);
-    if (legacyFrame !== undefined)
-      for (const ws of legacyRecipients)
-        if (ws.readyState === WebSocket.OPEN) ws.send(legacyFrame);
-    if (multiplexFrame !== undefined)
-      for (const ws of multiplexRecipients)
-        if (ws.readyState === WebSocket.OPEN) ws.send(multiplexFrame);
+    for (const ws of recipients)
+      if (ws.readyState === WebSocket.OPEN) ws.send(frame);
   }
 
-  private send(ws: WebSocket, message: ServerMessage, nodeId?: string) {
+  private send(ws: WebSocket, message: RoomMessage, nodeId?: string) {
     return this.deliver([ws], message, nodeId);
   }
 
-  private broadcast(
-    nodeId: string,
-    message: ServerMessage,
-    except?: WebSocket,
-  ) {
+  private broadcast(nodeId: string, message: RoomMessage, except?: WebSocket) {
     return this.deliver(
       this.openSockets(nodeId).filter((ws) => ws !== except),
       message,
@@ -1119,32 +1144,23 @@ export class ProjectCollaboration extends DurableObject<Env> {
     >();
     for (const ws of this.openSockets()) {
       const info = this.info(ws);
-      if (isMultiplex(info)) {
-        if (ws === closing && !closingNodeId) continue;
-        if (isAnonymous(info.userId)) continue;
-        const docs = this.sessionDocs.get(info.sessionId);
-        if (!docs) continue;
-        const sessionAwareness = this.awarenessState.get(info.sessionId);
-        for (const nodeId of docs.keys()) {
-          if (ws === closing && closingNodeId === nodeId) continue;
-          const at = sessionAwareness?.get(nodeId)?.at ?? 0;
-          const existing = users.get(info.userId);
-          if (!existing || at >= existing.at)
-            users.set(info.userId, { info, nodeId, at });
-        }
-        continue;
-      }
-      if (ws === closing) continue;
+      if (ws === closing && !closingNodeId) continue;
       if (isAnonymous(info.userId)) continue;
-      const at = info.awareness?.at ?? 0;
-      const existing = users.get(info.userId);
-      if (!existing || at >= existing.at)
-        users.set(info.userId, { info, nodeId: info.nodeId, at });
+      const docs = this.sessionDocs.get(info.sessionId);
+      if (!docs) continue;
+      const sessionAwareness = this.awarenessState.get(info.sessionId);
+      for (const nodeId of docs.keys()) {
+        if (ws === closing && closingNodeId === nodeId) continue;
+        const at = sessionAwareness?.get(nodeId)?.at ?? 0;
+        const existing = users.get(info.userId);
+        if (!existing || at >= existing.at)
+          users.set(info.userId, { info, nodeId, at });
+      }
     }
     return users;
   }
 
-  private people(closing?: WebSocket, closingNodeId?: string): ServerMessage {
+  private people(closing?: WebSocket, closingNodeId?: string): RoomMessage {
     return {
       type: "people",
       people: [...this.present(closing, closingNodeId).values()].map(
@@ -1185,65 +1201,26 @@ export class ProjectCollaboration extends DurableObject<Env> {
     );
     const { projectId, userId } = info;
     const started = { generation: this.accessGeneration, at: Date.now() };
-    const access = { register: true };
-    if (isMultiplex(info)) {
-      let canWrite: boolean;
-      try {
-        ({ canWrite } = await this.withDb((db) =>
-          projectCollaborationAccess(db, projectId, userId, access),
-        ));
-      } catch (error) {
-        if (error instanceof Error && error.message === "Project not found")
-          return new Response("Project not found", { status: 404 });
-        throw error;
-      }
-      this.remember([[userId, { canWrite }]], started);
-      if (!this.verified(userId)) await this.checkAccess(projectId, [userId]);
-      if (!this.verified(userId))
-        return new Response("Project not found", { status: 404 });
-      const pair = new WebSocketPair();
-      pair[1].serializeAttachment(info);
-      this.attachments.set(pair[1], info);
-      this.ctx.acceptWebSocket(pair[1], [multiplexTag]);
-      return new Response(null, { status: 101, webSocket: pair[0] });
-    }
-    const { nodeId } = info;
-    const seen = this.version(nodeId);
-    let node: SourceNode | undefined;
     let canWrite: boolean;
     try {
-      ({ node, canWrite } = await this.withDb(async (db) =>
-        nodeId === scratchpadId
-          ? {
-              node: undefined,
-              ...(await scratchpadAccess(db, projectId, userId, access)),
-            }
-          : collaborationAccess(db, projectId, nodeId, userId, access),
+      ({ canWrite } = await this.withDb((db) =>
+        projectCollaborationAccess(db, projectId, userId, { register: true }),
       ));
     } catch (error) {
-      if (
-        error instanceof Error &&
-        ["Project not found", "File not found"].includes(error.message)
-      )
-        return new Response("File not found", { status: 404 });
+      if (error instanceof Error && error.message === "Project not found")
+        return new Response("Project not found", { status: 404 });
       throw error;
     }
-    return this.edit(nodeId, async () => {
-      await this.document(info, node && { source: node, seen });
-      this.remember([[userId, { canWrite }]], started);
-      // Access may have been revoked since the check.
-      if (!this.verified(userId)) await this.checkAccess(projectId, [userId]);
-      if (!this.verified(userId))
-        return new Response("File not found", { status: 404 });
-      const joined = !isAnonymous(userId) && !this.present().has(userId);
-      const pair = new WebSocketPair();
-      pair[1].serializeAttachment(info);
-      this.attachments.set(pair[1], info);
-      this.ctx.acceptWebSocket(pair[1], [nodeId]);
-      // The new socket asks for the list itself, when it synchronizes.
-      if (joined) this.broadcastPeople(pair[1]);
-      return new Response(null, { status: 101, webSocket: pair[0] });
-    });
+    this.remember([[userId, { canWrite }]], started);
+    // Access may have been revoked since the check.
+    if (!this.verified(userId)) await this.checkAccess(projectId, [userId]);
+    if (!this.verified(userId))
+      return new Response("Project not found", { status: 404 });
+    const pair = new WebSocketPair();
+    pair[1].serializeAttachment(info);
+    this.attachments.set(pair[1], info);
+    this.ctx.acceptWebSocket(pair[1], [multiplexTag]);
+    return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
   // Runs in the document's queue. `from` already has the edit, so it isn't sent back.
@@ -1327,9 +1304,9 @@ export class ProjectCollaboration extends DurableObject<Env> {
 
   // Handles cursor/awareness updates purely in memory without blocking behind
   // document edits, touching SQLite, or waking unloaded Yjs documents.
-  private async handleMultiplexAwareness(
+  private async handleAwareness(
     ws: WebSocket,
-    info: MultiplexAttachment,
+    info: Attachment,
     data: Extract<MultiplexClientMessage, { type: "awareness" }>,
   ) {
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -1362,97 +1339,43 @@ export class ProjectCollaboration extends DurableObject<Env> {
     }
   }
 
-  private async handleSingleAwareness(
-    ws: WebSocket,
-    info: SingleAttachment,
-    data: Extract<ClientMessage, { type: "awareness" }>,
-  ) {
-    if (ws.readyState !== WebSocket.OPEN) return;
-    try {
-      await this.verify([ws]);
-      const access = this.verified(info.userId);
-      if (!access) throw new Error("Project not found");
-      if (isAnonymous(info.userId)) return;
-      const { clock, cursor, state } = readAwareness(
-        data.update,
-        info.clientId,
-      );
-      if (info.awareness && clock < info.awareness.clock) return;
-      const previousActiveNodeId = this.present().get(info.userId)?.nodeId;
-      info.awareness = { clock, cursor, at: Date.now() };
-      await this.broadcast(
-        info.nodeId,
-        this.presenceFor(info, info.clientId, clock, state),
-        ws,
-      );
-      if (previousActiveNodeId !== info.nodeId) this.broadcastPeople(ws);
-    } catch (error) {
-      await this.reportError(ws, error);
-    }
-  }
-
   override async webSocketMessage(
     ws: WebSocket,
     message: string | ArrayBuffer,
   ) {
     const info = this.info(ws);
-    if (isMultiplex(info)) {
-      let data: MultiplexClientMessage | CompileMessage;
-      try {
-        data =
-          decodeCompileMessage(message) ??
-          decodeMultiplexClientMessage(message, documentIdSchema);
-      } catch (error) {
-        await this.reportError(ws, error);
-        return;
-      }
-      if (data.type === "compile") {
-        await this.compile(ws, info, data);
-        return;
-      }
-      if (data.type === "awareness") {
-        await this.handleMultiplexAwareness(ws, info, data);
-        return;
-      }
-      const saveId = await this.edit(data.nodeId, () =>
-        this.receiveMultiplex(ws, info, data),
-      );
-      if (!saveId) return;
-      try {
-        const saved = await this.save(data.nodeId);
-        if (!saved) throw new Error("File not found");
-        await this.send(
-          ws,
-          { type: "saved", id: saveId, ...saved },
-          data.nodeId,
-        );
-      } catch (error) {
-        await this.reportError(ws, error, saveId, data.nodeId);
-      }
+    if (message === projectEventsRequest) {
+      await this.sendOpeningEvents(ws, info);
       return;
     }
-    let data: ClientMessage;
+    let data: MultiplexClientMessage | CompileMessage;
     try {
-      data = decodeClientMessage(message);
+      data =
+        decodeCompileMessage(message) ??
+        decodeMultiplexClientMessage(message, documentIdSchema);
     } catch (error) {
       await this.reportError(ws, error);
       return;
     }
-    if (data.type === "awareness") {
-      await this.handleSingleAwareness(ws, info, data);
+    if (data.type === "compile") {
+      await this.compile(ws, info, data);
       return;
     }
-    const saveId = await this.edit(info.nodeId, () =>
+    if (data.type === "awareness") {
+      await this.handleAwareness(ws, info, data);
+      return;
+    }
+    const saveId = await this.edit(data.nodeId, () =>
       this.receive(ws, info, data),
     );
     if (!saveId) return;
     // Saving must not hold up the document's edits.
     try {
-      const saved = await this.save(info.nodeId);
+      const saved = await this.save(data.nodeId);
       if (!saved) throw new Error("File not found");
-      await this.send(ws, { type: "saved", id: saveId, ...saved });
+      await this.send(ws, { type: "saved", id: saveId, ...saved }, data.nodeId);
     } catch (error) {
-      await this.reportError(ws, error, saveId);
+      await this.reportError(ws, error, saveId, data.nodeId);
     }
   }
 
@@ -1460,7 +1383,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
   // saved project, so a compile takes one trip from the browser.
   private async compile(
     ws: WebSocket,
-    info: MultiplexAttachment,
+    info: Attachment,
     message: CompileMessage,
   ) {
     const { id } = message;
@@ -1604,19 +1527,16 @@ export class ProjectCollaboration extends DurableObject<Env> {
   private async sendPeerAwareness(ws: WebSocket, nodeId: string) {
     this.ensureSocketDocsLoaded();
     const cutoff = Date.now() - 30_000;
-    const messages: ServerMessage[] = [];
+    const messages: RoomMessage[] = [];
     for (const peer of this.openSockets(nodeId)) {
       if (peer === ws) continue;
       const other = this.info(peer);
-      if (isMultiplex(other)) {
-        const clientId = this.sessionDocs.get(other.sessionId)?.get(nodeId);
-        const awareness = this.awarenessState.get(other.sessionId)?.get(nodeId);
-        if (clientId !== undefined && awareness && awareness.at >= cutoff)
-          messages.push(
-            this.presenceFor(other, clientId, awareness.clock, awareness.state),
-          );
-      } else if (other.awareness && other.awareness.at >= cutoff)
-        messages.push(this.presence(other));
+      const clientId = this.sessionDocs.get(other.sessionId)?.get(nodeId);
+      const awareness = this.awarenessState.get(other.sessionId)?.get(nodeId);
+      if (clientId !== undefined && awareness && awareness.at >= cutoff)
+        messages.push(
+          this.presenceFor(other, clientId, awareness.clock, awareness.state),
+        );
     }
     // Each peer's presence stands alone, so the order they arrive in is moot.
     await Promise.all(
@@ -1624,10 +1544,11 @@ export class ProjectCollaboration extends DurableObject<Env> {
     );
   }
 
-  // Handles a multiplexed message in its document's queue.
-  private async receiveMultiplex(
+  // Handles a document message in its document's queue, and returns the ID
+  // of a save request, which the caller finishes outside it.
+  private async receive(
     ws: WebSocket,
-    info: MultiplexAttachment,
+    info: Attachment,
     data: Exclude<MultiplexClientMessage, { type: "awareness" }>,
   ) {
     if (ws.readyState !== WebSocket.OPEN) return undefined;
@@ -1727,70 +1648,12 @@ export class ProjectCollaboration extends DurableObject<Env> {
     return undefined;
   }
 
-  // Handles a message in its document's queue, and returns the ID of a save
-  // request, which the caller finishes outside it.
-  private async receive(
-    ws: WebSocket,
-    info: SingleAttachment,
-    data: Exclude<ClientMessage, { type: "awareness" }>,
-  ) {
-    if (ws.readyState !== WebSocket.OPEN) return undefined;
-    let requestId: string | undefined;
-    try {
-      const { nodeId } = info;
-      if (data.type === "save") requestId = data.id;
-      await this.verify([ws]);
-      const access = this.verified(info.userId);
-      if (!access) throw new Error("Project not found");
-      const doc = await this.document(info);
-      switch (data.type) {
-        case "sync": {
-          const row = this.row(nodeId);
-          await this.send(ws, {
-            type: "sync",
-            update: Y.encodeStateAsUpdate(doc, data.vector),
-            vector: Y.encodeStateVector(doc),
-            dirty: Boolean(row?.dirty),
-            objectKey: row?.object_key ?? null,
-            canWrite: access.canWrite,
-            user: this.user(info),
-          });
-          await this.send(ws, this.people());
-          await this.sendPeerAwareness(ws, nodeId);
-          break;
-        }
-        case "update":
-          if (!access.canWrite)
-            throw new Error("Viewers cannot edit documents");
-          await this.apply(info, data.update, ws);
-          break;
-        case "save":
-          if (!access.canWrite)
-            throw new Error("Viewers cannot edit documents");
-          if (nodeId !== scratchpadId) return data.id;
-          if (this.needsCompaction.has(nodeId)) this.compactLoaded(nodeId);
-          // Accepted scratchpad edits are already stored.
-          await this.send(ws, {
-            type: "saved",
-            id: data.id,
-            value: doc.getText("source").toString(),
-            objectKey: null,
-            updatedAt: Date.now(),
-          });
-          break;
-      }
-    } catch (error) {
-      await this.reportError(ws, error, requestId);
-    }
-    return undefined;
-  }
-
   private presenceFor(
     info: Attachment,
     clientId: number,
     clock: number,
     state: CursorState,
-  ): ServerMessage {
+  ): RoomMessage {
     return {
       type: "awareness",
       update: awarenessFrame(
@@ -1799,16 +1662,6 @@ export class ProjectCollaboration extends DurableObject<Env> {
         state && { cursor: state.cursor, user: this.user(info) },
       ),
     };
-  }
-
-  private presence(info: SingleAttachment): ServerMessage {
-    const { clock, cursor } = info.awareness ?? { clock: 0, cursor: null };
-    // Socket attachments keep the cursor as JSON to stay small.
-    const state =
-      cursor === null
-        ? null
-        : { cursor: JSON.parse(cursor) as NonNullable<CursorState>["cursor"] };
-    return this.presenceFor(info, info.clientId, clock, state);
   }
 
   // Saves a document's current text. Returns null when the file is gone.
@@ -2261,50 +2114,33 @@ export class ProjectCollaboration extends DurableObject<Env> {
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string) {
     const info = this.info(ws);
-    if (isMultiplex(info)) {
-      this.ensureSocketDocsLoaded();
-      const sessionDocs = this.sessionDocs.get(info.sessionId);
-      const sessionAwareness = this.awarenessState.get(info.sessionId);
-      const subs = sessionDocs
-        ? [...sessionDocs.entries()].map(([nodeId, clientId]) => ({
-            nodeId,
-            clientId,
-            clock: sessionAwareness?.get(nodeId)?.clock ?? 0,
-          }))
-        : [];
-      this.ctx.storage.sql.exec(
-        "DELETE FROM socket_docs WHERE session_id = ?",
-        info.sessionId,
-      );
-      this.untrackSession(info.sessionId);
-      await Promise.all(
-        subs.map((sub) =>
-          this.edit(sub.nodeId, async () => {
-            const update = awarenessFrame(sub.clientId, sub.clock + 1, null);
-            await this.broadcast(sub.nodeId, { type: "awareness", update }, ws);
-          }),
-        ),
-      );
-      await Promise.all(subs.map((sub) => this.saveWhenClosed(sub.nodeId, ws)));
-      if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
-        this.broadcastPeople(ws, ws);
-      ws.close(closeCode(code), reason);
-      return;
-    }
-    await this.edit(info.nodeId, async () => {
-      const current = this.info(ws);
-      const awareness = isMultiplex(current) ? null : current.awareness;
-      const update = awarenessFrame(
-        info.clientId,
-        (awareness?.clock ?? 0) + 1,
-        null,
-      );
-      await this.broadcast(info.nodeId, { type: "awareness", update }, ws);
-      await this.saveWhenClosed(info.nodeId, ws);
-      if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
-        this.broadcastPeople(ws, ws);
-      ws.close(closeCode(code), reason);
-    });
+    this.ensureSocketDocsLoaded();
+    const sessionDocs = this.sessionDocs.get(info.sessionId);
+    const sessionAwareness = this.awarenessState.get(info.sessionId);
+    const subs = sessionDocs
+      ? [...sessionDocs.entries()].map(([nodeId, clientId]) => ({
+          nodeId,
+          clientId,
+          clock: sessionAwareness?.get(nodeId)?.clock ?? 0,
+        }))
+      : [];
+    this.ctx.storage.sql.exec(
+      "DELETE FROM socket_docs WHERE session_id = ?",
+      info.sessionId,
+    );
+    this.untrackSession(info.sessionId);
+    await Promise.all(
+      subs.map((sub) =>
+        this.edit(sub.nodeId, async () => {
+          const update = awarenessFrame(sub.clientId, sub.clock + 1, null);
+          await this.broadcast(sub.nodeId, { type: "awareness", update }, ws);
+        }),
+      ),
+    );
+    await Promise.all(subs.map((sub) => this.saveWhenClosed(sub.nodeId, ws)));
+    if (!isAnonymous(info.userId) && !this.present(ws).has(info.userId))
+      this.broadcastPeople(ws, ws);
+    ws.close(closeCode(code), reason);
   }
 
   override async webSocketError(ws: WebSocket) {

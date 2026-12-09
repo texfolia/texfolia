@@ -7,7 +7,7 @@ import { collectGitObjects } from "#/lib/git/actions";
 import { gitActionSchema } from "#/lib/git/schema";
 
 import { createAuth } from "../../src/lib/auth/auth";
-import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/$nodeId";
+import { Route as collaborationRoute } from "../../src/routes/api/collaboration/$projectId/index";
 import { afterNow, collectProjectSources } from "../collection";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
@@ -18,7 +18,7 @@ export default {
     const db = createDb(env.HYPERDRIVE.connectionString);
     try {
       if (url.pathname.startsWith("/api/collaboration/")) {
-        const [, , , projectId = "", nodeId = ""] = url.pathname.split("/");
+        const [, , , projectId = ""] = url.pathname.split("/");
         const handlers = collaborationRoute.options.server?.handlers;
         if (
           !handlers ||
@@ -29,8 +29,8 @@ export default {
         return await handlers.GET({
           request,
           context: { db, auth: createAuth(db) },
-          params: { projectId, nodeId },
-          pathname: "/api/collaboration/$projectId/$nodeId",
+          params: { projectId },
+          pathname: "/api/collaboration/$projectId",
           next: () => {
             throw new Error("Unexpected next");
           },
