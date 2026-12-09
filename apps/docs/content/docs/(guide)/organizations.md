@@ -23,6 +23,7 @@ See [Sharing](/sharing/#organization-projects).
 | Rename the organization                   | Yes   | Yes   | No                     |
 | Invite and remove members                 | Yes   | Yes   | No                     |
 | Manage billing and the shared AI cap      | Yes   | Yes   | No                     |
+| Manage members' AI caps, access, models   | Yes   | Yes   | No                     |
 | View the audit log                        | Yes   | Yes   | No                     |
 | Invite and remove owners and admins       | Yes   | No    | No                     |
 | Change roles                              | Yes   | No    | No                     |

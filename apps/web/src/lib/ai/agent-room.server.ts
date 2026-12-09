@@ -14,7 +14,12 @@ import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { AiPayer } from "#/lib/billing/entitlements";
-import { reconcileAiUsage, reserveAiRequest } from "#/lib/billing/metering";
+import {
+  type PromptCacheUsage,
+  reconcileAiUsage,
+  recordPromptCacheUsage,
+  reserveAiRequest,
+} from "#/lib/billing/metering";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
 import { withBuckets } from "#/lib/storage/buckets";
 
@@ -85,6 +90,7 @@ export function meteredGatewayFetch({
   payer,
   model,
   checkAccess,
+  onReserved,
   fetcher = fetch,
 }: {
   db: Db;
@@ -93,6 +99,8 @@ export function meteredGatewayFetch({
   payer: AiPayer;
   model: AiModel;
   checkAccess?: () => Promise<void> | void;
+  /** Called with each request's ID once it is reserved, before it is sent. */
+  onReserved?: (requestId: string) => void;
   fetcher?: AiFetch;
 }) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -128,6 +136,7 @@ export function meteredGatewayFetch({
       model: model.id,
       reservedNanos,
     });
+    onReserved?.(reserved.id);
     const headers = new Headers(init.headers);
     headers.set(
       "cf-aig-metadata",
@@ -159,6 +168,37 @@ export function meteredGatewayFetch({
       throw error;
     }
   };
+}
+
+/**
+ * Adds one response's token usage to its run, and its prompt-cache counts to
+ * the request that produced it.
+ */
+export async function recordRunUsage(
+  db: Db,
+  {
+    runId,
+    requestId,
+    model,
+    usage,
+  }: {
+    runId: string;
+    requestId: string | undefined;
+    model: AiModel;
+    usage: {
+      promptTokens: number;
+      completionTokens: number;
+    } & PromptCacheUsage;
+  },
+) {
+  await db
+    .update(aiRun)
+    .set({
+      inputTokens: sql`${aiRun.inputTokens} + ${usage.promptTokens}`,
+      outputTokens: sql`${aiRun.outputTokens} + ${usage.completionTokens}`,
+    })
+    .where(eq(aiRun.id, runId));
+  if (requestId) await recordPromptCacheUsage(db, requestId, model, usage);
 }
 
 export type AgentRunPayload = {
@@ -436,20 +476,20 @@ export class ProjectAgents extends DurableObject<Env> {
       }
     };
 
+    // Requests run one at a time, so a response's usage is the latest request's.
+    let currentRequest: string | undefined;
     const middleware: ChatMiddleware = {
       name: "texfolia-usage",
       onConfig: (_ctx, config) => ({
         providerMessages: compactHistory(config.messages),
       }),
-      onUsage: async (_ctx, usage) => {
-        await db
-          .update(aiRun)
-          .set({
-            inputTokens: sql`${aiRun.inputTokens} + ${usage.promptTokens}`,
-            outputTokens: sql`${aiRun.outputTokens} + ${usage.completionTokens}`,
-          })
-          .where(eq(aiRun.id, payload.runId));
-      },
+      onUsage: (_ctx, usage) =>
+        recordRunUsage(db, {
+          runId: payload.runId,
+          requestId: currentRequest,
+          model: payload.model,
+          usage,
+        }),
       onFinish: () => {
         outcome = "succeeded";
       },
@@ -484,6 +524,9 @@ export class ProjectAgents extends DurableObject<Env> {
           payer: payload.payer,
           model: payload.model,
           checkAccess: () => live.abort.signal.throwIfAborted(),
+          onReserved: (requestId) => {
+            currentRequest = requestId;
+          },
         }),
       });
 

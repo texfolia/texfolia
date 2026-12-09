@@ -2,6 +2,7 @@ import type { Db } from "@texfolia/db";
 import { env, waitUntil } from "cloudflare:workers";
 
 import type { Auth } from "#/lib/auth/auth";
+import type { AiPayer } from "#/lib/billing/entitlements";
 import { reconcileAiUsage } from "#/lib/billing/metering";
 
 import {
@@ -40,9 +41,11 @@ export async function assistantRequest({
 export async function reconcileAssistant({
   db,
   userId,
+  payer,
 }: {
   db: Db;
   userId: string;
+  payer: Pick<AiPayer, "organizationId">;
 }) {
   const config = aiConfig();
   const { retryAfterSeconds } = await reconcileAiUsage({
@@ -60,5 +63,5 @@ export async function reconcileAssistant({
         console.error({ event: "ai_reconcile_schedule_failed", error });
       }),
     );
-  return assistantConfiguration({ db, userId, config });
+  return assistantConfiguration({ db, userId, payer, config });
 }

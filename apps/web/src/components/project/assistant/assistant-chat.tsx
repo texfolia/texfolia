@@ -458,10 +458,16 @@ export function AssistantChat({
             {error.message}
           </p>
         )}
-        {!config.models.length && (
+        {config.disabledReason ? (
           <p role="status" className="text-xs">
-            No models with tool support are available. Try again later.
+            {config.disabledReason}
           </p>
+        ) : (
+          !config.models.length && (
+            <p role="status" className="text-xs">
+              No models with tool support are available. Try again later.
+            </p>
+          )
         )}
         {remaining <= 0 && (
           <p role="status" className="text-xs">
@@ -481,7 +487,7 @@ export function AssistantChat({
             onChange: chooseModel,
           }}
           busy={active}
-          disabled={!selected || remaining <= 0}
+          disabled={!selected || remaining <= 0 || !config.enabled}
           onValueChange={setInput}
           onSend={(content) => {
             setInput("");

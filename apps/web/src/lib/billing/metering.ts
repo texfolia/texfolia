@@ -1,6 +1,7 @@
 import type { Db } from "@texfolia/db";
 import {
   aiMeterAttachment,
+  aiOrganizationMember,
   aiOrganizationSettings,
   aiRequest,
   aiRun,
@@ -8,6 +9,8 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type Stripe from "stripe";
+
+import type { AiModel } from "#/lib/ai/schema";
 
 import type { AiPayer } from "./entitlements";
 import { getStripeClient, isValidAiMeter } from "./stripe";
@@ -27,6 +30,9 @@ type UsageCost = {
   cost?: number | null;
   tokensIn?: number;
   tokensOut?: number;
+  /** The provider that served the request, as the Gateway names it. */
+  provider?: string;
+  durationMs?: number;
 };
 
 /**
@@ -187,6 +193,40 @@ export async function getOrganizationAiSettings(
   return settings;
 }
 
+/** One member's AI controls in an organization; defaults when unset. */
+export async function getOrganizationAiMember(
+  db: Pick<Db, "select">,
+  organizationId: string,
+  userId: string,
+) {
+  const [row] = await db
+    .select({
+      assistantEnabled: aiOrganizationMember.assistantEnabled,
+      monthlyCapNanos: aiOrganizationMember.monthlyCapNanos,
+    })
+    .from(aiOrganizationMember)
+    .where(
+      and(
+        eq(aiOrganizationMember.organizationId, organizationId),
+        eq(aiOrganizationMember.userId, userId),
+      ),
+    );
+  return row ?? { assistantEnabled: true, monthlyCapNanos: null };
+}
+
+export const assistantOffMessage =
+  "Your organization has turned the assistant off for you. Ask an organization owner or admin to turn it on.";
+export const modelNotAllowedMessage =
+  "Your organization does not allow this model. Choose another.";
+
+/** Whether an organization's model list lets members use a model. */
+export function organizationAllowsModel(
+  allowedModels: string[] | null,
+  model: string,
+) {
+  return allowedModels === null || allowedModels.includes(model);
+}
+
 /**
  * How long after its run starts a request may still be reserved. Runs are
  * aborted after 10 minutes, and `reserveAiRequest` refuses older runs, so every
@@ -287,6 +327,39 @@ export async function reserveAiRequest({
         .for("update");
       if (!organizationSettings)
         throw new Error("Organization AI settings not found");
+      // Checked again for every request, so a change stops a run in progress.
+      const memberSettings = await getOrganizationAiMember(
+        tx,
+        payer.organizationId,
+        userId,
+      );
+      if (!memberSettings.assistantEnabled)
+        throw new BillingError(assistantOffMessage, 403);
+      if (!organizationAllowsModel(organizationSettings.allowedModels, model))
+        throw new BillingError(modelNotAllowedMessage, 403);
+      if (memberSettings.monthlyCapNanos !== null) {
+        const [memberUsage] = await tx
+          .select({
+            total: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
+          })
+          .from(aiRequest)
+          .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
+          .where(
+            and(
+              eq(aiRun.stripeCustomerId, payer.customerId),
+              eq(aiRun.userId, userId),
+              thisMonth,
+            ),
+          );
+        if (
+          Number(memberUsage?.total ?? 0) + reservedNanos >
+          memberSettings.monthlyCapNanos
+        )
+          throw new BillingError(
+            "You have reached the monthly AI spend cap your organization set for you, or there is not enough remaining for this request. Ask an organization owner or admin to raise it, or choose a less expensive model.",
+            402,
+          );
+      }
       const [payerUsage] = await tx
         .select({
           total: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
@@ -433,6 +506,8 @@ export async function reconcileAiUsage({
             chargedNanos: charged,
             inputTokens: log.tokensIn,
             outputTokens: log.tokensOut,
+            provider: log.provider,
+            durationMs: log.durationMs,
           })
           .where(eq(aiRequest.id, current.id));
       }
@@ -500,4 +575,48 @@ export async function reconcileAiUsage({
     }
   }
   return { retryAfterSeconds };
+}
+
+/** The prompt-cache counts in one response's usage, as TanStack AI reports them. */
+export type PromptCacheUsage = {
+  promptTokensDetails?: { cachedTokens?: number; cacheWriteTokens?: number };
+};
+
+/**
+ * Estimates what the prompt cache saved on one response, at the model's list
+ * prices before markup: cache reads cost less than input, and cache writes may
+ * cost more. Null when the catalog has no cache-read price for the model.
+ */
+export function cacheSavingsNanos(
+  model: Pick<AiModel, "inputPrice" | "cacheReadPrice" | "cacheWritePrice">,
+  cachedTokens: number,
+  cacheWriteTokens: number,
+) {
+  if (!cachedTokens && !cacheWriteTokens) return 0;
+  if (cachedTokens && model.cacheReadPrice === undefined) return null;
+  const read = cachedTokens * (model.inputPrice - (model.cacheReadPrice ?? 0));
+  // A provider that reports writes without a write price charges input price.
+  const write =
+    cacheWriteTokens *
+    (model.inputPrice - (model.cacheWritePrice ?? model.inputPrice));
+  return Math.round((read + write) * nanoDollars);
+}
+
+/** Records the prompt-cache counts a response reported on its request. */
+export async function recordPromptCacheUsage(
+  db: Pick<Db, "update">,
+  requestId: string,
+  model: Pick<AiModel, "inputPrice" | "cacheReadPrice" | "cacheWritePrice">,
+  usage: PromptCacheUsage,
+) {
+  const cached = Math.max(0, usage.promptTokensDetails?.cachedTokens ?? 0);
+  const written = Math.max(0, usage.promptTokensDetails?.cacheWriteTokens ?? 0);
+  await db
+    .update(aiRequest)
+    .set({
+      cachedInputTokens: cached,
+      cacheWriteInputTokens: written,
+      cacheSavingsNanos: cacheSavingsNanos(model, cached, written),
+    })
+    .where(eq(aiRequest.id, requestId));
 }

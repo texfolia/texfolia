@@ -23,10 +23,15 @@ export const aiModelSchema = v.object({
   name: v.string(),
   inputPrice: v.pipe(v.number(), v.finite(), v.minValue(0)),
   outputPrice: v.pipe(v.number(), v.finite(), v.minValue(0)),
+  /** Per prompt-cache token, where the catalog lists it. */
+  cacheReadPrice: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0))),
+  cacheWritePrice: v.optional(v.pipe(v.number(), v.finite(), v.minValue(0))),
 });
 export type AiModel = v.InferOutput<typeof aiModelSchema>;
 export const aiConfigurationSchema = v.object({
   enabled: v.boolean(),
+  /** Why the assistant is off for this user here, such as an organization control. */
+  disabledReason: v.optional(v.nullable(v.string()), null),
   models: v.array(aiModelSchema),
   defaultModel: v.nullable(v.string()),
   monthlyCapDollars: v.number(),

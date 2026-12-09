@@ -75,7 +75,23 @@ Caps reset each calendar month (UTC) and count usage before tax.
   **Settings → AI** or **Settings → Usage**. Set it to $0 to pause AI.
 - Each organization has a shared cap on everything billed to it, $100 by
   default. Only owners and admins can change it, under **AI usage** in
-  **Settings → Billing**.
+  **Settings → Billing** or on the organization's **Settings → Usage**.
+- An organization can also give a member a cap of their own on what it pays
+  for them.
+
+**Organization AI controls**
+
+On the organization's **Settings → Usage**, owners and admins can, for usage
+the organization pays for:
+
+- set a monthly cap for each member;
+- turn the assistant off for a member. Their next request stops, even in the
+  middle of a reply;
+- limit which models members can use.
+
+Admins can change these for members. Only owners can change them for admins
+and owners. The controls don't apply where members pay for themselves, such
+as their personal projects.
 
 A request can be refused shortly before you reach a cap, because Texfolia
 reserves its highest possible cost before running it. You're charged only for

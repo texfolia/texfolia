@@ -72,6 +72,9 @@ const catalogModel = v.object({
     prompt: price,
     completion: price,
     request: v.optional(price, 0),
+    // Prompt-cache prices, where the provider has them.
+    input_cache_read: v.optional(price),
+    input_cache_write: v.optional(price),
   }),
   supported_parameters: v.array(v.string()),
   architecture: v.object({
@@ -117,6 +120,12 @@ export async function fetchGatewayModels(
         name: model.name,
         inputPrice: model.pricing.prompt,
         outputPrice: model.pricing.completion,
+        ...(model.pricing.input_cache_read === undefined
+          ? {}
+          : { cacheReadPrice: model.pricing.input_cache_read }),
+        ...(model.pricing.input_cache_write === undefined
+          ? {}
+          : { cacheWritePrice: model.pricing.input_cache_write }),
       });
     }
     if (result.data.length !== 100 || newModels === 0) break;
@@ -198,6 +207,8 @@ const gatewayLogSchema = v.object({
     cost: v.optional(v.nullable(v.pipe(v.number(), v.finite(), v.minValue(0)))),
     tokens_in: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
     tokens_out: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+    provider: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(100))),
+    duration: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   }),
 });
 
@@ -222,6 +233,8 @@ export function gatewayRequestCost(
       cost: log.cost,
       tokensIn: log.tokens_in,
       tokensOut: log.tokens_out,
+      provider: log.provider,
+      durationMs: log.duration,
     };
   };
 }

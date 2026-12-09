@@ -17,8 +17,13 @@ export const getAssistantConfiguration = createServerFn({ method: "GET" })
       request: getRequest(),
       projectId: data.projectId,
       context,
-      operation: ({ userId }) =>
-        assistantConfiguration({ db: context.db, userId, config: aiConfig() }),
+      operation: ({ userId, payer }) =>
+        assistantConfiguration({
+          db: context.db,
+          userId,
+          payer,
+          config: aiConfig(),
+        }),
     });
   });
 
@@ -35,10 +40,11 @@ export const saveAssistantPreferences = createServerFn({ method: "POST" })
       projectId: data.projectId,
       context,
       sameOrigin: true,
-      operation: ({ userId }) =>
+      operation: ({ userId, payer }) =>
         updateAiPreferences({
           db: context.db,
           userId,
+          payer,
           config: aiConfig(),
           body: data.preferences,
         }),
@@ -139,7 +145,8 @@ export const refreshAssistantUsage = createServerFn({ method: "POST" })
       projectId: data.projectId,
       context,
       sameOrigin: true,
-      operation: ({ userId }) => reconcileAssistant({ db: context.db, userId }),
+      operation: ({ userId, payer }) =>
+        reconcileAssistant({ db: context.db, userId, payer }),
     });
   });
 
