@@ -173,8 +173,8 @@ Choose your default model for new chats, and your monthly AI spending cap. See
 or the last 90 days:
 
 - AI spend against your cap, by model, provider and project, with how many
-  input tokens came from the provider's prompt cache and an estimate of what
-  that saved
+  input tokens came from the provider's prompt cache. Savings are estimated
+  from the model's current cache prices
 - Compiles that succeeded and failed, and compile minutes
 - Saved source storage, by project
 - Invoices, with tax, and the current period's estimate

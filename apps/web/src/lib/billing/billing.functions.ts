@@ -36,13 +36,10 @@ const filterValue = v.optional(
   v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
 );
 
-/** The models on offer, for organization model controls. */
+/** The models on offer, with the prices cache savings are estimated from. */
 async function catalogModels() {
   const { aiConfig, gatewayModels } = await import("#/lib/ai/gateway.server");
-  return (await gatewayModels(aiConfig())).map(({ id, name }) => ({
-    id,
-    name,
-  }));
+  return gatewayModels(aiConfig());
 }
 
 export const getUsageDashboard = createServerFn({ method: "GET" })

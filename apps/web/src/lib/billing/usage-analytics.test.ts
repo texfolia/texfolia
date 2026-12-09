@@ -10,6 +10,7 @@ import {
   computeCapUtilizationPercent,
   escapeCsvCell,
   formatUsageCsv,
+  cacheSavingsNanos,
   formatUsageRunsCsv,
   promptCacheMetrics,
   resolveUsagePeriod,
@@ -207,7 +208,6 @@ describe("CSV export", () => {
       cachedInputTokens: 300,
       cacheWriteInputTokens: 0,
       hitRatePercent: 15,
-      savingsDollars: 0.001,
     };
     const baseDashboard: UsageDashboard = {
       scope: "organization",
@@ -232,6 +232,7 @@ describe("CSV export", () => {
         totalInputTokens: 2000,
         totalOutputTokens: 800,
         cache,
+        cacheSavingsDollars: 0.001,
         provider: null,
         daily: [
           {
@@ -253,6 +254,7 @@ describe("CSV export", () => {
             outputTokens: 800,
             requests: 4,
             cache,
+            cacheSavingsDollars: 0.001,
           },
         ],
         byProvider: [
@@ -264,6 +266,7 @@ describe("CSV export", () => {
             outputTokens: 800,
             requests: 4,
             cache,
+            cacheSavingsDollars: 0.001,
           },
         ],
         byProject: [
@@ -576,22 +579,32 @@ describe("prompt cache metrics", () => {
         cachedInputTokens: 750,
         cacheWriteInputTokens: 100,
         cacheReportedInputTokens: 1000,
-        cacheSavingsNanos: 2_500_000,
       }),
     ).toEqual({
       cachedInputTokens: 750,
       cacheWriteInputTokens: 100,
       hitRatePercent: 75,
-      savingsDollars: 0.0025,
     });
     expect(
       promptCacheMetrics({
         cachedInputTokens: 0,
         cacheWriteInputTokens: 0,
         cacheReportedInputTokens: 0,
-        cacheSavingsNanos: 0,
       }).hitRatePercent,
     ).toBeNull();
+  });
+
+  test("estimate savings from catalog cache prices, after markup", () => {
+    const prices = {
+      inputPrice: 3e-6,
+      cacheReadPrice: 3e-7,
+      cacheWritePrice: 3.75e-6,
+    };
+
+    // 1,000 reads save $2.70/M each, 100 writes cost $0.75/M more, plus 20%.
+    expect(cacheSavingsNanos(prices, 1000, 100)).toBe(3_150_000);
+    expect(cacheSavingsNanos({ inputPrice: 3e-6 }, 1000, 100)).toBe(0);
+    expect(cacheSavingsNanos(undefined, 1000, 0)).toBe(0);
   });
 });
 

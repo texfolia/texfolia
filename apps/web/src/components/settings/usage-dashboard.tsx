@@ -90,6 +90,8 @@ type AiBreakdownRow = {
   chargedDollars: number;
   reservedDollars: number;
   cache: PromptCacheMetrics;
+  /** Model and provider rows only: savings need the model's cache prices. */
+  cacheSavingsDollars?: number | null;
 };
 
 function AiBreakdownTab({
@@ -108,6 +110,7 @@ function AiBreakdownTab({
   /** Where each row's runs are, before the row's own filters. */
   scope: UsageRunsSearch;
 }) {
+  const savings = rows.some((row) => row.cacheSavingsDollars != null);
   return (
     <TabsContent value={value} className="mt-4 flex flex-col gap-4">
       {rows.length === 0 ? (
@@ -124,9 +127,11 @@ function AiBreakdownTab({
                 <TableHead className="text-right">Requests</TableHead>
                 <TableHead className="text-right">Tokens</TableHead>
                 <TableHead className="text-right">Cached input</TableHead>
-                <TableHead className="text-right">
-                  Cache savings (est.)
-                </TableHead>
+                {savings && (
+                  <TableHead className="text-right">
+                    Cache savings (est.)
+                  </TableHead>
+                )}
                 <TableHead className="text-right">Charged (pre-tax)</TableHead>
                 <TableHead className="text-right">Reserved</TableHead>
               </TableRow>
@@ -165,9 +170,13 @@ function AiBreakdownTab({
                       · {formatHitRate(row.cache)}
                     </span>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatUsd(row.cache.savingsDollars)}
-                  </TableCell>
+                  {savings && (
+                    <TableCell className="text-right tabular-nums">
+                      {row.cacheSavingsDollars == null
+                        ? "—"
+                        : formatUsd(row.cacheSavingsDollars)}
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums">
                     {formatUsd(row.chargedDollars)}
                   </TableCell>
@@ -442,9 +451,11 @@ export function UsageDashboardView({
               {formatCompactNumber(dashboard.ai.cache.cachedInputTokens)} (
               {formatHitRate(dashboard.ai.cache)} hit rate)
             </p>
-            <p title="Estimated at list prices, after markup">
-              Cache savings: ~{formatUsd(dashboard.ai.cache.savingsDollars, 2)}
-            </p>
+            {dashboard.ai.cacheSavingsDollars !== null && (
+              <p title="Estimated from the models' current cache prices, after markup">
+                Cache savings: ~{formatUsd(dashboard.ai.cacheSavingsDollars, 2)}
+              </p>
+            )}
           </CardContent>
         </Card>
 

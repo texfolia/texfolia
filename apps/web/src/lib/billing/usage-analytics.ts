@@ -1,6 +1,8 @@
 import * as v from "valibot";
 
-import { nanoDollars } from "./usage";
+import type { AiModel } from "#/lib/ai/schema";
+
+import { aiMarkupPercent, nanoDollars } from "./usage";
 
 export const usagePeriods = [
   "current_month",
@@ -39,8 +41,6 @@ export type PromptCacheMetrics = {
   cacheWriteInputTokens: number;
   /** Cached share of input, over requests that reported cache counts. */
   hitRatePercent: number | null;
-  /** Estimated, at list prices after markup; negative when writes cost more. */
-  savingsDollars: number;
 };
 
 type AiMetrics = {
@@ -52,12 +52,21 @@ type AiMetrics = {
   cache: PromptCacheMetrics;
 };
 
-type AiModelBreakdown = AiMetrics & { model: string };
-
-type AiProviderBreakdown = AiMetrics & {
-  /** Null until a request is priced, or for requests from before NAT-605. */
-  provider: string | null;
+type CacheSavings = {
+  /**
+   * Estimated from the catalog's current cache prices, after markup; negative
+   * when cache writes cost more than reads saved. Null without the catalog.
+   */
+  cacheSavingsDollars: number | null;
 };
+
+type AiModelBreakdown = AiMetrics & CacheSavings & { model: string };
+
+type AiProviderBreakdown = AiMetrics &
+  CacheSavings & {
+    /** Null until a request is priced, or for requests from before NAT-605. */
+    provider: string | null;
+  };
 
 type AiProjectBreakdown = AiMetrics & {
   projectId: string;
@@ -245,6 +254,7 @@ export type UsageDashboard = {
     totalInputTokens: number;
     totalOutputTokens: number;
     cache: PromptCacheMetrics;
+    cacheSavingsDollars: number | null;
     /** The provider the AI figures are limited to, if any. */
     provider: string | null;
     daily: DailyAiPoint[];
@@ -370,11 +380,34 @@ export function roundMinutes(ms: number): number {
   return Math.round((ms / 60_000) * 100) / 100;
 }
 
+/**
+ * What a model's prompt cache saved, at its list prices after markup: cache
+ * reads cost less than input, cache writes can cost more. Tokens of a model
+ * without catalog cache prices count as saving nothing.
+ */
+export function cacheSavingsNanos(
+  prices:
+    | Pick<AiModel, "inputPrice" | "cacheReadPrice" | "cacheWritePrice">
+    | undefined,
+  cachedTokens: number,
+  cacheWriteTokens: number,
+) {
+  if (!prices) return 0;
+  const read =
+    cachedTokens *
+    (prices.inputPrice - (prices.cacheReadPrice ?? prices.inputPrice));
+  const write =
+    cacheWriteTokens *
+    (prices.inputPrice - (prices.cacheWritePrice ?? prices.inputPrice));
+  return Math.round(
+    ((read + write) * nanoDollars * (100 + aiMarkupPercent)) / 100,
+  );
+}
+
 export function promptCacheMetrics(row: {
   cachedInputTokens: number;
   cacheWriteInputTokens: number;
   cacheReportedInputTokens: number;
-  cacheSavingsNanos: number;
 }): PromptCacheMetrics {
   return {
     cachedInputTokens: row.cachedInputTokens,
@@ -388,7 +421,6 @@ export function promptCacheMetrics(row: {
             ) / 10,
           )
         : null,
-    savingsDollars: roundDollars(row.cacheSavingsNanos / nanoDollars),
   };
 }
 
@@ -597,6 +629,7 @@ export function formatUsageCsv(dashboard: UsageDashboard): string {
     outputTokens: number;
     requests: number;
     cache?: PromptCacheMetrics;
+    cacheSavingsDollars?: number | null;
   }) => ({
     charged_usd_pre_tax: item.chargedDollars.toFixed(6),
     reserved_usd_pre_tax: item.reservedDollars.toFixed(6),
@@ -607,8 +640,8 @@ export function formatUsageCsv(dashboard: UsageDashboard): string {
       cached_input_tokens: item.cache.cachedInputTokens,
       cache_write_input_tokens: item.cache.cacheWriteInputTokens,
       cache_hit_rate_percent: item.cache.hitRatePercent?.toFixed(1) ?? "",
-      cache_savings_usd_estimate: item.cache.savingsDollars.toFixed(6),
     }),
+    cache_savings_usd_estimate: item.cacheSavingsDollars?.toFixed(6),
   });
   const compileByDay = new Map(
     dashboard.compiles.daily.map((point) => [point.date, point]),

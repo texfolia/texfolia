@@ -296,12 +296,6 @@ export const aiRequest = pgTable(
     cachedInputTokens: integer("cached_input_tokens"),
     /** Input tokens written to the provider's prompt cache, where it reports them. */
     cacheWriteInputTokens: integer("cache_write_input_tokens"),
-    /**
-     * An estimate of what the prompt cache saved, at the model's list prices
-     * before markup; negative when cache writes cost more than reads saved.
-     * Null when the catalog has no cache prices for the model.
-     */
-    cacheSavingsNanos: money("cache_savings_nanos"),
     /** How long the provider took, from the Gateway log. */
     durationMs: integer("duration_ms"),
     attempts: integer("attempts").notNull().default(0),

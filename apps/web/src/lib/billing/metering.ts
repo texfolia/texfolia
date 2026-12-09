@@ -10,8 +10,6 @@ import {
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import type { AiModel } from "#/lib/ai/schema";
-
 import type { AiPayer } from "./entitlements";
 import { getStripeClient, isValidAiMeter } from "./stripe";
 import { entitledStatuses } from "./subscription-status";
@@ -577,46 +575,42 @@ export async function reconcileAiUsage({
   return { retryAfterSeconds };
 }
 
-/** The prompt-cache counts in one response's usage, as TanStack AI reports them. */
-export type PromptCacheUsage = {
-  promptTokensDetails?: { cachedTokens?: number; cacheWriteTokens?: number };
-};
-
 /**
- * Estimates what the prompt cache saved on one response, at the model's list
- * prices before markup: cache reads cost less than input, and cache writes may
- * cost more. Null when the catalog has no cache-read price for the model.
+ * Adds one response's token usage to its run, and the prompt-cache counts the
+ * provider reported to the request that produced it.
  */
-export function cacheSavingsNanos(
-  model: Pick<AiModel, "inputPrice" | "cacheReadPrice" | "cacheWritePrice">,
-  cachedTokens: number,
-  cacheWriteTokens: number,
+export async function recordRunUsage(
+  db: Db,
+  {
+    runId,
+    requestId,
+    usage,
+  }: {
+    runId: string;
+    requestId: string | undefined;
+    usage: {
+      promptTokens: number;
+      completionTokens: number;
+      promptTokensDetails?: {
+        cachedTokens?: number;
+        cacheWriteTokens?: number;
+      };
+    };
+  },
 ) {
-  if (!cachedTokens && !cacheWriteTokens) return 0;
-  if (cachedTokens && model.cacheReadPrice === undefined) return null;
-  const read = cachedTokens * (model.inputPrice - (model.cacheReadPrice ?? 0));
-  // A provider that reports writes without a write price charges input price.
-  const write =
-    cacheWriteTokens *
-    (model.inputPrice - (model.cacheWritePrice ?? model.inputPrice));
-  return Math.round((read + write) * nanoDollars);
-}
-
-/** Records the prompt-cache counts a response reported on its request. */
-export async function recordPromptCacheUsage(
-  db: Pick<Db, "update">,
-  requestId: string,
-  model: Pick<AiModel, "inputPrice" | "cacheReadPrice" | "cacheWritePrice">,
-  usage: PromptCacheUsage,
-) {
-  const cached = Math.max(0, usage.promptTokensDetails?.cachedTokens ?? 0);
-  const written = Math.max(0, usage.promptTokensDetails?.cacheWriteTokens ?? 0);
   await db
-    .update(aiRequest)
+    .update(aiRun)
     .set({
-      cachedInputTokens: cached,
-      cacheWriteInputTokens: written,
-      cacheSavingsNanos: cacheSavingsNanos(model, cached, written),
+      inputTokens: sql`${aiRun.inputTokens} + ${usage.promptTokens}`,
+      outputTokens: sql`${aiRun.outputTokens} + ${usage.completionTokens}`,
     })
-    .where(eq(aiRequest.id, requestId));
+    .where(eq(aiRun.id, runId));
+  if (requestId)
+    await db
+      .update(aiRequest)
+      .set({
+        cachedInputTokens: usage.promptTokensDetails?.cachedTokens ?? 0,
+        cacheWriteInputTokens: usage.promptTokensDetails?.cacheWriteTokens ?? 0,
+      })
+      .where(eq(aiRequest.id, requestId));
 }

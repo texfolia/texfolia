@@ -15,9 +15,8 @@ import * as v from "valibot";
 
 import type { AiPayer } from "#/lib/billing/entitlements";
 import {
-  type PromptCacheUsage,
   reconcileAiUsage,
-  recordPromptCacheUsage,
+  recordRunUsage,
   reserveAiRequest,
 } from "#/lib/billing/metering";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
@@ -168,37 +167,6 @@ export function meteredGatewayFetch({
       throw error;
     }
   };
-}
-
-/**
- * Adds one response's token usage to its run, and its prompt-cache counts to
- * the request that produced it.
- */
-export async function recordRunUsage(
-  db: Db,
-  {
-    runId,
-    requestId,
-    model,
-    usage,
-  }: {
-    runId: string;
-    requestId: string | undefined;
-    model: AiModel;
-    usage: {
-      promptTokens: number;
-      completionTokens: number;
-    } & PromptCacheUsage;
-  },
-) {
-  await db
-    .update(aiRun)
-    .set({
-      inputTokens: sql`${aiRun.inputTokens} + ${usage.promptTokens}`,
-      outputTokens: sql`${aiRun.outputTokens} + ${usage.completionTokens}`,
-    })
-    .where(eq(aiRun.id, runId));
-  if (requestId) await recordPromptCacheUsage(db, requestId, model, usage);
 }
 
 export type AgentRunPayload = {
@@ -487,7 +455,6 @@ export class ProjectAgents extends DurableObject<Env> {
         recordRunUsage(db, {
           runId: payload.runId,
           requestId: currentRequest,
-          model: payload.model,
           usage,
         }),
       onFinish: () => {

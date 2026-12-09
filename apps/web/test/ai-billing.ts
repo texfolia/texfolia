@@ -28,7 +28,6 @@ import {
 import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
 import {
   aiSpend,
-  cacheSavingsNanos,
   ensureAiSubscription,
   forgetAiSubscription,
   getAiSettings,
@@ -36,7 +35,7 @@ import {
   type MeterReporter,
   organizationAllowsModel,
   reconcileAiUsage,
-  recordPromptCacheUsage,
+  recordRunUsage,
   reserveAiRequest,
 } from "#/lib/billing/metering";
 import {
@@ -893,13 +892,17 @@ try {
   assert(auditActions.has("billing.ai_member_updated"));
   assert(auditActions.has("billing.ai_models_updated"));
 
-  // Pricing records the provider and duration; the stream records caching.
-  await recordPromptCacheUsage(
-    db,
-    capped.id,
-    { inputPrice: 3e-6, cacheReadPrice: 3e-7, cacheWritePrice: 3.75e-6 },
-    { promptTokensDetails: { cachedTokens: 1000, cacheWriteTokens: 100 } },
-  );
+  // Pricing records the provider and duration; the stream records the cache
+  // counts the provider reported. Nothing derived is stored.
+  await recordRunUsage(db, {
+    runId: teamRun,
+    requestId: capped.id,
+    usage: {
+      promptTokens: 1200,
+      completionTokens: 80,
+      promptTokensDetails: { cachedTokens: 1000, cacheWriteTokens: 100 },
+    },
+  });
   await db
     .update(aiRequest)
     .set({ logId: sql`gen_random_uuid()::text` })
@@ -914,25 +917,37 @@ try {
   assert.equal(priced.durationMs, 1234);
   assert.equal(priced.cachedInputTokens, 1000);
   assert.equal(priced.cacheWriteInputTokens, 100);
-  // 1,000 reads save $2.70/M each; 100 writes cost $0.75/M more.
-  assert.equal(priced.cacheSavingsNanos, 2_625_000);
-  assert.equal(cacheSavingsNanos({ inputPrice: 1e-6 }, 10, 0), null);
-  assert.equal(cacheSavingsNanos({ inputPrice: 1e-6 }, 0, 0), 0);
 
   // The usage page: provider breakdown, caching, controls, and runs.
   const dashboard = await getUsageDashboard(db, {
     userId,
     organizationId: orgId,
     stripe: null,
-    models: async () => [{ id: "@cf/test/model", name: "Test model" }],
+    models: async () => [
+      {
+        id: "@cf/test/model",
+        name: "Test model",
+        inputPrice: 3e-6,
+        outputPrice: 1.5e-5,
+        cacheReadPrice: 3e-7,
+        cacheWritePrice: 3.75e-6,
+      },
+    ],
   });
   const workersAi = dashboard.ai.byProvider.find(
     (r) => r.provider === "workers-ai",
   );
   assert(workersAi && workersAi.requests >= 2);
   assert.equal(dashboard.ai.cache.cachedInputTokens, 1000);
-  // Markup applies to savings as to cost: 2,625,000 × 1.2.
-  assert.equal(dashboard.ai.cache.savingsDollars, 0.00315);
+  // Computed on read from catalog prices: 1,000 reads save $2.70/M each, 100
+  // writes cost $0.75/M more, plus the 20% markup.
+  assert.equal(dashboard.ai.cacheSavingsDollars, 0.00315);
+  assert.equal(workersAi.cacheSavingsDollars, 0.00315);
+  assert.equal(
+    dashboard.ai.byModel.find((r) => r.model === "@cf/test/model")
+      ?.cacheSavingsDollars,
+    0.00315,
+  );
   assert.equal(dashboard.ai.cache.hitRatePercent, 100);
   assert.equal(dashboard.controls?.models?.[0]?.id, "@cf/test/model");
   assert.equal(
@@ -948,6 +963,11 @@ try {
   });
   assert.equal(filtered.ai.byModel.length, 0);
   assert.equal(filtered.controls?.models, null);
+  assert.equal(
+    filtered.ai.cacheSavingsDollars,
+    null,
+    "no catalog, no estimate",
+  );
   await assert.rejects(
     getUsageDashboard(db, { userId: teamId, organizationId: orgId }),
     (e) => e instanceof BillingError && e.status === 403,
@@ -985,10 +1005,12 @@ try {
     (await runsPage(undefined, { provider: "workers-ai" })).runs.length,
     1,
   );
+  const byModel = await runsPage(undefined, { model: "@cf/test/model" });
+  assert.equal(byModel.runs.length, 2);
+  assert(byModel.runs.every((r) => r.model === "@cf/test/model"));
   assert.equal(
-    // Filters use the model the Gateway priced, which the log reports.
-    (await runsPage(undefined, { model: "@cf/test/model" })).runs.length,
-    1,
+    (await runsPage(undefined, { model: "@cf/test/missing" })).runs.length,
+    0,
   );
   assert.equal(
     (await runsPage(undefined, { threadId: "not-a-uuid" })).runs.length,

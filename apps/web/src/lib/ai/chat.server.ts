@@ -23,16 +23,13 @@ import {
   modelNotAllowedMessage,
   organizationAllowsModel,
   reconcileAiUsage,
+  recordRunUsage,
 } from "#/lib/billing/metering";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import { lockProject } from "#/lib/projects/access";
 
-import {
-  type AgentRunPayload,
-  meteredGatewayFetch,
-  recordRunUsage,
-} from "./agent-room.server";
+import { type AgentRunPayload, meteredGatewayFetch } from "./agent-room.server";
 import { compactHistory } from "./context";
 import {
   type AiConfig,
@@ -652,7 +649,6 @@ export async function runAssistant({
         recordRunUsage(db, {
           runId: run.id,
           requestId: currentRequest,
-          model,
           usage,
         }),
       onFinish: () => {

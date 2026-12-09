@@ -14,7 +14,7 @@ export const formatUsd = (amount: number, maxFractionDigits = 4) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: 2,
+    minimumFractionDigits: Math.min(2, maxFractionDigits),
     maximumFractionDigits: maxFractionDigits,
   }).format(amount);
 

@@ -171,10 +171,8 @@ export async function getUsageRuns(
         filters.memberId ? eq(aiRun.userId, filters.memberId) : undefined,
         filters.projectId ? eq(aiRun.projectId, filters.projectId) : undefined,
         filters.threadId ? eq(aiRun.threadId, filters.threadId) : undefined,
-        // Requests carry the model and provider the Gateway priced them as.
-        filters.model
-          ? requestOf(eq(aiRequest.model, filters.model))
-          : undefined,
+        filters.model ? eq(aiRun.model, filters.model) : undefined,
+        // Only priced requests know their provider.
         filters.provider
           ? requestOf(eq(aiRequest.provider, filters.provider))
           : undefined,

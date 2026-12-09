@@ -52,11 +52,12 @@ export async function organizationAiControls(
     organizationId: string;
     customerIds: string[];
     now?: Date;
-    models?: () => Promise<{ id: string; name: string }[]>;
+    /** The models on offer; null when the catalog could not be loaded. */
+    models: { id: string; name: string }[] | null;
   },
 ): Promise<OrganizationAiControls> {
   const month = resolveUsagePeriod("current_month", now);
-  const [settings, members, spend, catalog] = await Promise.all([
+  const [settings, members, spend] = await Promise.all([
     getOrganizationAiSettings(db, organizationId),
     db
       .select({
@@ -98,12 +99,6 @@ export async function organizationAiControls(
           )
           .groupBy(aiRun.userId)
       : Promise.resolve([]),
-    models
-      ? models().catch((error: unknown) => {
-          console.error({ event: "ai_models_unavailable", error });
-          return null;
-        })
-      : Promise.resolve(null),
   ]);
   const spentBy = new Map(spend.map((row) => [row.userId, Number(row.nanos)]));
   const monthSpentNanos = spend.reduce(
@@ -141,7 +136,7 @@ export async function organizationAiControls(
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
     monthSpentDollars: roundDollars(monthSpentNanos / nanoDollars),
     allowedModels: settings.allowedModels,
-    models: catalog,
+    models: models && models.map(({ id, name }) => ({ id, name })),
     members: rows,
   };
 }
