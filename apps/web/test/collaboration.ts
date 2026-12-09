@@ -21,15 +21,20 @@ import { type BrowserContext, chromium } from "playwright";
 import * as Y from "yjs";
 
 import {
-  decodeServerMessage,
-  encodeClientMessage,
-  type ServerMessage,
+  decodeMultiplexServerMessage,
+  encodeMultiplexClientMessage,
+  type MultiplexServerMessage,
 } from "#/lib/collaboration/protocol";
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/projects.server";
 import { checkAccountSettings } from "./collaboration/account-settings";
 import type { BrowserApi } from "./collaboration/browser";
+import {
+  connectDocument,
+  type DocumentMessage,
+  projectSocketUrl,
+} from "./collaboration/client";
 import { checkCompile } from "./collaboration/compile";
 import { checkDeletion } from "./collaboration/deletion";
 import { checkRevocation } from "./collaboration/revocation";
@@ -318,32 +323,14 @@ try {
     sizeBytes: 0n,
   });
   async function joinOther(userId: string) {
-    const response = await mf.dispatchFetch(
-      `${origin}/api/collaboration/${projectId}/${otherId}?clientId=777`,
-      {
-        headers: {
-          Upgrade: "websocket",
-          Cookie: cookies.get(userId) ?? "",
-          Origin: origin,
-        },
-      },
-    );
-    const socket = response.webSocket;
-    assert(socket);
-    const messages: ServerMessage[] = [];
-    socket.addEventListener("message", (event) => {
-      messages.push(decodeServerMessage(event.data));
+    return connectDocument({
+      mf,
+      origin,
+      projectId,
+      nodeId: otherId,
+      clientId: 777,
+      headers: { Cookie: cookies.get(userId) ?? "", Origin: origin },
     });
-    socket.accept();
-    socket.send(
-      encodeClientMessage({
-        type: "sync",
-        vector: Y.encodeStateVector(new Y.Doc()),
-      }),
-    );
-    for (let attempt = 0; !messages.length && attempt < 200; attempt++)
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    return { socket, messages };
   }
   const named = (names: string[]) =>
     a.page.waitForFunction(
@@ -518,8 +505,15 @@ try {
     objectKey: largeKey,
     sizeBytes: BigInt(largeBytes.length),
   });
+  // The large document's messages on a socket of its own.
+  const encodeLarge = (message: DocumentMessage) =>
+    encodeMultiplexClientMessage(
+      message.type === "sync"
+        ? { ...message, nodeId: largeId, clientId: 12345 }
+        : { ...message, nodeId: largeId },
+    );
   const largeResponse = await mf.dispatchFetch(
-    `${origin}/api/collaboration/${projectId}/${largeId}?clientId=12345`,
+    projectSocketUrl(origin, projectId),
     {
       headers: {
         Upgrade: "websocket",
@@ -536,14 +530,16 @@ try {
   ) {
     const socket = largeSocket;
     assert(socket);
-    return new Promise<ServerMessage>((resolve, reject) => {
+    return new Promise<MultiplexServerMessage>((resolve, reject) => {
       const timer = setTimeout(() => {
         socket.removeEventListener("message", listener);
         reject(new Error(`Large document ${expected.type} timed out`));
       }, 20_000);
       const listener = (event: RuntimeMessageEvent) => {
         try {
-          const message = decodeServerMessage(event.data);
+          if (event.data === "pong") return;
+          const message = decodeMultiplexServerMessage(event.data);
+          if (message.type === "people") return;
           if (expected.type === "saved") {
             if (
               (message.type !== "saved" && message.type !== "error") ||
@@ -568,7 +564,7 @@ try {
   const largeDoc = new Y.Doc();
   const synced = largeMessage({ type: "sync" });
   largeSocket.send(
-    encodeClientMessage({
+    encodeLarge({
       type: "sync",
       vector: Y.encodeStateVector(largeDoc),
     }),
@@ -581,12 +577,12 @@ try {
   const largeSaveId = crypto.randomUUID();
   const largeSaved = largeMessage({ type: "saved", id: largeSaveId });
   largeSocket.send(
-    encodeClientMessage({
+    encodeLarge({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc),
     }),
   );
-  largeSocket.send(encodeClientMessage({ type: "save", id: largeSaveId }));
+  largeSocket.send(encodeLarge({ type: "save", id: largeSaveId }));
   const storedLarge = await largeSaved;
   assert(storedLarge.type === "saved");
   assert.equal(storedLarge.value, `large ${largeText}`);
@@ -607,20 +603,20 @@ try {
   const beforeEdit = Y.encodeStateVector(largeDoc);
   largeDoc.getText("source").insert(0, "sent ");
   largeSocket.send(
-    encodeClientMessage({
+    encodeLarge({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc, beforeEdit),
     }),
   );
   const emptySaveId = crypto.randomUUID();
   const emptySaved = largeMessage({ type: "saved", id: emptySaveId });
-  largeSocket.send(encodeClientMessage({ type: "save", id: emptySaveId }));
+  largeSocket.send(encodeLarge({ type: "save", id: emptySaveId }));
   const storedEmpty = await emptySaved;
   assert(storedEmpty.type === "saved");
   assert.equal(storedEmpty.value, `sent large ${largeText}`);
   const cleanSync = largeMessage({ type: "sync" });
   largeSocket.send(
-    encodeClientMessage({
+    encodeLarge({
       type: "sync",
       vector: Y.encodeStateVector(largeDoc),
     }),
@@ -651,60 +647,56 @@ try {
   const rejectedSaveId = crypto.randomUUID();
   const rejectedSave = largeMessage({ type: "saved", id: rejectedSaveId });
   largeSocket.send(
-    encodeClientMessage({
+    encodeLarge({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc),
     }),
   );
-  largeSocket.send(encodeClientMessage({ type: "save", id: rejectedSaveId }));
+  largeSocket.send(encodeLarge({ type: "save", id: rejectedSaveId }));
   await assert.rejects(rejectedSave, /Project exceeds 50 MiB/);
   largeSocket.close();
   // The failed flush discards the memory cache. Restore the pending SQLite
   // document and shorten it without first having to persist the oversized text.
-  const resumed = await mf.dispatchFetch(
-    `${origin}/api/collaboration/${projectId}/${largeId}?clientId=12345`,
-    {
-      headers: {
-        Upgrade: "websocket",
-        Cookie: cookies.get(ownerId) ?? "",
-        Origin: origin,
-      },
+  const resumed = await mf.dispatchFetch(projectSocketUrl(origin, projectId), {
+    headers: {
+      Upgrade: "websocket",
+      Cookie: cookies.get(ownerId) ?? "",
+      Origin: origin,
     },
-  );
+  });
   assert.equal(resumed.status, 101);
   const resumedSocket = resumed.webSocket;
   assert(resumedSocket);
   largeSocket = resumedSocket;
   resumedSocket.accept();
+  // The retried autosave fails again and tells the document's tabs.
   const restored = largeMessage({ type: "sync" });
   const backgroundQuotaError = largeMessage({ type: "error" });
-  await Promise.all([
-    restored,
-    backgroundQuotaError.then((message) => {
-      assert(message.type === "error");
-      assert.equal(message.id, undefined);
-      assert.match(message.message, /Project exceeds 50 MiB/);
-      resumedSocket.send(
-        encodeClientMessage({
-          type: "sync",
-          vector: Y.encodeStateVector(largeDoc),
-        }),
-      );
+  resumedSocket.send(
+    encodeLarge({
+      type: "sync",
+      vector: Y.encodeStateVector(largeDoc),
     }),
+  );
+  const [restoredSync, quotaError] = await Promise.all([
+    restored,
+    backgroundQuotaError,
   ]);
-  const restoredSync = await restored;
+  assert(quotaError.type === "error");
+  assert.equal(quotaError.id, undefined);
+  assert.match(quotaError.message, /Project exceeds 50 MiB/);
   assert(restoredSync.type === "sync");
   assert(restoredSync.dirty, "Unflushed documents must report pending saves");
   largeSource.delete(9 * 1024 * 1024, 1024 * 1024);
   const repairedSaveId = crypto.randomUUID();
   const repaired = largeMessage({ type: "saved", id: repairedSaveId });
   largeSocket.send(
-    encodeClientMessage({
+    encodeLarge({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc),
     }),
   );
-  largeSocket.send(encodeClientMessage({ type: "save", id: repairedSaveId }));
+  largeSocket.send(encodeLarge({ type: "save", id: repairedSaveId }));
   const repairedSource = await repaired;
   assert(
     repairedSource.type === "saved" &&

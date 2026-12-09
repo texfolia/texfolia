@@ -22,6 +22,10 @@ import * as v from "valibot";
 
 import { buildInputSchema } from "#/lib/builds/build-input";
 import {
+  multiplexCollaborationProtocol,
+  protocolSearchParam,
+} from "#/lib/collaboration/protocol";
+import {
   projectMetadataSchema,
   projectMetadataVersion,
 } from "#/lib/projects/metadata";
@@ -320,7 +324,7 @@ try {
     page.on("request", countOpeningRequest);
     await page.goto(`${origin}/project/${projectId}`);
     await page.locator('.cm-content[contenteditable="true"]').waitFor();
-    // Lets the build events socket deliver its first metadata version.
+    // Lets the project socket deliver its first metadata version.
     await page.waitForTimeout(1_000);
     page.off("request", countOpeningRequest);
     // Opening read the metadata and its event version, so nothing changed
@@ -534,12 +538,11 @@ try {
       : null,
   };
   emit();
-  console.info("Checking live connections open without a cached session");
+  console.info("Checking the live connection opens without a cached session");
   // Only the session token: reading it refreshes the cached session, and a
   // WebSocket upgrade cannot carry that cookie.
   for (const path of [
-    `/api/collaboration/${projectId}/${main.id}`,
-    `/api/compile/${projectId}?events=1`,
+    `/api/collaboration/${projectId}?${protocolSearchParam}=${multiplexCollaborationProtocol}`,
   ]) {
     // Bun's WebSocket takes headers, which the DOM types do not have.
     const socket = Reflect.construct(WebSocket, [

@@ -8,26 +8,18 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
-  type ClientMessage,
-  decodeServerMessage,
-  encodeClientMessage,
+  type MultiplexServerMessage,
   scratchpadId,
-  type ServerMessage,
 } from "#/lib/collaboration/protocol";
 import { shareCookieName } from "#/lib/sharing/share-token";
 
 import { createProject } from "../../src/lib/projects/projects.server";
-
-async function eventually(
-  check: () => Promise<boolean> | boolean,
-  label: string,
-) {
-  const deadline = Date.now() + 12_000;
-  while (!(await check())) {
-    assert(Date.now() < deadline, label);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
+import {
+  connectDocument,
+  type DocumentClient,
+  eventually,
+  projectSocketUrl,
+} from "./client";
 
 // The scratchpad: shared notes kept in the room rather than the source tree,
 // for people with their own access to the project.
@@ -50,7 +42,7 @@ export async function checkScratchpad({
 }) {
   console.log("Checking the scratchpad");
   const bucket = await mf.getR2Bucket("SOURCES");
-  const sockets: { readyState: number; close(): void }[] = [];
+  const clients: DocumentClient[] = [];
   const projectIds: string[] = [];
   async function newProject() {
     const { id } = await createProject({
@@ -92,49 +84,38 @@ export async function checkScratchpad({
     post(`/scratchpad/${projectId}`, { userId });
   const denied = (projectId: string, userId: string) =>
     post(`/scratchpad/${projectId}`, { userId }, 404);
-  function request(
+  const headers = (
+    projectId: string,
+    auth: { userId: string } | { token: string },
+  ) => ({
+    Origin: origin,
+    Cookie:
+      "userId" in auth
+        ? (cookies.get(auth.userId) ?? "")
+        : `${shareCookieName(projectId)}=${auth.token}`,
+  });
+  // A tab with the scratchpad open.
+  async function open(
     projectId: string,
     auth: { userId: string } | { token: string },
   ) {
-    const clientId = Math.floor(Math.random() * 0xffffffff);
-    return mf.dispatchFetch(
-      `${origin}/api/collaboration/${projectId}/${scratchpadId}?clientId=${clientId}`,
-      {
-        headers: {
-          Origin: origin,
-          Upgrade: "websocket",
-          Cookie:
-            "userId" in auth
-              ? (cookies.get(auth.userId) ?? "")
-              : `${shareCookieName(projectId)}=${auth.token}`,
-        },
-      },
-    );
+    const client = await connectDocument({
+      mf,
+      origin,
+      projectId,
+      nodeId: scratchpadId,
+      clientId: Math.floor(Math.random() * 0xffffffff),
+      headers: headers(projectId, auth),
+    });
+    clients.push(client);
+    return client;
   }
   async function connect(projectId: string, userId: string) {
-    const response = await request(projectId, { userId });
-    assert.equal(response.status, 101, "Scratchpad did not open");
-    const socket = response.webSocket;
-    assert(socket);
-    sockets.push(socket);
-    const messages: ServerMessage[] = [];
-    const doc = new Y.Doc();
-    let closeCode = 0;
-    socket.addEventListener("close", (event) => {
-      closeCode = event.code;
+    const { doc, messages, send, close, closeCode } = await open(projectId, {
+      userId,
     });
-    socket.addEventListener("message", (event) => {
-      const message = decodeServerMessage(event.data);
-      messages.push(message);
-      if (message.type === "sync" || message.type === "update")
-        Y.applyUpdate(doc, message.update);
-    });
-    socket.accept();
-    const send = (message: ClientMessage) =>
-      socket.send(encodeClientMessage(message));
-    send({ type: "sync", vector: Y.encodeStateVector(doc) });
-    await eventually(
-      () => messages.some((message) => message.type === "sync"),
+    assert(
+      messages.some((message) => message.type === "sync"),
       "Scratchpad did not synchronize",
     );
     const text = doc.getText("source");
@@ -150,7 +131,7 @@ export async function checkScratchpad({
       async save() {
         const id = crypto.randomUUID();
         send({ type: "save", id });
-        let saved: ServerMessage | undefined;
+        let saved: MultiplexServerMessage | undefined;
         await eventually(() => {
           saved = messages.find(
             (message) => message.type === "saved" && message.id === id,
@@ -160,8 +141,8 @@ export async function checkScratchpad({
         assert(saved?.type === "saved");
         return saved;
       },
-      close: () => socket.close(),
-      closeCode: () => closeCode,
+      close,
+      closeCode,
     };
   }
   try {
@@ -223,30 +204,42 @@ export async function checkScratchpad({
     await denied(projectId, stranger);
     // Anonymous guests never open it: a view link's guest is refused, and a
     // comment link without an account is no credential at all.
-    for (const [role, status] of [
-      ["viewer", 404],
-      ["commenter", 401],
-    ] as const) {
+    for (const role of ["viewer", "commenter"] as const) {
       const link = v.parse(
         v.object({ id: v.pipe(v.string(), v.uuid()), token: v.string() }),
         await (
           await post(`/access/share-create/${projectId}`, { role })
         ).json(),
       );
-      const asGuest = await request(projectId, { token: link.token });
-      assert.equal(
-        asGuest.status,
-        status,
-        `${role} link opened the scratchpad`,
-      );
+      if (role === "viewer") {
+        const guest = await open(projectId, { token: link.token });
+        assert(
+          guest.messages.some(
+            (message) =>
+              message.type === "error" && message.message === "File not found",
+          ) && !guest.messages.some((message) => message.type === "sync"),
+          "A view link opened the scratchpad",
+        );
+      } else
+        assert.equal(
+          (
+            await mf.dispatchFetch(projectSocketUrl(origin, projectId), {
+              headers: {
+                ...headers(projectId, { token: link.token }),
+                Upgrade: "websocket",
+              },
+            })
+          ).status,
+          401,
+          "A comment link opened the project",
+        );
       await denied(projectId, `share:${link.id}`);
     }
     assert.equal(
       (
-        await mf.dispatchFetch(
-          `${origin}/api/collaboration/${projectId}/${scratchpadId}?clientId=1`,
-          { headers: { Origin: origin, Upgrade: "websocket" } },
-        )
+        await mf.dispatchFetch(projectSocketUrl(origin, projectId), {
+          headers: { Origin: origin, Upgrade: "websocket" },
+        })
       ).status,
       401,
     );
@@ -328,7 +321,8 @@ export async function checkScratchpad({
     const otherOwner = await connect(other, ownerId);
     assert.equal(otherOwner.text(), "", "Projects do not share a scratchpad");
   } finally {
-    for (const socket of sockets) if (socket.readyState === 1) socket.close();
+    for (const { socket } of clients)
+      if (socket.readyState === 1) socket.close();
     for (const id of projectIds)
       await db.delete(project).where(eq(project.id, id));
   }

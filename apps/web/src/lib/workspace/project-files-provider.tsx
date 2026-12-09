@@ -7,6 +7,7 @@ import {
 } from "react";
 import * as v from "valibot";
 
+import { CollaborationConnection } from "#/lib/collaboration/connection";
 import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
 import { weakEtag } from "#/lib/etag";
 import {
@@ -260,7 +261,7 @@ export function createProjectFilesStore({
       return true;
     },
     /**
-     * Applies a single-file save notification pushed over the events socket.
+     * Applies a single-file save notification pushed over the project socket.
      * Returns true when handled in memory without needing a `/metadata` fetch.
      */
     applySourceVersion(id: string, version: SourceVersion) {
@@ -438,6 +439,8 @@ const ProjectFilesContext = createContext<ReturnType<
 const ProjectBuildEventsContext = createContext<
   ProjectBuildEvents | null | undefined
 >(undefined);
+const CollaborationConnectionContext =
+  createContext<CollaborationConnection | null>(null);
 
 export function ProjectFilesProvider({
   store,
@@ -446,10 +449,15 @@ export function ProjectFilesProvider({
   store: ReturnType<typeof createProjectFilesStore>;
   children: ReactNode;
 }) {
+  // The tab's one socket to the project: documents, presence and events.
+  const [connection] = useState(
+    () => new CollaborationConnection(store.projectId),
+  );
+  useEffect(() => () => connection.destroy(), [connection]);
   const [events, setEvents] = useState<ProjectBuildEvents | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const live = new ProjectBuildEvents(store.projectId);
+    const live = new ProjectBuildEvents(connection);
     setEvents(live);
     let refreshing = false;
     let pendingRefresh = false;
@@ -538,14 +546,23 @@ export function ProjectFilesProvider({
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [store]);
+  }, [store, connection]);
   return (
     <ProjectFilesContext value={store}>
-      <ProjectBuildEventsContext value={events}>
-        {children}
-      </ProjectBuildEventsContext>
+      <CollaborationConnectionContext value={connection}>
+        <ProjectBuildEventsContext value={events}>
+          {children}
+        </ProjectBuildEventsContext>
+      </CollaborationConnectionContext>
     </ProjectFilesContext>
   );
+}
+
+/** The project's collaboration socket, shared by everything in the tab. */
+export function useCollaborationConnection() {
+  const connection = useContext(CollaborationConnectionContext);
+  if (!connection) throw new Error("Missing project files provider");
+  return connection;
 }
 
 export function useProjectFiles() {

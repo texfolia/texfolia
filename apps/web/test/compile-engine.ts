@@ -100,6 +100,10 @@ const mf = new Miniflare({
     compatibilityDate: "2026-10-31",
     compatibilityFlags: ["nodejs_compat"],
     ...buildsBindings,
+    durableObjects: {
+      ...buildsBindings.durableObjects,
+      COLLABORATION: { className: "EventsRoom", useSQLite: true },
+    },
     // The S3 settings swap the R2 bindings for the compiler's MinIO buckets.
     bindings: { ...served.bindings, ...storageSettings },
   }),
@@ -147,6 +151,11 @@ async function settled(id: string): Promise<CompileJob> {
 }
 const snapshot = async () =>
   v.parse(buildSnapshotSchema, await (await request("")).json());
+// A build snapshot as the room sends it to tabs.
+const buildEventSchema = v.object({
+  type: v.literal("build"),
+  snapshot: buildSnapshotSchema,
+});
 const buildFile = async (path: string) => {
   const response = await request(
     `/build/files?path=${encodeURIComponent(path)}`,
@@ -169,9 +178,9 @@ try {
       if (pdf) pushed.push(pdf);
       return;
     }
-    const parsed = v.safeParse(buildSnapshotSchema, JSON.parse(String(data)));
-    if (parsed.success && parsed.output.current)
-      events.push(parsed.output.current.status);
+    const parsed = v.safeParse(buildEventSchema, JSON.parse(String(data)));
+    if (parsed.success && parsed.output.snapshot.current)
+      events.push(parsed.output.snapshot.current.status);
   };
   await new Promise((resolve) => {
     socket.onopen = resolve;
@@ -225,7 +234,7 @@ try {
     (pdf) =>
       pdf.key === built.files.find((file) => file.path === "main.pdf")?.key,
   );
-  assert(pushedPdf, "The finished PDF was not pushed to the events socket");
+  assert(pushedPdf, "The finished PDF was not pushed to the project's tabs");
   assert.equal(pushedPdf.sha256, built.pdfSha256);
   assert.deepEqual(new Uint8Array(pushedPdf.bytes), streamed);
   assert.equal(built.pdf, "main.pdf");

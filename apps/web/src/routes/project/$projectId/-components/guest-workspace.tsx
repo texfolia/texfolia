@@ -3,6 +3,7 @@ import type { BuildSnapshot } from "@texfolia/contracts";
 import { cn } from "cn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import { CollaborationConnection } from "#/lib/collaboration/connection";
 import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { projectMainFile } from "#/lib/projects/main-file";
@@ -20,7 +21,7 @@ import { WorkspaceQueries } from "./workspace-queries";
 
 const PdfViewer = lazy(() => import("./pdf"));
 
-// The source viewer loads the collaboration client only when a text file opens.
+// The source viewer loads the document client only when a text file opens.
 const GuestText = lazyPanel("The source", async () => {
   const { GuestText } = await import("./guest-text");
   return GuestText;
@@ -48,6 +49,11 @@ export function GuestWorkspace({ project }: { project: GuestProject }) {
 }
 
 function GuestView({ project }: { project: GuestProject }) {
+  // One socket carries the open source's live edits and the PDF's builds.
+  const [connection] = useState(
+    () => new CollaborationConnection(project.projectId),
+  );
+  useEffect(() => () => connection.destroy(), [connection]);
   const files = useMemo(() => {
     const paths = projectPaths(project.nodes);
     return project.nodes
@@ -133,6 +139,7 @@ function GuestView({ project }: { project: GuestProject }) {
             <GuestSource
               key={current.node.id}
               projectId={project.projectId}
+              connection={connection}
               node={current.node}
               path={current.path}
             />
@@ -143,7 +150,7 @@ function GuestView({ project }: { project: GuestProject }) {
           )}
         </section>
         <section aria-label="PDF" className="flex min-h-0 flex-col">
-          <GuestPdf projectId={project.projectId} />
+          <GuestPdf projectId={project.projectId} connection={connection} />
         </section>
       </main>
     </div>
@@ -152,10 +159,12 @@ function GuestView({ project }: { project: GuestProject }) {
 
 function GuestSource({
   projectId,
+  connection,
   node,
   path,
 }: {
   projectId: string;
+  connection: CollaborationConnection;
   node: GuestNode;
   path: string;
 }) {
@@ -164,7 +173,7 @@ function GuestSource({
     <>
       <PanelHeader title={path}>{null}</PanelHeader>
       {node.kind === "text" && !imageType(node.name) ? (
-        <GuestText projectId={projectId} node={node} />
+        <GuestText projectId={projectId} connection={connection} node={node} />
       ) : (
         <BinaryPreview
           url={url}
@@ -183,11 +192,17 @@ function GuestSource({
   );
 }
 
-function GuestPdf({ projectId }: { projectId: string }) {
+function GuestPdf({
+  projectId,
+  connection,
+}: {
+  projectId: string;
+  connection: CollaborationConnection;
+}) {
   const [snapshot, setSnapshot] = useState<BuildSnapshot | null>(null);
   const [disconnected, setDisconnected] = useState(false);
   useEffect(() => {
-    const events = new ProjectBuildEvents(projectId, setSnapshot);
+    const events = new ProjectBuildEvents(connection, setSnapshot);
     const unsubscribe = events.subscribe((event) =>
       setDisconnected(event.kind === "disconnected"),
     );
@@ -195,7 +210,7 @@ function GuestPdf({ projectId }: { projectId: string }) {
       unsubscribe();
       events.close();
     };
-  }, [projectId]);
+  }, [connection]);
   const artifacts = snapshot?.artifacts;
   const pdf = artifacts?.files.find((file) => file.path === artifacts.pdf);
   const url = pdf ? buildFileUrl(projectId, pdf) : null;

@@ -6,12 +6,9 @@ import { chromium } from "playwright";
 import * as Y from "yjs";
 
 import {
-  decodeClientMessage,
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
-  encodeServerMessage,
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
+  projectEventsRequest,
 } from "#/lib/collaboration/protocol";
 import { appearanceStorageKey } from "#/lib/editor/themes/themes";
 
@@ -60,16 +57,12 @@ const backend = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   websocket: {
-    data: { events: false, multiplex: false, account: false },
+    data: { account: false },
     close(socket) {
       account.close(socket);
     },
     open(socket) {
       if (socket.data.account) return account.open(socket);
-      if (socket.data.events)
-        socket.send(
-          '{"revision":0,"current":null,"latestBuild":null,"stale":false,"artifacts":null}',
-        );
     },
     message(socket, raw) {
       if (socket.data.account) return account.message(socket, raw);
@@ -77,28 +70,18 @@ const backend = Bun.serve({
         socket.send("pong");
         return;
       }
-      if (socket.data.multiplex) {
-        const message = decodeMultiplexClientMessage(raw);
-        if (message.type === "sync")
-          socket.send(
-            encodeMultiplexServerMessage({
-              type: "sync",
-              nodeId: message.nodeId,
-              update: Y.encodeStateAsUpdate(doc),
-              vector: Y.encodeStateVector(doc),
-              dirty: true,
-              objectKey: null,
-              canWrite: true,
-              user: { name: "Theme test", color: "#123456" },
-            }),
-          );
+      if (raw === projectEventsRequest) {
+        socket.send(
+          '{"type":"build","snapshot":{"revision":0,"current":null,"latestBuild":null,"stale":false,"artifacts":null}}',
+        );
         return;
       }
-      const message = decodeClientMessage(raw);
+      const message = decodeMultiplexClientMessage(raw);
       if (message.type === "sync")
         socket.send(
-          encodeServerMessage({
+          encodeMultiplexServerMessage({
             type: "sync",
+            nodeId: message.nodeId,
             update: Y.encodeStateAsUpdate(doc),
             vector: Y.encodeStateVector(doc),
             dirty: true,
@@ -113,20 +96,12 @@ const backend = Bun.serve({
     const url = new URL(request.url);
     if (url.pathname === account.path)
       return server.upgrade(request, {
-        data: { events: false, multiplex: true, account: true },
+        data: { account: true },
       })
         ? undefined
         : new Response(null, { status: 400 });
     if (url.pathname.startsWith("/api/collaboration/")) {
-      const multiplex =
-        url.searchParams.get(protocolSearchParam) ===
-        multiplexCollaborationProtocol;
-      if (
-        server.upgrade(request, {
-          data: { events: false, multiplex, account: false },
-        })
-      )
-        return;
+      if (server.upgrade(request, { data: { account: false } })) return;
       return new Response(null, { status: 400 });
     }
     if (
@@ -134,12 +109,6 @@ const backend = Bun.serve({
       url.pathname.endsWith("/metadata")
     )
       return Response.json(project);
-    if (url.searchParams.has("events"))
-      return server.upgrade(request, {
-        data: { events: true, multiplex: false, account: false },
-      })
-        ? undefined
-        : new Response(null, { status: 426 });
     if (url.searchParams.has("changed") || url.searchParams.has("prewarm"))
       return new Response(null, { status: 204 });
     return new Response(null, { status: 404 });

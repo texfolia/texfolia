@@ -87,14 +87,15 @@ flowchart TD
         Editor <-->|Source, diagnostics, and edits| Workers
     end
 
-    Editor <-->|Authenticated collaboration WebSocket| Collaboration["ProjectCollaboration Durable Object"]
+    Editor <-->|One authenticated WebSocket per tab: documents, presence, and project events| Collaboration["ProjectCollaboration Durable Object"]
     Collaboration <-->|Yjs snapshots and update journal| SQLite[("DO SQLite")]
     Collaboration -->|Persist merged text| R2[("Source R2 bucket")]
-    Editor <-->|Projects, source saves, compile requests, and PDFs| App["TanStack Start product app"]
+    Editor <-->|Projects, file changes, job status, and PDFs| App["TanStack Start product app"]
     App <-->|Read and write saved sources| R2
     App <-->|Accounts, file tree, source versions, and compile records| DB[("PostgreSQL")]
     App <-->|Optional social sign-in and billing| Services["OAuth providers and Stripe"]
-    App <-->|Submit jobs, follow status, and fetch PDFs| Builds["ProjectBuilds Durable Object"]
+    Collaboration <-->|Compile requests, and build and file events| Builds["ProjectBuilds Durable Object"]
+    App <-->|Job status and PDFs| Builds
     Builds <-->|Sources in, artifacts out| Compiler["Go compiler with TeX Live"]
 ```
 
@@ -104,15 +105,17 @@ flowchart TD
 sequenceDiagram
     participant B as Browser
     participant W as Product app
+    participant C as Collaboration room
     participant P as Project coordinator
     participant T as Compiler
     participant R as Artifact storage
 
-    B->>W: Open project event socket
-    W->>P: Attach after verifying project access
-    P-->>B: Current revision and latest build metadata
-    B->>W: Save sources, then request compile
-    W->>P: Accept a revisioned source delta
+    B->>C: Open the project socket, after the app verifies access
+    C->>P: Ask for the latest build and file versions
+    P-->>B: Through the room: current revision and latest build
+    B->>C: Save and compile, in one message
+    C->>C: Save every unsaved document
+    C->>P: Build the saved sources
     P->>P: Replace pending snapshot and debounce 300 ms
     P->>T: Cancel superseded run and wait for exit
     P->>T: Compile newest revision
@@ -120,7 +123,7 @@ sequenceDiagram
     P->>R: Stream each one to a new artifact generation
     P-->>W: Progressive PDF stream
     W-->>B: PDF bytes for the preview
-    P-->>B: Push saved build metadata
+    P-->>B: Through the room: saved build and small finished PDFs
     B->>W: Fetch job status or saved PDF
 ```
 

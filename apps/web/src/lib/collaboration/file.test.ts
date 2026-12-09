@@ -5,10 +5,8 @@ import * as Y from "yjs";
 import { CollaborationConnection } from "./connection";
 import { CollaborativeFile, sendDelayMs } from "./file";
 import {
-  decodeClientMessage,
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
-  encodeServerMessage,
 } from "./protocol";
 
 const sockets: FakeSocket[] = [];
@@ -21,7 +19,7 @@ class FakeSocket {
   sent: unknown[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(url: string | URL) {
     this.url = String(url);
@@ -69,14 +67,16 @@ async function open(changes: string[] = []) {
     nodeId: "node",
     userId: "user",
     canWrite: true,
+    connection: new CollaborationConnection("project"),
     onChange: (value) => changes.push(value),
   });
   await Promise.resolve();
   const socket = sockets.at(-1)!;
   const server = new Y.Doc();
   server.getText("source").insert(0, "text");
-  const message = encodeServerMessage({
+  const message = encodeMultiplexServerMessage({
     type: "sync",
+    nodeId: "node",
     update: Y.encodeStateAsUpdate(server),
     vector: Y.encodeStateVector(server),
     dirty: false,
@@ -127,7 +127,7 @@ test("nothing a destroyed file's socket delivers reaches it", async () => {
   // Events already being delivered when the handlers were removed.
   const status = file.getStatus();
   onmessage?.(sync);
-  onclose?.();
+  onclose?.({ code: 1006 });
   onerror?.();
 
   expect(changes).toEqual([]);
@@ -180,7 +180,7 @@ test("multiple files multiplex over a single project WebSocket", async () => {
   const socket = sockets.at(-1)!;
 
   expect(socket.url).toContain(`/api/collaboration/${projectId}`);
-  expect(socket.url).toContain("protocol=3");
+  expect(socket.url).toContain("protocol=4");
 
   const docA = new Y.Doc();
   docA.getText("source").insert(0, "alpha");
@@ -238,7 +238,7 @@ test("multiple files multiplex over a single project WebSocket", async () => {
 
 function sentMessages(socket: FakeSocket) {
   return socket.sent.map((data) =>
-    decodeClientMessage(data as string | ArrayBuffer),
+    decodeMultiplexClientMessage(data as string | ArrayBuffer),
   );
 }
 
@@ -299,7 +299,7 @@ test("edits waiting when the connection drops go out with the next sync", async 
   socket.sent.length = 0;
 
   file.text.insert(0, "offline ");
-  socket.onclose?.();
+  socket.onclose?.({ code: 1006 });
   await afterSendDelay();
 
   expect(socket.sent).toEqual([]);

@@ -7,14 +7,11 @@ import * as Y from "yjs";
 import {
   type CompileMessage,
   type CompileReply,
-  decodeClientMessage,
   decodeCompileMessage,
   decodeMultiplexClientMessage,
   encodeCompileReply,
   encodeMultiplexServerMessage,
-  encodeServerMessage,
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
+  projectEventsRequest,
 } from "#/lib/collaboration/protocol";
 import { projectNodePaths, renamedProjectNodes } from "#/lib/projects/paths";
 import {
@@ -111,7 +108,7 @@ function snapshot() {
   };
 }
 function event() {
-  return JSON.stringify(snapshot());
+  return JSON.stringify({ type: "build", snapshot: snapshot() });
 }
 
 // The network boundary is a fixture; React, upload, collection, collaboration
@@ -161,12 +158,6 @@ const backend = Bun.serve({
   port: 0,
   idleTimeout: 120,
   websocket: {
-    data: { nodeId: "", events: false, multiplex: false },
-    open(socket) {
-      if (!socket.data.events) return;
-      subscribers.add(socket);
-      socket.send(event());
-    },
     close(socket) {
       subscribers.delete(socket);
     },
@@ -175,60 +166,27 @@ const backend = Bun.serve({
         socket.send("pong");
         return;
       }
-      if (socket.data.multiplex) {
-        const compile = decodeCompileMessage(raw);
-        if (compile) {
-          socket.send(encodeCompileReply(await compileProject(compile)));
-          return;
-        }
-        const message = decodeMultiplexClientMessage(raw);
-        if (message.type === "close") return;
-        const { nodeId } = message;
-        const doc = documents.get(nodeId);
-        assert(doc);
-        if (message.type === "sync")
-          socket.send(
-            encodeMultiplexServerMessage({
-              type: "sync",
-              nodeId,
-              update: Y.encodeStateAsUpdate(doc),
-              vector: Y.encodeStateVector(doc),
-              dirty: true,
-              objectKey: null,
-              canWrite: true,
-              user: { name: "Upload test", color: "#123456" },
-            }),
-          );
-        if (message.type === "update") Y.applyUpdate(doc, message.update);
-        if (message.type === "save") {
-          const value = doc.getText("source").toString();
-          const bytes = new TextEncoder().encode(value);
-          const hash = await hashSource(bytes);
-          sourceObjects.set(hash, bytes);
-          project.sourceVersions[nodeId] = {
-            objectKey: `projects/${projectId}/sources/${hash}`,
-            updatedAt: Date.now(),
-          };
-          socket.send(
-            encodeMultiplexServerMessage({
-              type: "saved",
-              nodeId,
-              id: message.id,
-              value,
-              objectKey: `projects/${projectId}/sources/${hash}`,
-              updatedAt: Date.now(),
-            }),
-          );
-        }
+      // The tab follows builds on the same socket.
+      if (raw === projectEventsRequest) {
+        subscribers.add(socket);
+        socket.send(event());
         return;
       }
-      const message = decodeClientMessage(raw);
-      const doc = documents.get(socket.data.nodeId);
+      const compile = decodeCompileMessage(raw);
+      if (compile) {
+        socket.send(encodeCompileReply(await compileProject(compile)));
+        return;
+      }
+      const message = decodeMultiplexClientMessage(raw);
+      if (message.type === "close") return;
+      const { nodeId } = message;
+      const doc = documents.get(nodeId);
       assert(doc);
       if (message.type === "sync")
         socket.send(
-          encodeServerMessage({
+          encodeMultiplexServerMessage({
             type: "sync",
+            nodeId,
             update: Y.encodeStateAsUpdate(doc),
             vector: Y.encodeStateVector(doc),
             dirty: true,
@@ -243,13 +201,14 @@ const backend = Bun.serve({
         const bytes = new TextEncoder().encode(value);
         const hash = await hashSource(bytes);
         sourceObjects.set(hash, bytes);
-        project.sourceVersions[socket.data.nodeId] = {
+        project.sourceVersions[nodeId] = {
           objectKey: `projects/${projectId}/sources/${hash}`,
           updatedAt: Date.now(),
         };
         socket.send(
-          JSON.stringify({
+          encodeMultiplexServerMessage({
             type: "saved",
+            nodeId,
             id: message.id,
             value,
             objectKey: `projects/${projectId}/sources/${hash}`,
@@ -262,19 +221,7 @@ const backend = Bun.serve({
   async fetch(request, server) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/collaboration/")) {
-      const multiplex =
-        url.searchParams.get(protocolSearchParam) ===
-        multiplexCollaborationProtocol;
-      if (
-        server.upgrade(request, {
-          data: {
-            nodeId: multiplex ? "" : (url.pathname.split("/").at(-1) ?? ""),
-            events: false,
-            multiplex,
-          },
-        })
-      )
-        return;
+      if (server.upgrade(request)) return;
       return new Response(null, { status: 400 });
     }
     if (url.pathname === "/fixture/project") return Response.json(project);
@@ -324,13 +271,6 @@ const backend = Bun.serve({
       return bytes
         ? new Response(new Uint8Array(bytes))
         : new Response(null, { status: 404 });
-    }
-    if (url.searchParams.has("events")) {
-      return server.upgrade(request, {
-        data: { nodeId: "", events: true, multiplex: false },
-      })
-        ? undefined
-        : new Response(null, { status: 426 });
     }
     if (request.method === "PATCH") return new Response(null, { status: 204 });
     if (url.searchParams.has("changed") || url.searchParams.has("prewarm"))

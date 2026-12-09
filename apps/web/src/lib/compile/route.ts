@@ -17,7 +17,6 @@ import {
 } from "#/lib/auth/request-principal.server";
 import {
   buildsFor,
-  connectBuilds,
   immutableArtifact,
   previewBuild,
 } from "#/lib/builds/client";
@@ -244,24 +243,6 @@ export const compileHandlers = {
   },
   GET: async ({ request, params, context }: CompileArgs) => {
     const url = new URL(request.url);
-    if (
-      url.searchParams.get("events") === "1" &&
-      !url.searchParams.has("history") &&
-      !url.searchParams.has("job") &&
-      !url.searchParams.has("file")
-    ) {
-      // Like /api/collaboration, the coordinator checks project access once,
-      // when it accepts a socket. Anything else is checked here first, so
-      // someone without access learns only that there is no project.
-      const upgrade =
-        request.headers.get("Upgrade")?.toLowerCase() === "websocket" &&
-        url.origin === request.headers.get("Origin");
-      const principal = upgrade
-        ? await resolveAuthorizedPrincipal(request, params.projectId, context)
-        : await checkProject(request, params.projectId, context);
-      if (principal instanceof Response) return principal;
-      return openEvents(request, params.projectId, url, principal.userId);
-    }
     const denied = await checkProject(request, params.projectId, context);
     if (denied instanceof Response) return denied;
     if (url.searchParams.get("history") === "1")
@@ -344,23 +325,6 @@ async function readProjectBuild(request: Request, projectId: string, url: URL) {
         : json({ error: "Build file not found" }, 404);
     }
     return json(await (await buildsFor(projectId)).snapshot(projectId));
-  } catch {
-    return json({ error: "Project coordinator unavailable" }, 502);
-  }
-}
-
-async function openEvents(
-  request: Request,
-  projectId: string,
-  url: URL,
-  userId: string,
-) {
-  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
-    return new Response("WebSocket required", { status: 426 });
-  if (url.origin !== request.headers.get("Origin"))
-    return new Response("Invalid origin", { status: 403 });
-  try {
-    return await connectBuilds(projectId, userId);
   } catch {
     return json({ error: "Project coordinator unavailable" }, 502);
   }

@@ -5,17 +5,30 @@ import {
   decodeMultiplexServerMessage,
   encodeCompileMessage,
   encodeMultiplexClientMessage,
+  isProjectEvent,
+  projectEventsRequest,
   type MultiplexClientMessage,
   multiplexCollaborationProtocol,
   type MultiplexServerMessage,
   protocolSearchParam,
 } from "./protocol";
 
+// The room closes sockets of people who may no longer read the project.
+const accessRevokedCloseCode = 1008;
+
 export type CollaborationChannelHandlers = {
   onOpen: () => void;
   onMessage: (message: MultiplexServerMessage) => void;
   onDisconnect: () => void;
   onClosed?: (reason: string) => void;
+};
+
+/** Receives the project's build, file and comment events. */
+export type ProjectEventHandlers = {
+  onOpen: () => void;
+  onEvent: (data: string | ArrayBuffer) => void;
+  /** `revoked` when the room closed the socket because access is gone. */
+  onDisconnect: (revoked: boolean) => void;
 };
 
 export type CollaborationChannel = {
@@ -25,9 +38,9 @@ export type CollaborationChannel = {
 };
 
 /**
- * A single multiplexed WebSocket connection per project. Open files and the
- * scratchpad attach to it instead of each opening their own WebSocket. The
- * account's settings documents use one at their own path.
+ * A single multiplexed WebSocket connection per project. Open files, the
+ * scratchpad and the project's events share it, so a project tab opens one
+ * socket. The account's settings documents use one at their own path.
  */
 export class CollaborationConnection {
   private socket: WebSocket | undefined;
@@ -37,6 +50,8 @@ export class CollaborationConnection {
   private attempts = 0;
   private destroyed = false;
   private channels = new Map<string, CollaborationChannelHandlers>();
+  // Project event listeners keep the socket open, like channels.
+  private listeners = new Set<ProjectEventHandlers>();
   // Compile requests keep the socket open, like channels, until answered.
   private requests = 0;
   private compiles = new Map<string, (reply: CompileReply | null) => void>();
@@ -54,15 +69,44 @@ export class CollaborationConnection {
     return this.socket?.readyState === WebSocket.OPEN;
   }
 
+  // A destroyed connection comes back when used again, as after React
+  // remounts what owns it.
+  private revive() {
+    if (!this.destroyed) return;
+    this.destroyed = false;
+    window.addEventListener("online", this.online);
+    window.addEventListener("offline", this.offline);
+  }
+
+  // Whether anything needs the socket open.
+  private wanted() {
+    return Boolean(this.channels.size || this.requests || this.listeners.size);
+  }
+
+  /**
+   * Receives the project's events until the returned function is called. The
+   * room sends the current build and file versions when asked, which happens
+   * on every open and when a listener joins an open socket.
+   */
+  listen(handlers: ProjectEventHandlers) {
+    this.revive();
+    this.listeners.add(handlers);
+    if (!this.socket && navigator.onLine !== false) this.connect();
+    else if (this.isOpen()) {
+      handlers.onOpen();
+      this.socket?.send(projectEventsRequest);
+    }
+    return () => {
+      if (!this.listeners.delete(handlers)) return;
+      if (!this.wanted()) this.closeIdle();
+    };
+  }
+
   attach(
     nodeId: string,
     handlers: CollaborationChannelHandlers,
   ): CollaborationChannel {
-    if (this.destroyed) {
-      this.destroyed = false;
-      window.addEventListener("online", this.online);
-      window.addEventListener("offline", this.offline);
-    }
+    this.revive();
     this.channels.set(nodeId, handlers);
     if (!this.socket && navigator.onLine !== false) this.connect();
     let detached = false;
@@ -78,7 +122,7 @@ export class CollaborationConnection {
         if (this.channels.get(nodeId) !== handlers) return;
         this.send({ type: "close", nodeId });
         this.channels.delete(nodeId);
-        if (!this.channels.size && !this.requests) this.closeIdle();
+        if (!this.wanted()) this.closeIdle();
       },
     };
   }
@@ -113,7 +157,7 @@ export class CollaborationConnection {
       }
     } finally {
       this.requests--;
-      if (!this.channels.size && !this.requests) this.closeIdle();
+      if (!this.wanted()) this.closeIdle();
     }
   }
 
@@ -152,7 +196,7 @@ export class CollaborationConnection {
   private offline = () => this.disconnect();
 
   private online = () => {
-    if (this.destroyed || (!this.channels.size && !this.requests)) return;
+    if (this.destroyed || !this.wanted()) return;
     if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
       clearTimeout(this.reconnect);
       this.connect();
@@ -177,17 +221,14 @@ export class CollaborationConnection {
     this.attempts = 0;
   }
 
-  private disconnect() {
+  private disconnect(revoked = false) {
     this.detachSocket();
     clearInterval(this.heartbeat);
     for (const handlers of this.channels.values()) handlers.onDisconnect();
+    for (const handlers of this.listeners) handlers.onDisconnect(revoked);
     this.settleCompiles();
     clearTimeout(this.reconnect);
-    if (
-      !this.destroyed &&
-      (this.channels.size || this.requests) &&
-      navigator.onLine !== false
-    )
+    if (!this.destroyed && this.wanted() && navigator.onLine !== false)
       this.reconnect = setTimeout(
         () => this.connect(),
         Math.min(10_000, 250 * 2 ** this.attempts++) + Math.random() * 250,
@@ -201,12 +242,7 @@ export class CollaborationConnection {
   }
 
   private connect() {
-    if (
-      this.destroyed ||
-      this.socket ||
-      (!this.channels.size && !this.requests)
-    )
-      return;
+    if (this.destroyed || this.socket || !this.wanted()) return;
     const url = new URL(this.path, window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
@@ -219,6 +255,10 @@ export class CollaborationConnection {
       this.attempts = 0;
       for (const handlers of this.channels.values()) handlers.onOpen();
       for (const opened of this.opening) opened();
+      if (this.listeners.size) {
+        for (const handlers of this.listeners) handlers.onOpen();
+        socket.send(projectEventsRequest);
+      }
       this.heartbeat = setInterval(() => {
         if (
           Date.now() - this.pongAt > 45_000 ||
@@ -232,6 +272,10 @@ export class CollaborationConnection {
       if (this.socket !== socket) return;
       if (event.data === "pong") {
         this.pongAt = Date.now();
+        return;
+      }
+      if (isProjectEvent(event.data)) {
+        for (const handlers of this.listeners) handlers.onEvent(event.data);
         return;
       }
       try {
@@ -265,8 +309,9 @@ export class CollaborationConnection {
         socket.close();
       }
     };
-    socket.onclose = () => {
-      if (this.socket === socket) this.disconnect();
+    socket.onclose = (event: CloseEvent) => {
+      if (this.socket === socket)
+        this.disconnect(event.code === accessRevokedCloseCode);
     };
     socket.onerror = () => {
       if (this.socket === socket) this.disconnect();
@@ -282,6 +327,7 @@ export class CollaborationConnection {
     clearInterval(this.heartbeat);
     this.detachSocket();
     this.channels.clear();
+    this.listeners.clear();
     this.settleCompiles();
   }
 }

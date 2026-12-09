@@ -33,7 +33,7 @@ import {
   threadSchema,
 } from "#/lib/ai/threads";
 import {
-  encodeClientMessage,
+  encodeMultiplexClientMessage,
   scratchpadId,
 } from "#/lib/collaboration/protocol";
 import { GitRepository } from "#/lib/git/repository";
@@ -42,6 +42,7 @@ import { hashSource } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
+import { projectSocketUrl } from "./collaboration/client";
 import {
   builtServerWorkerOptions,
   reserveLocalPort,
@@ -908,22 +909,29 @@ try {
   const scratchpadDoc = new Y.Doc();
   scratchpadDoc.getText("source").insert(0, scratchpadNotes);
   const scratchpadSocket = (
-    await mf.dispatchFetch(
-      `${origin}/api/collaboration/${paidProject}/${scratchpadId}?clientId=1`,
-      {
-        headers: {
-          Cookie: cookies.get(userId) ?? "",
-          Origin: origin,
-          Upgrade: "websocket",
-        },
+    await mf.dispatchFetch(projectSocketUrl(origin, paidProject), {
+      headers: {
+        Cookie: cookies.get(userId) ?? "",
+        Origin: origin,
+        Upgrade: "websocket",
       },
-    )
+    })
   ).webSocket;
   assert(scratchpadSocket);
   scratchpadSocket.accept();
+  // A document takes edits once synchronized, in the order sent.
   scratchpadSocket.send(
-    encodeClientMessage({
+    encodeMultiplexClientMessage({
+      type: "sync",
+      nodeId: scratchpadId,
+      clientId: 1,
+      vector: new Uint8Array([0]),
+    }),
+  );
+  scratchpadSocket.send(
+    encodeMultiplexClientMessage({
       type: "update",
+      nodeId: scratchpadId,
       update: Y.encodeStateAsUpdate(scratchpadDoc),
     }),
   );

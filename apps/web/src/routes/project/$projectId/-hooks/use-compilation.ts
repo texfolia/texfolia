@@ -16,7 +16,7 @@ import type {
 } from "#/lib/collaboration/protocol";
 import { requestCompilation } from "#/lib/compile/compile-project";
 import { toToolchainDiagnostic } from "#/lib/compile/diagnostics";
-import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
+import type { ProjectBuildEvents } from "#/lib/compile/project-build-events";
 import { isCurrentBuild } from "#/lib/compile/shared-pdf";
 import { invalidProjectPaths, projectPaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
@@ -258,8 +258,9 @@ export function useCompilation({
   });
   const pdfArrived = useEffectEvent(shared.receivePushed);
   useEffect(() => {
-    if (sharedEvents === null) return;
-    const events = sharedEvents ?? new ProjectBuildEvents(projectId);
+    // Null while the project's provider mounts.
+    if (!sharedEvents) return;
+    const events = sharedEvents;
     buildEvents.current = events;
     const unsubscribe = events.subscribe((event) => {
       if (event.kind === "snapshot") snapshotArrived(event.snapshot);
@@ -267,7 +268,6 @@ export function useCompilation({
     });
     return () => {
       unsubscribe();
-      if (!sharedEvents) events.close();
       buildEvents.current = null;
       compilation.current?.abort();
     };

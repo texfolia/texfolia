@@ -14,24 +14,14 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
-import {
-  awarenessFrame,
-  type ClientMessage,
-  decodeServerMessage,
-  encodeClientMessage,
-  type ServerMessage,
-} from "#/lib/collaboration/protocol";
+import { awarenessFrame } from "#/lib/collaboration/protocol";
 
-async function eventually(
-  check: () => Promise<boolean> | boolean,
-  label: string,
-) {
-  const deadline = Date.now() + 12_000;
-  while (!(await check())) {
-    assert(Date.now() < deadline, label);
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
+import {
+  connectDocument,
+  type DocumentClient,
+  eventually,
+  projectSocketUrl,
+} from "./client";
 
 async function bounded<T>(promise: Promise<T>, label: string) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -47,11 +37,19 @@ async function bounded<T>(promise: Promise<T>, label: string) {
   }
 }
 
-type Client = {
-  doc: Y.Doc;
-  messages: ServerMessage[];
-  send: (message: ClientMessage) => void;
-};
+// The labels of the build events a tab received.
+function labels({ events }: DocumentClient) {
+  return events.flatMap((frame) => {
+    if (frame === "pdf") return [];
+    const event: unknown = JSON.parse(frame);
+    return typeof event === "object" &&
+      event !== null &&
+      "label" in event &&
+      typeof event.label === "string"
+      ? [event.label]
+      : [];
+  });
+}
 
 export async function checkRevocation({
   mf,
@@ -78,16 +76,13 @@ export async function checkRevocation({
       const organizationId = crypto.randomUUID();
       const removedMembershipId = crypto.randomUUID();
       const jobId = crypto.randomUUID();
-      const sockets: NonNullable<
-        Awaited<ReturnType<Miniflare["dispatchFetch"]>>["webSocket"]
-      >[] = [];
+      const clients: DocumentClient[] = [];
       const streams: ReadableStreamDefaultReader<Uint8Array>[] = [];
       const headers = (userId: string) => ({
         Cookie: cookies.get(userId) ?? "",
         Origin: origin,
       });
-      const socketUrl = `${origin}/api/collaboration/${projectId}/${nodeId}?clientId=123`;
-      const eventsUrl = `${origin}/api/compile/${projectId}?events=1`;
+      const socketUrl = projectSocketUrl(origin, projectId);
       try {
         if (ownership === "organization") {
           await db.insert(organization).values({
@@ -128,38 +123,24 @@ export async function checkRevocation({
             { projectId, userId: viewerId, role: "viewer" },
           ]);
 
+        // A tab with the file open, following the project's events on the
+        // same socket.
         async function connect(userId: string) {
-          const response = await mf.dispatchFetch(socketUrl, {
-            headers: { ...headers(userId), Upgrade: "websocket" },
+          const client = await connectDocument({
+            mf,
+            origin,
+            projectId,
+            nodeId,
+            headers: headers(userId),
+            listen: true,
           });
-          assert.equal(response.status, 101);
-          const socket = response.webSocket;
-          assert(socket);
-          sockets.push(socket);
-          socket.accept();
-          const messages: ServerMessage[] = [];
-          const doc = new Y.Doc();
-          let closeCode = 0;
-          socket.addEventListener("close", (event) => {
-            closeCode = event.code;
-          });
-          socket.addEventListener("message", (event) => {
-            const message = decodeServerMessage(event.data);
-            messages.push(message);
-            if (message.type === "sync" || message.type === "update")
-              Y.applyUpdate(doc, message.update);
-          });
-          const send = (message: ClientMessage) =>
-            socket.send(encodeClientMessage(message));
-          send({
-            type: "sync",
-            vector: Y.encodeStateVector(doc),
-          });
+          clients.push(client);
+          // The latest build, whichever that is by now.
           await eventually(
-            () => messages.some((m) => m.type === "sync"),
-            "Socket did not synchronize",
+            () => labels(client).length > 0,
+            "Opening events timed out",
           );
-          return { socket, messages, doc, send, closeCode: () => closeCode };
+          return client;
         }
         async function changeAccess(
           action: "grant" | "revoke" | "member-removed",
@@ -184,12 +165,15 @@ export async function checkRevocation({
             await response.json(),
           );
         }
-        // Edits and cursors from users with unchanged access must not touch Postgres.
-        async function checkEditsSkipDatabase(...clients: Client[]) {
-          const [author, ...peers] = clients;
-          assert(author);
+        // Edits, cursors and build events for users with unchanged access must
+        // not touch Postgres.
+        async function checkTrafficSkipsDatabase(
+          author: DocumentClient,
+          peers: DocumentClient[],
+        ) {
           for (let attempt = 0; ; attempt++) {
             const before = await usage();
+            const checks = (await builds()).checks;
             for (let index = 0; index < 10; index++) {
               const vector = Y.encodeStateVector(author.doc);
               author.doc.getText("source").insert(0, "k");
@@ -203,14 +187,17 @@ export async function checkRevocation({
                   cursor: null,
                 }),
               });
+              await emit(`traffic-${attempt}-${index}`);
             }
             const expected = author.doc.getText("source").toString();
             await eventually(
               () =>
                 peers.every(
-                  (peer) => peer.doc.getText("source").toString() === expected,
+                  (peer) =>
+                    peer.doc.getText("source").toString() === expected &&
+                    labels(peer).includes(`traffic-${attempt}-9`),
                 ),
-              "Peers missed edits",
+              "Peers missed edits or events",
             );
             const after = await usage();
             // The flush and access alarms query Postgres by design.
@@ -218,48 +205,17 @@ export async function checkRevocation({
             assert.equal(
               after.databaseUses,
               before.databaseUses,
-              "Edits queried Postgres",
+              "Edits or events queried Postgres",
             );
+            assert.equal((await builds()).checks, checks);
             return;
           }
-        }
-        async function openEvents(userId: string) {
-          const response = await mf.dispatchFetch(eventsUrl, {
-            headers: { ...headers(userId), Upgrade: "websocket" },
-          });
-          assert.equal(response.status, 101);
-          const socket = response.webSocket;
-          assert(socket);
-          sockets.push(socket);
-          const frames: string[] = [];
-          let closeCode = 0;
-          socket.addEventListener("message", (event) => {
-            if (event.data !== "pong") frames.push(String(event.data));
-          });
-          socket.addEventListener("close", (event) => {
-            closeCode = event.code;
-          });
-          socket.accept();
-          // As the browser does when the socket opens.
-          socket.send("ping");
-          await eventually(() => frames.length > 0, "Initial frame timed out");
-          assert.match(frames[0] ?? "", /attached/);
-          return { frames, closeCode: () => closeCode };
         }
         async function emit(body: string) {
           await fetch(`${origin}/fixture/emit/${projectId}`, {
             method: "POST",
             body,
           });
-        }
-        async function builds() {
-          const response = await fetch(
-            `${origin}/fixture/subscribers/${projectId}`,
-          );
-          return v.parse(
-            v.object({ recipients: v.number(), checks: v.number() }),
-            await response.json(),
-          );
         }
         async function openPdf(userId: string) {
           const response = await fetch(
@@ -293,11 +249,9 @@ export async function checkRevocation({
           "Accepted edit missing",
         );
         if (ownership === "personal" && trigger === "source")
-          await checkEditsSkipDatabase(owner, recipient, viewer);
-        const revokedEvents = await openEvents(editorId);
-        const allowedEvents = await openEvents(viewerId);
+          await checkTrafficSkipsDatabase(owner, [recipient, viewer]);
         const revokedPdf = await openPdf(editorId);
-        // Chunks and frames for viewers with unchanged access skip Postgres.
+        // Chunks and events for viewers with unchanged access skip Postgres.
         const { checks } = await builds();
         for (let index = 0; index < 20; index++) {
           await emit(`progress-${index}`);
@@ -305,8 +259,8 @@ export async function checkRevocation({
         }
         await eventually(
           () =>
-            [revokedEvents, allowedEvents].every(({ frames }) =>
-              frames.includes("progress-19"),
+            [recipient, viewer].every((client) =>
+              labels(client).includes("progress-19"),
             ),
           "Viewers missed progress",
         );
@@ -314,6 +268,11 @@ export async function checkRevocation({
           (await builds()).checks,
           checks,
           "Chunks queried Postgres",
+        );
+        // Events arrive in the order they were sent.
+        assert.deepEqual(
+          labels(viewer).filter((label) => label.startsWith("progress-")),
+          Array.from({ length: 20 }, (_, index) => `progress-${index}`),
         );
 
         if (ownership === "personal") {
@@ -356,8 +315,8 @@ export async function checkRevocation({
         await emit("role-change");
         await eventually(
           () =>
-            [revokedEvents, allowedEvents].every(({ frames }) =>
-              frames.includes("role-change"),
+            [recipient, viewer].every((client) =>
+              labels(client).includes("role-change"),
             ),
           "Role change lost events",
         );
@@ -369,7 +328,7 @@ export async function checkRevocation({
         );
         assert.equal(recipient.closeCode(), 0);
         const receivedBefore = recipient.messages.length;
-        const framesBefore = revokedEvents.frames.length;
+        const eventsBefore = recipient.events.length;
 
         // Idle revocation skips the notification to exercise the alarm backstop.
         if (ownership === "personal" && trigger !== "idle")
@@ -439,18 +398,17 @@ export async function checkRevocation({
         );
         assert.equal(recipient.closeCode(), 1008);
         const pdfEnd = revokedPdf.read();
-        // A missed notice is caught by the periodic check instead.
+        // A missed notice is caught when the stream's access check expires.
         if (trigger === "idle")
           await fetch(`${origin}/fixture/backstop/${projectId}`);
-        else await emit(secret);
+        await emit(secret);
         await eventually(
-          () => revokedEvents.closeCode() !== 0,
-          "Revoked events stayed open",
+          () => labels(viewer).includes(secret),
+          "Authorized viewer lost build updates",
         );
-        assert.equal(revokedEvents.closeCode(), 1008);
         assert.equal(
-          revokedEvents.frames.length,
-          framesBefore,
+          recipient.events.length,
+          eventsBefore,
           "Events leaked a post-removal payload",
         );
         assert.equal(
@@ -458,23 +416,19 @@ export async function checkRevocation({
           true,
           "PDF leaked a post-removal payload",
         );
-        if (trigger !== "idle")
+        // Tabs stay connected while either object hibernates.
+        for (const className of ["BuildsFixture", "ProjectCollaboration"]) {
+          await mf.unsafeEvictDurableObject("collaboration-test", className, {
+            name: projectId,
+            webSockets: "hibernate",
+          });
+          await emit(`woken-${className}`);
           await eventually(
-            () => allowedEvents.frames.includes(secret),
-            "Authorized viewer lost build updates",
+            () => labels(viewer).includes(`woken-${className}`),
+            "Hibernated viewer lost build updates",
           );
-        // Viewers stay connected while the object hibernates.
-        await mf.unsafeEvictDurableObject(
-          "collaboration-test",
-          "BuildsFixture",
-          { name: projectId, webSockets: "hibernate" },
-        );
-        await emit("woken");
-        await eventually(
-          () => allowedEvents.frames.includes("woken"),
-          "Hibernated viewer lost build updates",
-        );
-        assert.equal(allowedEvents.closeCode(), 0);
+        }
+        assert.equal(viewer.closeCode(), 0);
         await eventually(async () => {
           const row = await db.query.projectNode.findFirst({
             where: { id: nodeId },
@@ -498,18 +452,13 @@ export async function checkRevocation({
           "Revoked socket reconnected",
         );
         assert.equal(
-          (await fetch(eventsUrl, { headers: headers(editorId) })).status,
-          404,
-          "Revoked events reconnected",
-        );
-        assert.equal(
-          (await fetch(eventsUrl, { headers: headers(viewerId) })).status,
+          (await fetch(socketUrl, { headers: headers(viewerId) })).status,
           426,
-          "Events answered without a socket",
+          "Collaboration answered without a socket",
         );
         assert.equal(
           (
-            await mf.dispatchFetch(eventsUrl, {
+            await mf.dispatchFetch(socketUrl, {
               headers: {
                 ...headers(viewerId),
                 Origin: "https://example.com",
@@ -518,7 +467,7 @@ export async function checkRevocation({
             })
           ).status,
           403,
-          "Another site opened build events",
+          "Another site opened the project socket",
         );
         assert.equal(
           (
@@ -543,32 +492,33 @@ export async function checkRevocation({
           ).status,
           401,
         );
-        assert.equal((await fetch(eventsUrl)).status, 401);
         for (const client of [owner, recipient, viewer, reconnected])
           client.doc.destroy();
       } finally {
         await Promise.all(
           streams.map((reader) => reader.cancel().catch(() => {})),
         );
-        for (const socket of sockets)
-          if (socket?.readyState === 1) socket.close();
-        await eventually(async () => {
-          const response = await fetch(
-            `${origin}/fixture/subscribers/${projectId}`,
-          );
-          const state: unknown = await response.json();
-          return (
-            typeof state === "object" &&
-            state !== null &&
-            "recipients" in state &&
-            state.recipients === 0
-          );
-        }, "Upstream compiler subscriptions were not cancelled");
+        for (const { socket } of clients)
+          if (socket.readyState === 1) socket.close();
+        await eventually(
+          async () => (await builds()).recipients === 0,
+          "Upstream compiler subscriptions were not cancelled",
+        );
         await db.delete(project).where(eq(project.id, projectId));
         if (ownership === "organization")
           await db
             .delete(organization)
             .where(eq(organization.id, organizationId));
+      }
+
+      async function builds() {
+        const response = await fetch(
+          `${origin}/fixture/subscribers/${projectId}`,
+        );
+        return v.parse(
+          v.object({ recipients: v.number(), checks: v.number() }),
+          await response.json(),
+        );
       }
     }
   }

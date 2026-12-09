@@ -20,16 +20,14 @@ import type {
   CollaborationChannel,
   CollaborationConnection,
 } from "./connection";
-import {
-  type ClientMessage,
-  decodeServerMessage,
-  encodeClientMessage,
-  type MultiplexServerMessage,
-  type Person,
-  type ServerMessage,
-} from "./protocol";
+import type { MultiplexServerMessage, Person } from "./protocol";
 
-type Saved = Extract<ServerMessage, { type: "saved" }>;
+type Saved = Extract<MultiplexServerMessage, { type: "saved" }>;
+// What this file sends; its channel adds the document.
+type FileMessage =
+  | { type: "sync"; vector: Uint8Array }
+  | { type: "update" | "awareness"; update: Uint8Array }
+  | { type: "save"; id: string };
 /** How long the text waits for typing to pause before it is reported. */
 const textDelayMs = 150;
 /** The longest continuous typing waits before its text is reported. */
@@ -76,17 +74,12 @@ export class CollaborativeFile {
   // editor unmounting while its tab is hidden.
   readonly undoManager = new Y.UndoManager(this.text);
   private persistence: IndexeddbPersistence | undefined;
-  private socket: WebSocket | undefined;
   private channel: CollaborationChannel | undefined;
   private stopped = false;
   private destroyed = false;
   // Whether the cache added to the text after the server synced it.
   private cacheAddedAfterSync = false;
   private synchronized = false;
-  private reconnect: ReturnType<typeof setTimeout> | undefined;
-  private heartbeat: ReturnType<typeof setInterval> | undefined;
-  private pongAt = 0;
-  private attempts = 0;
   private listeners = new Set<() => void>();
   // Every document change bumps the revision; a save or clean sync records the
   // revision and object key the server has persisted.
@@ -126,8 +119,8 @@ export class CollaborativeFile {
       nodeId: string;
       userId: string;
       canWrite: boolean;
-      // Shared multiplexed project socket; when omitted, opens a per-file socket.
-      connection?: CollaborationConnection;
+      // The project's shared socket.
+      connection: CollaborationConnection;
       // Anonymous share-link guests have no presence. Their HttpOnly share
       // cookie authenticates the socket.
       anonymous?: boolean;
@@ -154,10 +147,6 @@ export class CollaborativeFile {
     this.awareness.setLocalState(null);
     this.doc.on("update", this.documentChanged);
     this.awareness.on("update", this.awarenessChanged);
-    if (!options.connection) {
-      window.addEventListener("online", this.online);
-      window.addEventListener("offline", this.offline);
-    }
     this.start();
   }
 
@@ -360,23 +349,11 @@ export class CollaborativeFile {
     this.scheduleSend();
   };
 
-  private offline = () => this.disconnect();
-
-  /** Closes the socket or detaches from the shared connection; nothing reaches this file. */
+  /** Detaches from the shared connection; nothing reaches this file. */
   private detach() {
-    if (this.channel) {
-      const channel = this.channel;
-      this.channel = undefined;
-      channel.detach();
-    }
-    const socket = this.socket;
-    this.socket = undefined;
-    if (!socket) return;
-    socket.onopen = null;
-    socket.onmessage = null;
-    socket.onclose = null;
-    socket.onerror = null;
-    socket.close();
+    const { channel } = this;
+    this.channel = undefined;
+    channel?.detach();
   }
 
   private resetConnectionState() {
@@ -401,55 +378,34 @@ export class CollaborativeFile {
 
   private disconnect() {
     this.detach();
-    clearInterval(this.heartbeat);
     this.resetConnectionState();
-    clearTimeout(this.reconnect);
-    if (!this.options.connection && !this.stopped && navigator.onLine)
-      this.reconnect = setTimeout(
-        () => this.connect(),
-        Math.min(10_000, 250 * 2 ** this.attempts++) + Math.random() * 250,
-      );
   }
 
-  private online = () => {
-    if (this.options.connection) return;
-    if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
-      clearTimeout(this.reconnect);
-      this.connect();
+  private send(message: FileMessage) {
+    const { channel } = this;
+    if (!channel) return false;
+    const { nodeId } = this.options;
+    switch (message.type) {
+      case "sync":
+        return channel.send({
+          type: "sync",
+          nodeId,
+          clientId: this.doc.clientID,
+          vector: message.vector,
+        });
+      case "update":
+      case "awareness":
+        return channel.send({
+          type: message.type,
+          nodeId,
+          update: message.update,
+        });
+      case "save":
+        return channel.send({ type: "save", nodeId, id: message.id });
     }
-  };
-
-  private send(message: ClientMessage) {
-    if (this.channel) {
-      switch (message.type) {
-        case "sync":
-          return this.channel.send({
-            type: "sync",
-            nodeId: this.options.nodeId,
-            clientId: this.doc.clientID,
-            vector: message.vector,
-          });
-        case "update":
-        case "awareness":
-          return this.channel.send({
-            type: message.type,
-            nodeId: this.options.nodeId,
-            update: message.update,
-          });
-        case "save":
-          return this.channel.send({
-            type: "save",
-            nodeId: this.options.nodeId,
-            id: message.id,
-          });
-      }
-    }
-    if (this.socket?.readyState !== WebSocket.OPEN) return false;
-    this.socket.send(encodeClientMessage(message));
-    return true;
   }
 
-  private handleMessage(data: ServerMessage | MultiplexServerMessage) {
+  private handleMessage(data: MultiplexServerMessage) {
     switch (data.type) {
       case "sync": {
         // A document with nothing before the sync has nothing to send, so the
@@ -457,7 +413,6 @@ export class CollaborativeFile {
         const hadState = this.doc.store.clients.size > 0;
         Y.applyUpdate(this.doc, data.update, this);
         this.synchronized = true;
-        this.attempts = 0;
         this.setStatus({
           ready: true,
           connected: true,
@@ -539,78 +494,27 @@ export class CollaborativeFile {
   }
 
   private connect() {
-    if (this.stopped) return;
-    if (this.options.connection) {
-      if (this.channel) return;
-      const sendSync = () =>
-        this.send({
-          type: "sync",
-          vector: Y.encodeStateVector(this.doc),
-        });
-      this.channel = this.options.connection.attach(this.options.nodeId, {
-        onOpen: () => {
-          if (!this.stopped) sendSync();
-        },
-        onMessage: (data) => {
-          if (!this.stopped) this.handleMessage(data);
-        },
-        onDisconnect: () => {
-          if (!this.stopped) this.resetConnectionState();
-        },
-        onClosed: () => {
-          if (!this.stopped) this.disconnect();
-        },
-      });
-      if (this.channel.isOpen()) sendSync();
-      return;
-    }
-    if (this.socket) return;
-    const url = new URL(
-      `/api/collaboration/${this.options.projectId}/${this.options.nodeId}`,
-      window.location.href,
-    );
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    url.searchParams.set("clientId", String(this.doc.clientID));
-    const socket = new WebSocket(url);
-    socket.binaryType = "arraybuffer";
-    this.socket = socket;
-    socket.onopen = () => {
-      if (this.socket !== socket) return;
-      this.pongAt = Date.now();
+    if (this.stopped || this.channel) return;
+    const sendSync = () =>
       this.send({
         type: "sync",
         vector: Y.encodeStateVector(this.doc),
       });
-      this.heartbeat = setInterval(() => {
-        if (
-          Date.now() - this.pongAt > 45_000 ||
-          socket.readyState !== WebSocket.OPEN
-        )
-          this.disconnect();
-        else socket.send("ping");
-      }, 15_000);
-    };
-    socket.onmessage = (event: MessageEvent<unknown>) => {
-      if (this.socket !== socket) return;
-      if (event.data === "pong") {
-        this.pongAt = Date.now();
-        return;
-      }
-      try {
-        this.handleMessage(decodeServerMessage(event.data));
-      } catch {
-        this.setStatus({
-          error: "Could not synchronize this file. Reconnect to try again.",
-        });
-        socket.close();
-      }
-    };
-    socket.onclose = () => {
-      if (this.socket === socket) this.disconnect();
-    };
-    socket.onerror = () => {
-      if (this.socket === socket) this.disconnect();
-    };
+    this.channel = this.options.connection.attach(this.options.nodeId, {
+      onOpen: () => {
+        if (!this.stopped) sendSync();
+      },
+      onMessage: (data) => {
+        if (!this.stopped) this.handleMessage(data);
+      },
+      onDisconnect: () => {
+        if (!this.stopped) this.resetConnectionState();
+      },
+      onClosed: () => {
+        if (!this.stopped) this.disconnect();
+      },
+    });
+    if (this.channel.isOpen()) sendSync();
   }
 
   async replace(value: string) {
@@ -798,12 +702,6 @@ export class CollaborativeFile {
     // Tells the room before the socket closes.
     this.awareness.setLocalState(null);
     this.sendPending();
-    if (!this.options.connection) {
-      window.removeEventListener("online", this.online);
-      window.removeEventListener("offline", this.offline);
-    }
-    clearTimeout(this.reconnect);
-    clearInterval(this.heartbeat);
     clearTimeout(this.textTimer);
     this.pendingText = undefined;
     this.detach();
