@@ -2,7 +2,9 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_latexdocument_free: (a: number, b: number) => void;
+export const fix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
 export const latexdocument_diagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+export const latexdocument_fixEdits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const latexdocument_forAnalysis: (a: number, b: number) => number;
 export const latexdocument_new: (a: number, b: number) => number;
 export const latexdocument_offsetDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;

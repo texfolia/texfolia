@@ -25,9 +25,9 @@ import {
   createLintDocument,
   initLint,
   isLintReady,
+  type LintOptions,
   type LintSession,
   type OffsetDiagnostic,
-  offsetFixEdits,
 } from "@texfolia/lint";
 import {
   type EditorView,
@@ -193,13 +193,13 @@ export function editorLanguage({
           ...lintActions(
             state,
             problems,
-            () =>
+            (_view, read) =>
               this.session
-                ? this.session.diagnostics({
+                ? read(this.session, {
                     rules: getLintRules?.(),
                     path: filename,
                   })
-                : [],
+                : undefined,
             fixWithAi,
           ),
           ...projectDiagnostics(state, project, addReference, fixWithAi),
@@ -290,10 +290,10 @@ export function editorLintDiagnostics(
     return lintActions(
       state,
       problems,
-      (view) => {
+      (view, read) => {
         const fresh = createLintDocument(view.state.doc.toString());
         try {
-          return fresh.diagnostics({ rules });
+          return read(fresh, { rules });
         } finally {
           fresh.dispose();
         }
@@ -393,10 +393,16 @@ function sameFixes(a: OffsetDiagnostic["fixes"], b: OffsetDiagnostic["fixes"]) {
   );
 }
 
+/** Runs `read` on a lint session of the document as it is now. */
+type ReadLatest = <T>(
+  view: EditorView,
+  read: (session: LintSession, options: LintOptions) => T,
+) => T | undefined;
+
 function lintActions(
   state: EditorState,
   problems: readonly OffsetDiagnostic[],
-  getLatestProblems: (view: EditorView) => readonly OffsetDiagnostic[],
+  readLatest: ReadLatest,
   fixWithAi: FixWithAi | undefined,
 ): Diagnostic[] {
   const editable = !state.readOnly;
@@ -405,10 +411,13 @@ function lintActions(
   const safeCount = problems.filter(isSafe).length;
   const fixAll: Action = {
     name: `Fix all (${safeCount})`,
-    // Reads current diagnostics from the incremental session in case the doc changed.
+    // The document may have changed since this lint, so the fixes come from
+    // the latest one.
     apply(view) {
-      const { edits } = offsetFixEdits(getLatestProblems(view));
-      if (!edits.length) return;
+      const edits = readLatest(view, (session, options) =>
+        session.fixEdits(options),
+      );
+      if (!edits?.length) return;
       view.dispatch({
         changes: edits.map(({ from, to, text: insert }) => ({
           from,
@@ -427,7 +436,9 @@ function lintActions(
           // The problem may have moved with edits since this lint, so its
           // fix comes from the latest one, where the editor shows it now.
           apply(view, from, to) {
-            const latest = getLatestProblems(view).find(
+            const latest = readLatest(view, (session, options) =>
+              session.diagnostics(options),
+            )?.find(
               (current) =>
                 current.from === from &&
                 current.to === to &&

@@ -55,6 +55,42 @@ export class LatexDocument {
         }
     }
     /**
+     * The edits that apply the first eligible fix of each problem, as JSON
+     * `[{ from, to, text }]` in UTF-16 offsets sorted by position.
+     * @param {string | null | undefined} rules
+     * @param {string | null | undefined} path
+     * @param {boolean} unsafe_fixes
+     * @returns {string}
+     */
+    fixEdits(rules, path, unsafe_fixes) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            var ptr0 = isLikeNone(rules) ? 0 : passStringToWasm0(rules, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            var len0 = WASM_VECTOR_LEN;
+            var ptr1 = isLikeNone(path) ? 0 : passStringToWasm0(path, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+            var len1 = WASM_VECTOR_LEN;
+            wasm.latexdocument_fixEdits(retptr, this.__wbg_ptr, ptr0, len0, ptr1, len1, unsafe_fixes);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+            var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+            var ptr3 = r0;
+            var len3 = r1;
+            if (r3) {
+                ptr3 = 0; len3 = 0;
+                throw takeObject(r2);
+            }
+            deferred4_0 = ptr3;
+            deferred4_1 = len3;
+            return getStringFromWasm0(ptr3, len3);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export3(deferred4_0, deferred4_1, 1);
+        }
+    }
+    /**
      * Create an incremental document that retains the event stream for symbol & outline extraction.
      * @param {Uint16Array} text
      * @returns {LatexDocument}
@@ -381,6 +417,46 @@ export class LatexDocument {
     }
 }
 if (Symbol.dispose) LatexDocument.prototype[Symbol.dispose] = LatexDocument.prototype.free;
+
+/**
+ * Lint and apply fixes until none apply, at most ten rounds. Returns
+ * `{ output, fixed, diagnostics }` as JSON.
+ * @param {string} text
+ * @param {string | null | undefined} rules
+ * @param {string | null | undefined} path
+ * @param {boolean} unsafe_fixes
+ * @returns {string}
+ */
+export function fix(text, rules, path, unsafe_fixes) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        const len0 = WASM_VECTOR_LEN;
+        var ptr1 = isLikeNone(rules) ? 0 : passStringToWasm0(rules, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        var len1 = WASM_VECTOR_LEN;
+        var ptr2 = isLikeNone(path) ? 0 : passStringToWasm0(path, wasm.__wbindgen_export, wasm.__wbindgen_export2);
+        var len2 = WASM_VECTOR_LEN;
+        wasm.fix(retptr, ptr0, len0, ptr1, len1, ptr2, len2, unsafe_fixes);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        var r2 = getDataViewMemory0().getInt32(retptr + 4 * 2, true);
+        var r3 = getDataViewMemory0().getInt32(retptr + 4 * 3, true);
+        var ptr4 = r0;
+        var len4 = r1;
+        if (r3) {
+            ptr4 = 0; len4 = 0;
+            throw takeObject(r2);
+        }
+        deferred5_0 = ptr4;
+        deferred5_1 = len4;
+        return getStringFromWasm0(ptr4, len4);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export3(deferred5_0, deferred5_1, 1);
+    }
+}
 
 /**
  * Lint a spliced multi-file buffer in a single pass, attributing diagnostics

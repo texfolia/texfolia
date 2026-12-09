@@ -5,13 +5,12 @@ import {
   createWasmLintDocument,
   decodePackedDiagnostics,
   decodePackedOffsetDiagnostics,
-  offsetFixEdits,
   ruleLevel,
   rules,
   rulesByCode,
-  runFix,
   stringToUtf16,
   unknownRules,
+  wasmFix,
   wasmLint,
   wasmLintSplicedFiles,
   wasmParseConfigFile,
@@ -24,6 +23,7 @@ import type {
   LintOptions,
   LintSession,
   OffsetDiagnostic,
+  OffsetEdit,
   SplicedFileInput,
   SplicedSegment,
 } from "./types.js";
@@ -32,7 +32,6 @@ import initWasm, { initSync } from "./wasm/texfolia_wasm.js";
 export {
   decodePackedDiagnostics,
   decodePackedOffsetDiagnostics,
-  offsetFixEdits,
   ruleLevel,
   rules,
   rulesByCode,
@@ -40,7 +39,6 @@ export {
 };
 export type {
   AnalysisDocument,
-  ApplyFixesOptions,
   DocumentSymbols,
   FixOptions,
   FixResult,
@@ -72,11 +70,22 @@ type NativeDocument = {
     rules?: Record<string, RuleLevel>,
     path?: string,
   ): OffsetDiagnostic[];
+  fixEdits(
+    rules: Record<string, RuleLevel> | undefined,
+    path: string | undefined,
+    unsafeFixes: boolean,
+  ): OffsetEdit[];
   scannedUnits?(): number;
 };
 
 type NativeBindings = {
   LatexDocument: new (text: Uint16Array) => NativeDocument;
+  fix(
+    text: string,
+    rules: Record<string, RuleLevel> | undefined,
+    path: string | undefined,
+    unsafeFixes: boolean,
+  ): FixResult;
   parseConfig?(text: string, path?: string): ParseConfigResult;
 };
 
@@ -105,7 +114,9 @@ function loadNative(): NativeBindings | null {
     const loaded = mod.createRequire(import.meta.url)(addonPath);
     if (
       typeof loaded?.LatexDocument === "function" &&
-      typeof loaded.LatexDocument.prototype?.offsetDiagnostics === "function"
+      typeof loaded.LatexDocument.prototype?.offsetDiagnostics === "function" &&
+      typeof loaded.LatexDocument.prototype.fixEdits === "function" &&
+      typeof loaded.fix === "function"
     ) {
       native = loaded;
       return native;
@@ -201,6 +212,14 @@ export function createLintDocument(text: string): LintSession {
           options.path,
         );
       },
+      fixEdits(options = {}) {
+        if (disposed) return [];
+        return doc.fixEdits(
+          cleanRules(options.rules),
+          options.path,
+          options.unsafe ?? false,
+        );
+      },
       scannedUnits() {
         return disposed ? 0 : (doc.scannedUnits?.() ?? 0);
       },
@@ -262,5 +281,14 @@ export function lintSpliced(
 
 /** Lints and applies fixes until none apply, at most ten rounds. */
 export function fix(text: string, options: FixOptions = {}): FixResult {
-  return runFix(lint, text, options);
+  const nativeBindings = loadNative();
+  if (nativeBindings)
+    return nativeBindings.fix(
+      text,
+      cleanRules(options.rules),
+      options.path,
+      options.unsafe ?? false,
+    );
+  ensureWasmSync();
+  return wasmFix(text, options);
 }

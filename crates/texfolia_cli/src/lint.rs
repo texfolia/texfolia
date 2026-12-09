@@ -4,8 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use texfolia_core::config::lint_config_diagnostics;
-use texfolia_core::diagnostics::{Diagnostic, RuleLevel, apply_fixes, format_diagnostic};
-use texfolia_core::{LintOptions, SplicedFile, SplicedSegment, find_includes, lint, lint_spliced};
+use texfolia_core::diagnostics::{
+    Diagnostic, RuleLevel, apply_fixes, format_diagnostic, sort_diagnostics,
+};
+use texfolia_core::{
+    FixRun, LintOptions, SplicedFile, SplicedSegment, find_includes, fix, lint, lint_spliced,
+};
 
 use crate::cache::{CachedDiagnostic, DepStamp, FileCache, FileStamp, LintCacheEntry};
 use crate::config::{ConfigFinder, LoadedConfig, report_invalid_configs};
@@ -38,12 +42,6 @@ pub struct LintCommandOptions {
     pub no_cache: bool,
 }
 
-struct FixRun {
-    output: String,
-    fixed: usize,
-    diagnostics: Vec<Diagnostic>,
-}
-
 fn lint_or_fix_single(
     text: &str,
     loaded: &LoadedConfig,
@@ -58,52 +56,16 @@ fn lint_or_fix_single(
         .and_then(|l| l.rules.as_ref());
     let options = LintOptions { rules, path };
 
-    if !apply {
-        let mut diagnostics = lint(text, options);
-        sort_diagnostics(&mut diagnostics);
-        return FixRun {
-            output: text.to_string(),
-            fixed: 0,
-            diagnostics,
-        };
+    if apply {
+        return fix(text, options, unsafe_fixes);
     }
-
-    let mut output = text.to_string();
-    let mut fixed = 0usize;
-    let mut diagnostics = lint(&output, options);
+    let mut diagnostics = lint(text, options);
     sort_diagnostics(&mut diagnostics);
-
-    for _ in 0..10 {
-        let (next, applied) = apply_fixes(&output, &diagnostics, unsafe_fixes);
-        if applied == 0 || next == output {
-            break;
-        }
-        output = next;
-        fixed += applied;
-        diagnostics = lint(&output, options);
-        sort_diagnostics(&mut diagnostics);
-    }
-
     FixRun {
-        output,
-        fixed,
+        output: text.to_string(),
+        fixed: 0,
         diagnostics,
     }
-}
-
-fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
-    diagnostics.sort_by(|a, b| {
-        a.location
-            .line
-            .cmp(&b.location.line)
-            .then_with(|| {
-                a.location
-                    .column
-                    .unwrap_or(0)
-                    .cmp(&b.location.column.unwrap_or(0))
-            })
-            .then_with(|| a.code.cmp(b.code))
-    });
 }
 
 fn resolve_include_target(root_dir: &Path, current_dir: &Path, target: &str) -> Option<PathBuf> {

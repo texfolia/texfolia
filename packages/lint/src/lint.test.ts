@@ -13,7 +13,6 @@ import {
   lint,
   type LintOptions,
   lintSpliced,
-  offsetFixEdits,
   parseConfig,
   rules,
   unknownRules,
@@ -522,16 +521,12 @@ describe("incremental session", () => {
     }
   });
 
-  test("offsetFixEdits selects safe edits without overlap", () => {
+  test("fixEdits selects safe edits without overlap", () => {
     const doc = createLintDocument(
       'Wait... see figure \\ref{a}, {\\bf b} and "c".',
     );
     try {
-      const diagnostics = doc.diagnostics();
-      const { edits, applied } = offsetFixEdits(diagnostics);
-
-      expect(applied).toBe(3);
-      expect(edits).toEqual([
+      expect(doc.fixEdits()).toEqual([
         { from: 4, to: 7, text: "\\dots{}" },
         { from: 18, to: 19, text: "~" },
         { from: 28, to: 33, text: "\\textbf{" },

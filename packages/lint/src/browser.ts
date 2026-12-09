@@ -5,12 +5,11 @@ import {
   createWasmLintDocument,
   decodePackedDiagnostics,
   decodePackedOffsetDiagnostics,
-  offsetFixEdits,
   ruleLevel,
   rules,
   rulesByCode,
-  runFix,
   unknownRules,
+  wasmFix,
   wasmLint,
   wasmLintSplicedFiles,
   wasmParseConfigFile,
@@ -30,7 +29,6 @@ import initWasm, { type InitInput, initSync } from "./wasm/texfolia_wasm.js";
 export {
   decodePackedDiagnostics,
   decodePackedOffsetDiagnostics,
-  offsetFixEdits,
   ruleLevel,
   rules,
   rulesByCode,
@@ -38,7 +36,6 @@ export {
 };
 export type {
   AnalysisDocument,
-  ApplyFixesOptions,
   DocumentSymbols,
   FixOptions,
   FixResult,
@@ -202,5 +199,6 @@ export function parseConfig(text: string, path?: string): ParseConfigResult {
  * Lints and applies fixes until none apply, at most ten rounds.
  */
 export function fix(text: string, options: FixOptions = {}): FixResult {
-  return runFix(lint, text, options);
+  assertReady();
+  return wasmFix(text, options);
 }

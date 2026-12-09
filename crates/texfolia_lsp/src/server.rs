@@ -19,8 +19,8 @@ use lsp_types::{
     TextDocumentSyncKind, TextDocumentSyncOptions, TextDocumentSyncSaveOptions,
     TextEdit as LspTextEdit, Uri, WatchKind, WorkspaceEdit,
 };
-use texfolia_core::diagnostics::{Diagnostic as CoreDiagnostic, apply_fixes};
-use texfolia_core::{Document, LintOptions, Span, lint};
+use texfolia_core::diagnostics::{Diagnostic as CoreDiagnostic, sort_diagnostics};
+use texfolia_core::{Document, LintOptions, Span, fix};
 
 use crate::config::ConfigStore;
 use crate::convert::{
@@ -528,7 +528,7 @@ impl Server {
                 path: path_str.as_deref(),
             };
 
-            let fixed_text = apply_safe_fixes_iteratively(&text, options);
+            let fixed_text = fix(&text, options, false).output;
             if fixed_text != text {
                 #[allow(clippy::mutable_key_type)]
                 let mut changes = HashMap::new();
@@ -595,37 +595,4 @@ impl Server {
         self.connection.sender.send(Message::Response(resp))?;
         Ok(())
     }
-}
-
-fn apply_safe_fixes_iteratively(text: &str, options: LintOptions<'_>) -> String {
-    let mut output = text.to_string();
-    let mut diagnostics = lint(&output, options);
-    sort_diagnostics(&mut diagnostics);
-
-    for _ in 0..10 {
-        let (next, applied) = apply_fixes(&output, &diagnostics, false);
-        if applied == 0 || next == output {
-            break;
-        }
-        output = next;
-        diagnostics = lint(&output, options);
-        sort_diagnostics(&mut diagnostics);
-    }
-
-    output
-}
-
-fn sort_diagnostics(diagnostics: &mut [CoreDiagnostic]) {
-    diagnostics.sort_by(|a, b| {
-        a.location
-            .line
-            .cmp(&b.location.line)
-            .then_with(|| {
-                a.location
-                    .column
-                    .unwrap_or(0)
-                    .cmp(&b.location.column.unwrap_or(0))
-            })
-            .then_with(|| a.code.cmp(b.code))
-    });
 }

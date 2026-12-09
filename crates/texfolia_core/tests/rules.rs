@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use texfolia_core::{LintOptions, RULES, RuleLevel, apply_fixes, lint};
+use texfolia_core::{LintOptions, RULES, RuleLevel, fix, lint};
 
 fn levels(rules: &[(&str, RuleLevel)]) -> BTreeMap<String, RuleLevel> {
     rules
@@ -70,16 +70,7 @@ fn fix_with(text: &str, rules: &BTreeMap<String, RuleLevel>, unsafe_fixes: bool)
         rules: Some(rules),
         path: None,
     };
-    let mut output = text.to_string();
-    for _ in 0..10 {
-        let diagnostics = lint(&output, options);
-        let (next, applied) = apply_fixes(&output, &diagnostics, unsafe_fixes);
-        if applied == 0 || next == output {
-            break;
-        }
-        output = next;
-    }
-    output
+    fix(text, options, unsafe_fixes).output
 }
 
 fn fixed(text: &str) -> String {

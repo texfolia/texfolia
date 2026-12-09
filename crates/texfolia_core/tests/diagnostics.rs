@@ -86,3 +86,38 @@ fn reads_compile_and_spelling_tables() {
         "compile.main: Use a .tex file, relative to texfolia.toml"
     );
 }
+
+#[test]
+fn fix_repeats_until_nothing_applies_and_reports_what_is_left() {
+    use texfolia_core::fix;
+
+    let text = "Wait... see figure \\ref{a} }";
+    let run = fix(text, LintOptions::default(), false);
+    assert_eq!(run.output, "Wait\\dots{} see figure~\\ref{a} }");
+    assert_eq!(run.fixed, 2);
+    assert_eq!(run.diagnostics, lint(&run.output, LintOptions::default()));
+    assert_eq!(fix("Fine", LintOptions::default(), false).fixed, 0);
+}
+
+#[test]
+fn fix_edits_are_utf16_offsets_in_document_order() {
+    use texfolia_core::{Document, Span};
+
+    let text = "😀 Wait... see figure \\ref{a}";
+    let doc = Document::for_lint(text.encode_utf16().collect::<Vec<_>>());
+    let edits = doc.fix_edits(LintOptions::default(), false);
+    let mut utf16: Vec<u16> = text.encode_utf16().collect();
+    for (span, replacement) in edits.iter().rev() {
+        utf16.splice(span.from..span.to, replacement.encode_utf16());
+    }
+    assert_eq!(
+        String::from_utf16(&utf16).unwrap(),
+        "😀 Wait\\dots{} see figure~\\ref{a}"
+    );
+    assert!(
+        edits
+            .windows(2)
+            .all(|pair| pair[0].0.from <= pair[1].0.from)
+    );
+    assert_eq!(edits[0].0, Span::new(7, 10));
+}

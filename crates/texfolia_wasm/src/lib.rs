@@ -172,6 +172,39 @@ impl LatexDocument {
     ) -> Result<String, JsValue> {
         self.serialize_diagnostics(rules, path, true, true)
     }
+
+    /// The edits that apply the first eligible fix of each problem, as JSON
+    /// `[{ from, to, text }]` in UTF-16 offsets sorted by position.
+    #[wasm_bindgen(js_name = fixEdits)]
+    pub fn fix_edits(
+        &mut self,
+        rules: Option<String>,
+        path: Option<String>,
+        unsafe_fixes: bool,
+    ) -> Result<String, JsValue> {
+        self.cache_rules(rules)?;
+        let options = LintOptions {
+            rules: self.rules.as_ref().map(|(_, parsed)| parsed),
+            path: path.as_deref(),
+        };
+        let edits = self.doc.fix_edits(options, unsafe_fixes);
+        let mut out = String::with_capacity(edits.len() * 32 + 2);
+        out.push('[');
+        for (i, (span, text)) in edits.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"from\":");
+            write_usize(&mut out, span.from);
+            out.push_str(",\"to\":");
+            write_usize(&mut out, span.to);
+            out.push_str(",\"text\":");
+            write_json_str(&mut out, text);
+            out.push('}');
+        }
+        out.push(']');
+        Ok(out)
+    }
 }
 
 impl LatexDocument {
@@ -352,6 +385,41 @@ pub fn lint_spliced(
         write_diagnostic(&mut out, diag);
     }
     out.push(']');
+    Ok(out)
+}
+
+/// Lint and apply fixes until none apply, at most ten rounds. Returns
+/// `{ output, fixed, diagnostics }` as JSON.
+#[wasm_bindgen]
+pub fn fix(
+    text: &str,
+    rules: Option<String>,
+    path: Option<String>,
+    unsafe_fixes: bool,
+) -> Result<String, JsValue> {
+    let rules = rules
+        .as_deref()
+        .map(parse_rules_json)
+        .transpose()
+        .map_err(JsValue::from_str)?;
+    let options = LintOptions {
+        rules: rules.as_ref(),
+        path: path.as_deref(),
+    };
+    let run = texfolia_core::fix(text, options, unsafe_fixes);
+    let mut out = String::with_capacity(run.output.len() + run.diagnostics.len() * 128 + 48);
+    out.push_str("{\"output\":");
+    write_json_str(&mut out, &run.output);
+    out.push_str(",\"fixed\":");
+    write_usize(&mut out, run.fixed);
+    out.push_str(",\"diagnostics\":[");
+    for (i, diag) in run.diagnostics.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_diagnostic(&mut out, diag);
+    }
+    out.push_str("]}");
     Ok(out)
 }
 

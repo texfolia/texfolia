@@ -1,12 +1,10 @@
-import {
-  applyFixes,
-  type ApplyFixesOptions,
-  type Diagnostic,
-  type DiagnosticFix,
-  type OffsetEdit,
-  type ParseConfigResult,
-  type RuleLevel,
-  type TextEdit,
+import type {
+  Diagnostic,
+  DiagnosticFix,
+  OffsetEdit,
+  ParseConfigResult,
+  RuleLevel,
+  TextEdit,
 } from "@texfolia/latex";
 
 import { rules, rulesByCode } from "./rules.js";
@@ -23,6 +21,7 @@ import type {
   SplicedSegment,
 } from "./types.js";
 import {
+  fix as wasmFixText,
   LatexDocument as WasmLatexDocument,
   lintSpliced as wasmLintSpliced,
   parseConfig as wasmParseConfig,
@@ -48,52 +47,6 @@ export function ruleLevel(
 /** The codes in a `[lint.rules]` table that no rule has. */
 export function unknownRules(configured: LintOptions["rules"]): string[] {
   return Object.keys(configured ?? {}).filter((code) => !rulesByCode.has(code));
-}
-
-/**
- * Computes non-overlapping offset edits for the first applicable fix of each
- * diagnostic, sorted by position. Avoids line/column conversion for editors
- * that already have `OffsetDiagnostic[]`.
- */
-export function offsetFixEdits(
-  diagnostics: readonly OffsetDiagnostic[],
-  options: ApplyFixesOptions = {},
-): { edits: OffsetEdit[]; applied: number } {
-  const chosen: OffsetEdit[] = [];
-  const overlap = (a: OffsetEdit, b: OffsetEdit) =>
-    a.from === b.from || (a.from < b.to && b.from < a.to);
-  let applied = 0;
-  for (const diagnostic of diagnostics) {
-    const fix = diagnostic.fixes?.find((fix) => fix.safe || options.unsafe);
-    if (!fix || !fix.edits.length) continue;
-    if (fix.edits.some((edit) => chosen.some((other) => overlap(edit, other))))
-      continue;
-    chosen.push(...fix.edits);
-    applied++;
-  }
-  return { edits: chosen.sort((a, b) => a.from - b.from), applied };
-}
-
-/**
- * Lints and applies fixes until none apply, at most ten rounds: one fix can
- * reveal another, and overlapping fixes wait for the next round.
- */
-export function runFix(
-  lintFn: (text: string, options?: LintOptions) => Diagnostic[],
-  text: string,
-  options: FixOptions = {},
-): FixResult {
-  let output = text;
-  let fixed = 0;
-  let diagnostics = lintFn(output, options);
-  for (let round = 0; round < 10; round++) {
-    const result = applyFixes(output, diagnostics, { unsafe: options.unsafe });
-    if (!result.applied || result.output === output) break;
-    output = result.output;
-    fixed += result.applied;
-    diagnostics = lintFn(output, options);
-  }
-  return { output, fixed, diagnostics };
 }
 
 const serializedRulesCache = new WeakMap<object, string | undefined>();
@@ -332,6 +285,16 @@ export function createWasmLintDocument(text: string): LintSession {
         options.path,
       );
     },
+    fixEdits(options = {}) {
+      if (disposed) return [];
+      return JSON.parse(
+        doc.fixEdits(
+          serializeRules(options.rules),
+          options.path,
+          options.unsafe ?? false,
+        ),
+      ) as OffsetEdit[];
+    },
     scannedUnits() {
       return disposed ? 0 : doc.scannedUnits();
     },
@@ -402,6 +365,18 @@ export function wasmLint(
   } finally {
     doc.free();
   }
+}
+
+/** Lints and applies fixes with WebAssembly. */
+export function wasmFix(text: string, options: FixOptions = {}): FixResult {
+  return JSON.parse(
+    wasmFixText(
+      text,
+      serializeRules(options.rules),
+      options.path,
+      options.unsafe ?? false,
+    ),
+  ) as FixResult;
 }
 
 /** Lints a spliced multi-file buffer with WebAssembly. */

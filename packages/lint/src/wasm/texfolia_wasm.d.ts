@@ -12,6 +12,11 @@ export class LatexDocument {
      */
     diagnostics(rules?: string | null, path?: string | null): string;
     /**
+     * The edits that apply the first eligible fix of each problem, as JSON
+     * `[{ from, to, text }]` in UTF-16 offsets sorted by position.
+     */
+    fixEdits(rules: string | null | undefined, path: string | null | undefined, unsafe_fixes: boolean): string;
+    /**
      * Create an incremental document that retains the event stream for symbol & outline extraction.
      */
     static forAnalysis(text: Uint16Array): LatexDocument;
@@ -57,6 +62,12 @@ export class LatexDocument {
 }
 
 /**
+ * Lint and apply fixes until none apply, at most ten rounds. Returns
+ * `{ output, fixed, diagnostics }` as JSON.
+ */
+export function fix(text: string, rules: string | null | undefined, path: string | null | undefined, unsafe_fixes: boolean): string;
+
+/**
  * Lint a spliced multi-file buffer in a single pass, attributing diagnostics
  * and fixes back to their originating files.
  *
@@ -78,7 +89,9 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_latexdocument_free: (a: number, b: number) => void;
+    readonly fix: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly latexdocument_diagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly latexdocument_fixEdits: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly latexdocument_forAnalysis: (a: number, b: number) => number;
     readonly latexdocument_new: (a: number, b: number) => number;
     readonly latexdocument_offsetDiagnostics: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
