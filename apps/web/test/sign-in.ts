@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { jwks, rateLimit } from "@texfolia/db/schema";
@@ -12,8 +11,9 @@ import { testDatabase } from "./test-database";
 // Signs in the way a person does on `bun run dev`: the real dev server, auth
 // handler, Postgres, cookies and redirects, and Cloudflare's always-passing
 // Turnstile test keys. Nothing between the browser and the app is mocked. The
-// sign-in code comes from the email Miniflare writes to disk, and OAuth stops
-// at the provider's authorize page, which needs a real account.
+// sign-in code arrives at a stand-in for Mailpit's send API, which `bun dev`
+// uses through MAILPIT_URL, and OAuth stops at the provider's authorize page,
+// which needs a real account.
 //
 // NAT-559: the dev server used to start without sign-in settings, and every
 // sign-in then failed with a 500. It must now refuse to start instead.
@@ -33,6 +33,22 @@ try {
 const { port, origin } = await reserveLocalPort();
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 
+const mail: { to: string; text: string }[] = [];
+const mailSchema = v.object({
+  To: v.tuple([v.object({ Email: v.string() })]),
+  Text: v.string(),
+});
+using mailpit = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(request) {
+    assert.equal(new URL(request.url).pathname, "/api/v1/send");
+    const { To, Text } = v.parse(mailSchema, await request.json());
+    mail.push({ to: To[0].Email, text: Text });
+    return Response.json({ ID: String(mail.length) });
+  },
+});
+
 const signInEnv = {
   ...authFixtureBindings,
   BETTER_AUTH_URL: origin,
@@ -41,6 +57,7 @@ const signInEnv = {
   STRIPE_SECRET_KEY: "sk_test_sign_in",
   DATABASE_URL: connectionString,
   CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: connectionString,
+  MAILPIT_URL: mailpit.url.origin,
   // Wrangler passes .env files, not the process environment, to the Worker.
   CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
   // Only GitHub is configured, as a developer might have it.
@@ -102,29 +119,17 @@ await checkMissingSettings();
 
 // 2. With them, a person signs in, stays signed in, and signs out.
 const server = devServer(signInEnv);
-let log = "";
-const mailFiles: { to: string; path: string }[] = [];
 for (const stream of [server.stdout, server.stderr])
   void (async () => {
-    const decoder = new TextDecoder();
-    for await (const chunk of stream) {
-      const text = decoder.decode(chunk, { stream: true });
-      process.stderr.write(text);
-      log += text;
-      for (const [, to, path] of log.matchAll(
-        /^To: (\S+)\n(?:.*\n)*?Text: (\S+)$/gm,
-      ))
-        if (!mailFiles.some((file) => file.path === path))
-          mailFiles.push({ to: to!, path: path! });
-    }
+    for await (const chunk of stream) process.stderr.write(chunk);
   })();
 
 async function signInCode(email: string, after: number) {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    const file = mailFiles.slice(after).find(({ to }) => to === email);
-    if (file) {
-      const code = /\b\d{6}\b/.exec(await readFile(file.path, "utf8"))?.[0];
+    const message = mail.slice(after).find(({ to }) => to === email);
+    if (message) {
+      const code = /\b\d{6}\b/.exec(message.text)?.[0];
       assert(code, "The sign-in email has no code");
       return code;
     }
@@ -154,7 +159,7 @@ async function signInWithEmail(page: Page, email: string) {
   // Typing earlier would be lost when React hydrates the field.
   await send.and(page.locator(":enabled")).waitFor({ timeout: 30_000 });
   await page.getByLabel("Email", { exact: true }).fill(email);
-  const sent = mailFiles.length;
+  const sent = mail.length;
   await send.click();
   const code = await signInCode(email, sent);
   await page.getByLabel("Sign-in code", { exact: true }).fill(code);
