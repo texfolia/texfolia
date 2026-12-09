@@ -172,11 +172,23 @@ Choose your default model for new chats, and your monthly AI spending cap. See
 **Usage** shows charts and tables for this month, last month, the last 30 days,
 or the last 90 days:
 
-- AI spend against your cap, by model and project
+- AI spend against your cap, by model, provider and project, with how many
+  input tokens came from the provider's prompt cache. Savings are estimated
+  from the model's current cache prices
 - Compiles that succeeded and failed, and compile minutes
 - Saved source storage, by project
 - Invoices, with tax, and the current period's estimate
 
-**Export CSV** downloads what's shown. Organization owners and admins can switch
-to the organization's usage, which adds a breakdown by member and seat history.
-All AI amounts are before tax. Tax appears on invoices.
+You can limit the AI figures to one provider. Open any row of the AI breakdown
+to see its runs, one for each assistant reply: who ran it, the project and chat,
+the model, tokens, cost and time. Select a member, project, chat, model or
+provider in the table to filter by it, and expand a run to see each request it
+made.
+
+**Export CSV** downloads what's shown, on the usage page and on a list of runs.
+Organization owners and admins can switch to the organization's usage, which
+adds a breakdown by member, seat history, and the organization's
+[AI controls](/billing/#ai-usage). They see the titles of shared chats.
+Private chats show as "Private chat" unless the organization lets owners and
+admins see their titles. Runs are kept for 90 days. All AI amounts are before tax. Tax appears
+on invoices.

@@ -5,6 +5,7 @@ import {
   type AiFetch,
   fetchGatewayModels,
   gatewayModels,
+  gatewayRequestCost,
   parseAiConfig,
 } from "./gateway.server";
 
@@ -105,6 +106,33 @@ describe("AI Gateway catalog", () => {
     expect(calls).toBe(5);
   });
 
+  test("keeps prompt-cache prices where the catalog lists them", async () => {
+    const fetcher: AiFetch = async () =>
+      Response.json({
+        data: [
+          {
+            ...model,
+            pricing: {
+              ...model.pricing,
+              input_cache_read: "0.0000001",
+              input_cache_write: "0.00000125",
+            },
+          },
+        ],
+      });
+
+    expect(await fetchGatewayModels(config, fetcher)).toEqual([
+      {
+        id: model.id,
+        name: model.name,
+        inputPrice: 0.000001,
+        outputPrice: 0.000002,
+        cacheReadPrice: 0.0000001,
+        cacheWritePrice: 0.00000125,
+      },
+    ]);
+  });
+
   test("never falls back to a hardcoded catalog after an API failure", async () => {
     const fetcher: AiFetch = async () => new Response(null, { status: 401 });
 
@@ -183,5 +211,39 @@ describe("model catalog cache", () => {
         { ...options, cache: { match: fail, put: fail } },
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe("AI Gateway logs", () => {
+  test("price a request with its provider", async () => {
+    const fetcher: AiFetch = async () =>
+      Response.json({
+        success: true,
+        result: {
+          id: "log-1",
+          model: "claude-sonnet-4-5",
+          provider: "anthropic",
+          cost: 0.002,
+          tokens_in: 1200,
+          tokens_out: 80,
+        },
+      });
+
+    expect(
+      await gatewayRequestCost(
+        config,
+        fetcher,
+      )({
+        logId: "log-1",
+        accountId: config.accountId,
+        gatewayId: config.gatewayId,
+      }),
+    ).toEqual({
+      model: "claude-sonnet-4-5",
+      cost: 0.002,
+      tokensIn: 1200,
+      tokensOut: 80,
+      provider: "anthropic",
+    });
   });
 });

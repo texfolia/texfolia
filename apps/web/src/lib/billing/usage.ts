@@ -1,7 +1,10 @@
 /** AI usage is stored and metered in billionths of a US dollar. */
 export const nanoDollars = 1_000_000_000;
 
-export function markedUpNanos(base: number, percent = 20) {
+/** What Texfolia adds to the provider's price. */
+export const aiMarkupPercent = 20;
+
+export function markedUpNanos(base: number, percent = aiMarkupPercent) {
   if (
     !Number.isSafeInteger(base) ||
     base < 0 ||

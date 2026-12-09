@@ -24,9 +24,11 @@ import {
 } from "drizzle-orm";
 import type Stripe from "stripe";
 
+import type { AiModel } from "#/lib/ai/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import { accessibleProjects } from "#/lib/projects/projects.server";
 
+import { organizationAiControls } from "./ai-controls";
 import {
   aiRunReservationWindowMs,
   getAiSettings,
@@ -39,8 +41,10 @@ import {
   buildDailyCompileSeries,
   buildSeatHistorySeries,
   computeCapUtilizationPercent,
+  cacheSavingsNanos,
   type EstimatedInvoice,
   type InvoiceRecord,
+  promptCacheMetrics,
   resolveUsagePeriod,
   roundDollars,
   roundMinutes,
@@ -51,7 +55,14 @@ import {
   utcDayKey,
 } from "./usage-analytics";
 
-type AiSlice = "total" | "day" | "model" | "project" | "member";
+type AiSlice =
+  | "total"
+  | "day"
+  | "model"
+  | "provider"
+  | "model_provider"
+  | "project"
+  | "member";
 
 export type UsageStripeClient = Pick<Stripe, "invoices" | "prices" | "billing">;
 
@@ -214,28 +225,14 @@ const unavailableEstimatedInvoice = (
     : "Upgrade to Pro or Team in Billing to see estimated and historical invoices.",
 });
 
-export async function getUsageDashboard(
+/**
+ * Whose usage a viewer sees: their own, or an organization's they own or
+ * administer. Throws for any other organization.
+ */
+export async function usageScope(
   db: Db,
-  {
-    userId,
-    organizationId,
-    period = "current_month",
-    now = new Date(),
-    stripe,
-    aiPriceId = process.env.STRIPE_AI_PRICE_ID,
-    estimatedInvoice,
-  }: {
-    userId: string;
-    organizationId?: string;
-    period?: UsagePeriod;
-    now?: Date;
-    stripe?: UsageStripeClient | null;
-    aiPriceId?: string;
-    /** Optional current-period preview supplied by NAT-489 once implemented. */
-    estimatedInvoice?: EstimatedInvoice | null;
-  },
-): Promise<UsageDashboard> {
-  const resolved = resolveUsagePeriod(period, now);
+  { userId, organizationId }: { userId: string; organizationId?: string },
+) {
   const memberships = await db.query.member.findMany({
     where: { userId },
     with: {
@@ -273,7 +270,7 @@ export async function getUsageDashboard(
     selectedOrg = membership.organization;
   }
 
-  const scope = selectedOrg ? "organization" : "personal";
+  const scope = selectedOrg ? ("organization" as const) : ("personal" as const);
   const referenceId = selectedOrg ? selectedOrg.id : userId;
 
   const [subscriptions, userRow] = await Promise.all([
@@ -320,6 +317,59 @@ export async function getUsageDashboard(
       ? inArray(aiRun.stripeCustomerId, customerIds)
       : sql`false`
     : eq(aiRun.userId, userId);
+  return {
+    scope,
+    selectedOrg,
+    adminOrganizations,
+    subscriptions,
+    activeSubscription,
+    customerIds,
+    primaryCustomerId,
+    aiScopeCondition,
+  };
+}
+
+export async function getUsageDashboard(
+  db: Db,
+  {
+    userId,
+    organizationId,
+    period = "current_month",
+    provider,
+    now = new Date(),
+    stripe,
+    aiPriceId = process.env.STRIPE_AI_PRICE_ID,
+    estimatedInvoice,
+    models,
+  }: {
+    userId: string;
+    organizationId?: string;
+    period?: UsagePeriod;
+    /** Limits AI usage to one provider, as the Gateway names it. */
+    provider?: string;
+    now?: Date;
+    stripe?: UsageStripeClient | null;
+    aiPriceId?: string;
+    /** Optional current-period preview supplied by NAT-489 once implemented. */
+    estimatedInvoice?: EstimatedInvoice | null;
+    /** The models on offer: their cache prices and the model controls. */
+    models?: () => Promise<AiModel[]>;
+  },
+): Promise<UsageDashboard> {
+  const resolved = resolveUsagePeriod(period, now);
+  const {
+    scope,
+    selectedOrg,
+    adminOrganizations,
+    activeSubscription,
+    customerIds,
+    primaryCustomerId,
+    aiScopeCondition: payerCondition,
+  } = await usageScope(db, { userId, organizationId });
+  const aiScopeCondition = and(
+    payerCondition,
+    provider ? eq(aiRequest.provider, provider) : undefined,
+  );
 
   // Every request starts within the reservation window of its run, so the
   // bounds on runs filter nothing more but let their indexes skip older runs.
@@ -362,8 +412,13 @@ export async function getUsageDashboard(
   const aiMetricColumns = {
     chargedNanos: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
     reservedNanos: sql<string>`coalesce(sum(case when ${aiRequest.chargedNanos} is null then ${aiRequest.reservedNanos} else 0 end), 0)`,
-    inputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.inputTokens}, 0)), 0)::int`,
-    outputTokens: sql<number>`coalesce(sum(coalesce(${aiRequest.outputTokens}, 0)), 0)::int`,
+    // float8, not int: an organization's monthly token sums can pass 2^31.
+    inputTokens: sql<number>`coalesce(sum(${aiRequest.inputTokens}), 0)::float8`,
+    outputTokens: sql<number>`coalesce(sum(${aiRequest.outputTokens}), 0)::float8`,
+    cachedInputTokens: sql<number>`coalesce(sum(${aiRequest.cachedInputTokens}), 0)::float8`,
+    cacheWriteInputTokens: sql<number>`coalesce(sum(${aiRequest.cacheWriteInputTokens}), 0)::float8`,
+    // Input of the requests that reported cache counts: the hit rate's denominator.
+    cacheReportedInputTokens: sql<number>`coalesce(sum(${aiRequest.inputTokens}) filter (where ${aiRequest.cachedInputTokens} is not null), 0)::float8`,
     requests: sql<number>`count(*)::int`,
   };
   const compileMetricColumns = {
@@ -388,19 +443,32 @@ export async function getUsageDashboard(
       .select({
         slice: sql<AiSlice>`case
           when grouping(${aiDayExpr}) = 0 then 'day'
-          when grouping(${aiRequest.model}) = 0 then 'model'
+          when grouping(${aiRun.model}) = 0 and grouping(${aiRequest.provider}) = 0 then 'model_provider'
+          when grouping(${aiRun.model}) = 0 then 'model'
+          when grouping(${aiRequest.provider}) = 0 then 'provider'
           when grouping(${aiRun.projectId}) = 0 then 'project'
           when grouping(${aiRun.userId}) = 0 then 'member'
           else 'total'
         end`.as("slice"),
         day: aiDayExpr.as("day"),
-        model: aiRequest.model,
+        // The catalog model the run asked for, which the catalog prices.
+        model: aiRun.model,
+        provider: aiRequest.provider,
         projectId: aiRun.projectId,
         userId: aiRun.userId,
         chargedNanos: aiMetricColumns.chargedNanos.as("charged_nanos"),
         reservedNanos: aiMetricColumns.reservedNanos.as("reserved_nanos"),
         inputTokens: aiMetricColumns.inputTokens.as("input_tokens"),
         outputTokens: aiMetricColumns.outputTokens.as("output_tokens"),
+        cachedInputTokens: aiMetricColumns.cachedInputTokens.as(
+          "cached_input_tokens",
+        ),
+        cacheWriteInputTokens: aiMetricColumns.cacheWriteInputTokens.as(
+          "cache_write_input_tokens",
+        ),
+        cacheReportedInputTokens: aiMetricColumns.cacheReportedInputTokens.as(
+          "cache_reported_input_tokens",
+        ),
         requests: aiMetricColumns.requests.as("requests"),
         pendingRequests:
           sql<number>`count(*) filter (where ${aiRequest.status} in ('pending', 'priced'))::int`.as(
@@ -415,7 +483,7 @@ export async function getUsageDashboard(
       .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
       .where(and(aiScopeCondition, aiDateCondition))
       .groupBy(
-        sql`grouping sets ((), (${aiDayExpr}), (${aiRequest.model}), (${aiRun.projectId}), (${aiRun.userId}))`,
+        sql`grouping sets ((), (${aiDayExpr}), (${aiRun.model}), (${aiRequest.provider}), (${aiRun.model}, ${aiRequest.provider}), (${aiRun.projectId}), (${aiRun.userId}))`,
       ),
   );
   const aiQuery = db
@@ -455,6 +523,7 @@ export async function getUsageDashboard(
     orgAuditEvents,
     invoicesResult,
     stripeMeterSummary,
+    catalog,
   ] = await Promise.all([
     selectedOrg
       ? getOrganizationAiSettings(db, selectedOrg.id)
@@ -512,7 +581,43 @@ export async function getUsageDashboard(
       start: resolved.start,
       end: resolved.end,
     }),
+    models
+      ? models().catch((error: unknown) => {
+          console.error({ event: "ai_models_unavailable", error });
+          return null;
+        })
+      : Promise.resolve(null),
   ]);
+  const controls = selectedOrg
+    ? await organizationAiControls(db, {
+        organizationId: selectedOrg.id,
+        customerIds,
+        now,
+        models: catalog,
+      })
+    : null;
+
+  // Savings come from each model's catalog cache prices, so they are summed
+  // per model and provider, then up to each breakdown.
+  const prices = catalog && new Map(catalog.map((model) => [model.id, model]));
+  const cacheSavings = (key: "model" | "provider") => {
+    const sums = new Map<string | null, number>();
+    for (const row of aiRows)
+      if (row.slice === "model_provider" && prices)
+        sums.set(
+          row[key],
+          (sums.get(row[key]) ?? 0) +
+            cacheSavingsNanos(
+              row.model ? prices.get(row.model) : undefined,
+              row.cachedInputTokens,
+              row.cacheWriteInputTokens,
+            ),
+        );
+    return (value: string | null) =>
+      prices ? roundDollars((sums.get(value) ?? 0) / nanoDollars) : null;
+  };
+  const modelSavings = cacheSavings("model");
+  const providerSavings = cacheSavings("provider");
 
   const bySpend = (
     a: { chargedNanos: string; reservedNanos: string },
@@ -527,6 +632,7 @@ export async function getUsageDashboard(
   const aiTotals = aiSlice("total")[0];
   const aiDailyRows = aiSlice("day");
   const aiModelRows = aiSlice("model").sort(bySpend);
+  const aiProviderRows = aiSlice("provider").sort(bySpend);
   const aiProjectRows = aiSlice("project").sort(bySpend);
   const aiMemberRows = selectedOrg ? aiSlice("member").sort(bySpend) : [];
   const compileDailyRows = compileRows.filter((row) => row.slice === "day");
@@ -629,18 +735,13 @@ export async function getUsageDashboard(
     };
   }
 
-  const formatAiMetrics = (row: {
-    chargedNanos: string;
-    reservedNanos: string;
-    inputTokens: number;
-    outputTokens: number;
-    requests: number;
-  }) => ({
+  const formatAiMetrics = (row: (typeof aiRows)[number]) => ({
     chargedDollars: roundDollars(Number(row.chargedNanos) / nanoDollars),
     reservedDollars: roundDollars(Number(row.reservedNanos) / nanoDollars),
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
     requests: row.requests,
+    cache: promptCacheMetrics(row),
   });
 
   return {
@@ -671,9 +772,31 @@ export async function getUsageDashboard(
       totalInputTokens: aiTotals?.inputTokens ?? 0,
       totalOutputTokens: aiTotals?.outputTokens ?? 0,
       daily: dailyAi,
+      cache: promptCacheMetrics(
+        aiTotals ?? {
+          cachedInputTokens: 0,
+          cacheWriteInputTokens: 0,
+          cacheReportedInputTokens: 0,
+        },
+      ),
+      cacheSavingsDollars: prices
+        ? roundDollars(
+            aiModelRows.reduce(
+              (sum, row) => sum + (modelSavings(row.model) ?? 0),
+              0,
+            ),
+          )
+        : null,
+      provider: provider ?? null,
       byModel: aiModelRows.map((row) => ({
-        model: row.model,
+        model: row.model ?? "",
         ...formatAiMetrics(row),
+        cacheSavingsDollars: modelSavings(row.model),
+      })),
+      byProvider: aiProviderRows.map((row) => ({
+        provider: row.provider,
+        ...formatAiMetrics(row),
+        cacheSavingsDollars: providerSavings(row.provider),
       })),
       byProject: aiProjectRows.map((row) => ({
         projectId: row.projectId,
@@ -709,6 +832,7 @@ export async function getUsageDashboard(
       byProject: storageByProject,
     },
     seats: seatsSection,
+    controls,
     billing: {
       hasStripeCustomer: primaryCustomerId !== null,
       subscriptionStatus: activeSubscription?.status ?? null,

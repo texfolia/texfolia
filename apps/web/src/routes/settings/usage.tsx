@@ -35,15 +35,13 @@ function UsagePage() {
 
   return (
     <UsageDashboardView
-      key={`${dashboard.organization?.id ?? "personal"}-${dashboard.period.id}`}
+      key={`${dashboard.organization?.id ?? "personal"}-${dashboard.period.id}-${dashboard.ai.provider ?? ""}`}
       dashboard={dashboard}
       onSelectPeriod={(period) => {
-        void navigate({
-          search: {
-            organizationId: search.organizationId,
-            period,
-          },
-        });
+        void navigate({ search: { ...search, period } });
+      }}
+      onSelectProvider={(provider) => {
+        void navigate({ search: { ...search, provider } });
       }}
     />
   );
@@ -52,6 +50,7 @@ function UsagePage() {
 type UsageSearch = {
   organizationId?: string;
   period?: UsagePeriod;
+  provider?: string;
 };
 
 function validateUsageSearch(search: Record<string, unknown>): UsageSearch {
@@ -64,7 +63,11 @@ function validateUsageSearch(search: Record<string, unknown>): UsageSearch {
     (usagePeriods as readonly string[]).includes(search.period)
       ? (search.period as UsagePeriod)
       : undefined;
-  return { organizationId, period };
+  const provider =
+    typeof search.provider === "string" && search.provider
+      ? search.provider.slice(0, 200)
+      : undefined;
+  return { organizationId, period, provider };
 }
 
 export const Route = createFileRoute("/settings/usage")({
@@ -72,6 +75,7 @@ export const Route = createFileRoute("/settings/usage")({
   loaderDeps: ({ search }) => ({
     organizationId: search.organizationId,
     period: search.period,
+    provider: search.provider,
   }),
   loader: ({ deps }) => getUsageDashboard({ data: deps }),
   head: () => ({ meta: [{ title: "Usage | Texfolia" }] }),

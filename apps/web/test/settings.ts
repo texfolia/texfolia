@@ -274,7 +274,7 @@ try {
   const personalCsv = formatUsageCsv(personalDash);
   assert(personalCsv.includes("record_type,date,payer"));
   assert(
-    personalCsv.includes("ai_by_model,,Personal,,,model,0.750000,0.250000"),
+    personalCsv.includes("ai_by_model,,Personal,,,model,,0.750000,0.250000"),
   );
   // Regular org member cannot read org usage dashboard (403); outsider gets 404.
   await assert.rejects(

@@ -33,7 +33,11 @@ import {
 } from "#/lib/ai/assistant.functions";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import type { AssistantChange } from "#/lib/ai/revert";
-import { type AiConfiguration, aiConfigurationSchema } from "#/lib/ai/schema";
+import {
+  type AiConfiguration,
+  aiConfigurationSchema,
+  modelNotAllowedMessage,
+} from "#/lib/ai/schema";
 import {
   sendLatestMessage,
   type ThreadMode,
@@ -104,10 +108,7 @@ export function AssistantChat({
     outcomes?: RevertOutcome[];
   }>();
   const threadId = thread.id;
-  const defaultModel =
-    config.models.find((m) => m.id === config.defaultModel)?.id ??
-    config.models[0]?.id ??
-    "";
+  const defaultModel = config.defaultModel ?? config.models[0]?.id ?? "";
   const [model, setModel] = useState(thread.model ?? "");
   const [visibility, setVisibility] = useState<ThreadVisibility>(
     thread.visibility ?? "private",
@@ -249,6 +250,16 @@ export function AssistantChat({
   }, [reload]);
   const undoing = !!rollback && !rollback.outcomes;
   const selected = config.models.find((m) => m.id === (model || defaultModel));
+  // A saved model that can't be used here is explained, never swapped.
+  const unusableModel =
+    !selected && (model || defaultModel) && config.models.length > 0
+      ? config.organization
+        ? modelNotAllowedMessage(
+            model || defaultModel,
+            config.organization.name,
+          )
+        : "This model is no longer available. Choose another model."
+      : null;
   const remaining =
     config.monthlyCapDollars - config.spentDollars - config.reservedDollars;
   function chooseModel(value: string) {
@@ -458,11 +469,29 @@ export function AssistantChat({
             {error.message}
           </p>
         )}
-        {!config.models.length && (
+        {config.disabledReason ? (
           <p role="status" className="text-xs">
-            No models with tool support are available. Try again later.
+            {config.disabledReason}
+          </p>
+        ) : (
+          !config.models.length && (
+            <p role="status" className="text-xs">
+              No models with tool support are available. Try again later.
+            </p>
+          )
+        )}
+        {config.enabled && unusableModel && (
+          <p role="status" className="text-xs">
+            {unusableModel}
           </p>
         )}
+        {visibility === "private" &&
+          config.organization?.privateChatTitlesVisible && (
+            <p className="text-muted-foreground text-xs">
+              {config.organization.name} owners and admins can see this chat's
+              title on their usage page.
+            </p>
+          )}
         {remaining <= 0 && (
           <p role="status" className="text-xs">
             Monthly cap reached or reserved. Adjust your cap above, or wait for
@@ -481,7 +510,7 @@ export function AssistantChat({
             onChange: chooseModel,
           }}
           busy={active}
-          disabled={!selected || remaining <= 0}
+          disabled={!selected || remaining <= 0 || !config.enabled}
           onValueChange={setInput}
           onSend={(content) => {
             setInput("");

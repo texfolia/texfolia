@@ -14,7 +14,11 @@ import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { AiPayer } from "#/lib/billing/entitlements";
-import { reconcileAiUsage, reserveAiRequest } from "#/lib/billing/metering";
+import {
+  reconcileAiUsage,
+  recordRunUsage,
+  reserveAiRequest,
+} from "#/lib/billing/metering";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
 import { withBuckets } from "#/lib/storage/buckets";
 
@@ -85,6 +89,7 @@ export function meteredGatewayFetch({
   payer,
   model,
   checkAccess,
+  onReserved,
   fetcher = fetch,
 }: {
   db: Db;
@@ -93,6 +98,8 @@ export function meteredGatewayFetch({
   payer: AiPayer;
   model: AiModel;
   checkAccess?: () => Promise<void> | void;
+  /** Called with each request's ID once it is reserved, before it is sent. */
+  onReserved?: (requestId: string) => void;
   fetcher?: AiFetch;
 }) {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -128,6 +135,7 @@ export function meteredGatewayFetch({
       model: model.id,
       reservedNanos,
     });
+    onReserved?.(reserved.id);
     const headers = new Headers(init.headers);
     headers.set(
       "cf-aig-metadata",
@@ -436,20 +444,19 @@ export class ProjectAgents extends DurableObject<Env> {
       }
     };
 
+    // Requests run one at a time, so a response's usage is the latest request's.
+    let currentRequest: string | undefined;
     const middleware: ChatMiddleware = {
       name: "texfolia-usage",
       onConfig: (_ctx, config) => ({
         providerMessages: compactHistory(config.messages),
       }),
-      onUsage: async (_ctx, usage) => {
-        await db
-          .update(aiRun)
-          .set({
-            inputTokens: sql`${aiRun.inputTokens} + ${usage.promptTokens}`,
-            outputTokens: sql`${aiRun.outputTokens} + ${usage.completionTokens}`,
-          })
-          .where(eq(aiRun.id, payload.runId));
-      },
+      onUsage: (_ctx, usage) =>
+        recordRunUsage(db, {
+          runId: payload.runId,
+          requestId: currentRequest,
+          usage,
+        }),
       onFinish: () => {
         outcome = "succeeded";
       },
@@ -484,6 +491,9 @@ export class ProjectAgents extends DurableObject<Env> {
           payer: payload.payer,
           model: payload.model,
           checkAccess: () => live.abort.signal.throwIfAborted(),
+          onReserved: (requestId) => {
+            currentRequest = requestId;
+          },
         }),
       });
 

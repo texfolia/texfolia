@@ -42,11 +42,13 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiCompileProjectIdRouteImport } from './routes/api/compile.$projectId'
 import { Route as ApiHealthIndexRouteImport } from './routes/api/health.index'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage.export'
+import { Route as SettingsUsageRunsRouteImport } from './routes/settings/usage_.runs'
 import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration.$projectId.index'
 import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api/pdf.$projectId.$jobId'
 import { Route as ApiProjectsProjectIdMetadataRouteImport } from './routes/api/projects.$projectId.metadata'
 import { Route as ApiSourcesProjectIdNodeIdRouteImport } from './routes/api/sources.$projectId.$nodeId'
 import { Route as ApiSynctexProjectIdJobIdRouteImport } from './routes/api/synctex.$projectId.$jobId'
+import { Route as ApiUsageRunsExportRouteImport } from './routes/api/usage.runs.export'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -214,6 +216,11 @@ const ApiUsageExportRoute = ApiUsageExportRouteImport.update({
   path: '/api/usage/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsUsageRunsRoute = SettingsUsageRunsRouteImport.update({
+  id: '/usage_/runs',
+  path: '/usage/runs',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
 const ApiCollaborationProjectIdIndexRoute =
   ApiCollaborationProjectIdIndexRouteImport.update({
     id: '/api/collaboration/$projectId/',
@@ -243,6 +250,11 @@ const ApiSynctexProjectIdJobIdRoute =
     path: '/api/synctex/$projectId/$jobId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiUsageRunsExportRoute = ApiUsageRunsExportRouteImport.update({
+  id: '/api/usage/runs/export',
+  path: '/api/usage/runs/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -277,11 +289,13 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
+  '/settings/usage/runs': typeof SettingsUsageRunsRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
   '/api/synctex/$projectId/$jobId': typeof ApiSynctexProjectIdJobIdRoute
+  '/api/usage/runs/export': typeof ApiUsageRunsExportRoute
   '/api/collaboration/$projectId/': typeof ApiCollaborationProjectIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -316,11 +330,13 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
+  '/settings/usage/runs': typeof SettingsUsageRunsRoute
   '/api/health': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
   '/api/synctex/$projectId/$jobId': typeof ApiSynctexProjectIdJobIdRoute
+  '/api/usage/runs/export': typeof ApiUsageRunsExportRoute
   '/api/collaboration/$projectId': typeof ApiCollaborationProjectIdIndexRoute
 }
 export interface FileRoutesById {
@@ -357,11 +373,13 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
+  '/settings/usage_/runs': typeof SettingsUsageRunsRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
   '/api/sources/$projectId/$nodeId': typeof ApiSourcesProjectIdNodeIdRoute
   '/api/synctex/$projectId/$jobId': typeof ApiSynctexProjectIdJobIdRoute
+  '/api/usage/runs/export': typeof ApiUsageRunsExportRoute
   '/api/collaboration/$projectId/': typeof ApiCollaborationProjectIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -399,11 +417,13 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
+    | '/settings/usage/runs'
     | '/api/health/'
     | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
     | '/api/synctex/$projectId/$jobId'
+    | '/api/usage/runs/export'
     | '/api/collaboration/$projectId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -438,11 +458,13 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
+    | '/settings/usage/runs'
     | '/api/health'
     | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
     | '/api/synctex/$projectId/$jobId'
+    | '/api/usage/runs/export'
     | '/api/collaboration/$projectId'
   id:
     | '__root__'
@@ -478,11 +500,13 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
+    | '/settings/usage_/runs'
     | '/api/health/'
     | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
     | '/api/sources/$projectId/$nodeId'
     | '/api/synctex/$projectId/$jobId'
+    | '/api/usage/runs/export'
     | '/api/collaboration/$projectId/'
   fileRoutesById: FileRoutesById
 }
@@ -516,6 +540,7 @@ export interface RootRouteChildren {
   ApiProjectsProjectIdMetadataRoute: typeof ApiProjectsProjectIdMetadataRoute
   ApiSourcesProjectIdNodeIdRoute: typeof ApiSourcesProjectIdNodeIdRoute
   ApiSynctexProjectIdJobIdRoute: typeof ApiSynctexProjectIdJobIdRoute
+  ApiUsageRunsExportRoute: typeof ApiUsageRunsExportRoute
   ApiCollaborationProjectIdIndexRoute: typeof ApiCollaborationProjectIdIndexRoute
 }
 
@@ -752,6 +777,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUsageExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/usage_/runs': {
+      id: '/settings/usage_/runs'
+      path: '/usage/runs'
+      fullPath: '/settings/usage/runs'
+      preLoaderRoute: typeof SettingsUsageRunsRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
     '/api/collaboration/$projectId/': {
       id: '/api/collaboration/$projectId/'
       path: '/api/collaboration/$projectId'
@@ -787,6 +819,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSynctexProjectIdJobIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/usage/runs/export': {
+      id: '/api/usage/runs/export'
+      path: '/api/usage/runs/export'
+      fullPath: '/api/usage/runs/export'
+      preLoaderRoute: typeof ApiUsageRunsExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -799,6 +838,7 @@ interface SettingsRouteRouteChildren {
   SettingsPreferencesRoute: typeof SettingsPreferencesRoute
   SettingsUsageRoute: typeof SettingsUsageRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
+  SettingsUsageRunsRoute: typeof SettingsUsageRunsRoute
 }
 
 const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
@@ -810,6 +850,7 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsPreferencesRoute: SettingsPreferencesRoute,
   SettingsUsageRoute: SettingsUsageRoute,
   SettingsIndexRoute: SettingsIndexRoute,
+  SettingsUsageRunsRoute: SettingsUsageRunsRoute,
 }
 
 const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
@@ -846,6 +887,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiProjectsProjectIdMetadataRoute: ApiProjectsProjectIdMetadataRoute,
   ApiSourcesProjectIdNodeIdRoute: ApiSourcesProjectIdNodeIdRoute,
   ApiSynctexProjectIdJobIdRoute: ApiSynctexProjectIdJobIdRoute,
+  ApiUsageRunsExportRoute: ApiUsageRunsExportRoute,
   ApiCollaborationProjectIdIndexRoute: ApiCollaborationProjectIdIndexRoute,
 }
 export const routeTree = rootRouteImport

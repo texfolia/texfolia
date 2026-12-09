@@ -10,6 +10,9 @@ import {
   computeCapUtilizationPercent,
   escapeCsvCell,
   formatUsageCsv,
+  cacheSavingsNanos,
+  formatUsageRunsCsv,
+  promptCacheMetrics,
   resolveUsagePeriod,
   type UsageDashboard,
 } from "./usage-analytics";
@@ -201,6 +204,11 @@ describe("CSV export", () => {
   });
 
   test("serializes visible personal and organization series without leaking unpopulated sections", () => {
+    const cache = {
+      cachedInputTokens: 300,
+      cacheWriteInputTokens: 0,
+      hitRatePercent: 15,
+    };
     const baseDashboard: UsageDashboard = {
       scope: "organization",
       payerLabel: "Acme Lab",
@@ -223,6 +231,9 @@ describe("CSV export", () => {
         needsReview: false,
         totalInputTokens: 2000,
         totalOutputTokens: 800,
+        cache,
+        cacheSavingsDollars: 0.001,
+        provider: null,
         daily: [
           {
             date: "2026-11-01",
@@ -242,6 +253,20 @@ describe("CSV export", () => {
             inputTokens: 2000,
             outputTokens: 800,
             requests: 4,
+            cache,
+            cacheSavingsDollars: 0.001,
+          },
+        ],
+        byProvider: [
+          {
+            provider: "openai",
+            chargedDollars: 3.5,
+            reservedDollars: 0.25,
+            inputTokens: 2000,
+            outputTokens: 800,
+            requests: 4,
+            cache,
+            cacheSavingsDollars: 0.001,
           },
         ],
         byProject: [
@@ -253,6 +278,7 @@ describe("CSV export", () => {
             inputTokens: 2000,
             outputTokens: 800,
             requests: 4,
+            cache,
           },
         ],
         byMember: [
@@ -265,6 +291,7 @@ describe("CSV export", () => {
             inputTokens: 2000,
             outputTokens: 800,
             requests: 4,
+            cache,
           },
         ],
         stripeMeterSummary: {
@@ -315,6 +342,7 @@ describe("CSV export", () => {
         monthlyRateUsd: 20,
         history: [{ date: "2026-11-01", seats: 4, source: "current" }],
       },
+      controls: null,
       billing: {
         hasStripeCustomer: true,
         subscriptionStatus: "active",
@@ -356,14 +384,19 @@ describe("CSV export", () => {
 
     expect(lines[0]).toContain("record_type,date,payer,member,project,model");
     expect(csv).toContain(
-      "daily,2026-11-01,Acme Lab,,,,3.500000,0.250000,3.750000,2000,800,4,2,1,1.25,,4",
+      "daily,2026-11-01,Acme Lab,,,,,3.500000,0.250000,3.750000,2000,800,,,,,4,2,1,1.25,,4",
     );
-    expect(csv).toContain("ai_by_model,,Acme Lab,,,openai/gpt-5,3.500000");
-    expect(csv).toContain(`ai_by_project,,Acme Lab,,"'=Paper, 2026",,3.500000`);
-    expect(csv).toContain("ai_by_member,,Acme Lab,ada@example.com,,,3.500000");
+    expect(csv).toContain(
+      "ai_by_model,,Acme Lab,,,openai/gpt-5,,3.500000,0.250000,,2000,800,300,0,15.0,0.001000,4",
+    );
+    expect(csv).toContain("ai_by_provider,,Acme Lab,,,,openai,3.500000");
+    expect(csv).toContain(
+      `ai_by_project,,Acme Lab,,"'=Paper, 2026",,,3.500000`,
+    );
+    expect(csv).toContain("ai_by_member,,Acme Lab,ada@example.com,,,,3.500000");
     expect(csv).toContain("storage_by_project");
     expect(csv).toContain(
-      "invoice,2026-11-01,Acme Lab,,,,,,,,,,,,,,,80.00,10.40,90.40,paid",
+      "invoice,2026-11-01,Acme Lab,,,,,,,,,,,,,,,,,,,,80.00,10.40,90.40,paid",
     );
   });
 });
@@ -536,5 +569,79 @@ describe("getUsageDashboard authorization", () => {
       expect(err).toBeInstanceOf(BillingError);
       expect((err as BillingError).status).toBe(403);
     }
+  });
+});
+
+describe("prompt cache metrics", () => {
+  test("rate cached input over requests that reported cache counts", () => {
+    expect(
+      promptCacheMetrics({
+        cachedInputTokens: 750,
+        cacheWriteInputTokens: 100,
+        cacheReportedInputTokens: 1000,
+      }),
+    ).toEqual({
+      cachedInputTokens: 750,
+      cacheWriteInputTokens: 100,
+      hitRatePercent: 75,
+    });
+    expect(
+      promptCacheMetrics({
+        cachedInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        cacheReportedInputTokens: 0,
+      }).hitRatePercent,
+    ).toBeNull();
+  });
+
+  test("estimate savings from catalog cache prices, after markup", () => {
+    const prices = {
+      inputPrice: 3e-6,
+      cacheReadPrice: 3e-7,
+      cacheWritePrice: 3.75e-6,
+    };
+
+    // 1,000 reads save $2.70/M each, 100 writes cost $0.75/M more, plus 20%.
+    expect(cacheSavingsNanos(prices, 1000, 100)).toBe(3_150_000);
+    expect(cacheSavingsNanos({ inputPrice: 3e-6 }, 1000, 100)).toBe(0);
+    expect(cacheSavingsNanos(undefined, 1000, 0)).toBe(0);
+  });
+});
+
+describe("runs CSV", () => {
+  test("writes one escaped row per run", () => {
+    const csv = formatUsageRunsCsv(
+      [
+        {
+          id: "run_1",
+          createdAt: "2026-12-01T10:00:00.000Z",
+          durationMs: 12_345,
+          status: "succeeded",
+          userId: "user_1",
+          memberName: "Ada",
+          memberEmail: "ada@example.com",
+          projectId: "proj_1",
+          projectName: "=Paper, 2026",
+          threadId: "thread_1",
+          chatTitle: "Fix the intro",
+          model: "anthropic/claude-sonnet-4-5",
+          provider: "anthropic",
+          requests: 3,
+          pendingRequests: 0,
+          inputTokens: 9000,
+          cachedInputTokens: 6000,
+          outputTokens: 400,
+          chargedDollars: 0.0123,
+          reservedDollars: 0,
+        },
+      ],
+      "Acme Lab",
+    );
+    const [header, row] = csv.trim().split("\n");
+
+    expect(header).toStartWith("started_at,run_id,payer,member,project,chat");
+    expect(row).toBe(
+      `2026-12-01T10:00:00.000Z,run_1,Acme Lab,ada@example.com,"'=Paper, 2026",Fix the intro,anthropic/claude-sonnet-4-5,anthropic,succeeded,12.3,3,9000,6000,400,0.012300,0.000000`,
+    );
   });
 });

@@ -10,6 +10,10 @@ import {
 } from "@texfolia/ui/components/card";
 import { Input } from "@texfolia/ui/components/input";
 import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@texfolia/ui/components/native-select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -32,10 +36,20 @@ import { lazy, Suspense, useState } from "react";
 import { saveOrganizationCap } from "#/lib/billing/billing.functions";
 import { formatBytes } from "#/lib/billing/format-bytes";
 import type {
+  PromptCacheMetrics,
   UsageDashboard,
   UsagePeriod,
+  UsageRunFilters,
 } from "#/lib/billing/usage-analytics";
 import { saveAccountAiSettings } from "#/lib/settings/account-settings.functions";
+
+import { OrganizationAiControlsCard } from "./organization-ai-controls";
+import {
+  formatCompactNumber,
+  formatHitRate,
+  formatUsd,
+  type UsageRunsSearch,
+} from "./usage-format";
 
 const AiBreakdownBarChart = lazy(async () => ({
   default: (await import("./usage-charts")).AiBreakdownBarChart,
@@ -53,14 +67,6 @@ const SeatHistoryChart = lazy(async () => ({
   default: (await import("./usage-charts")).SeatHistoryChart,
 }));
 
-const formatUsd = (amount: number, maxFractionDigits = 4) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: maxFractionDigits,
-  }).format(amount);
-
 const chartFallback = <div className="bg-muted/30 h-56 rounded-lg" />;
 
 const PERIOD_OPTIONS: { id: UsagePeriod; label: string }[] = [
@@ -70,21 +76,22 @@ const PERIOD_OPTIONS: { id: UsagePeriod; label: string }[] = [
   { id: "last_90_days", label: "Last 90 days" },
 ];
 
-const formatCompactNumber = (value: number) =>
-  new Intl.NumberFormat("en-US", {
-    notation: value >= 10_000 ? "compact" : "standard",
-    maximumFractionDigits: 1,
-  }).format(value);
-
 type AiBreakdownRow = {
   key: string;
   label: string;
-  cell: React.ReactNode;
+  /** Shown under the label, such as a member's email. */
+  detail?: string;
+  mono?: boolean;
+  /** The detail view's filters for this row's runs. */
+  filters: UsageRunFilters;
   requests: number;
   inputTokens: number;
   outputTokens: number;
   chargedDollars: number;
   reservedDollars: number;
+  cache: PromptCacheMetrics;
+  /** Model and provider rows only: savings need the model's cache prices. */
+  cacheSavingsDollars?: number | null;
 };
 
 function AiBreakdownTab({
@@ -93,13 +100,17 @@ function AiBreakdownTab({
   ariaLabel,
   columnLabel,
   rows,
+  scope,
 }: {
   value: string;
   emptyText: string;
   ariaLabel: string;
   columnLabel: string;
   rows: AiBreakdownRow[];
+  /** Where each row's runs are, before the row's own filters. */
+  scope: UsageRunsSearch;
 }) {
+  const savings = rows.some((row) => row.cacheSavingsDollars != null);
   return (
     <TabsContent value={value} className="mt-4 flex flex-col gap-4">
       {rows.length === 0 ? (
@@ -115,6 +126,12 @@ function AiBreakdownTab({
                 <TableHead>{columnLabel}</TableHead>
                 <TableHead className="text-right">Requests</TableHead>
                 <TableHead className="text-right">Tokens</TableHead>
+                <TableHead className="text-right">Cached input</TableHead>
+                {savings && (
+                  <TableHead className="text-right">
+                    Cache savings (est.)
+                  </TableHead>
+                )}
                 <TableHead className="text-right">Charged (pre-tax)</TableHead>
                 <TableHead className="text-right">Reserved</TableHead>
               </TableRow>
@@ -122,13 +139,44 @@ function AiBreakdownTab({
             <TableBody>
               {rows.map((row) => (
                 <TableRow key={row.key}>
-                  {row.cell}
+                  <TableCell>
+                    <Link
+                      to="/settings/usage/runs"
+                      search={{ ...scope, ...row.filters }}
+                      className={`font-medium underline-offset-4 hover:underline ${row.mono ? "font-mono text-xs" : ""}`}
+                      aria-label={`View runs for ${row.label}`}
+                    >
+                      {row.label}
+                    </Link>
+                    {row.detail && (
+                      <div className="text-muted-foreground text-xs">
+                        {row.detail}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {row.requests}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatCompactNumber(row.inputTokens + row.outputTokens)}
                   </TableCell>
+                  <TableCell
+                    className="text-right tabular-nums"
+                    title={`${row.cache.cachedInputTokens.toLocaleString()} cached input tokens`}
+                  >
+                    {formatCompactNumber(row.cache.cachedInputTokens)}
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {formatHitRate(row.cache)}
+                    </span>
+                  </TableCell>
+                  {savings && (
+                    <TableCell className="text-right tabular-nums">
+                      {row.cacheSavingsDollars == null
+                        ? "—"
+                        : formatUsd(row.cacheSavingsDollars)}
+                    </TableCell>
+                  )}
                   <TableCell className="text-right tabular-nums">
                     {formatUsd(row.chargedDollars)}
                   </TableCell>
@@ -148,9 +196,11 @@ function AiBreakdownTab({
 export function UsageDashboardView({
   dashboard,
   onSelectPeriod,
+  onSelectProvider,
 }: {
   dashboard: UsageDashboard;
   onSelectPeriod: (period: UsagePeriod) => void;
+  onSelectProvider: (provider: string | undefined) => void;
 }) {
   const router = useRouter();
   const [aiChartMode, setAiChartMode] = useState<"cumulative" | "daily">(
@@ -169,6 +219,15 @@ export function UsageDashboardView({
   if (dashboard.organization) {
     exportParams.set("organizationId", dashboard.organization.id);
   }
+  if (dashboard.ai.provider)
+    exportParams.set("provider", dashboard.ai.provider);
+  const runsScope: UsageRunsSearch = {
+    organizationId: dashboard.organization?.id,
+    period: dashboard.period.id,
+    provider: dashboard.ai.provider ?? undefined,
+  };
+  const providerLabel = (provider: string | null) =>
+    provider ?? "Not priced yet";
   const exportHref = `/api/usage/export?${exportParams.toString()}`;
 
   const totalTokens =
@@ -295,6 +354,42 @@ export function UsageDashboardView({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <label htmlFor="ai-provider" className="text-muted-foreground">
+          AI provider
+        </label>
+        <NativeSelect
+          id="ai-provider"
+          size="sm"
+          value={dashboard.ai.provider ?? ""}
+          onChange={(event) =>
+            onSelectProvider(event.target.value || undefined)
+          }
+        >
+          <NativeSelectOption value="">All providers</NativeSelectOption>
+          {dashboard.ai.provider ? (
+            <NativeSelectOption value={dashboard.ai.provider}>
+              {dashboard.ai.provider}
+            </NativeSelectOption>
+          ) : (
+            dashboard.ai.byProvider.flatMap((row) =>
+              row.provider
+                ? [
+                    <NativeSelectOption key={row.provider} value={row.provider}>
+                      {row.provider}
+                    </NativeSelectOption>,
+                  ]
+                : [],
+            )
+          )}
+        </NativeSelect>
+        {dashboard.ai.provider && (
+          <span className="text-muted-foreground text-xs">
+            AI figures show {dashboard.ai.provider} only.
+          </span>
+        )}
+      </div>
+
       {/* KPI summary cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
@@ -351,6 +446,16 @@ export function UsageDashboardView({
           <CardContent className="text-muted-foreground flex flex-col gap-1 text-xs tabular-nums">
             <p>Input: {formatCompactNumber(dashboard.ai.totalInputTokens)}</p>
             <p>Output: {formatCompactNumber(dashboard.ai.totalOutputTokens)}</p>
+            <p>
+              Cached:{" "}
+              {formatCompactNumber(dashboard.ai.cache.cachedInputTokens)} (
+              {formatHitRate(dashboard.ai.cache)} hit rate)
+            </p>
+            {dashboard.ai.cacheSavingsDollars !== null && (
+              <p title="Estimated from the models' current cache prices, after markup">
+                Cache savings: ~{formatUsd(dashboard.ai.cacheSavingsDollars, 2)}
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -516,19 +621,29 @@ export function UsageDashboardView({
         </CardContent>
       </Card>
 
-      {/* AI Breakdowns: Model / Project / Member */}
+      {dashboard.organization && dashboard.controls && (
+        <OrganizationAiControlsCard
+          organizationId={dashboard.organization.id}
+          controls={dashboard.controls}
+          runsScope={runsScope}
+        />
+      )}
+
+      {/* AI Breakdowns: Model / Provider / Project / Member */}
       <Card>
         <CardHeader>
           <CardTitle>AI spend breakdown</CardTitle>
           <CardDescription>
-            Pre-tax spend and token usage by model, project
-            {dashboard.organization ? ", and organization member" : ""}.
+            Pre-tax spend, tokens and prompt caching by model, provider, project
+            {dashboard.organization ? " and organization member" : ""}. Open a
+            row to see its runs.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="model">
             <TabsList>
               <TabsTrigger value="model">By model</TabsTrigger>
+              <TabsTrigger value="provider">By provider</TabsTrigger>
               <TabsTrigger value="project">By project</TabsTrigger>
               {dashboard.organization && (
                 <TabsTrigger value="member">By member</TabsTrigger>
@@ -540,15 +655,27 @@ export function UsageDashboardView({
               emptyText="No AI usage recorded in this period."
               ariaLabel="AI spend by model"
               columnLabel="Model"
+              scope={runsScope}
               rows={dashboard.ai.byModel.map((row) => ({
                 ...row,
                 key: row.model,
                 label: row.model,
-                cell: (
-                  <TableCell className="font-mono text-xs">
-                    {row.model}
-                  </TableCell>
-                ),
+                mono: true,
+                filters: { model: row.model },
+              }))}
+            />
+            <AiBreakdownTab
+              value="provider"
+              emptyText="No AI usage recorded in this period."
+              ariaLabel="AI spend by provider"
+              columnLabel="Provider"
+              scope={runsScope}
+              rows={dashboard.ai.byProvider.map((row) => ({
+                ...row,
+                key: row.provider ?? "",
+                label: providerLabel(row.provider),
+                // Unpriced requests have no provider to filter by.
+                filters: row.provider ? { provider: row.provider } : {},
               }))}
             />
             <AiBreakdownTab
@@ -556,11 +683,12 @@ export function UsageDashboardView({
               emptyText="No project AI usage recorded in this period."
               ariaLabel="AI spend by project"
               columnLabel="Project"
+              scope={runsScope}
               rows={dashboard.ai.byProject.map((row) => ({
                 ...row,
                 key: row.projectId,
                 label: row.projectName,
-                cell: <TableCell>{row.projectName}</TableCell>,
+                filters: { projectId: row.projectId },
               }))}
             />
             {dashboard.organization && (
@@ -569,20 +697,13 @@ export function UsageDashboardView({
                 emptyText="No member AI usage billed to this organization in this period."
                 ariaLabel="AI spend by organization member"
                 columnLabel="Member"
+                scope={runsScope}
                 rows={dashboard.ai.byMember.map((row) => ({
                   ...row,
                   key: row.userId,
                   label: row.name || row.email,
-                  cell: (
-                    <TableCell>
-                      <div className="font-medium">{row.name}</div>
-                      {row.email && (
-                        <div className="text-muted-foreground text-xs">
-                          {row.email}
-                        </div>
-                      )}
-                    </TableCell>
-                  ),
+                  detail: row.name ? row.email : undefined,
+                  filters: { memberId: row.userId },
                 }))}
               />
             )}

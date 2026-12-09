@@ -29,12 +29,15 @@ export const Route = createFileRoute("/api/usage/export")({
         const period = parsePeriod(url.searchParams.get("period"));
         const rawOrg = url.searchParams.get("organizationId")?.trim();
         const organizationId = rawOrg || undefined;
+        const provider =
+          url.searchParams.get("provider")?.trim().slice(0, 200) || undefined;
 
         try {
           const dashboard = await getUsageDashboard(context.db, {
             userId: session.user.id,
             organizationId,
             period,
+            provider,
           });
           const csv = formatUsageCsv(dashboard);
           const slug = dashboard.organization

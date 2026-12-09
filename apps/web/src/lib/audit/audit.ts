@@ -28,6 +28,9 @@ const organizationAuditActions = [
   "billing.seats_updated",
   "billing.payment_failed",
   "billing.ai_cap_updated",
+  "billing.ai_member_updated",
+  "billing.ai_models_updated",
+  "billing.ai_chat_titles_updated",
   "project.share_link_created",
   "project.share_link_revoked",
   "project.organization_role_updated",
@@ -327,6 +330,37 @@ export function describeAuditEvent(
           : "Updated monthly AI spend cap",
       );
     }
+    case "billing.ai_member_updated": {
+      const changes: string[] = [];
+      if (typeof m.assistantEnabled === "boolean")
+        changes.push(m.assistantEnabled ? "assistant on" : "assistant off");
+      if ("monthlyCapDollars" in m) {
+        const cap = num(m, "monthlyCapDollars");
+        changes.push(
+          cap === null ? "no member cap" : `${cap.toFixed(2)} monthly cap`,
+        );
+      }
+      return out(
+        email
+          ? `Updated AI controls for ${email}`
+          : "Updated member AI controls",
+        changes.length ? changes.join(", ") : null,
+      );
+    }
+    case "billing.ai_models_updated": {
+      const count = num(m, "modelCount");
+      return out(
+        count === null
+          ? "Allowed all AI models"
+          : `Limited AI to ${count} ${count === 1 ? "model" : "models"}`,
+      );
+    }
+    case "billing.ai_chat_titles_updated":
+      return out(
+        m.privateChatTitlesVisible === true
+          ? "Showed private AI chat titles to owners and admins"
+          : "Hid private AI chat titles from owners and admins",
+      );
     case "project.share_link_created":
       return out(
         projectName

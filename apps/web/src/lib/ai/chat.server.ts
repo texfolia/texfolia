@@ -12,12 +12,17 @@ import { and, eq, getColumns, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import type { Auth } from "#/lib/auth/auth";
-import { aiEntitlement } from "#/lib/billing/entitlements";
+import { type AiPayer, aiEntitlement } from "#/lib/billing/entitlements";
 import {
   aiSpend,
+  assistantOffMessage,
   ensureAiSubscription,
   getAiSettings,
+  getOrganizationAiMember,
+  getOrganizationAiSettings,
+  organizationAllowsModel,
   reconcileAiUsage,
+  recordRunUsage,
 } from "#/lib/billing/metering";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
@@ -36,6 +41,7 @@ import {
   type AiModel,
   aiPreferencesSchema,
   maxOutputTokens,
+  modelNotAllowedMessage,
 } from "./schema";
 import {
   type StoredMessage,
@@ -137,22 +143,67 @@ export async function readAiBody(request: Request) {
   }
 }
 
+/**
+ * What an organization lets this member do when it pays: whether the assistant
+ * is on for them, and which of the models on offer they may use.
+ */
+export async function organizationAiPolicy(
+  db: Db,
+  payer: Pick<AiPayer, "organizationId">,
+  userId: string,
+  models: AiModel[],
+) {
+  if (!payer.organizationId)
+    return {
+      disabledReason: null,
+      models,
+      catalog: models,
+      organization: null,
+    };
+  const [settings, member, organization] = await Promise.all([
+    getOrganizationAiSettings(db, payer.organizationId),
+    getOrganizationAiMember(db, payer.organizationId, userId),
+    db.query.organization.findFirst({
+      columns: { name: true },
+      where: { id: payer.organizationId },
+    }),
+  ]);
+  return {
+    disabledReason: member.assistantEnabled ? null : assistantOffMessage,
+    models: models.filter((model) =>
+      organizationAllowsModel(settings.allowedModels, model.id),
+    ),
+    catalog: models,
+    organization: {
+      name: organization?.name ?? "Your organization",
+      privateChatTitlesVisible: settings.privateChatTitlesVisible,
+    },
+  };
+}
+
 export async function assistantConfiguration({
   db,
   userId,
+  payer,
   config,
 }: {
   db: Db;
   userId: string;
+  /** Who pays in this project; an organization may limit the assistant. */
+  payer: Pick<AiPayer, "organizationId">;
   config: AiConfig;
 }) {
   const settings = await getAiSettings(db, userId);
-  const [models, spend] = await Promise.all([
-    gatewayModels(config),
+  const [{ models, disabledReason, organization }, spend] = await Promise.all([
+    gatewayModels(config).then((models) =>
+      organizationAiPolicy(db, payer, userId, models),
+    ),
     aiSpend(db, userId),
   ]);
   return {
-    enabled: true,
+    enabled: disabledReason === null,
+    disabledReason,
+    organization,
     models,
     defaultModel: settings.defaultModel,
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
@@ -166,11 +217,13 @@ export async function assistantConfiguration({
 export async function updateAiPreferences({
   db,
   userId,
+  payer,
   config,
   body,
 }: {
   db: Db;
   userId: string;
+  payer: Pick<AiPayer, "organizationId">;
   config: AiConfig;
   body: unknown;
 }) {
@@ -197,7 +250,7 @@ export async function updateAiPreferences({
       ),
     })
     .where(eq(aiSettings.userId, userId));
-  return assistantConfiguration({ db, userId, config });
+  return assistantConfiguration({ db, userId, payer, config });
 }
 
 /** Attaches a live SSE stream to an active run in the project's agent runtime. */
@@ -378,11 +431,15 @@ export async function runAssistant({
     if (!clientRunId.success || params.threadId.length > 200)
       throw new AiError("Invalid chat identifier", 400);
     // Stripe is asked, rarely, before any transaction opens.
-    const [settings, models] = await Promise.all([
-      getAiSettings(db, userId),
-      gatewayModels(config),
-      ensureAiSubscription({ db, config, payer }),
-    ]);
+    const [settings, { models, catalog, disabledReason, organization }] =
+      await Promise.all([
+        getAiSettings(db, userId),
+        gatewayModels(config).then((models) =>
+          organizationAiPolicy(db, payer, userId, models),
+        ),
+        ensureAiSubscription({ db, config, payer }),
+      ]);
+    if (disabledReason) throw new AiError(disabledReason, 403);
     if (settings.monthlyCapNanos === 0)
       throw new AiError(
         "AI spending is paused. Raise your cap to continue.",
@@ -392,16 +449,38 @@ export async function runAssistant({
       const modelId =
         override.model ?? threadModel ?? settings.defaultModel ?? models[0]?.id;
       const chosen = models.find((m) => m.id === modelId);
-      if (!chosen) throw new AiError("Choose an available model.", 400);
-      return chosen;
+      if (chosen) return chosen;
+      // Say which model and why, rather than quietly switching models.
+      const offered = modelId && catalog.find((m) => m.id === modelId);
+      if (organization && offered)
+        throw new AiError(
+          modelNotAllowedMessage(offered.name, organization.name),
+          403,
+        );
+      if (organization && !models.length)
+        throw new AiError(
+          `${organization.name} doesn't allow any of the available models. Ask an organization owner or admin to allow one.`,
+          403,
+        );
+      throw new AiError(
+        modelId
+          ? "This model is no longer available. Choose another model."
+          : "No models are available. Try again later.",
+        400,
+      );
     };
-    const insertRun = async (client: Pick<Db, "insert">, chosen: AiModel) => {
+    const insertRun = async (
+      client: Pick<Db, "insert">,
+      chosen: AiModel,
+      threadId?: string,
+    ) => {
       const [inserted] = await client
         .insert(aiRun)
         .values({
           clientRunId: clientRunId.output,
           userId,
           projectId,
+          threadId,
           model: chosen.id,
           stripeCustomerId: payer.customerId,
           stripeSubscriptionId: payer.subscriptionId,
@@ -474,7 +553,7 @@ export async function runAssistant({
         );
         const chosen = chooseModel(thread.model);
         // Before any message changes, so a replayed request cannot rewrite the chat.
-        const inserted = await insertRun(tx, chosen);
+        const inserted = await insertRun(tx, chosen, thread.id);
         const retryAt = history.findIndex(
           (message) =>
             message.id === userMessage.output.id && message.role === "user",
@@ -576,20 +655,18 @@ export async function runAssistant({
     if (request.signal.aborted) abort.abort();
     const timeout = setTimeout(() => abort.abort(), 60_000);
     let outcome: typeof run.status = "aborted";
+    let currentRequest: string | undefined;
     const middleware: ChatMiddleware = {
       name: "texfolia-usage",
       onConfig: (_ctx, cfg) => ({
         providerMessages: compactHistory(cfg.messages),
       }),
-      onUsage: async (_ctx, usage) => {
-        await db
-          .update(aiRun)
-          .set({
-            inputTokens: sql`${aiRun.inputTokens} + ${usage.promptTokens}`,
-            outputTokens: sql`${aiRun.outputTokens} + ${usage.completionTokens}`,
-          })
-          .where(eq(aiRun.id, run.id));
-      },
+      onUsage: (_ctx, usage) =>
+        recordRunUsage(db, {
+          runId: run.id,
+          requestId: currentRequest,
+          usage,
+        }),
       onFinish: () => {
         outcome = "succeeded";
       },
@@ -617,6 +694,9 @@ export async function runAssistant({
         payer,
         model,
         checkAccess: () => abort.signal.throwIfAborted(),
+        onReserved: (requestId) => {
+          currentRequest = requestId;
+        },
       }),
     });
     const stream = chat({

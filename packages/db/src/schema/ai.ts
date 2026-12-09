@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -63,9 +64,9 @@ export const aiSettings = pgTable(
 );
 
 /**
- * An organization's shared monthly AI spend cap. Only organization owners and
- * admins change it; it bounds every member's usage billed to the organization,
- * on top of each member's own cap.
+ * An organization's AI controls. Only organization owners and admins change
+ * them. The shared monthly cap bounds every member's usage billed to the
+ * organization, on top of each member's own cap.
  */
 export const aiOrganizationSettings = pgTable(
   "ai_organization_settings",
@@ -76,11 +77,47 @@ export const aiOrganizationSettings = pgTable(
     monthlyCapNanos: money("monthly_cap_nanos")
       .notNull()
       .default(100_000_000_000),
+    /** Models members may use when the organization pays; null allows all. */
+    allowedModels: text("allowed_models").array(),
+    /**
+     * Whether owners and admins see the titles of members' private chats on
+     * the usage page. Members are told in the chat while it is on.
+     */
+    privateChatTitlesVisible: boolean("private_chat_titles_visible")
+      .notNull()
+      .default(false),
   },
   (t) => [
     check(
       "ai_organization_cap_nonnegative",
       sql`${t.monthlyCapNanos} between 0 and 10000000000000`,
+    ),
+  ],
+);
+
+/**
+ * One member's AI controls in an organization, for usage the organization pays
+ * for. A missing row means the defaults: the assistant on and no member cap.
+ */
+export const aiOrganizationMember = pgTable(
+  "ai_organization_member",
+  {
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    assistantEnabled: boolean("assistant_enabled").notNull().default(true),
+    /** Null leaves the member bounded only by the shared cap and their own. */
+    monthlyCapNanos: money("monthly_cap_nanos"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.organizationId, t.userId] }),
+    index("ai_organization_member_user_idx").on(t.userId),
+    check(
+      "ai_organization_member_cap_nonnegative",
+      sql`${t.monthlyCapNanos} is null or ${t.monthlyCapNanos} between 0 and 10000000000000`,
     ),
   ],
 );
@@ -190,6 +227,8 @@ export const aiRun = pgTable(
     userId: text("user_id").notNull(),
     clientRunId: text("client_run_id").notNull(),
     projectId: uuid("project_id").notNull(),
+    /** The chat the run replied in; null for one-shot runs. Not a foreign key, like the project. */
+    threadId: uuid("thread_id"),
     model: text("model").notNull(),
     stripeCustomerId: text("stripe_customer_id").notNull(),
     stripeSubscriptionId: text("stripe_subscription_id").notNull(),
@@ -204,9 +243,28 @@ export const aiRun = pgTable(
     finishedAt: time("finished_at"),
   },
   (t) => [
-    index("ai_run_user_created_idx").on(t.userId, t.createdAt),
+    // The trailing id lets the usage detail page by (created_at, id).
+    index("ai_run_user_created_idx").on(t.userId, t.createdAt, t.id),
     // Payer-keyed spend: an organization's cap sums every run billed to it.
-    index("ai_run_customer_created_idx").on(t.stripeCustomerId, t.createdAt),
+    index("ai_run_customer_created_idx").on(
+      t.stripeCustomerId,
+      t.createdAt,
+      t.id,
+    ),
+    // One member's or one project's runs for a payer: member caps and the
+    // usage detail filtered to a member or project.
+    index("ai_run_customer_user_created_idx").on(
+      t.stripeCustomerId,
+      t.userId,
+      t.createdAt,
+      t.id,
+    ),
+    index("ai_run_customer_project_created_idx").on(
+      t.stripeCustomerId,
+      t.projectId,
+      t.createdAt,
+      t.id,
+    ),
     uniqueIndex("ai_run_user_client_idx").on(t.userId, t.clientRunId),
     // Reconciliation looks for abandoned runs from the hourly cron, and again
     // from the BACKGROUND queue when a run is not yet ready to price.
@@ -232,12 +290,18 @@ export const aiRequest = pgTable(
       .references(() => aiRun.id),
     logId: text("log_id").unique(),
     model: text("model").notNull(),
+    /** The provider from the Gateway log, recorded when the request is priced. */
+    provider: text("provider"),
     status: aiRequestStatus("status").notNull().default("pending"),
     reservedNanos: money("reserved_nanos").notNull(),
     baseCostNanos: money("base_cost_nanos"),
     chargedNanos: money("charged_nanos"),
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
+    /** Input tokens read from the provider's prompt cache, as the response reported them. */
+    cachedInputTokens: integer("cached_input_tokens"),
+    /** Input tokens written to the provider's prompt cache, where it reports them. */
+    cacheWriteInputTokens: integer("cache_write_input_tokens"),
     attempts: integer("attempts").notNull().default(0),
     nextAttemptAt: time("next_attempt_at").notNull().defaultNow(),
     error: text("error"),
