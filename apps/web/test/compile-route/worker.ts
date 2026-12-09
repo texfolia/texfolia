@@ -13,8 +13,8 @@ import {
   handleBuildQueue,
   ProjectBuilds as Builds,
 } from "../../src/lib/builds/project-builds.server";
-import { Route } from "../../src/routes/api.compile.$projectId";
-import { Route as SourceRoute } from "../../src/routes/api.sources.$projectId.$nodeId";
+import { Route } from "../../src/routes/api/compile.$projectId";
+import { Route as SourceRoute } from "../../src/routes/api/sources.$projectId.$nodeId";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 

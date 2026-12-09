@@ -450,15 +450,39 @@ try {
   const tools = new Set(
     (await editor.listTools()).tools.map((tool) => tool.name),
   );
-  for (const name of [
-    "list_projects",
-    "read_file",
-    "edit_file",
+  // The assistant's project tools, less its web research, plus MCP's own.
+  assert.deepEqual([...tools].sort(), [
+    "add_review_comment",
     "compile",
+    "create_file",
+    "create_project",
+    "delete_file",
+    "edit_file",
     "get_pdf",
-    "add_comment",
-  ])
-    assert(tools.has(name), `missing ${name}`);
+    "git_checkout",
+    "git_commit",
+    "git_create_branch",
+    "git_diff",
+    "git_pull",
+    "git_push",
+    "git_status",
+    "list_comments",
+    "list_files",
+    "list_findings",
+    "list_organizations",
+    "list_projects",
+    "list_skills",
+    "read_compile_logs",
+    "read_file",
+    "read_finding",
+    "read_scratchpad",
+    "rename_file",
+    "reply_review_comment",
+    "resolve_review_comment",
+    "save_finding",
+    "search_project",
+    "write_files",
+  ]);
   const listed = await ok(editor, "list_projects", {});
   assert.deepEqual(
     (listed.projects as { id: string; role: string }[]).map((row) => [
@@ -533,20 +557,20 @@ try {
 
   // The commenter can comment but not edit.
   const commenting = await mcp((await connect(commenter)).access_token);
-  const thread = await ok(commenting, "add_comment", {
+  const thread = await ok(commenting, "add_review_comment", {
     projectId,
     path: "chapters/intro.tex",
     quote: "Quote me here.",
     body: "Is this anchored?",
   });
-  await ok(commenting, "add_comment", {
+  await ok(commenting, "reply_review_comment", {
     projectId,
-    threadId: thread.threadId,
+    commentThreadId: thread.commentThreadId,
     body: "A reply.",
   });
   await denied(
     commenting,
-    "add_comment",
+    "add_review_comment",
     { projectId, path: "chapters/intro.tex", quote: "e", body: "Ambiguous" },
     /exactly once/,
   );
@@ -582,8 +606,33 @@ try {
   await ok(viewing, "read_file", { projectId, path: "chapters/intro.tex" });
   await denied(
     viewing,
-    "add_comment",
-    { projectId, threadId: thread.threadId, body: "No" },
+    "reply_review_comment",
+    { projectId, commentThreadId: thread.commentThreadId, body: "No" },
+    /role is viewer/,
+  );
+  await denied(
+    viewing,
+    "resolve_review_comment",
+    { projectId, commentThreadId: thread.commentThreadId },
+    /role is viewer/,
+  );
+  // Viewers keep findings beside the project, as in the assistant.
+  const finding = await ok(viewing, "save_finding", {
+    projectId,
+    kind: "research",
+    title: "From MCP",
+    summary: "Saved by a viewer's app.",
+  });
+  const findings = await ok(viewing, "list_findings", { projectId });
+  assert(
+    (findings.findings as { id: string }[]).some(
+      (row) => row.id === finding.id,
+    ),
+  );
+  await denied(
+    viewing,
+    "git_commit",
+    { projectId, message: "No" },
     /role is viewer/,
   );
   await denied(
@@ -608,9 +657,12 @@ try {
     "rename_file",
     "delete_file",
     "compile",
-    "add_comment",
+    "add_review_comment",
+    "save_finding",
+    "git_commit",
   ])
     assert(!readOnlyTools.has(name), `${name} offered without write`);
+  assert(readOnlyTools.has("git_status"));
   assert(readOnlyTools.has("read_file"));
   await assert.rejects(
     readOnly.callTool({

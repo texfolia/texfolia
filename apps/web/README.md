@@ -38,22 +38,36 @@ Run with `bun run --cwd apps/web <command>`.
 ## Layout
 
 ```text
-src/routes/         File-based routes and API endpoints
+src/routes/         Route files only: flat, dot-named pages, plus api/ and settings/
 src/lib/<feature>/  Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
 src/lib/            Helpers shared across features (lazy, map-limit, etag, head, ...)
-src/components/     App chrome shared by many route trees: header, footer, page, dialogs
-src/hooks/          Generic hooks shared by more than one route tree
+src/components/     Components: app chrome, plus a folder per area (project, projects, settings, ...)
+src/hooks/          Hooks: generic ones, plus hooks/project/ for the project workspace
 test/               Browser and integration suites
 scripts/            Asset copying, route generation and billing setup
 ```
 
 ### Where code goes
 
-- **Route-specific UI and hooks** live next to their route, in
-  `routes/<route>/-components/` and `routes/<route>/-hooks/`. The `-` prefix
-  keeps them out of the route tree. When a second route tree needs a file,
-  move it to the feature it belongs to, or to `src/components/` or `src/hooks/`
-  if it belongs to none.
+- **Routes** are files named with dots (`templates.$templateId.tsx` is
+  `/templates/$templateId`). Only two groups of routes get a folder: `api/`
+  for API endpoints (`api/pdf.$projectId.$jobId.ts`) and `settings/`, whose
+  `route.tsx` is the layout its pages share. Nothing but route files lives
+  in `src/routes/`; there are no `-components` folders. A page used by one
+  route is written in its route file: TanStack Start splits
+  each route's `component`, `errorComponent` and `notFoundComponent` into
+  their own chunk, so it is not in every page's bundle. Code a route's
+  `loader`, `beforeLoad` or `validateSearch` imports is in every page's
+  bundle; load anything large there with `await import()`.
+- **Components** that a page is made of live in `src/components/<area>/`, and
+  their hooks in `src/hooks/`. When code is part of a feature rather than of
+  one page, it goes in that feature's `src/lib/<feature>/` instead.
+- **Server-side operations** have one implementation in
+  `src/lib/<feature>/*.server.ts`, which checks access and validates input.
+  Server functions (`*.functions.ts`), API routes, assistant tools and MCP
+  tools are thin adapters that call it directly, never each other over HTTP.
+  Project tools for the assistant and MCP are defined once in
+  `lib/ai/tools.server.ts`.
 - **shadcn primitives** live in the private
   [`@texfolia/ui`](../../packages/ui/README.md) package and are imported as
   `@texfolia/ui/components/<name>`. They stay as generated so that `shadcn add`

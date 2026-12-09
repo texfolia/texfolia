@@ -1,21 +1,76 @@
-import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  notFound,
+  redirect,
+  Link,
+} from "@tanstack/react-router";
+import { lazy } from "react";
 
-import { clientLazy } from "#/lib/client-lazy";
+import { LinkNoLongerWorks } from "#/components/link-no-longer-works";
 import { sharedPdfFile } from "#/lib/compile/shared-pdf";
 import { openProject } from "#/lib/projects/project.functions";
-import {
-  loadGuest,
-  loadMember,
-  ProjectNotFound,
-} from "#/routes/project/$projectId/-components/project-page";
+import { ProjectSharingLimit } from "#/lib/sharing/project-sharing-limit";
 
-const ProjectPage = clientLazy(
+// The project's one URL, for editors, commenters, viewers, anonymous guests
+// with a view link, and people without access alike. Each shell is its own
+// chunk, so guests never download the editor and the server never bundles it.
+const loadMember = () =>
   import.meta.env.SSR
-    ? null
-    : async () =>
-        (await import("#/routes/project/$projectId/-components/project-page"))
-          .ProjectPage,
-);
+    ? Promise.reject(new Error("Client-only workspace"))
+    : import("#/components/project/member-workspace");
+
+const loadGuest = () =>
+  import.meta.env.SSR
+    ? Promise.reject(new Error("Client-only workspace"))
+    : import("#/components/project/guest-workspace");
+
+const MemberWorkspace = import.meta.env.SSR
+  ? () => null
+  : lazy(async () => ({
+      default: (await loadMember()).MemberWorkspace,
+    }));
+
+const GuestWorkspace = import.meta.env.SSR
+  ? () => null
+  : lazy(async () => ({
+      default: (await loadGuest()).GuestWorkspace,
+    }));
+
+function ProjectPage() {
+  const opened = Route.useLoaderData();
+  const { thread, view } = Route.useSearch();
+  if (opened.kind === "collaborator-limit") return <ProjectSharingLimit />;
+  if (opened.kind === "revoked") return <LinkNoLongerWorks />;
+  if (opened.kind === "guest")
+    return <GuestWorkspace project={opened.project} />;
+  return (
+    <MemberWorkspace
+      project={opened.project}
+      files={opened.files}
+      userId={opened.userId}
+      initialThread={thread}
+      initialView={view}
+    />
+  );
+}
+
+function ProjectNotFound() {
+  return (
+    <main
+      id="main-content"
+      className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 px-6"
+    >
+      <h1 className="text-2xl">Project not found</h1>
+      <p className="text-muted-foreground">
+        It may have been deleted, or you don’t have access. Ask its owner to
+        share it with you, or open the link they sent you.
+      </p>
+      <Link to="/projects" className="underline">
+        Go to your projects
+      </Link>
+    </main>
+  );
+}
 
 export const Route = createFileRoute("/project/$projectId")({
   ssr: false,
@@ -56,7 +111,7 @@ export const Route = createFileRoute("/project/$projectId")({
     // Start downloading pdfjs-dist and pdf.worker in parallel with the shell
     // and PDF binary as soon as we know a compiled PDF exists.
     if (sharedPdfFile(project.initialBuild))
-      void import("#/routes/project/$projectId/-components/pdf-preload")
+      void import("#/components/project/pdf-preload")
         .then(({ preloadPdfViewer }) => preloadPdfViewer())
         .catch(() => {});
     const [{ createProjectFilesStore }] = await Promise.all([

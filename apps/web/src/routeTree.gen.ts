@@ -17,36 +17,36 @@ import { Route as OpenSourceRouteImport } from './routes/open-source'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProjectsRouteImport } from './routes/projects'
-import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SettingsRouteRouteImport } from './routes/settings/route'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AcceptInvitationInvitationIdRouteImport } from './routes/accept-invitation.$invitationId'
 import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
 import { Route as ProjectProjectIdRouteImport } from './routes/project.$projectId'
-import { Route as SettingsIndexRouteImport } from './routes/settings.index'
-import { Route as SettingsAccountRouteImport } from './routes/settings.account'
-import { Route as SettingsAiRouteImport } from './routes/settings.ai'
-import { Route as SettingsBillingRouteImport } from './routes/settings.billing'
-import { Route as SettingsConnectionsRouteImport } from './routes/settings.connections'
-import { Route as SettingsOrganizationsRouteImport } from './routes/settings.organizations'
-import { Route as SettingsPreferencesRouteImport } from './routes/settings.preferences'
-import { Route as SettingsUsageRouteImport } from './routes/settings.usage'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SettingsAccountRouteImport } from './routes/settings/account'
+import { Route as SettingsAiRouteImport } from './routes/settings/ai'
+import { Route as SettingsBillingRouteImport } from './routes/settings/billing'
+import { Route as SettingsConnectionsRouteImport } from './routes/settings/connections'
+import { Route as SettingsOrganizationsRouteImport } from './routes/settings/organizations'
+import { Route as SettingsPreferencesRouteImport } from './routes/settings/preferences'
+import { Route as SettingsUsageRouteImport } from './routes/settings/usage'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as TemplatesIndexRouteImport } from './routes/templates.index'
 import { Route as TemplatesTemplateIdRouteImport } from './routes/templates.$templateId'
-import { Route as ApiAccountExportRouteImport } from './routes/api.account.export'
-import { Route as ApiAccountSettingsRouteImport } from './routes/api.account.settings'
-import { Route as ApiAiProjectIdRouteImport } from './routes/api.ai.$projectId'
-import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
-import { Route as ApiCompileProjectIdRouteImport } from './routes/api.compile.$projectId'
-import { Route as ApiHealthIndexRouteImport } from './routes/api.health.index'
-import { Route as ApiUsageExportRouteImport } from './routes/api.usage.export'
-import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api.collaboration.$projectId.index'
-import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api.pdf.$projectId.$jobId'
-import { Route as ApiProjectsProjectIdMetadataRouteImport } from './routes/api.projects.$projectId.metadata'
-import { Route as ApiSourcesProjectIdNodeIdRouteImport } from './routes/api.sources.$projectId.$nodeId'
-import { Route as ApiSynctexProjectIdJobIdRouteImport } from './routes/api.synctex.$projectId.$jobId'
+import { Route as ApiAccountExportRouteImport } from './routes/api/account.export'
+import { Route as ApiAccountSettingsRouteImport } from './routes/api/account.settings'
+import { Route as ApiAiProjectIdRouteImport } from './routes/api/ai.$projectId'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
+import { Route as ApiCompileProjectIdRouteImport } from './routes/api/compile.$projectId'
+import { Route as ApiHealthIndexRouteImport } from './routes/api/health.index'
+import { Route as ApiUsageExportRouteImport } from './routes/api/usage.export'
+import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration.$projectId.index'
+import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api/pdf.$projectId.$jobId'
+import { Route as ApiProjectsProjectIdMetadataRouteImport } from './routes/api/projects.$projectId.metadata'
+import { Route as ApiSourcesProjectIdNodeIdRouteImport } from './routes/api/sources.$projectId.$nodeId'
+import { Route as ApiSynctexProjectIdJobIdRouteImport } from './routes/api/synctex.$projectId.$jobId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -88,7 +88,7 @@ const ProjectsRoute = ProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
+const SettingsRouteRoute = SettingsRouteRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => rootRouteImport,
@@ -127,42 +127,42 @@ const ProjectProjectIdRoute = ProjectProjectIdRouteImport.update({
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsAccountRoute = SettingsAccountRouteImport.update({
   id: '/account',
   path: '/account',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsAiRoute = SettingsAiRouteImport.update({
   id: '/ai',
   path: '/ai',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsBillingRoute = SettingsBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
   id: '/connections',
   path: '/connections',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsOrganizationsRoute = SettingsOrganizationsRouteImport.update({
   id: '/organizations',
   path: '/organizations',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsPreferencesRoute = SettingsPreferencesRouteImport.update({
   id: '/preferences',
   path: '/preferences',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SettingsUsageRoute = SettingsUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
-  getParentRoute: () => SettingsRoute,
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
   id: '/share/$token',
@@ -246,6 +246,7 @@ const ApiSynctexProjectIdJobIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRouteRouteWithChildren
   '/brand': typeof BrandRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
@@ -253,7 +254,6 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/projects': typeof ProjectsRoute
-  '/settings': typeof SettingsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/terms': typeof TermsRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
@@ -326,6 +326,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRouteRouteWithChildren
   '/brand': typeof BrandRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
@@ -333,7 +334,6 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/projects': typeof ProjectsRoute
-  '/settings': typeof SettingsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/terms': typeof TermsRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
@@ -368,6 +368,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/settings'
     | '/brand'
     | '/login'
     | '/mcp'
@@ -375,7 +376,6 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/projects'
-    | '/settings'
     | '/skills'
     | '/terms'
     | '/.well-known/$'
@@ -447,6 +447,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/settings'
     | '/brand'
     | '/login'
     | '/mcp'
@@ -454,7 +455,6 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/privacy'
     | '/projects'
-    | '/settings'
     | '/skills'
     | '/terms'
     | '/.well-known/$'
@@ -488,6 +488,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
   BrandRoute: typeof BrandRoute
   LoginRoute: typeof LoginRoute
   McpRoute: typeof McpRoute
@@ -495,7 +496,6 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   ProjectsRoute: typeof ProjectsRoute
-  SettingsRoute: typeof SettingsRouteWithChildren
   SkillsRoute: typeof SkillsRoute
   TermsRoute: typeof TermsRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
@@ -581,7 +581,7 @@ declare module '@tanstack/react-router' {
       id: '/settings'
       path: '/settings'
       fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
+      preLoaderRoute: typeof SettingsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/skills': {
@@ -631,56 +631,56 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof SettingsIndexRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/account': {
       id: '/settings/account'
       path: '/account'
       fullPath: '/settings/account'
       preLoaderRoute: typeof SettingsAccountRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/ai': {
       id: '/settings/ai'
       path: '/ai'
       fullPath: '/settings/ai'
       preLoaderRoute: typeof SettingsAiRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/billing': {
       id: '/settings/billing'
       path: '/billing'
       fullPath: '/settings/billing'
       preLoaderRoute: typeof SettingsBillingRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/connections': {
       id: '/settings/connections'
       path: '/connections'
       fullPath: '/settings/connections'
       preLoaderRoute: typeof SettingsConnectionsRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/organizations': {
       id: '/settings/organizations'
       path: '/organizations'
       fullPath: '/settings/organizations'
       preLoaderRoute: typeof SettingsOrganizationsRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/preferences': {
       id: '/settings/preferences'
       path: '/preferences'
       fullPath: '/settings/preferences'
       preLoaderRoute: typeof SettingsPreferencesRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/settings/usage': {
       id: '/settings/usage'
       path: '/usage'
       fullPath: '/settings/usage'
       preLoaderRoute: typeof SettingsUsageRouteImport
-      parentRoute: typeof SettingsRoute
+      parentRoute: typeof SettingsRouteRoute
     }
     '/share/$token': {
       id: '/share/$token'
@@ -790,7 +790,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface SettingsRouteChildren {
+interface SettingsRouteRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAiRoute: typeof SettingsAiRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
@@ -801,7 +801,7 @@ interface SettingsRouteChildren {
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
-const SettingsRouteChildren: SettingsRouteChildren = {
+const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsAccountRoute: SettingsAccountRoute,
   SettingsAiRoute: SettingsAiRoute,
   SettingsBillingRoute: SettingsBillingRoute,
@@ -812,12 +812,13 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsIndexRoute: SettingsIndexRoute,
 }
 
-const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
-  SettingsRouteChildren,
+const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
+  SettingsRouteRouteChildren,
 )
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SettingsRouteRoute: SettingsRouteRouteWithChildren,
   BrandRoute: BrandRoute,
   LoginRoute: LoginRoute,
   McpRoute: McpRoute,
@@ -825,7 +826,6 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   ProjectsRoute: ProjectsRoute,
-  SettingsRoute: SettingsRouteWithChildren,
   SkillsRoute: SkillsRoute,
   TermsRoute: TermsRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
