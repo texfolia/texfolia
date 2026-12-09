@@ -1,6 +1,6 @@
 {
   "name": "@texfolia/lint",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "A LaTeX linter with fixable rules, configured by texfolia.toml: the Texfolia toolchain's replacement for ChkTeX and lacheck.",
   "keywords": [
     "chktex",

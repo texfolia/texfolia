@@ -11,15 +11,24 @@
     "@texfolia/latex-prose": "0.0.0",
     "@texfolia/lint": "0.0.0",
     "@texfolia/synctex": "0.0.0",
-    "@texfolia/tsconfig": "0.0.0"
+    "@texfolia/tsconfig": "0.0.0",
+    "@texfolia/templates": "0.0.0",
+    "@texfolia/ui": "0.0.0",
+    "texfolia-vscode": "0.1.0"
   },
   "changesets": [
+    "docs-under-texfolia-com",
+    "first-party-formatter",
     "initial-public-packages",
     "latex-project-diagnostics",
     "latex-prose-package",
     "latex-prose-runs",
+    "lezer-grammars-in-codemirror-lang-latex",
     "synctex-package",
     "texfolia-cli",
-    "texfolia-lint"
+    "texfolia-init",
+    "texfolia-lint",
+    "texfolia-toml-schema",
+    "texfolia-toml-settings"
   ]
 }

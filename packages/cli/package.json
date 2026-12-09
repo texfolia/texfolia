@@ -1,6 +1,6 @@
 {
   "name": "texfolia",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "The native texfolia command: formats and lints LaTeX, configured by texfolia.toml.",
   "keywords": [
     "cli",

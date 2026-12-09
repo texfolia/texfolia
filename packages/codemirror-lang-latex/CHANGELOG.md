@@ -1,5 +1,20 @@
 # @texfolia/codemirror-lang-latex
 
+## 0.1.0-alpha.1
+
+### Minor Changes
+
+- 22c299f: Move the Lezer grammars for LaTeX and BibTeX from `@texfolia/latex/syntax` to `@texfolia/codemirror-lang-latex/syntax`. `@texfolia/latex` now holds only the `texfolia.toml` config and the diagnostics format, and no longer has `@lezer/common` or `@lezer/lr` as peer dependencies. Import `parser`, `bibtexParser`, `MATH_ENVS` and `VERBATIM_ENVS` from `@texfolia/codemirror-lang-latex/syntax` instead.
+
+### Patch Changes
+
+- 12a2ceb: The package homepages, READMEs and the `texfolia.toml` schema's documentation links point to docs.texfolia.com.
+- Updated dependencies [12a2ceb]
+- Updated dependencies [22c299f]
+- Updated dependencies [84e0fe0]
+- Updated dependencies [6520daf]
+  - @texfolia/latex@0.1.0-alpha.1
+
 ## 0.1.0-alpha.0
 
 ### Minor Changes
