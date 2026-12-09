@@ -6,13 +6,12 @@ import { starters } from "@texfolia/templates";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
-import { sharedProjectTools } from "#/lib/ai/tools.server";
-import { maxCommentLength } from "#/lib/comments/project-comments.schema";
 import {
-  commentOnPassage,
-  listCommentsWithPaths,
-  replyToCommentThread,
-} from "#/lib/comments/project-comments.server";
+  type ProjectToolContext,
+  type ProjectToolDefinition,
+  projectToolDefinitions,
+  projectToolsByName,
+} from "#/lib/ai/tools.server";
 import { findSuccessfulCompile } from "#/lib/compile/jobs.server";
 import { signPdfLink, signSynctexLink } from "#/lib/compile/pdf-link";
 import type { EmailDelivery } from "#/lib/email/delivery";
@@ -47,6 +46,12 @@ const maxMcpRequestBytes = 16 * 1024 * 1024;
 
 /** Files one create_project call may start a project with. */
 const maxStartingFiles = 400;
+
+const roleNotes: Record<ProjectAccessLevel, string> = {
+  read: "",
+  comment: " Needs the commenter or editor role.",
+  write: " Needs the editor role.",
+};
 
 const projectId = v.pipe(
   v.string(),
@@ -98,10 +103,11 @@ function failure(error: unknown): CallToolResult {
 }
 
 /**
- * The MCP tools one access token may use. Every call checks the user's
- * current role on the project, as the app does, so a token never does more
- * than its user could. Without the write scope, tools that change anything
- * are not offered at all.
+ * The MCP tools one access token may use: the in-app assistant's project
+ * tools, plus project creation, batch writes and PDF links. Every call checks
+ * the user's current role on the project, as the app does, so a token never
+ * does more than its user could. Without the write scope, tools that change
+ * anything are not offered at all.
  */
 export function createMcpServer({
   db,
@@ -138,24 +144,16 @@ export function createMcpServer({
       );
   }
 
-  function pdfLink(projectId: string, jobId: string) {
-    return signPdfLink({ ...links, projectId, jobId });
+  function pdfLinks(id: string, jobId: string, includeSynctex?: boolean) {
+    return Promise.all([
+      signPdfLink({ ...links, projectId: id, jobId }),
+      includeSynctex
+        ? signSynctexLink({ ...links, projectId: id, jobId })
+        : undefined,
+    ]);
   }
 
-  function synctexLink(projectId: string, jobId: string) {
-    return signSynctexLink({ ...links, projectId, jobId });
-  }
-
-  function access(id: string, level: ProjectAccessLevel) {
-    return requireProjectAccess({
-      tx: db,
-      projectId: id,
-      userId,
-      access: level,
-    });
-  }
-
-  function projectContext(id: string) {
+  function projectContext(id: string): ProjectToolContext {
     return {
       db,
       env,
@@ -163,50 +161,22 @@ export function createMcpServer({
       userId,
       userName: user.name,
       agentName,
+      email,
       signal,
     };
   }
 
-  function registerProjectTool(
-    tool: {
-      name: string;
-      description: string;
-      access: ProjectAccessLevel;
-      input: v.ObjectEntries;
-      run: (
-        context: ReturnType<typeof projectContext>,
-        args: unknown,
-      ) => Promise<unknown>;
-    },
-    title: string,
-  ) {
-    register(
-      tool.name,
-      {
-        title,
-        description: tool.description,
-        input: { ...tool.input, projectId },
-        readOnly: tool.access === "read",
-      },
-      async ({ projectId: id, ...args }) => {
-        if (typeof id !== "string")
-          throw new ToolError("Use a project ID from list_projects.");
-        return tool.run(projectContext(id), args);
-      },
-    );
-  }
+  type ToolOptions<T extends v.ObjectEntries> = {
+    title: string;
+    description: string;
+    input: T;
+    readOnly: boolean;
+  };
 
-  function register<T extends v.ObjectEntries>(
+  function add(
     name: string,
-    options: {
-      title: string;
-      description: string;
-      input: T;
-      readOnly: boolean;
-    },
-    run: (
-      input: v.InferOutput<v.ObjectSchema<T, undefined>>,
-    ) => Promise<unknown>,
+    options: ToolOptions<v.ObjectEntries>,
+    run: (input: Record<string, unknown>) => Promise<unknown>,
   ) {
     if (!options.readOnly && !canWriteScope) return;
     tools.push(
@@ -225,12 +195,65 @@ export function createMcpServer({
       }).server(async (input) => {
         try {
           signal.throwIfAborted();
-          const value = await run(input);
-          return result(value);
+          return result(await run(input));
         } catch (error) {
           return failure(error);
         }
       }),
+    );
+  }
+
+  function register<T extends v.ObjectEntries>(
+    name: string,
+    options: ToolOptions<T>,
+    run: (
+      input: v.InferOutput<v.ObjectSchema<T, undefined>>,
+    ) => Promise<unknown>,
+  ) {
+    // The schema has already checked the input.
+    add(name, options, (input) =>
+      run(input as v.InferOutput<v.ObjectSchema<T, undefined>>),
+    );
+  }
+
+  /**
+   * A shared project tool, taking the project as its first argument. An
+   * adapter adds what only MCP clients get, such as signed PDF links.
+   */
+  function registerProjectTool(
+    tool: ProjectToolDefinition,
+    adapt?: {
+      description?: string;
+      input?: v.ObjectEntries;
+      run: (
+        id: string,
+        args: Record<string, unknown>,
+        extra: Record<string, unknown>,
+      ) => Promise<unknown>;
+    },
+  ) {
+    const extraInput = adapt?.input ?? {};
+    add(
+      tool.name,
+      {
+        title: tool.title,
+        description:
+          (adapt?.description ?? tool.description) + roleNotes[tool.access],
+        input: { projectId, ...tool.input, ...extraInput },
+        readOnly: tool.readOnly,
+      },
+      async ({ projectId: id, ...args }) => {
+        if (typeof id !== "string")
+          throw new ToolError("Use a project ID from list_projects.");
+        const extra: Record<string, unknown> = {};
+        for (const key of Object.keys(extraInput)) {
+          extra[key] = args[key];
+          delete args[key];
+        }
+        return adapt
+          ? adapt.run(id, args, extra)
+          : tool.run(projectContext(id), args);
+      },
     );
   }
 
@@ -334,39 +357,29 @@ export function createMcpServer({
     },
   );
 
-  registerProjectTool(sharedProjectTools.list_files, "List files");
+  for (const tool of projectToolDefinitions)
+    if (!tool.assistantOnly && !(tool.name in adapted))
+      registerProjectTool(tool);
 
-  registerProjectTool(sharedProjectTools.read_file, "Read file");
-
-  registerProjectTool(sharedProjectTools.search_project, "Search project");
-
-  register(
-    "edit_file",
-    {
-      title: "Edit file",
-      description:
-        "Apply replacements to a text file in one save. Each oldText must match exactly once in the file as last read. Requires the version from read_file. Collaborators see the edit immediately. Needs the editor role.",
-      input: { projectId, ...sharedProjectTools.edit_file.input },
-      readOnly: false,
-    },
-    async ({ projectId: id, ...input }) => {
-      const edited = await sharedProjectTools.edit_file.run(
+  registerProjectTool(projectToolsByName.edit_file, {
+    description:
+      "Apply replacements to a text file in one save. Each oldText must match exactly once in the file as last read, and replacements must not overlap. Requires the version from read_file. Collaborators see the edit immediately.",
+    async run(id, args) {
+      const edited = await projectToolsByName.edit_file.run(
         projectContext(id),
-        input,
+        args,
       );
       // Only the in-app assistant's undo uses the edit context.
       const { context: _, ...rest } = edited;
       return rest;
     },
-  );
-
-  registerProjectTool(sharedProjectTools.create_file, "Create file");
+  });
 
   register(
     "write_files",
     {
       title: "Write files",
-      description: `Create or replace up to ${maxWriteFiles} files in one call, creating missing folders. Text files are UTF-8 text; send other files (images, PDFs) with encoding "base64". Files whose content is unchanged are skipped. Replacing a text file overwrites it whole; use edit_file for small changes to a file collaborators may be editing. Every path is checked first; a later failure stops the batch and lists what was written. Needs the editor role.`,
+      description: `Create or replace up to ${maxWriteFiles} files in one call, creating missing folders. Text files are UTF-8 text; send other files (images, PDFs) with encoding "base64". Files whose content is unchanged are skipped. Replacing a text file overwrites it whole; use edit_file for small changes to a file collaborators may be editing. Every path is checked first; a later failure stops the batch and lists what was written.${roleNotes.write}`,
       input: {
         projectId,
         files: v.pipe(
@@ -378,7 +391,12 @@ export function createMcpServer({
       readOnly: false,
     },
     async ({ projectId: id, files }) => {
-      await access(id, "write");
+      await requireProjectAccess({
+        tx: db,
+        projectId: id,
+        userId,
+        access: "write",
+      });
       const written = await writeProjectFiles({
         db,
         env,
@@ -392,51 +410,36 @@ export function createMcpServer({
     },
   );
 
-  registerProjectTool(sharedProjectTools.rename_file, "Rename file");
-
-  registerProjectTool(sharedProjectTools.delete_file, "Delete file");
-
-  register(
-    "compile",
-    {
-      title: "Compile",
-      description:
-        "Compile a project's saved sources. Counts toward your plan's compile limits like a compile in the app; repeat compiles reuse the project's warm compiler and cache. Returns a job ID; poll read_compile_logs until the status is succeeded or failed. Leave out mainFile to compile the main document. Needs the editor role.",
-      input: { projectId, ...sharedProjectTools.compile.input },
-      readOnly: false,
-    },
-    ({ projectId: id, ...input }) =>
-      sharedProjectTools.compile.run(projectContext(id), input, () =>
+  registerProjectTool(projectToolsByName.compile, {
+    description:
+      "Compile a project's saved sources. Counts toward your plan's compile limits like a compile in the app; repeat compiles reuse the project's warm compiler and cache. Returns a job ID; poll read_compile_logs until the status is succeeded or failed. Leave out mainFile to compile the main document.",
+    run: (id, args) =>
+      // Access first, so a token can't spend its limit on other projects.
+      projectToolsByName.compile.run(projectContext(id), args, () =>
         limit(env.MCP_COMPILES, "compiles"),
       ),
-  );
+  });
 
-  register(
-    "read_compile_logs",
-    {
-      title: "Read compile logs",
-      description:
-        "Read a compile job's status and its LaTeX, BibTeX and Biber diagnostics: errors first, then warnings, with file, line and a hint for each. A succeeded job includes a link to its PDF that works for 15 minutes. Pass includeSynctex: true to also include a 15-minute link to its .synctex.gz file.",
-      input: {
-        projectId,
-        ...sharedProjectTools.read_compile_logs.input,
-        includeSynctex: v.optional(v.boolean()),
-      },
-      readOnly: true,
-    },
-    async ({ projectId: id, jobId, includeSynctex }) => {
-      const logs = await sharedProjectTools.read_compile_logs.run(
+  const includeSynctex = { includeSynctex: v.optional(v.boolean()) };
+
+  registerProjectTool(projectToolsByName.read_compile_logs, {
+    description:
+      "Read a compile job's status and its LaTeX, BibTeX and Biber diagnostics: errors first, then warnings, with file, line and a hint for each. A succeeded job includes a link to its PDF that works for 15 minutes. Pass includeSynctex: true to also include a 15-minute link to its .synctex.gz file.",
+    input: includeSynctex,
+    async run(id, args, extra) {
+      const logs = await projectToolsByName.read_compile_logs.run(
         projectContext(id),
-        { jobId },
+        args,
       );
       if (logs.status !== "succeeded") return logs;
-      const [pdf, synctex] = await Promise.all([
-        pdfLink(id, jobId),
-        includeSynctex ? synctexLink(id, jobId) : undefined,
-      ]);
+      const [pdf, synctex] = await pdfLinks(
+        id,
+        logs.jobId,
+        extra.includeSynctex === true,
+      );
       return { ...logs, pdf, ...(synctex ? { synctex } : {}) };
     },
-  );
+  });
 
   register(
     "get_pdf",
@@ -447,12 +450,17 @@ export function createMcpServer({
       input: {
         projectId,
         jobId: v.optional(v.pipe(v.string(), v.uuid())),
-        includeSynctex: v.optional(v.boolean()),
+        ...includeSynctex,
       },
       readOnly: true,
     },
     async ({ projectId: id, jobId, includeSynctex }) => {
-      await access(id, "read");
+      await requireProjectAccess({
+        tx: db,
+        projectId: id,
+        userId,
+        access: "read",
+      });
       const job = await findSuccessfulCompile(db, id, jobId);
       if (!job)
         throw new ToolError(
@@ -460,10 +468,7 @@ export function createMcpServer({
             ? "That job has no PDF. Check its status with read_compile_logs."
             : "This project has no successful compile yet.",
         );
-      const [link, synctex] = await Promise.all([
-        pdfLink(id, job.id),
-        includeSynctex ? synctexLink(id, job.id) : undefined,
-      ]);
+      const [link, synctex] = await pdfLinks(id, job.id, includeSynctex);
       return {
         jobId: job.id,
         finishedAt: job.finishedAt,
@@ -475,91 +480,6 @@ export function createMcpServer({
     },
   );
 
-  register(
-    "list_comments",
-    {
-      title: "List comments",
-      description:
-        "List a project's comment threads with the quoted text, file path, resolution and every comment. Resolved threads are left out unless includeResolved is true.",
-      input: { projectId, includeResolved: v.optional(v.boolean()) },
-      readOnly: true,
-    },
-    async ({ projectId: id, includeResolved }) => {
-      const comments = await listCommentsWithPaths({
-        db,
-        userId,
-        projectId: id,
-        includeResolved,
-      });
-      return {
-        canComment: comments.canComment,
-        threads: comments.threads.map((thread) => ({
-          id: thread.id,
-          path: thread.path,
-          quote: thread.quote,
-          resolved: thread.resolvedAt !== null,
-          comments: thread.comments.map((comment) => ({
-            id: comment.id,
-            author: comment.authorName,
-            body: comment.body,
-            createdAt: comment.createdAt,
-            editedAt: comment.editedAt,
-          })),
-        })),
-      };
-    },
-  );
-
-  register(
-    "add_comment",
-    {
-      title: "Add comment",
-      description:
-        "Reply to a comment thread (threadId), or start a thread on the one passage of a text file that matches quote exactly (path and quote). Needs the commenter or editor role.",
-      input: {
-        projectId,
-        body: v.pipe(v.string(), v.minLength(1), v.maxLength(maxCommentLength)),
-        threadId: v.optional(v.pipe(v.string(), v.uuid())),
-        path: v.optional(path),
-        quote: v.optional(
-          v.pipe(v.string(), v.minLength(1), v.maxLength(10_000)),
-        ),
-      },
-      readOnly: false,
-    },
-    async ({ projectId: id, threadId, path: filePath, quote, ...input }) => {
-      // JSON Schema can't express trimming, so it happens here.
-      const body = input.body.trim();
-      if (!body) throw new ToolError("Write a comment first.");
-      if (threadId) {
-        await access(id, "comment");
-        if (filePath || quote)
-          throw new ToolError("Pass either threadId, or path and quote.");
-        const { commentId } = await replyToCommentThread({
-          db,
-          userId,
-          data: { projectId: id, threadId, body },
-          email,
-        });
-        return { threadId, commentId };
-      }
-      if (!filePath || !quote)
-        throw new ToolError(
-          "Pass threadId to reply, or path and quote to start a thread.",
-        );
-      return commentOnPassage({
-        db,
-        collaboration: env.COLLABORATION,
-        userId,
-        projectId: id,
-        path: filePath,
-        quote,
-        body,
-        email,
-      });
-    },
-  );
-
   return createMCPServer({
     name: "texfolia",
     version: "1.0.0",
@@ -568,3 +488,10 @@ export function createMcpServer({
     maxRequestBodySize: maxMcpRequestBytes,
   });
 }
+
+/** Shared tools whose MCP version adds to what the assistant's does. */
+const adapted = {
+  edit_file: true,
+  compile: true,
+  read_compile_logs: true,
+} satisfies Partial<Record<ProjectToolDefinition["name"], true>>;
