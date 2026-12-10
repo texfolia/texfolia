@@ -85,6 +85,11 @@ impl Unit for u8 {
     }
 
     fn utf16_len(text: &[u8]) -> usize {
+        // Most lines are ASCII, and `is_ascii` checks a word at a time. Without
+        // this, many diagnostics on one long line cost seconds in the CLI.
+        if text.is_ascii() {
+            return text.len();
+        }
         // Each byte that starts a code point counts one; four-byte ones count two.
         text.iter()
             .map(|&b| match b {
