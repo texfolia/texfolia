@@ -153,7 +153,7 @@ export const WorkspaceStatusBar = memo(function WorkspaceStatusBar({
         size="icon-xs"
         className="aria-pressed:bg-muted"
         aria-label="Toggle agents sidebar"
-        title="AI assistant"
+        title="Agents sidebar"
         aria-pressed={chrome.agentsOpen}
         onClick={() => onChrome({ agentsOpen: !chrome.agentsOpen })}
       >

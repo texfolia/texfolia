@@ -5,7 +5,7 @@ description: Import, link, commit, push, pull, and switch branches with GitHub a
 
 Texfolia works with repositories on GitHub and gitlab.com. It doesn't host
 repositories itself: your Git host keeps the history. Git is optional. Editing,
-compiling, sharing, and the assistant all work without it.
+compiling, sharing, and the agent all work without it.
 
 Self-hosted GitLab isn't supported.
 
@@ -41,9 +41,9 @@ owners, and organization owners and admins, can link and unlink.
 
 The **Git** view shows your changes and their diffs.
 
-- **Commit** records the changes. **Generate message** asks the
-  [assistant](/ai-assistant/) to suggest a message for you to edit. It's
-  available on Pro and Team, and it uses AI credit.
+- **Commit** records the changes. **Generate message** uses AI to draft a
+  message from your Git diff. You can edit the draft before committing.
+  Message generation is available on Pro and Team and uses AI credit.
 - **Push** sends commits to the host. It never force-pushes.
 - **Pull** needs a clean working tree. It merges commits that don't conflict. If
   they conflict, nothing changes: resolve the conflict on the host or in a local

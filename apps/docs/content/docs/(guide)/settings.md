@@ -180,7 +180,7 @@ or the last 90 days:
 - Invoices, with tax, and the current period's estimate
 
 You can limit the AI figures to one provider. Open any row of the AI breakdown
-to see its runs, one for each assistant reply: who ran it, the project and chat,
+to see its runs, one for each agent reply: who ran it, the project and chat,
 the model, tokens, cost and time. Select a member, project, chat, model or
 provider in the table to filter by it, and expand a run to see each request it
 made.

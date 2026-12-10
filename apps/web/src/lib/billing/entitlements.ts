@@ -113,8 +113,8 @@ export async function aiEntitlement(
   if (!subscription?.stripeCustomerId || !subscription.stripeSubscriptionId)
     throw new BillingError(
       organizationId && !membership
-        ? "The assistant requires your own Pro plan in projects outside your organizations. Upgrade to use AI."
-        : "The assistant requires Pro or Team. Upgrade to use AI.",
+        ? "The AI agent requires your own Pro plan in projects outside your organizations. Upgrade to use AI."
+        : "The AI agent requires Pro or Team. Upgrade to use AI.",
       403,
     );
   return {
@@ -127,7 +127,7 @@ export async function aiEntitlement(
 }
 export type AiPayer = Awaited<ReturnType<typeof aiEntitlement>>;
 
-/** Whether the user can use the AI assistant in a project. */
+/** Whether the user can use the AI agent in a project. */
 export async function hasAiEntitlement(
   db: Pick<Db, "query">,
   userId: string,

@@ -161,7 +161,7 @@ function MemberRow({
               disabled={pending}
             />
             <FieldLabel htmlFor={`${id}-enabled`} className="text-xs">
-              Assistant on
+              AI agent on
             </FieldLabel>
           </Field>
           <Button
@@ -439,7 +439,7 @@ export function OrganizationAiControlsCard({
             </span>
             {off.length > 0 && (
               <Badge variant="secondary">
-                Assistant off for {off.length}{" "}
+                AI agent off for {off.length}{" "}
                 {off.length === 1 ? "member" : "members"}
               </Badge>
             )}
@@ -455,7 +455,7 @@ export function OrganizationAiControlsCard({
             <h3 className="text-sm font-medium">Members</h3>
             <p className="text-muted-foreground text-xs">
               Closest to their cap first. Leave a cap empty to bound a member
-              only by the shared cap. Turning the assistant off stops their next
+              only by the shared cap. Turning the agent off stops their next
               request, even mid-reply.
             </p>
           </div>

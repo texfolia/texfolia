@@ -5,11 +5,11 @@ description: Free, Pro, and Team plans, AI usage, and spending caps.
 
 Prices are in US dollars, per month, before tax.
 
-| Feature      | Free              | Pro               | Team                                    |
-| ------------ | ----------------- | ----------------- | --------------------------------------- |
-| Price        | Free              | $15               | $20 per member                          |
-| Git          | GitHub and GitLab | GitHub and GitLab | GitHub and GitLab                       |
-| AI assistant | Not included      | Model cost + 20%  | Organization projects; model cost + 20% |
+| Feature  | Free              | Pro               | Team                                    |
+| -------- | ----------------- | ----------------- | --------------------------------------- |
+| Price    | Free              | $15               | $20 per member                          |
+| Git      | GitHub and GitLab | GitHub and GitLab | GitHub and GitLab                       |
+| AI agent | Not included      | Model cost + 20%  | Organization projects; model cost + 20% |
 
 See [Pricing](https://app.texfolia.com/pricing) for current upload, storage,
 collaborator, and compile timeout limits. Compiling on every plan is subject to
@@ -37,7 +37,7 @@ with prorated charges.
 Each member gets:
 
 - Pro compile limits in every project, not only the organization's
-- The AI assistant in the organization's projects, paid by the organization
+- The AI agent in the organization's projects, paid by the organization
 
 A personal Pro subscription and an organization's Team subscription are billed
 separately.
@@ -49,9 +49,9 @@ If a payment fails, Texfolia shows a banner in your workspace and in
 for Team. Choose **Update payment method** to open the Stripe customer portal.
 
 - While Stripe retries the payment, the plan keeps working. Pro compile limits
-  and the AI assistant stay on, for you or for every organization member.
+  and the AI agent stay on, for you or for every organization member.
 - If the retries run out, the subscription becomes unpaid. Compiles drop to
-  Free limits and the assistant stops until the open invoice is paid.
+  Free limits and the agent stops until the open invoice is paid.
 - A canceled subscription has no paid access.
 
 ## AI usage
@@ -85,7 +85,7 @@ On the organization's **Settings → Usage**, owners and admins can, for usage
 the organization pays for:
 
 - set a monthly cap for each member;
-- turn the assistant off for a member. Their next request stops, even in the
+- turn the agent off for a member. Their next request stops, even in the
   middle of a reply;
 - limit which models members can use. A chat using a model that isn't
   allowed says so, and the member chooses another;
@@ -100,6 +100,6 @@ A request can be refused shortly before you reach a cap, because Texfolia
 reserves its highest possible cost before running it. You're charged only for
 what the request actually costs.
 
-Usage details, each assistant run and its requests, are kept for 90 days.
+Usage details, each agent run and its requests, are kept for 90 days.
 
 See [Settings → Usage](/settings/#usage) for charts of your spending.

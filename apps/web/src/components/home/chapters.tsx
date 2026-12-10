@@ -40,7 +40,7 @@ const chapters: {
     id: "agents",
     title: ["Agents that", "show their work"],
     description:
-      "The built-in agent fixes compile errors and revises passages inside your project, with your permissions. Agents you already use can connect through MCP.",
+      "Ask the built-in agent to trace a compile error from the build log to the source, edit the file, and compile again to check the fix. Agents you already use can connect through MCP.",
     link: {
       href: "https://docs.texfolia.com/mcp/",
       label: "Read the MCP guide",

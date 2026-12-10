@@ -333,7 +333,7 @@ export function describeAuditEvent(
     case "billing.ai_member_updated": {
       const changes: string[] = [];
       if (typeof m.assistantEnabled === "boolean")
-        changes.push(m.assistantEnabled ? "assistant on" : "assistant off");
+        changes.push(m.assistantEnabled ? "AI agent on" : "AI agent off");
       if ("monthlyCapDollars" in m) {
         const cap = num(m, "monthlyCapDollars");
         changes.push(

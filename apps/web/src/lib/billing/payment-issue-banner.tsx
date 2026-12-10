@@ -16,10 +16,10 @@ function message({ organizationName, status }: PaymentIssue) {
   if (organizationName)
     return status === "past_due"
       ? `The last payment for ${organizationName}'s Team plan failed. Members keep Team access while Stripe retries the card. Update the payment method to avoid losing it.`
-      : `${organizationName}'s Team plan is unpaid. Members have lost Team compiles and the assistant in its projects. Update the payment method to pay the open invoice.`;
+      : `${organizationName}'s Team plan is unpaid. Members have lost Team compiles and the AI agent in its projects. Update the payment method to pay the open invoice.`;
   return status === "past_due"
     ? "Your last Pro payment failed. You keep Pro while Stripe retries the card. Update your payment method to avoid losing it."
-    : "Your Pro plan is unpaid, so Pro compiles and the assistant are off. Update your payment method to pay the open invoice.";
+    : "Your Pro plan is unpaid, so Pro compiles and the AI agent are off. Update your payment method to pay the open invoice.";
 }
 
 /**

@@ -16,7 +16,7 @@ const sections: PolicySection[] = [
         <p>
           Texfolia provides an online LaTeX workspace with project storage,
           compilation, collaboration, optional GitHub and GitLab integration,
-          reviewed templates, and a managed AI assistant. Available plans and
+          reviewed templates, and a managed AI agent. Available plans and
           features are described on the <Link to="/pricing">pricing page</Link>.
         </p>
         <ToBeCompleted>
@@ -86,7 +86,7 @@ const sections: PolicySection[] = [
           Stripe handles subscription checkout. Managed AI usage is billed
           separately from the plan price and compile allowances, using the model
           request cost reported by Cloudflare AI Gateway plus 20%. Failed or
-          stopped assistant runs can still include billable requests, and usage
+          stopped agent runs can still include billable requests, and usage
           reporting can finish after a run ends. Runs retain their original
           payer.
         </p>
@@ -140,12 +140,12 @@ const sections: PolicySection[] = [
   },
   {
     id: "assistant",
-    title: "Using the assistant",
+    title: "Using the agent",
     body: (
       <>
         <p>
-          The assistant sends conversation context and project content read by
-          its tools to the selected model service through Cloudflare AI Gateway.
+          The agent sends conversation context and project content read by its
+          tools to the selected model service through Cloudflare AI Gateway.
           File edits are saved immediately and shared with collaborators. Chats
           are saved for each user and project. The{" "}
           <Link to="/privacy">privacy template</Link> describes the current data

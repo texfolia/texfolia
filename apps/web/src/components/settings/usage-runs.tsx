@@ -271,7 +271,7 @@ export function UsageRunsView({
           <h2 className="text-xl font-semibold">AI runs</h2>
           <p className="text-muted-foreground text-sm">
             {firstPage.payerLabel} · {firstPage.period.label} · One row per
-            assistant turn. Costs are pre-tax.
+            agent turn. Costs are pre-tax.
           </p>
         </div>
         <Button

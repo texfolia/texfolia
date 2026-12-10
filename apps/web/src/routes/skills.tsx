@@ -116,7 +116,7 @@ function Skills() {
             href="https://docs.texfolia.com/ai-assistant/#project-instructions-and-skills"
             className={textLink}
           >
-            built-in assistant
+            built-in agent
           </a>{" "}
           reads skills from <code>.agents/skills/</code>.
         </p>

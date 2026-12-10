@@ -213,7 +213,7 @@ export function PromptForm({
             "rich-text-prompt max-h-40 min-h-24 overflow-y-auto p-3 outline-none",
           role: "textbox",
           "aria-multiline": "true",
-          "aria-label": "Message the assistant",
+          "aria-label": "Message the agent",
           "data-slot": "input-group-control",
         },
       },

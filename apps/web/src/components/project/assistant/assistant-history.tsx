@@ -108,7 +108,7 @@ export function AssistantHistory({
       </aside>
       {historyOpen && agentsOpen && historyResize}
       <aside
-        aria-label="AI assistant"
+        aria-label="AI agent"
         hidden={!agentsOpen}
         style={{ width: agentsWidth }}
         className="bg-sidebar flex min-w-0 shrink-0 flex-col max-md:w-full! [&[hidden]]:hidden"

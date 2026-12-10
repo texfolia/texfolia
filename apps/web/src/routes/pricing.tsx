@@ -72,12 +72,13 @@ const plans = [
     features: [
       ...limitFeatures("free"),
       "GitHub and GitLab integration",
-      "No AI assistant",
+      "No AI agent",
     ],
   },
   {
     name: paidPlans.pro.name,
-    description: "For longer compiles and an AI writing assistant.",
+    description:
+      "For longer compiles and an AI agent that edits LaTeX, checks builds, and looks up citations.",
     price: paidPlans.pro.monthlyUsd,
     priceUnit: "/month",
     primary: true,
@@ -89,7 +90,7 @@ const plans = [
     features: [
       ...limitFeatures("pro"),
       "GitHub and GitLab integration",
-      "AI assistant, billed separately at model cost + 20%",
+      "AI agent, billed separately at model cost + 20%",
       "Monthly metered AI billing with a per-user spend cap",
     ],
   },
@@ -108,7 +109,7 @@ const plans = [
       "Pro compiles for every member, in any project",
       ...limitFeatures("team"),
       "GitHub and GitLab integration",
-      "AI assistant in organization projects, billed separately at model cost + 20%",
+      "AI agent in organization projects, billed separately at model cost + 20%",
       "Monthly metered AI billing with per-user and organization spend caps",
       "Shared billing; seats follow membership",
     ],
@@ -139,7 +140,7 @@ const comparison = [
     ...(["free", "pro", "team"] as const).map(compileTimeout),
   ],
   [
-    "AI assistant",
+    "AI agent",
     "Not included",
     "Model cost + 20%",
     "Organization projects; model cost + 20%",

@@ -65,7 +65,7 @@ function Home() {
 
 const title = "Texfolia: the LaTeX workspace for teams and agents";
 const description =
-  "Edit LaTeX with your coauthors in real time, let AI agents fix errors and revise passages as diffs you review, and keep the source in GitHub or GitLab.com.";
+  "Edit LaTeX with coauthors in real time. Ask the built-in agent to fix errors, check builds, and revise passages, then review its edits as diffs.";
 
 export const Route = createFileRoute("/")({
   // Noto Serif sets the PDF preview in the hero scene. It loads here, without

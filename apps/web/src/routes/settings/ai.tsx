@@ -29,8 +29,8 @@ function AiSettingsPage() {
       <div>
         <h2 className="text-xl font-semibold">AI</h2>
         <p className="text-muted-foreground mt-2 text-sm">
-          Choose the assistant’s default model for new conversations. AI
-          requires Pro or Team.
+          Choose the agent’s default model for new conversations. AI requires
+          Pro or Team.
         </p>
       </div>
       <Item variant="outline">
@@ -50,7 +50,7 @@ function AiSettingsPage() {
             onChange={(event) => setModel(event.target.value)}
           >
             <NativeSelectOption value="">
-              Use the assistant default
+              Use the agent default
             </NativeSelectOption>
             {settings.defaultModel &&
               !settings.models.some(

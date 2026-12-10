@@ -1,11 +1,11 @@
 ---
-title: AI assistant
-description: Ask questions about your project, let the assistant edit files, and undo its changes.
+title: AI agent
+description: Look up citations, review manuscripts, and fix LaTeX errors with Texfolia's built-in agent.
 ---
 
-The assistant can read your project, answer questions, edit files, compile, and
-use Git for you. Open it from the **Agents** sidebar on the left, from
-**View → Agents sidebar**, or from the status bar.
+Ask Texfolia's agent to look up citations, review a manuscript, or fix a LaTeX
+error and check the next build. Open it from the **Agents** sidebar on the left,
+from **View → Agents sidebar**, or from the status bar.
 
 ## Who can use it
 
@@ -34,7 +34,7 @@ rename, delete, and switch chats.
 
 - Type `@` to mention a project file, or `/` to pick one of the project's
   [skills](#project-instructions-and-skills). Each becomes a chip in your
-  message, and the assistant reads the file. The arrow keys move through the
+  message, and the agent reads the file. The arrow keys move through the
   list, **Enter** or **Tab** picks, and **Escape** closes it.
 - **Ask AI about selection**, in the editor's right-click menu, quotes the
   selection in your message.
@@ -45,23 +45,30 @@ These only fill in your message. Nothing is sent until you send it.
 
 ## What it can do
 
-The assistant can list, search, and read files, read build logs and the
-[scratchpad](/collaboration/#scratchpad), and check Git status and diffs.
+Choose a chat mode for the agentic workflow you want to run.
 
-If you can edit the project, it can also edit, create, rename, move, and delete
-files, compile, and commit, push, pull, and switch branches. It changes Git only
-when you ask it to. If you can't edit the project, it can only read.
+- **Edit.** Ask the agent to diagnose a build failure. It can read the
+  diagnostics, find and edit the source, then compile again to check the fix.
+  With edit access, it can also create, rename, move, and delete files.
+- **Research.** Ask the agent to search Crossref, arXiv, or Semantic Scholar,
+  or look up a DOI, arXiv ID, or ISBN for citation metadata and BibTeX. It can
+  save findings with source references for collaborators to reuse across chats.
+- **Review.** Ask the agent to check a manuscript and point out specific
+  passages. If you can comment, it can leave feedback anchored to the source.
+  Review mode leaves the manuscript unchanged.
 
-It never edits the scratchpad.
+The agent has read-only access to the [scratchpad](/collaboration/#scratchpad).
+It can also check Git status and diffs. In **Edit** mode, you can explicitly ask
+it to commit, push, pull, or switch branches.
 
 ## Review and undo changes
 
-Each edit appears as a diff in the chat. Choose **Revert this edit** or **Revert
-all edits** to undo them. Files the assistant created can be removed, and renames
-undone.
+File edits save immediately and appear as diffs in the chat. Choose **Revert
+this edit** or **Revert all edits** to undo them. You can also remove files the
+agent created and undo renames.
 
 **Undo changes from here**, on one of your messages, undoes every change the
-assistant made after it, newest first. The chat keeps its messages.
+agent made after it, newest first. The chat keeps its messages.
 
 - An edit to text that someone has changed since is left as is, and listed with
   the reason.
@@ -71,7 +78,7 @@ assistant made after it, newest first. The chat keeps its messages.
 
 ## Project instructions and skills
 
-The assistant follows the same open file conventions as other coding agents, so
+The agent follows the same open file conventions as other coding agents, so
 the files also work with any agent that runs on a clone of your project.
 
 - `AGENTS.md` at the project root holds instructions for the whole project. An
@@ -84,9 +91,9 @@ the files also work with any agent that runs on a clone of your project.
   folder.
 
 These are normal project files: they sync with Git and are included in exports.
-The assistant reads an instruction file or skill only when it's relevant to
+The agent reads an instruction file or skill only when it's relevant to
 your request.
 
-These files, like any project file, can't authorize the assistant to do anything
+These files, like any project file, can't authorize the agent to do anything
 you didn't ask for, such as deleting files or changing Git. Collaborators and
-imported repositories can add them, so the assistant treats them as untrusted.
+imported repositories can add them, so the agent treats them as untrusted.

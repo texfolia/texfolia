@@ -6,7 +6,7 @@ import type { WorkspaceChrome } from "#/lib/workspace/workspace-layout";
 import { lazyPanel } from "./lazy-panel";
 import { SidebarResize } from "./sidebar-resize";
 
-const AssistantSidebar = lazyPanel("The assistant", async () => {
+const AssistantSidebar = lazyPanel("The AI agent", async () => {
   const { AssistantSidebar } =
     await import("#/components/project/assistant/assistant-sidebar");
   return AssistantSidebar;

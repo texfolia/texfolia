@@ -54,6 +54,6 @@ decisions, that stay out of your document. Open it from the status bar or the
   or duplicates.
 - It's formatted text. Headings, lists, quotes, bold, links and code show as you
   write them, and Markdown shortcuts such as `# `, `- ` and `**bold**` work. It
-  is stored as Markdown, so the preview and the assistant read the same notes.
+  is stored as Markdown, so the preview and the agent read the same notes.
 - It saves as you type. **Mod+Shift+V** opens a Markdown preview.
-- The [assistant](/ai-assistant/) can read it, but never changes it.
+- The [agent](/ai-assistant/) can read it, but never changes it.
