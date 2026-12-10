@@ -36,7 +36,7 @@ jobs:
             archive: tar.gz
             musl: true
           - target: x86_64-apple-darwin
-            os: macos-15
+            os: macos-15-intel
             bin: texfolia
             archive: tar.gz
           - target: aarch64-apple-darwin
