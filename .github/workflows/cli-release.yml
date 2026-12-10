@@ -66,5 +66,5 @@ jobs:
           node scripts/build-cli-npm-packages.mjs --artifacts artifacts --out npm-packages --version "$VERSION"
           for dir in npm-packages/*; do
             echo "Publishing $dir"
-            npm publish "$dir" --access public
+            npm publish "./$dir" --access public
           done
