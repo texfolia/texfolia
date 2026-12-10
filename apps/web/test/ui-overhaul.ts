@@ -394,7 +394,7 @@ try {
     assert.equal(url.origin, new URL(origin).origin);
   }
   // Public template pages: server-rendered for signed-out visitors, linked
-  // from the site navigation, and the chosen starter survives sign-in.
+  // from the footer, and the chosen starter survives sign-in.
   const templatesResponse = await fetch(`${origin}/templates`);
   assert.equal(templatesResponse.status, 200);
   const templatesHtml = await templatesResponse.text();
@@ -409,7 +409,7 @@ try {
   assert.equal((await fetch(`${origin}/templates/missing`)).status, 404);
   await publicPage.goto(origin);
   await publicPage
-    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("navigation", { name: "Footer" })
     .getByRole("link", { name: "Templates", exact: true })
     .click();
   await publicPage.waitForURL(`${origin}/templates`);

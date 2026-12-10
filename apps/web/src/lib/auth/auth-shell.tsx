@@ -14,7 +14,7 @@ export function AuthShell({
   children?: ReactNode;
 }) {
   return (
-    <div className="bg-background text-foreground flex min-h-svh flex-col [--site-header-height:5.5rem] sm:[--site-header-height:4.5rem]">
+    <div className="bg-background text-foreground flex min-h-svh flex-col [--site-header-height:4.5rem]">
       <Header authPage />
       <main
         id="main-content"

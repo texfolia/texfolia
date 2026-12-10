@@ -82,14 +82,22 @@ export function ContentSection({
 }
 
 /** A shell command or other snippet, with a copy button. */
-export function CopyableCode({ code, label }: { code: string; label: string }) {
+export function CopyableCode({
+  code,
+  label,
+  wrap,
+}: {
+  code: string;
+  label: string;
+  wrap?: boolean;
+}) {
   return (
     <CodeBlock>
       <CodeBlockActions>
         {/* The button announces "Copied" through its own live region. */}
         <CodeBlockCopyButton value={code} aria-label={`Copy ${label}`} />
       </CodeBlockActions>
-      <CodeBlockContent aria-label={label} className="pe-14">
+      <CodeBlockContent aria-label={label} className="pe-14" wrap={wrap}>
         {code}
       </CodeBlockContent>
     </CodeBlock>
