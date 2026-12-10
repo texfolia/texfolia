@@ -8,6 +8,7 @@ import {
   maxProjectFiles,
   projectFileLimitMessage,
 } from "@texfolia/contracts";
+import { compileHeaders } from "@texfolia/contracts/compiler";
 import {
   projectCollaborator,
   projectJob,
@@ -20,6 +21,7 @@ import { eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
+import { msPerHour, type PrepaidPricing } from "#/lib/billing/prepaid-pricing";
 import { readSourceTree } from "#/lib/builds/source-tree";
 import {
   compileHistoryLimit,
@@ -28,6 +30,7 @@ import {
   sessionHistoryParam,
   timelineRetentionMs,
 } from "#/lib/compile/compile-history";
+import { createCompileKey } from "#/lib/compile/keys.server";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import { hashSource } from "#/lib/storage";
 
@@ -97,13 +100,31 @@ const compiler = createCompilerFixture(
     await (await mf.getR2Bucket("BUILD_ARTIFACTS")).put(key, bytes);
   },
 );
-const served = serveCompiler(async (request) =>
-  compiler.fetch(request.url, {
+const served = serveCompiler(async (request) => {
+  const body =
+    request.method === "POST" ? await request.arrayBuffer() : undefined;
+  if (body && new TextDecoder().decode(body).includes('"inlineSources"')) {
+    return new Response("Fixture: LaTeX failed", {
+      status: 422,
+      headers: {
+        "Content-Type": "text/plain",
+        [compileHeaders.exitCode]: "1",
+        [compileHeaders.timing]: JSON.stringify({
+          engine: "pdflatex",
+          temperature: "warm",
+          inputPrepMs: 80,
+          compileMs: 1,
+          outputMs: 40,
+        }),
+      },
+    });
+  }
+  return compiler.fetch(request.url, {
     method: request.method,
     headers: [...request.headers.entries()],
-    body: request.method === "POST" ? await request.arrayBuffer() : undefined,
-  }),
-);
+    body,
+  });
+});
 let loseResponse = false;
 // Output reads the coordinator served.
 let coordinatorReads = 0;
@@ -113,7 +134,7 @@ const modules = await bundleWorkerdModules(
 );
 // The route, signed-session auth, Postgres, R2, queues, and build coordinator
 // run for real. Only the compiler and a lost coordinator response are fixtures.
-const mf = new Miniflare({
+const workerdOptions = (pricing = "") => ({
   ...convertV4MiniflareOptions({
     modules,
     compatibilityDate: "2026-10-31",
@@ -130,6 +151,7 @@ const mf = new Miniflare({
       STRIPE_SECRET_KEY: "sk_test_compile_fixture",
       ...authFixtureBindings,
       ...served.bindings,
+      PREPAID_USAGE_PRICING: pricing,
     },
     serviceBindings: {
       // Observes submissions inside the coordinator's Durable Object.
@@ -152,6 +174,7 @@ const mf = new Miniflare({
   }),
   resourcePersistencePath: directory,
 });
+let mf = new Miniflare(workerdOptions());
 
 async function fixture() {
   const userId = crypto.randomUUID();
@@ -1177,6 +1200,93 @@ try {
       ?.job.sources?.some((source) => source.path === "extra.tex"),
     "A tab that knows a newer tree makes the build read it",
   );
+  const limits = {
+    storageGbMonths: 1,
+    compileHours: 2 / Number(msPerHour),
+    aiTokens: 1,
+  };
+  const pricing: PrepaidPricing = {
+    plans: { free: limits, pro: limits, team: limits },
+    storage: { costPerGbMonthUsd: 1, markupBps: 50_000 },
+    compile: { costPerHourUsd: 1, markupBps: 50_000 },
+    ai: { routingFeeBps: 0, markupBps: 12_000 },
+  };
+  await mf.dispose();
+  mf = new Miniflare({
+    ...workerdOptions(JSON.stringify(pricing)),
+    resourcePersistencePath: join(directory, "prepaid"),
+  });
+  const metered = { ...(await fixture()), id: crypto.randomUUID() };
+  await db.insert(subscription).values({
+    id: crypto.randomUUID(),
+    referenceId: metered.userId,
+    plan: "pro",
+    status: "active",
+    periodStart: new Date(Date.now() - 86_400_000),
+    periodEnd: new Date(Date.now() + 86_400_000),
+  });
+  const key = await createCompileKey(
+    db,
+    metered.userId,
+    "Prepaid compile fixture",
+  );
+  assert.equal((await submit(metered)).status, 202);
+  await completed(metered.projectId, metered.userId, metered.id);
+
+  async function waitForSettlements(count: number) {
+    for (let retry = 0; retry < 100; retry++) {
+      const rows = await db.query.prepaidUsage.findMany({
+        where: {
+          referenceId: metered.userId,
+          meter: "compile",
+          usedUnits: { isNotNull: true },
+        },
+      });
+      if (rows.length === count) return rows;
+      await Bun.sleep(25);
+    }
+    assert.fail(
+      "Compile usage did not settle through the Durable Object alarm",
+    );
+  }
+
+  const [webUse] = await waitForSettlements(1);
+  assert.equal(webUse?.sourceId, metered.id);
+  assert.equal(webUse.usedUnits, 1n);
+  const inline = async () =>
+    mf.dispatchFetch(`${(await mf.ready).origin}/api/v1/compile`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        mainFile: "main.tex",
+        files: [{ path: "main.tex", content: "eA==" }],
+      }),
+    });
+  const api = await inline();
+  assert.equal(api.status, 422, await api.clone().text());
+  await api.body?.cancel();
+  assert.deepEqual(
+    (await waitForSettlements(2)).map((row) => row.usedUnits),
+    [1n, 1n],
+  );
+  const refused = await inline();
+  assert.equal(refused.status, 402, await refused.clone().text());
+  assert.match(await refused.text(), /insufficient prepaid credit/i);
+  assert.equal(
+    (await submit({ ...metered, id: crypto.randomUUID() })).status,
+    402,
+  );
+  const existingPdf = await mf.dispatchFetch(
+    `${(await mf.ready).origin}/api/compile/${metered.projectId}?file=main.pdf`,
+    {
+      headers: { Cookie: cookies.get(metered.userId) ?? "" },
+    },
+  );
+  assert.equal(existingPdf.status, 200);
+  assert((await existingPdf.arrayBuffer()).byteLength > 0);
   console.info(
     "Compile route passed: identical and completed retries, payload/header/project/user conflicts, legacy IDs, lost responses, concurrent POSTs, assistant compiles of the saved project before and after a build wipe, share links (view guests by cookie only, comment links need an account, no writes, revocation), persisted compile timelines with pruning, session history, Postgres reconciliation, stale builds, the engine the saved texfolia.toml chooses, and a tree change the coordinator missed, prewarms that list the saved sources, and the file limit",
   );

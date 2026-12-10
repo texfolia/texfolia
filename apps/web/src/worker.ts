@@ -95,6 +95,26 @@ export default {
     ];
     const stripeKey = process.env.STRIPE_SECRET_KEY;
     const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
+    if (process.env.PREPAID_USAGE_PRICING)
+      jobs.push(() =>
+        withDb(env, async (db) => {
+          const { prepaidPricing } =
+            await import("#/lib/billing/prepaid-pricing");
+          const pricing = prepaidPricing();
+          if (!pricing) return;
+          const { reconcileStorage } =
+            await import("#/lib/billing/prepaid.server");
+          await reconcileStorage(db, pricing);
+          if (stripeKey) {
+            const [{ reconcileAutoRefills }, { getStripeClient }] =
+              await Promise.all([
+                import("#/lib/billing/prepaid-payments.server"),
+                import("#/lib/billing/stripe"),
+              ]);
+            await reconcileAutoRefills(db, await getStripeClient(stripeKey));
+          }
+        }),
+      );
     // Repairs Team seat quantities after a seat sync failed or never ran.
     if (stripeKey && teamPriceId)
       jobs.push(() =>

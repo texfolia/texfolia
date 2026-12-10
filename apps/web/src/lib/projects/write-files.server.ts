@@ -2,6 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
@@ -244,6 +245,8 @@ async function replaceBinary({
         previousSize: row.sizeBytes,
         sizeBytes: upload.sizeBytes,
       });
+      if (row.sizeBytes !== upload.sizeBytes)
+        await trackStorageChange(tx, ownerScope(locked));
       await tx
         .update(projectNode)
         .set({

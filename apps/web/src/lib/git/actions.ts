@@ -11,6 +11,7 @@ import * as git from "isomorphic-git";
 import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import { ByteBudget } from "#/lib/map-limit";
 import {
   isProjectManager,
@@ -486,6 +487,7 @@ export async function runGit({
             total,
             latest.reduce((sum, node) => sum + node.sizeBytes, 0n),
           );
+          await trackStorageChange(tx, ownerScope(found));
           await replaceFiles(tx, projectId, latest, stored.files);
         }
         await tx

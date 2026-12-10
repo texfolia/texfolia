@@ -16,6 +16,13 @@ import * as v from "valibot";
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { compilePlan } from "#/lib/billing/entitlements";
 import { reconcileAiUsage } from "#/lib/billing/metering";
+import {
+  type CompileSettlement,
+  prepaidCompileAdmission,
+  settleCompileUsage,
+  withPrepaidCompile,
+} from "#/lib/billing/prepaid-compile.server";
+import { prepaidPricing } from "#/lib/billing/prepaid-pricing";
 import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
 import { encodePdfFrame } from "#/lib/compile/pdf-frame";
 import { DutyAlarm } from "#/lib/duty-alarm";
@@ -62,12 +69,14 @@ import { type BuildSubmission, submitBuild } from "./submission";
 const usageFor = (env: Env) => (userId: string) =>
   env.COMPILE_USAGE.getByName(userId);
 
-/** One user's rolling compile allowance. */
+/** One user's compile admission state and completed usage awaiting settlement. */
 export class CompileUsage extends DurableObject<Env> {
   private usage: CompileUsageCore;
+  private alarms: DutyAlarm<"billing">;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.alarms = new DutyAlarm(ctx.storage);
     ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL)",
     );
@@ -96,6 +105,53 @@ export class CompileUsage extends DurableObject<Env> {
   }
   async finish(id: string, compileMs: number) {
     this.usage.finish(id, compileMs);
+  }
+
+  async recordCompileSettlement({ id, units, cost }: CompileSettlement) {
+    const sql = this.ctx.storage.sql;
+    sql.exec(
+      "CREATE TABLE IF NOT EXISTS compile_settlement (id TEXT PRIMARY KEY, units TEXT NOT NULL, cost TEXT NOT NULL)",
+    );
+    sql.exec(
+      "INSERT OR IGNORE INTO compile_settlement VALUES (?, ?, ?)",
+      id,
+      String(units),
+      String(cost),
+    );
+    await this.alarms.planBy("billing", Date.now());
+  }
+
+  override async alarm() {
+    const now = Date.now();
+    const sql = this.ctx.storage.sql;
+    const rows = sql
+      .exec<{ id: string; units: string; cost: string }>(
+        "SELECT id, units, cost FROM compile_settlement",
+      )
+      .toArray();
+    if (rows.length) {
+      const db = createDb(this.env.HYPERDRIVE.connectionString);
+      try {
+        for (const { id, units, cost } of rows) {
+          await settleCompileUsage(db, {
+            id,
+            units: BigInt(units),
+            cost: BigInt(cost),
+          });
+          sql.exec("DELETE FROM compile_settlement WHERE id = ?", id);
+        }
+      } catch (error) {
+        console.error("Compile settlement will retry", { error });
+        await this.alarms.plan("billing", Date.now() + 60_000);
+        return;
+      } finally {
+        await db.$client.end();
+      }
+    }
+    this.alarms.done("billing", now);
+    if (sql.exec("SELECT 1 FROM compile_settlement LIMIT 1").toArray().length)
+      await this.alarms.planBy("billing", Date.now());
+    else await this.alarms.setNext();
   }
 
   private plan: { value: ProductPlan; at: number } | null = null;
@@ -380,6 +436,7 @@ export class ProjectBuilds extends DurableObject<Env> {
           "SELECT coalesce(max(seq), 0) AS maxSeq FROM recent_jobs",
         )
         .toArray()[0]?.maxSeq ?? 0;
+    const pricing = prepaidPricing();
     const store = artifactStore(this.env.BUILD_ARTIFACTS);
     const stickyFetch = this.stickyCompiler(projectId);
     const compile = createCompilerEngine({
@@ -479,9 +536,18 @@ export class ProjectBuilds extends DurableObject<Env> {
         ).send(message);
       },
       store,
-      engine: withCompileUsage(compile, usageFor(this.env), (task) =>
-        this.ctx.waitUntil(task),
-      ),
+      engine: pricing
+        ? withPrepaidCompile(
+            compile,
+            (operation) => this.withDb(operation),
+            pricing,
+            projectId,
+            (usage, userId) =>
+              usageFor(this.env)(userId).recordCompileSettlement(usage),
+          )
+        : withCompileUsage(compile, usageFor(this.env), (task) =>
+            this.ctx.waitUntil(task),
+          ),
       releaseReservation: ({ userId, id }) => {
         this.ctx.waitUntil(
           usageFor(this.env)(userId)
@@ -502,12 +568,29 @@ export class ProjectBuilds extends DurableObject<Env> {
   submit(projectId: string, submission: BuildSubmission) {
     this.lastWarmAt = Date.now();
     const core = this.coordinator(projectId);
+    const pricing = prepaidPricing();
     return submitBuild(core, submission, () =>
       checkCompileAdmission(
         submission,
         this.env.COMPILE_LIMIT,
         usageFor(this.env),
         !core.busy(),
+        pricing
+          ? (userId) =>
+              this.withDb((db) =>
+                prepaidCompileAdmission(
+                  db,
+                  pricing,
+                  {
+                    userId,
+                    projectId,
+                    jobId: submission.id,
+                    plan: submission.plan,
+                  },
+                  true,
+                ),
+              )
+          : undefined,
       ),
     );
   }

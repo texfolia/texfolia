@@ -5,6 +5,8 @@ import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";
+import { prepaidPricing } from "./prepaid-pricing";
+import { getPrepaidOverview } from "./prepaid.server";
 import { isPaymentIssue, paymentIssueStatuses } from "./subscription-status";
 import { BillingError, nanoDollars } from "./usage";
 
@@ -15,7 +17,11 @@ import { BillingError, nanoDollars } from "./usage";
  */
 export async function billingOverview(
   db: Db,
-  { userId, organizationId }: { userId: string; organizationId?: string },
+  {
+    userId,
+    organizationId,
+    topUpId,
+  }: { userId: string; organizationId?: string; topUpId?: string },
 ) {
   const memberships = await db.query.member.findMany({
     where: { userId },
@@ -60,7 +66,18 @@ export async function billingOverview(
     selected && canManage
       ? await organizationAi(db, selected.id, subscriptions)
       : null;
+  const pricing = prepaidPricing();
+  const prepaid =
+    canManage && pricing
+      ? await getPrepaidOverview(
+          db,
+          { referenceId: selected?.id ?? userId, organization: !!selected },
+          pricing,
+          topUpId,
+        )
+      : null;
   return {
+    prepaid,
     organizations: organizations.map(({ id, name }) => ({ id, name })),
     selected: selected
       ? {
@@ -129,7 +146,7 @@ async function organizationAi(
   ];
   const [settings, spend] = await Promise.all([
     getOrganizationAiSettings(db, organizationId),
-    payerAiSpend(db, customerIds),
+    payerAiSpend(db, customerIds, organizationId),
   ]);
   return {
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,

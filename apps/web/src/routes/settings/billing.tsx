@@ -4,6 +4,7 @@ import { Button } from "@texfolia/ui/components/button";
 import { Input } from "@texfolia/ui/components/input";
 import { useRef, useState } from "react";
 
+import { PrepaidBilling } from "#/components/settings/prepaid-billing";
 import { authClient } from "#/lib/auth/auth-client";
 import {
   getBilling,
@@ -52,7 +53,7 @@ function BillingError() {
 }
 
 function BillingPage() {
-  const { organizations, selected, canManage, ai, subscriptions } =
+  const { organizations, selected, canManage, ai, subscriptions, prepaid } =
     Route.useLoaderData();
   const { plan } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -167,6 +168,13 @@ function BillingPage() {
         >
           {status}
         </p>
+        {prepaid && !(team && !selected) && (
+          <PrepaidBilling
+            billing={prepaid}
+            organizationId={selected?.id}
+            refresh={() => router.invalidate()}
+          />
+        )}
         {team && !selected ? (
           <form
             className="flex flex-col gap-4 border-t pt-8"
@@ -226,14 +234,16 @@ function BillingPage() {
                 ? `${selected.seats} ${selected.seats === 1 ? "member" : "members"} × $${paidPlans.team.monthlyUsd} USD/month = $${selected.seats * paidPlans.team.monthlyUsd} USD/month, excluding applicable tax. Every member, including owners and admins, is a paid seat. Seat changes are prorated.`
                 : `$${paidPlans.pro.monthlyUsd} USD/month, excluding applicable tax, for your personal account.`}
             </p>
-            <p className="text-muted-foreground leading-7">
-              AI usage is extra: model cost plus 20%, reported to Stripe after
-              each run and invoiced monthly. Each user controls their own
-              monthly spend cap (default $20, pre-tax; applicable tax is added
-              on the invoice).{" "}
-              {selected &&
-                "The organization pays for members' usage in its own projects, up to a shared monthly cap (pre-tax) set by its owners and admins. Usage in personal projects needs a personal Pro plan, which is billed separately."}
-            </p>
+            {!prepaid && (
+              <p className="text-muted-foreground leading-7">
+                AI usage is extra: model cost plus 20%, reported to Stripe after
+                each run and invoiced monthly. Each user controls their own
+                monthly spend cap (default $20, pre-tax; applicable tax is added
+                on the invoice).{" "}
+                {selected &&
+                  "The organization pays for members' usage in its own projects, up to a shared monthly cap (pre-tax) set by its owners and admins. Usage in personal projects needs a personal Pro plan, which is billed separately."}
+              </p>
+            )}
             {!canManage ? (
               <p>Only an organization owner or admin can manage billing.</p>
             ) : subscription ? (
@@ -382,17 +392,29 @@ export const Route = createFileRoute("/settings/billing")({
   validateSearch: ({
     plan,
     organizationId,
+    topUp,
   }: Record<string, unknown>): {
     plan?: "pro" | "team";
     organizationId?: string;
+    topUp?: string;
   } => ({
     plan: plan === "pro" || plan === "team" ? plan : undefined,
+    topUp:
+      typeof topUp === "string" &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
+        topUp,
+      )
+        ? topUp
+        : undefined,
     organizationId:
       typeof organizationId === "string" && organizationId
         ? organizationId
         : undefined,
   }),
-  loaderDeps: ({ search }) => ({ organizationId: search.organizationId }),
+  loaderDeps: ({ search }) => ({
+    organizationId: search.organizationId,
+    topUpId: search.topUp,
+  }),
   loader: ({ deps }) => getBilling({ data: deps }),
   head: () => ({ meta: [{ title: "Billing | Texfolia" }] }),
   component: BillingRoutePage,

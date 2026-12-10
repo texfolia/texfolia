@@ -3,6 +3,7 @@ import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
@@ -59,6 +60,7 @@ export async function createProjectNode({
       previousSize: 0n,
       sizeBytes: stored.sizeBytes,
     });
+    if (stored.sizeBytes > 0n) await trackStorageChange(tx, ownerScope(locked));
     const [node] = await tx
       .insert(projectNode)
       .values({ ...metadata, ...stored })

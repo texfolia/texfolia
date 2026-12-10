@@ -5,6 +5,7 @@ import * as v from "valibot";
 import { projectTools } from "#/lib/ai/tools.server";
 import { editorVersionSchema } from "#/lib/builds/coordinator";
 import type { BuildSubmission } from "#/lib/builds/submission";
+import { publicCompile } from "#/lib/compile/public.server";
 import { lockProject } from "#/lib/projects/access";
 
 import { createAuth } from "../../src/lib/auth/auth";
@@ -61,6 +62,8 @@ export default {
     const projectId = pathname.split("/").at(-1) ?? "";
     const db = createDb(env.HYPERDRIVE.connectionString);
     try {
+      if (pathname === "/api/v1/compile")
+        return await publicCompile(request, db, env);
       if (pathname.startsWith("/api/sources/")) {
         const [, , , sourceProjectId = "", nodeId = ""] = pathname.split("/");
         const handlers = SourceRoute.options.server?.handlers;

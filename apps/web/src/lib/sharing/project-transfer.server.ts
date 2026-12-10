@@ -11,6 +11,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   availableProjectName,
   lockProject,
@@ -117,6 +118,10 @@ export async function transferProject({
       { ownerId: data.userId },
       found.name,
     );
+    await trackStorageChange(tx, ownerScope(found), {
+      referenceId: data.userId,
+      organization: false,
+    });
     await tx
       .update(project)
       .set({

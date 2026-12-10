@@ -108,9 +108,12 @@ export const suites = {
     run: ["bun run --cwd apps/web test:mcp"],
   },
   "ai-billing": {
-    inputs: ["ai-billing.ts"],
+    inputs: ["ai-billing.ts", "prepaid-billing.ts"],
     db: true,
-    run: ["bun run --cwd apps/web test:ai-billing"],
+    run: [
+      "bun run --cwd apps/web test:ai-billing",
+      "bun run --cwd apps/web test:prepaid-billing",
+    ],
   },
   assistant: {
     inputs: ["ai-assistant.ts"],

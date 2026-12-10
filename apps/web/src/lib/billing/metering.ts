@@ -7,12 +7,14 @@ import {
   aiRun,
   aiSettings,
 } from "@texfolia/db/schema";
-import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import { modelNotAllowedMessage } from "#/lib/ai/schema";
 
 import type { AiPayer } from "./entitlements";
+import { markedUpCost } from "./prepaid-pricing";
+import { reservePrepaidUsage, settlePrepaidUsage } from "./prepaid.server";
 import { getStripeClient, isValidAiMeter } from "./stripe";
 import { entitledStatuses } from "./subscription-status";
 import { BillingError, markedUpNanos, nanoDollars } from "./usage";
@@ -67,6 +69,7 @@ export async function ensureAiSubscription({
     "prices" | "subscriptions" | "subscriptionItems" | "billing"
   >;
 }) {
+  if (payer.prepaid) return;
   const attachment = {
     stripeCustomerId: payer.customerId,
     priceId: config.priceId,
@@ -242,8 +245,12 @@ const thisMonth = and(
 );
 
 /** This month's AI spend billed to one Stripe customer, across every user. */
-export async function payerAiSpend(db: Db, customerIds: string[]) {
-  if (!customerIds.length) return { spent: 0, reserved: 0 };
+export async function payerAiSpend(
+  db: Db,
+  customerIds: string[],
+  referenceId?: string,
+) {
+  if (!customerIds.length && !referenceId) return { spent: 0, reserved: 0 };
   const [row] = await db
     .select({
       spent: sql<string>`coalesce(sum(${aiRequest.chargedNanos}), 0)`,
@@ -251,11 +258,20 @@ export async function payerAiSpend(db: Db, customerIds: string[]) {
     })
     .from(aiRequest)
     .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-    .where(and(inArray(aiRun.stripeCustomerId, customerIds), thisMonth));
+    .where(and(aiPayerFilter(customerIds, referenceId), thisMonth));
   return {
     spent: Number(row?.spent ?? 0),
     reserved: Number(row?.reserved ?? 0),
   };
+}
+
+export function aiPayerFilter(customerIds: string[], referenceId?: string) {
+  return or(
+    customerIds.length
+      ? inArray(aiRun.stripeCustomerId, customerIds)
+      : sql`false`,
+    referenceId ? eq(aiRun.billingReferenceId, referenceId) : undefined,
+  );
 }
 
 export async function aiSpend(db: Db, userId: string) {
@@ -284,6 +300,7 @@ export async function reserveAiRequest({
   payer,
   model,
   reservedNanos,
+  reservedTokens,
 }: {
   db: Db;
   runId: string;
@@ -291,7 +308,12 @@ export async function reserveAiRequest({
   payer: AiPayer;
   model: string;
   reservedNanos: number;
+  reservedTokens?: number;
 }) {
+  const payerFilter = aiPayerFilter(
+    payer.customerId ? [payer.customerId] : [],
+    payer.prepaid?.scope.referenceId,
+  );
   if (payer.organizationId)
     await getOrganizationAiSettings(db, payer.organizationId);
   return db.transaction(async (tx) => {
@@ -303,6 +325,24 @@ export async function reserveAiRequest({
       .where(eq(aiSettings.userId, userId))
       .for("update");
     if (!settings) throw new Error("AI settings not found");
+    const id = crypto.randomUUID();
+    if (payer.prepaid) {
+      if (!reservedTokens) throw new Error("Missing AI token estimate");
+      const { incrementalCost } = await reservePrepaidUsage(
+        tx,
+        payer.prepaid.scope,
+        payer.prepaid.pricing,
+        {
+          id: `ai:${id}`,
+          sourceId: id,
+          meter: "ai",
+          units: BigInt(reservedTokens),
+          cost: BigInt(reservedNanos),
+          holdMs: aiRunReservationWindowMs,
+        },
+      );
+      reservedNanos = Number(incrementalCost > 0n ? incrementalCost : 0n);
+    }
     const [usage] = await tx
       .select({
         total: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
@@ -310,7 +350,10 @@ export async function reserveAiRequest({
       .from(aiRequest)
       .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
       .where(and(eq(aiRun.userId, userId), thisMonth));
-    if (Number(usage?.total ?? 0) + reservedNanos > settings.monthlyCapNanos)
+    if (
+      settings.monthlyCapNanos === 0 ||
+      Number(usage?.total ?? 0) + reservedNanos > settings.monthlyCapNanos
+    )
       throw new BillingError(
         "Your monthly AI spend cap has been reached, or there is not enough remaining for this request. Adjust the cap or choose a less expensive model.",
         402,
@@ -341,16 +384,11 @@ export async function reserveAiRequest({
           })
           .from(aiRequest)
           .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-          .where(
-            and(
-              eq(aiRun.stripeCustomerId, payer.customerId),
-              eq(aiRun.userId, userId),
-              thisMonth,
-            ),
-          );
+          .where(and(payerFilter, eq(aiRun.userId, userId), thisMonth));
         if (
+          memberSettings.monthlyCapNanos === 0 ||
           Number(memberUsage?.total ?? 0) + reservedNanos >
-          memberSettings.monthlyCapNanos
+            memberSettings.monthlyCapNanos
         )
           throw new BillingError(
             "You have reached the monthly AI spend cap your organization set for you, or there is not enough remaining for this request. Ask an organization owner or admin to raise it, or choose a less expensive model.",
@@ -363,10 +401,11 @@ export async function reserveAiRequest({
         })
         .from(aiRequest)
         .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-        .where(and(eq(aiRun.stripeCustomerId, payer.customerId), thisMonth));
+        .where(and(payerFilter, thisMonth));
       if (
+        organizationSettings.monthlyCapNanos === 0 ||
         Number(payerUsage?.total ?? 0) + reservedNanos >
-        organizationSettings.monthlyCapNanos
+          organizationSettings.monthlyCapNanos
       )
         throw new BillingError(
           "Your organization's monthly AI spend cap has been reached. Ask an organization owner or admin to raise it.",
@@ -376,11 +415,18 @@ export async function reserveAiRequest({
     const [run] = await tx
       .select({
         stripeCustomerId: aiRun.stripeCustomerId,
+        billingReferenceId: aiRun.billingReferenceId,
         current: sql<boolean>`${aiRun.createdAt} > now() - ${aiRunReservationWindowMs} * interval '1 millisecond'`,
       })
       .from(aiRun)
       .where(and(eq(aiRun.id, runId), eq(aiRun.userId, userId)));
-    if (run?.stripeCustomerId !== payer.customerId)
+    if (
+      !run ||
+      (payer.prepaid
+        ? run.billingReferenceId !== payer.prepaid.scope.referenceId
+        : run.stripeCustomerId !== payer.customerId ||
+          run.billingReferenceId !== null)
+    )
       throw new BillingError("Your access changed. Refresh the project.", 409);
     // The monthly totals rely on this window.
     if (!run.current)
@@ -390,7 +436,7 @@ export async function reserveAiRequest({
       );
     const [request] = await tx
       .insert(aiRequest)
-      .values({ runId, model, reservedNanos })
+      .values({ id, runId, model, reservedNanos })
       .returning();
     if (!request) throw new Error("Could not reserve AI usage");
     return request;
@@ -493,6 +539,57 @@ export async function reconcileAiUsage({
         });
         if (log.cost == null) throw new Error("Gateway log has no cost yet");
         const base = Math.ceil(log.cost * nanoDollars);
+        if (row.run.billingReferenceId) {
+          const { prepaidMarkupBps, routingFeeBps } = row.run;
+          if (prepaidMarkupBps === null || routingFeeBps === null)
+            throw new Error("Missing prepaid AI price");
+          const inputTokens = log.tokensIn ?? current.inputTokens;
+          const outputTokens = log.tokensOut ?? current.outputTokens;
+          if (
+            base > 0 &&
+            (inputTokens === null ||
+              outputTokens === null ||
+              inputTokens + outputTokens === 0)
+          )
+            throw new Error("Gateway log has no billable token counts yet");
+          const routed = markedUpCost(BigInt(base), 10_000 + routingFeeBps);
+          await db.transaction(async (tx) => {
+            const debit = await settlePrepaidUsage(
+              tx,
+              `ai:${current.id}`,
+              BigInt((inputTokens ?? 0) + (outputTokens ?? 0)),
+              markedUpCost(routed, prepaidMarkupBps),
+              {
+                model: log.model,
+                provider: log.provider ?? null,
+                logId: current.logId,
+                inputTokens,
+                outputTokens,
+                cacheReadTokens: current.cachedInputTokens,
+                cacheWriteTokens: current.cacheWriteInputTokens,
+                routedCostNanos: String(routed),
+                routingFeeBps,
+                markupBps: prepaidMarkupBps,
+              },
+            );
+            await tx
+              .update(aiRequest)
+              .set({
+                status: "reported",
+                model: log.model,
+                provider: log.provider,
+                inputTokens,
+                outputTokens,
+                baseCostNanos: Number(routed),
+                chargedNanos: Number(debit),
+                reportedAt: new Date(),
+                attempts,
+                error: null,
+              })
+              .where(eq(aiRequest.id, current.id));
+          });
+          continue;
+        }
         charged = markedUpNanos(base, row.run.markupPercent);
         await db
           .update(aiRequest)
@@ -509,6 +606,8 @@ export async function reconcileAiUsage({
       }
       // Zero is an actual cost; missing cost is never treated as free.
       if (charged > 0) {
+        if (!row.run.stripeCustomerId)
+          throw new MeteringReviewRequired("Missing Stripe customer");
         // Stripe deduplicates identifiers and idempotency keys for a limited window.
         if (
           current.reportStartedAt &&
@@ -607,6 +706,8 @@ export async function recordRunUsage(
     await db
       .update(aiRequest)
       .set({
+        inputTokens: usage.promptTokens,
+        outputTokens: usage.completionTokens,
         cachedInputTokens: usage.promptTokensDetails?.cachedTokens ?? 0,
         cacheWriteInputTokens: usage.promptTokensDetails?.cacheWriteTokens ?? 0,
       })

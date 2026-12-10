@@ -3,6 +3,7 @@ import { project, projectNode, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
 import { projectPlan } from "#/lib/billing/entitlements";
+import { trackStorageChange } from "#/lib/billing/prepaid.server";
 import { mapLimit } from "#/lib/map-limit";
 import {
   checkProjectFileCount,
@@ -115,7 +116,13 @@ export async function duplicateProject({
         ownerId: userId,
         name,
       });
-      if (copies.length) await tx.insert(projectNode).values(copies);
+      if (copies.length) {
+        await trackStorageChange(tx, {
+          referenceId: userId,
+          organization: false,
+        });
+        await tx.insert(projectNode).values(copies);
+      }
       return { id, name };
     });
   } catch (error) {

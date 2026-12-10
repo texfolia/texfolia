@@ -11,6 +11,7 @@ export const getBilling = createServerFn({ method: "GET" })
   .validator(
     v.object({
       organizationId: v.optional(v.pipe(v.string(), v.minLength(1))),
+      topUpId: v.optional(v.pipe(v.string(), v.uuid())),
     }),
   )
   .handler(async ({ data, context }) => {
@@ -20,6 +21,7 @@ export const getBilling = createServerFn({ method: "GET" })
     return billingOverview(context.db, {
       userId: session.user.id,
       organizationId: data.organizationId,
+      topUpId: data.topUpId,
     });
   });
 
@@ -176,4 +178,62 @@ export const saveOrganizationCap = createServerFn({ method: "POST" })
       organizationId: data.organizationId,
       dollars: data.dollars,
     });
+  });
+
+// Stripe accepts USD card charges from 50 cents up to eight digits in cents.
+const paymentAmount = v.pipe(
+  v.number(),
+  v.safeInteger(),
+  v.minValue(50),
+  v.maxValue(99_999_999),
+);
+
+export const createPrepaidCheckout = createServerFn({ method: "POST" })
+  .validator(
+    v.object({
+      organizationId: organizationIdSchema,
+      id: v.pipe(v.string(), v.uuid()),
+      amountCents: paymentAmount,
+      savePaymentMethod: v.boolean(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const session = await ensureSession();
+    const { requirePrepaidManager, startTopUp } =
+      await import("./prepaid-payments.server");
+    const scope = await requirePrepaidManager(
+      context.db,
+      session.user.id,
+      data.organizationId,
+    );
+    return startTopUp(context.db, scope, data);
+  });
+
+export const setPrepaidAutoRefill = createServerFn({ method: "POST" })
+  .validator(
+    v.object({
+      organizationId: organizationIdSchema,
+      settings: v.nullable(
+        v.object({
+          thresholdCents: v.pipe(
+            v.number(),
+            v.safeInteger(),
+            v.minValue(0),
+            v.maxValue(99_999_999),
+          ),
+          amountCents: paymentAmount,
+        }),
+      ),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const session = await ensureSession();
+    const { requirePrepaidManager, saveAutoRefill } =
+      await import("./prepaid-payments.server");
+    const scope = await requirePrepaidManager(
+      context.db,
+      session.user.id,
+      data.organizationId,
+    );
+    await saveAutoRefill(context.db, scope, data.settings);
   });

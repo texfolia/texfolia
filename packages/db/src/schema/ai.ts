@@ -230,8 +230,11 @@ export const aiRun = pgTable(
     /** The chat the run replied in; null for one-shot runs. Not a foreign key, like the project. */
     threadId: uuid("thread_id"),
     model: text("model").notNull(),
-    stripeCustomerId: text("stripe_customer_id").notNull(),
-    stripeSubscriptionId: text("stripe_subscription_id").notNull(),
+    stripeCustomerId: text("stripe_customer_id"),
+    stripeSubscriptionId: text("stripe_subscription_id"),
+    billingReferenceId: text("billing_reference_id"),
+    prepaidMarkupBps: integer("prepaid_markup_bps"),
+    routingFeeBps: integer("routing_fee_bps"),
     accountId: text("account_id").notNull(),
     gatewayId: text("gateway_id").notNull(),
     meterEventName: text("meter_event_name").notNull(),
@@ -265,6 +268,9 @@ export const aiRun = pgTable(
       t.createdAt,
       t.id,
     ),
+    index("ai_run_billing_reference_created_idx")
+      .on(t.billingReferenceId, t.createdAt)
+      .where(sql`${t.billingReferenceId} is not null`),
     uniqueIndex("ai_run_user_client_idx").on(t.userId, t.clientRunId),
     // Reconciliation looks for abandoned runs from the hourly cron, and again
     // from the BACKGROUND queue when a run is not yet ready to price.
