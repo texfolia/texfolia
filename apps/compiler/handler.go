@@ -300,7 +300,8 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 	// The slot goes back as soon as the build's state is in memory, before its
 	// outputs are saved; every other way out of the handler releases it here.
 	var released sync.Once
-	release := func() { released.Do(func() { s.scheduler.release(slot) }) }
+	inline := request.InlineSources != nil
+	release := func() { released.Do(func() { s.scheduler.release(slot, !inline) }) }
 	defer release()
 	if encoded, err := json.Marshal(placement{Container: s.bootID + "." + strconv.Itoa(slot.index), Outcome: outcome, WaitMs: *elapsedMs(queued)}); err == nil {
 		w.Header().Set("X-Compile-Placement", string(encoded))
@@ -314,6 +315,13 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 			"event", "compile_engine", "telemetryVersion", 2, "compileId", headers.id, "projectId", request.ProjectID,
 			"slot", slot.index, "outcome", outcome, "timing", timing)
 	}()
+	if inline {
+		defer func() {
+			if err := slot.wipe(); err != nil {
+				log.Printf("Removing inline compile workspace failed: %v", err)
+			}
+		}()
+	}
 	result, err := s.run(ctx, slot, request, headers.timeout, &timing)
 	_ = control.SetWriteDeadline(time.Now().Add(responseTimeout))
 	if err != nil {
@@ -321,7 +329,11 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 			err = errCancelled
 		}
 		var failure *httpError
-		if errors.As(err, &failure) && failure.logFile != nil {
+		if errors.As(err, &failure) && inline && len(failure.rawLog) > 0 {
+			writeInlineCompileFailure(w, failure, &timing)
+			return
+		}
+		if !inline && errors.As(err, &failure) && failure.logFile != nil {
 			content := failure.logFile.content
 			key := buildKey(request.ProjectID, headers.id, failure.logFile.path)
 			if saveErr := s.artifacts.put(ctx, key, bytes.NewReader(content), int64(len(content))); saveErr == nil {
@@ -333,13 +345,35 @@ func (s *service) compile(w http.ResponseWriter, r *http.Request) {
 		writeCompileFailure(w, err, &timing)
 		return
 	}
+	if inline {
+		respondInline(w, result, &timing)
+		return
+	}
 	s.respond(ctx, w, slot, result, request, headers.id, &timing, release)
 }
 
 func (s *service) run(ctx context.Context, slot *slot, request *job, timeout time.Duration, timing *engineTiming) (*result, error) {
 	started := time.Now()
+	if request.InlineSources != nil && slot.affinity == request.ProjectID {
+		if err := slot.wipe(); err != nil {
+			return nil, err
+		}
+	}
 	if err := slot.assign(request.ProjectID); err != nil {
 		return nil, err
+	}
+	if request.InlineSources != nil {
+		paths, err := slot.stageInline(ctx, request.InlineSources)
+		if err != nil {
+			return nil, err
+		}
+		return slot.compile(ctx, project{
+			engine:   request.Engine,
+			mainFile: request.MainFile,
+			files:    paths,
+			clean:    true,
+			inline:   true,
+		}, timeout, timing)
 	}
 	paths, preamble, err := slot.fetch(ctx, request, request.files, s.sources, s.artifacts, timing, s.lookupPreamble(request.Engine, request.MainFile, request.Clean))
 	if err != nil {
@@ -415,7 +449,7 @@ func (s *service) prewarm(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	defer s.scheduler.release(slot)
+	defer s.scheduler.release(slot, true)
 	if encoded, err := json.Marshal(placement{Container: s.bootID + "." + strconv.Itoa(slot.index), Outcome: outcome, WaitMs: 0}); err == nil {
 		w.Header().Set("X-Compile-Placement", string(encoded))
 	}

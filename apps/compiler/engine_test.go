@@ -312,13 +312,13 @@ func TestWaitingCompilesRunByPriorityThenAge(t *testing.T) {
 				return
 			}
 			order <- waiting.affinity
-			s.release(granted)
+			s.release(granted, true)
 		}()
 		for deadline := time.Now().Add(time.Second); s.queued() < index+1 && time.Now().Before(deadline); {
 			time.Sleep(time.Millisecond)
 		}
 	}
-	s.release(held)
+	s.release(held, true)
 	for _, expected := range []string{"high", "old-low", "new-low"} {
 		if got := <-order; got != expected {
 			t.Fatalf("ran %s, expected %s", got, expected)

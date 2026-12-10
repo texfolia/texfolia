@@ -158,11 +158,11 @@ function fairUseError(userId: string, plan: Plan, retryAfter: number) {
   );
 }
 
-export function withCompileUsage(
-  engine: Engine,
+export function withCompileUsage<Input>(
+  engine: Engine<Input>,
   usageFor: (userId: string) => CompileUsage,
   waitUntil?: (task: Promise<unknown>) => void,
-): Engine {
+): Engine<Input> {
   return async (project, context) => {
     if (!context.userId) throw new HttpError(400, "Compile user is required");
     const usage = usageFor(context.userId);

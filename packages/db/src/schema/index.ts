@@ -4,6 +4,7 @@ import * as authSchema from "../auth-schema";
 import * as ai from "./ai";
 import * as audit from "./audit";
 import * as comments from "./comments";
+import * as compileKeys from "./compile-keys";
 import * as notifications from "./notifications";
 import * as projects from "./projects";
 import * as settings from "./settings";
@@ -13,6 +14,7 @@ export * from "../auth-schema";
 export * from "./ai";
 export * from "./audit";
 export * from "./comments";
+export * from "./compile-keys";
 export * from "./notifications";
 export * from "./projects";
 export * from "./settings";
@@ -24,6 +26,7 @@ export const relations = defineRelations(
     ...ai,
     ...audit,
     ...comments,
+    ...compileKeys,
     ...notifications,
     ...projects,
     ...settings,

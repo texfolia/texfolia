@@ -5,6 +5,7 @@
   "pages": [
     "index",
     "lsp",
+    "compile-api",
     "---Packages---",
     "packages/latex",
     "packages/cli",

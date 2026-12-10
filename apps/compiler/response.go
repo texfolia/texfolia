@@ -11,6 +11,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/texfolia/texfolia/apps/compiler/internal/latexlog"
@@ -26,7 +28,8 @@ type artifactFile struct {
 // The result.json entry. It comes once the PDF, log and SyncTeX are saved;
 // the auxiliary outputs it lists are saved just after.
 type resultEntry struct {
-	Error string `json:"error,omitempty"`
+	Error    string `json:"error,omitempty"`
+	ExitCode *int   `json:"exitCode,omitempty"`
 	// The log, cut to maxLogBytes, and what's in the whole of it.
 	Log         string          `json:"log"`
 	Diagnostics json.RawMessage `json:"diagnostics"`
@@ -85,6 +88,23 @@ func (a *responseArchive) write(name string, content []byte) {
 	}
 }
 
+func rawLogReader(log []string) (io.Reader, int64) {
+	var size int64
+	var parts []io.Reader
+	for _, part := range log {
+		if part == "" {
+			continue
+		}
+		if size > 0 {
+			parts = append(parts, strings.NewReader("\n"))
+			size++
+		}
+		parts = append(parts, strings.NewReader(part))
+		size += int64(len(part))
+	}
+	return io.MultiReader(parts...), size
+}
+
 func (a *responseArchive) result(entry resultEntry) {
 	encoded, err := json.Marshal(entry)
 	if err != nil && a.err == nil {
@@ -137,6 +157,7 @@ func writeCompileFailure(w http.ResponseWriter, err error, timing *engineTiming)
 		archive := newResponseArchive(w, failure.status)
 		entry := failure.entry()
 		entry.Error = failure.message
+		entry.ExitCode = failure.exitCode
 		entry.Files = append([]artifactFile{}, failure.files...)
 		entry.Timing = timing
 		archive.result(entry)
@@ -160,6 +181,47 @@ func writeCompileFailure(w http.ResponseWriter, err error, timing *engineTiming)
 		Error string `json:"error"`
 		Code  string `json:"code"`
 	}{failure.message, code})
+}
+
+func writeInlineCompileFailure(w http.ResponseWriter, failure *httpError, timing *engineTiming) {
+	body, size := rawLogReader(failure.rawLog)
+	if size == 0 {
+		writeCompileFailure(w, failure, timing)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Cache-Control", "no-store")
+	if failure.exitCode != nil {
+		w.Header().Set("X-Compile-Exit-Code", strconv.Itoa(*failure.exitCode))
+	}
+	setTiming(w, timing)
+	w.WriteHeader(failure.status)
+	if _, err := io.Copy(w, body); err != nil {
+		log.Printf("Sending compile log failed: %v", err)
+	}
+}
+
+func respondInline(w http.ResponseWriter, result *result, timing *engineTiming) {
+	defer result.close()
+	stat, err := result.pdf.Stat()
+	if err != nil {
+		writeCompileFailure(w, err, timing)
+		return
+	}
+	transcript, err := transcript(result.source, "out/"+strings.TrimSuffix(result.pdfName, ".pdf")+".log")
+	if err != nil {
+		writeCompileFailure(w, err, timing)
+		return
+	}
+	archive := newResponseArchive(w, http.StatusOK)
+	archive.copy("output.pdf", stat.Size(), result.pdf)
+	if log, size := rawLogReader(append(result.console, transcript)); size > 0 {
+		archive.copy("output.log", size, log)
+	}
+	code := 0
+	archive.result(resultEntry{PDF: result.pdfName, Files: []artifactFile{}, Diagnostics: json.RawMessage("[]"), ExitCode: &code, Timing: timing})
+	archive.close()
 }
 
 // respond sends a successful build. The PDF streams the moment TeX is done,

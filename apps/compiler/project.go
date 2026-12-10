@@ -21,6 +21,7 @@ type project struct {
 	files     map[string]string
 	cache     map[string][]byte
 	clean     bool
+	inline    bool
 	fast      bool
 	bibDigest string
 	// SOURCE_DATE_EPOCH for TeX, when the request set one.
@@ -58,7 +59,9 @@ type httpError struct {
 	message string
 	code    string
 	buildLog
-	logFile *logArtifact
+	logFile  *logArtifact
+	rawLog   []string
+	exitCode *int
 	// The failure's saved log, which the result lists.
 	files []artifactFile
 }

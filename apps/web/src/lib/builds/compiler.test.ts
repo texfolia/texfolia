@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test";
 
 import {
+  compileArchiveType,
+  compileHeaders,
+  writeArchive,
+} from "@texfolia/contracts/compiler";
+
+import {
   createCompilerFixture,
   type FixtureOutput,
   type FixtureRequest,
   fixtureResponse,
 } from "../../../test/builds/compiler-fixture";
-import type { BuildInput } from "./build-input";
+import type { BuildInput, InlineBuildInput } from "./build-input";
 import {
   compilerTarget,
   compilerTargets,
@@ -36,6 +42,81 @@ const input: BuildInput = {
   version: "v1",
   sources,
 };
+
+const inlineInput: InlineBuildInput = {
+  engine: "pdflatex",
+  mainFile: "main.tex",
+  inlineSources: [{ path: "main.tex", content: "dGVzdA==" }],
+};
+const inlineContext = {
+  jobId: projectId,
+  plan: "pro",
+  attempt: 1,
+} satisfies Parameters<Engine>[1];
+
+test("an inline build returns PDF bytes without saved artifacts", async () => {
+  const encoder = new TextEncoder();
+  const metadata = encoder.encode(
+    '{"pdf":"main.pdf","files":[],"log":"","exitCode":0}',
+  );
+  const archive = writeArchive([
+    { name: "output.pdf", content: encoder.encode("%PDF"), size: 4 },
+    { name: "output.log", content: encoder.encode("built"), size: 5 },
+    {
+      name: "result.json",
+      content: metadata,
+      size: metadata.byteLength,
+    },
+  ]);
+  const engine = createCompilerEngine({
+    projectId,
+    fetch: async (path, init) => {
+      expect(path).toBe("/compile");
+      expect(JSON.parse(String(init.body))).toEqual({
+        projectId,
+        ...inlineInput,
+      });
+
+      return new Response(archive.body, {
+        headers: { "Content-Type": compileArchiveType },
+      });
+    },
+  });
+  const received: { pdf?: LivePdf } = {};
+  const result = await engine(inlineInput, {
+    ...inlineContext,
+    onPdf: (pdf) => {
+      received.pdf = pdf;
+    },
+  });
+
+  expect(result.files).toEqual([]);
+  expect(await new Response(received.pdf?.read()).text()).toBe("%PDF");
+});
+
+test("an inline failure exposes the raw compiler stream and exit code", async () => {
+  const raw = "Undefined control sequence.\n";
+  const engine = createCompilerEngine({
+    projectId,
+    fetch: async () =>
+      new Response(raw, {
+        status: 422,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          [compileHeaders.exitCode]: "12",
+        },
+      }),
+  });
+  const failed = await engine(inlineInput, inlineContext).catch(
+    (error: unknown) => error,
+  );
+  if (!(failed instanceof HttpError))
+    throw new Error("Expected a compile error");
+
+  expect(failed.status).toBe(422);
+  expect(failed.inlineFailure?.exitCode).toBe(12);
+  expect(await new Response(failed.inlineFailure?.rawLog).text()).toBe(raw);
+});
 
 function harness(
   compile: (

@@ -10,6 +10,7 @@ import {
   type CompileJob,
   type CompileSource,
   encodeCompileHeaders,
+  type InlineCompileJob,
   type PrewarmJob,
   readCompilePlacement,
   readCompileRejection,
@@ -20,6 +21,7 @@ import * as v from "valibot";
 import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
 
 import { pdfPath } from "./artifacts";
+import type { BuildInput, InlineBuildInput } from "./build-input";
 import { compilePolicy } from "./limits";
 import { LivePdf } from "./live-pdf";
 import { type Engine, EngineError, HttpError } from "./types";
@@ -364,22 +366,17 @@ export async function prewarmCompiler(options: {
 const requestMarginMs = 180_000;
 const cancelTimeoutMs = 10_000;
 
-/**
- * Runs builds of one project on the compiler, which reads the project's saved
- * sources and saves every output itself. The PDF also streams back, so a
- * viewer can follow it as it arrives.
- */
 export function createCompilerEngine(options: {
   projectId: string;
   fetch: FetchCompiler;
   pause?: (ms: number) => Promise<void>;
-}): Engine {
+}): Engine<BuildInput | InlineBuildInput> {
   const pause =
     options.pause ??
     ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   async function send(
-    job: CompileJob,
+    job: CompileJob | InlineCompileJob,
     id: string,
     context: Parameters<Engine>[1],
     timeoutMs: number,
@@ -439,17 +436,23 @@ export function createCompilerEngine(options: {
       Math.min(context.timeoutMs ?? Infinity, policy.timeoutMs),
     );
     let timing = unknownEngineTiming;
-    const job: CompileJob = {
+    const target = {
       projectId: options.projectId,
       engine: input.engine,
       mainFile: input.mainFile,
-      ...(context.clean ? { clean: true } : {}),
-      ...(context.fast && !context.clean ? { fast: true } : {}),
-      sources: input.sources,
-      ...(context.sourceDateEpoch !== undefined
-        ? { sourceDateEpoch: context.sourceDateEpoch }
-        : {}),
     };
+    const inline = "inlineSources" in input;
+    const job: CompileJob | InlineCompileJob = inline
+      ? { ...target, inlineSources: input.inlineSources }
+      : {
+          ...target,
+          ...(context.clean ? { clean: true } : {}),
+          ...(context.fast && !context.clean ? { fast: true } : {}),
+          sources: input.sources,
+          ...(context.sourceDateEpoch !== undefined
+            ? { sourceDateEpoch: context.sourceDateEpoch }
+            : {}),
+        };
     try {
       context.signal?.throwIfAborted();
       if (policy.yieldMs) await pause(policy.yieldMs);
@@ -485,10 +488,33 @@ export function createCompilerEngine(options: {
           await response.body?.cancel();
           context.signal.throwIfAborted();
         }
+        const contentType = response.headers.get("Content-Type");
         if (
-          !response.body ||
-          !response.headers.get("Content-Type")?.startsWith(compileArchiveType)
+          inline &&
+          response.body &&
+          contentType?.startsWith("text/plain") &&
+          (response.status === 408 || response.status === 422)
         ) {
+          const exitCode = Number(
+            response.headers.get(compileHeaders.exitCode) ?? Number.NaN,
+          );
+          throw new HttpError(
+            response.status,
+            response.status === 408
+              ? "Compilation timed out"
+              : "LaTeX compilation failed",
+            "",
+            timing,
+            undefined,
+            [],
+            undefined,
+            {
+              rawLog: response.body,
+              exitCode: Number.isInteger(exitCode) ? exitCode : undefined,
+            },
+          );
+        }
+        if (!response.body || !contentType?.startsWith(compileArchiveType)) {
           const rejection = await readCompileRejection(response);
           if (response.status === 400)
             throw new HttpError(
@@ -503,17 +529,21 @@ export function createCompilerEngine(options: {
         }
         let sizeBytes = 0;
         const pdfKey = `projects/${options.projectId}/builds/${id}/${pdfPath(input.mainFile)}`;
-        const result = await readCompileResponse(response.body, (size) => {
-          sizeBytes = size;
-          timing = { ...timing, firstPdfByteMs: performance.now() - started };
-          const pdf = new LivePdf();
-          context.onPdf?.(pdf);
-          return {
-            write: (bytes) => pdf.write(bytes),
-            close: () => pdf.complete(),
-            abort: (cause) => pdf.fail(cause),
-          };
-        });
+        const result = await readCompileResponse(
+          response.body,
+          (size) => {
+            sizeBytes = size;
+            timing = { ...timing, firstPdfByteMs: performance.now() - started };
+            const pdf = new LivePdf();
+            context.onPdf?.(pdf);
+            return {
+              write: (bytes) => pdf.write(bytes),
+              close: () => pdf.complete(),
+              abort: (cause) => pdf.fail(cause),
+            };
+          },
+          inline,
+        );
         // Compilers send timing in result.json now, older ones in a header.
         if (result.timing) timing = { ...timing, ...result.timing };
         context.signal?.throwIfAborted();
@@ -534,12 +564,14 @@ export function createCompilerEngine(options: {
               diagnostics: result.diagnostics,
               omittedDiagnostics: result.omittedDiagnostics,
             },
+            inline ? { exitCode: result.exitCode } : undefined,
           );
         }
-        // The result comes only once every output is saved.
         if (
           result.pdf !== pdfPath(input.mainFile) ||
-          !result.files.some((file) => file.key === pdfKey)
+          (inline
+            ? result.exitCode !== 0
+            : !result.files.some((file) => file.key === pdfKey))
         ) {
           throw new Error("Compiler returned an unexpected PDF");
         }

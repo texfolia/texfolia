@@ -80,16 +80,19 @@ func (s *scheduler) acquire(ctx context.Context, affinity string, priority int) 
 		s.waiting = slices.DeleteFunc(s.waiting, func(other *ticket) bool { return other == t })
 		s.mu.Unlock()
 		if !waiting {
-			s.release((<-t.granted).slot)
+			s.release((<-t.granted).slot, true)
 		}
 		return nil, "", ctx.Err()
 	}
 }
 
-func (s *scheduler) release(freed *slot) {
+func (s *scheduler) release(freed *slot, keepOwner bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	freed.busy, freed.used = false, time.Now()
+	if !keepOwner {
+		freed.owner = ""
+	}
 	defer s.released.Broadcast()
 	for len(s.waiting) > 0 {
 		next := slices.MinFunc(s.waiting, func(a, b *ticket) int {

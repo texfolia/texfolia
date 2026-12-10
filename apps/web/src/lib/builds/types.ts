@@ -29,6 +29,10 @@ export class HttpError extends Error {
     public files: SavedOutput[] = [],
     // Absent for failures the compiler didn't get to read a log for.
     public parsed?: LogDiagnostics,
+    public inlineFailure?: {
+      rawLog?: ReadableStream<Uint8Array>;
+      exitCode?: number;
+    },
   ) {
     super(message);
   }
@@ -58,8 +62,8 @@ export interface ObjectStore {
   keys(prefix: string, before?: number): AsyncIterable<string>;
 }
 
-export type Engine = (
-  input: BuildInput,
+export type Engine<Input = BuildInput> = (
+  input: Input,
   context: {
     jobId: string;
     userId?: string;

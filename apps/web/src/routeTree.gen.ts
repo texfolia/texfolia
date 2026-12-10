@@ -28,6 +28,7 @@ import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAccountRouteImport } from './routes/settings/account'
 import { Route as SettingsAiRouteImport } from './routes/settings/ai'
 import { Route as SettingsBillingRouteImport } from './routes/settings/billing'
+import { Route as SettingsCompileKeysRouteImport } from './routes/settings/compile-keys'
 import { Route as SettingsConnectionsRouteImport } from './routes/settings/connections'
 import { Route as SettingsOrganizationsRouteImport } from './routes/settings/organizations'
 import { Route as SettingsPreferencesRouteImport } from './routes/settings/preferences'
@@ -42,6 +43,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 import { Route as ApiCompileProjectIdRouteImport } from './routes/api/compile.$projectId'
 import { Route as ApiHealthIndexRouteImport } from './routes/api/health.index'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage.export'
+import { Route as ApiV1CompileRouteImport } from './routes/api/v1/compile'
 import { Route as SettingsUsageRunsRouteImport } from './routes/settings/usage_.runs'
 import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration.$projectId.index'
 import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api/pdf.$projectId.$jobId'
@@ -146,6 +148,11 @@ const SettingsBillingRoute = SettingsBillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
+const SettingsCompileKeysRoute = SettingsCompileKeysRouteImport.update({
+  id: '/compile-keys',
+  path: '/compile-keys',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
 const SettingsConnectionsRoute = SettingsConnectionsRouteImport.update({
   id: '/connections',
   path: '/connections',
@@ -216,6 +223,11 @@ const ApiUsageExportRoute = ApiUsageExportRouteImport.update({
   path: '/api/usage/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1CompileRoute = ApiV1CompileRouteImport.update({
+  id: '/api/v1/compile',
+  path: '/api/v1/compile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsUsageRunsRoute = SettingsUsageRunsRouteImport.update({
   id: '/usage_/runs',
   path: '/usage/runs',
@@ -275,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/settings/account': typeof SettingsAccountRoute
   '/settings/ai': typeof SettingsAiRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/compile-keys': typeof SettingsCompileKeysRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/organizations': typeof SettingsOrganizationsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
@@ -289,6 +302,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
+  '/api/v1/compile': typeof ApiV1CompileRoute
   '/settings/usage/runs': typeof SettingsUsageRunsRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
@@ -316,6 +330,7 @@ export interface FileRoutesByTo {
   '/settings/account': typeof SettingsAccountRoute
   '/settings/ai': typeof SettingsAiRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/compile-keys': typeof SettingsCompileKeysRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/organizations': typeof SettingsOrganizationsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
@@ -330,6 +345,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
+  '/api/v1/compile': typeof ApiV1CompileRoute
   '/settings/usage/runs': typeof SettingsUsageRunsRoute
   '/api/health': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
@@ -359,6 +375,7 @@ export interface FileRoutesById {
   '/settings/account': typeof SettingsAccountRoute
   '/settings/ai': typeof SettingsAiRoute
   '/settings/billing': typeof SettingsBillingRoute
+  '/settings/compile-keys': typeof SettingsCompileKeysRoute
   '/settings/connections': typeof SettingsConnectionsRoute
   '/settings/organizations': typeof SettingsOrganizationsRoute
   '/settings/preferences': typeof SettingsPreferencesRoute
@@ -373,6 +390,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/compile/$projectId': typeof ApiCompileProjectIdRoute
   '/api/usage/export': typeof ApiUsageExportRoute
+  '/api/v1/compile': typeof ApiV1CompileRoute
   '/settings/usage_/runs': typeof SettingsUsageRunsRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
@@ -403,6 +421,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/ai'
     | '/settings/billing'
+    | '/settings/compile-keys'
     | '/settings/connections'
     | '/settings/organizations'
     | '/settings/preferences'
@@ -417,6 +436,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
+    | '/api/v1/compile'
     | '/settings/usage/runs'
     | '/api/health/'
     | '/api/pdf/$projectId/$jobId'
@@ -444,6 +464,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/ai'
     | '/settings/billing'
+    | '/settings/compile-keys'
     | '/settings/connections'
     | '/settings/organizations'
     | '/settings/preferences'
@@ -458,6 +479,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
+    | '/api/v1/compile'
     | '/settings/usage/runs'
     | '/api/health'
     | '/api/pdf/$projectId/$jobId'
@@ -486,6 +508,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/ai'
     | '/settings/billing'
+    | '/settings/compile-keys'
     | '/settings/connections'
     | '/settings/organizations'
     | '/settings/preferences'
@@ -500,6 +523,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/compile/$projectId'
     | '/api/usage/export'
+    | '/api/v1/compile'
     | '/settings/usage_/runs'
     | '/api/health/'
     | '/api/pdf/$projectId/$jobId'
@@ -535,6 +559,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCompileProjectIdRoute: typeof ApiCompileProjectIdRoute
   ApiUsageExportRoute: typeof ApiUsageExportRoute
+  ApiV1CompileRoute: typeof ApiV1CompileRoute
   ApiHealthIndexRoute: typeof ApiHealthIndexRoute
   ApiPdfProjectIdJobIdRoute: typeof ApiPdfProjectIdJobIdRoute
   ApiProjectsProjectIdMetadataRoute: typeof ApiProjectsProjectIdMetadataRoute
@@ -679,6 +704,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsBillingRouteImport
       parentRoute: typeof SettingsRouteRoute
     }
+    '/settings/compile-keys': {
+      id: '/settings/compile-keys'
+      path: '/compile-keys'
+      fullPath: '/settings/compile-keys'
+      preLoaderRoute: typeof SettingsCompileKeysRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
     '/settings/connections': {
       id: '/settings/connections'
       path: '/connections'
@@ -777,6 +809,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiUsageExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/compile': {
+      id: '/api/v1/compile'
+      path: '/api/v1/compile'
+      fullPath: '/api/v1/compile'
+      preLoaderRoute: typeof ApiV1CompileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/usage_/runs': {
       id: '/settings/usage_/runs'
       path: '/usage/runs'
@@ -833,6 +872,7 @@ interface SettingsRouteRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAiRoute: typeof SettingsAiRoute
   SettingsBillingRoute: typeof SettingsBillingRoute
+  SettingsCompileKeysRoute: typeof SettingsCompileKeysRoute
   SettingsConnectionsRoute: typeof SettingsConnectionsRoute
   SettingsOrganizationsRoute: typeof SettingsOrganizationsRoute
   SettingsPreferencesRoute: typeof SettingsPreferencesRoute
@@ -845,6 +885,7 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsAccountRoute: SettingsAccountRoute,
   SettingsAiRoute: SettingsAiRoute,
   SettingsBillingRoute: SettingsBillingRoute,
+  SettingsCompileKeysRoute: SettingsCompileKeysRoute,
   SettingsConnectionsRoute: SettingsConnectionsRoute,
   SettingsOrganizationsRoute: SettingsOrganizationsRoute,
   SettingsPreferencesRoute: SettingsPreferencesRoute,
@@ -882,6 +923,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCompileProjectIdRoute: ApiCompileProjectIdRoute,
   ApiUsageExportRoute: ApiUsageExportRoute,
+  ApiV1CompileRoute: ApiV1CompileRoute,
   ApiHealthIndexRoute: ApiHealthIndexRoute,
   ApiPdfProjectIdJobIdRoute: ApiPdfProjectIdJobIdRoute,
   ApiProjectsProjectIdMetadataRoute: ApiProjectsProjectIdMetadataRoute,

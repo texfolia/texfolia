@@ -17,9 +17,7 @@ spec:
         autoscaling.knative.dev/minScale: "0"
         autoscaling.knative.dev/maxScale: "10"
     spec:
-      # A compile can run code the document controls and can reach the
-      # metadata server, which hands out this account's token. Grant it no
-      # project roles.
+      # Grant secret access on each secret. Grant this account no project roles.
       serviceAccountName: texfolia-compiler@PROJECT_ID.iam.gserviceaccount.com
       # Equal to COMPILE_SLOTS, so Cloud Run starts another instance instead
       # of queuing compiles inside a busy one.
