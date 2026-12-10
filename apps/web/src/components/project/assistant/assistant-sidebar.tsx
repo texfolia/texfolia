@@ -74,7 +74,7 @@ export function AssistantSidebar({
             kind: "unavailable",
             message: responseError(
               body,
-              "The assistant could not load. Try again.",
+              "The agent could not load. Try again.",
             ),
             upgrade: response.status === 403,
           });
@@ -89,7 +89,7 @@ export function AssistantSidebar({
           setAvailability({
             kind: "unavailable",
             message:
-              "The assistant could not connect. Check your connection and try again.",
+              "The agent could not connect. Check your connection and try again.",
             upgrade: false,
           });
       }
@@ -124,12 +124,12 @@ export function AssistantSidebar({
               <p className="text-muted-foreground p-3 text-xs">
                 {availability.kind === "loading"
                   ? "Loading history…"
-                  : "Chat history requires assistant access."}
+                  : "Chat history requires access to the AI agent."}
               </p>
             </aside>
           )}
           <aside
-            aria-label="AI assistant"
+            aria-label="AI agent"
             hidden={!open}
             style={{ width: agentsWidth }}
             className="bg-sidebar text-sidebar-foreground relative flex h-full min-w-0 flex-col max-md:w-full! [&[hidden]]:hidden"
@@ -158,7 +158,7 @@ export function AssistantSidebar({
                     <IconSparkles aria-hidden="true" />
                   </EmptyMedia>
                   <EmptyTitle className="text-sm font-medium">
-                    AI assistant
+                    AI agent
                   </EmptyTitle>
                   <EmptyDescription className="text-xs">
                     {availability.message}

@@ -327,7 +327,7 @@ try {
 
   console.info("The prompt picks files and skills");
   // The agents sidebar is open by default.
-  const prompt = page.getByRole("textbox", { name: "Message the assistant" });
+  const prompt = page.getByRole("textbox", { name: "Message the agent" });
   await prompt.click();
   await page.keyboard.type("Use /proo");
   const skills = page.getByRole("listbox", { name: "Skills" });

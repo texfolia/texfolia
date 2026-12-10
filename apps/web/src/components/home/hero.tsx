@@ -19,8 +19,8 @@ export function Hero() {
           The LaTeX workspace for teams and agents
         </h1>
         <p className="text-muted-foreground max-w-[36rem] text-lg leading-7 text-pretty">
-          Write with coauthors in real time, hand routine fixes to an AI agent,
-          and review every edit it makes.
+          Write with coauthors in real time. Ask the built-in agent to fix LaTeX
+          errors, check builds, and revise passages. Review its edits as diffs.
         </p>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1">
           <Link to="/login" className={linkButton()}>

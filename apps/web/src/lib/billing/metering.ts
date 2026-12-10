@@ -214,7 +214,7 @@ export async function getOrganizationAiMember(
 }
 
 export const assistantOffMessage =
-  "Your organization has turned the assistant off for you. Ask an organization owner or admin to turn it on.";
+  "Your organization has turned the AI agent off for you. Ask an organization owner or admin to turn it on.";
 
 /** Whether an organization's model list lets members use a model. */
 export function organizationAllowsModel(

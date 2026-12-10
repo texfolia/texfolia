@@ -30,7 +30,7 @@ try {
     ["/spelling/", "Spelling"],
     ["/collaboration/", "Collaboration"],
     ["/git-integration/", "Git integration"],
-    ["/ai-assistant/", "AI assistant"],
+    ["/ai-assistant/", "AI agent"],
     ["/mcp/", "MCP clients"],
     ["/settings/", "Settings"],
     ["/keyboard-shortcuts/", "Keyboard shortcuts"],

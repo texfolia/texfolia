@@ -15,7 +15,7 @@ const sections: PolicySection[] = [
       <>
         <p>
           Texfolia is an online LaTeX workspace for editing documents,
-          collaborating, compiling PDFs, and using a managed AI assistant.
+          collaborating, compiling PDFs, and using a managed AI agent.
         </p>
         <ToBeCompleted>
           Add the legal operator name, location, monitored privacy contact, and
@@ -88,11 +88,11 @@ const sections: PolicySection[] = [
   },
   {
     id: "assistant",
-    title: "The AI assistant",
+    title: "The AI agent",
     body: (
       <>
         <p>
-          Using the assistant sends messages, conversation context, and project
+          Using the agent sends messages, conversation context, and project
           content read by its tools through Cloudflare AI Gateway to the
           selected model service. Tools can read and edit saved text, compile
           documents, and work with the project's Git repository. File edits are

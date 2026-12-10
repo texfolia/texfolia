@@ -24,7 +24,7 @@ export function parseAiConfig(
 ): AiConfig {
   const parsed = v.safeParse(aiConfigSchema, values);
   if (!parsed.success)
-    throw new AiError("The assistant is not configured. Try again later.", 503);
+    throw new AiError("The AI agent is not configured. Try again later.", 503);
   return parsed.output;
 }
 

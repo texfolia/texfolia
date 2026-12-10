@@ -63,7 +63,7 @@ for current limits. Compiling on every plan is subject to fair use.
 
 **Problems** lists errors and warnings from the editor and from the last build.
 Select one to jump to its line. **Fix with AI** puts the problem in the
-assistant's message box for you to send.
+agent's message box for you to send.
 
 **Logs** lists the project's 10 most recent builds. Select one to see its raw
 TeX log and a timeline of its steps, in your local time. A log longer than

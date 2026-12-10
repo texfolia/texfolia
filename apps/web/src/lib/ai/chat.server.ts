@@ -63,7 +63,7 @@ export function aiErrorResponse(error: unknown) {
     );
   console.error({ event: "ai_request_error", error });
   return Response.json(
-    { error: "The assistant is unavailable. Please try again." },
+    { error: "The AI agent is unavailable. Please try again." },
     { status: 503, headers: noStore },
   );
 }
@@ -80,7 +80,7 @@ export async function aiAccess({
   projectId: string;
 }) {
   const session = await auth.api.getSession({ headers: request.headers });
-  if (!session) throw new AiError("Sign in to use the assistant.", 401);
+  if (!session) throw new AiError("Sign in to use the AI agent.", 401);
   if (!v.safeParse(v.pipe(v.string(), v.uuid()), projectId).success)
     throw new AiError("Project not found", 404);
   let project;
@@ -115,7 +115,7 @@ export async function aiAccess({
 
 export function checkAiOrigin(request: Request) {
   if (request.headers.get("Origin") !== new URL(request.url).origin)
-    throw new AiError("Open the assistant from Texfolia to continue.", 403);
+    throw new AiError("Open the AI agent from Texfolia to continue.", 403);
 }
 
 export async function readAiBody(request: Request) {

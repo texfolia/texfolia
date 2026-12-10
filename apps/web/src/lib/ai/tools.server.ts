@@ -140,7 +140,7 @@ function workspaceFiles({ db, env, projectId, signal }: ProjectToolContext) {
     );
     if (!node) throw new Error("Text file not found");
     if (node.sizeBytes > BigInt(maxEditBytes))
-      throw new Error("File exceeds the assistant's 64 KiB read limit");
+      throw new Error("File exceeds the agent's 64 KiB read limit");
     const object = node.objectKey
       ? await env.SOURCES.get(node.objectKey)
       : null;
@@ -373,7 +373,7 @@ export const projectToolDefinitions = [
           if (node.sizeBytes > BigInt(maxEditBytes))
             return {
               ...parseSkill(node.path, ""),
-              problems: ["SKILL.md exceeds the assistant's 64 KiB read limit."],
+              problems: ["SKILL.md exceeds the agent's 64 KiB read limit."],
             };
           const object = node.objectKey
             ? await env.SOURCES.get(node.objectKey)

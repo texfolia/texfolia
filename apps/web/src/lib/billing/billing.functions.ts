@@ -119,10 +119,7 @@ export const saveOrganizationAiModels = createServerFn({ method: "POST" })
       models: v.nullable(
         v.pipe(
           v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
-          v.minLength(
-            1,
-            "Allow at least one model, or turn the assistant off.",
-          ),
+          v.minLength(1, "Allow at least one model, or turn the AI agent off."),
           v.maxLength(500),
         ),
       ),

@@ -1025,7 +1025,7 @@ try {
   await owner
     .getByRole("button", { name: "Toggle agents sidebar", exact: true })
     .click();
-  await owner.getByRole("complementary", { name: "AI assistant" }).waitFor();
+  await owner.getByRole("complementary", { name: "AI agent" }).waitFor();
   assert.equal(
     await owner
       .getByRole("button", { name: "Find and replace", exact: true })

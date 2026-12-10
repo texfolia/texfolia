@@ -2,7 +2,7 @@
 
 The Texfolia web application at `texfolia.com`: landing, pricing, and policy
 pages alongside accounts, projects, the CodeMirror editor, real-time
-collaboration, builds, billing, and the AI assistant. TanStack Start + React on
+collaboration, builds, billing, and the built-in AI agent. TanStack Start + React on
 Cloudflare Workers, with PostgreSQL through Hyperdrive and project sources in
 R2.
 

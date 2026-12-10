@@ -713,7 +713,7 @@ try {
   // The edits arrive as the assistant saved them.
   await page.evaluate((text) => window.runtimeTest.replace(text), afterSecond);
   await eventually(source, afterSecond, "The document holds the edits");
-  const assistant = page.getByRole("complementary", { name: "AI assistant" });
+  const assistant = page.getByRole("complementary", { name: "AI agent" });
   const cards = assistant.getByRole("button", { name: /^Edited main\.tex/ });
   await cards.first().waitFor();
   assert.equal(await cards.count(), 2);
@@ -802,7 +802,7 @@ try {
 
   console.info("Checking requests from the editor");
   const prompt = assistant.getByRole("textbox", {
-    name: "Message the assistant",
+    name: "Message the agent",
   });
   // The prompt is rich text; this is the message it would send.
   const message = async () =>

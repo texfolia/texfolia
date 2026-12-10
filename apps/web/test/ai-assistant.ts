@@ -1581,7 +1581,7 @@ try {
   await page.getByRole("button", { name: "Toggle agents sidebar" }).click();
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByRole("button", { name: "Model for this chat" }).waitFor();
-  const composer = page.getByRole("textbox", { name: "Message the assistant" });
+  const composer = page.getByRole("textbox", { name: "Message the agent" });
   // The prompt is rich text; this is the message it would send.
   const message = async () =>
     (await page.locator("form[data-message]").getAttribute("data-message")) ??
@@ -1613,7 +1613,7 @@ try {
   console.info("Checking Stop after retry");
   mode = "slow";
   await page
-    .getByRole("textbox", { name: "Message the assistant" })
+    .getByRole("textbox", { name: "Message the agent" })
     .fill("Continue, then stop.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page
@@ -1650,9 +1650,7 @@ try {
   await page.getByRole("button", { name: "Save AI preferences" }).click();
   await page.getByText("AI preferences saved.", { exact: true }).waitFor();
   assert(
-    await page
-      .getByRole("textbox", { name: "Message the assistant" })
-      .isDisabled(),
+    await page.getByRole("textbox", { name: "Message the agent" }).isDisabled(),
   );
   await page
     .getByRole("spinbutton", { name: "Monthly AI spend cap" })
@@ -1661,7 +1659,7 @@ try {
   await eventually(
     async () =>
       !(await page
-        .getByRole("textbox", { name: "Message the assistant" })
+        .getByRole("textbox", { name: "Message the agent" })
         .isDisabled()),
     "restoring the cap resumes chat",
   );
@@ -1677,7 +1675,7 @@ try {
     .getByText("Second model", { exact: true })
     .waitFor();
   await page
-    .getByRole("textbox", { name: "Message the assistant" })
+    .getByRole("textbox", { name: "Message the agent" })
     .fill("Explain this project.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page
@@ -1698,7 +1696,7 @@ try {
     .waitFor();
   const historyLayout = await page.evaluate(() => {
     const history = document.querySelector('[aria-label="Agent history"]');
-    const agents = document.querySelector('[aria-label="AI assistant"]');
+    const agents = document.querySelector('[aria-label="AI agent"]');
     const editor = document.querySelector(".cm-editor");
     if (!history || !agents || !editor) throw new Error("Missing agent layout");
     return {
@@ -1820,13 +1818,13 @@ try {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page
-    .getByRole("complementary", { name: "AI assistant", exact: true })
+    .getByRole("complementary", { name: "AI agent", exact: true })
     .waitFor({ state: "hidden" });
   await page
     .getByRole("button", { name: "Toggle agents sidebar", exact: true })
     .click();
   await page
-    .getByRole("complementary", { name: "AI assistant", exact: true })
+    .getByRole("complementary", { name: "AI agent", exact: true })
     .waitFor();
   await page.screenshot({
     path: join(screenshots, "assistant-mobile.png"),
@@ -1841,7 +1839,7 @@ try {
   assert.deepEqual(pageErrors, []);
   await context.close();
   console.info(
-    `AI assistant and metered git commit messages passed: authenticated Worker SSE, server file tools, search, multi-edit, file create/rename/delete, read-only viewer tools, scratchpad reads, collaborative edits, compile tool, metering every call, provider errors, default model, duplicate run rejection, Free denial, and desktop/mobile UI. Screenshots: ${screenshots}`,
+    `AI agent and metered git commit messages passed: authenticated Worker SSE, server file tools, search, multi-edit, file create/rename/delete, read-only viewer tools, scratchpad reads, collaborative edits, compile tool, metering every call, provider errors, default model, duplicate run rejection, Free denial, and desktop/mobile UI. Screenshots: ${screenshots}`,
   );
 } finally {
   for (const timer of streamingTimers) clearInterval(timer);

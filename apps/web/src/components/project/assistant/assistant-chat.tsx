@@ -535,8 +535,8 @@ function Welcome({
     <div className="flex flex-col gap-3 py-4">
       <p className="font-medium">Work on your LaTeX project</p>
       <p className="text-muted-foreground leading-relaxed">
-        Ask for a revision, fix a LaTeX error, or check a build. The assistant
-        can read files, save edits, and compile your project.
+        Ask the agent to find a source, review a section, or explain a LaTeX
+        error. With edit access, it can save changes and compile the project.
       </p>
       <p className="text-muted-foreground text-xs">
         Edits appear immediately for everyone. Chats are saved privately for you

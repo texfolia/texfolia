@@ -19,7 +19,7 @@ const parts = [
     title: "Web app",
     path: "apps/web",
     description:
-      "The editor, real-time collaboration, the AI assistant, the MCP server, and this website.",
+      "The editor, real-time collaboration, the AI agent, the MCP server, and this website.",
   },
   {
     title: "Compiler",
