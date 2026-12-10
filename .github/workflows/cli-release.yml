@@ -63,8 +63,13 @@ jobs:
           NPM_CONFIG_PROVENANCE: true
         run: |
           VERSION="${TAG#texfolia@}"
+          case "${VERSION%%+*}" in
+            *-alpha|*-alpha.*) DIST_TAG=alpha ;;
+            *-*) DIST_TAG=next ;;
+            *) DIST_TAG=latest ;;
+          esac
           node scripts/build-cli-npm-packages.mjs --artifacts artifacts --out npm-packages --version "$VERSION"
           for dir in npm-packages/*; do
             echo "Publishing $dir"
-            npm publish "./$dir" --access public
+            npm publish "./$dir" --access public --tag "$DIST_TAG"
           done
