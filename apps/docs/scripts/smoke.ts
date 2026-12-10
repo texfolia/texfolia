@@ -26,6 +26,7 @@ try {
     ["/organizations/", "Organizations"],
     ["/editor-workspace/", "Editor workspace"],
     ["/compiling/", "Compiling"],
+    ["/cloud-compilation/", "Compile from your editor or CI"],
     ["/spelling/", "Spelling"],
     ["/collaboration/", "Collaboration"],
     ["/git-integration/", "Git integration"],
@@ -37,6 +38,7 @@ try {
     ["/billing/", "Plans and billing"],
     ["/developers/", "Developer documentation"],
     ["/developers/lsp/", "Language server"],
+    ["/developers/compile-api/", "Compile API"],
     ["/developers/packages/cli/", "texfolia"],
     [
       "/developers/packages/codemirror-lang-latex/",
