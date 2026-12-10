@@ -2,6 +2,7 @@ import {
   IconBrain,
   IconChartBar,
   IconCreditCard,
+  IconKey,
   IconPlug,
   IconSettings,
   IconUser,
@@ -12,6 +13,7 @@ export const settingsLinks = [
   { to: "/settings/account", label: "Account", icon: IconUser },
   { to: "/settings/preferences", label: "Preferences", icon: IconSettings },
   { to: "/settings/connections", label: "Connections", icon: IconPlug },
+  { to: "/settings/compile-keys", label: "Compile keys", icon: IconKey },
   { to: "/settings/ai", label: "AI", icon: IconBrain },
   {
     to: "/settings/organizations",

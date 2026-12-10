@@ -40,6 +40,7 @@
     "test:pricing:prebuilt": "bun run test/pricing.ts",
     "test:production-assets": "bun run test/production-assets.ts",
     "test:projects": "bun run test/projects.ts",
+    "test:public-compile": "bun run test/public-compile.ts",
     "test:s3-bucket": "bun test/s3-bucket.ts",
     "test:settings": "bun run test/settings.ts",
     "test:sign-in": "bun run test/sign-in.ts",

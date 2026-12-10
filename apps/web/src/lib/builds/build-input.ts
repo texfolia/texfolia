@@ -1,5 +1,8 @@
 import { compileEngineSchema, sourcePathSchema } from "@texfolia/contracts";
-import { compileSourcesSchema } from "@texfolia/contracts/compiler";
+import {
+  compileSourcesSchema,
+  type InlineCompileJob,
+} from "@texfolia/contracts/compiler";
 import * as v from "valibot";
 
 import { hashSource } from "#/lib/storage";
@@ -14,6 +17,7 @@ export const buildInputSchema = v.object({
   sources: compileSourcesSchema,
 });
 export type BuildInput = v.InferOutput<typeof buildInputSchema>;
+export type InlineBuildInput = Omit<InlineCompileJob, "projectId">;
 
 /** Two builds with one digest compile the same thing. */
 export const buildDigest = (input: BuildInput) =>

@@ -6,6 +6,9 @@ description: Main document, TeX engines, packages, problems, and build logs.
 Texfolia compiles your project with TeX Live and shows the PDF beside your
 source.
 
+To build a project from a terminal, VS Code, Zed, or CI, see
+[Compile from your editor or CI](/cloud-compilation/).
+
 ## Start a build
 
 - **Mod+S** saves and compiles. To only save, turn off **Compile after saving**
