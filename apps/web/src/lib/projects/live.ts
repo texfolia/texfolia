@@ -10,6 +10,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
+import { trackStorageChange } from "#/lib/billing/prepaid.server";
 import { mapLimit } from "#/lib/map-limit";
 import { retireSources } from "#/lib/storage/server";
 
@@ -176,6 +177,21 @@ export function deletionNotice({
           }
         }
         if (ownedIds.length) {
+          await db
+            .transaction((tx) =>
+              trackStorageChange(
+                tx,
+                "organizationId" in deleted
+                  ? { referenceId: deleted.organizationId, organization: true }
+                  : { referenceId: deleted.userId, organization: false },
+              ),
+            )
+            .catch((error: unknown) => {
+              console.error(
+                "Could not settle storage before account deletion",
+                { deleted, error },
+              );
+            });
           const nodes = await db
             .select({
               projectId: projectNode.projectId,

@@ -3,6 +3,7 @@ import { compileRollingWindowMs, planLimits } from "@texfolia/contracts/plans";
 import * as v from "valibot";
 
 import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
+import { BillingError } from "#/lib/billing/usage";
 
 import type { RejectedBuild } from "./submission";
 import { EngineError, HttpError } from "./types";
@@ -221,6 +222,7 @@ export async function checkCompileAdmission(
   limiter: { limit(options: { key: string }): Promise<{ success: boolean }> },
   usageFor: (userId: string) => CompileUsage,
   reserve = false,
+  checkPrepaid?: "at-execution" | ((userId: string) => Promise<unknown>),
 ): Promise<RejectedBuild | { ok: true; reservation?: CompileReservation }> {
   const parsed = v.safeParse(compileUserSchema, userId);
   if (!parsed.success)
@@ -238,6 +240,16 @@ export async function checkCompileAdmission(
       ),
       retryAfter: 10,
     };
+  if (checkPrepaid === "at-execution") return { ok: true };
+  if (checkPrepaid) {
+    try {
+      await checkPrepaid(parsed.output);
+      return { ok: true };
+    } catch (error) {
+      if (!(error instanceof BillingError)) throw error;
+      return { ok: false, status: error.status, error: error.message };
+    }
+  }
   const usage = usageFor(parsed.output);
   let admission: Admission;
   if (reserve) {

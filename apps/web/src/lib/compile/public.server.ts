@@ -14,6 +14,8 @@ import {
 import type { Db } from "@texfolia/db";
 import * as v from "valibot";
 
+import { withPrepaidCompile } from "#/lib/billing/prepaid-compile.server";
+import { prepaidPricing } from "#/lib/billing/prepaid-pricing";
 import {
   createCompilerEngine,
   createStickyCompilerFetch,
@@ -115,11 +117,14 @@ export async function publicCompile(
 
     const usageFor = (owner: string) => bindings.COMPILE_USAGE.getByName(owner);
     const plan = await usageFor(userId).planFor(userId);
+    const pricing = prepaidPricing();
+    jobId = crypto.randomUUID();
     const admission = await checkCompileAdmission(
       { userId, plan },
       bindings.COMPILE_LIMIT,
       usageFor,
       true,
+      pricing ? "at-execution" : undefined,
     );
     if (!admission.ok)
       return failure(
@@ -130,14 +135,19 @@ export async function publicCompile(
           : undefined,
       );
 
-    jobId = crypto.randomUUID();
-    const compile = withCompileUsage(
-      createCompilerEngine({
-        projectId: jobId,
-        fetch: createStickyCompilerFetch({ projectId: jobId }),
-      }),
-      usageFor,
-    );
+    const compiler = createCompilerEngine({
+      projectId: jobId,
+      fetch: createStickyCompilerFetch({ projectId: jobId }),
+    });
+    const compile = pricing
+      ? withPrepaidCompile(
+          compiler,
+          (operation) => operation(db),
+          pricing,
+          undefined,
+          (usage, owner) => usageFor(owner).recordCompileSettlement(usage),
+        )
+      : withCompileUsage(compiler, usageFor);
     const output: { pdf?: LivePdf } = {};
     await compile(
       { engine, mainFile, inlineSources: files },

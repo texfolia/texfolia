@@ -10,6 +10,7 @@ import {
 } from "#/lib/ai/assistant-client";
 import { saveAssistantPreferences } from "#/lib/ai/assistant.functions";
 import { type AiConfiguration, aiConfigurationSchema } from "#/lib/ai/schema";
+import { routingFeeFor } from "#/lib/billing/prepaid-pricing";
 
 const dollars = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -29,6 +30,11 @@ export function AssistantUsage({
   selected: AiConfiguration["models"][number] | undefined;
   onConfiguration: (config: AiConfiguration) => void;
 }) {
+  const markup = config.prepaidPricing
+    ? (config.prepaidPricing.markupBps / 10_000) *
+      (1 + routingFeeFor(config.prepaidPricing, selected?.id ?? "") / 10_000)
+    : 1.2;
+  const rate = (price: number) => dollars.format(price * 1_000_000 * markup);
   const [cap, setCap] = useState(String(config.monthlyCapDollars));
   const [saving, setSaving] = useState(false);
   async function save() {
@@ -70,7 +76,9 @@ export function AssistantUsage({
       </summary>
       <div className="flex flex-col gap-3 py-3">
         <p>
-          AI is billed monthly at model cost plus 20%, excluding applicable tax.
+          {config.prepaidPricing
+            ? "AI overages use prepaid credit after the included tokens are used."
+            : "AI is billed monthly at model cost plus 20%, excluding applicable tax."}{" "}
           Failed and stopped requests may still incur usage.
         </p>
         {config.reservedDollars > 0 && (
@@ -87,10 +95,15 @@ export function AssistantUsage({
         )}
         {selected && (
           <p className="tabular-nums">
-            Per million tokens:{" "}
-            {dollars.format(selected.inputPrice * 1_000_000 * 1.2)} input ·{" "}
-            {dollars.format(selected.outputPrice * 1_000_000 * 1.2)} output,
-            including markup.
+            {rate(selected.inputPrice)} input · {rate(selected.outputPrice)}{" "}
+            output
+            {selected.cacheReadPrice !== undefined && (
+              <> · {rate(selected.cacheReadPrice)} cache read</>
+            )}
+            {selected.cacheWritePrice !== undefined && (
+              <> · {rate(selected.cacheWritePrice)} cache write</>
+            )}{" "}
+            per million tokens
           </p>
         )}
         <label className="flex items-center justify-between gap-3">

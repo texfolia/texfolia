@@ -268,6 +268,7 @@ export function createBillingPlugin({
   createCustomerOnSignUp = true,
   automaticTax = false,
   onSubscriptionChange,
+  onStripeEvent,
   onPlanChange,
   onAuditEvent,
   resolveOrganizationByCustomerId,
@@ -281,6 +282,7 @@ export function createBillingPlugin({
   automaticTax?: boolean;
   /** Called after a webhook reports a changed or deleted subscription. */
   onSubscriptionChange?: (stripeSubscriptionId: string) => Promise<void>;
+  onStripeEvent?: (event: Stripe.Event) => Promise<void>;
   /** Called with the user or organization whose subscription changed. */
   onPlanChange?: (referenceId: string) => Promise<void>;
   /** Records organization-scoped billing events in the audit log. */
@@ -327,6 +329,7 @@ export function createBillingPlugin({
     createCustomerOnSignUp,
     organization: { enabled: true },
     async onEvent(event) {
+      await onStripeEvent?.(event);
       if (
         event.type === "customer.subscription.updated" ||
         event.type === "customer.subscription.deleted"

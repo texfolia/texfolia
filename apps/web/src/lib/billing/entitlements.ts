@@ -3,6 +3,8 @@ import type { Db } from "@texfolia/db";
 import { member, subscription } from "@texfolia/db/schema";
 import { and, eq, inArray, or } from "drizzle-orm";
 
+import { type PrepaidPricing, prepaidPricing } from "./prepaid-pricing";
+import type { BillingScope } from "./prepaid.server";
 import { entitledStatuses } from "./subscription-status";
 import { BillingError } from "./usage";
 
@@ -84,7 +86,7 @@ export async function aiEntitlement(
   organizationId: string | null,
   /** Whether the user is a member of `organizationId`, when already known. */
   member?: boolean,
-) {
+): Promise<AiPayer> {
   const membership = !organizationId
     ? undefined
     : member === undefined
@@ -110,6 +112,25 @@ export async function aiEntitlement(
   const subscription =
     (membership && eligible.find((s) => s.referenceId === organizationId)) ||
     eligible.find((s) => s.referenceId === userId);
+  const pricing = prepaidPricing();
+  if (pricing) {
+    const payerOrganization =
+      membership && subscription?.referenceId === organizationId
+        ? organizationId
+        : null;
+    return {
+      customerId: subscription?.stripeCustomerId ?? null,
+      subscriptionId: subscription?.stripeSubscriptionId ?? null,
+      organizationId: payerOrganization,
+      prepaid: {
+        pricing,
+        scope: {
+          referenceId: payerOrganization ?? userId,
+          organization: !!payerOrganization,
+        },
+      },
+    };
+  }
   if (!subscription?.stripeCustomerId || !subscription.stripeSubscriptionId)
     throw new BillingError(
       organizationId && !membership
@@ -125,7 +146,16 @@ export async function aiEntitlement(
       subscription.referenceId === userId ? null : subscription.referenceId,
   };
 }
-export type AiPayer = Awaited<ReturnType<typeof aiEntitlement>>;
+export type AiPayer = {
+  organizationId: string | null;
+} & (
+  | { customerId: string; subscriptionId: string; prepaid?: undefined }
+  | {
+      customerId: string | null;
+      subscriptionId: string | null;
+      prepaid: { pricing: PrepaidPricing; scope: BillingScope };
+    }
+);
 
 /** Whether the user can use the AI agent in a project. */
 export async function hasAiEntitlement(

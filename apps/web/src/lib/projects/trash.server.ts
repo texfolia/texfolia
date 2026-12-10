@@ -2,6 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode, user } from "@texfolia/db/schema";
 import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import { buildsFor } from "#/lib/builds/client";
 import {
   cleanupDeletedCollaboration,
@@ -88,7 +89,11 @@ export async function restoreProject({
 
 // Deletes the row, which cascades to everything stored with it, and queues the
 // sources for collection.
-async function removeProject(tx: ProjectTransaction, projectId: string) {
+async function removeProject(
+  tx: ProjectTransaction,
+  owner: { id: string; ownerId: string | null; organizationId: string | null },
+) {
+  const { id: projectId } = owner;
   const sources = await tx
     .select({ key: projectNode.objectKey })
     .from(projectNode)
@@ -100,6 +105,7 @@ async function removeProject(tx: ProjectTransaction, projectId: string) {
     projectId,
     sources.map((source) => source.key),
   );
+  await trackStorageChange(tx, ownerScope(owner));
   await tx.delete(project).where(eq(project.id, projectId));
 }
 
@@ -110,8 +116,8 @@ export async function deleteTrashedProject({
   collaboration,
 }: ProjectRequest & { collaboration?: CollaborationCleanup }) {
   await db.transaction(async (tx) => {
-    await lockTrashedProject(tx, { projectId, userId });
-    await removeProject(tx, projectId);
+    const owner = await lockTrashedProject(tx, { projectId, userId });
+    await removeProject(tx, owner);
   });
   await cleanupDeletedCollaboration(collaboration, projectId);
 }
@@ -137,11 +143,15 @@ export async function deleteExpiredProjects({
       const removed = await db.transaction(async (tx) => {
         // The project may have been restored since it was listed.
         const [found] = await tx
-          .select({ id: project.id })
+          .select({
+            id: project.id,
+            ownerId: project.ownerId,
+            organizationId: project.organizationId,
+          })
           .from(project)
           .where(and(eq(project.id, id), expired))
           .for("update");
-        if (found) await removeProject(tx, id);
+        if (found) await removeProject(tx, found);
         return Boolean(found);
       });
       if (removed) deleted.push(id);

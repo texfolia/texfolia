@@ -19,6 +19,7 @@ import {
   recordRunUsage,
   reserveAiRequest,
 } from "#/lib/billing/metering";
+import { routedAiCost, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
 import { withBuckets } from "#/lib/storage/buckets";
 
@@ -120,13 +121,26 @@ export function meteredGatewayFetch({
         413,
       );
     // A UTF-8 byte bound plus framing overhead deliberately over-reserves input tokens.
-    const reservedNanos = markedUpNanos(
-      Math.ceil(
-        ((bytes + 8192) * model.inputPrice +
-          request.max_tokens * model.outputPrice) *
-          nanoDollars,
-      ),
+    const inputTokens = bytes + 8192;
+    const outputTokens = request.max_tokens;
+    const base = Math.ceil(
+      (inputTokens *
+        Math.max(
+          model.inputPrice,
+          model.cacheWritePrice ?? 0,
+          model.cacheReadPrice ?? 0,
+        ) +
+        outputTokens * model.outputPrice) *
+        nanoDollars,
     );
+    const reservedNanos = payer.prepaid
+      ? Number(
+          routedAiCost(BigInt(base), {
+            ...payer.prepaid.pricing.ai,
+            routingFeeBps: routingFeeFor(payer.prepaid.pricing.ai, model.id),
+          }),
+        )
+      : markedUpNanos(base);
     const reserved = await reserveAiRequest({
       db,
       runId,
@@ -134,6 +148,7 @@ export function meteredGatewayFetch({
       payer,
       model: model.id,
       reservedNanos,
+      reservedTokens: inputTokens + outputTokens,
     });
     onReserved?.(reserved.id);
     const headers = new Headers(init.headers);

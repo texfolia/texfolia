@@ -7,12 +7,13 @@ import {
   member,
   user,
 } from "@texfolia/db/schema";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { hasOrgRole, isOrgAdmin, mainOrgRole } from "#/lib/organizations/roles";
 
 import {
+  aiPayerFilter,
   aiRunReservationWindowMs,
   getOrganizationAiSettings,
 } from "./metering";
@@ -78,27 +79,25 @@ export async function organizationAiControls(
         ),
       )
       .where(eq(member.organizationId, organizationId)),
-    customerIds.length
-      ? db
-          .select({
-            userId: aiRun.userId,
-            // What the caps count: charged, or reserved until priced.
-            nanos: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
-          })
-          .from(aiRequest)
-          .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
-          .where(
-            and(
-              inArray(aiRun.stripeCustomerId, customerIds),
-              gte(aiRequest.createdAt, month.start),
-              gte(
-                aiRun.createdAt,
-                new Date(month.start.getTime() - aiRunReservationWindowMs),
-              ),
-            ),
-          )
-          .groupBy(aiRun.userId)
-      : Promise.resolve([]),
+    db
+      .select({
+        userId: aiRun.userId,
+        // What the caps count: charged, or reserved until priced.
+        nanos: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
+      })
+      .from(aiRequest)
+      .innerJoin(aiRun, eq(aiRun.id, aiRequest.runId))
+      .where(
+        and(
+          aiPayerFilter(customerIds, organizationId),
+          gte(aiRequest.createdAt, month.start),
+          gte(
+            aiRun.createdAt,
+            new Date(month.start.getTime() - aiRunReservationWindowMs),
+          ),
+        ),
+      )
+      .groupBy(aiRun.userId),
   ]);
   const spentBy = new Map(spend.map((row) => [row.userId, Number(row.nanos)]));
   const monthSpentNanos = spend.reduce(

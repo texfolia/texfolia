@@ -30,6 +30,7 @@ import { accessibleProjects } from "#/lib/projects/projects.server";
 
 import { organizationAiControls } from "./ai-controls";
 import {
+  aiPayerFilter,
   aiRunReservationWindowMs,
   getAiSettings,
   getOrganizationAiSettings,
@@ -313,9 +314,7 @@ export async function usageScope(
   // - personal: all runs initiated by this user
   // - organization: all runs billed to the organization's Stripe customer(s)
   const aiScopeCondition = selectedOrg
-    ? customerIds.length
-      ? inArray(aiRun.stripeCustomerId, customerIds)
-      : sql`false`
+    ? aiPayerFilter(customerIds, referenceId)
     : eq(aiRun.userId, userId);
   return {
     scope,

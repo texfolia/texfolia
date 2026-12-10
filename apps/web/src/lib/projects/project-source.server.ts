@@ -2,6 +2,7 @@ import type { Db } from "@texfolia/db";
 import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
@@ -33,7 +34,7 @@ export async function deleteProjectNode({
   collaboration?: CollaborationCleanup;
 }) {
   await db.transaction(async (tx) => {
-    await lockProject({ tx, projectId, userId });
+    const locked = await lockProject({ tx, projectId, userId });
     const nodes = await tx.query.projectNode.findMany({
       where: { projectId, deletedAt: { isNull: true } },
     });
@@ -53,6 +54,7 @@ export async function deleteProjectNode({
         .filter((node) => deleted.has(node.id))
         .map((node) => node.objectKey),
     );
+    await trackStorageChange(tx, ownerScope(locked));
     await tx
       .update(projectNode)
       .set({ deletedAt: new Date(), updatedAt: new Date() })

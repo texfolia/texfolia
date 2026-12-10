@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
+import { trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   createProjectFromTemplateSchema,
   importProjectFilesSchema,
@@ -221,6 +222,12 @@ export async function createProjectFromFiles({
           name: projectName,
         });
       }
+      await trackStorageChange(
+        tx,
+        "ownerId" in owner
+          ? { referenceId: owner.ownerId, organization: false }
+          : { referenceId: owner.organizationId, organization: true },
+      );
       await tx.insert(projectNode).values(nodes);
       return { id: projectId, name: projectName };
     },

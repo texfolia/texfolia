@@ -24,6 +24,7 @@ import {
   reconcileAiUsage,
   recordRunUsage,
 } from "#/lib/billing/metering";
+import { prepaidPricing, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import { lockProject } from "#/lib/projects/access";
@@ -205,6 +206,7 @@ export async function assistantConfiguration({
     disabledReason,
     organization,
     models,
+    prepaidPricing: prepaidPricing()?.ai,
     defaultModel: settings.defaultModel,
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
     spentDollars: spend.spent / nanoDollars,
@@ -484,6 +486,10 @@ export async function runAssistant({
           model: chosen.id,
           stripeCustomerId: payer.customerId,
           stripeSubscriptionId: payer.subscriptionId,
+          billingReferenceId: payer.prepaid?.scope.referenceId,
+          prepaidMarkupBps: payer.prepaid?.pricing.ai.markupBps,
+          routingFeeBps:
+            payer.prepaid && routingFeeFor(payer.prepaid.pricing.ai, chosen.id),
           accountId: config.accountId,
           gatewayId: config.gatewayId,
           meterEventName: config.meterEventName,

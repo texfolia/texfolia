@@ -398,6 +398,17 @@ function configureAuth(current: () => AuthRequestState) {
         teamPriceId: process.env.STRIPE_TEAM_PRICE_ID!,
         automaticTax: isStripeAutomaticTaxEnabled(),
         onSubscriptionChange: (id) => forgetAiSubscription(db, id),
+        onStripeEvent: async (event) => {
+          if (
+            event.type === "payment_intent.succeeded" ||
+            event.type === "payment_intent.payment_failed" ||
+            event.type === "charge.refunded"
+          ) {
+            const { prepaidStripeEvent } =
+              await import("#/lib/billing/prepaid-payments.server");
+            await prepaidStripeEvent(db, event);
+          }
+        },
         onPlanChange: (referenceId) => forgetCompilePlans(db, referenceId),
         onAuditEvent: audit,
         resolveOrganizationByCustomerId: async (stripeCustomerId) => {

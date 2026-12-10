@@ -6,6 +6,7 @@ import * as audit from "./audit";
 import * as comments from "./comments";
 import * as compileKeys from "./compile-keys";
 import * as notifications from "./notifications";
+import * as prepaid from "./prepaid";
 import * as projects from "./projects";
 import * as settings from "./settings";
 import * as sharing from "./sharing";
@@ -16,6 +17,7 @@ export * from "./audit";
 export * from "./comments";
 export * from "./compile-keys";
 export * from "./notifications";
+export * from "./prepaid";
 export * from "./projects";
 export * from "./settings";
 export * from "./sharing";
@@ -28,6 +30,7 @@ export const relations = defineRelations(
     ...comments,
     ...compileKeys,
     ...notifications,
+    ...prepaid,
     ...projects,
     ...settings,
     ...sharing,

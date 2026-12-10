@@ -6,6 +6,7 @@ import {
 } from "@texfolia/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import { lockProject, type ProjectTransaction } from "#/lib/projects/access";
 import {
   checkProjectQuota,
@@ -188,6 +189,8 @@ export async function persistMergedSource(options: {
           );
         if (node.objectKey !== objectKey)
           await retireSources(tx, projectId, [node.objectKey]);
+        if (node.sizeBytes !== sizeBytes)
+          await trackStorageChange(tx, ownerScope(live));
         const updatedAt = new Date();
         await tx
           .update(projectNode)
