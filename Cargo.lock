@@ -668,7 +668,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_cli"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "blake3",
  "ignore",
@@ -682,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_core"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -691,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_fmt_wasm"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "texfolia_core",
  "wasm-bindgen",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_lsp"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "lsp-server",
  "lsp-types",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_node"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "napi",
  "napi-build",
@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_wasm"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "serde_json",
  "texfolia_core",

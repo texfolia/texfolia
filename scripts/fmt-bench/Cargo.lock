@@ -691,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "texfolia_core"
-version = "0.1.0-alpha.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "serde",
  "toml 1.2.3+spec-1.1.0",

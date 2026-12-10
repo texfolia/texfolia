@@ -42,14 +42,14 @@
     "typecheck": "true"
   },
   "optionalDependencies": {
-    "@texfolia/cli-darwin-arm64": "0.1.0-alpha.0",
-    "@texfolia/cli-darwin-x64": "0.1.0-alpha.0",
-    "@texfolia/cli-linux-arm64-gnu": "0.1.0-alpha.0",
-    "@texfolia/cli-linux-arm64-musl": "0.1.0-alpha.0",
-    "@texfolia/cli-linux-x64-gnu": "0.1.0-alpha.0",
-    "@texfolia/cli-linux-x64-musl": "0.1.0-alpha.0",
-    "@texfolia/cli-win32-arm64-msvc": "0.1.0-alpha.0",
-    "@texfolia/cli-win32-x64-msvc": "0.1.0-alpha.0"
+    "@texfolia/cli-darwin-arm64": "0.1.0-alpha.1",
+    "@texfolia/cli-darwin-x64": "0.1.0-alpha.1",
+    "@texfolia/cli-linux-arm64-gnu": "0.1.0-alpha.1",
+    "@texfolia/cli-linux-arm64-musl": "0.1.0-alpha.1",
+    "@texfolia/cli-linux-x64-gnu": "0.1.0-alpha.1",
+    "@texfolia/cli-linux-x64-musl": "0.1.0-alpha.1",
+    "@texfolia/cli-win32-arm64-msvc": "0.1.0-alpha.1",
+    "@texfolia/cli-win32-x64-msvc": "0.1.0-alpha.1"
   },
   "engines": {
     "node": ">=20"

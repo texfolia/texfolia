@@ -156,24 +156,24 @@
     },
     "packages/cli": {
       "name": "texfolia",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "bin": {
         "texfolia": "./bin/texfolia.js",
       },
       "optionalDependencies": {
-        "@texfolia/cli-darwin-arm64": "0.1.0-alpha.0",
-        "@texfolia/cli-darwin-x64": "0.1.0-alpha.0",
-        "@texfolia/cli-linux-arm64-gnu": "0.1.0-alpha.0",
-        "@texfolia/cli-linux-arm64-musl": "0.1.0-alpha.0",
-        "@texfolia/cli-linux-x64-gnu": "0.1.0-alpha.0",
-        "@texfolia/cli-linux-x64-musl": "0.1.0-alpha.0",
-        "@texfolia/cli-win32-arm64-msvc": "0.1.0-alpha.0",
-        "@texfolia/cli-win32-x64-msvc": "0.1.0-alpha.0",
+        "@texfolia/cli-darwin-arm64": "0.1.0-alpha.1",
+        "@texfolia/cli-darwin-x64": "0.1.0-alpha.1",
+        "@texfolia/cli-linux-arm64-gnu": "0.1.0-alpha.1",
+        "@texfolia/cli-linux-arm64-musl": "0.1.0-alpha.1",
+        "@texfolia/cli-linux-x64-gnu": "0.1.0-alpha.1",
+        "@texfolia/cli-linux-x64-musl": "0.1.0-alpha.1",
+        "@texfolia/cli-win32-arm64-msvc": "0.1.0-alpha.1",
+        "@texfolia/cli-win32-x64-msvc": "0.1.0-alpha.1",
       },
     },
     "packages/codemirror-lang-latex": {
       "name": "@texfolia/codemirror-lang-latex",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "dependencies": {
         "@texfolia/latex": "workspace:*",
       },
@@ -233,7 +233,7 @@
     },
     "packages/fmt": {
       "name": "@texfolia/fmt",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "devDependencies": {
         "@texfolia/tsconfig": "workspace:*",
         "@types/bun": "^1.4.4",
@@ -242,7 +242,7 @@
     },
     "packages/latex": {
       "name": "@texfolia/latex",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "dependencies": {
         "smol-toml": "^1.9.1",
         "valibot": "^1.5.0",
@@ -268,7 +268,7 @@
     },
     "packages/lint": {
       "name": "@texfolia/lint",
-      "version": "0.1.0-alpha.0",
+      "version": "0.1.0-alpha.1",
       "dependencies": {
         "@texfolia/latex": "workspace:*",
       },
