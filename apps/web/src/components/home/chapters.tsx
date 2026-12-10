@@ -97,7 +97,7 @@ export function Chapters() {
             <div className="grid gap-x-16 gap-y-5 lg:grid-cols-2">
               <h2
                 id={id}
-                className="text-[clamp(2rem,4vw,3rem)] leading-[1.05] font-medium tracking-[-0.028em]"
+                className="scroll-mt-[calc(var(--site-header-height)+1rem)] text-[clamp(2rem,4vw,3rem)] leading-[1.05] font-medium tracking-[-0.028em]"
               >
                 {title[0]}
                 <br />

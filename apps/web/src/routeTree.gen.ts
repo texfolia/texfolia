@@ -23,6 +23,9 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AcceptInvitationInvitationIdRouteImport } from './routes/accept-invitation.$invitationId'
 import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
+import { Route as ProductsCloudCompilerRouteImport } from './routes/products.cloud-compiler'
+import { Route as ProductsEditorRouteImport } from './routes/products.editor'
+import { Route as ProductsToolchainRouteImport } from './routes/products.toolchain'
 import { Route as ProjectProjectIdRouteImport } from './routes/project.$projectId'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsAccountRouteImport } from './routes/settings/account'
@@ -121,6 +124,21 @@ const AcceptInvitationInvitationIdRoute =
 const OauthConsentRoute = OauthConsentRouteImport.update({
   id: '/oauth/consent',
   path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsCloudCompilerRoute = ProductsCloudCompilerRouteImport.update({
+  id: '/products/cloud-compiler',
+  path: '/products/cloud-compiler',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsEditorRoute = ProductsEditorRouteImport.update({
+  id: '/products/editor',
+  path: '/products/editor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsToolchainRoute = ProductsToolchainRouteImport.update({
+  id: '/products/toolchain',
+  path: '/products/toolchain',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectProjectIdRoute = ProjectProjectIdRouteImport.update({
@@ -283,6 +301,9 @@ export interface FileRoutesByFullPath {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/products/cloud-compiler': typeof ProductsCloudCompilerRoute
+  '/products/editor': typeof ProductsEditorRoute
+  '/products/toolchain': typeof ProductsToolchainRoute
   '/project/$projectId': typeof ProjectProjectIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -326,6 +347,9 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/products/cloud-compiler': typeof ProductsCloudCompilerRoute
+  '/products/editor': typeof ProductsEditorRoute
+  '/products/toolchain': typeof ProductsToolchainRoute
   '/project/$projectId': typeof ProjectProjectIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -371,6 +395,9 @@ export interface FileRoutesById {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/accept-invitation/$invitationId': typeof AcceptInvitationInvitationIdRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/products/cloud-compiler': typeof ProductsCloudCompilerRoute
+  '/products/editor': typeof ProductsEditorRoute
+  '/products/toolchain': typeof ProductsToolchainRoute
   '/project/$projectId': typeof ProjectProjectIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/ai': typeof SettingsAiRoute
@@ -417,6 +444,9 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/accept-invitation/$invitationId'
     | '/oauth/consent'
+    | '/products/cloud-compiler'
+    | '/products/editor'
+    | '/products/toolchain'
     | '/project/$projectId'
     | '/settings/account'
     | '/settings/ai'
@@ -460,6 +490,9 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/accept-invitation/$invitationId'
     | '/oauth/consent'
+    | '/products/cloud-compiler'
+    | '/products/editor'
+    | '/products/toolchain'
     | '/project/$projectId'
     | '/settings/account'
     | '/settings/ai'
@@ -504,6 +537,9 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/accept-invitation/$invitationId'
     | '/oauth/consent'
+    | '/products/cloud-compiler'
+    | '/products/editor'
+    | '/products/toolchain'
     | '/project/$projectId'
     | '/settings/account'
     | '/settings/ai'
@@ -549,6 +585,9 @@ export interface RootRouteChildren {
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   AcceptInvitationInvitationIdRoute: typeof AcceptInvitationInvitationIdRoute
   OauthConsentRoute: typeof OauthConsentRoute
+  ProductsCloudCompilerRoute: typeof ProductsCloudCompilerRoute
+  ProductsEditorRoute: typeof ProductsEditorRoute
+  ProductsToolchainRoute: typeof ProductsToolchainRoute
   ProjectProjectIdRoute: typeof ProjectProjectIdRoute
   ShareTokenRoute: typeof ShareTokenRoute
   TemplatesTemplateIdRoute: typeof TemplatesTemplateIdRoute
@@ -667,6 +706,27 @@ declare module '@tanstack/react-router' {
       path: '/oauth/consent'
       fullPath: '/oauth/consent'
       preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products/cloud-compiler': {
+      id: '/products/cloud-compiler'
+      path: '/products/cloud-compiler'
+      fullPath: '/products/cloud-compiler'
+      preLoaderRoute: typeof ProductsCloudCompilerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products/editor': {
+      id: '/products/editor'
+      path: '/products/editor'
+      fullPath: '/products/editor'
+      preLoaderRoute: typeof ProductsEditorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products/toolchain': {
+      id: '/products/toolchain'
+      path: '/products/toolchain'
+      fullPath: '/products/toolchain'
+      preLoaderRoute: typeof ProductsToolchainRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/project/$projectId': {
@@ -913,6 +973,9 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   AcceptInvitationInvitationIdRoute: AcceptInvitationInvitationIdRoute,
   OauthConsentRoute: OauthConsentRoute,
+  ProductsCloudCompilerRoute: ProductsCloudCompilerRoute,
+  ProductsEditorRoute: ProductsEditorRoute,
+  ProductsToolchainRoute: ProductsToolchainRoute,
   ProjectProjectIdRoute: ProjectProjectIdRoute,
   ShareTokenRoute: ShareTokenRoute,
   TemplatesTemplateIdRoute: TemplatesTemplateIdRoute,

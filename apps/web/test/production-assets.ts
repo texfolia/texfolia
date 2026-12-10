@@ -11,6 +11,16 @@ import type { FormatResponse } from "#/lib/editor/latex/format";
 import { builtServerWorkerOptions, reserveLocalPort } from "./harness";
 import { pdfFixture } from "./pdf-fixture";
 
+const productPages = [
+  ["Editor", "/products/editor", "LaTeX Editor | Texfolia"],
+  [
+    "Cloud Compiler API",
+    "/products/cloud-compiler",
+    "LaTeX Cloud Compiler API | Texfolia",
+  ],
+  ["Toolchain", "/products/toolchain", "LaTeX Toolchain | Texfolia"],
+] as const;
+
 const client = new URL("../dist/client/", import.meta.url);
 const assets = await readdir(new URL("assets/", client));
 function asset(pattern: RegExp) {
@@ -151,7 +161,7 @@ try {
     loginPage,
     /<link rel="preload" href="\/assets\/inter-latin-opsz-normal-[^"]+\.woff2" as="font"/,
   );
-  // Noto Serif sets only the landing page's PDF preview. Look for its real
+  // Noto Serif sets the marketing pages' PDF preview. Look for its real
   // @font-face in each page's stylesheets (the fallback face is named
   // "Noto Serif Variable fallback" and has no url()).
   const notoSerifFace =
@@ -175,6 +185,7 @@ try {
   for (const path of [
     "/",
     "/pricing",
+    ...productPages.map(([, path]) => path),
     "/privacy",
     "/terms",
     "/brand",
@@ -266,6 +277,58 @@ window[new URL(document.currentScript.src).searchParams.get("onload")]?.();`,
       path: new URL(import.meta.resolve("pdfjs-dist/build/pdf.mjs")).pathname,
     }),
   );
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin);
+    const mobile = width === 320;
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const sheet = page.getByRole("dialog", { name: "Menu", exact: true });
+    for (const [label, path, title] of productPages) {
+      if (mobile) {
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await sheet.getByRole("link", { name: label, exact: true }).click();
+        await sheet.waitFor({ state: "hidden" });
+      } else {
+        const trigger = nav.getByRole("button", {
+          name: "Products",
+          exact: true,
+        });
+        await trigger.press("Enter");
+        await page
+          .locator('[data-slot="navigation-menu-content"]')
+          .getByRole("link", { name: label, exact: true })
+          .click();
+      }
+      await page.waitForURL(new URL(path, origin).href);
+      await page.waitForFunction(
+        (expected) => document.title === expected,
+        title,
+      );
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `${path} overflows at ${width}px`,
+      );
+      assert(
+        await page.locator('meta[name="description"]').getAttribute("content"),
+      );
+    }
+    const footer = page.getByRole("navigation", { name: "Footer" });
+    assert.deepEqual(await footer.getByRole("heading").allTextContents(), [
+      "Features",
+      "Products",
+      "Company",
+      "Resources",
+      "Legal",
+    ]);
+    await footer.getByRole("link", { name: "Real-time collaboration" }).click();
+    await page.waitForURL(new URL("/#write", origin).href);
+    await page
+      .getByRole("heading", { name: "Write together, in the same file" })
+      .waitFor();
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(origin);
   const fonts = await page.evaluate(async () => {
     const loaded = await document.fonts.load('16px "Inter Variable"');
