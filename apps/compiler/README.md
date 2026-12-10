@@ -80,11 +80,11 @@ buckets with `docker compose run --rm storage-setup`. The tests read
 
 ## How a compile runs
 
-1. `POST /compile` carries the options in headers and a JSON job in the body:
-   the project, its engine, its main file, and every saved source with its
-   object key and size, as the app read them when the build was asked for.
-   The compiler has no database: a job without a source list is refused, and
-   so is a project over 1,000 files or 10 MiB. The wire is in
+1. `POST /compile` carries the options in headers and a JSON job in the body.
+   The job names the build's workspace, engine, and main file. It includes
+   either saved sources with their object keys and sizes or `inlineSources`
+   with paths and base64 content. Both modes limit the project to 1,000 files
+   and less than 10 MiB. The protocol is in
    [`@texfolia/contracts/compiler`](../../packages/contracts/README.md).
 2. The scheduler gives the compile a slot. It prefers the slot that already
    holds this project's sources, then an empty one, then the one used longest ago.
@@ -93,6 +93,7 @@ buckets with `docker compose run --rm storage-setup`. The tests read
    hold yet, by content hash. A key must sit under the project's own prefix. Unless the
    build is clean, it restores the engine's last build cache from
    `projects/<project>/caches/<engine>.tar.zst` in the artifacts bucket.
+   Inline jobs stage files directly in a fresh slot workspace.
 4. latexmk runs from the main file's directory with `-norc`, shell escape off, and
    kpathsea's `openout_any` set to paranoid, so TeX writes only inside the
    project. Reads keep TeX Live's default, because luaotfload opens absolute
@@ -106,13 +107,13 @@ buckets with `docker compose run --rm storage-setup`. The tests read
    changes nothing makes the same bytes as its preview.
 5. When it ends, every process of that account is killed. The service reads the
    outputs through `os.Root`, so a link TeX made cannot point it elsewhere.
-   It parses the whole of `main.log` and latexmk's output with
+   For saved projects, it parses `main.log` and latexmk's output with
    [`internal/latexlog`](internal/latexlog) (a few milliseconds), after failed and
    timed-out builds too. The result carries the diagnostics: up to 1,000, errors
    first, with the rest counted by kind, and each file named as the project does.
    The log it returns is cut to 512 KiB, keeping its head and tail; the saved
    `main.log` is whole.
-6. The response streams the PDF as soon as TeX exits and its outputs are
+6. For saved projects, the response streams the PDF as soon as TeX exits and its outputs are
    listed (stat calls only, so an output limit is still a clean error), while
    the service parses the log. Every output is saved under
    `projects/<project>/builds/<compile ID>/` in the artifacts bucket.
@@ -124,6 +125,13 @@ buckets with `docker compose run --rm storage-setup`. The tests read
    outputs, the next build cache (in place of the last) and any new preamble
    format saved. Caches of one project save in build order, and an older one
    never lands over a newer.
+
+Inline responses carry the PDF when the build succeeds, a raw log, and the
+process exit status when available. The service deletes the inline workspace
+before releasing its slot.
+
+Deploy an inline-capable compiler revision before deploying the web app
+revision that calls it for the public compile API.
 
 `DELETE /compilations/{id}` stops a compile, waiting or running. `POST /prewarm`
 accepts `{ "projectId", "engine", "mainFile", "sources" }` and performs best-effort slot hydration
@@ -137,8 +145,8 @@ engine, `prepare` diffs only changed/deleted source hard-links in place and
 preserves `out/` directly instead of tearing down and re-chowning the workspace.
 A document error keeps the source links too, and puts `out/` back to the last
 good build's cache; a timeout or a sandbox failure rebuilds everything.
-Storage holds everything a compile needs, so fallback to a cold instance always
-succeeds; [`cloud-run.yaml`](cloud-run.yaml) enables
+Storage holds what a saved compile needs to run on a cold instance.
+[`cloud-run.yaml`](cloud-run.yaml) enables
 `run.googleapis.com/sessionAffinity: "true"` and the web app sends
 `X-Compile-Affinity` (plus Cloud Run's `GAESA` cookie, kept in the project's
 `ProjectBuilds` Durable Object so it survives hibernation, and consistent-hash
@@ -215,14 +223,9 @@ memory limit.
 
 Each slot's directory is readable only by that slot's account. Retained sources
 belong to the service and are read-only to TeX. Biber and LuaTeX can still run
-code a document controls, so the account boundary, not TeX's own switches, is
-what keeps projects apart. The service does not limit network access. Run it
-where compiles cannot reach internal services.
-
-On Cloud Run, a compile can reach the metadata server and get the service
-account's token. With that token, code a document controls can read the
-secrets the account may access, including the S3 keys, even
-though TeX's account cannot read the service's environment.
+code a document controls. In `uid` mode the account isolates each slot's files,
+and a Linux seccomp filter blocks socket creation in TeX subprocesses. The
+compiler service can still reach its storage buckets.
 
 ## Layout
 

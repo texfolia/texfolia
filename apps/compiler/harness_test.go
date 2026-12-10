@@ -13,10 +13,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -220,7 +222,7 @@ func (c compileRequest) send(t *testing.T, handler *service) *httptest.ResponseR
 	t.Helper()
 	if c.files != nil {
 		testStorageOf(handler).save(c.job.ProjectID, c.files)
-	} else if c.job.Sources == nil {
+	} else if c.job.Sources == nil && c.job.InlineSources == nil {
 		c.job.Sources = testStorageOf(handler).listed(c.job.ProjectID)
 	}
 	response := httptest.NewRecorder()
@@ -520,6 +522,22 @@ func (s *service) running(id string) bool {
 
 // The test binary is also the limiter that starts each fake latexmk.
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "probe-network-socket" {
+		if len(os.Args) > 2 && os.Args[2] == "restricted" {
+			runtime.LockOSThread()
+			if err := restrictTeXNetwork(); err != nil {
+				_, _ = os.Stderr.WriteString(err.Error())
+				os.Exit(2)
+			}
+		}
+		fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+		if err != nil {
+			_, _ = os.Stderr.WriteString(err.Error())
+			os.Exit(1)
+		}
+		_ = syscall.Close(fd)
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == limitedSubcommand {
 		_, _ = os.Stderr.WriteString(execLimited(os.Args[2:]).Error())
 		os.Exit(limiterFailed)

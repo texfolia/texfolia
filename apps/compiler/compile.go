@@ -71,6 +71,7 @@ type result struct {
 	bibDigest        string
 	prevBibDigest    string
 	buildLog
+	console   []string
 	source    *os.Root
 	artifacts []string
 	builtFmt  *builtPreambleFmt
@@ -548,9 +549,19 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 		if err != nil {
 			return nil, err
 		}
-		built, parsed := parseLog(append(consoles, texLog), p)
-		timing.LogParseMs = ms(parsed)
+		var built buildLog
+		var rawLog []string
+		if p.inline {
+			rawLog = append(consoles, texLog)
+		} else {
+			var parsed time.Duration
+			built, parsed = parseLog(append(consoles, texLog), p)
+			timing.LogParseMs = ms(parsed)
+		}
 		failureLog := func() *logArtifact {
+			if p.inline {
+				return nil
+			}
 			file, readErr := openRegular(source, logName)
 			if readErr != nil {
 				return nil
@@ -563,7 +574,7 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			return &logArtifact{path: name + ".log", content: raw}
 		}
 		if ctx.Err() != nil {
-			return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog()}
+			return nil, &httpError{status: 408, message: "Compilation timed out", buildLog: built, logFile: failureLog(), rawLog: rawLog}
 		}
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) && exit.ExitCode() != limiterFailed {
@@ -571,7 +582,8 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			// compile keeps their links. Its out/ is half-written, though, and
 			// goes back to the last good build's cache.
 			s.keepWorkspace(p, nil, true)
-			return nil, &httpError{status: 422, message: "LaTeX compilation failed", buildLog: built, logFile: failureLog()}
+			code := exit.ExitCode()
+			return nil, &httpError{status: 422, message: "LaTeX compilation failed", buildLog: built, logFile: failureLog(), rawLog: rawLog, exitCode: &code}
 		}
 		return nil, runErr
 	}
@@ -586,6 +598,9 @@ func (s *slot) compile(ctx context.Context, p project, timeout time.Duration, ti
 			return nil, err
 		}
 		return nil, &httpError{status: 413, message: "PDF exceeds 20 MiB"}
+	}
+	if p.inline {
+		return &result{pdf: pdf, pdfName: name + ".pdf", source: source, console: consoles}, nil
 	}
 	// Listing the outputs is only stat calls, and a limit it finds is still a
 	// clean error before the response starts.

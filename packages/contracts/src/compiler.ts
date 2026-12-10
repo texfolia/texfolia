@@ -4,13 +4,14 @@ import { type ArchiveSink, collectEntry, readArchive } from "./archive";
 import { maxPdfBytes } from "./builds";
 import { diagnosticSchema, omittedDiagnosticsSchema } from "./diagnostics";
 import { compileEngineSchema } from "./engines";
-import { maxProjectFiles } from "./paths";
+import { maxProjectFiles, sourcePathSchema } from "./paths";
 import { compilePassModeSchema, engineTimingSchema } from "./telemetry";
 
 export const maxCompileTimeoutMs = 300_000;
 export const compileArchiveType = "application/x-tar";
 // The PDF and archive overhead.
 const maxResponseBytes = 24 * 1024 * 1024;
+const maxRawLogBytes = 40 * 1024 * 1024 + 2;
 // The log (at most 512 KiB), its diagnostics (at most 1,000) and up to 1,024
 // saved outputs.
 const maxResultBytes = 4 * 1024 * 1024;
@@ -23,6 +24,7 @@ export const compileHeaders = {
   placement: "X-Compile-Placement",
   /** Timing of a compile that sent no result.json; others carry it there. */
   timing: "X-Compile-Timing",
+  exitCode: "X-Compile-Exit-Code",
 } as const;
 
 export const compileIdSchema = v.pipe(
@@ -70,7 +72,7 @@ export const compileSourcesSchema = v.pipe(
 );
 
 /** What to build: a project as it is saved. */
-export const compileJobSchema = v.object({
+const compileJobOptions = {
   projectId: compileIdSchema,
   engine: compileEngineSchema,
   mainFile: v.string(),
@@ -78,16 +80,41 @@ export const compileJobSchema = v.object({
   clean: v.optional(v.boolean()),
   /** Run a single TeX pass reusing cached auxiliary files when available. */
   fast: v.optional(v.boolean()),
-  /** The sources the app read when the build was asked for. */
-  sources: compileSourcesSchema,
   /**
    * Seconds since the Unix epoch, for SOURCE_DATE_EPOCH: TeX writes it as the
    * PDF's dates and derives its /ID from it, so the same sources make the same
    * bytes. Date macros like \today still read the clock.
    */
   sourceDateEpoch: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+};
+
+export const compileJobSchema = v.object({
+  ...compileJobOptions,
+  sources: compileSourcesSchema,
 });
 export type CompileJob = v.InferOutput<typeof compileJobSchema>;
+
+export const maxInlineSourceBytes = 10 * 1024 * 1024;
+export const maxInlineRequestBytes = 16 * 1024 * 1024;
+
+export const inlineSourceSchema = v.strictObject({
+  path: sourcePathSchema,
+  content: v.pipe(
+    v.string(),
+    v.check(
+      (content) =>
+        content.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(content),
+      "File content must be base64.",
+    ),
+  ),
+});
+export type InlineSource = v.InferOutput<typeof inlineSourceSchema>;
+export type InlineCompileJob = Pick<
+  CompileJob,
+  "projectId" | "engine" | "mainFile"
+> & {
+  inlineSources: InlineSource[];
+};
 
 /** Best-effort slot hydration on workspace open. */
 export const prewarmJobSchema = v.object({
@@ -109,6 +136,7 @@ export type SavedOutput = v.InferOutput<typeof savedOutputSchema>;
 
 export const compileResultSchema = v.object({
   error: v.optional(v.string()),
+  exitCode: v.optional(v.pipe(v.number(), v.integer())),
   /** The log, cut in the middle past 512 KiB; the whole log is a saved output. */
   log: v.string(),
   /** What the compiler read in the whole log, whatever the cut. */
@@ -197,12 +225,13 @@ const discard: ArchiveSink = { write: () => {} };
 export async function readCompileResponse(
   body: ReadableStream<Uint8Array>,
   pdf?: (size: number) => ArchiveSink | Promise<ArchiveSink>,
+  inline = false,
 ): Promise<CompileResult> {
   let first = true;
   let streamed = false;
   let result: CompileResult | undefined;
   await readArchive(body, {
-    maxBytes: maxResponseBytes,
+    maxBytes: inline ? maxResponseBytes + maxRawLogBytes : maxResponseBytes,
     open: async ({ name, size }) => {
       const leading = first;
       first = false;
@@ -212,6 +241,11 @@ export async function readCompileResponse(
         if (size > maxPdfBytes) throw new Error("The PDF exceeds 20 MiB");
         streamed = true;
         return (await pdf?.(size)) ?? discard;
+      }
+      if (name === "output.log" && inline) {
+        if (size > maxRawLogBytes)
+          throw new Error("The compiler log exceeds its limit");
+        return discard;
       }
       if (name !== "result.json") return discard;
       if (size > maxResultBytes)

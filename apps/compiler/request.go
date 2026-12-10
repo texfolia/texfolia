@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,8 +20,8 @@ import (
 // Room for a list of maxSourceFiles sources at the longest paths, each with
 // its JSON escapes and object key.
 const maxJobBytes = 2 * 1024 * 1024
+const maxInlineJobBytes = 16 * 1024 * 1024
 
-// The body of POST /compile. The compiler reads the sources the app saved.
 type job struct {
 	ProjectID string `json:"projectId"`
 	Engine    string `json:"engine"`
@@ -30,8 +31,8 @@ type job struct {
 	// Run a single TeX pass reusing cached auxiliary files when available.
 	Fast bool `json:"fast"`
 	// Every saved source, as the app read it when the build was asked for.
-	// Required: the compiler has no other way to list a project.
-	Sources []sourceEntry `json:"sources"`
+	Sources       []sourceEntry  `json:"sources"`
+	InlineSources []inlineSource `json:"inlineSources,omitempty"`
 	// Seconds since the Unix epoch that TeX writes as the PDF's creation date
 	// and derives its /ID from, so the same sources give the same bytes.
 	// TeX's date macros still read the clock (no FORCE_SOURCE_DATE).
@@ -41,14 +42,21 @@ type job struct {
 	files []savedFile
 }
 
+type inlineSource struct {
+	Path    string `json:"path"`
+	Content []byte `json:"content"`
+}
+
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$`)
 
 func parseJob(body io.Reader) (*job, error) {
 	invalid := &httpError{status: 400, message: "Invalid compile job"}
-	decoder := json.NewDecoder(io.LimitReader(body, maxJobBytes))
+	limited := &io.LimitedReader{R: body, N: maxInlineJobBytes + 1}
+	decoder := json.NewDecoder(limited)
 	decoder.DisallowUnknownFields()
 	var parsed job
-	if decoder.Decode(&parsed) != nil || !uuidPattern.MatchString(parsed.ProjectID) || parsed.Sources == nil {
+	if decoder.Decode(&parsed) != nil || decoder.Decode(new(json.RawMessage)) != io.EOF || limited.N == 0 ||
+		!uuidPattern.MatchString(parsed.ProjectID) || (parsed.Sources == nil) == (parsed.InlineSources == nil) {
 		return nil, invalid
 	}
 	if _, known := engines[parsed.Engine]; !known {
@@ -60,12 +68,63 @@ func parseJob(body io.Reader) (*job, error) {
 	if !sourcePath(parsed.MainFile) || !strings.HasSuffix(parsed.MainFile, ".tex") {
 		return nil, &httpError{status: 400, message: "Invalid main file"}
 	}
+	if parsed.InlineSources != nil {
+		if err := checkInlineSources(parsed.MainFile, parsed.InlineSources); err != nil {
+			return nil, err
+		}
+		return &parsed, nil
+	}
+	if maxInlineJobBytes+1-limited.N > maxJobBytes {
+		return nil, invalid
+	}
 	files, err := listedFiles(parsed.ProjectID, parsed.Sources)
 	if err != nil {
 		return nil, invalid
 	}
 	parsed.files = files
 	return &parsed, nil
+}
+
+func checkInlineSources(mainFile string, sources []inlineSource) error {
+	seen := make(map[string]bool, len(sources))
+	files := make([]savedFile, 0, len(sources))
+	for _, source := range sources {
+		if seen[source.Path] || source.Content == nil {
+			return &httpError{status: 400, message: "Invalid or duplicate inline source"}
+		}
+		seen[source.Path] = true
+		files = append(files, savedFile{path: source.Path, size: int64(len(source.Content))})
+	}
+	if err := checkFiles(mainFile, files); err != nil {
+		return err
+	}
+	for path := range seen {
+		for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
+			if seen[parent] {
+				return &httpError{status: 400, message: "A source path is also a directory"}
+			}
+		}
+	}
+	return nil
+}
+
+func (s *slot) stageInline(ctx context.Context, sources []inlineSource) (map[string]string, error) {
+	paths := make(map[string]string, len(sources))
+	var mu sync.Mutex
+	for _, source := range sources {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		digest := sha256.Sum256(source.Content)
+		hash := hex.EncodeToString(digest[:])
+		if _, exists := s.blobs[hash]; !exists {
+			if err := s.storeBlob(&mu, hash, bytes.NewReader(source.Content)); err != nil {
+				return nil, err
+			}
+		}
+		paths[source.Path] = s.blobs[hash].path
+	}
+	return paths, nil
 }
 
 // The body of POST /prewarm. Hydrates a slot's blobs and build cache, and
