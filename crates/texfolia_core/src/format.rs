@@ -263,6 +263,56 @@ const SPECIAL: [bool; 256] = {
     table
 };
 
+#[inline]
+fn ordinary_len(text: &[u8]) -> usize {
+    let mut remaining = text;
+    while let Some((chunk, rest)) = remaining.split_first_chunk::<8>() {
+        let word = u64::from_le_bytes(*chunk);
+        // Clearing bit 0x20 puts every special byte in 4..=9 or '['..=']'.
+        // Clear bit 0x80 as well so the additions set each lane's high bit
+        // at the given threshold without carrying into the next byte.
+        let folded = word & u64::from_le_bytes([0x5f; 8]);
+        let low = (folded + u64::from_le_bytes([0x80 - 4; 8]))
+            & !(folded + u64::from_le_bytes([0x80 - 10; 8]));
+        let high = folded + u64::from_le_bytes([0x80 - b'['; 8]);
+        let mut candidates = (low | high) & !word & u64::from_le_bytes([0x80; 8]);
+        while candidates != 0 {
+            let index = (candidates.trailing_zeros() / 8) as usize;
+            if SPECIAL[chunk[index] as usize] {
+                return text.len() - remaining.len() + index;
+            }
+            candidates &= candidates - 1;
+        }
+        remaining = rest;
+    }
+    let tail = remaining
+        .iter()
+        .position(|&byte| SPECIAL[byte as usize])
+        .unwrap_or(remaining.len());
+    text.len() - remaining.len() + tail
+}
+
+#[cfg(test)]
+#[test]
+fn ordinary_run_stops_at_first_special_byte() {
+    for fill in [b'a', b'~', 0xa4] {
+        let mut text = [fill; 19];
+        text[18] = b'}';
+        for index in 0..18 {
+            for byte in u8::MIN..=u8::MAX {
+                text[index] = byte;
+                let special = SPECIAL[byte as usize];
+                assert_eq!(ordinary_len(&text), if special { index } else { 18 });
+                assert_eq!(
+                    ordinary_len(&text[..=index]),
+                    if special { index } else { index + 1 },
+                );
+            }
+            text[index] = fill;
+        }
+    }
+}
+
 /// Frames deeper than this aren't tracked (they only decide math mode).
 const MAX_FRAMES: usize = 256;
 
@@ -853,10 +903,7 @@ impl<'a> Formatter<'a> {
             let byte = text[i];
             if !SPECIAL[byte as usize] {
                 let run = i;
-                i += 1;
-                while i < end && !SPECIAL[text[i] as usize] {
-                    i += 1;
-                }
+                i += 1 + ordinary_len(&text[i + 1..end]);
                 // A run that starts after a special byte with a space may be all
                 // spaces; one that starts with anything else has content.
                 if !is_space(text[run])
