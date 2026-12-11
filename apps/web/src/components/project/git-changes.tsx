@@ -1,11 +1,10 @@
-import { Button } from "@texfolia/ui/components/button";
+import { Button } from "#/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from "@texfolia/ui/components/context-menu";
-
+} from "#/components/ui/context-menu";
 import type { Git } from "#/hooks/project/use-git";
 import type { GitStatus } from "#/lib/git/schema";
 import { useWorkspaceActions } from "#/lib/workspace/workspace-provider";

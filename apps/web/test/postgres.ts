@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 
+import { and, eq } from "drizzle-orm";
+
 import {
   member,
   organization,
   project,
   projectCollaborator,
   user,
-} from "@texfolia/db/schema";
-import { and, eq } from "drizzle-orm";
+} from "#/lib/db/schema";
 
 import { createProjectNode } from "../src/lib/projects/nodes.server";
 import {

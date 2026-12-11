@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 
-import { createDb, type Db } from "@texfolia/db";
+import { and, count, eq, inArray } from "drizzle-orm";
+import * as Y from "yjs";
+
+import { createDb, type Db } from "#/lib/db";
 import {
   projectCollaborator,
   projectCommentThread,
   projectNode,
   user,
-} from "@texfolia/db/schema";
-import { and, count, eq, inArray } from "drizzle-orm";
-import * as Y from "yjs";
+} from "#/lib/db/schema";
 
 import { createCommentAnchor } from "../../src/lib/comments/anchor";
 import { maxCommentThreads } from "../../src/lib/comments/project-comments.schema";

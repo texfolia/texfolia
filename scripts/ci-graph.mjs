@@ -190,7 +190,7 @@ export class Repository {
 
   /** Resolves an import to a tracked file, or undefined for packages outside the repository. */
   resolve(specifier, from) {
-    const spec = specifier.replace(/[?#].*$/, "");
+    const spec = specifier[0] + specifier.slice(1).replace(/[?#].*$/, "");
     if (spec.startsWith("."))
       return this.#file(posix.join(posix.dirname(from), spec));
     const owner = this.workspaceOf(from);

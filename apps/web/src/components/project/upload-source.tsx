@@ -1,13 +1,13 @@
-import { Button } from "@texfolia/ui/components/button";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
-
+} from "#/components/ui/dialog";
 import { PlanLimitNotice } from "#/lib/billing/plan-limit-notice";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { uploadProjectFiles } from "#/lib/projects/upload";

@@ -1,6 +1,7 @@
 import { createMiddleware, createStart } from "@tanstack/react-start";
-import { createDb, type Db } from "@texfolia/db";
 import { env, waitUntil } from "cloudflare:workers";
+
+import { createDb, type Db } from "#/lib/db";
 
 import { sharedAuth, withAuthRequest } from "./lib/auth/auth";
 import { lazy } from "./lib/lazy";

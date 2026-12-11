@@ -1,17 +1,17 @@
 import { IconArrowBackUp, IconCopy, IconRefresh } from "@tabler/icons-react";
 import type { ToolCallPart, ToolResultPart } from "@tanstack/ai";
 import type { UIMessage } from "@tanstack/ai-react";
-import { Button } from "@texfolia/ui/components/button";
+import { memo } from "react";
+
+import { HighlightedMarkdown } from "#/components/project/highlighted-markdown";
+import { Button } from "#/components/ui/button";
 import {
   Message,
   MessageContent,
   MessageFooter,
   MessageHeader,
-} from "@texfolia/ui/components/message";
-import { Trace } from "@texfolia/ui/components/trace";
-import { memo } from "react";
-
-import { HighlightedMarkdown } from "#/components/project/highlighted-markdown";
+} from "#/components/ui/message";
+import { Trace } from "#/components/ui/trace";
 import type { AssistantEditor, RevertOutcome } from "#/lib/ai/editor";
 import { type AssistantChange, assistantChange } from "#/lib/ai/revert";
 

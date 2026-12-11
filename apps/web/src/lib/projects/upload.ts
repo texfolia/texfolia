@@ -1,11 +1,11 @@
+import * as v from "valibot";
+
+import { mebibyte } from "#/lib/billing/plans";
 import {
   maxSourcePathBytes,
   nodeNameSchema,
   pathBytes,
-} from "@texfolia/contracts";
-import { mebibyte } from "@texfolia/contracts/plans";
-import * as v from "valibot";
-
+} from "#/lib/projects/path-policy";
 import {
   encodeSource,
   hashSource,

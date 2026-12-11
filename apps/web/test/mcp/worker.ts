@@ -1,4 +1,4 @@
-import { createDb } from "@texfolia/db";
+import { createDb } from "#/lib/db";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import { servePdfLink, serveSynctexLink } from "../../src/lib/compile/pdf-link";

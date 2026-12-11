@@ -1,5 +1,7 @@
-import { Button } from "@texfolia/ui/components/button";
-import { Checkbox } from "@texfolia/ui/components/checkbox";
+import { useId, useState } from "react";
+
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -7,20 +9,18 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
+} from "#/components/ui/dialog";
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-} from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+} from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { useId, useState } from "react";
-
+} from "#/components/ui/native-select";
 import {
   entryAppendix,
   newBibFile,

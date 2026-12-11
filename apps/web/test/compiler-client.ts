@@ -1,4 +1,6 @@
-import { type CompileEngine, engineTimingSchema } from "@texfolia/contracts";
+import { eq } from "drizzle-orm";
+import * as v from "valibot";
+
 import {
   compileArchiveType,
   compileHeaders,
@@ -6,13 +8,12 @@ import {
   encodeCompileHeaders,
   readCompilePlacement,
   readCompileResponse,
-} from "@texfolia/contracts/compiler";
-import { createDb } from "@texfolia/db";
-import { project, projectNode, user } from "@texfolia/db/schema";
-import { eq } from "drizzle-orm";
-import * as v from "valibot";
-
+} from "#/lib/builds/compiler-protocol";
 import { readSourceTree } from "#/lib/builds/source-tree";
+import type { CompileEngine } from "#/lib/compile/engines";
+import { engineTimingSchema } from "#/lib/compile/telemetry-schema";
+import { createDb } from "#/lib/db";
+import { project, projectNode, user } from "#/lib/db/schema";
 import { hashSource } from "#/lib/storage";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
 

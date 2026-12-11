@@ -1,11 +1,10 @@
-import type { Db } from "@texfolia/db";
-import { member, project, projectNode, user } from "@texfolia/db/schema";
-import { findStarter } from "@texfolia/templates";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
 import { trackStorageChange } from "#/lib/billing/prepaid.server";
+import type { Db } from "#/lib/db";
+import { member, project, projectNode, user } from "#/lib/db/schema";
 import {
   createProjectFromTemplateSchema,
   importProjectFilesSchema,
@@ -19,6 +18,7 @@ import {
   prepareSource,
   type SourceBucket,
 } from "#/lib/storage/server";
+import { findStarter } from "#/lib/templates";
 
 import { availableProjectName } from "./access";
 

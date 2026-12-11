@@ -1,7 +1,7 @@
-import type { Db } from "@texfolia/db";
 import * as v from "valibot";
 
 import { readBuildFile } from "#/lib/builds/storage";
+import type { Db } from "#/lib/db";
 
 import { findSuccessfulCompile } from "./jobs.server";
 

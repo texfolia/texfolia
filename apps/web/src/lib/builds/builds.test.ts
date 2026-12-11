@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { unknownEngineTiming } from "@texfolia/contracts";
+import { unknownEngineTiming } from "#/lib/compile/telemetry-schema";
 
 import { isCacheCorruptionError, ProjectCoordinatorCore } from "./coordinator";
 import { savedOutputs, type TestEngine } from "./engine.testing";

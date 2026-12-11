@@ -1,4 +1,3 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
 import type { FileDiagnostic } from "@texfolia/latex";
 import {
   type RefObject,
@@ -10,6 +9,7 @@ import {
 } from "react";
 
 import { useStableCallback } from "#/hooks/use-stable-callback";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import type {
   CompileMessage,
   CompileReply,

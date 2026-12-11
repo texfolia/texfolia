@@ -1,4 +1,6 @@
 import { useHotkey } from "@tanstack/react-hotkeys";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+
 import {
   Command,
   CommandDialog,
@@ -8,9 +10,7 @@ import {
   CommandItem,
   CommandList,
   CommandShortcut,
-} from "@texfolia/ui/components/command";
-import { type ReactNode, useMemo, useRef, useState } from "react";
-
+} from "#/components/ui/command";
 import {
   appHotkeys,
   bindingLabel,

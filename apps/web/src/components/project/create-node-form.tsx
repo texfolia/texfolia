@@ -1,20 +1,20 @@
-import { Button } from "@texfolia/ui/components/button";
+import { type Ref, useId, useImperativeHandle, useState } from "react";
+import * as v from "valibot";
+
+import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
-import { Field, FieldError, FieldLabel } from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+} from "#/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { type Ref, useId, useImperativeHandle, useState } from "react";
-import * as v from "valibot";
-
+} from "#/components/ui/native-select";
 import { newProjectNodePath, projectNodePaths } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { nodeNameSchema } from "#/lib/projects/project.schema";

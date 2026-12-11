@@ -1,15 +1,5 @@
 import { IconLock, IconUsers } from "@tabler/icons-react";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
-import { Button } from "@texfolia/ui/components/button";
-import { InputGroupAddon } from "@texfolia/ui/components/input-group";
-import {
-  MessageScroller,
-  MessageScrollerButton,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from "@texfolia/ui/components/message-scroller";
 import {
   useCallback,
   useEffect,
@@ -21,6 +11,16 @@ import {
 import * as v from "valibot";
 
 import { lazyPanel } from "#/components/project/lazy-panel";
+import { Button } from "#/components/ui/button";
+import { InputGroupAddon } from "#/components/ui/input-group";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "#/components/ui/message-scroller";
 import {
   failureMessage,
   readAssistantResponse,

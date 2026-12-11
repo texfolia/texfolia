@@ -11,27 +11,6 @@ import {
   IconTypography,
 } from "@tabler/icons-react";
 import type { FileDiagnostic } from "@texfolia/latex";
-import { Button } from "@texfolia/ui/components/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@texfolia/ui/components/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@texfolia/ui/components/popover";
-import { toast } from "@texfolia/ui/components/toast";
 import CodeMirror, {
   type EditorState,
   type EditorView,
@@ -52,6 +31,27 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { Button } from "#/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "#/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "#/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "#/components/ui/popover";
+import { toast } from "#/components/ui/toast";
 import {
   isEditorCommandDisabled,
   useEditorCommands,

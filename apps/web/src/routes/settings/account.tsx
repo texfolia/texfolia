@@ -1,16 +1,16 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Button, buttonVariants } from "@texfolia/ui/components/button";
-import { Field, FieldLabel } from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ConfirmAlert } from "#/components/confirm-dialog";
+import { Button, buttonVariants } from "#/components/ui/button";
+import { Field, FieldLabel } from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "@texfolia/ui/components/item";
-import { useCallback, useEffect, useRef, useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
+} from "#/components/ui/item";
 import { forgetAppSession } from "#/lib/auth/app-session";
 import { authClient } from "#/lib/auth/auth-client";
 import { TurnstileField } from "#/lib/auth/turnstile-field";

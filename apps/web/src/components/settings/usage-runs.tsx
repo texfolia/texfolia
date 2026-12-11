@@ -6,8 +6,10 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { Badge } from "@texfolia/ui/components/badge";
-import { Button } from "@texfolia/ui/components/button";
+import { Fragment, useEffect, useState } from "react";
+
+import { Badge } from "#/components/ui/badge";
+import { Button } from "#/components/ui/button";
 import {
   Table,
   TableBody,
@@ -15,9 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@texfolia/ui/components/table";
-import { Fragment, useEffect, useState } from "react";
-
+} from "#/components/ui/table";
 import {
   getUsageRunRequests,
   getUsageRuns,

@@ -7,7 +7,7 @@ import {
 } from "#/components/content-page";
 import { pageHead } from "#/lib/head";
 
-// The site palette's light-mode values, from packages/ui/src/styles/globals.css.
+// The site palette's light-mode values, from src/styles.css.
 // Hex is the sRGB conversion of each oklch token.
 const colors = [
   {

@@ -1,9 +1,9 @@
-import { Button } from "@texfolia/ui/components/button";
-import { Input } from "@texfolia/ui/components/input";
-import { Label } from "@texfolia/ui/components/label";
 import { useEffect, useState } from "react";
 import * as v from "valibot";
 
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
+import { Label } from "#/components/ui/label";
 import { authClient } from "#/lib/auth/auth-client";
 import { getGitAccounts } from "#/lib/git/git.functions";
 import {

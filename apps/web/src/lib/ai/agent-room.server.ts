@@ -7,8 +7,6 @@ import {
   toServerSentEventsResponse,
 } from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
-import { createDb, type Db } from "@texfolia/db";
-import { aiMessage, aiRequest, aiRun, aiThread } from "@texfolia/db/schema";
 import { DurableObject } from "cloudflare:workers";
 import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
@@ -21,6 +19,8 @@ import {
 } from "#/lib/billing/metering";
 import { routedAiCost, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
+import { createDb, type Db } from "#/lib/db";
+import { aiMessage, aiRequest, aiRun, aiThread } from "#/lib/db/schema";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import { compactHistory } from "./context";

@@ -2,7 +2,7 @@
 
 - Verify with `bun run lint`, `bun run typecheck`, and `bun run test:unit`.
 - Never share a `pg.Pool` across Worker requests or Durable Objects, and never hold a Postgres transaction open across R2, Durable Object, or network calls.
-- Never hand-edit `packages/ui/src/components/*`.
+- Never hand-edit `apps/web/src/components/ui/*`.
 
 <!-- intent-skills:start -->
 
@@ -12,7 +12,7 @@ tanstackIntent:
 
 - id: "drizzle-kit#drizzle"
   run: "bunx --no-install --package @tanstack/intent intent load drizzle-kit#drizzle"
-  for: "Drizzle ORM schemas, relations-v2, queries, and drizzle-kit workflows in packages/db"
+  for: "Drizzle ORM schemas, relations-v2, queries, and drizzle-kit workflows in apps/web/src/lib/db"
 - id: "drizzle-kit#drizzle-migrations"
   run: "bunx --no-install --package @tanstack/intent intent load drizzle-kit#drizzle-migrations"
   for: "Drizzle migrations, db:push, db:generate, and schema snapshots"

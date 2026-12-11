@@ -1,7 +1,7 @@
-import type { Db } from "@texfolia/db";
-import { member } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
+import type { Db } from "#/lib/db";
+import { member } from "#/lib/db/schema";
 import { mapLimit } from "#/lib/map-limit";
 
 /**

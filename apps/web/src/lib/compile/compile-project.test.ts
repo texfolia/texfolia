@@ -1,13 +1,14 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
-import { type BuildSnapshot, previewTimingSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import type { ProjectEventHandlers } from "#/lib/collaboration/connection";
 import type {
   CompileMessage,
   CompileReply,
 } from "#/lib/collaboration/protocol";
+import { previewTimingSchema } from "#/lib/compile/telemetry-schema";
 
 import { requestCompilation } from "./compile-project";
 import { reportCompilePreview, trackCompilePreview } from "./compile-telemetry";

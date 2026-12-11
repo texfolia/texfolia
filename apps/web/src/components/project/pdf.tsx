@@ -1,8 +1,8 @@
-import { Button } from "@texfolia/ui/components/button";
-import { toast } from "@texfolia/ui/components/toast";
 import { useEffect, useRef, useState } from "react";
 import { pdfjs } from "react-pdf";
 
+import { Button } from "#/components/ui/button";
+import { toast } from "#/components/ui/toast";
 import { usePdfActions } from "#/hooks/project/use-pdf-actions";
 import { usePdfSearch } from "#/hooks/project/use-pdf-search";
 import { type PdfFile, usePdfVersions } from "#/hooks/project/use-pdf-versions";

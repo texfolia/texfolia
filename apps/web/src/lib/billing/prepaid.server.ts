@@ -1,13 +1,14 @@
-import type { ProductPlan } from "@texfolia/contracts/plans";
-import type { Db } from "@texfolia/db";
+import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+
+import type { ProductPlan } from "#/lib/billing/plans";
+import type { Db } from "#/lib/db";
 import {
   prepaidAccount,
   prepaidUsage,
   project,
   projectNode,
   subscription,
-} from "@texfolia/db/schema";
-import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+} from "#/lib/db/schema";
 
 import {
   billingCurrency,

@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 
-import type { Db } from "@texfolia/db";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import Stripe from "stripe";
 
 import { beforeAuth, createAfterAuth, sessionOptions } from "#/lib/auth/auth";
 import { createBillingPlugin } from "#/lib/billing/stripe";
+import type { Db } from "#/lib/db";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 import {
   createShareLink,

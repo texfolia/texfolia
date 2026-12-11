@@ -1,8 +1,9 @@
+import * as v from "valibot";
+
 import {
   keybindingsDocumentSchema,
   settingsDocumentSchema,
-} from "@texfolia/contracts/settings";
-import * as v from "valibot";
+} from "#/lib/settings/settings-documents";
 
 /** The account's documents, which its Durable Object syncs as Yjs text. */
 export const accountDocumentIds = ["settings", "keybindings"] as const;

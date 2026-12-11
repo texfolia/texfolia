@@ -1,5 +1,3 @@
-import { createDb } from "@texfolia/db";
-import { project } from "@texfolia/db/schema";
 import { DurableObject } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
@@ -12,6 +10,8 @@ import type {
 import { LiveAccess } from "#/lib/builds/live-access";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
 import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
+import { createDb } from "#/lib/db";
+import { project } from "#/lib/db/schema";
 import { invalidateOrganizationAccess } from "#/lib/projects/live";
 
 import { createAuth } from "../../src/lib/auth/auth";

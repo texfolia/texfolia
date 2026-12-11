@@ -1,7 +1,5 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { useNavigate } from "@tanstack/react-router";
-import { SidebarProvider } from "@texfolia/ui/components/sidebar";
-import { toast } from "@texfolia/ui/components/toast";
 import { cn } from "cn";
 import { DockviewReact, type DockviewReadyEvent } from "dockview-react";
 import {
@@ -14,6 +12,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+
+import { SidebarProvider } from "#/components/ui/sidebar";
+import { toast } from "#/components/ui/toast";
 
 import "dockview-react/dist/styles/dockview.css";
 import "./workspace.css";

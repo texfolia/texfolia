@@ -1,7 +1,7 @@
-import type { Db } from "@texfolia/db";
-import { member, organization, project } from "@texfolia/db/schema";
 import { asc, count, eq } from "drizzle-orm";
 
+import type { Db } from "#/lib/db";
+import { member, organization, project } from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 export function listUserOrganizations(

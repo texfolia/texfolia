@@ -1,4 +1,8 @@
-import type { Db } from "@texfolia/db";
+import { and, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
+import type Stripe from "stripe";
+
+import { modelNotAllowedMessage } from "#/lib/ai/schema";
+import type { Db } from "#/lib/db";
 import {
   aiMeterAttachment,
   aiOrganizationMember,
@@ -6,11 +10,7 @@ import {
   aiRequest,
   aiRun,
   aiSettings,
-} from "@texfolia/db/schema";
-import { and, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
-import type Stripe from "stripe";
-
-import { modelNotAllowedMessage } from "#/lib/ai/schema";
+} from "#/lib/db/schema";
 
 import type { AiPayer } from "./entitlements";
 import { markedUpCost } from "./prepaid-pricing";

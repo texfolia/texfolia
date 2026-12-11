@@ -1,4 +1,7 @@
-import type { CompilePassMode, PreviewTiming } from "@texfolia/contracts";
+import type {
+  CompilePassMode,
+  PreviewTiming,
+} from "#/lib/compile/telemetry-schema";
 
 // The File identity keeps renders of older PDFs attached to their own job.
 const previews = new WeakMap<

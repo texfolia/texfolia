@@ -1,4 +1,6 @@
-import type { Db } from "@texfolia/db";
+import { and, eq, getColumns, inArray, isNull, sql } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
 import {
   member,
   project,
@@ -7,9 +9,7 @@ import {
   projectShareLink,
   projectTeam,
   teamMember,
-} from "@texfolia/db/schema";
-import { and, eq, getColumns, inArray, isNull, sql } from "drizzle-orm";
-
+} from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import {

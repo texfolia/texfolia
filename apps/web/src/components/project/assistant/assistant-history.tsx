@@ -1,13 +1,13 @@
 import { IconDots, IconPlus, IconUsers, IconX } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
+import { type ReactNode, useMemo, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
-import { type ReactNode, useMemo, useState } from "react";
-
+} from "#/components/ui/dropdown-menu";
 import { useAssistantThreads } from "#/hooks/project/use-assistant-threads";
 import type { AssistantThread } from "#/lib/ai/threads";
 import type { Store } from "#/lib/external-store";

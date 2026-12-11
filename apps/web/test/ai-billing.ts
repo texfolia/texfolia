@@ -1,19 +1,6 @@
 import { setSystemTime, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
-import {
-  aiOrganizationSettings,
-  aiRequest,
-  aiRun,
-  aiSettings,
-  aiThread,
-  member,
-  organization,
-  organizationAuditEvent,
-  project,
-  subscription,
-  user,
-} from "@texfolia/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
@@ -54,6 +41,19 @@ import {
   getUsageRunRequests,
   getUsageRuns,
 } from "#/lib/billing/usage-runs.server";
+import {
+  aiOrganizationSettings,
+  aiRequest,
+  aiRun,
+  aiSettings,
+  aiThread,
+  member,
+  organization,
+  organizationAuditEvent,
+  project,
+  subscription,
+  user,
+} from "#/lib/db/schema";
 
 import { testDatabase } from "./test-database";
 

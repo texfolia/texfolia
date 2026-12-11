@@ -1,7 +1,8 @@
-import type { Db } from "@texfolia/db";
-import { aiRequest, aiRun, aiThread, project, user } from "@texfolia/db/schema";
 import { and, asc, desc, eq, exists, gte, lt, sql } from "drizzle-orm";
 import * as v from "valibot";
+
+import type { Db } from "#/lib/db";
+import { aiRequest, aiRun, aiThread, project, user } from "#/lib/db/schema";
 
 import { getOrganizationAiSettings } from "./metering";
 import { BillingError, nanoDollars } from "./usage";

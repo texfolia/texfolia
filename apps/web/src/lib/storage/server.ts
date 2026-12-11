@@ -1,12 +1,15 @@
-import { maxProjectFiles, projectFileLimitMessage } from "@texfolia/contracts";
-import { planLimits, type ProductPlan } from "@texfolia/contracts/plans";
-import type { Db } from "@texfolia/db";
-import { projectNode, sourceGarbage } from "@texfolia/db/schema";
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import { projectPlan } from "#/lib/billing/entitlements";
 import { sourceLimitMessage } from "#/lib/billing/plan-limit-messages";
+import { planLimits, type ProductPlan } from "#/lib/billing/plans";
+import type { Db } from "#/lib/db";
+import { projectNode, sourceGarbage } from "#/lib/db/schema";
 import { mapLimit } from "#/lib/map-limit";
+import {
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "#/lib/projects/path-policy";
 
 import { decodeSource, hashSource, sourceHashFromKey } from "./index";
 

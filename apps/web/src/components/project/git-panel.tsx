@@ -1,12 +1,12 @@
 import { IconRefresh } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
-import { Label } from "@texfolia/ui/components/label";
+import { useId, useState } from "react";
+
+import { Button } from "#/components/ui/button";
+import { Label } from "#/components/ui/label";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { useId, useState } from "react";
-
+} from "#/components/ui/native-select";
 import { type Git, useGit } from "#/hooks/project/use-git";
 import { GitRemoteForm } from "#/lib/git/git-remote-form";
 import { gitProvider, gitProviders } from "#/lib/git/providers";

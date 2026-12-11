@@ -85,7 +85,7 @@ buckets with `docker compose run --rm storage-setup`. The tests read
    either saved sources with their object keys and sizes or `inlineSources`
    with paths and base64 content. Both modes limit the project to 1,000 files
    and less than 10 MiB. The protocol is in
-   [`@texfolia/contracts/compiler`](../../packages/contracts/README.md).
+   [`compiler-protocol.ts`](../web/src/lib/builds/compiler-protocol.ts) on the web side.
 2. The scheduler gives the compile a slot. It prefers the slot that already
    holds this project's sources, then an empty one, then the one used longest ago.
    Waiting compiles go by priority, then age.

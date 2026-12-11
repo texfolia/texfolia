@@ -1,15 +1,10 @@
 import { json, jsonParseLinter } from "@codemirror/lang-json";
 import { type Diagnostic, linter, lintGutter } from "@codemirror/lint";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@texfolia/ui/components/tabs";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useState } from "react";
 import { yCollab } from "y-codemirror.next";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "#/components/ui/tabs";
 import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import {

@@ -11,7 +11,7 @@ Follow the [quick start](../README.md#quick-start) to start the local services a
 Each app and package has a README with its own commands:
 [web](../apps/web/README.md), [docs](../apps/docs/README.md),
 [compiler](../apps/compiler/README.md),
-[contracts](../packages/contracts/README.md), [db](../packages/db/README.md),
+[web database](../apps/web/src/lib/db/README.md),
 [tsconfig](../packages/tsconfig/README.md).
 
 ## Before you push

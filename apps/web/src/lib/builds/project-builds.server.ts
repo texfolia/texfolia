@@ -1,14 +1,3 @@
-import {
-  type CompileEngine,
-  compileJobSchema,
-  defaultCompileEngine,
-  jobIdSchema,
-  maxProjectFiles,
-  projectFileLimitMessage,
-} from "@texfolia/contracts";
-import type { ProductPlan } from "@texfolia/contracts/plans";
-import { createDb, type Db } from "@texfolia/db";
-import { project } from "@texfolia/db/schema";
 import { DurableObject } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import * as v from "valibot";
@@ -16,6 +5,7 @@ import * as v from "valibot";
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { compilePlan } from "#/lib/billing/entitlements";
 import { reconcileAiUsage } from "#/lib/billing/metering";
+import type { ProductPlan } from "#/lib/billing/plans";
 import {
   type CompileSettlement,
   prepaidCompileAdmission,
@@ -23,11 +13,22 @@ import {
   withPrepaidCompile,
 } from "#/lib/billing/prepaid-compile.server";
 import { prepaidPricing } from "#/lib/billing/prepaid-pricing";
+import { compileJobSchema, jobIdSchema } from "#/lib/builds/build-schema";
 import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
+import {
+  type CompileEngine,
+  defaultCompileEngine,
+} from "#/lib/compile/engines";
 import { encodePdfFrame } from "#/lib/compile/pdf-frame";
+import { createDb, type Db } from "#/lib/db";
+import { project } from "#/lib/db/schema";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { sendEmail } from "#/lib/email/delivery";
 import { lockProject } from "#/lib/projects/access";
+import {
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "#/lib/projects/path-policy";
 import { savedProjectSettings } from "#/lib/projects/project-config.server";
 import { InvalidSourcePathError } from "#/lib/storage";
 import { withBuckets } from "#/lib/storage/buckets";

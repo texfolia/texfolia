@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { maxPdfBytes } from "@texfolia/contracts";
+import { maxPdfBytes } from "#/lib/builds/build-schema";
 
 import { LivePdf } from "./live-pdf";
 

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createDb } from "@texfolia/db";
 import { env } from "cloudflare:workers";
 
+import { createDb } from "#/lib/db";
 import {
   accountArchive,
   exportAccountData,

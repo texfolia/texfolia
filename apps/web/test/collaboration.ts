@@ -3,13 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  projectCollaborator,
-  projectNode,
-  session,
-  subscription,
-  user,
-} from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { build } from "esbuild";
 import {
@@ -25,6 +18,13 @@ import {
   encodeMultiplexClientMessage,
   type MultiplexServerMessage,
 } from "#/lib/collaboration/protocol";
+import {
+  projectCollaborator,
+  projectNode,
+  session,
+  subscription,
+  user,
+} from "#/lib/db/schema";
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/projects.server";

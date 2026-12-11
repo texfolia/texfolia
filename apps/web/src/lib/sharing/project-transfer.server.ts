@@ -1,4 +1,9 @@
-import type { Db } from "@texfolia/db";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type * as v from "valibot";
+
+import { projectPlan } from "#/lib/billing/entitlements";
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
+import type { Db } from "#/lib/db";
 import {
   member,
   project,
@@ -6,12 +11,7 @@ import {
   projectShareLink,
   projectTeam,
   user,
-} from "@texfolia/db/schema";
-import { and, asc, eq, inArray } from "drizzle-orm";
-import type * as v from "valibot";
-
-import { projectPlan } from "#/lib/billing/entitlements";
-import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
+} from "#/lib/db/schema";
 import {
   availableProjectName,
   lockProject,

@@ -1,8 +1,8 @@
 import handler from "@tanstack/react-start/server-entry";
-import { createDb, type Db } from "@texfolia/db";
 import { withEnv } from "cloudflare:workers";
 
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
+import { createDb, type Db } from "#/lib/db";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import {

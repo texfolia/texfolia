@@ -1,17 +1,17 @@
 import { IconDownload } from "@tabler/icons-react";
-import { buildSnapshotSchema } from "@texfolia/contracts";
-import { Button } from "@texfolia/ui/components/button";
-import { Checkbox } from "@texfolia/ui/components/checkbox";
+import { type Ref, useImperativeHandle, useState } from "react";
+import * as v from "valibot";
+
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
-import { type Ref, useImperativeHandle, useState } from "react";
-import * as v from "valibot";
-
+} from "#/components/ui/dialog";
+import { buildSnapshotSchema } from "#/lib/builds/build-schema";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { binaryFetchLimit, mapLimit } from "#/lib/map-limit";
 import { decodeSource, type SourceFiles } from "#/lib/storage";

@@ -14,7 +14,13 @@ import {
   IconQuote,
   IconTablePlus,
 } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
+import type { Editor as TiptapEditor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { NodeSelection } from "@tiptap/pm/state";
+import { EditorContent, useEditorState } from "@tiptap/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,20 +28,14 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
-import { Input } from "@texfolia/ui/components/input";
+} from "#/components/ui/dropdown-menu";
+import { Input } from "#/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@texfolia/ui/components/popover";
-import { toast } from "@texfolia/ui/components/toast";
-import type { Editor as TiptapEditor } from "@tiptap/core";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { NodeSelection } from "@tiptap/pm/state";
-import { EditorContent, useEditorState } from "@tiptap/react";
-import { useEffect, useMemo, useRef, useState } from "react";
-
+} from "#/components/ui/popover";
+import { toast } from "#/components/ui/toast";
 import { useStableCallback } from "#/hooks/use-stable-callback";
 import {
   createCommentAnchor,

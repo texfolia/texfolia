@@ -100,12 +100,12 @@ test("Go changes run Go tests and the engine without other suites", () => {
 });
 
 test("the path-policy fixture reaches the compiler, the app, and its own tests", () => {
-  const result = plan(["packages/contracts/fixtures/path-policy.json"]);
+  const result = plan(["fixtures/compiler/path-policy.json"]);
   assert.equal(result.full, false);
   assert.equal(result.compiler, true);
   assert.deepEqual(selectedSuites(result), Object.keys(suites));
   assert.ok(
-    unitFiles(result).includes("packages/contracts/test/paths.test.ts"),
+    unitFiles(result).includes("apps/web/src/lib/projects/path-policy.test.ts"),
   );
 });
 
@@ -148,7 +148,7 @@ test("data files reach every test in their workspace, manifests reach dependents
     fixture.length > 0 &&
       fixture.every((file) => file.startsWith("packages/synctex/")),
   );
-  const manifest = unitFiles(plan(["packages/db/package.json"]));
+  const manifest = unitFiles(plan(["apps/web/package.json"]));
   assert.ok(manifest.some((file) => file.startsWith("apps/web/")));
 });
 
@@ -397,8 +397,6 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
       "apps/compiler/go.mod",
       "apps/compiler/go.sum",
       "apps/compiler/turbo.json",
-      "packages/contracts/package.json",
-      "packages/db/package.json",
       "packages/tsconfig/package.json",
       "packages/tsconfig/base.json",
     ]) {
@@ -407,10 +405,10 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
     }
     write("apps/compiler/main.go", "package main\n\nfunc main() {}\n");
     for (const path of [
-      "packages/contracts/fixtures/path-policy.json",
+      "fixtures/compiler/path-policy.json",
       "apps/compiler/compile.go",
       "apps/web/src/lib/shortcuts/shortcuts.test.ts",
-      "packages/db/src/index.ts",
+      "apps/web/src/lib/db/index.ts",
     ])
       write(path, "base input");
     git("init", "-b", "main");
@@ -435,22 +433,22 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
       {
         path: "apps/web/src/lib/shortcuts/shortcuts.test.ts",
         invalidated: ["web#test"],
-        unchanged: ["@texfolia/db#test"],
+        unchanged: ["compiler#test"],
       },
-      // web type checks and tests read db's source, so its hash must follow.
+      // The web app owns DB source and checks it directly.
       {
-        path: "packages/db/src/index.ts",
-        invalidated: ["@texfolia/db#test", "web#test", "web#typecheck"],
-        unchanged: ["@texfolia/contracts#test"],
+        path: "apps/web/src/lib/db/index.ts",
+        invalidated: ["web#test", "web#typecheck"],
+        unchanged: ["compiler#test"],
       },
       {
-        path: "packages/contracts/fixtures/path-policy.json",
-        invalidated: ["@texfolia/contracts#test", "compiler#test"],
+        path: "fixtures/compiler/path-policy.json",
+        invalidated: ["web#test", "compiler#test"],
         unchanged: [],
       },
       {
         path: "packages/tsconfig/base.json",
-        invalidated: ["@texfolia/db#typecheck", "web#typecheck"],
+        invalidated: ["web#typecheck"],
         unchanged: ["compiler#test"],
       },
       {

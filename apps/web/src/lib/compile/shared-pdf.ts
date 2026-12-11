@@ -1,4 +1,4 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 
 /** A compile job this tab ran, and the project revision it compiled. */
 export type BuildRef = { id: string; revision: number | undefined };

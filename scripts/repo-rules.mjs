@@ -38,7 +38,7 @@ const WEB_UI_RULES = [
   {
     id: "no-sonner",
     pattern: /from\s+["']sonner["']/,
-    message: "use toast from @texfolia/ui/components/toast instead of sonner",
+    message: "use toast from #/components/ui/toast instead of sonner",
   },
   {
     id: "tabler-icons-only",
@@ -57,6 +57,7 @@ const PEER_ONLY_PREFIXES = ["@codemirror/", "@tiptap/"];
 
 /** Check a single `apps/web/src` TypeScript/TSX file for UI rule violations. */
 export function checkWebUiSource(file, content) {
+  if (file.startsWith("apps/web/src/components/ui/")) return [];
   const errors = [];
   const lines = content.split("\n");
   for (let index = 0; index < lines.length; index++) {

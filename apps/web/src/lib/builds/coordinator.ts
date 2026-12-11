@@ -1,19 +1,21 @@
+import * as v from "valibot";
+
 import {
   type ArtifactManifest,
   type BuildSnapshot,
   buildSnapshotSchema,
-  engineSchema,
   failedJobSchema,
   jobIdSchema,
-  planSchema,
   queuedJobSchema,
   runningJobSchema,
   succeededJobSchema,
-  unknownEngineTiming,
-} from "@texfolia/contracts";
-import * as v from "valibot";
-
+} from "#/lib/builds/build-schema";
 import { maxPushedPdfBytes, type PushedPdf } from "#/lib/compile/pdf-frame";
+import {
+  engineSchema,
+  planSchema,
+  unknownEngineTiming,
+} from "#/lib/compile/telemetry-schema";
 
 import { logPath, pdfPath } from "./artifacts";
 import { buildDigest, type BuildInput, buildInputSchema } from "./build-input";

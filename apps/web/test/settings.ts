@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 
-import { createDb } from "@texfolia/db";
+import { eq, inArray } from "drizzle-orm";
+
+import { createDb } from "#/lib/db";
 import {
   aiMessage,
   aiRequest,
@@ -14,8 +16,7 @@ import {
   projectJob,
   projectNode,
   user,
-} from "@texfolia/db/schema";
-import { eq, inArray } from "drizzle-orm";
+} from "#/lib/db/schema";
 
 import { saveOrganizationAiCap } from "../src/lib/billing/overview";
 import { formatUsageCsv } from "../src/lib/billing/usage-analytics";

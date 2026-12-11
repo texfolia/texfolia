@@ -4,7 +4,7 @@ import {
   compileArchiveType,
   compileHeaders,
   writeArchive,
-} from "@texfolia/contracts/compiler";
+} from "#/lib/builds/compiler-protocol";
 
 import {
   createCompilerFixture,

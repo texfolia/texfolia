@@ -1,12 +1,3 @@
-import {
-  type CompileEngine,
-  compileEngineSchema,
-  defaultCompileEngine,
-  previewTimingSchema,
-  sourcePathSchema,
-} from "@texfolia/contracts";
-import type { Db } from "@texfolia/db";
-import { projectJob } from "@texfolia/db/schema";
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -20,7 +11,16 @@ import {
 import { editorVersionSchema } from "#/lib/builds/coordinator";
 import { recordPreviewTiming } from "#/lib/builds/job-persistence.server";
 import { buildFileResponse, readBuildFileObject } from "#/lib/builds/storage";
+import {
+  type CompileEngine,
+  compileEngineSchema,
+  defaultCompileEngine,
+} from "#/lib/compile/engines";
+import { previewTimingSchema } from "#/lib/compile/telemetry-schema";
+import type { Db } from "#/lib/db";
+import { projectJob } from "#/lib/db/schema";
 import { lockProject } from "#/lib/projects/access";
+import { sourcePathSchema } from "#/lib/projects/path-policy";
 
 import {
   compileHistoryLimit,

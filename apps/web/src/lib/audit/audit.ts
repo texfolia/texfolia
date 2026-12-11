@@ -1,7 +1,4 @@
-import type {
-  AuditMetadata,
-  AuditMetadataValue,
-} from "@texfolia/db/schema/audit";
+import type { AuditMetadata, AuditMetadataValue } from "#/lib/db/schema/audit";
 
 export type { AuditMetadata };
 

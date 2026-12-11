@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 
-import type { Db } from "@texfolia/db";
-import { project, projectCollaborator, projectNode } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
+
+import type { Db } from "#/lib/db";
+import { project, projectCollaborator, projectNode } from "#/lib/db/schema";
 
 import { createProject } from "../../src/lib/projects/projects.server";
 import { connectDocument, eventually } from "./client";

@@ -1,11 +1,12 @@
 import { Markdown, type MarkdownProps } from "@tanstack/markdown/react";
+import { type ComponentProps, isValidElement } from "react";
+
 import {
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
-} from "@texfolia/ui/components/code-block";
-import { useHighlightedCode } from "@texfolia/ui/hooks/use-highlighted-code";
-import { type ComponentProps, isValidElement } from "react";
+} from "#/components/ui/code-block";
+import { useHighlightedCode } from "#/hooks/use-highlighted-code";
 
 function HighlightedCode({
   language,

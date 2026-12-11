@@ -1,5 +1,7 @@
 import { IconZoomIn, IconZoomOut } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
+import { useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,9 +10,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
-import { useState } from "react";
-
+} from "#/components/ui/dropdown-menu";
 import { isMac } from "#/lib/shortcuts/shortcuts";
 import { zoomPercent, zoomPresets } from "#/lib/workspace/zoom";
 

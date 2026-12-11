@@ -1,5 +1,3 @@
-import type { Db } from "@texfolia/db";
-import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -8,6 +6,8 @@ import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
+import type { Db } from "#/lib/db";
+import { project, projectNode } from "#/lib/db/schema";
 import { assertSourcePath } from "#/lib/storage";
 import {
   checkProjectFileCount,

@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 
-import { maxProjectFiles, projectFileLimitMessage } from "@texfolia/contracts";
-import type { Db } from "@texfolia/db";
-import { projectNode, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
+import type { Db } from "#/lib/db";
+import { projectNode, user } from "#/lib/db/schema";
 import { duplicateProject } from "#/lib/projects/duplicate.server";
 import { createProjectNode } from "#/lib/projects/nodes.server";
+import {
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "#/lib/projects/path-policy";
 import { createProject } from "#/lib/projects/projects.server";
 import type { SourceBucket } from "#/lib/storage/server";
 

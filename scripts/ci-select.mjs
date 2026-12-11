@@ -224,7 +224,12 @@ function requiresFullRun(path) {
     )
   )
     return true;
-  if (documentation(path) || rust(path)) return false;
+  if (
+    documentation(path) ||
+    rust(path) ||
+    path.startsWith("fixtures/compiler/")
+  )
+    return false;
   return !path.startsWith("apps/") && !path.startsWith("packages/");
 }
 
@@ -309,7 +314,7 @@ export function selectChecks(
     code.some(
       (path) =>
         path.startsWith("apps/compiler/") ||
-        path.startsWith("packages/contracts/fixtures/"),
+        path.startsWith("fixtures/compiler/"),
     );
   const webDependencies = new Set();
   const webWorkspace = repo.byName.get("web");
@@ -325,6 +330,7 @@ export function selectChecks(
     }
   }
   const runtime = code.some((path) => {
+    if (path.startsWith("fixtures/compiler/")) return true;
     if (path.startsWith(web))
       return (
         !path.startsWith(test) && !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path)

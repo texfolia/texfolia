@@ -1,8 +1,8 @@
-import { planLimits, type ProductPlan } from "@texfolia/contracts/plans";
-import { projectCollaborator, projectShareGrant } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
 import { collaboratorLimitMessage } from "#/lib/billing/plan-limit-messages";
+import { planLimits, type ProductPlan } from "#/lib/billing/plans";
+import { projectCollaborator, projectShareGrant } from "#/lib/db/schema";
 import type { ProjectTransaction } from "#/lib/projects/access";
 
 export class CollaboratorLimitError extends Error {

@@ -4,9 +4,9 @@ import {
   Link,
   useNavigate,
 } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
 import { type ReactNode, useState } from "react";
 
+import { Button } from "#/components/ui/button";
 import { authClient } from "#/lib/auth/auth-client";
 import { getOrganizationInvitation } from "#/lib/organizations/organization.functions";
 import { ThemeProvider } from "#/lib/theme/theme-provider";

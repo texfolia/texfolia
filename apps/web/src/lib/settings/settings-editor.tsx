@@ -1,12 +1,12 @@
 import { IconFolder, IconSearch, IconUser } from "@tabler/icons-react";
+import { cn } from "cn";
+import { Fragment, useDeferredValue, useId, useState } from "react";
+
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-} from "@texfolia/ui/components/input-group";
-import { cn } from "cn";
-import { Fragment, useDeferredValue, useId, useState } from "react";
-
+} from "#/components/ui/input-group";
 import { useSettings } from "#/lib/settings/settings-provider";
 import type { SettingsSection } from "#/lib/settings/settings-store";
 

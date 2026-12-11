@@ -4,16 +4,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  invitation,
-  member,
-  organization,
-  project as projectTable,
-  projectCollaborator,
-  projectNode,
-  session,
-  user,
-} from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { Miniflare } from "miniflare";
 import { chromium, type Page } from "playwright";
@@ -23,6 +13,16 @@ import {
   multiplexCollaborationProtocol,
   protocolSearchParam,
 } from "#/lib/collaboration/protocol";
+import {
+  invitation,
+  member,
+  organization,
+  project as projectTable,
+  projectCollaborator,
+  projectNode,
+  session,
+  user,
+} from "#/lib/db/schema";
 
 import { lockProject } from "../src/lib/projects/access";
 import {

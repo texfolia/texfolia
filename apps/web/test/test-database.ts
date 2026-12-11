@@ -13,8 +13,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { createDb } from "@texfolia/db";
 import { sql } from "drizzle-orm";
+
+import { createDb } from "#/lib/db";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
 
@@ -23,9 +24,7 @@ const composeServer = "postgres://postgres:postgres@127.0.0.1:5432/postgres";
 const prefix = "texfolia_test_auto_";
 /** Databases left by a killed run are dropped once they're this old. */
 const staleAfterMs = 6 * 60 * 60 * 1000;
-const packagesDb = fileURLToPath(
-  new URL("../../../packages/db/", import.meta.url),
-);
+const web = fileURLToPath(new URL("../", import.meta.url));
 const dropScript = fileURLToPath(
   new URL("./drop-test-database.ts", import.meta.url),
 );
@@ -88,15 +87,11 @@ async function open() {
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.once(signal, () => process.exit(130));
 
-  const push = spawnSync(
-    process.execPath,
-    ["run", "drizzle-kit", "push", "--force"],
-    {
-      cwd: packagesDb,
-      env: { ...process.env, DATABASE_URL: connectionString },
-      encoding: "utf8",
-    },
-  );
+  const push = spawnSync(process.execPath, ["run", "db:push", "--force"], {
+    cwd: web,
+    env: { ...process.env, DATABASE_URL: connectionString },
+    encoding: "utf8",
+  });
   assert.equal(
     push.status,
     0,

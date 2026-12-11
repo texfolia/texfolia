@@ -1,16 +1,18 @@
 import { Link, useRouter } from "@tanstack/react-router";
-import { Badge } from "@texfolia/ui/components/badge";
-import { Button } from "@texfolia/ui/components/button";
+import { useId, useState } from "react";
+
+import { Badge } from "#/components/ui/badge";
+import { Button } from "#/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@texfolia/ui/components/card";
-import { Checkbox } from "@texfolia/ui/components/checkbox";
-import { Field, FieldLabel } from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+} from "#/components/ui/card";
+import { Checkbox } from "#/components/ui/checkbox";
+import { Field, FieldLabel } from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   Table,
   TableBody,
@@ -18,9 +20,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@texfolia/ui/components/table";
-import { useId, useState } from "react";
-
+} from "#/components/ui/table";
 import {
   saveOrganizationAiChatTitles,
   saveOrganizationAiMember,

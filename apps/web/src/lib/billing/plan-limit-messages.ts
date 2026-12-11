@@ -2,7 +2,7 @@ import {
   mebibyte,
   type ProductPlan,
   publicPlanLimits,
-} from "@texfolia/contracts/plans";
+} from "#/lib/billing/plans";
 
 export const planUpgradePrompt = "Compare plans to upgrade.";
 

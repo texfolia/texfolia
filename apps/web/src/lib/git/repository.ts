@@ -1,9 +1,9 @@
-import { sourcePathSchema } from "@texfolia/contracts";
 import { createPatch } from "diff";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
 import { mapLimit } from "#/lib/map-limit";
+import { sourcePathSchema } from "#/lib/projects/path-policy";
 
 import { readArchive } from "./archive";
 import { GitFs } from "./git-fs";

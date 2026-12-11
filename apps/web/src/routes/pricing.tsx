@@ -1,18 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  freePlan,
-  mebibyte,
-  paidPlans,
-  type ProductPlan,
-  publicPlanLimits,
-} from "@texfolia/contracts/plans";
+
+import { Page } from "#/components/page";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@texfolia/ui/components/card";
+} from "#/components/ui/card";
 import {
   Table,
   TableBody,
@@ -21,9 +16,14 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@texfolia/ui/components/table";
-
-import { Page } from "#/components/page";
+} from "#/components/ui/table";
+import {
+  freePlan,
+  mebibyte,
+  paidPlans,
+  type ProductPlan,
+  publicPlanLimits,
+} from "#/lib/billing/plans";
 import { pageHead } from "#/lib/head";
 import { linkButton } from "#/lib/link-button";
 

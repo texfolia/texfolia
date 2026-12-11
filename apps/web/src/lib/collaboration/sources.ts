@@ -1,12 +1,8 @@
-import type { Db } from "@texfolia/db";
-import {
-  project,
-  projectCollaboration,
-  projectNode,
-} from "@texfolia/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
+import type { Db } from "#/lib/db";
+import { project, projectCollaboration, projectNode } from "#/lib/db/schema";
 import { lockProject, type ProjectTransaction } from "#/lib/projects/access";
 import {
   checkProjectQuota,

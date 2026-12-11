@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { paidPlans } from "@texfolia/contracts/plans";
+import { paidPlans } from "#/lib/billing/plans";
 
 import { BillingError, markedUpNanos, nanoDollars } from "./usage";
 

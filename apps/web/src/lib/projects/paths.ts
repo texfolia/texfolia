@@ -1,6 +1,6 @@
-import { nodeNameSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import { nodeNameSchema } from "#/lib/projects/path-policy";
 import {
   assertSourcePath,
   InvalidSourcePathError,

@@ -5,10 +5,10 @@ import {
   useRouteContext,
   useRouterState,
 } from "@tanstack/react-router";
-import { Toaster } from "@texfolia/ui/components/toast";
-import { TooltipProvider } from "@texfolia/ui/components/tooltip";
 import { lazy, Suspense, useLayoutEffect } from "react";
 
+import { Toaster } from "#/components/ui/toast";
+import { TooltipProvider } from "#/components/ui/tooltip";
 import { seedAppSession } from "#/lib/auth/app-session";
 import { clearAppTheme, isAppPath } from "#/lib/theme/theme-bootstrap";
 

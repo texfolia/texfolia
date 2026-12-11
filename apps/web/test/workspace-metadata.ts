@@ -3,7 +3,18 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { BuildSnapshot } from "@texfolia/contracts";
+import { and, eq } from "drizzle-orm";
+import { build } from "esbuild";
+import { Miniflare } from "miniflare";
+import { chromium, type Page } from "playwright";
+import * as v from "valibot";
+
+import { buildInputSchema } from "#/lib/builds/build-input";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
+import {
+  multiplexCollaborationProtocol,
+  protocolSearchParam,
+} from "#/lib/collaboration/protocol";
 import {
   member,
   organization,
@@ -13,18 +24,7 @@ import {
   projectNode,
   session,
   user,
-} from "@texfolia/db/schema";
-import { and, eq } from "drizzle-orm";
-import { build } from "esbuild";
-import { Miniflare } from "miniflare";
-import { chromium, type Page } from "playwright";
-import * as v from "valibot";
-
-import { buildInputSchema } from "#/lib/builds/build-input";
-import {
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
-} from "#/lib/collaboration/protocol";
+} from "#/lib/db/schema";
 import {
   projectMetadataSchema,
   projectMetadataVersion,

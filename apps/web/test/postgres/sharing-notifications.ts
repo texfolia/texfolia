@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 
-import type { Db } from "@texfolia/db";
+import { eq, inArray } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
 import {
   member,
   organization,
   project,
   sharingLimit,
   user,
-} from "@texfolia/db/schema";
-import { eq, inArray } from "drizzle-orm";
+} from "#/lib/db/schema";
 
 import type { EmailMessage } from "../../src/lib/email/delivery";
 import { createProject } from "../../src/lib/projects/projects.server";

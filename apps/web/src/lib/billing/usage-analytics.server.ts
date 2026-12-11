@@ -1,15 +1,3 @@
-import { paidPlans } from "@texfolia/contracts/plans";
-import type { Db } from "@texfolia/db";
-import {
-  aiRequest,
-  aiRun,
-  member,
-  organizationAuditEvent,
-  project,
-  projectJob,
-  projectNode,
-  user,
-} from "@texfolia/db/schema";
 import {
   and,
   asc,
@@ -25,6 +13,18 @@ import {
 import type Stripe from "stripe";
 
 import type { AiModel } from "#/lib/ai/schema";
+import { paidPlans } from "#/lib/billing/plans";
+import type { Db } from "#/lib/db";
+import {
+  aiRequest,
+  aiRun,
+  member,
+  organizationAuditEvent,
+  project,
+  projectJob,
+  projectNode,
+  user,
+} from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import { accessibleProjects } from "#/lib/projects/projects.server";
 

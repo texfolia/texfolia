@@ -1,11 +1,11 @@
-import { Checkbox } from "@texfolia/ui/components/checkbox";
-import { Input } from "@texfolia/ui/components/input";
+import { lazy, Suspense, useId, useState } from "react";
+
+import { Checkbox } from "#/components/ui/checkbox";
+import { Input } from "#/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { lazy, Suspense, useId, useState } from "react";
-
+} from "#/components/ui/native-select";
 import {
   editorKeymapLabels,
   editorKeymaps,

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createDb, type Db } from "@texfolia/db";
+import { createDb, type Db } from "#/lib/db";
 
 import { sharedAuth, withAuthRequest } from "./auth";
 

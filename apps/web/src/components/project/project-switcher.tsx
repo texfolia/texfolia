@@ -1,6 +1,8 @@
 import { IconChevronDown } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@texfolia/ui/components/button";
+import { useMemo, useRef, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -9,15 +11,13 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@texfolia/ui/components/command";
+} from "#/components/ui/command";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@texfolia/ui/components/popover";
-import { Spinner } from "@texfolia/ui/components/spinner";
-import { useMemo, useRef, useState } from "react";
-
+} from "#/components/ui/popover";
+import { Spinner } from "#/components/ui/spinner";
 import { getProjects } from "#/lib/projects/project.functions";
 import {
   orderProjects,

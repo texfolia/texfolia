@@ -1,13 +1,15 @@
 import { IconMenu2 } from "@tabler/icons-react";
 import { ClientOnly, Link } from "@tanstack/react-router";
-import { Button, buttonVariants } from "@texfolia/ui/components/button";
+import { type ComponentType, lazy, Suspense, useState } from "react";
+
+import { Button, buttonVariants } from "#/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
+} from "#/components/ui/dropdown-menu";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -16,17 +18,15 @@ import {
   NavigationMenuList,
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
-} from "@texfolia/ui/components/navigation-menu";
-import { Separator } from "@texfolia/ui/components/separator";
+} from "#/components/ui/navigation-menu";
+import { Separator } from "#/components/ui/separator";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@texfolia/ui/components/sheet";
-import { type ComponentType, lazy, Suspense, useState } from "react";
-
+} from "#/components/ui/sheet";
 import { useAppSession } from "#/lib/auth/app-session";
 
 import { docsUrl, productLinks } from "./marketing-links";

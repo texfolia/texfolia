@@ -327,7 +327,7 @@
     {
       // Stock shadcn components, kept as the CLI writes them so they update
       // cleanly. Rules their upstream code breaks are off here only.
-      "files": ["packages/ui/src/components/**"],
+      "files": ["apps/web/src/components/ui/**"],
       "rules": {
         "typescript/restrict-template-expressions": "off",
         "typescript/no-unnecessary-type-assertion": "off",

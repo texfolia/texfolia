@@ -1,5 +1,3 @@
-import { defaultCompileEngine } from "@texfolia/contracts";
-import { createDb } from "@texfolia/db";
 import {
   convertV4MiniflareOptions,
   Request as RuntimeRequest,
@@ -13,6 +11,8 @@ import {
 } from "#/lib/builds/compile-request";
 import { reserveProjectJob } from "#/lib/builds/job-persistence.server";
 import { readSourceTree } from "#/lib/builds/source-tree";
+import { defaultCompileEngine } from "#/lib/compile/engines";
+import { createDb } from "#/lib/db";
 
 type Options = Parameters<typeof convertV4MiniflareOptions>[0];
 type WorkerOptions = Exclude<Options, { workers: unknown }>;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 
-import type { Db } from "@texfolia/db";
+import { eq, inArray } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
 import {
   member,
   organization,
@@ -12,9 +14,7 @@ import {
   team,
   teamMember,
   user,
-} from "@texfolia/db/schema";
-import { eq, inArray } from "drizzle-orm";
-
+} from "#/lib/db/schema";
 import { deletionNotice, invalidateProjectAccess } from "#/lib/projects/live";
 import type { ProjectRole } from "#/lib/projects/roles";
 

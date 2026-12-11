@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
+
 import {
   CodeBlock,
   CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
-} from "@texfolia/ui/components/code-block";
-import type { ReactNode } from "react";
+} from "#/components/ui/code-block";
 
 import { Page } from "./page";
 

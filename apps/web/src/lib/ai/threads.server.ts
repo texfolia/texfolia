@@ -1,8 +1,9 @@
-import type { Db } from "@texfolia/db";
-import { aiMessage, aiThread, user } from "@texfolia/db/schema";
 import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as v from "valibot";
+
+import type { Db } from "#/lib/db";
+import { aiMessage, aiThread, user } from "#/lib/db/schema";
 
 import { AiError } from "./schema";
 import {

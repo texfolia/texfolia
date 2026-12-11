@@ -1,7 +1,8 @@
-import type { Db } from "@texfolia/db";
-import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
+
+import type { Db } from "#/lib/db";
+import { user as userTable } from "#/lib/db/schema";
 
 import { type GitAction, gitActionSchema, type GitResult } from "./schema";
 

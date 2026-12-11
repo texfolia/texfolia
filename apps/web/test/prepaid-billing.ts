@@ -2,8 +2,6 @@ import { setSystemTime } from "bun:test";
 import assert from "node:assert/strict";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import { createDb } from "@texfolia/db";
-import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
@@ -37,6 +35,8 @@ import {
 } from "#/lib/billing/prepaid.server";
 import { createBillingPlugin } from "#/lib/billing/stripe";
 import { BillingError } from "#/lib/billing/usage";
+import { createDb } from "#/lib/db";
+import * as schema from "#/lib/db/schema";
 
 import { testDatabase } from "./test-database";
 

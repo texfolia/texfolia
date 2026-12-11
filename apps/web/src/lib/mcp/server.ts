@@ -1,8 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { type AnyServerTool, toolDefinition } from "@tanstack/ai";
 import { createMCPServer } from "@tanstack/ai-mcp/server";
-import type { Db } from "@texfolia/db";
-import { starters } from "@texfolia/templates";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
@@ -14,6 +12,7 @@ import {
 } from "#/lib/ai/tools.server";
 import { findSuccessfulCompile } from "#/lib/compile/jobs.server";
 import { signPdfLink, signSynctexLink } from "#/lib/compile/pdf-link";
+import type { Db } from "#/lib/db";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { listUserOrganizations } from "#/lib/organizations/organization.server";
 import { requireProjectAccess } from "#/lib/projects/access";
@@ -30,6 +29,7 @@ import {
   writeProjectFiles,
 } from "#/lib/projects/write-files.server";
 import { decodeSource, encodeSource, sourceFileKind } from "#/lib/storage";
+import { starters } from "#/lib/templates";
 
 import { writeScope } from "./oauth";
 

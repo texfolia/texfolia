@@ -1,7 +1,8 @@
-import type { Db } from "@texfolia/db";
-import { member, subscription as subscriptionTable } from "@texfolia/db/schema";
 import { count, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
+
+import type { Db } from "#/lib/db";
+import { member, subscription as subscriptionTable } from "#/lib/db/schema";
 
 import { entitledStatuses } from "./subscription-status";
 
