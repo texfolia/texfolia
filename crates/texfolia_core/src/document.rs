@@ -57,6 +57,8 @@ pub(crate) struct Chunk {
     problems: Vec<Problem>,
     /// `% texfolia-ignore` comments, read once when the chunk is scanned.
     directives: Vec<Directive>,
+    diagnostics: Option<ChunkDiagnostics>,
+    syntax_diagnostics: Option<ChunkDiagnostics>,
     /// Cached symbols extracted from this chunk's events, with chunk-relative offsets.
     pub(crate) symbols: ChunkSymbols,
 }
@@ -69,6 +71,8 @@ impl Chunk {
             events: Vec::new(),
             problems: Vec::new(),
             directives: Vec::new(),
+            diagnostics: None,
+            syntax_diagnostics: None,
             symbols: ChunkSymbols::default(),
         }
     }
@@ -100,6 +104,18 @@ impl Chunk {
     }
 }
 
+struct ChunkDiagnostics {
+    /// Checkpoints start a line, so reused diagnostics only need a line shift.
+    first_line: usize,
+    entries: Vec<ChunkDiagnostic>,
+}
+
+enum ChunkDiagnostic {
+    Local(Diagnostic),
+    /// Index of a problem whose message, fix, or position can depend on other chunks.
+    Other(usize),
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InvalidEdit;
 
@@ -111,6 +127,7 @@ pub struct Document<U> {
     pub(crate) chunks: Vec<Chunk>,
     scanned: usize,
     keep_events: bool,
+    diagnostic_rules: BTreeMap<String, RuleLevel>,
 }
 
 impl<U: Unit> Document<U> {
@@ -133,6 +150,7 @@ impl<U: Unit> Document<U> {
             chunks,
             scanned,
             keep_events,
+            diagnostic_rules: BTreeMap::new(),
         }
     }
 
@@ -222,6 +240,106 @@ impl<U: Unit> Document<U> {
             .flat_map(|chunk| &chunk.problems)
             .filter_map(|problem| problem.diagnostic(&self.text, &self.lines, options))
             .collect();
+        self.apply_suppressions(diagnostics, options)
+    }
+
+    /// Reuse diagnostics from unchanged parser chunks across editor updates.
+    pub fn incremental_diagnostics(&mut self, options: LintOptions<'_>) -> Vec<Diagnostic> {
+        let diagnostics = self.cached_diagnostics(options, false);
+        self.apply_suppressions(diagnostics, options)
+    }
+
+    /// Reuse syntax diagnostics from unchanged parser chunks across editor updates.
+    pub fn incremental_syntax_diagnostics(&mut self, options: LintOptions<'_>) -> Vec<Diagnostic> {
+        self.cached_diagnostics(options, true)
+    }
+
+    fn cached_diagnostics(
+        &mut self,
+        options: LintOptions<'_>,
+        syntax_only: bool,
+    ) -> Vec<Diagnostic> {
+        if options
+            .rules
+            .map_or(!self.diagnostic_rules.is_empty(), |rules| {
+                *rules != self.diagnostic_rules
+            })
+        {
+            self.diagnostic_rules = options.rules.cloned().unwrap_or_default();
+            for chunk in &mut self.chunks {
+                chunk.diagnostics = None;
+                chunk.syntax_diagnostics = None;
+            }
+        }
+
+        let mut result = Vec::new();
+        let mut chunks = self.chunks.iter_mut().peekable();
+        let text = &self.text;
+        let lines = &self.lines;
+        let cache_options = LintOptions {
+            path: None,
+            ..options
+        };
+        while let Some(chunk) = chunks.next() {
+            if chunk.problems.is_empty() {
+                continue;
+            }
+            let end = chunks.peek().map_or(text.len(), |next| next.start);
+            let first_line = lines.line_at(chunk.start);
+            let cache = if syntax_only {
+                &mut chunk.syntax_diagnostics
+            } else {
+                &mut chunk.diagnostics
+            };
+            let cached = cache.get_or_insert_with(|| ChunkDiagnostics {
+                first_line,
+                entries: chunk
+                    .problems
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, problem)| !syntax_only || problem.source() == "syntax")
+                    .filter_map(|(index, problem)| {
+                        if problem.is_local(Span::new(chunk.start, end)) {
+                            problem
+                                .diagnostic(text, lines, cache_options)
+                                .map(ChunkDiagnostic::Local)
+                        } else if options.rule_level(problem.rule()) != RuleLevel::Off {
+                            Some(ChunkDiagnostic::Other(index))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect(),
+            });
+            result.extend(cached.entries.iter().filter_map(|entry| match entry {
+                ChunkDiagnostic::Local(diagnostic) => {
+                    let mut diagnostic = diagnostic.clone();
+                    let shift = |location: &mut Location| {
+                        location.line = location.line - cached.first_line + first_line;
+                        location.end_line = location
+                            .end_line
+                            .map(|line| line - cached.first_line + first_line);
+                    };
+                    shift(&mut diagnostic.location);
+                    for edit in diagnostic.fixes.iter_mut().flat_map(|fix| &mut fix.edits) {
+                        shift(&mut edit.location);
+                    }
+                    diagnostic.path = options.path.map(String::from);
+                    Some(diagnostic)
+                }
+                ChunkDiagnostic::Other(index) => {
+                    chunk.problems[*index].diagnostic(text, lines, options)
+                }
+            }));
+        }
+        result
+    }
+
+    fn apply_suppressions(
+        &self,
+        diagnostics: Vec<Diagnostic>,
+        options: LintOptions<'_>,
+    ) -> Vec<Diagnostic> {
         suppressions::apply(
             &self.text,
             &self.lines,
@@ -373,6 +491,28 @@ pub fn fix(text: &str, options: LintOptions<'_>, unsafe_fixes: bool) -> FixRun {
 }
 
 impl Problem {
+    fn is_local(self, chunk: Span) -> bool {
+        use crate::scanner::lint::{FONT_GROUP, PUNCTUATION_INLINE, SCRIPT_PARENTHESIS};
+        let within = |span: Span| span.from >= chunk.from && span.to < chunk.to;
+        // Local messages and edits are computed from these spans (or the next
+        // character, for ellipses and spaces before punctuation). These fixes
+        // search farther through the document, including when no fix is found.
+        within(self.span)
+            && within(self.aux)
+            && match self.kind {
+                ProblemKind::NonbreakingSpace { command } => within(command),
+                ProblemKind::UnexpectedEnvironment(_)
+                | ProblemKind::MismatchedEnvironment { .. }
+                | ProblemKind::UnclosedEnvironment(_) => false,
+                ProblemKind::Lint(Rule::ScriptBraces, SCRIPT_PARENTHESIS) => false,
+                ProblemKind::Lint(Rule::DeprecatedFontCommand, variant) => {
+                    variant & FONT_GROUP == 0
+                }
+                ProblemKind::Lint(Rule::MathPunctuation, variant) => variant == PUNCTUATION_INLINE,
+                _ => true,
+            }
+    }
+
     fn rule(self) -> Rule {
         use ProblemKind::*;
         match self.kind {

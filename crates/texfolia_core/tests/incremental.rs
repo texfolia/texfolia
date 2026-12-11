@@ -1,4 +1,4 @@
-use texfolia_core::{Document, EventKind, LintOptions, Mode, Span};
+use texfolia_core::{Document, EventKind, LintOptions, Mode, RuleLevel, Span};
 
 fn units(text: &str) -> Vec<u16> {
     text.encode_utf16().collect()
@@ -206,6 +206,7 @@ fn incremental_lint_matches_a_full_scan_with_every_rule_on() {
     let original = units(&format!("{}\n\n", paragraphs.join("\n\n")).repeat(8));
     for mut seed in [3, 7, 99, 20261204] {
         let mut document = Document::new(original.clone());
+        document.incremental_diagnostics(options);
         for edit in 0..400 {
             let from = random(&mut seed) % (document.text().len() + 1);
             let to = (from + random(&mut seed) % 8).min(document.text().len());
@@ -215,10 +216,99 @@ fn incremental_lint_matches_a_full_scan_with_every_rule_on() {
                 .unwrap();
             let rebuilt = Document::new(document.text().to_vec());
             assert_eq!(
-                document.diagnostics(options),
+                document.incremental_diagnostics(options),
                 rebuilt.diagnostics(options),
                 "seed state {seed}, edit {edit}, span {from}..{to}, replacement {replacement:?}"
             );
         }
     }
+}
+
+#[test]
+fn cached_diagnostics_follow_edits_to_lines_fixes_and_suppressions() {
+    let padding = "A line of ordinary prose.\r\n".repeat(90);
+    let source = format!(
+        "Before...\r\n{padding}% texfolia-ignore-start ellipsis\r\n\
+         Hidden...\r\n{padding}% texfolia-ignore-end\r\n\
+         😀 After... and $x^(a+\r\n{padding}b)$.\r\n"
+    );
+    let mut rules = all_rules();
+    let options = LintOptions {
+        rules: Some(&rules),
+        path: Some("before.tex"),
+    };
+    let mut document = Document::for_lint(units(&source));
+    assert_eq!(
+        document.incremental_diagnostics(options),
+        document.diagnostics(options)
+    );
+    for (old, new) in [
+        ("Before", "New line\r\nBefore"),
+        ("b)$", "b$"),
+        (
+            "texfolia-ignore-start ellipsis",
+            "texfolia-ignore-start unmatched-brace",
+        ),
+        ("😀 After", "😀\nMore\nAfter"),
+        ("texfolia-ignore-end\r\n", ""),
+    ] {
+        let old = units(old);
+        let from = document
+            .text()
+            .windows(old.len())
+            .position(|s| s == old)
+            .unwrap();
+        document
+            .replace(Span::new(from, from + old.len()), &units(new))
+            .unwrap();
+        let rebuilt = Document::for_lint(document.text().to_vec());
+        let options = LintOptions {
+            path: Some("after.tex"),
+            ..options
+        };
+        assert_eq!(
+            document.incremental_diagnostics(options),
+            rebuilt.diagnostics(options)
+        );
+    }
+
+    rules.insert("ellipsis".into(), RuleLevel::Off);
+    rules.insert("unused-suppression".into(), RuleLevel::Hint);
+    let options = LintOptions {
+        rules: Some(&rules),
+        path: None,
+    };
+    assert_eq!(
+        document.incremental_diagnostics(options),
+        Document::for_lint(document.text().to_vec()).diagnostics(options)
+    );
+}
+
+#[test]
+fn cached_syntax_diagnostics_follow_edits_to_open_and_closed_environments() {
+    let text = format!(
+        "}}\n{}\\begin{{outer}}\n{}\\end{{different}}\n}}\n",
+        "Some text\n".repeat(120),
+        "More text\n".repeat(120),
+    );
+    let options = LintOptions::default();
+    let mut document = Document::for_lint(text.into_bytes());
+    assert_eq!(
+        document.incremental_syntax_diagnostics(options),
+        document.syntax_diagnostics(options)
+    );
+    let open = document
+        .text()
+        .windows(5)
+        .position(|word| word == b"outer")
+        .unwrap();
+    document
+        .replace(Span::new(open, open + 5), b"different")
+        .unwrap();
+    document.replace(Span::new(0, 0), b"\r\n\r\n").unwrap();
+    let rebuilt = Document::for_lint(document.text().to_vec());
+    assert_eq!(
+        document.incremental_syntax_diagnostics(options),
+        rebuilt.syntax_diagnostics(options)
+    );
 }

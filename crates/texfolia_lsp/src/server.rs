@@ -431,7 +431,7 @@ impl Server {
                 rules,
                 path: path_str.as_deref(),
             };
-            let mut diags = open_doc.doc.diagnostics(options);
+            let mut diags = open_doc.doc.incremental_diagnostics(options);
             sort_diagnostics(&mut diags);
             let lsp_diags = diags
                 .iter()

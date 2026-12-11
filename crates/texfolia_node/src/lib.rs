@@ -132,18 +132,8 @@ impl LatexDocument {
     }
 
     #[napi]
-    pub fn offset_diagnostics(&self, rules: Option<Value>, path: Option<String>) -> Result<Value> {
-        let rules = levels(rules)?;
-        let options = LintOptions {
-            rules: rules.as_ref(),
-            path: path.as_deref(),
-        };
-        json(to_offset_diagnostics(&self.0, self.0.diagnostics(options)))
-    }
-
-    #[napi]
-    pub fn offset_syntax_diagnostics(
-        &self,
+    pub fn offset_diagnostics(
+        &mut self,
         rules: Option<Value>,
         path: Option<String>,
     ) -> Result<Value> {
@@ -152,10 +142,23 @@ impl LatexDocument {
             rules: rules.as_ref(),
             path: path.as_deref(),
         };
-        json(to_offset_diagnostics(
-            &self.0,
-            self.0.syntax_diagnostics(options),
-        ))
+        let diagnostics = self.0.incremental_diagnostics(options);
+        json(to_offset_diagnostics(&self.0, diagnostics))
+    }
+
+    #[napi]
+    pub fn offset_syntax_diagnostics(
+        &mut self,
+        rules: Option<Value>,
+        path: Option<String>,
+    ) -> Result<Value> {
+        let rules = levels(rules)?;
+        let options = LintOptions {
+            rules: rules.as_ref(),
+            path: path.as_deref(),
+        };
+        let diagnostics = self.0.incremental_syntax_diagnostics(options);
+        json(to_offset_diagnostics(&self.0, diagnostics))
     }
 
     /// The edits that apply the first eligible fix of each problem, in UTF-16

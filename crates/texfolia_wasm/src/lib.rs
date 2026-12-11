@@ -233,10 +233,11 @@ impl LatexDocument {
             rules: self.rules.as_ref().map(|(_, parsed)| parsed),
             path: path.as_deref(),
         };
-        let diagnostics = if syntax_only {
-            self.doc.syntax_diagnostics(options)
-        } else {
-            self.doc.diagnostics(options)
+        let diagnostics = match (with_offsets, syntax_only) {
+            (true, true) => self.doc.incremental_syntax_diagnostics(options),
+            (true, false) => self.doc.incremental_diagnostics(options),
+            (false, true) => self.doc.syntax_diagnostics(options),
+            (false, false) => self.doc.diagnostics(options),
         };
         self.packed_numbers.clear();
         self.packed_strings.clear();
