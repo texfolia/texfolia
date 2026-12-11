@@ -1,8 +1,8 @@
 use alloc::{collections::BTreeSet, format, string::String, vec, vec::Vec};
 
 use crate::{
-    Diagnostic, Fix, LintOptions, RuleLevel, Span, TextEdit, Unit,
-    diagnostics::LineIndex,
+    LintOptions, RuleLevel, Span, Unit,
+    diagnostics::{LineIndex, SpannedDiagnostic, SpannedFix},
     document::UNUSED_SUPPRESSION,
     scanner::{Change, trim},
     text::{at, is_js_line_terminator, is_js_space, starts_with},
@@ -52,7 +52,7 @@ impl Directive {
     }
 
     fn place<U: Unit>(&self, text: &[U], index: &LineIndex) -> Suppression<'_> {
-        let (line, _) = index.position(text, self.span.from);
+        let line = index.line_at(self.span.from);
         let own_line = {
             let prefix = trim(text, Span::new(index.start(line), self.span.from));
             prefix.from == prefix.to
@@ -121,16 +121,21 @@ fn read<U: Unit>(text: &[U], span: Span) -> Option<Directive> {
     })
 }
 
-pub(crate) fn apply<'a, U: Unit>(
+pub(crate) fn apply<'a, U: Unit, D>(
     text: &[U],
     index: &LineIndex,
     directives: impl Iterator<Item = &'a Directive>,
-    mut diagnostics: Vec<Diagnostic>,
+    mut diagnostics: Vec<D>,
     options: LintOptions<'_>,
-) -> Vec<Diagnostic> {
+    line_and_code: impl Fn(&D) -> (usize, &'static str),
+    locate_unused: impl Fn(SpannedDiagnostic) -> D,
+) -> Vec<D> {
     let mut suppressions: Vec<_> = directives
         .map(|directive| directive.place(text, index))
         .collect();
+    if suppressions.is_empty() {
+        return diagnostics;
+    }
     let mut starts: Vec<usize> = Vec::new();
     for current in 0..suppressions.len() {
         match suppressions[current].directive.kind {
@@ -145,15 +150,15 @@ pub(crate) fn apply<'a, U: Unit>(
         }
     }
     diagnostics.retain(|diagnostic| {
+        let (line, code) = line_and_code(diagnostic);
         let mut covered = false;
         for suppression in &mut suppressions {
             let directive = suppression.directive;
             if directive.kind != Kind::End
-                && (suppression.first..=suppression.last).contains(&diagnostic.location.line)
-                && (directive.codes.is_empty()
-                    || directive.codes.iter().any(|code| code == diagnostic.code))
+                && (suppression.first..=suppression.last).contains(&line)
+                && (directive.codes.is_empty() || directive.codes.iter().any(|name| name == code))
             {
-                suppression.used.insert(diagnostic.code);
+                suppression.used.insert(code);
                 covered = true;
             }
         }
@@ -161,17 +166,15 @@ pub(crate) fn apply<'a, U: Unit>(
     });
     let level = options.level(UNUSED_SUPPRESSION);
     if level != RuleLevel::Off {
-        diagnostics.extend(suppressions.iter().filter_map(|suppression| {
-            unused(text, index, suppression, &suppressions, level, options)
-        }));
+        diagnostics.extend(
+            suppressions
+                .iter()
+                .filter_map(|suppression| {
+                    unused(text, index, suppression, &suppressions, level, options)
+                })
+                .map(locate_unused),
+        );
     }
-    diagnostics.sort_by(|a, b| {
-        (a.location.line, a.location.column, a.code).cmp(&(
-            b.location.line,
-            b.location.column,
-            b.code,
-        ))
-    });
     diagnostics
 }
 
@@ -182,7 +185,7 @@ fn unused<U: Unit>(
     suppressions: &[Suppression],
     severity: RuleLevel,
     options: LintOptions<'_>,
-) -> Option<Diagnostic> {
+) -> Option<SpannedDiagnostic> {
     let directive = suppression.directive;
     if directive.kind == Kind::End {
         return None;
@@ -217,19 +220,12 @@ fn unused<U: Unit>(
             ),
         }
     };
-    let edit = |span, replacement| TextEdit {
-        location: index.range(text, span),
-        text: replacement,
-    };
     let fix = if kept.is_empty() {
-        let mut edits = vec![edit(removal(text, index, suppression), String::new())];
+        let mut edits = vec![(removal(text, index, suppression), String::new())];
         if let Some(end) = suppression.end {
-            edits.push(edit(
-                removal(text, index, &suppressions[end]),
-                String::new(),
-            ));
+            edits.push((removal(text, index, &suppressions[end]), String::new()));
         }
-        Fix {
+        SpannedFix {
             title: "Remove the suppression".into(),
             edits,
             safe: true,
@@ -237,22 +233,18 @@ fn unused<U: Unit>(
     } else {
         let head = U::to_string(&text[directive.head.from..directive.head.to]);
         let reason = U::to_string(&text[directive.reason.from..directive.reason.to]);
-        Fix {
+        SpannedFix {
             title: "Remove the codes that cover nothing".into(),
             safe: true,
-            edits: vec![edit(
-                directive.span,
-                format!("{head} {}{reason}", kept.join(" ")),
-            )],
+            edits: vec![(directive.span, format!("{head} {}{reason}", kept.join(" ")))],
         }
     };
-    Some(Diagnostic {
+    Some(SpannedDiagnostic {
         source: "lint",
         code: UNUSED_SUPPRESSION,
         severity,
         message,
-        path: options.path.map(String::from),
-        location: index.range(text, directive.span),
+        span: directive.span,
         fixes: vec![fix],
     })
 }

@@ -10,8 +10,8 @@ use alloc::{
 };
 
 use crate::{
-    Fix, Span, TextEdit, Unit,
-    diagnostics::LineIndex,
+    Span, Unit,
+    diagnostics::{LineIndex, SpannedFix},
     rules::Rule,
     scanner::{
         Variant,
@@ -22,7 +22,7 @@ use crate::{
 
 pub(crate) struct Message {
     pub message: String,
-    pub fixes: Vec<Fix>,
+    pub fixes: Vec<SpannedFix>,
 }
 
 struct Context<'a, U> {
@@ -35,16 +35,13 @@ impl<U: Unit> Context<'_, U> {
         U::to_string(&self.text[span.from..span.to.min(self.text.len())])
     }
 
-    fn fix(&self, title: impl Into<String>, safe: bool, edits: &[(Span, &str)]) -> Vec<Fix> {
-        vec![Fix {
+    fn fix(&self, title: impl Into<String>, safe: bool, edits: &[(Span, &str)]) -> Vec<SpannedFix> {
+        vec![SpannedFix {
             title: title.into(),
             safe,
             edits: edits
                 .iter()
-                .map(|(span, text)| TextEdit {
-                    location: self.index.range(self.text, *span),
-                    text: (*text).into(),
-                })
+                .map(|&(span, text)| (span, text.into()))
                 .collect(),
         }]
     }
@@ -65,7 +62,7 @@ impl<U: Unit> Context<'_, U> {
     }
 }
 
-fn message(message: impl Into<String>, fixes: Vec<Fix>) -> Message {
+fn message(message: impl Into<String>, fixes: Vec<SpannedFix>) -> Message {
     Message {
         message: message.into(),
         fixes,
@@ -665,7 +662,7 @@ fn group_fix<U: Unit>(
     command: Span,
     open: usize,
     replacement: &str,
-) -> Option<Vec<Fix>> {
+) -> Option<Vec<SpannedFix>> {
     let text = cx.text;
     // `^[ \t]*(?:\r?\n[ \t]*)?`
     let mut content = command.to;

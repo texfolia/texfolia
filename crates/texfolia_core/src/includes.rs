@@ -1,9 +1,8 @@
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 
 use crate::{
-    Diagnostic, Document, EventKind, Fix, LintOptions, RuleLevel, Span, TextEdit,
-    diagnostics::{LineIndex, Location},
-    rules::{RULES, Rule},
+    Diagnostic, Document, EventKind, LintOptions, RuleLevel, Span, diagnostics::LineIndex,
+    rules::RULES,
 };
 
 /// A statically resolvable `\input` or `\include` directive in a LaTeX file.
@@ -126,7 +125,6 @@ pub fn lint_spliced(
         return Vec::new();
     }
 
-    let combined_index = LineIndex::new(combined.as_bytes());
     let file_indices: Vec<LineIndex> = files
         .iter()
         .map(|file| LineIndex::new(file.text.as_bytes()))
@@ -166,18 +164,11 @@ pub fn lint_spliced(
         path: None,
     };
 
-    let raw = Document::for_lint(combined.as_bytes().to_vec()).diagnostics(options);
+    let raw = Document::spanned_diagnostics(combined, options);
     let mut mapped = Vec::with_capacity(raw.len());
 
     for mut diagnostic in raw {
-        let Some((file_index, location)) = remap_location(
-            combined,
-            &combined_index,
-            segments,
-            files,
-            &file_indices,
-            &diagnostic.location,
-        ) else {
+        let Some((file_index, span)) = remap_span(combined, segments, diagnostic.span) else {
             continue;
         };
         let file = &files[file_index];
@@ -186,54 +177,19 @@ pub fn lint_spliced(
             continue;
         }
         diagnostic.severity = level;
-        diagnostic.path = file.path.map(String::from);
-        diagnostic.location = location;
-
-        let mut new_fixes = Vec::with_capacity(diagnostic.fixes.len());
-        for fix in diagnostic.fixes {
-            let mut new_edits = Vec::with_capacity(fix.edits.len());
-            let mut valid = true;
-            for edit in fix.edits {
-                match remap_location(
-                    combined,
-                    &combined_index,
-                    segments,
-                    files,
-                    &file_indices,
-                    &edit.location,
-                ) {
-                    Some((edit_file, edit_loc)) if edit_file == file_index => {
-                        new_edits.push(TextEdit {
-                            location: edit_loc,
-                            text: edit.text,
-                        });
-                    }
-                    _ => {
-                        valid = false;
-                        break;
-                    }
-                }
-            }
-            if valid && !new_edits.is_empty() {
-                new_fixes.push(Fix {
-                    title: fix.title,
-                    edits: new_edits,
-                    safe: fix.safe,
-                });
-            }
-        }
-        diagnostic.fixes = new_fixes;
-        mapped.push(diagnostic);
+        let local_index = &file_indices[file_index];
+        let locate = |span| local_index.range(file.text.as_bytes(), span);
+        mapped.push(diagnostic.locate(file.path, locate(span), |edit_span| {
+            let (edit_file, span) = remap_span(combined, segments, edit_span)?;
+            (edit_file == file_index).then(|| locate(span))
+        }));
     }
 
     mapped
 }
 
 fn effective_level(code: &str, rules: Option<&BTreeMap<String, RuleLevel>>) -> RuleLevel {
-    if let Some(level) = rules.and_then(|map| map.get(code)) {
-        return *level;
-    }
-    Rule::from_code(code).map_or(RuleLevel::Off, |rule| rule.meta().level)
+    LintOptions { rules, path: None }.level(code)
 }
 
 fn find_segment(segments: &[SplicedSegment], offset: usize) -> Option<SplicedSegment> {
@@ -254,35 +210,23 @@ fn find_segment(segments: &[SplicedSegment], offset: usize) -> Option<SplicedSeg
     None
 }
 
-fn remap_location(
-    combined: &str,
-    combined_index: &LineIndex,
-    segments: &[SplicedSegment],
-    files: &[SplicedFile<'_>],
-    file_indices: &[LineIndex],
-    location: &Location,
-) -> Option<(usize, Location)> {
-    let from = combined_index.offset(combined, location.line, location.column.unwrap_or(1))?;
+fn remap_span(combined: &str, segments: &[SplicedSegment], span: Span) -> Option<(usize, Span)> {
+    let boundary = |offset| {
+        let offset = combined.ceil_char_boundary(offset);
+        let bytes = combined.as_bytes();
+        // Positions inside CRLF used to map to the end of the preceding line.
+        if bytes.get(offset) == Some(&b'\n') && offset > 0 && bytes[offset - 1] == b'\r' {
+            offset - 1
+        } else {
+            offset
+        }
+    };
+    let from = boundary(span.from);
     let seg = find_segment(segments, from)?;
     let local_from = seg.file_offset + (from - seg.combined_from);
-    let file_text = files[seg.file_index].text.as_bytes();
-    let local_index = &file_indices[seg.file_index];
-
-    if location.column.is_none() {
-        let (line, _) = local_index.position(file_text, local_from);
-        return Some((seg.file_index, Location::line(line)));
-    }
-
-    let to = match (location.end_line, location.end_column) {
-        (Some(end_line), Some(end_col)) => combined_index
-            .offset(combined, end_line, end_col)
-            .unwrap_or(from),
-        _ => from,
-    };
-    let clamped_to = to.clamp(from, seg.combined_to);
-    let local_to = seg.file_offset + (clamped_to - seg.combined_from);
+    let to = boundary(span.to).clamp(from, seg.combined_to);
     Some((
         seg.file_index,
-        local_index.range(file_text, Span::new(local_from, local_to)),
+        Span::new(local_from, local_from + (to - from)),
     ))
 }

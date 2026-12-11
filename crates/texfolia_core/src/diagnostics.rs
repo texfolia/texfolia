@@ -105,6 +105,70 @@ pub struct TextEdit {
     pub text: String,
 }
 
+pub(crate) struct SpannedDiagnostic {
+    pub source: &'static str,
+    pub code: &'static str,
+    pub severity: RuleLevel,
+    pub message: String,
+    pub span: Span,
+    pub fixes: Vec<SpannedFix>,
+}
+
+pub(crate) struct SpannedFix {
+    pub title: String,
+    pub edits: Vec<(Span, String)>,
+    pub safe: bool,
+}
+
+impl SpannedDiagnostic {
+    pub fn in_document<U: Unit>(
+        self,
+        text: &[U],
+        index: &LineIndex,
+        path: Option<&str>,
+    ) -> Diagnostic {
+        let location = index.range(text, self.span);
+        self.locate(path, location, |span| Some(index.range(text, span)))
+    }
+
+    pub fn locate(
+        self,
+        path: Option<&str>,
+        location: Location,
+        locate_edit: impl Fn(Span) -> Option<Location>,
+    ) -> Diagnostic {
+        Diagnostic {
+            source: self.source,
+            code: self.code,
+            severity: self.severity,
+            message: self.message,
+            path: path.map(String::from),
+            location,
+            fixes: self
+                .fixes
+                .into_iter()
+                .filter_map(|fix| {
+                    let edits = fix
+                        .edits
+                        .into_iter()
+                        .map(|(span, text)| {
+                            Some(TextEdit {
+                                location: locate_edit(span)?,
+                                text,
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?;
+                    (!edits.is_empty()).then_some(Fix {
+                        title: fix.title,
+                        edits,
+                        safe: fix.safe,
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
 /// How many bytes `LineIndex` scans at most to find a column.
 const UTF16_BLOCK: usize = 64;
 

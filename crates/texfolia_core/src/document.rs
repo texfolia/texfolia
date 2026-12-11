@@ -10,8 +10,10 @@ use core::mem;
 use serde::Serialize;
 
 use crate::{
-    Diagnostic, Event, Fix, Location, RuleLevel, Span, TextEdit, Unit,
-    diagnostics::{LineIndex, apply_fixes, choose_fixes, sort_diagnostics},
+    Diagnostic, Event, Location, RuleLevel, Span, Unit,
+    diagnostics::{
+        LineIndex, SpannedDiagnostic, SpannedFix, apply_fixes, choose_fixes, sort_diagnostics,
+    },
     messages,
     rules::Rule,
     scanner::{Change, Delimiter, Problem, ProblemKind, Scanner, State},
@@ -340,13 +342,56 @@ impl<U: Unit> Document<U> {
         diagnostics: Vec<Diagnostic>,
         options: LintOptions<'_>,
     ) -> Vec<Diagnostic> {
-        suppressions::apply(
+        let mut diagnostics = suppressions::apply(
             &self.text,
             &self.lines,
             self.chunks.iter().flat_map(|chunk| &chunk.directives),
             diagnostics,
             options,
-        )
+            |diagnostic| (diagnostic.location.line, diagnostic.code),
+            |diagnostic| diagnostic.in_document(&self.text, &self.lines, options.path),
+        );
+        sort_diagnostics(&mut diagnostics);
+        diagnostics
+    }
+}
+
+impl Document<u8> {
+    pub(crate) fn spanned_diagnostics(
+        text: &str,
+        options: LintOptions<'_>,
+    ) -> Vec<SpannedDiagnostic> {
+        let document = Self::for_lint(text.as_bytes().to_vec());
+        let diagnostics = document
+            .chunks
+            .iter()
+            .flat_map(|chunk| &chunk.problems)
+            .filter_map(|problem| {
+                problem.spanned_diagnostic(text.as_bytes(), &document.lines, options)
+            })
+            .collect();
+        let mut diagnostics = suppressions::apply(
+            text.as_bytes(),
+            &document.lines,
+            document.chunks.iter().flat_map(|chunk| &chunk.directives),
+            diagnostics,
+            options,
+            |diagnostic| {
+                (
+                    document.lines.line_at(diagnostic.span.from.min(text.len())),
+                    diagnostic.code,
+                )
+            },
+            |diagnostic| diagnostic,
+        );
+        // An offset inside a UTF-8 character has the same column as its end.
+        diagnostics.sort_by_key(|diagnostic| {
+            (
+                text.ceil_char_boundary(diagnostic.span.from),
+                diagnostic.code,
+            )
+        });
+        diagnostics
     }
 }
 
@@ -546,6 +591,16 @@ impl Problem {
         index: &LineIndex,
         options: LintOptions<'_>,
     ) -> Option<Diagnostic> {
+        self.spanned_diagnostic(text, index, options)
+            .map(|diagnostic| diagnostic.in_document(text, index, options.path))
+    }
+
+    fn spanned_diagnostic<U: Unit>(
+        self,
+        text: &[U],
+        index: &LineIndex,
+        options: LintOptions<'_>,
+    ) -> Option<SpannedDiagnostic> {
         use ProblemKind::*;
 
         let rule = self.rule();
@@ -557,13 +612,10 @@ impl Problem {
         let source = self.source();
         let slice = |span: Span| U::to_string(&text[span.from..span.to]);
         let fix = |title: String, span, replacement: &str| {
-            vec![Fix {
+            vec![SpannedFix {
                 title,
                 safe: true,
-                edits: vec![TextEdit {
-                    location: index.range(text, span),
-                    text: replacement.into(),
-                }],
+                edits: vec![(span, replacement.into())],
             }]
         };
         let mut fixes = Vec::new();
@@ -641,13 +693,12 @@ impl Problem {
                 described.message
             }
         };
-        Some(Diagnostic {
+        Some(SpannedDiagnostic {
             source,
             code,
             severity,
             message,
-            path: options.path.map(String::from),
-            location: index.range(text, self.span),
+            span: self.span,
             fixes,
         })
     }
