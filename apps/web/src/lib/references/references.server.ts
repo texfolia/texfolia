@@ -4,6 +4,7 @@ import {
   parseReferenceId,
   type ReferenceId,
 } from "#/lib/editor/latex/analysis/bibtex";
+import { readBoundedText } from "#/lib/read-bounded-text";
 
 // Looks up citation metadata and formats it as one BibTeX entry.
 //
@@ -334,21 +335,9 @@ async function readText(response: Response) {
     await response.body?.cancel();
     throw tooLarge;
   }
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let result = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return result + decoder.decode();
-    bytes += value.byteLength;
-    if (bytes > maxBytes) {
-      await reader.cancel();
-      throw tooLarge;
-    }
-    result += decoder.decode(value, { stream: true });
-  }
+  const text = await readBoundedText(response.body, maxBytes);
+  if (text === null) throw tooLarge;
+  return text;
 }
 
 async function request(fetcher: Fetch, url: string, accept: string) {
