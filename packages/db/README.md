@@ -31,7 +31,7 @@ Set `DATABASE_URL` to a loopback database. From the repository root, run
 `db:push` after a schema change while the app runs. Local development and CI use `db:push`; no
 migrations are tracked until the v1 schema settles. Production must use
 committed migrations: see the
-[Neon and Hyperdrive deployment guide](../../docs/operations/database-deployment.md).
+[Hyperdrive setup for Neon](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/neon/).
 
 ## Layout
 

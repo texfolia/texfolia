@@ -21,7 +21,7 @@ import {
 } from "#/lib/storage";
 import { collectSourceGarbage, type SourceBucket } from "#/lib/storage/server";
 
-import { compileMetadataVersion } from "../../src/lib/compile/sources";
+import { readSourceTree } from "../../src/lib/builds/source-tree";
 import { lockProject } from "../../src/lib/projects/access";
 import { getProjectMetadata } from "../../src/lib/projects/metadata.server";
 import {
@@ -183,15 +183,12 @@ export default {
         .update(projectNode)
         .set({ name: "chapter:1.tex" })
         .where(eq(projectNode.id, boundary.id));
-      const pathVersion = () =>
-        db.transaction((tx) =>
-          compileMetadataVersion({
-            tx,
-            userId: ownerId,
-            projectId: pathProject.id,
-          }),
-        );
-      await assert.rejects(pathVersion(), /colons/);
+      const buildSnapshot = async () => {
+        const tree = await readSourceTree(db, pathProject.id);
+        assert(tree);
+        return tree.snapshot();
+      };
+      await assert.rejects(buildSnapshot(), /colons/);
       await assert.rejects(
         renameProjectNode({
           db,
@@ -235,7 +232,7 @@ export default {
         "preserved source",
       );
       assert.equal(
-        await pathVersion(),
+        (await buildSnapshot()).version,
         await projectMetadataVersion(
           await getProjectMetadata({
             db,

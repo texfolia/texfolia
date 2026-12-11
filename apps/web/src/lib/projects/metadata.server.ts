@@ -58,25 +58,6 @@ export function metadataOf(
   };
 }
 
-/** The file tree and permissions, read under the project's share lock. */
-export async function readProjectMetadata({
-  tx,
-  projectId,
-  userId,
-}: {
-  tx: ProjectTransaction;
-  projectId: string;
-  userId: string;
-}) {
-  const access = await lockProject({
-    tx,
-    projectId,
-    userId,
-    access: "read",
-  });
-  return metadataOf(await liveNodes(tx, projectId), access);
-}
-
 /**
  * What a workspace polls to notice changes. It only reads, so it takes no
  * locks and opens no transaction: an editor's save holds the project row lock

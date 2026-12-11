@@ -31,7 +31,7 @@ import {
 } from "#/lib/projects/metadata";
 import { hashSource } from "#/lib/storage";
 
-import { readProjectMetadata } from "../src/lib/projects/metadata.server";
+import { getProjectMetadata } from "../src/lib/projects/metadata.server";
 import { createProject } from "../src/lib/projects/projects.server";
 import {
   createShareLink,
@@ -162,9 +162,7 @@ async function eventually(
 }
 /** The project as saved now, which is what a build asked for now compiles. */
 async function savedProject() {
-  const metadata = await db.transaction((tx) =>
-    readProjectMetadata({ tx, projectId, userId: ownerId }),
-  );
+  const metadata = await getProjectMetadata({ db, projectId, userId: ownerId });
   return {
     metadata,
     names: metadata.nodes.map((node) => node.name),

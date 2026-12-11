@@ -2,7 +2,7 @@
 // builds them, packs them as npm will publish them, installs the tarballs in a
 // throwaway project and runs them with Node, then runs `changeset publish`.
 // The release workflow runs this through changesets/action; see
-// docs/development/releasing-packages.md.
+// .github/workflows/release.yml.
 //
 //   bun run release          build, check, and publish
 //   bun run release:check    build and check only; publishes nothing

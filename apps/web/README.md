@@ -17,9 +17,8 @@ bun run dev       # the same, plus the docs app
 
 Settings live in `apps/web/.env`, which `bun dev` copies from `.env.example`
 with working local defaults. Local email goes to Mailpit at
-[localhost:8025](http://localhost:8025). The
-[local development guide](../../docs/development/local-development.md) covers
-the optional Stripe, OAuth and assistant credentials.
+[localhost:8025](http://localhost:8025). See [`.env.example`](.env.example)
+for optional Stripe, OAuth, and assistant settings.
 
 ## Prepaid usage configuration
 

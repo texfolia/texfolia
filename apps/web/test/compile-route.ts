@@ -35,7 +35,7 @@ import { projectMetadataVersion } from "#/lib/projects/metadata";
 import { hashSource } from "#/lib/storage";
 
 import { lockProject, sharePrincipal } from "../src/lib/projects/access";
-import { readProjectMetadata } from "../src/lib/projects/metadata.server";
+import { getProjectMetadata } from "../src/lib/projects/metadata.server";
 import { createProject } from "../src/lib/projects/projects.server";
 import {
   createShareLink,
@@ -604,9 +604,7 @@ try {
   assert.equal(hidden.status, 404);
   await hidden.arrayBuffer();
 
-  const assistantMetadata = await db.transaction((tx) =>
-    readProjectMetadata({ tx, ...assistant }),
-  );
+  const assistantMetadata = await getProjectMetadata({ db, ...assistant });
   const version = await projectMetadataVersion(assistantMetadata);
   async function assistantCompile(label: string, metadata?: string) {
     const start = submissions.length;
@@ -1179,9 +1177,11 @@ try {
     objectKey: extraKey,
     sizeBytes: BigInt(extraBytes.length),
   });
-  const tabView = await db.transaction((tx) =>
-    readProjectMetadata({ tx, projectId: lua.projectId, userId: lua.userId }),
-  );
+  const tabView = await getProjectMetadata({
+    db,
+    projectId: lua.projectId,
+    userId: lua.userId,
+  });
   const unannounced = { ...lua, id: crypto.randomUUID() };
   const unannouncedSubmission = await submit({
     ...unannounced,

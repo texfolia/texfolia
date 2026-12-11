@@ -12,7 +12,7 @@ The site has two parts, shown as sidebar tabs:
 | Developers | `/developers/` | Docs for the public packages, and later integrations such as MCP | `content/docs/developers/` |
 
 Contributor docs (architecture, CI, operations) are not published here. They
-live in the repository's [`docs/`](../../docs/README.md) folder.
+start in the [contributing guide](../../.github/CONTRIBUTING.md).
 
 From the repository root:
 
