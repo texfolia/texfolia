@@ -130,7 +130,8 @@ it again, connect it again from the app.
 ## Limits
 
 Each account can make 120 MCP requests a minute. Each connected app can also
-create 5 projects and start 20 compiles a minute for you. One request can carry
-up to 16 MiB, enough for one file at the largest size a plan allows; send more
-files in several `write_files` calls. A client you don't use for 30 days has to
-sign in again.
+create 5 projects and start 20 compiles a minute for you. The full JSON request,
+including base64 content, can be up to 4 MiB. Split batches across multiple
+`write_files` calls. Upload a file that exceeds the request limit through the
+web app's Files panel, within your plan's storage limits. A client you don't use
+for 30 days has to sign in again.

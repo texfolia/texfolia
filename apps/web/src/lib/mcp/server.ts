@@ -38,12 +38,6 @@ export type McpEnv = Pick<
   "SOURCES" | "COLLABORATION" | "MCP_PROJECT_CREATES" | "MCP_COMPILES"
 >;
 
-/**
- * Room for one largest source file (10 MiB, about 13.4 MiB as base64) in a
- * write_files or create_project call. The SDK's default is 4 MiB.
- */
-const maxMcpRequestBytes = 16 * 1024 * 1024;
-
 /** Files one create_project call may start a project with. */
 const maxStartingFiles = 400;
 
@@ -485,7 +479,6 @@ export function createMcpServer({
     version: "1.0.0",
     tools,
     sessions: "stateless",
-    maxRequestBodySize: maxMcpRequestBytes,
   });
 }
 
