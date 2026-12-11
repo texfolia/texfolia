@@ -1,14 +1,15 @@
-import { Button } from "@texfolia/ui/components/button";
-import { Field, FieldLabel } from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+import { useState } from "react";
+
+import { OrganizationTemplates } from "#/components/templates/organization-templates";
+import { Button } from "#/components/ui/button";
+import { Field, FieldLabel } from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "@texfolia/ui/components/item";
-import { useState } from "react";
-
+} from "#/components/ui/item";
 import {
   check,
   type Organization,
@@ -44,6 +45,7 @@ export function OrganizationSettings({
       {org.canManage && <OrganizationName org={org} />}
       <OrganizationMembers org={org} />
       <OrganizationTeams org={org} />
+      {org.canManage && <OrganizationTemplates org={org} />}
       {org.canManage && (
         <OrganizationAuditLog
           organizationId={organization.id}

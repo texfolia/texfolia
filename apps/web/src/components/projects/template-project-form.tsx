@@ -1,15 +1,15 @@
 import { useNavigate } from "@tanstack/react-router";
-import { starterCatalog } from "@texfolia/templates/catalog";
-import { Button } from "@texfolia/ui/components/button";
-import { Field, FieldLabel } from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
 import { cn } from "cn";
 import { useId, useState } from "react";
 import * as v from "valibot";
 
+import { Button } from "#/components/ui/button";
+import { Field, FieldLabel } from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import { PlanLimitNotice } from "#/lib/billing/plan-limit-notice";
 import { createProjectFromTemplate } from "#/lib/projects/project.functions";
 import { projectNameSchema } from "#/lib/projects/project.schema";
+import { starterCatalog } from "#/lib/templates/catalog";
 
 export function TemplateProjectForm({
   initialTemplateId,

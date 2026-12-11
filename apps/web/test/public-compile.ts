@@ -3,10 +3,11 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createDb } from "@texfolia/db";
-import { compileKey, session, subscription, user } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { chromium } from "playwright";
+
+import { createDb } from "#/lib/db";
+import { compileKey, session, subscription, user } from "#/lib/db/schema";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
 import { revokeCompileKey } from "../src/lib/compile/keys.server";
@@ -98,7 +99,7 @@ try {
   await mkdir(join(directory, "images"));
   await copyFile(
     new URL(
-      "../../../packages/templates/starters/article/preview.png",
+      "../src/lib/templates/starters/article/preview.png",
       import.meta.url,
     ),
     join(directory, "images", "figure.png"),

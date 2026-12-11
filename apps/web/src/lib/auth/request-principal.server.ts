@@ -1,5 +1,4 @@
-import type { Db } from "@texfolia/db";
-
+import type { Db } from "#/lib/db";
 import { sharePrincipal } from "#/lib/projects/access";
 import { resolveShareToken } from "#/lib/sharing/project-share-links.server";
 import { readShareCookie } from "#/lib/sharing/share-cookie.server";

@@ -1,12 +1,15 @@
-import { maxProjectFiles, projectFileLimitMessage } from "@texfolia/contracts";
-import { planLimits, type ProductPlan } from "@texfolia/contracts/plans";
-import type { Db } from "@texfolia/db";
-import { projectNode, sourceGarbage } from "@texfolia/db/schema";
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import { projectPlan } from "#/lib/billing/entitlements";
 import { sourceLimitMessage } from "#/lib/billing/plan-limit-messages";
+import { planLimits, type ProductPlan } from "#/lib/billing/plans";
+import type { Db } from "#/lib/db";
+import { projectNode, sourceGarbage } from "#/lib/db/schema";
 import { mapLimit } from "#/lib/map-limit";
+import {
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "#/lib/projects/path-policy";
 
 import { decodeSource, hashSource, sourceHashFromKey } from "./index";
 
@@ -31,6 +34,17 @@ export async function copySource({
   to: string;
   sizeBytes: number;
 }) {
+  const { bytes, hash } = await readSavedSource(bucket, from, sizeBytes);
+  const objectKey = `${to}/${crypto.randomUUID()}-${hash}`;
+  await bucket.put(objectKey, bytes, sourceOptions);
+  return objectKey;
+}
+
+export async function readSavedSource(
+  bucket: Pick<SourceBucket, "get">,
+  from: string | null,
+  sizeBytes: number,
+) {
   const object = from ? await bucket.get(from) : null;
   if (from && !object) throw new Error("Source is missing from storage");
   const bytes = object
@@ -40,9 +54,7 @@ export async function copySource({
   const expectedHash = from ? sourceHashFromKey(from) : null;
   if (bytes.byteLength !== sizeBytes || (from && expectedHash !== hash))
     throw new Error("Source integrity check failed");
-  const objectKey = `${to}/${crypto.randomUUID()}-${hash}`;
-  await bucket.put(objectKey, bytes, sourceOptions);
-  return objectKey;
+  return { bytes, hash };
 }
 
 // One source, hashed and checked, ready for `commitSources`. A stored one is in

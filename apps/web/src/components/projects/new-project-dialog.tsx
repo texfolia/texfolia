@@ -5,15 +5,16 @@ import {
   IconFolderPlus,
   IconTemplate,
 } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
+import { useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
-import { useState } from "react";
+} from "#/components/ui/dialog";
 
 import { FilesProjectForm } from "./files-project-form";
 import { GitImport } from "./git-import";

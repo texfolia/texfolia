@@ -1,6 +1,3 @@
-import type { CompileJob, PreviewTiming } from "@texfolia/contracts";
-import type { Db } from "@texfolia/db";
-import { projectJob } from "@texfolia/db/schema";
 import {
   and,
   desc,
@@ -14,11 +11,15 @@ import {
 } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
+import type { CompileJob } from "#/lib/builds/build-schema";
 import {
   compileHistoryLimit,
   sessionHistoryLimit,
   timelineRetentionMs,
 } from "#/lib/compile/compile-history";
+import type { PreviewTiming } from "#/lib/compile/telemetry-schema";
+import type { Db } from "#/lib/db";
+import { projectJob } from "#/lib/db/schema";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 

@@ -1,9 +1,10 @@
+import * as v from "valibot";
+
+import { buildStatusSchema } from "#/lib/builds/build-schema";
 import {
-  buildStatusSchema,
   jobTimingSchema,
   previewTimingSchema,
-} from "@texfolia/contracts";
-import * as v from "valibot";
+} from "#/lib/compile/telemetry-schema";
 
 // "Recent compiles" in the Logs tab lists this many compiles.
 export const compileHistoryLimit = 10;

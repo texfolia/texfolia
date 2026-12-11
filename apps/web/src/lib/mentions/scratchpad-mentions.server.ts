@@ -1,7 +1,7 @@
-import type { Db } from "@texfolia/db";
-import { projectScratchpadMention } from "@texfolia/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
+import type { Db } from "#/lib/db";
+import { projectScratchpadMention } from "#/lib/db/schema";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   deliverQueuedEmails,

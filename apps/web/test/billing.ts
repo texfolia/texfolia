@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
@@ -13,6 +12,7 @@ import {
   enforceBillingScope,
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
+import * as schema from "#/lib/db/schema";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 
 import { testDatabase } from "./test-database";

@@ -1,6 +1,8 @@
 import { IconFileTypePdf, IconPlayerPlay } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
+import { memo, useRef, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -10,11 +12,9 @@ import {
   MenubarMenu,
   MenubarSeparator,
   MenubarTrigger,
-} from "@texfolia/ui/components/menubar";
-import { Separator } from "@texfolia/ui/components/separator";
-import { Spinner } from "@texfolia/ui/components/spinner";
-import { memo, useRef, useState } from "react";
-
+} from "#/components/ui/menubar";
+import { Separator } from "#/components/ui/separator";
+import { Spinner } from "#/components/ui/spinner";
 import type { EditorCommand } from "#/lib/editor/position";
 import { NotificationsMenu } from "#/lib/notifications/notifications-menu";
 import { useSettings } from "#/lib/settings/settings-provider";

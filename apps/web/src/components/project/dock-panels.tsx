@@ -1,12 +1,4 @@
 import type { FileDiagnostic } from "@texfolia/latex";
-import { Button } from "@texfolia/ui/components/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@texfolia/ui/components/context-menu";
-import { toast } from "@texfolia/ui/components/toast";
 import { cn } from "cn";
 import {
   DockviewDefaultTab,
@@ -21,6 +13,14 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { Button } from "#/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "#/components/ui/context-menu";
+import { toast } from "#/components/ui/toast";
 import type { FilePanelParams } from "#/hooks/project/use-dock-panels";
 import type { EditorComments } from "#/hooks/project/use-editor-comments";
 import { problemPrompt, selectionPrompt } from "#/lib/ai/editor";

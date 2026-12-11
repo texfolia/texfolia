@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
-import { jwks, rateLimit } from "@texfolia/db/schema";
 import { type BrowserContext, chromium, type Page } from "playwright";
 import * as v from "valibot";
+
+import { jwks, rateLimit } from "#/lib/db/schema";
 
 import { authFixtureBindings, reserveLocalPort } from "./harness";
 import { testDatabase } from "./test-database";

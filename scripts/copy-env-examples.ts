@@ -2,7 +2,7 @@
 // Existing .env files are never touched.
 import { copyFile, constants } from "node:fs/promises";
 
-for (const dir of ["apps/web", "packages/db"]) {
+for (const dir of ["apps/web"]) {
   try {
     await copyFile(
       `${dir}/.env.example`,

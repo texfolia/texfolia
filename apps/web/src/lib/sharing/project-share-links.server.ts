@@ -1,11 +1,3 @@
-import type { Db } from "@texfolia/db";
-import {
-  project,
-  projectCollaborator,
-  projectShareGrant,
-  projectShareLink,
-  user,
-} from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { parseConfig } from "@texfolia/lint";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
@@ -13,6 +5,14 @@ import * as v from "valibot";
 
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { projectPlan } from "#/lib/billing/entitlements";
+import type { Db } from "#/lib/db";
+import {
+  project,
+  projectCollaborator,
+  projectShareGrant,
+  projectShareLink,
+  user,
+} from "#/lib/db/schema";
 import type {
   EmailDelivery,
   EmailNotificationStatus,

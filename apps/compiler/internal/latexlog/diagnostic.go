@@ -61,7 +61,7 @@ const (
 func (s Source) String() string { return [...]string{"tex", "bibtex", "biber"}[s] }
 
 // Diagnostic is one message from the log. Its JSON is the wire format of the
-// compiler's result and of @texfolia/contracts.
+// compiler's result and of the web compile protocol.
 type Diagnostic struct {
 	// Message is on one line, with continuation lines joined.
 	Message string

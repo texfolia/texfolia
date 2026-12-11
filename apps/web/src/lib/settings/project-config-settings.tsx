@@ -9,15 +9,15 @@ import {
   spellingLanguages,
 } from "@texfolia/latex";
 import { rules } from "@texfolia/lint";
-import { Button } from "@texfolia/ui/components/button";
-import { Checkbox } from "@texfolia/ui/components/checkbox";
-import { Input } from "@texfolia/ui/components/input";
+import { useId, useState } from "react";
+
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import { Input } from "#/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { useId, useState } from "react";
-
+} from "#/components/ui/native-select";
 import { spellingLanguageLabels } from "#/lib/editor/spelling/languages";
 import { isMainFileCandidate, projectMainFile } from "#/lib/projects/main-file";
 import { projectPaths } from "#/lib/projects/paths";

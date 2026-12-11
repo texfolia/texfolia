@@ -4,20 +4,20 @@ import {
   createColumnHelper,
   filterFn_arrIncludes,
 } from "@tanstack/react-table";
+
 import {
   Avatar,
   AvatarFallback,
   AvatarGroup,
   AvatarGroupCount,
   AvatarImage,
-} from "@texfolia/ui/components/avatar";
-import { Badge } from "@texfolia/ui/components/badge";
+} from "#/components/ui/avatar";
+import { Badge } from "#/components/ui/badge";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@texfolia/ui/components/tooltip";
-
+} from "#/components/ui/tooltip";
 import type { Project } from "#/lib/projects/project.functions";
 
 import { ProjectActions } from "./project-actions";

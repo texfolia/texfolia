@@ -21,22 +21,6 @@ import {
   IconTex,
 } from "@tabler/icons-react";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@texfolia/ui/components/collapsible";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuTrigger,
-} from "@texfolia/ui/components/context-menu";
-import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@texfolia/ui/components/sidebar";
-import { toast } from "@texfolia/ui/components/toast";
-import {
   type DragEvent,
   type KeyboardEvent,
   type SyntheticEvent,
@@ -45,6 +29,22 @@ import {
   useState,
 } from "react";
 
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "#/components/ui/collapsible";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "#/components/ui/context-menu";
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "#/components/ui/sidebar";
+import { toast } from "#/components/ui/toast";
 import { isMainFileCandidate } from "#/lib/projects/main-file";
 import { projectNodePaths, renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";

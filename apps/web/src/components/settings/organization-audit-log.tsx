@@ -1,16 +1,16 @@
-import { Button } from "@texfolia/ui/components/button";
+import { useCallback, useEffect, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "@texfolia/ui/components/item";
+} from "#/components/ui/item";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { useCallback, useEffect, useState } from "react";
-
+} from "#/components/ui/native-select";
 import {
   describeAuditEvent,
   organizationAuditCategories,

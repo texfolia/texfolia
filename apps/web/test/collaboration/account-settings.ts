@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 
-import type { Db } from "@texfolia/db";
-import { userSettings } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
 import * as Y from "yjs";
@@ -13,6 +11,8 @@ import {
   multiplexCollaborationProtocol,
   type MultiplexServerMessage,
 } from "#/lib/collaboration/protocol";
+import type { Db } from "#/lib/db";
+import { userSettings } from "#/lib/db/schema";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

@@ -38,7 +38,7 @@ fn texfolia(cwd: &Path, args: &[&str]) -> Output {
 }
 
 fn starters_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/templates/starters")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/web/src/lib/templates/starters")
 }
 
 /// Every file under `dir`, as sorted `/`-separated relative paths.
@@ -68,9 +68,8 @@ fn files_under(dir: &Path) -> Vec<String> {
 
 #[test]
 fn embedded_starters_match_the_web_catalog() {
-    // The web app lists src/starters.json, generated from the same folders.
-    let json =
-        fs::read_to_string(starters_dir().join("../src/starters.json")).expect("starters.json");
+    // The web app lists starters.json, generated from the same folders.
+    let json = fs::read_to_string(starters_dir().join("../starters.json")).expect("starters.json");
     let web: Vec<serde_json::Value> = serde_json::from_str(&json).expect("json");
     let web: Vec<(&str, &str, &str)> = web
         .iter()

@@ -1,5 +1,3 @@
-import { createDb } from "@texfolia/db";
-import { userSettings } from "@texfolia/db/schema";
 import { DurableObject } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
@@ -23,6 +21,8 @@ import {
   measureUsage,
   type Usage,
 } from "#/lib/collaboration/usage";
+import { createDb } from "#/lib/db";
+import { userSettings } from "#/lib/db/schema";
 
 import {
   type AccountDocumentId,

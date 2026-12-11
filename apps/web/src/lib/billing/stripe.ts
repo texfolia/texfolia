@@ -1,12 +1,12 @@
 import { stripe, type SubscriptionOptions } from "@better-auth/stripe";
-// Checkout, the customer portal and Stripe webhooks are Better Auth Stripe
-// plugin endpoints. createAuth installs the plugin and its policy.
-import { paidPlans } from "@texfolia/contracts/plans";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { Member } from "better-auth/plugins/organization";
 import type Stripe from "stripe";
 
 import type { AuditWriter } from "#/lib/audit/audit.server";
+// Checkout, the customer portal and Stripe webhooks are Better Auth Stripe
+// plugin endpoints. createAuth installs the plugin and its policy.
+import { paidPlans } from "#/lib/billing/plans";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 /** Stripe Tax product codes for Texfolia's SaaS plans and metered AI add-on. */

@@ -5,8 +5,6 @@ import {
   maxIterations,
 } from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
-import { createDb, type Db } from "@texfolia/db";
-import { aiMessage, aiRun, aiSettings, aiThread } from "@texfolia/db/schema";
 import { env, waitUntil } from "cloudflare:workers";
 import { and, eq, getColumns, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
@@ -26,6 +24,8 @@ import {
 } from "#/lib/billing/metering";
 import { prepaidPricing, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
+import { createDb, type Db } from "#/lib/db";
+import { aiMessage, aiRun, aiSettings, aiThread } from "#/lib/db/schema";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import { lockProject } from "#/lib/projects/access";
 import { readBoundedText } from "#/lib/read-bounded-text";

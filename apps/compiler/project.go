@@ -9,8 +9,7 @@ const maxProjectBytes = 10 * 1024 * 1024
 const maxArtifactBytes = 32 * 1024 * 1024
 
 // The app refuses to add files past this, and to compile a project over it,
-// with the same limit and message (maxProjectFiles in
-// @texfolia/contracts; TestSharedFileLimit compares them).
+// with the same limit and message (see TestSharedPathPolicy).
 const maxSourceFiles = 1000
 const tooManyFiles = "Projects can have at most 1,000 files."
 

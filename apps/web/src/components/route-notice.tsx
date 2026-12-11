@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Button, buttonVariants } from "@texfolia/ui/components/button";
+
+import { Button, buttonVariants } from "#/components/ui/button";
 
 import { Footer } from "./footer";
 import { Header } from "./header";

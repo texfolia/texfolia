@@ -1,6 +1,6 @@
-import { nodeNameSchema, sourcePathSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import { nodeNameSchema, sourcePathSchema } from "#/lib/projects/path-policy";
 import { sourceContentSchema } from "#/lib/storage";
 
 export { nodeNameSchema };

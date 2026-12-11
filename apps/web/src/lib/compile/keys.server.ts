@@ -1,8 +1,9 @@
 import { Buffer } from "node:buffer";
 
-import type { Db } from "@texfolia/db";
-import { compileKey } from "@texfolia/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
+import { compileKey } from "#/lib/db/schema";
 
 async function digestKey(key: string) {
   const hash = await crypto.subtle.digest(

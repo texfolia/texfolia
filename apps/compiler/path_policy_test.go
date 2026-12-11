@@ -4,25 +4,31 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
 
 func TestSharedPathPolicy(t *testing.T) {
-	raw, err := os.ReadFile("../../packages/contracts/fixtures/path-policy.json")
+	raw, err := os.ReadFile("../../fixtures/compiler/path-policy.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fixtures []struct {
-		Path     string
-		Source   bool
-		Artifact bool
+	var fixtures struct {
+		MaxProjectFiles  int
+		FileLimitMessage string
+		Paths            []struct {
+			Path     string
+			Source   bool
+			Artifact bool
+		}
 	}
 	if err := json.Unmarshal(raw, &fixtures); err != nil {
 		t.Fatal(err)
 	}
-	for _, fixture := range fixtures {
+	if maxSourceFiles != fixtures.MaxProjectFiles || tooManyFiles != fixtures.FileLimitMessage {
+		t.Fatalf("compiler file limit differs from fixture: %d, %q", maxSourceFiles, tooManyFiles)
+	}
+	for _, fixture := range fixtures.Paths {
 		t.Run(fixture.Path, func(t *testing.T) {
 			if validPath(fixture.Path) != fixture.Artifact {
 				t.Fatalf("artifact policy differs for %q", fixture.Path)
@@ -58,20 +64,5 @@ func TestMaximumMainFilenameGeneratedArtifacts(t *testing.T) {
 			t.Fatalf("maximum main filename failed: %s", response.Body.String())
 		}
 		readResponse(t, handler, response.Body).artifact(t, strings.TrimSuffix(main, ".tex")+".synctex.gz")
-	}
-}
-
-// The app enforces the same file limit and message before it asks for a build.
-func TestSharedFileLimit(t *testing.T) {
-	raw, err := os.ReadFile("../../packages/contracts/src/paths.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := string(raw)
-	if !strings.Contains(source, "export const maxProjectFiles = "+strconv.Itoa(maxSourceFiles)+";") {
-		t.Fatalf("maxProjectFiles in @texfolia/contracts is not %d", maxSourceFiles)
-	}
-	if !strings.Contains(source, `export const projectFileLimitMessage = "`+tooManyFiles+`";`) {
-		t.Fatalf("projectFileLimitMessage in @texfolia/contracts is not %q", tooManyFiles)
 	}
 }

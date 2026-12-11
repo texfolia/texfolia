@@ -5,8 +5,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { planSchema, unknownEngineTiming } from "@texfolia/contracts";
 import * as v from "valibot";
+
+import {
+  planSchema,
+  unknownEngineTiming,
+} from "#/lib/compile/telemetry-schema";
 
 import { type BuildInput, buildInputSchema } from "./build-input";
 import {

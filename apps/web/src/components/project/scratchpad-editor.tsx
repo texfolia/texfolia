@@ -1,11 +1,4 @@
 import { IconDots, IconEye } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
 import Mention from "@tiptap/extension-mention";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { PluginKey } from "@tiptap/pm/state";
@@ -21,6 +14,13 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { Button } from "#/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "#/components/ui/dropdown-menu";
 import { scratchpadTitle } from "#/hooks/project/use-dock-panels";
 import type { CollaborativeFile } from "#/lib/collaboration/file";
 import { scratchpadId } from "#/lib/collaboration/protocol";

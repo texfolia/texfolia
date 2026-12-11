@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
-import { publicPlanLimits } from "@texfolia/contracts/plans";
-import { createDb, type Db } from "@texfolia/db";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import * as v from "valibot";
+
+import { publicPlanLimits } from "#/lib/billing/plans";
+import { createDb, type Db } from "#/lib/db";
 import {
   projectCollaboration,
   projectCollaborator,
   projectNode,
   sourceGarbage,
   user,
-} from "@texfolia/db/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import * as v from "valibot";
-
+} from "#/lib/db/schema";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
   encodeSource,

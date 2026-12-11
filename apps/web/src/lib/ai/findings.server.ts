@@ -1,6 +1,7 @@
-import type { Db } from "@texfolia/db";
-import { aiFinding, type AiFindingSource, user } from "@texfolia/db/schema";
 import { and, desc, eq } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
+import { aiFinding, type AiFindingSource, user } from "#/lib/db/schema";
 
 import type { FindingKind } from "./threads";
 

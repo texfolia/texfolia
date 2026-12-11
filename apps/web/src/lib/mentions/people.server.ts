@@ -1,4 +1,6 @@
-import type { Db } from "@texfolia/db";
+import { and, eq, inArray } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
 import {
   member,
   projectCollaborator,
@@ -7,9 +9,7 @@ import {
   projectTeam,
   teamMember,
   user,
-} from "@texfolia/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
-
+} from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { ProjectRow, ProjectTransaction } from "#/lib/projects/access";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";

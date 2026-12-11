@@ -1,9 +1,4 @@
 import {
-  type CompileEngine,
-  compileEngineSchema,
-  defaultCompileEngine,
-} from "@texfolia/contracts";
-import {
   applyConfigEdit,
   type Config,
   CONFIG_FILENAME,
@@ -13,6 +8,11 @@ import {
 import { parseConfig } from "@texfolia/lint";
 import * as v from "valibot";
 
+import {
+  type CompileEngine,
+  compileEngineSchema,
+  defaultCompileEngine,
+} from "#/lib/compile/engines";
 import {
   defaultFormatSettings,
   type FormatSettings,

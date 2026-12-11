@@ -1,4 +1,3 @@
-import { createDb } from "@texfolia/db";
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
@@ -6,6 +5,7 @@ import { projectTools } from "#/lib/ai/tools.server";
 import { editorVersionSchema } from "#/lib/builds/coordinator";
 import type { BuildSubmission } from "#/lib/builds/submission";
 import { publicCompile } from "#/lib/compile/public.server";
+import { createDb } from "#/lib/db";
 import { lockProject } from "#/lib/projects/access";
 
 import { createAuth } from "../../src/lib/auth/auth";

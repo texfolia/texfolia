@@ -1,19 +1,19 @@
 import { Link } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
-import { Field, FieldLabel } from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+import { useState } from "react";
+
+import { Button } from "#/components/ui/button";
+import { Field, FieldLabel } from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "@texfolia/ui/components/item";
+} from "#/components/ui/item";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { useState } from "react";
-
+} from "#/components/ui/native-select";
 import {
   check,
   type Member,

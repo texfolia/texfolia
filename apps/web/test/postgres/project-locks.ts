@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 
-import { createDb, type Db } from "@texfolia/db";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { createDb, type Db } from "#/lib/db";
 import {
   member,
   organization,
   project,
   projectCollaborator,
   user,
-} from "@texfolia/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+} from "#/lib/db/schema";
 
 import { lockProject } from "../../src/lib/projects/access";
 import { getProjectMetadata } from "../../src/lib/projects/metadata.server";

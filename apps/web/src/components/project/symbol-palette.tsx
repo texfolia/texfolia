@@ -1,8 +1,8 @@
 import { IconX } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
-import { Input } from "@texfolia/ui/components/input";
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import {
   type LatexSymbol,
   searchLatexSymbols,

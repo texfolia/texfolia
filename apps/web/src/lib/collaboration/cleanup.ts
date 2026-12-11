@@ -1,6 +1,7 @@
-import type { Db } from "@texfolia/db";
-import { project, projectCollaboration } from "@texfolia/db/schema";
 import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
+import { project, projectCollaboration } from "#/lib/db/schema";
 
 import type { ProjectCollaboration } from "./room";
 

@@ -1,24 +1,25 @@
 import { handleSubmit, useField, useForm } from "@formisch/react";
 import { IconArrowLeft } from "@tabler/icons-react";
-import { Badge } from "@texfolia/ui/components/badge";
-import { Button } from "@texfolia/ui/components/button";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as v from "valibot";
+
+import { Badge } from "#/components/ui/badge";
+import { Button } from "#/components/ui/button";
 import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldSeparator,
-} from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
+} from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
 import {
   InputOTP,
   InputOTPGroup,
   InputOTPSlot,
-} from "@texfolia/ui/components/input-otp";
-import { toast } from "@texfolia/ui/components/toast";
-import { REGEXP_ONLY_DIGITS } from "input-otp";
-import { useEffect, useMemo, useRef, useState } from "react";
-import * as v from "valibot";
+} from "#/components/ui/input-otp";
+import { toast } from "#/components/ui/toast";
 
 import { authClient } from "./auth-client";
 import { AuthShell } from "./auth-shell";

@@ -3,6 +3,10 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { inArray } from "drizzle-orm";
+import { Miniflare } from "miniflare";
+import { chromium, type Page } from "playwright";
+
 import {
   member,
   organization,
@@ -11,10 +15,7 @@ import {
   session,
   subscription,
   user,
-} from "@texfolia/db/schema";
-import { inArray } from "drizzle-orm";
-import { Miniflare } from "miniflare";
-import { chromium, type Page } from "playwright";
+} from "#/lib/db/schema";
 
 import { withBuildsFixture } from "./builds/miniflare";
 import {

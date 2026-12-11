@@ -1,4 +1,9 @@
-import type { Db } from "@texfolia/db";
+import { and, asc, eq, sql } from "drizzle-orm";
+import type * as v from "valibot";
+
+import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+import { projectPlan } from "#/lib/billing/entitlements";
+import type { Db } from "#/lib/db";
 import {
   member,
   project,
@@ -6,12 +11,7 @@ import {
   projectTeam,
   team,
   user,
-} from "@texfolia/db/schema";
-import { and, asc, eq, sql } from "drizzle-orm";
-import type * as v from "valibot";
-
-import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import { projectPlan } from "#/lib/billing/entitlements";
+} from "#/lib/db/schema";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { projectCollaboratorEmail } from "#/lib/email/messages";
 import { isOrgAdmin } from "#/lib/organizations/roles";

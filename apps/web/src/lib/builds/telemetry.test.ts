@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { jobTimingSchema } from "@texfolia/contracts";
 import * as v from "valibot";
+
+import { jobTimingSchema } from "#/lib/compile/telemetry-schema";
 
 import { parseEngineTiming } from "./compiler";
 

@@ -1,7 +1,7 @@
-import type { Db } from "@texfolia/db";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { parseConfig } from "@texfolia/lint";
 
+import type { Db } from "#/lib/db";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { projectNodePaths } from "./paths";

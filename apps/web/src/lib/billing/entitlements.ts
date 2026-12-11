@@ -1,7 +1,8 @@
-import type { ProductPlan } from "@texfolia/contracts/plans";
-import type { Db } from "@texfolia/db";
-import { member, subscription } from "@texfolia/db/schema";
 import { and, eq, inArray, or } from "drizzle-orm";
+
+import type { ProductPlan } from "#/lib/billing/plans";
+import type { Db } from "#/lib/db";
+import { member, subscription } from "#/lib/db/schema";
 
 import { type PrepaidPricing, prepaidPricing } from "./prepaid-pricing";
 import type { BillingScope } from "./prepaid.server";

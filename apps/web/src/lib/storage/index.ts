@@ -1,6 +1,7 @@
-import { sourcePathSchema } from "@texfolia/contracts";
-import { mebibyte, publicPlanLimits } from "@texfolia/contracts/plans";
 import * as v from "valibot";
+
+import { mebibyte, publicPlanLimits } from "#/lib/billing/plans";
+import { sourcePathSchema } from "#/lib/projects/path-policy";
 
 export const maxSourceFileBytes = Math.max(
   ...Object.values(publicPlanLimits).map((limits) => limits.sourceFileBytes),

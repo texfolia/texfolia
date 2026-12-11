@@ -1,5 +1,4 @@
 import { toolDefinition } from "@tanstack/ai";
-import type { Db } from "@texfolia/db";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
@@ -13,6 +12,7 @@ import {
 } from "#/lib/comments/project-comments.server";
 import { readCompileJob } from "#/lib/compile/jobs.server";
 import { submitCompile } from "#/lib/compile/submit.server";
+import type { Db } from "#/lib/db";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import type { GitAction } from "#/lib/git/schema";

@@ -2,10 +2,10 @@ import {
   createFileRoute,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
-import { Checkbox } from "@texfolia/ui/components/checkbox";
 import { type ReactNode, useEffect, useId, useState } from "react";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import { authClient } from "#/lib/auth/auth-client";
 import { AuthMessages, AuthShell } from "#/lib/auth/auth-shell";
 import { grantedScopes } from "#/lib/mcp/consent";

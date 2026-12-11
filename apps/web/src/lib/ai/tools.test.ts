@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createDb } from "@texfolia/db";
+import { createDb } from "#/lib/db";
 
 import type { ThreadMode } from "./threads";
 import { type AssistantEnv, projectTools } from "./tools.server";

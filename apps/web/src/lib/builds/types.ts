@@ -1,13 +1,16 @@
+import type * as v from "valibot";
+
+import type { SavedOutput } from "#/lib/builds/compiler-protocol";
+import type {
+  Diagnostic,
+  OmittedDiagnostics,
+} from "#/lib/compile/diagnostics-schema";
 import {
   type CompilePassMode,
-  type Diagnostic,
   type EngineTiming,
-  type OmittedDiagnostics,
   type planSchema,
   unknownEngineTiming,
-} from "@texfolia/contracts";
-import type { SavedOutput } from "@texfolia/contracts/compiler";
-import type * as v from "valibot";
+} from "#/lib/compile/telemetry-schema";
 
 import type { BuildInput } from "./build-input";
 import type { LivePdf } from "./live-pdf";

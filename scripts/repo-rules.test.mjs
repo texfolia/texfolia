@@ -35,7 +35,7 @@ test("checkWebUiSource flags forbidden UI patterns", () => {
 test("checkWebUiSource permits semantic tokens, negative space-x overlap, shiki dark var, and dark PDF page", () => {
   const sample = [
     `import { IconFile } from "@tabler/icons-react";`,
-    `import { toast } from "@texfolia/ui/components/toast";`,
+    `import { toast } from "#/components/ui/toast";`,
     `export function Good() {`,
     `  return (`,
     `    <div className="flex flex-col gap-2 text-muted-foreground -space-x-1.5">`,

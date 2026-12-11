@@ -1,6 +1,6 @@
-import { Button } from "@texfolia/ui/components/button";
 import { useSyncExternalStore } from "react";
 
+import { Button } from "#/components/ui/button";
 import type { OutlineEntry } from "#/lib/editor/latex/analysis/outline";
 import { useWorkspaceActions } from "#/lib/workspace/workspace-provider";
 

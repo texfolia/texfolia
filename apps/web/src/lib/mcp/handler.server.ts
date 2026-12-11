@@ -1,9 +1,9 @@
 import { requireMcpAuth } from "@better-auth/mcp";
-import { createDb, type Db } from "@texfolia/db";
-import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
 import type { Auth } from "#/lib/auth/auth";
+import { createDb, type Db } from "#/lib/db";
+import { user as userTable } from "#/lib/db/schema";
 import { createEmailDelivery } from "#/lib/email/delivery";
 
 import { isConnected } from "./connected-apps.server";

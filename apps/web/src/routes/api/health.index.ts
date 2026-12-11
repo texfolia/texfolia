@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createDb } from "@texfolia/db";
 import { env, waitUntil } from "cloudflare:workers";
 
+import { createDb } from "#/lib/db";
 import { checkHealth } from "#/lib/health";
 
 export const Route = createFileRoute("/api/health/")({

@@ -1,4 +1,3 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
 import type { FileDiagnostic } from "@texfolia/latex";
 import { createContext, type ReactNode, useContext } from "react";
 import { useStore } from "zustand";
@@ -7,6 +6,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { Comments } from "#/hooks/project/use-comments";
 import type { SyntaxProblems } from "#/hooks/project/use-workspace-problems";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import type { CollaborativeFile } from "#/lib/collaboration/file";
 import type { EditorHandle } from "#/lib/editor/handle";
 import type { latexCompletion } from "#/lib/editor/latex/analysis/completion";

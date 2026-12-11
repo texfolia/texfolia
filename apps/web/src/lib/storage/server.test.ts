@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { mebibyte } from "@texfolia/contracts/plans";
+import { mebibyte } from "#/lib/billing/plans";
 
 import { checkProjectQuota } from "./server";
 

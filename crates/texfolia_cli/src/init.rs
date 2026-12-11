@@ -16,7 +16,7 @@ pub struct StarterFile {
     pub contents: &'static [u8],
 }
 
-/// A built-in project starter, embedded from `packages/templates/starters/<id>/`.
+/// A built-in project starter, embedded from `apps/web/src/lib/templates/starters/<id>/`.
 pub struct Starter {
     pub id: &'static str,
     pub title: &'static str,

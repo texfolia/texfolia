@@ -71,7 +71,7 @@ Other root commands: `build`, `test`, `test:unit`, `typecheck`, `lint`, `format`
 
 ## System design
 
-- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, themes and LaTeX libraries (analysis, tables, symbols, math, commands, keymaps) live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and rich-text conversion in `#/lib/rich-text`; the shadcn primitives live in the private `@texfolia/ui` package (`packages/ui`); R2 source objects (keys, uploads, limits, garbage collection) live in `#/lib/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`.
+- **Browser:** a CodeMirror workspace, with workers for analysis, formatting, and spelling and an IndexedDB offline cache. The editor's wiring, spelling, themes and LaTeX libraries (analysis, tables, symbols, math, commands, keymaps) live in `#/lib/editor` (feature code is under `apps/web/src/lib`), and rich-text conversion in `#/lib/rich-text`; the shadcn primitives live in `apps/web/src/components/ui`; R2 source objects (keys, uploads, limits, garbage collection) live in `#/lib/storage`; the project aggregate (CRUD, file-tree nodes, paths, metadata, search, and owner/organization access) lives in `#/lib/projects`; the app's compile client (source deltas, the `/api/compile` handlers, build events, logs, and history) lives in `#/lib/compile`; Yjs collaboration (the room, protocol, browser cache, and drafts) lives in `#/lib/collaboration`; Git integrations (actions against a linked GitHub or GitLab remote, remote URL parsing, and the platform adapters) live in `#/lib/git`; Stripe billing (plans, checkout, the portal and webhooks, entitlements, and AI usage metering) lives in `#/lib/billing`.
 - **Collaboration:** edits merge through Yjs in a Durable Object per project, then persist to R2.
 - **Web app:** TanStack Start on Cloudflare Workers (`texfolia.com`). Serves the landing, templates, pricing, and policy pages alongside the authenticated workspace. PostgreSQL holds accounts, the file tree, and build records. Agent orchestration lives in `#/lib/ai`. The runtime selects tools based on project permissions and chat mode, executes tool calls, and returns their results to the model.
 - **Compiler:** a Go service in a container image that runs latexmk with TeX Live for pdfLaTeX, XeLaTeX or LuaLaTeX, as each project chooses. It runs several compiles at once, each in a slot that keeps one project's sources and cache and runs TeX as its own account. The PDF streams back to the preview.
@@ -137,15 +137,14 @@ apps/
   compiler/            Compile service: Go, latexmk and TeX Live in one container image
   docs/                docs.texfolia.com: user guides and package docs (Next.js + Fumadocs)
   web/                 TanStack Start app: landing, pricing, policies, auth, projects, and the compile endpoint
-    src/lib/           App features: ai, auth, billing, builds, collaboration, comments,
+    src/components/ui/ Generated shadcn components
+    src/lib/           App features: ai, auth, billing, builds, collaboration, comments, db,
                        compile, editor, email, git, projects, references, settings,
-                       sharing, shortcuts, storage, theme, workspace
+                       sharing, shortcuts, storage, templates, theme, workspace
 docs/                  Contributor docs: development, architecture, features, operations, records
 packages/
   cli/                 The texfolia command: fmt and lint
   codemirror-lang-latex/ LaTeX and BibTeX language support for CodeMirror
-  contracts/           Schemas and plan prices shared by the apps
-  db/                  Drizzle schema, PostgreSQL client, and migrations
   fmt/                 LaTeX formatter: the Rust formatter as WebAssembly
   latex/               Toolchain core: Lezer parser, texfolia.toml config, diagnostics format
   latex-prose/         LaTeX prose extraction with source ranges, word counts

@@ -7,13 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": [
-    "docs",
-    "web",
-    "@texfolia/contracts",
-    "@texfolia/db",
-    "@texfolia/tsconfig",
-    "@texfolia/ui",
-    "texfolia-vscode"
-  ]
+  "ignore": ["docs", "web", "@texfolia/tsconfig", "texfolia-vscode"]
 }

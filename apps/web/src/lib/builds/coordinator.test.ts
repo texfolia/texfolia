@@ -3,9 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { unknownEngineTiming } from "@texfolia/contracts";
-
 import type { PushedPdf } from "#/lib/compile/pdf-frame";
+import { unknownEngineTiming } from "#/lib/compile/telemetry-schema";
 
 import {
   compactWireSnapshot,

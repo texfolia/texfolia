@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
 
 import { OrganizationSettings } from "#/components/settings/organization-settings";
+import { Button } from "#/components/ui/button";
 import { getOrganizations } from "#/lib/organizations/organization.functions";
 
 function OrganizationError() {

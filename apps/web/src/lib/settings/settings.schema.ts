@@ -1,3 +1,9 @@
+import * as v from "valibot";
+
+import {
+  appearanceSchema,
+  defaultAppearance,
+} from "#/lib/editor/themes/appearance";
 import {
   autoCompileDelays,
   editorFontSizes,
@@ -7,13 +13,7 @@ import {
   personalWordPattern,
   settingsDocumentSchema,
   type ThemeId,
-} from "@texfolia/contracts/settings";
-import * as v from "valibot";
-
-import {
-  appearanceSchema,
-  defaultAppearance,
-} from "#/lib/editor/themes/appearance";
+} from "#/lib/settings/settings-documents";
 import {
   shortcutIds,
   shortcutOverridesSchema,

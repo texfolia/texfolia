@@ -1,12 +1,4 @@
 import {
-  type ChartConfig,
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@texfolia/ui/components/chart";
-import {
   Area,
   AreaChart,
   Bar,
@@ -19,6 +11,14 @@ import {
   YAxis,
 } from "recharts";
 
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "#/components/ui/chart";
 import type {
   DailyAiPoint,
   DailyCompilePoint,

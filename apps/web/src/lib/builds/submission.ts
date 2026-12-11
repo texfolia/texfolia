@@ -1,5 +1,6 @@
-import { jobIdSchema } from "@texfolia/contracts";
 import * as v from "valibot";
+
+import { jobIdSchema } from "#/lib/builds/build-schema";
 
 import { type BuildInput, buildInputSchema } from "./build-input";
 import type {

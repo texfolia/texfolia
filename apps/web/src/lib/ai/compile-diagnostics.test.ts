@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { Diagnostic } from "@texfolia/contracts";
+import type { Diagnostic } from "#/lib/compile/diagnostics-schema";
 
 import {
   chooseDiagnostics,

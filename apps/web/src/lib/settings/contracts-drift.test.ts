@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
 
+import { editorKeymaps } from "#/lib/editor/keymaps/keymaps";
+import { themeCatalog } from "#/lib/editor/themes/themes";
 import {
   editorKeymaps as contractKeymaps,
   shortcutActionIds,
   themeIds,
-} from "@texfolia/contracts/settings";
-
-import { editorKeymaps } from "#/lib/editor/keymaps/keymaps";
-import { themeCatalog } from "#/lib/editor/themes/themes";
+} from "#/lib/settings/settings-documents";
 import { shortcutIds } from "#/lib/shortcuts/shortcuts";
 
 // settings.json and keybindings.json name these; the schemas must list them all.

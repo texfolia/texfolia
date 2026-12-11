@@ -1,5 +1,3 @@
-import { Button } from "@texfolia/ui/components/button";
-import { InputGroupAddon } from "@texfolia/ui/components/input-group";
 import { Extension } from "@tiptap/core";
 import { Placeholder } from "@tiptap/extensions";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -16,6 +14,8 @@ import {
   useState,
 } from "react";
 
+import { Button } from "#/components/ui/button";
+import { InputGroupAddon } from "#/components/ui/input-group";
 import {
   parsePrompt,
   promptExtensions,

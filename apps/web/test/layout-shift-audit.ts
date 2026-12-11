@@ -8,6 +8,9 @@ import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Miniflare } from "miniflare";
+import { type BrowserContext, chromium, type Page } from "playwright";
+
 import {
   invitation,
   member,
@@ -15,9 +18,7 @@ import {
   projectNode,
   session,
   user,
-} from "@texfolia/db/schema";
-import { Miniflare } from "miniflare";
-import { type BrowserContext, chromium, type Page } from "playwright";
+} from "#/lib/db/schema";
 
 import { createProject } from "../src/lib/projects/projects.server";
 import { createShareLink } from "../src/lib/sharing/project-share-links.server";

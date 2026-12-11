@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 
-import type { Db } from "@texfolia/db";
-import { projectGit, projectNode } from "@texfolia/db/schema";
-
+import type { Db } from "#/lib/db";
+import { projectGit, projectNode } from "#/lib/db/schema";
 import type { lockProject } from "#/lib/projects/access";
 import type { SourceBucket } from "#/lib/storage/server";
 

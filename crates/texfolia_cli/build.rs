@@ -1,4 +1,4 @@
-//! Embeds the built-in project starters from `packages/templates/starters`,
+//! Embeds the built-in project starters from `apps/web/src/lib/templates/starters`,
 //! the same folders the web app reads, so `texfolia init` works offline and
 //! never drifts from the new-project dialog.
 
@@ -18,7 +18,7 @@ struct Starter {
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let starters_dir = manifest_dir.join("../../packages/templates/starters");
+    let starters_dir = manifest_dir.join("../../apps/web/src/lib/templates/starters");
     let starters_dir = starters_dir
         .canonicalize()
         .unwrap_or_else(|err| panic!("can't read {}: {err}", starters_dir.display()));

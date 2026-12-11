@@ -10,27 +10,27 @@ import {
   IconUserShare,
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
+import { lazy, Suspense, useId, useState } from "react";
+import * as v from "valibot";
+
+import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
+} from "#/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
-import { Input } from "@texfolia/ui/components/input";
-import { Label } from "@texfolia/ui/components/label";
-import { toast } from "@texfolia/ui/components/toast";
-import { lazy, Suspense, useId, useState } from "react";
-import * as v from "valibot";
-
+} from "#/components/ui/dropdown-menu";
+import { Input } from "#/components/ui/input";
+import { Label } from "#/components/ui/label";
+import { toast } from "#/components/ui/toast";
 import { projectPaths } from "#/lib/projects/paths";
 import {
   duplicateProject,

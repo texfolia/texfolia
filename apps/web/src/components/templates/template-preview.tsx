@@ -1,5 +1,6 @@
-import type { StarterSummary } from "@texfolia/templates";
 import { cn } from "cn";
+
+import type { StarterSummary } from "#/lib/templates";
 
 /** A starter's first page on white, letterboxed to a portrait frame. */
 export function TemplatePreview({

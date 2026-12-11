@@ -1,15 +1,15 @@
-import {
-  type CompileEngine,
-  compileEngineSchema,
-  defaultCompileEngine,
-} from "@texfolia/contracts";
-import type { CompileSource } from "@texfolia/contracts/compiler";
-import type { Db } from "@texfolia/db";
-import { project, projectNode } from "@texfolia/db/schema";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
+import type { CompileSource } from "#/lib/builds/compiler-protocol";
+import {
+  type CompileEngine,
+  compileEngineSchema,
+  defaultCompileEngine,
+} from "#/lib/compile/engines";
+import type { Db } from "#/lib/db";
+import { project, projectNode } from "#/lib/db/schema";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
   assertProjectSourcePaths,

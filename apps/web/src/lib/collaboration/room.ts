@@ -1,9 +1,3 @@
-import { createDb, type Db } from "@texfolia/db";
-import {
-  project,
-  projectCollaboration,
-  projectNode,
-} from "@texfolia/db/schema";
 import { DurableObject } from "cloudflare:workers";
 import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
@@ -18,6 +12,8 @@ import {
 import type { CompileResult } from "#/lib/builds/compile-request";
 import type { SavedSource } from "#/lib/builds/source-tree";
 import { createCommentAnchor } from "#/lib/comments/anchor";
+import { createDb, type Db } from "#/lib/db";
+import { project, projectCollaboration, projectNode } from "#/lib/db/schema";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { formatChanges } from "#/lib/editor/latex/format-changes";
 import type { GitAction } from "#/lib/git/schema";

@@ -1,4 +1,3 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
 import {
   useCallback,
   useEffect,
@@ -8,6 +7,7 @@ import {
 } from "react";
 
 import { preloadPdfViewer } from "#/components/project/pdf-preload";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import { trackCompilePreview } from "#/lib/compile/compile-telemetry";
 import type { PushedPdf } from "#/lib/compile/pdf-frame";
 import {

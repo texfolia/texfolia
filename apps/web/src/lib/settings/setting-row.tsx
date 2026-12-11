@@ -1,7 +1,8 @@
 import { IconRotate } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
 import { cn } from "cn";
 import type { ReactNode } from "react";
+
+import { Button } from "#/components/ui/button";
 
 /**
  * One setting, as VS Code lists them: its category and title, what it does,

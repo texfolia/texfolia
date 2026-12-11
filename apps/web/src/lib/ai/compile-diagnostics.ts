@@ -1,4 +1,4 @@
-import type { Diagnostic } from "@texfolia/contracts";
+import type { Diagnostic } from "#/lib/compile/diagnostics-schema";
 
 /**
  * What the assistant reads of a build's diagnostics, in tokens. The whole

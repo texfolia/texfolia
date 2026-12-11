@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { starterCatalog } from "@texfolia/templates/catalog";
 
 import { Page } from "#/components/page";
 import { TemplatePreview } from "#/components/templates/template-preview";
 import { pageHead } from "#/lib/head";
+import { starterCatalog } from "#/lib/templates/catalog";
 
 function TemplatesPage() {
   return (

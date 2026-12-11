@@ -14,6 +14,10 @@ import {
   startAuthorization,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { eq } from "drizzle-orm";
+import { Miniflare } from "miniflare";
+import * as v from "valibot";
+
 import {
   jwks,
   member,
@@ -23,10 +27,7 @@ import {
   rateLimit,
   session,
   user,
-} from "@texfolia/db/schema";
-import { eq } from "drizzle-orm";
-import { Miniflare } from "miniflare";
-import * as v from "valibot";
+} from "#/lib/db/schema";
 
 import {
   disconnectApp,

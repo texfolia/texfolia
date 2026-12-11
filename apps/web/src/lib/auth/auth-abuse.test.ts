@@ -1,10 +1,10 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import assert from "node:assert/strict";
 
-import { createDb } from "@texfolia/db";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 
+import { createDb } from "#/lib/db";
 import type { EmailMessage } from "#/lib/email/delivery";
 import { verifyEmailEmail } from "#/lib/email/messages";
 

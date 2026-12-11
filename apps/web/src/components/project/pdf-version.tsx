@@ -1,7 +1,7 @@
-import { Button } from "@texfolia/ui/components/button";
 import { type ComponentProps, useMemo } from "react";
 import { Document } from "react-pdf";
 
+import { Button } from "#/components/ui/button";
 import type {
   PdfVersion as Version,
   PdfVersions,

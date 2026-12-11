@@ -4,9 +4,8 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogTitle,
-} from "@texfolia/ui/components/alert-dialog";
-import { Button } from "@texfolia/ui/components/button";
-
+} from "#/components/ui/alert-dialog";
+import { Button } from "#/components/ui/button";
 import {
   useSettings,
   useSettingsDirty,

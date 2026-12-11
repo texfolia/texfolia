@@ -1,17 +1,5 @@
 import { Buffer } from "node:buffer";
 
-import {
-  compileEngineSchema,
-  defaultCompileEngine,
-  maxProjectFiles,
-  sourcePathSchema,
-} from "@texfolia/contracts";
-import {
-  inlineSourceSchema,
-  maxInlineRequestBytes,
-  maxInlineSourceBytes,
-} from "@texfolia/contracts/compiler";
-import type { Db } from "@texfolia/db";
 import * as v from "valibot";
 
 import { withPrepaidCompile } from "#/lib/billing/prepaid-compile.server";
@@ -20,9 +8,20 @@ import {
   createCompilerEngine,
   createStickyCompilerFetch,
 } from "#/lib/builds/compiler";
+import {
+  inlineSourceSchema,
+  maxInlineRequestBytes,
+  maxInlineSourceBytes,
+} from "#/lib/builds/compiler-protocol";
 import { checkCompileAdmission, withCompileUsage } from "#/lib/builds/limits";
 import type { LivePdf } from "#/lib/builds/live-pdf";
 import { HttpError } from "#/lib/builds/types";
+import {
+  compileEngineSchema,
+  defaultCompileEngine,
+} from "#/lib/compile/engines";
+import type { Db } from "#/lib/db";
+import { maxProjectFiles, sourcePathSchema } from "#/lib/projects/path-policy";
 
 import { readJsonBody } from "./json-body";
 import { compileKeyOwner } from "./keys.server";

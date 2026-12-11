@@ -1,10 +1,11 @@
-import { compileEngineSchema, sourcePathSchema } from "@texfolia/contracts";
+import * as v from "valibot";
+
 import {
   compileSourcesSchema,
   type InlineCompileJob,
-} from "@texfolia/contracts/compiler";
-import * as v from "valibot";
-
+} from "#/lib/builds/compiler-protocol";
+import { compileEngineSchema } from "#/lib/compile/engines";
+import { sourcePathSchema } from "#/lib/projects/path-policy";
 import { hashSource } from "#/lib/storage";
 
 // What a build compiles: the project as it is saved.

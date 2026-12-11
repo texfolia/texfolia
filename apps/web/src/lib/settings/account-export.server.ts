@@ -1,4 +1,9 @@
-import type { Db } from "@texfolia/db";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import * as v from "valibot";
+
+import { storedMessageSchema } from "#/lib/ai/threads";
+import { nanoDollars } from "#/lib/billing/usage";
+import type { Db } from "#/lib/db";
 import {
   account,
   aiMessage,
@@ -15,12 +20,7 @@ import {
   tag,
   user,
   userSettings,
-} from "@texfolia/db/schema";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import * as v from "valibot";
-
-import { storedMessageSchema } from "#/lib/ai/threads";
-import { nanoDollars } from "#/lib/billing/usage";
+} from "#/lib/db/schema";
 import { projectPaths } from "#/lib/projects/paths";
 import type { SourceBucket } from "#/lib/storage/server";
 import { type ZipEntry, zipStream } from "#/lib/storage/zip";

@@ -1,9 +1,9 @@
-import type { Db } from "@texfolia/db";
-import { project, projectJob } from "@texfolia/db/schema";
 import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { buildsFor } from "#/lib/builds/client";
 import { reconcileProjectJob } from "#/lib/builds/job-persistence.server";
+import type { Db } from "#/lib/db";
+import { project, projectJob } from "#/lib/db/schema";
 
 type StoredJob = Pick<
   typeof projectJob.$inferSelect,

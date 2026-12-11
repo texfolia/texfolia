@@ -1,6 +1,6 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import {
   syncTexArtifact,

@@ -1,16 +1,16 @@
-import type { Db } from "@texfolia/db";
+import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type * as v from "valibot";
+
+import { notifyProjectCommentChanged } from "#/lib/builds/client";
+import type { Db } from "#/lib/db";
 import {
   projectComment,
   projectCommentMention,
   projectCommentThread,
   projectNode,
   user,
-} from "@texfolia/db/schema";
-import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
-import type * as v from "valibot";
-
-import { notifyProjectCommentChanged } from "#/lib/builds/client";
+} from "#/lib/db/schema";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   type AccessibleProjectPerson,

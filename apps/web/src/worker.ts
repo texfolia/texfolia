@@ -1,8 +1,8 @@
 import handler from "@tanstack/react-start/server-entry";
-import { createDb, type Db } from "@texfolia/db";
 import { withEnv } from "cloudflare:workers";
 
 import { handleBuildQueue } from "#/lib/builds/project-builds.server";
+import { createDb, type Db } from "#/lib/db";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import {
@@ -81,6 +81,12 @@ export default {
           const { collectProjectSources } =
             await import("./lib/projects/project-source.server");
           await collectProjectSources({ db, bucket, collaboration });
+        }),
+      () =>
+        withDb(env, async (db) => {
+          const { collectDiscardedTemplates } =
+            await import("#/lib/templates/hosted.server");
+          await collectDiscardedTemplates(db, bucket);
         }),
       () =>
         withDb(env, async (db) => {

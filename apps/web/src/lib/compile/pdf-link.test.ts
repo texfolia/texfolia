@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Db } from "@texfolia/db";
+import type { Db } from "#/lib/db";
 
 import {
   pdfLinkSeconds,

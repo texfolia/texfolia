@@ -1,9 +1,9 @@
-import type { planSchema } from "@texfolia/contracts";
-import { compileRollingWindowMs, planLimits } from "@texfolia/contracts/plans";
 import * as v from "valibot";
 
 import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
+import { compileRollingWindowMs, planLimits } from "#/lib/billing/plans";
 import { BillingError } from "#/lib/billing/usage";
+import type { planSchema } from "#/lib/compile/telemetry-schema";
 
 import type { RejectedBuild } from "./submission";
 import { EngineError, HttpError } from "./types";

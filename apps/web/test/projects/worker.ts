@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 
-import { createDb, type Db } from "@texfolia/db";
+import { CONFIG_FILENAME } from "@texfolia/latex";
+import { and, eq } from "drizzle-orm";
+import * as v from "valibot";
+
+import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
+import { createDb, type Db } from "#/lib/db";
 import {
   member,
   organization,
@@ -10,13 +15,7 @@ import {
   projectShareLink,
   tag,
   user,
-} from "@texfolia/db/schema";
-import { CONFIG_FILENAME } from "@texfolia/latex";
-import { findStarter } from "@texfolia/templates";
-import { and, eq } from "drizzle-orm";
-import * as v from "valibot";
-
-import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
+} from "#/lib/db/schema";
 import { projectPaths } from "#/lib/projects/paths";
 import {
   projectTagsSchema,
@@ -24,6 +23,7 @@ import {
 } from "#/lib/projects/project.schema";
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
+import { findStarter } from "#/lib/templates";
 
 import { sharePrincipal } from "../../src/lib/projects/access";
 import { duplicateProject } from "../../src/lib/projects/duplicate.server";

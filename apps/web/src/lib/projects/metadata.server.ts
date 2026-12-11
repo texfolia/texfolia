@@ -1,8 +1,8 @@
-import type { Db } from "@texfolia/db";
-import { projectGit, type projectNode } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 
 import { commentsVersion } from "#/lib/comments/project-comments.server";
+import type { Db } from "#/lib/db";
+import { projectGit, type projectNode } from "#/lib/db/schema";
 
 import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
 

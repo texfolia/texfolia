@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { nodeNameSchema } from "@texfolia/contracts";
 import * as v from "valibot";
 
+import { nodeNameSchema } from "#/lib/projects/path-policy";
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 
 import type { ProjectNode } from "./paths";

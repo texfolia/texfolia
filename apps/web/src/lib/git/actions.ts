@@ -1,17 +1,17 @@
-import type { ProductPlan } from "@texfolia/contracts/plans";
-import type { Db } from "@texfolia/db";
-import {
-  account,
-  projectCollaboration,
-  projectGit,
-  projectNode,
-} from "@texfolia/db/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
 import { projectPlan } from "#/lib/billing/entitlements";
+import type { ProductPlan } from "#/lib/billing/plans";
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
+import type { Db } from "#/lib/db";
+import {
+  account,
+  projectCollaboration,
+  projectGit,
+  projectNode,
+} from "#/lib/db/schema";
 import { ByteBudget } from "#/lib/map-limit";
 import {
   isProjectManager,

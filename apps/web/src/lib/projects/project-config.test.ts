@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 
-import { compileEngines } from "@texfolia/contracts";
 import {
   compileEngines as configEngines,
   spellingLanguages as configLanguages,
 } from "@texfolia/latex";
 import { parseConfig } from "@texfolia/lint";
 
+import { compileEngines } from "#/lib/compile/engines";
 import { spellingLanguages } from "#/lib/editor/spelling/languages";
 
 import { configValueProblem, projectSettings } from "./project-config";

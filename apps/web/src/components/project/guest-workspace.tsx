@@ -1,8 +1,8 @@
 import { IconEye, IconFile, IconFileText } from "@tabler/icons-react";
-import type { BuildSnapshot } from "@texfolia/contracts";
 import { cn } from "cn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import { CollaborationConnection } from "#/lib/collaboration/connection";
 import { ProjectBuildEvents } from "#/lib/compile/project-build-events";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";

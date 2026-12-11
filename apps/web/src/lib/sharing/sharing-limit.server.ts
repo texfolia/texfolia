@@ -1,6 +1,6 @@
-import { sharingLimit } from "@texfolia/db/schema";
 import { eq, sql } from "drizzle-orm";
 
+import { sharingLimit } from "#/lib/db/schema";
 import type { ProjectTransaction } from "#/lib/projects/access";
 
 export const sharingEmailLimits = { minute: 10, day: 50 } as const;

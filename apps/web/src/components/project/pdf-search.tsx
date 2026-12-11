@@ -1,8 +1,8 @@
 import { IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
-import { Input } from "@texfolia/ui/components/input";
 import { useEffect, useRef } from "react";
 
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import type { usePdfSearch } from "#/hooks/project/use-pdf-search";
 
 export function PdfSearch({

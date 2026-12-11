@@ -1,23 +1,23 @@
-import { Button } from "@texfolia/ui/components/button";
+import { useMemo, useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
-} from "@texfolia/ui/components/context-menu";
+} from "#/components/ui/context-menu";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@texfolia/ui/components/dialog";
-import { Input } from "@texfolia/ui/components/input";
+} from "#/components/ui/dialog";
+import { Input } from "#/components/ui/input";
 import {
   NativeSelect,
   NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import { toast } from "@texfolia/ui/components/toast";
-import { useMemo, useState } from "react";
-
+} from "#/components/ui/native-select";
+import { toast } from "#/components/ui/toast";
 import { renamedProjectNodes } from "#/lib/projects/paths";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import { useProjectFiles } from "#/lib/workspace/project-files-provider";

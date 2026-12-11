@@ -1,10 +1,10 @@
-import type { Db } from "@texfolia/db";
 import { type createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { organization } from "better-auth/plugins/organization";
 import * as v from "valibot";
 
 import type { AuditWriter } from "#/lib/audit/audit.server";
 import { forgetCompilePlans } from "#/lib/builds/plans.server";
+import type { Db } from "#/lib/db";
 import type { DeliverEmail } from "#/lib/email/delivery";
 import { invitationEmail } from "#/lib/email/messages";
 import {

@@ -1,10 +1,9 @@
 import { IconChevronsUp, IconLogout } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@texfolia/ui/components/avatar";
+import { useState } from "react";
+
+import { ConfirmAlert } from "#/components/confirm-dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,15 +12,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
+} from "#/components/ui/dropdown-menu";
 import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-} from "@texfolia/ui/components/sidebar";
-import { useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
+} from "#/components/ui/sidebar";
 import { authClient } from "#/lib/auth/auth-client";
 import {
   clearCollaborationCaches,

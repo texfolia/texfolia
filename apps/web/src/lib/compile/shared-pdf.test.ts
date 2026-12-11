@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { BuildSnapshot } from "@texfolia/contracts";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 
 import {
   type BuildRef,

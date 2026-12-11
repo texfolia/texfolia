@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 
-import type { BuildSnapshot } from "@texfolia/contracts";
 import * as v from "valibot";
 import * as Y from "yjs";
 
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import {
   type CompileMessage,
   type CompileReply,

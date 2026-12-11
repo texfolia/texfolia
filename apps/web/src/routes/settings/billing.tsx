@@ -1,16 +1,16 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { paidPlans } from "@texfolia/contracts/plans";
-import { Button } from "@texfolia/ui/components/button";
-import { Input } from "@texfolia/ui/components/input";
 import { useRef, useState } from "react";
 
 import { PrepaidBilling } from "#/components/settings/prepaid-billing";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth/auth-client";
 import {
   getBilling,
   saveOrganizationCap,
 } from "#/lib/billing/billing.functions";
 import { PaymentIssueBanner } from "#/lib/billing/payment-issue-banner";
+import { paidPlans } from "#/lib/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,

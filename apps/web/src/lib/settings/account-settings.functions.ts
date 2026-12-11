@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
-import { account } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { dollarCapSchema } from "#/lib/ai/schema";
 import { ensureSession } from "#/lib/auth/auth.functions";
+import { account } from "#/lib/db/schema";
 
 export const getConnections = createServerFn({ method: "GET" }).handler(
   async ({ context }) => {

@@ -4,16 +4,12 @@
   "initialVersions": {
     "texfolia": "0.0.0",
     "@texfolia/codemirror-lang-latex": "0.0.0",
-    "@texfolia/contracts": "0.0.0",
-    "@texfolia/db": "0.0.0",
     "@texfolia/fmt": "0.0.0",
     "@texfolia/latex": "0.0.0",
     "@texfolia/latex-prose": "0.0.0",
     "@texfolia/lint": "0.0.0",
     "@texfolia/synctex": "0.0.0",
     "@texfolia/tsconfig": "0.0.0",
-    "@texfolia/templates": "0.0.0",
-    "@texfolia/ui": "0.0.0",
     "texfolia-vscode": "0.1.0"
   },
   "changesets": [

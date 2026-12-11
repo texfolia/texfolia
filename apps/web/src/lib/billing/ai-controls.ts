@@ -1,4 +1,7 @@
-import type { Db } from "@texfolia/db";
+import { and, eq, gte, sql } from "drizzle-orm";
+
+import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+import type { Db } from "#/lib/db";
 import {
   aiOrganizationMember,
   aiOrganizationSettings,
@@ -6,10 +9,7 @@ import {
   aiRun,
   member,
   user,
-} from "@texfolia/db/schema";
-import { and, eq, gte, sql } from "drizzle-orm";
-
-import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+} from "#/lib/db/schema";
 import { hasOrgRole, isOrgAdmin, mainOrgRole } from "#/lib/organizations/roles";
 
 import {

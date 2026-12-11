@@ -1,5 +1,3 @@
-import type { Db } from "@texfolia/db";
-import { project, projectNode, user } from "@texfolia/db/schema";
 import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
@@ -8,6 +6,8 @@ import {
   cleanupDeletedCollaboration,
   type CollaborationCleanup,
 } from "#/lib/collaboration/cleanup";
+import type { Db } from "#/lib/db";
+import { project, projectNode, user } from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import { retireSources } from "#/lib/storage/server";
 

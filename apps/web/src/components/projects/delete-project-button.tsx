@@ -1,7 +1,7 @@
-import { toast } from "@texfolia/ui/components/toast";
 import { useState } from "react";
 
 import { ConfirmAlert } from "#/components/confirm-dialog";
+import { toast } from "#/components/ui/toast";
 import { type Project, restoreProject } from "#/lib/projects/project.functions";
 import { trashRetentionDays } from "#/lib/projects/project.schema";
 

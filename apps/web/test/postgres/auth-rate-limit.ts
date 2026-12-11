@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 
-import { createDb } from "@texfolia/db";
-import { rateLimit } from "@texfolia/db/schema";
 import { like } from "drizzle-orm";
+
+import { createDb } from "#/lib/db";
+import { rateLimit } from "#/lib/db/schema";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import { authFixtureBindings } from "../harness";

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Button } from "@texfolia/ui/components/button";
 
 import { UsageDashboardView } from "#/components/settings/usage-dashboard";
+import { Button } from "#/components/ui/button";
 import { getUsageDashboard } from "#/lib/billing/billing.functions";
 import { type UsagePeriod, usagePeriods } from "#/lib/billing/usage-analytics";
 

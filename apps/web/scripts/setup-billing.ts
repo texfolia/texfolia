@@ -1,6 +1,6 @@
-import { paidPlans } from "@texfolia/contracts/plans";
 import Stripe from "stripe";
 
+import { paidPlans } from "#/lib/billing/plans";
 import {
   aiMeterSettings,
   defaultAiMeterEventName,

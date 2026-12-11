@@ -1,4 +1,7 @@
-import type { Db } from "@texfolia/db";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+
+import { trackStorageChange } from "#/lib/billing/prepaid.server";
+import type { Db } from "#/lib/db";
 import {
   member,
   project,
@@ -7,10 +10,7 @@ import {
   projectNode,
   projectShareGrant,
   projectTeam,
-} from "@texfolia/db/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
-
-import { trackStorageChange } from "#/lib/billing/prepaid.server";
+} from "#/lib/db/schema";
 import { mapLimit } from "#/lib/map-limit";
 import { retireSources } from "#/lib/storage/server";
 

@@ -1,21 +1,3 @@
-import { Button } from "@texfolia/ui/components/button";
-import { Checkbox } from "@texfolia/ui/components/checkbox";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-} from "@texfolia/ui/components/field";
-import { Input } from "@texfolia/ui/components/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@texfolia/ui/components/native-select";
-import {
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-} from "@texfolia/ui/components/popover";
 import { cn } from "cn";
 import {
   type FormEvent,
@@ -27,6 +9,24 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "#/components/ui/field";
+import { Input } from "#/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "#/components/ui/native-select";
+import {
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+} from "#/components/ui/popover";
 import {
   captionProblem,
   defaultFigureWidth,

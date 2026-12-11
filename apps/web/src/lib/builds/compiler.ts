@@ -1,9 +1,6 @@
-import {
-  type CompileEngine,
-  type EngineTiming,
-  engineTimingSchema,
-  unknownEngineTiming,
-} from "@texfolia/contracts";
+import * as v from "valibot";
+
+import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
 import {
   compileArchiveType,
   compileHeaders,
@@ -15,10 +12,13 @@ import {
   readCompilePlacement,
   readCompileRejection,
   readCompileResponse,
-} from "@texfolia/contracts/compiler";
-import * as v from "valibot";
-
-import { compileLimitMessage } from "#/lib/billing/plan-limit-messages";
+} from "#/lib/builds/compiler-protocol";
+import type { CompileEngine } from "#/lib/compile/engines";
+import {
+  type EngineTiming,
+  engineTimingSchema,
+  unknownEngineTiming,
+} from "#/lib/compile/telemetry-schema";
 
 import { pdfPath } from "./artifacts";
 import type { BuildInput, InlineBuildInput } from "./build-input";

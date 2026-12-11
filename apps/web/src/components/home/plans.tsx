@@ -1,6 +1,7 @@
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
-import { freePlan, paidPlans } from "@texfolia/contracts/plans";
+
+import { freePlan, paidPlans } from "#/lib/billing/plans";
 
 const plans = [
   {

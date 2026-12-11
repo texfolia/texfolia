@@ -1,10 +1,10 @@
 import { IconX } from "@tabler/icons-react";
-import type { BuildSnapshot } from "@texfolia/contracts";
-import { Button } from "@texfolia/ui/components/button";
-import { toast } from "@texfolia/ui/components/toast";
 import { memo, type RefObject, useMemo, useState } from "react";
 
+import { Button } from "#/components/ui/button";
+import { toast } from "#/components/ui/toast";
 import { useHasBeen } from "#/hooks/use-has-been";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import type { ProjectNode } from "#/lib/projects/project.functions";
 import type { SourceFiles } from "#/lib/storage";

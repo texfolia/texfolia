@@ -3,25 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  buildSnapshotSchema,
-  maxProjectFiles,
-  projectFileLimitMessage,
-} from "@texfolia/contracts";
-import { compileHeaders } from "@texfolia/contracts/compiler";
-import {
-  projectCollaborator,
-  projectJob,
-  projectNode,
-  session,
-  subscription,
-  user,
-} from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
 import { msPerHour, type PrepaidPricing } from "#/lib/billing/prepaid-pricing";
+import { buildSnapshotSchema } from "#/lib/builds/build-schema";
+import { compileHeaders } from "#/lib/builds/compiler-protocol";
 import { readSourceTree } from "#/lib/builds/source-tree";
 import {
   compileHistoryLimit,
@@ -31,7 +19,19 @@ import {
   timelineRetentionMs,
 } from "#/lib/compile/compile-history";
 import { createCompileKey } from "#/lib/compile/keys.server";
+import {
+  projectCollaborator,
+  projectJob,
+  projectNode,
+  session,
+  subscription,
+  user,
+} from "#/lib/db/schema";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
+import {
+  maxProjectFiles,
+  projectFileLimitMessage,
+} from "#/lib/projects/path-policy";
 import { hashSource } from "#/lib/storage";
 
 import { lockProject, sharePrincipal } from "../src/lib/projects/access";

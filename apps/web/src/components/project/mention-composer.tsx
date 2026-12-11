@@ -1,9 +1,3 @@
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@texfolia/ui/components/avatar";
-import { InputGroup } from "@texfolia/ui/components/input-group";
 import { cn } from "cn";
 import {
   type ClipboardEvent,
@@ -15,6 +9,8 @@ import {
   useState,
 } from "react";
 
+import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
+import { InputGroup } from "#/components/ui/input-group";
 import {
   formatMentionToken,
   type MentionCandidate,

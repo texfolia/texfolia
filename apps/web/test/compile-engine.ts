@@ -4,22 +4,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import * as v from "valibot";
+
 import {
   buildSnapshotSchema,
-  type CompileEngine,
   type CompileJob,
   compileJobSchema,
-} from "@texfolia/contracts";
+} from "#/lib/builds/build-schema";
 import {
   compileHeaders,
   type CompileJob as CompilerJob,
   compileJobSchema as compilerJobSchema,
-} from "@texfolia/contracts/compiler";
-import { starters } from "@texfolia/templates";
-import { convertV4MiniflareOptions, Miniflare } from "miniflare";
-import * as v from "valibot";
-
+} from "#/lib/builds/compiler-protocol";
+import type { CompileEngine } from "#/lib/compile/engines";
 import { decodePdfFrame, type PushedPdf } from "#/lib/compile/pdf-frame";
+import { starters } from "#/lib/templates";
 
 import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";

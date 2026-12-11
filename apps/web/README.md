@@ -68,7 +68,7 @@ Run with `bun run --cwd apps/web <command>`.
 | `test:<suite>`    | Browser and database suites in `test/`, such as `test:login`   |
 | `typecheck`       | `tsc --noEmit`                                                 |
 | `generate-routes` | Rewrite `src/routeTree.gen.ts`                                 |
-| `auth:schema`     | Regenerate the Better Auth tables in `packages/db`             |
+| `auth:schema`     | Regenerate the Better Auth tables in `src/lib/db`              |
 | `billing:setup`   | Create or reuse the Stripe sandbox prices                      |
 | `cf:typegen`      | Rewrite `worker-configuration.d.ts` after changing bindings    |
 
@@ -105,12 +105,10 @@ scripts/            Asset copying, route generation and billing setup
   tools are thin adapters that call it directly, never each other over HTTP.
   Project tools for the assistant and MCP are defined once in
   `lib/ai/tools.server.ts`.
-- **shadcn primitives** live in the private
-  [`@texfolia/ui`](../../packages/ui/README.md) package and are imported as
-  `@texfolia/ui/components/<name>`. They stay as generated so that `shadcn add`
-  can update them; run it here and the CLI puts primitives in `packages/ui` and
-  blocks in `src/components`. Product UI, including compositions such as the
-  assistant's `ModelSelector` and `Tool`, stays in the app.
+- **shadcn components** live in `src/components/ui`. Run `shadcn add` from
+  `apps/web` to add or update components. Import them as
+  `#/components/ui/<name>`. Product compositions such as the assistant's
+  `ModelSelector` live with their features.
 - **`src/lib/<feature>/`** owns everything a feature shares between routes:
   server setup, server functions, browser clients, stores, providers, the UI
   more than one route uses, and the tests beside them. `lib/auth/` holds Better

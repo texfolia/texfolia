@@ -85,7 +85,10 @@ for (const file of files) {
   }
 }
 
-const workspaceStylesheet = "apps/web/src/components/project/workspace.css";
+const scopedStylesheets = new Set([
+  "apps/web/src/components/project/workspace.css",
+  "apps/web/src/motion.css",
+]);
 
 for (const file of files.filter(
   (file) =>
@@ -93,8 +96,7 @@ for (const file of files.filter(
     file.endsWith(".css") &&
     existsSync(resolve(root, file)),
 )) {
-  // Workspace-only Dockview and Tiptap/ProseMirror rules stay out of global styles.css.
-  if (file === workspaceStylesheet) continue;
+  if (scopedStylesheets.has(file)) continue;
   if (file !== "apps/web/src/styles.css") {
     errors.push(
       `${file}: put styles in Tailwind classes, theme tokens, or @utility in styles.css`,

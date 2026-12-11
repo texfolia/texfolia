@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildSnapshotSchema } from "@texfolia/contracts";
 import * as v from "valibot";
+
+import { buildSnapshotSchema } from "#/lib/builds/build-schema";
 
 import {
   loadSyncTex,

@@ -3,22 +3,6 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  aiFinding,
-  aiMessage,
-  aiRequest,
-  aiRun,
-  aiThread,
-  project,
-  projectCollaborator,
-  projectComment,
-  projectCommentThread,
-  projectGit,
-  projectNode,
-  session,
-  subscription,
-  user,
-} from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -36,6 +20,22 @@ import {
   encodeMultiplexClientMessage,
   scratchpadId,
 } from "#/lib/collaboration/protocol";
+import {
+  aiFinding,
+  aiMessage,
+  aiRequest,
+  aiRun,
+  aiThread,
+  project,
+  projectCollaborator,
+  projectComment,
+  projectCommentThread,
+  projectGit,
+  projectNode,
+  session,
+  subscription,
+  user,
+} from "#/lib/db/schema";
 import { GitRepository } from "#/lib/git/repository";
 import { memoryFiles, repositoryArchive } from "#/lib/git/testing";
 import { hashSource } from "#/lib/storage";

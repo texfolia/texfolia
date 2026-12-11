@@ -3,15 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  account,
-  project,
-  projectCollaborator,
-  projectGit,
-  projectNode,
-  session,
-  user,
-} from "@texfolia/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { Miniflare } from "miniflare";
 import * as v from "valibot";
@@ -21,6 +12,15 @@ import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
 } from "#/lib/collaboration/protocol";
+import {
+  account,
+  project,
+  projectCollaborator,
+  projectGit,
+  projectNode,
+  session,
+  user,
+} from "#/lib/db/schema";
 import { type GitProvider, gitProvider } from "#/lib/git/providers";
 import { gitHttp, GitRepository } from "#/lib/git/repository";
 import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";

@@ -1,6 +1,6 @@
-import { Button } from "@texfolia/ui/components/button";
 import { useSyncExternalStore } from "react";
 
+import { Button } from "#/components/ui/button";
 import { packageInsertion } from "#/lib/editor/symbols/symbols";
 
 import type { SymbolPreambleSource } from "./symbol-palette";

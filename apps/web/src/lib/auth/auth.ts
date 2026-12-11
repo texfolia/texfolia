@@ -3,8 +3,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
-import type { Db } from "@texfolia/db";
-import * as schema from "@texfolia/db/schema";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { lastLoginMethod } from "better-auth/plugins";
@@ -23,6 +21,8 @@ import {
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
 import { forgetCompilePlans } from "#/lib/builds/plans.server";
+import type { Db } from "#/lib/db";
+import * as schema from "#/lib/db/schema";
 import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,

@@ -1,4 +1,4 @@
-import { maxPdfBytes } from "@texfolia/contracts";
+import { maxPdfBytes } from "#/lib/builds/build-schema";
 
 /**
  * A PDF on its way to storage. It keeps every byte that has arrived, so a

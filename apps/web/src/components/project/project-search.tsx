@@ -6,8 +6,6 @@ import {
   IconRegex,
   IconReplace,
 } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
-import { Input } from "@texfolia/ui/components/input";
 import {
   useDeferredValue,
   useEffect,
@@ -17,6 +15,8 @@ import {
   useState,
 } from "react";
 
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { useDraftSources } from "#/hooks/project/use-draft-sources";
 import { createSearchWorker } from "#/lib/editor/latex/workers";
 import { mapLimit } from "#/lib/map-limit";

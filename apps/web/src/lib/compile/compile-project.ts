@@ -1,15 +1,17 @@
-import {
-  type CompilePassMode,
-  compilePassModeSchema,
-  type Diagnostic,
-  diagnosticSchema,
-} from "@texfolia/contracts";
 import * as v from "valibot";
 
 import type {
   CompileMessage,
   CompileReply,
 } from "#/lib/collaboration/protocol";
+import {
+  type Diagnostic,
+  diagnosticSchema,
+} from "#/lib/compile/diagnostics-schema";
+import {
+  type CompilePassMode,
+  compilePassModeSchema,
+} from "#/lib/compile/telemetry-schema";
 
 import { trackCompilePreview } from "./compile-telemetry";
 import type { ProjectBuildEvents } from "./project-build-events";

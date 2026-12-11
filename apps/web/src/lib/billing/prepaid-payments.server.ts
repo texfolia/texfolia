@@ -1,14 +1,14 @@
-import type { Db } from "@texfolia/db";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type Stripe from "stripe";
+import * as v from "valibot";
+
+import type { Db } from "#/lib/db";
 import {
   organization,
   prepaidAccount,
   prepaidTopUp,
   user,
-} from "@texfolia/db/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import type Stripe from "stripe";
-import * as v from "valibot";
-
+} from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import {

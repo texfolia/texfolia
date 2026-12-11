@@ -1,11 +1,12 @@
-import type { Db } from "@texfolia/db";
+import { and, desc, eq } from "drizzle-orm";
+
+import type { Db } from "#/lib/db";
 import {
   oauthAccessToken,
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
-} from "@texfolia/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+} from "#/lib/db/schema";
 
 import { writeScope } from "./oauth";
 

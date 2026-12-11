@@ -10,7 +10,9 @@ import {
   IconRotateClockwise,
   IconSearch,
 } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
+import { useState } from "react";
+
+import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -18,10 +20,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@texfolia/ui/components/dropdown-menu";
-import { Input } from "@texfolia/ui/components/input";
-import { useState } from "react";
-
+} from "#/components/ui/dropdown-menu";
+import { Input } from "#/components/ui/input";
 import type { PdfActions } from "#/hooks/project/use-pdf-actions";
 import { pdfFits, type PdfView } from "#/hooks/project/use-pdf-view";
 import { bindingLabel, isMac } from "#/lib/shortcuts/shortcuts";

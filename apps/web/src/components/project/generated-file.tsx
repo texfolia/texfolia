@@ -1,10 +1,10 @@
 import { IconDownload } from "@tabler/icons-react";
-import { Button } from "@texfolia/ui/components/button";
-import { Spinner } from "@texfolia/ui/components/spinner";
 import CodeMirror from "@uiw/react-codemirror";
 import type { IDockviewPanelProps } from "dockview-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import { Button } from "#/components/ui/button";
+import { Spinner } from "#/components/ui/spinner";
 import { buildFileUrl } from "#/lib/compile/shared-pdf";
 import { editorTheme } from "#/lib/editor/themes/theme-extensions";
 import { downloadFile } from "#/lib/storage/browser";

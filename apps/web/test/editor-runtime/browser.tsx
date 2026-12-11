@@ -4,10 +4,11 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { Toaster } from "@texfolia/ui/components/toast";
 import { EditorView } from "@uiw/react-codemirror";
 import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
+
+import { Toaster } from "#/components/ui/toast";
 
 import { ProjectWorkspace } from "../../src/components/project/project-workspace";
 import { WorkspaceQueries } from "../../src/components/project/workspace-queries";

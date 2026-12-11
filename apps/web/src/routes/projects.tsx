@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { SidebarProvider, useSidebar } from "@texfolia/ui/components/sidebar";
 import { useEffect, useState } from "react";
 
 import { ProjectList } from "#/components/projects/project-list";
 import { ProjectsProvider } from "#/components/projects/projects-provider";
+import { SidebarProvider, useSidebar } from "#/components/ui/sidebar";
 import { getPaymentIssues } from "#/lib/billing/billing.functions";
 import { getProjects } from "#/lib/projects/project.functions";
 import { SettingsProvider } from "#/lib/settings/settings-provider";

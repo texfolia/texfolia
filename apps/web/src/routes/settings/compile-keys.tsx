@@ -1,16 +1,16 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Button } from "@texfolia/ui/components/button";
-import { Input } from "@texfolia/ui/components/input";
+import { useState } from "react";
+
+import { ConfirmAlert } from "#/components/confirm-dialog";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import {
   Item,
   ItemContent,
   ItemDescription,
   ItemTitle,
-} from "@texfolia/ui/components/item";
-import { useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
+} from "#/components/ui/item";
 import {
   createCompileKey,
   listCompileKeys,

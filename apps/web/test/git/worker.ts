@@ -1,8 +1,8 @@
-import { createDb } from "@texfolia/db";
-import { user as userTable } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { createDb } from "#/lib/db";
+import { user as userTable } from "#/lib/db/schema";
 import { collectGitObjects } from "#/lib/git/actions";
 import { gitActionSchema } from "#/lib/git/schema";
 

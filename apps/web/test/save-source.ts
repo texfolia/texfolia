@@ -1,5 +1,3 @@
-import type { Db } from "@texfolia/db";
-import { project, projectNode } from "@texfolia/db/schema";
 import { eq } from "drizzle-orm";
 import type * as v from "valibot";
 
@@ -7,6 +5,8 @@ import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
+import type { Db } from "#/lib/db";
+import { project, projectNode } from "#/lib/db/schema";
 import { lockProject } from "#/lib/projects/access";
 import { decodeSource, type saveSourceSchema } from "#/lib/storage";
 import {

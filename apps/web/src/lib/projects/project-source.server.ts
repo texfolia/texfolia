@@ -1,5 +1,3 @@
-import type { Db } from "@texfolia/db";
-import { project, projectNode } from "@texfolia/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
@@ -13,6 +11,8 @@ import {
   collectCollaborationSources,
   requestCollaborationCleanup,
 } from "#/lib/collaboration/cleanup";
+import type { Db } from "#/lib/db";
+import { project, projectNode } from "#/lib/db/schema";
 import { lockProject } from "#/lib/projects/access";
 import {
   collectSourceGarbage,

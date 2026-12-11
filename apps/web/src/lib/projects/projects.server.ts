@@ -1,5 +1,12 @@
-import type { BuildSnapshot } from "@texfolia/contracts";
-import type { Db } from "@texfolia/db";
+import { CONFIG_FILENAME } from "@texfolia/latex";
+import { parseConfig } from "@texfolia/lint";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type * as v from "valibot";
+
+import { hasAiEntitlement } from "#/lib/billing/entitlements";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
+import { commentsVersion } from "#/lib/comments/project-comments.server";
+import type { Db } from "#/lib/db";
 import {
   project,
   projectNode,
@@ -7,14 +14,7 @@ import {
   tag,
   teamMember,
   user,
-} from "@texfolia/db/schema";
-import { CONFIG_FILENAME } from "@texfolia/latex";
-import { parseConfig } from "@texfolia/lint";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import type * as v from "valibot";
-
-import { hasAiEntitlement } from "#/lib/billing/entitlements";
-import { commentsVersion } from "#/lib/comments/project-comments.server";
+} from "#/lib/db/schema";
 import { weakEtag } from "#/lib/etag";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { SourceBucket } from "#/lib/storage/server";
