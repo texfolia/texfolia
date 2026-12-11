@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -185,20 +186,22 @@ func TestFetchOverlapsSourceDownloadAndCacheRestore(t *testing.T) {
 	}
 
 	var timing engineTiming
-	req := &job{
-		ProjectID: "11111111-1111-1111-1111-111111111111",
-		Engine:    "pdflatex",
-		MainFile:  "main.tex",
+	compiler := &service{sources: sources, artifacts: artifacts}
+	cache := cachePreparation{
+		projectID: "11111111-1111-1111-1111-111111111111",
+		engine:    "pdflatex",
 	}
 	body := []byte("\\documentclass{article}")
 	sum := sha256.Sum256(body)
 	files := []savedFile{{path: "main.tex", key: "sources/main.tex", hash: hex.EncodeToString(sum[:]), size: int64(len(body))}}
-	paths, _, err := s.fetch(context.Background(), req, files, sources, artifacts, &timing, nil)
+	preamble, err := compiler.prepareSavedSources(context.Background(), s, files, cache, &timing, nil)
 	if err != nil {
 		t.Fatalf("fetch failed: %v", err)
 	}
-	if paths["main.tex"] == "" {
-		t.Fatal("missing main.tex path")
+	preamble()
+	saved, err := os.ReadFile(s.blobs[files[0].hash].path)
+	if err != nil || !bytes.Equal(saved, body) {
+		t.Fatalf("main.tex was not downloaded: %q, %v", saved, err)
 	}
 	if timing.ArchiveStatus != "restored" {
 		t.Fatalf("expected restored archive status, got %q", timing.ArchiveStatus)

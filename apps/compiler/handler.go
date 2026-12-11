@@ -375,13 +375,24 @@ func (s *service) run(ctx context.Context, slot *slot, request *job, timeout tim
 			inline:   true,
 		}, timeout, timing)
 	}
-	paths, preamble, err := slot.fetch(ctx, request, request.files, s.sources, s.artifacts, timing, s.lookupPreamble(request.Engine, request.MainFile, request.Clean))
+	if err := checkFiles(request.MainFile, request.files); err != nil {
+		return nil, err
+	}
+	preamble, err := s.prepareSavedSources(ctx, slot, request.files, cachePreparation{
+		projectID: request.ProjectID,
+		engine:    request.Engine,
+		clean:     request.Clean,
+	}, timing, s.lookupPreamble(request.Engine, request.MainFile, request.Clean))
 	if err != nil {
 		return nil, err
 	}
 	// The compile waits for the preamble once the run directory is laid out.
 	defer preamble()
 	timing.CacheUsed = hasAuxCache(slot.cache)
+	paths := make(map[string]string, len(request.files))
+	for _, file := range request.files {
+		paths[file.path] = slot.blobs[file.hash].path
+	}
 	p := project{
 		engine:          request.Engine,
 		mainFile:        request.MainFile,
@@ -460,12 +471,23 @@ func (s *service) prewarm(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if checkFiles("", request.files) != nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	var lookup preambleLookup
 	if request.MainFile != "" {
 		lookup = s.lookupPreamble(request.Engine, request.MainFile, false)
 	}
-	if err := slot.hydrate(ctx, request.ProjectID, request.Engine, request.files, s.sources, s.artifacts, lookup); err != nil {
+	var timing engineTiming
+	preamble, err := s.prepareSavedSources(ctx, slot, request.files, cachePreparation{
+		projectID: request.ProjectID,
+		engine:    request.Engine,
+	}, &timing, lookup)
+	if err != nil {
 		log.Printf("Prewarm hydration failed: %v", err)
+	} else {
+		preamble()
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -202,128 +202,77 @@ func buildKey(projectID, compileID, path string) string {
 	return "projects/" + projectID + "/builds/" + compileID + "/" + path
 }
 
-// checkFiles holds a saved project to the limits every compile has.
+// checkFiles enforces the source limits and requires the main file when compiling.
 func checkFiles(mainFile string, files []savedFile) error {
 	if len(files) > maxSourceFiles {
 		return &httpError{status: 422, message: tooManyFiles}
 	}
-	paths := make(map[string]bool, len(files))
+	hasMain := mainFile == ""
 	var size int64
 	for _, file := range files {
 		if !sourcePath(file.path) {
 			return &httpError{status: 422, message: "The project has an invalid file path: " + file.path}
 		}
-		paths[file.path] = true
+		hasMain = hasMain || file.path == mainFile
 		size += file.size
 	}
 	if size >= maxProjectBytes {
 		return &httpError{status: 413, message: "Project exceeds 10 MiB"}
 	}
-	if !paths[mainFile] {
+	if !hasMain {
 		return &httpError{status: 422, message: "The main file " + mainFile + " is not saved in the project"}
 	}
 	return nil
 }
 
-// fetch brings the slot to the project's saved state: the sources it lacks
-// from storage, and the engine's cache when the slot does not have it.
-// With a lookup, it also finds the preamble and its format while the rest
-// downloads; the returned function waits for that, and must be called.
-func (s *slot) fetch(ctx context.Context, request *job, files []savedFile, sources, artifacts objects, timing *engineTiming, lookup preambleLookup) (map[string]string, func() *preambleInfo, error) {
-	if err := checkFiles(request.MainFile, files); err != nil {
-		return nil, nil, err
-	}
-	s.dropChangedBlobs()
+type cachePreparation struct {
+	projectID string
+	engine    string
+	clean     bool
+}
+
+// prepareSavedSources overlaps source downloads, cache restore and preamble
+// lookup. The caller must wait for the returned lookup before releasing the slot.
+func (s *service) prepareSavedSources(ctx context.Context, slot *slot, files []savedFile, cache cachePreparation, timing *engineTiming, lookup preambleLookup) (func() *preambleInfo, error) {
+	slot.dropChangedBlobs()
 	expected := make(map[string]bool, len(files))
 	var missing []savedFile
 	for _, file := range files {
 		if !expected[file.hash] {
-			if _, held := s.blobs[file.hash]; !held {
+			if _, held := slot.blobs[file.hash]; !held {
 				missing = append(missing, file)
 			}
+			expected[file.hash] = true
 		}
-		expected[file.hash] = true
 	}
-	if request.Clean || s.cacheEngine != request.Engine {
-		s.cache, s.cacheEngine = nil, ""
-		s.resetWorkspace()
+	if cache.clean || (cache.engine != "" && slot.cacheEngine != cache.engine) {
+		slot.cache, slot.cacheEngine = nil, ""
+		slot.resetWorkspace()
 	}
 	cacheCtx, cancelCache := context.WithCancel(ctx)
 	defer cancelCache()
 	var cacheWait sync.WaitGroup
 	switch {
-	case s.cacheEngine != "":
+	case cache.engine == "":
+	case slot.cacheEngine == cache.engine:
 		timing.ArchiveStatus = "warm"
-	case request.Clean:
+	case cache.clean:
 		timing.ArchiveStatus = "missing"
 	default:
 		cacheWait.Go(func() {
-			s.restoreCache(cacheCtx, cacheKey(request.ProjectID, request.Engine), request.Engine, artifacts, timing)
+			slot.restoreCache(cacheCtx, cacheKey(cache.projectID, cache.engine), cache.engine, s.artifacts, timing)
 		})
 	}
-	preamble, err := s.downloadFinding(ctx, files, missing, sources, lookup)
+	preamble, err := slot.downloadFinding(ctx, files, missing, s.sources, lookup)
 	if err != nil {
 		cancelCache()
-		cacheWait.Wait()
-		return nil, nil, err
 	}
 	cacheWait.Wait()
-	s.keepBlobs(expected)
-	paths := make(map[string]string, len(files))
-	for _, file := range files {
-		paths[file.path] = s.blobs[file.hash].path
-	}
-	return paths, preamble, nil
-}
-
-// hydrate downloads missing source blobs and restores the engine's build cache
-// for a best-effort pre-warm request without touching the run directory.
-func (s *slot) hydrate(ctx context.Context, projectID, engine string, files []savedFile, sources, artifacts objects, lookup preambleLookup) error {
-	if len(files) > maxSourceFiles {
-		return nil
-	}
-	var size int64
-	for _, file := range files {
-		if !sourcePath(file.path) {
-			return nil
-		}
-		size += file.size
-	}
-	if size >= maxProjectBytes {
-		return nil
-	}
-	s.dropChangedBlobs()
-	expected := make(map[string]bool, len(files))
-	var missing []savedFile
-	for _, file := range files {
-		if !expected[file.hash] {
-			if _, held := s.blobs[file.hash]; !held {
-				missing = append(missing, file)
-			}
-		}
-		expected[file.hash] = true
-	}
-	cacheCtx, cancelCache := context.WithCancel(ctx)
-	defer cancelCache()
-	var cacheWait sync.WaitGroup
-	if engine != "" && s.cacheEngine != engine {
-		s.cache, s.cacheEngine = nil, ""
-		s.resetWorkspace()
-		var timing engineTiming
-		cacheWait.Go(func() {
-			s.restoreCache(cacheCtx, cacheKey(projectID, engine), engine, artifacts, &timing)
-		})
-	}
-	preamble, err := s.downloadFinding(ctx, files, missing, sources, lookup)
 	if err != nil {
-		cancelCache()
-		cacheWait.Wait()
-		return err
+		return nil, err
 	}
-	preamble()
-	cacheWait.Wait()
-	s.keepBlobs(expected)
-	return nil
+	slot.keepBlobs(expected)
+	return preamble, nil
 }
 
 // Storage requests one compile keeps in flight. Six was a Workers limit; Cloud
