@@ -5,7 +5,6 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { useState } from "react";
-import * as v from "valibot";
 
 import { Page } from "#/components/page";
 import { Button } from "#/components/ui/button";
@@ -13,7 +12,6 @@ import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
 import { getSession } from "#/lib/auth/auth.functions";
 import { pageHead } from "#/lib/head";
-import { templateAddressSchema } from "#/lib/templates/hosted";
 import {
   createProjectFromHostedTemplate,
   getPublishedTemplate,
@@ -151,7 +149,11 @@ function HostedTemplatePage() {
 export const Route = createFileRoute("/templates/$orgSlug/$titleSlug")({
   headers: () => ({ "Cache-Control": "private, no-store" }),
   loader: async ({ params }) => {
-    const address = v.safeParse(templateAddressSchema, params);
+    const [{ safeParse }, { templateAddressSchema }] = await Promise.all([
+      import("valibot"),
+      import("#/lib/templates/hosted"),
+    ]);
+    const address = safeParse(templateAddressSchema, params);
     if (!address.success) throw notFound();
     const template = await getPublishedTemplate({ data: address.output });
     if (!template) throw notFound();
