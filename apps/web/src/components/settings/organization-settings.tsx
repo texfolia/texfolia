@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { OrganizationTemplates } from "#/components/templates/organization-templates";
 import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { Input } from "#/components/ui/input";
@@ -44,6 +45,7 @@ export function OrganizationSettings({
       {org.canManage && <OrganizationName org={org} />}
       <OrganizationMembers org={org} />
       <OrganizationTeams org={org} />
+      {org.canManage && <OrganizationTemplates org={org} />}
       {org.canManage && (
         <OrganizationAuditLog
           organizationId={organization.id}

@@ -21,6 +21,7 @@ export * from "./prepaid";
 export * from "./projects";
 export * from "./settings";
 export * from "./sharing";
+export * from "./templates";
 
 export const relations = defineRelations(
   {

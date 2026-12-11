@@ -1,4 +1,16 @@
-# Built-in templates
+# Project templates
+
+## Organization templates
+
+In **Settings → Organizations**, owners and admins can save a draft from an
+organization project. The draft captures all saved source files, up to 10 MiB
+total. After reviewing the files and confirming redistribution rights, publish
+the template and share its link. Anyone with the link can view the published
+template and sign in to create a personal project from it.
+
+Unpublishing returns the template to drafts. Existing projects keep their files.
+
+## Built-in templates
 
 The built-in project starters. Each one is a plain folder, so the web app and
 the CLI (`texfolia init`) can share them:

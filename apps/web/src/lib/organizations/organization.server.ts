@@ -3,6 +3,7 @@ import { asc, count, eq } from "drizzle-orm";
 import type { Db } from "#/lib/db";
 import { member, organization, project } from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
+import { organizationTemplates } from "#/lib/templates/hosted.server";
 
 export function listUserOrganizations(
   db: Db,
@@ -32,7 +33,7 @@ export async function organizationOverview(
   if (organizationId && !current) throw new Error("Organization not found");
   if (!current) return { userId, organizations, selected: null };
   const canManage = isOrgAdmin(current.role);
-  const [members, invitations, projects, teams] = await Promise.all([
+  const [members, invitations, projects, teams, templates] = await Promise.all([
     db.query.member.findMany({
       where: { organizationId: current.id },
       columns: { id: true, userId: true, role: true },
@@ -60,6 +61,7 @@ export async function organizationOverview(
       with: { teamMembers: { columns: { userId: true } } },
       orderBy: { name: "asc" },
     }),
+    canManage ? organizationTemplates(db, userId, current.id) : null,
   ]);
   return {
     userId,
@@ -70,6 +72,7 @@ export async function organizationOverview(
         user ? [{ ...member, ...user }] : [],
       ),
       invitations,
+      templates,
       // Teams group members for sharing projects; see `projectTeam`.
       teams: teams.map(({ teamMembers, ...item }) => ({
         ...item,

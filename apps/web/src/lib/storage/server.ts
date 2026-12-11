@@ -34,6 +34,17 @@ export async function copySource({
   to: string;
   sizeBytes: number;
 }) {
+  const { bytes, hash } = await readSavedSource(bucket, from, sizeBytes);
+  const objectKey = `${to}/${crypto.randomUUID()}-${hash}`;
+  await bucket.put(objectKey, bytes, sourceOptions);
+  return objectKey;
+}
+
+export async function readSavedSource(
+  bucket: Pick<SourceBucket, "get">,
+  from: string | null,
+  sizeBytes: number,
+) {
   const object = from ? await bucket.get(from) : null;
   if (from && !object) throw new Error("Source is missing from storage");
   const bytes = object
@@ -43,9 +54,7 @@ export async function copySource({
   const expectedHash = from ? sourceHashFromKey(from) : null;
   if (bytes.byteLength !== sizeBytes || (from && expectedHash !== hash))
     throw new Error("Source integrity check failed");
-  const objectKey = `${to}/${crypto.randomUUID()}-${hash}`;
-  await bucket.put(objectKey, bytes, sourceOptions);
-  return objectKey;
+  return { bytes, hash };
 }
 
 // One source, hashed and checked, ready for `commitSources`. A stored one is in

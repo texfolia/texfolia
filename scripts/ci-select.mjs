@@ -136,6 +136,13 @@ export const suites = {
       "bun run --cwd apps/web test:collaboration-cache",
     ],
   },
+  "organization-templates": {
+    inputs: ["organization-templates.ts"],
+    db: true,
+    build: true,
+    browser: true,
+    run: ["bun run --cwd apps/web test:organization-templates"],
+  },
   "workspace-metadata": {
     inputs: ["workspace-metadata.ts"],
     db: true,

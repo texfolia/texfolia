@@ -48,6 +48,7 @@ import { Route as ApiHealthIndexRouteImport } from './routes/api/health.index'
 import { Route as ApiUsageExportRouteImport } from './routes/api/usage.export'
 import { Route as ApiV1CompileRouteImport } from './routes/api/v1/compile'
 import { Route as SettingsUsageRunsRouteImport } from './routes/settings/usage_.runs'
+import { Route as TemplatesOrgSlugTitleSlugRouteImport } from './routes/templates.$orgSlug.$titleSlug'
 import { Route as ApiCollaborationProjectIdIndexRouteImport } from './routes/api/collaboration.$projectId.index'
 import { Route as ApiPdfProjectIdJobIdRouteImport } from './routes/api/pdf.$projectId.$jobId'
 import { Route as ApiProjectsProjectIdMetadataRouteImport } from './routes/api/projects.$projectId.metadata'
@@ -251,6 +252,12 @@ const SettingsUsageRunsRoute = SettingsUsageRunsRouteImport.update({
   path: '/usage/runs',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
+const TemplatesOrgSlugTitleSlugRoute =
+  TemplatesOrgSlugTitleSlugRouteImport.update({
+    id: '/templates/$orgSlug/$titleSlug',
+    path: '/templates/$orgSlug/$titleSlug',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiCollaborationProjectIdIndexRoute =
   ApiCollaborationProjectIdIndexRouteImport.update({
     id: '/api/collaboration/$projectId/',
@@ -325,6 +332,7 @@ export interface FileRoutesByFullPath {
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/v1/compile': typeof ApiV1CompileRoute
   '/settings/usage/runs': typeof SettingsUsageRunsRoute
+  '/templates/$orgSlug/$titleSlug': typeof TemplatesOrgSlugTitleSlugRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
@@ -371,6 +379,7 @@ export interface FileRoutesByTo {
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/v1/compile': typeof ApiV1CompileRoute
   '/settings/usage/runs': typeof SettingsUsageRunsRoute
+  '/templates/$orgSlug/$titleSlug': typeof TemplatesOrgSlugTitleSlugRoute
   '/api/health': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
@@ -419,6 +428,7 @@ export interface FileRoutesById {
   '/api/usage/export': typeof ApiUsageExportRoute
   '/api/v1/compile': typeof ApiV1CompileRoute
   '/settings/usage_/runs': typeof SettingsUsageRunsRoute
+  '/templates/$orgSlug/$titleSlug': typeof TemplatesOrgSlugTitleSlugRoute
   '/api/health/': typeof ApiHealthIndexRoute
   '/api/pdf/$projectId/$jobId': typeof ApiPdfProjectIdJobIdRoute
   '/api/projects/$projectId/metadata': typeof ApiProjectsProjectIdMetadataRoute
@@ -468,6 +478,7 @@ export interface FileRouteTypes {
     | '/api/usage/export'
     | '/api/v1/compile'
     | '/settings/usage/runs'
+    | '/templates/$orgSlug/$titleSlug'
     | '/api/health/'
     | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
@@ -514,6 +525,7 @@ export interface FileRouteTypes {
     | '/api/usage/export'
     | '/api/v1/compile'
     | '/settings/usage/runs'
+    | '/templates/$orgSlug/$titleSlug'
     | '/api/health'
     | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
@@ -561,6 +573,7 @@ export interface FileRouteTypes {
     | '/api/usage/export'
     | '/api/v1/compile'
     | '/settings/usage_/runs'
+    | '/templates/$orgSlug/$titleSlug'
     | '/api/health/'
     | '/api/pdf/$projectId/$jobId'
     | '/api/projects/$projectId/metadata'
@@ -599,6 +612,7 @@ export interface RootRouteChildren {
   ApiCompileProjectIdRoute: typeof ApiCompileProjectIdRoute
   ApiUsageExportRoute: typeof ApiUsageExportRoute
   ApiV1CompileRoute: typeof ApiV1CompileRoute
+  TemplatesOrgSlugTitleSlugRoute: typeof TemplatesOrgSlugTitleSlugRoute
   ApiHealthIndexRoute: typeof ApiHealthIndexRoute
   ApiPdfProjectIdJobIdRoute: typeof ApiPdfProjectIdJobIdRoute
   ApiProjectsProjectIdMetadataRoute: typeof ApiProjectsProjectIdMetadataRoute
@@ -883,6 +897,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsUsageRunsRouteImport
       parentRoute: typeof SettingsRouteRoute
     }
+    '/templates/$orgSlug/$titleSlug': {
+      id: '/templates/$orgSlug/$titleSlug'
+      path: '/templates/$orgSlug/$titleSlug'
+      fullPath: '/templates/$orgSlug/$titleSlug'
+      preLoaderRoute: typeof TemplatesOrgSlugTitleSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/collaboration/$projectId/': {
       id: '/api/collaboration/$projectId/'
       path: '/api/collaboration/$projectId'
@@ -987,6 +1008,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCompileProjectIdRoute: ApiCompileProjectIdRoute,
   ApiUsageExportRoute: ApiUsageExportRoute,
   ApiV1CompileRoute: ApiV1CompileRoute,
+  TemplatesOrgSlugTitleSlugRoute: TemplatesOrgSlugTitleSlugRoute,
   ApiHealthIndexRoute: ApiHealthIndexRoute,
   ApiPdfProjectIdJobIdRoute: ApiPdfProjectIdJobIdRoute,
   ApiProjectsProjectIdMetadataRoute: ApiProjectsProjectIdMetadataRoute,

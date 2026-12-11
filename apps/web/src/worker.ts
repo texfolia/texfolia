@@ -84,6 +84,12 @@ export default {
         }),
       () =>
         withDb(env, async (db) => {
+          const { collectDiscardedTemplates } =
+            await import("#/lib/templates/hosted.server");
+          await collectDiscardedTemplates(db, bucket);
+        }),
+      () =>
+        withDb(env, async (db) => {
           const { collectGitObjects } = await import("#/lib/git/actions");
           await collectGitObjects({ db, bucket });
         }),
