@@ -2,7 +2,6 @@
   "extends": "@texfolia/tsconfig/tanstack-start.json",
   "include": ["**/*.ts", "**/*.tsx"],
   "compilerOptions": {
-    "types": ["vite/client", "@cloudflare/workers-types"],
     "paths": {
       "#/*": ["./src/*"]
     }

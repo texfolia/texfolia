@@ -12,7 +12,7 @@
     "build": "CLOUDFLARE_ENV=production vite build",
     "build:harper-wasm": "bash scripts/build-harper-wasm.sh",
     "cf:typegen": "bun run cloudflare:types",
-    "cloudflare:types": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler types --strict-vars=false --include-runtime=false",
+    "cloudflare:types": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler types --strict-vars=false",
     "deploy": "wrangler deploy --env production",
     "dev": "vite dev --port 3000 --strictPort",
     "format": "oxfmt",
