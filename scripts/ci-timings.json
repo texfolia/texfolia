@@ -39,7 +39,6 @@
     "apps/web/src/lib/comments/anchor.test.ts": 75,
     "apps/web/src/lib/comments/comments-collection.test.ts": 161,
     "apps/web/src/lib/comments/editor.test.ts": 102,
-    "apps/web/src/lib/comments/merge.test.ts": 5,
     "apps/web/src/lib/compile/compile-history.test.ts": 11,
     "apps/web/src/lib/compile/compile-project.test.ts": 7449,
     "apps/web/src/lib/compile/diagnostics.test.ts": 11,

@@ -12,7 +12,6 @@ name: Release VS Code extension
 # Marketplace rejects prerelease suffixes), merge, then push the tag
 # `texfolia-vscode@<version>` from main. Running the workflow by hand only
 # packages and uploads the VSIXes as an artifact unless `publish` is checked.
-# See docs/development/releasing-vscode.md.
 on:
   push:
     tags:

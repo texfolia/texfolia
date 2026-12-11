@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import { parseReferenceId } from "#/lib/editor/latex/analysis/bibtex";
+import { readBoundedText } from "#/lib/read-bounded-text";
 import { lookupReference, userAgent } from "#/lib/references/references.server";
 
 export type ScholarlySource = "crossref" | "arxiv" | "semantic-scholar";
@@ -34,28 +35,11 @@ function truncate(value: string | undefined, max: number) {
   return cleaned.length > max ? `${cleaned.slice(0, max - 1)}…` : cleaned;
 }
 
-async function readBoundedText(response: Response) {
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxResponseBytes) {
-      await reader.cancel();
-      throw new Error("Scholarly search response exceeded size limit.");
-    }
-    chunks.push(value);
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(merged);
+async function readSearchResponse(response: Response) {
+  const text = await readBoundedText(response.body, maxResponseBytes);
+  if (text === null)
+    throw new Error("Scholarly search response exceeded size limit.");
+  return text;
 }
 
 async function fetchWithTimeout(
@@ -275,7 +259,7 @@ export async function searchScholarly({
     return {
       source,
       query,
-      results: parseArxivAtom(await readBoundedText(response)),
+      results: parseArxivAtom(await readSearchResponse(response)),
     };
   }
   if (source === "semantic-scholar") {
@@ -296,7 +280,7 @@ export async function searchScholarly({
       source,
       query,
       results: parseSemanticScholarResults(
-        JSON.parse(await readBoundedText(response)),
+        JSON.parse(await readSearchResponse(response)),
       ),
     };
   }
@@ -316,7 +300,9 @@ export async function searchScholarly({
   return {
     source: "crossref",
     query,
-    results: parseCrossrefResults(JSON.parse(await readBoundedText(response))),
+    results: parseCrossrefResults(
+      JSON.parse(await readSearchResponse(response)),
+    ),
   };
 }
 

@@ -113,6 +113,35 @@ export function createProjectAnalysisWorker(
     words.set(path, wordEvents(document));
   }
 
+  function updateFile(
+    path: string,
+    text: string,
+    useWasm: boolean,
+    changes?: readonly TextDelta[],
+  ) {
+    if (useWasm && texFile.test(path)) {
+      let doc = analysisDocs.get(path);
+      if (!doc) {
+        doc = createAnalysisDocument(text);
+        analysisDocs.set(path, doc);
+      } else if (changes) {
+        for (const { from, to, insert } of changes)
+          doc.replace(from, to, insert);
+      } else {
+        doc.setText(text);
+      }
+      const { outline, ...symbols } = doc.symbols();
+      files.set(path, { text, ...symbols, bibliography: [] });
+      outlineItems.set(path, outline);
+    } else {
+      analysisDocs.get(path)?.dispose();
+      analysisDocs.delete(path);
+      outlineItems.delete(path);
+      files.set(path, scanFile(path, text));
+    }
+    updateProse(path, text);
+  }
+
   return {
     update(request) {
       const paths = new Set(request.paths);
@@ -126,64 +155,13 @@ export function createProjectAnalysisWorker(
           prose.delete(path);
         }
       const useWasm = isLintReady();
-      for (const [path, text] of request.updates) {
-        if (useWasm && texFile.test(path)) {
-          let doc = analysisDocs.get(path);
-          if (doc) doc.setText(text);
-          else analysisDocs.set(path, (doc = createAnalysisDocument(text)));
-          const syms = doc.symbols();
-          files.set(path, {
-            text,
-            labels: syms.labels,
-            citations: syms.citations,
-            references: syms.references,
-            bibliography: [],
-            includes: syms.includes,
-            graphicsPaths: syms.graphicsPaths,
-            packages: syms.packages,
-          });
-          outlineItems.set(path, syms.outline);
-        } else {
-          analysisDocs.get(path)?.dispose();
-          analysisDocs.delete(path);
-          outlineItems.delete(path);
-          files.set(path, scanFile(path, text));
-        }
-        updateProse(path, text);
-      }
+      for (const [path, text] of request.updates)
+        updateFile(path, text, useWasm);
       if (request.deltas) {
         for (const [path, changes] of request.deltas) {
           const prev = files.get(path);
           if (!prev || changes.length === 0) continue;
-          const text = applyDeltas(prev.text, changes);
-          if (useWasm && texFile.test(path)) {
-            let doc = analysisDocs.get(path);
-            if (doc) {
-              for (const { from, to, insert } of changes) {
-                doc.replace(from, to, insert);
-              }
-            } else {
-              analysisDocs.set(path, (doc = createAnalysisDocument(text)));
-            }
-            const syms = doc.symbols();
-            files.set(path, {
-              text,
-              labels: syms.labels,
-              citations: syms.citations,
-              references: syms.references,
-              bibliography: [],
-              includes: syms.includes,
-              graphicsPaths: syms.graphicsPaths,
-              packages: syms.packages,
-            });
-            outlineItems.set(path, syms.outline);
-          } else {
-            analysisDocs.get(path)?.dispose();
-            analysisDocs.delete(path);
-            outlineItems.delete(path);
-            files.set(path, scanFile(path, text));
-          }
-          updateProse(path, text);
+          updateFile(path, applyDeltas(prev.text, changes), useWasm, changes);
         }
       }
       latest = request;

@@ -1,10 +1,8 @@
 import type {
   Diagnostic,
-  DiagnosticFix,
   OffsetEdit,
   ParseConfigResult,
   RuleLevel,
-  TextEdit,
 } from "@texfolia/latex";
 
 import { rules, rulesByCode } from "./rules.js";
@@ -16,7 +14,6 @@ import type {
   LintOptions,
   LintSession,
   OffsetDiagnostic,
-  OffsetFix,
   SplicedFileInput,
   SplicedSegment,
 } from "./types.js";
@@ -84,163 +81,123 @@ const diagnosticSeverities: readonly Diagnostic["severity"][] = [
   "hint",
 ];
 
-/**
- * Decodes the compact flat numeric + string representation emitted by
- * `LatexDocument.packOffsetDiagnostics` / `packOffsetSyntaxDiagnostics`.
- */
+/** Decodes the buffer from packOffsetDiagnostics or packOffsetSyntaxDiagnostics. */
 export function decodePackedOffsetDiagnostics(
   count: number,
   numbers: Uint32Array,
   strings: string,
   path: string | undefined,
 ): OffsetDiagnostic[] {
-  if (count === 0) return [];
-  const result: OffsetDiagnostic[] = [];
-  let ni = 0;
-  let si = 0;
-  for (let i = 0; i < count; i++) {
-    const source = diagnosticSources[numbers[ni++]!] ?? "lint";
-    const codeId = numbers[ni++]!;
-    let code: string;
-    if (codeId === 0xffff_ffff) {
-      const codeLen = numbers[ni++]!;
-      code = strings.slice(si, si + codeLen);
-      si += codeLen;
-    } else {
-      code = rules[codeId]?.code ?? "";
-    }
-    const severity = diagnosticSeverities[numbers[ni++]!] ?? "warning";
-    const messageLen = numbers[ni++]!;
-    const message = strings.slice(si, si + messageLen);
-    si += messageLen;
-    const hasPath = numbers[ni++]!;
-    const from = numbers[ni++]!;
-    const to = numbers[ni++]!;
-    const line = numbers[ni++]!;
-    const column = numbers[ni++]!;
-    const endLine = numbers[ni++]!;
-    const endColumn = numbers[ni++]!;
-    const fixCount = numbers[ni++]!;
-
-    const diag: OffsetDiagnostic = {
+  return decodePacked(
+    count,
+    numbers,
+    strings,
+    path,
+    (number, source, code, severity, message) => ({
       source,
       code,
       severity,
       message,
-      from,
-      to,
-      line,
-    };
-    if (hasPath && path !== undefined) diag.path = path;
-    if (column !== 0) diag.column = column;
-    if (endLine !== 0) diag.endLine = endLine;
-    if (endColumn !== 0) diag.endColumn = endColumn;
-
-    if (fixCount > 0) {
-      const fixes: OffsetFix[] = [];
-      for (let f = 0; f < fixCount; f++) {
-        const safe = numbers[ni++]! !== 0;
-        const titleLen = numbers[ni++]!;
-        const title = strings.slice(si, si + titleLen);
-        si += titleLen;
-        const editCount = numbers[ni++]!;
-        const edits: OffsetEdit[] = [];
-        for (let e = 0; e < editCount; e++) {
-          const editFrom = numbers[ni++]!;
-          const editTo = numbers[ni++]!;
-          const textLen = numbers[ni++]!;
-          const text = strings.slice(si, si + textLen);
-          si += textLen;
-          edits.push({ from: editFrom, to: editTo, text });
-        }
-        fixes.push({ title, edits, safe });
-      }
-      diag.fixes = fixes;
-    }
-    result.push(diag);
-  }
-  return result;
+      from: number(),
+      to: number(),
+      line: number(),
+    }),
+    (number, text) => ({ from: number(), to: number(), text: text() }),
+  );
 }
 
-/**
- * Decodes the compact flat numeric + string representation emitted by
- * `LatexDocument.packDiagnostics` / `packSyntaxDiagnostics`.
- */
+/** Decodes the buffer from packDiagnostics or packSyntaxDiagnostics. */
 export function decodePackedDiagnostics(
   count: number,
   numbers: Uint32Array,
   strings: string,
   path: string | undefined,
 ): Diagnostic[] {
-  if (count === 0) return [];
-  const result: Diagnostic[] = [];
-  let ni = 0;
-  let si = 0;
-  for (let i = 0; i < count; i++) {
-    const source = diagnosticSources[numbers[ni++]!] ?? "lint";
-    const codeId = numbers[ni++]!;
-    let code: string;
-    if (codeId === 0xffff_ffff) {
-      const codeLen = numbers[ni++]!;
-      code = strings.slice(si, si + codeLen);
-      si += codeLen;
-    } else {
-      code = rules[codeId]?.code ?? "";
-    }
-    const severity = diagnosticSeverities[numbers[ni++]!] ?? "warning";
-    const messageLen = numbers[ni++]!;
-    const message = strings.slice(si, si + messageLen);
-    si += messageLen;
-    const hasPath = numbers[ni++]!;
-    const line = numbers[ni++]!;
-    const column = numbers[ni++]!;
-    const endLine = numbers[ni++]!;
-    const endColumn = numbers[ni++]!;
-    const fixCount = numbers[ni++]!;
-
-    const diag: Diagnostic = {
+  return decodePacked(
+    count,
+    numbers,
+    strings,
+    path,
+    (number, source, code, severity, message) => ({
       source,
       code,
       severity,
       message,
-      line,
-    };
-    if (hasPath && path !== undefined) diag.path = path;
-    if (column !== 0) diag.column = column;
-    if (endLine !== 0) diag.endLine = endLine;
-    if (endColumn !== 0) diag.endColumn = endColumn;
+      line: number(),
+    }),
+    (number, text) => ({
+      line: number(),
+      column: number(),
+      endLine: number(),
+      endColumn: number(),
+      text: text(),
+    }),
+  );
+}
 
+type DiagnosticFields = Omit<Diagnostic, "fixes">;
+
+function decodePacked<Fields extends DiagnosticFields, Edit>(
+  count: number,
+  numbers: Uint32Array,
+  strings: string,
+  path: string | undefined,
+  readDiagnostic: (
+    number: () => number,
+    source: Diagnostic["source"],
+    code: string,
+    severity: Diagnostic["severity"],
+    message: string,
+  ) => Fields,
+  readEdit: (number: () => number, text: () => string) => Edit,
+) {
+  type Fix = { title: string; edits: Edit[]; safe: boolean };
+  type Decoded = Fields & { fixes?: Fix[] };
+  const result: Decoded[] = [];
+  let numberOffset = 0;
+  let textOffset = 0;
+  const number = () => numbers[numberOffset++]!;
+  const text = () => {
+    const length = number();
+    const value = strings.slice(textOffset, textOffset + length);
+    textOffset += length;
+    return value;
+  };
+
+  for (let i = 0; i < count; i++) {
+    const source = diagnosticSources[number()] ?? "lint";
+    const codeId = number();
+    const code = codeId === 0xffff_ffff ? text() : (rules[codeId]?.code ?? "");
+    const severity = diagnosticSeverities[number()] ?? "warning";
+    const message = text();
+    const hasPath = number();
+    const diagnostic: Decoded = readDiagnostic(
+      number,
+      source,
+      code,
+      severity,
+      message,
+    );
+    const column = number();
+    const endLine = number();
+    const endColumn = number();
+    const fixCount = number();
+    if (hasPath && path !== undefined) diagnostic.path = path;
+    if (column !== 0) diagnostic.column = column;
+    if (endLine !== 0) diagnostic.endLine = endLine;
+    if (endColumn !== 0) diagnostic.endColumn = endColumn;
     if (fixCount > 0) {
-      const fixes: DiagnosticFix[] = [];
+      diagnostic.fixes = [];
       for (let f = 0; f < fixCount; f++) {
-        const safe = numbers[ni++]! !== 0;
-        const titleLen = numbers[ni++]!;
-        const title = strings.slice(si, si + titleLen);
-        si += titleLen;
-        const editCount = numbers[ni++]!;
-        const edits: TextEdit[] = [];
-        for (let e = 0; e < editCount; e++) {
-          const editLine = numbers[ni++]!;
-          const editCol = numbers[ni++]!;
-          const editEndLine = numbers[ni++]!;
-          const editEndCol = numbers[ni++]!;
-          const textLen = numbers[ni++]!;
-          const text = strings.slice(si, si + textLen);
-          si += textLen;
-          const edit: TextEdit = {
-            line: editLine,
-            column: editCol,
-            endLine: editEndLine,
-            endColumn: editEndCol,
-            text,
-          };
-          edits.push(edit);
-        }
-        fixes.push({ title, edits, safe });
+        const safe = number() !== 0;
+        const title = text();
+        const editCount = number();
+        const edits: Edit[] = [];
+        for (let e = 0; e < editCount; e++) edits.push(readEdit(number, text));
+        diagnostic.fixes.push({ title, edits, safe });
       }
-      diag.fixes = fixes;
     }
-    result.push(diag);
+    result.push(diagnostic);
   }
   return result;
 }

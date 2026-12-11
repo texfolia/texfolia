@@ -28,6 +28,7 @@ import { prepaidPricing, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import { lockProject } from "#/lib/projects/access";
+import { readBoundedText } from "#/lib/read-bounded-text";
 
 import { type AgentRunPayload, meteredGatewayFetch } from "./agent-room.server";
 import { compactHistory } from "./context";
@@ -122,22 +123,12 @@ export function checkAiOrigin(request: Request) {
 export async function readAiBody(request: Request) {
   if (!request.headers.get("Content-Type")?.startsWith("application/json"))
     throw new AiError("Expected JSON", 415);
-  const reader = request.body?.getReader();
-  if (!reader) throw new AiError("Missing request", 400);
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-  let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > 128 * 1024) {
-      await reader.cancel();
-      throw new AiError("Conversation is too long. Start a new chat.", 413);
-    }
-    parts.push(new Uint8Array(value));
-  }
+  if (!request.body) throw new AiError("Missing request", 400);
+  const text = await readBoundedText(request.body, 128 * 1024);
+  if (text === null)
+    throw new AiError("Conversation is too long. Start a new chat.", 413);
   try {
-    const body: unknown = JSON.parse(await new Blob(parts).text());
+    const body: unknown = JSON.parse(text);
     return body;
   } catch {
     throw new AiError("Invalid JSON", 400);

@@ -58,7 +58,7 @@ bun dev
 MinIO, Mailpit, and the compiler in Docker, applies the schema, and runs the
 apps. Sign in at [localhost:3000](http://localhost:3000) with an email code from
 [Mailpit](http://localhost:8025), create a project, and press Cmd/Ctrl+S to
-save and compile. See the [local development guide](docs/development/local-development.md).
+save and compile.
 
 | App                                 | Run on its own         | URL                                     |
 | ----------------------------------- | ---------------------- | --------------------------------------- |
@@ -67,8 +67,7 @@ save and compile. See the [local development guide](docs/development/local-devel
 | [Compiler](apps/compiler/README.md) | `bun run dev:compiler` | `http://localhost:8080`                 |
 
 Other root commands: `build`, `test`, `test:unit`, `typecheck`, `lint`, `format`,
-`infra:start`, `infra:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks; `test:unit` runs every unit test from source in one parallel Bun run. Oxlint checks JavaScript and TypeScript. Bun formats the repository. Secrets, Stripe webhooks and the rest are covered in the
-[local development guide](docs/development/local-development.md).
+`infra:start`, `infra:stop`, and `db:push`. Turbo runs workspace builds, tests, and type checks. `test:unit` runs the unit suite in parallel. For optional integrations, see the [web app configuration](apps/web/README.md#develop).
 
 ## System design
 
@@ -129,7 +128,7 @@ sequenceDiagram
     B->>W: Fetch job status or saved PDF
 ```
 
-More detail: [contributor docs](docs/README.md) and the [compiler](apps/compiler/README.md).
+See the [contributing guide](.github/CONTRIBUTING.md) and the [compiler README](apps/compiler/README.md).
 
 ## Repository layout
 

@@ -3,7 +3,6 @@ import { useLiveQuery } from "@tanstack/react-db";
 import {
   compileEngines,
   type ConfigValue,
-  type FmtConfig,
   isRuleLevel,
   type RuleLevel,
   ruleLevels,
@@ -61,6 +60,7 @@ function useConfigKey(path: ConfigPath) {
     }),
   );
   return {
+    label: keyLabel(path),
     value,
     disabled: !canWrite || invalid,
     modified: value !== undefined,
@@ -253,61 +253,69 @@ function GrammarRow() {
   );
 }
 
-type FmtKey = keyof FmtConfig;
+type FormattingValue = number | string[];
 
-/**
- * A number that saves once it's valid and focus leaves, or on Enter. One the
- * file can't hold stays as typed, with the reason, and isn't written.
- */
-function NumberRow({
-  fmtKey,
+/** Save a valid value on blur or Enter and keep invalid edits visible. */
+function FormattingInput({
+  setting,
   title,
   description,
   value,
+  shown,
+  parse,
   disabled,
+  placeholder,
 }: {
-  fmtKey: FmtKey;
+  setting: ReturnType<typeof useConfigKey>;
   title: string;
   description: string;
-  value: number;
+  value: FormattingValue;
+  shown: string | number;
+  parse: (text: string) => FormattingValue | string;
   disabled?: boolean;
+  placeholder?: string;
 }) {
-  const path = ["fmt", fmtKey] as const;
-  const key = useConfigKey(path);
   const id = useId();
   const errorId = useId();
   const [typed, setTyped] = useState<string | null>(null);
+  const parsed = typed === null ? undefined : parse(typed);
   const problem =
-    typed === null
-      ? undefined
-      : typed.trim() === "" || Number.isNaN(Number(typed))
-        ? "Enter a number."
-        : key.check(Number(typed));
+    typeof parsed === "string"
+      ? parsed
+      : parsed === undefined
+        ? undefined
+        : setting.check(parsed);
   const commit = () => {
-    if (typed === null || problem) return;
-    if (Number(typed) !== value) key.set(Number(typed));
+    if (parsed === undefined || typeof parsed === "string" || problem) return;
+    const changed =
+      typeof parsed === "number"
+        ? parsed !== value
+        : JSON.stringify(parsed) !== JSON.stringify(value);
+    if (changed) setting.set(parsed);
     setTyped(null);
   };
+  const numeric = typeof value === "number";
   return (
     <SettingRow
       id={id}
       category="Formatting"
       title={title}
-      settingKey={keyLabel(path)}
+      settingKey={setting.label}
       description={description}
-      modified={key.modified}
-      onReset={key.reset}
+      modified={setting.modified}
+      onReset={setting.reset}
       error={problem ? { id: errorId, message: problem } : undefined}
     >
       <Input
         id={id}
-        type="number"
-        inputMode="numeric"
-        className="w-32"
-        value={typed ?? value}
+        type={numeric ? "number" : undefined}
+        inputMode={numeric ? "numeric" : undefined}
+        className={numeric ? "w-32" : "font-mono"}
+        value={typed ?? shown}
+        placeholder={placeholder}
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? errorId : undefined}
-        disabled={key.disabled || disabled}
+        disabled={setting.disabled || disabled}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -322,10 +330,6 @@ function NumberRow({
   );
 }
 
-/**
- * A list of names, written comma-separated, saved when focus leaves. A list
- * the file can't hold stays as typed, with the reason, and isn't written.
- */
 function ListRow({
   fmtKey,
   title,
@@ -338,61 +342,29 @@ function ListRow({
   /** Single characters, shown quoted so a space is visible. */
   single?: boolean;
 }) {
-  const path = ["fmt", fmtKey] as const;
-  const key = useConfigKey(path);
-  const id = useId();
-  const current = Array.isArray(key.value)
-    ? (key.value as string[])
-    : single
-      ? [" "]
-      : [];
-  const shown = single
-    ? current.map((item) => JSON.stringify(item)).join(" ")
-    : current.join(", ");
-  const errorId = useId();
-  const [typed, setTyped] = useState<string | null>(null);
-  const parsed = typed === null ? undefined : parseList(typed, single);
-  const problem =
-    parsed === undefined
-      ? undefined
-      : typeof parsed === "string"
-        ? parsed
-        : key.check(parsed);
-  const commit = () => {
-    if (typed === null || problem || typeof parsed !== "object") return;
-    if (JSON.stringify(parsed) !== JSON.stringify(current)) key.set(parsed);
-    setTyped(null);
-  };
+  const setting = useConfigKey(["fmt", fmtKey]);
+  const { value } = setting;
+  const current =
+    Array.isArray(value) &&
+    value.every((item): item is string => typeof item === "string")
+      ? value
+      : single
+        ? [" "]
+        : [];
   return (
-    <SettingRow
-      id={id}
-      category="Formatting"
+    <FormattingInput
+      setting={setting}
       title={title}
-      settingKey={keyLabel(path)}
       description={description}
-      modified={key.modified}
-      onReset={key.reset}
-      error={problem ? { id: errorId, message: problem } : undefined}
-    >
-      <Input
-        id={id}
-        className="font-mono"
-        value={typed ?? shown}
-        placeholder={single ? '" "' : "proof, theorem"}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={problem ? errorId : undefined}
-        disabled={key.disabled}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-          if (event.key === "Escape" && typed !== null) {
-            event.stopPropagation();
-            setTyped(null);
-          }
-        }}
-      />
-    </SettingRow>
+      value={current}
+      shown={
+        single
+          ? current.map((item) => JSON.stringify(item)).join(" ")
+          : current.join(", ")
+      }
+      parse={(text) => parseList(text, single)}
+      placeholder={single ? '" "' : "proof, theorem"}
+    />
   );
 }
 
@@ -401,8 +373,8 @@ function FormattingNumber(props: {
   title: string;
   description: string;
 }) {
-  const settings = useProjectSettings();
-  const formatting = settings?.formatting;
+  const setting = useConfigKey(["fmt", props.fmtKey]);
+  const formatting = useProjectSettings()?.formatting;
   const fmt = formatting?.fmt;
   const wraplen = fmt?.wraplen ?? formatting?.width ?? 80;
   const value =
@@ -413,9 +385,17 @@ function FormattingNumber(props: {
         : (fmt?.wrapmin ?? (wraplen < 50 ? wraplen : wraplen - 10));
   const wrap = fmt?.wrap ?? formatting?.wrap ?? true;
   return (
-    <NumberRow
-      {...props}
+    <FormattingInput
+      setting={setting}
+      title={props.title}
+      description={props.description}
       value={value}
+      shown={value}
+      parse={(text) =>
+        text.trim() === "" || Number.isNaN(Number(text))
+          ? "Enter a number."
+          : Number(text)
+      }
       disabled={props.fmtKey !== "tabsize" && !wrap}
     />
   );

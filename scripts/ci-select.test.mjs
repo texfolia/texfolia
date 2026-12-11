@@ -387,10 +387,6 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
     for (const path of [
       "package.json",
       "bun.lock",
-      ...Object.values(
-        JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
-          .patchedDependencies ?? {},
-      ),
       "turbo.json",
       "tsconfig.json",
       "bunfig.toml",

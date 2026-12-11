@@ -267,12 +267,6 @@ function OpenSource() {
             : run Texfolia locally and the checks to run before you push.
           </li>
           <li>
-            <a href={`${blob}/docs/README.md`} className={textLink}>
-              Contributor docs
-            </a>
-            : architecture, development, CI, and how each feature works.
-          </li>
-          <li>
             <a href={`${blob}/.github/CODE_OF_CONDUCT.md`} className={textLink}>
               Code of conduct
             </a>

@@ -67,4 +67,4 @@ Without `--target`, it builds the universal VSIX with no bundled binary. Install
 code --profile "Texfolia Test" --install-extension packages/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
 ```
 
-Releases are built and published by CI; see `docs/development/releasing-vscode.md` in the repository.
+The [VS Code release workflow](../../.github/workflows/vscode-release.yml) builds and publishes releases.

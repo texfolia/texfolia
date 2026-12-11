@@ -738,7 +738,8 @@ try {
   // An agent starts with no project: it creates one, writes files in one
   // batch, compiles, and reads diagnostics and a signed PDF link.
   const agentAccount = await account("Agent");
-  const agent = await mcp((await connect(agentAccount)).access_token);
+  const agentToken = (await connect(agentAccount)).access_token;
+  const agent = await mcp(agentToken);
   const agentTools = new Set(
     (await agent.listTools()).tools.map((tool) => tool.name),
   );
@@ -856,22 +857,34 @@ try {
     },
     /not valid base64/,
   );
-  // Free plan storage limits apply: 5 MiB per file.
-  await denied(
-    agent,
-    "write_files",
-    {
-      projectId: agentProject,
-      files: [
-        {
-          path: "figures/huge.png",
-          content: base64(new Uint8Array(5 * 1024 * 1024 + 1)),
-          encoding: "base64",
-        },
-      ],
+  // Base64 brings a 3 MiB file to 4 MiB before the JSON envelope.
+  const oversized = await fetchFn(mcpUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${agentToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
     },
-    /MiB/,
-  );
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "write_files",
+        arguments: {
+          projectId: agentProject,
+          files: [
+            {
+              path: "figures/huge.png",
+              content: base64(new Uint8Array(3 * 1024 * 1024)),
+              encoding: "base64",
+            },
+          ],
+        },
+      },
+    }),
+  });
+  assert.equal(oversized.status, 413, await oversized.text());
   assert(
     !(
       (await ok(agent, "list_files", {
