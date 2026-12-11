@@ -251,11 +251,7 @@ pub(crate) fn describe<U: Unit>(
         }
         Rule::MixedQuotes => message(format!("Don't mix quotes: “{}”", cx.slice(span)), vec![]),
         Rule::VerbatimTab => {
-            let line_start = (0..span.from)
-                .rev()
-                .find(|&offset| matches!(at(text, offset), 10 | 13))
-                .map_or(0, |offset| offset + 1);
-            let mut column = U::utf16_len(&text[line_start..span.from]);
+            let mut column = cx.index.position(text, span.from).1 - 1;
             let mut spaces = String::new();
             for _ in span.from..span.to {
                 let width = 8 - column % 8;

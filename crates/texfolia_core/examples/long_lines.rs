@@ -53,4 +53,13 @@ fn main() {
         let options = LintOptions::default();
         (text.len(), best(|| drop(black_box(lint(&text, options)))))
     });
+    report(
+        "lint: one diagnostic per item, non-ASCII",
+        &sizes,
+        |count| {
+            let text = line(|i| format!("café ... item{i}"), count);
+            let options = LintOptions::default();
+            (text.len(), best(|| drop(black_box(lint(&text, options)))))
+        },
+    );
 }

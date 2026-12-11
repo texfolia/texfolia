@@ -8,6 +8,9 @@ use crate::unicode;
 
 /// A code unit of a text: a UTF-8 byte or a UTF-16 unit.
 pub trait Unit: Copy + Eq + Default + core::fmt::Debug + 'static {
+    /// Whether each unit is one UTF-16 unit, so `utf16_len` is the length.
+    const UTF16: bool;
+
     /// The unit's value. ASCII is the same in both encodings.
     fn code(self) -> u32;
 
@@ -47,6 +50,8 @@ pub trait Unit: Copy + Eq + Default + core::fmt::Debug + 'static {
 }
 
 impl Unit for u8 {
+    const UTF16: bool = false;
+
     #[inline]
     fn code(self) -> u32 {
         u32::from(self)
@@ -136,6 +141,8 @@ fn decode_utf8(text: &[u8], i: usize) -> Option<(u32, usize)> {
 }
 
 impl Unit for u16 {
+    const UTF16: bool = true;
+
     #[inline]
     fn code(self) -> u32 {
         u32::from(self)
