@@ -325,7 +325,7 @@ struct Token {
 }
 
 /// What one output line contributes to indentation.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Counts {
     environment: i32,
     /// The most environment levels closed at any point: `\end` lines
@@ -338,6 +338,14 @@ struct Counts {
     closed: i32,
     table_begin: bool,
     table_end: bool,
+}
+
+/// The counts of each rest of a wrapped line that ends at `to`: `counts[i]`
+/// starts at token `first + i`.
+struct Rests {
+    to: usize,
+    first: usize,
+    counts: Vec<Counts>,
 }
 
 /// One output line still to indent: content `from..to`, replacing `leading`.
@@ -1210,8 +1218,15 @@ impl<'a> Formatter<'a> {
     fn pieces(&mut self, mut piece: Piece, lexed: Lexed) {
         // The rest of each wrapped line waits here; the first part goes on.
         let waiting = self.stack.len();
+        // Once a line wraps, the counts of every rest of it, so that each
+        // wrap doesn't count the whole rest again: that made wrapping one long
+        // line quadratic.
+        let mut rests: Option<Rests> = None;
         loop {
-            let counts = self.counts(piece.from, piece.to);
+            let counts = rests
+                .as_ref()
+                .and_then(|rests| self.rest_counts(rests, &piece))
+                .unwrap_or_else(|| self.counts(piece.from, piece.to));
             let table_line = self.table.is_some() || counts.table_begin;
             let (visual, raw) = self.visual(&counts);
             let width = visual * usize::from(self.options.tabsize);
@@ -1220,6 +1235,9 @@ impl<'a> Formatter<'a> {
                 && self.too_long(&piece, width, lexed.tab)
                 && let Some((head_end, rest)) = self.wrap(&piece, width, lexed)
             {
+                if rests.as_ref().is_none_or(|rests| rests.to != rest.to) {
+                    rests = Some(self.rests(piece.from, rest.to));
+                }
                 self.stack.push(rest);
                 piece.to = head_end;
                 continue;
@@ -1230,6 +1248,65 @@ impl<'a> Formatter<'a> {
             }
             piece = self.stack.pop().expect("a waiting piece");
         }
+    }
+
+    /// The counts of `from..to` and of each part of it that starts at a later
+    /// token, worked out from the last token back.
+    fn rests(&self, from: usize, to: usize) -> Rests {
+        let first = self
+            .tokens
+            .partition_point(|token| (token.from as usize) < from);
+        let end = first + self.tokens[first..].partition_point(|token| (token.from as usize) < to);
+        let mut counts = alloc::vec![Counts::default(); end - first + 1];
+        for index in (first..end).rev() {
+            let mut count = counts[index - first + 1];
+            // Each token adds to the running total. The most closed is either
+            // what this token closes, or what the rest closes after it.
+            let (brackets, environment) = match self.tokens[index].kind {
+                Kind::Open => (1, 0),
+                Kind::Close => (-1, 0),
+                Kind::Begin { levels, no_indent } if !no_indent => (0, i32::from(levels)),
+                Kind::End {
+                    no_indent: true, ..
+                } => {
+                    count.no_indent_end = true;
+                    (0, 0)
+                }
+                Kind::End { levels, .. } => (0, -i32::from(levels)),
+                Kind::Item => {
+                    count.item = true;
+                    (0, 0)
+                }
+                Kind::TableBegin => {
+                    count.table_begin = true;
+                    (0, 0)
+                }
+                Kind::TableEnd => {
+                    count.table_end = true;
+                    (0, 0)
+                }
+                _ => (0, 0),
+            };
+            count.brackets += brackets;
+            count.closed = (count.closed - brackets).max(0);
+            count.environment += environment;
+            count.ends = (count.ends - environment).max(0);
+            counts[index - first] = count;
+        }
+        Rests { to, first, counts }
+    }
+
+    /// The counts of `piece` from `rests`, if it is one of them.
+    fn rest_counts(&self, rests: &Rests, piece: &Piece) -> Option<Counts> {
+        if piece.to != rests.to {
+            return None;
+        }
+        let start = self
+            .tokens
+            .partition_point(|token| (token.from as usize) < piece.from);
+        let counts = *rests.counts.get(start.checked_sub(rests.first)?)?;
+        debug_assert_eq!(counts, self.counts(piece.from, piece.to));
+        Some(counts)
     }
 
     fn counts(&self, from: usize, to: usize) -> Counts {
@@ -1333,10 +1410,17 @@ impl<'a> Formatter<'a> {
         };
         let mut verbatim = verbatims.start;
         let mut column = if piece.comment { 2 } else { 0 };
+        // Only the tokens that start the piece matter; looking through the
+        // whole rest on every wrap made wrapping a long line quadratic.
+        let at_start = self
+            .tokens
+            .partition_point(|token| (token.from as usize) < piece.from)
+            .max(verbatims.start);
         let mut after_non_percent = !piece.comment
-            && self.tokens[verbatims.clone()]
+            && self.tokens[at_start.min(verbatims.end)..verbatims.end]
                 .iter()
-                .any(|token| token.kind == Kind::Verbatim && token.from as usize == piece.from);
+                .take_while(|token| token.from as usize == piece.from)
+                .any(|token| token.kind == Kind::Verbatim);
         let mut previous = if piece.comment { b' ' } else { 0 };
         let mut point: Option<(usize, usize, usize)> = None;
         let mut i = piece.from;
@@ -1346,8 +1430,10 @@ impl<'a> Formatter<'a> {
             }
             let byte = text[i];
             let length = utf8_len(byte).min(piece.to - i);
-            // Skip `\verb` arguments.
+            // Skip `\verb` arguments. Tokens that start later wait for a later
+            // `i`: going on to the end of the line made each wrap scan it all.
             while verbatim < verbatims.end
+                && (self.tokens[verbatim].from as usize) <= i
                 && (self.tokens[verbatim].kind != Kind::Verbatim
                     || (self.tokens[verbatim].to as usize) <= i)
             {
