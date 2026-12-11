@@ -105,16 +105,25 @@ pub struct TextEdit {
     pub text: String,
 }
 
+/// How many bytes `LineIndex` scans at most to find a column.
+const UTF16_BLOCK: usize = 64;
+
 #[derive(Clone, Default)]
 pub(crate) struct LineIndex {
     // The first line starts at zero. Store only the starts of subsequent lines.
     breaks: Vec<usize>,
+    // For UTF-8 text with non-ASCII bytes: the UTF-16 length of the text
+    // before each multiple of `UTF16_BLOCK`, so a column costs a bounded scan
+    // however long its line is. Empty for ASCII and UTF-16 text, where a
+    // column is the distance from the line's start.
+    utf16_blocks: Vec<usize>,
 }
 
 impl LineIndex {
     pub fn new<U: Unit>(text: &[U]) -> Self {
         let mut index = Self::default();
         Self::scan(text, 0, text.len(), &mut index.breaks);
+        index.utf16_blocks = Self::utf16_blocks(text);
         index
     }
 
@@ -155,6 +164,22 @@ impl LineIndex {
             updated.retain(|&offset| offset < suffix);
         }
         self.breaks.splice(first..last, updated);
+        if !U::UTF16 {
+            self.utf16_blocks = Self::utf16_blocks(text);
+        }
+    }
+
+    fn utf16_blocks<U: Unit>(text: &[U]) -> Vec<usize> {
+        if U::UTF16 || U::utf16_len(text) == text.len() {
+            return Vec::new();
+        }
+        let mut total = 0;
+        core::iter::once(0)
+            .chain(text.chunks(UTF16_BLOCK).map(|block| {
+                total += U::utf16_len(block);
+                total
+            }))
+            .collect()
     }
 
     pub fn line_at(&self, offset: usize) -> usize {
@@ -164,7 +189,20 @@ impl LineIndex {
     pub fn position<U: Unit>(&self, text: &[U], offset: usize) -> (usize, usize) {
         let offset = offset.min(text.len());
         let line = self.line_at(offset);
-        (line, U::utf16_len(&text[self.start(line)..offset]) + 1)
+        let start = self.start(line);
+        let column = self.utf16_before(text, offset) - self.utf16_before(text, start);
+        (line, column + 1)
+    }
+
+    /// The UTF-16 length of `text[..offset]`. `text` must be the text the
+    /// index was built or last replaced from.
+    fn utf16_before<U: Unit>(&self, text: &[U], offset: usize) -> usize {
+        let blocks = &self.utf16_blocks;
+        if U::UTF16 || blocks.is_empty() {
+            return offset;
+        }
+        let block = offset / UTF16_BLOCK;
+        blocks[block] + U::utf16_len(&text[block * UTF16_BLOCK..offset])
     }
 
     pub fn range<U: Unit>(&self, text: &[U], span: Span) -> Location {
@@ -203,16 +241,39 @@ impl LineIndex {
     }
 
     pub(crate) fn offset(&self, text: &str, line: usize, column: usize) -> Option<usize> {
+        let bytes = text.as_bytes();
         let start = self.start(line.min(self.lines()));
-        let line_text = &text[start..self.end(text.as_bytes(), line)];
-        let mut units = 1;
-        for (offset, character) in line_text.char_indices() {
-            if units >= column {
-                return (units == column || column == 0).then_some(start + offset);
-            }
-            units += character.len_utf16();
+        let end = self.end(bytes, line);
+        if column == 0 {
+            return (start < end).then_some(start);
         }
-        (column >= units).then_some(start + line_text.len())
+        let before = self.utf16_before(bytes, start);
+        let goal = before + column - 1;
+        if goal >= self.utf16_before(bytes, end) {
+            return Some(end);
+        }
+        let blocks = &self.utf16_blocks;
+        if blocks.is_empty() {
+            return Some(start + column - 1);
+        }
+        // Scan from the last block that starts at or before the goal.
+        let block = blocks.partition_point(|&units| units <= goal) - 1;
+        let mut offset = (block * UTF16_BLOCK).max(start);
+        let mut units = self.utf16_before(bytes, offset);
+        while offset < end {
+            if bytes[offset] & 0xc0 != 0x80 {
+                if units == goal {
+                    return Some(offset);
+                }
+                if units > goal {
+                    break;
+                }
+            }
+            units += u8::utf16_len(&bytes[offset..=offset]);
+            offset += 1;
+        }
+        // The column falls inside a surrogate pair.
+        None
     }
 }
 
@@ -288,4 +349,88 @@ pub fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
             })
             .then_with(|| a.code.cmp(b.code))
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::{string::String, vec::Vec};
+
+    use super::{LineIndex, UTF16_BLOCK};
+    use crate::Unit;
+
+    /// The column of `offset`, scanning from the start of its line.
+    fn column_by_scan(index: &LineIndex, text: &[u8], offset: usize) -> usize {
+        let start = index.start(index.line_at(offset));
+        u8::utf16_len(&text[start..offset]) + 1
+    }
+
+    /// The offset of `column` on `line`, walking the line's characters.
+    fn offset_by_scan(index: &LineIndex, text: &str, line: usize, column: usize) -> Option<usize> {
+        let start = index.start(line.min(index.lines()));
+        let line_text = &text[start..index.end(text.as_bytes(), line)];
+        let mut units = 1;
+        for (offset, character) in line_text.char_indices() {
+            if units >= column {
+                return (units == column || column == 0).then_some(start + offset);
+            }
+            units += character.len_utf16();
+        }
+        (column >= units).then_some(start + line_text.len())
+    }
+
+    fn texts() -> Vec<String> {
+        let mut long = String::new();
+        for i in 0..400 {
+            long.push_str(["a", "é", "中", "😀", "\r\n", "\n", " b"][i * 7 % 13 % 7]);
+        }
+        Vec::from([
+            String::new(),
+            String::from("plain ASCII\nsecond line\r\nthird"),
+            String::from("é😀中\n"),
+            "x".repeat(UTF16_BLOCK - 1) + "😀" + &"y".repeat(UTF16_BLOCK * 2),
+            long.clone(),
+            long.replace(['\n', '\r'], ""),
+        ])
+    }
+
+    #[test]
+    fn columns_match_a_scan_of_the_line() {
+        for text in texts() {
+            let bytes = text.as_bytes();
+            let index = LineIndex::new(bytes);
+            for offset in 0..=bytes.len() {
+                assert_eq!(
+                    index.position(bytes, offset).1,
+                    column_by_scan(&index, bytes, offset),
+                    "offset {offset} of {text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn offsets_match_a_walk_of_the_line() {
+        for text in texts() {
+            let index = LineIndex::new(text.as_bytes());
+            for line in 0..=index.lines() + 1 {
+                for column in 0..text.len() + 3 {
+                    assert_eq!(
+                        index.offset(&text, line, column),
+                        offset_by_scan(&index, &text, line, column),
+                        "line {line}, column {column} of {text:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn replace_rebuilds_columns() {
+        let mut text = String::from("aaaa\nbbbb");
+        let mut index = LineIndex::new(text.as_bytes());
+        assert_eq!(index.position(text.as_bytes(), 8), (2, 4));
+        text.replace_range(5..5, "😀é");
+        index.replace(text.as_bytes(), crate::Span::new(5, 5), 11);
+        assert_eq!(index.position(text.as_bytes(), 14), (2, 7));
+    }
 }
