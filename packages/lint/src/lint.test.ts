@@ -568,10 +568,14 @@ describe("incremental session", () => {
   });
 
   test("lintSpliced attributes cross-file diagnostics back to originating files", () => {
-    const main = "\\begin{document}\n\\input{chapter}\n\\end{document}\n";
-    const chapter = "Wait... here.\n";
-    const combined = `\\begin{document}\n${chapter}\n\\end{document}\n`;
-    const prefixLen = "\\begin{document}\n".length;
+    const prefix = "\\begin{document}\r\n";
+    const include = "\\input{chapter}";
+    const suffix = "😀 Wait... here.\r\n\\end{document}\r\n";
+    const main = `${prefix}${include}${suffix}`;
+    const chapter = "Intro.\r\n😀 Wait... here.\r\n";
+    const combined = `${prefix}${chapter}\n${suffix}`;
+    const prefixLen = prefix.length;
+    const chapterEnd = prefixLen + new TextEncoder().encode(chapter).length;
     const diagnostics = lintSpliced(
       combined,
       [
@@ -579,28 +583,64 @@ describe("incremental session", () => {
         {
           fileIndex: 1,
           combinedFrom: prefixLen,
-          combinedTo: prefixLen + chapter.length,
+          combinedTo: chapterEnd,
           fileOffset: 0,
         },
         {
           fileIndex: 0,
-          combinedFrom: prefixLen + chapter.length,
-          combinedTo: combined.length,
-          fileOffset: "\\begin{document}\n\\input{chapter}".length,
+          combinedFrom: chapterEnd + 1,
+          combinedTo: new TextEncoder().encode(combined).length,
+          fileOffset: prefixLen + include.length,
         },
       ],
       [
-        { text: main, path: "main.tex" },
+        { text: main, path: "main.tex", rules: { ellipsis: "info" } },
         { text: chapter, path: "chapter.tex" },
+      ],
+    );
+
+    expect(diagnostics).toEqual([
+      ...lint(chapter, { path: "chapter.tex" }),
+      ...lint(main, { path: "main.tex", rules: { ellipsis: "info" } }),
+    ]);
+    expect(diagnostics).toHaveLength(2);
+  });
+
+  test("lintSpliced drops a suppression fix with edits in two files", () => {
+    const first = "% texfolia-ignore-start ellipsis\r\nFine\r\n";
+    const second = "% texfolia-ignore-end\r\n";
+    const combined = first + second;
+    const diagnostics = lintSpliced(
+      combined,
+      [
+        {
+          fileIndex: 0,
+          combinedFrom: 0,
+          combinedTo: first.length,
+          fileOffset: 0,
+        },
+        {
+          fileIndex: 1,
+          combinedFrom: first.length,
+          combinedTo: combined.length,
+          fileOffset: 0,
+        },
+      ],
+      [
+        { text: first, path: "first.tex" },
+        { text: second, path: "second.tex" },
       ],
     );
 
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toMatchObject({
-      code: "ellipsis",
-      path: "chapter.tex",
+      code: "unused-suppression",
+      path: "first.tex",
       line: 1,
-      column: 5,
+      column: 1,
+      endLine: 1,
+      endColumn: 33,
     });
+    expect(diagnostics[0]?.fixes).toBeUndefined();
   });
 });
