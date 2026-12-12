@@ -100,6 +100,20 @@ jobs:
         if: fromJSON(needs.select.outputs.plan).docs
         run: bun run --silent turbo run test --filter=docs
 
+  zed:
+    name: Build the Zed extension
+    needs: select
+    if: fromJSON(needs.select.outputs.plan).zed
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/zed
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add wasm32-wasip2
+      - run: cargo fmt --check
+      - run: cargo build --locked --release --target wasm32-wasip2
+
   unit:
     name: Unit tests (${{ matrix.name }})
     needs: select

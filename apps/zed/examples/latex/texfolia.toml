@@ -1,0 +1,5 @@
+[fmt]
+tabsize = 4
+
+[lint.rules]
+ellipsis = "error"

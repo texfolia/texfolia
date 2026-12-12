@@ -1,0 +1,15 @@
+[
+  {
+    "label": "Build LaTeX PDF",
+    "command": "latexmk",
+    "args": [
+      "-pdf",
+      "-synctex=1",
+      "-interaction=nonstopmode",
+      "-halt-on-error",
+      "-outdir=out",
+      "main.tex"
+    ],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]

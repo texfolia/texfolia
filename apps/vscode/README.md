@@ -49,7 +49,7 @@ The extension uses the first `texfolia` it finds:
 
 ## Other editors
 
-`texfolia lsp` works with any LSP client. See [Language server & editors](https://docs.texfolia.com/developers/lsp/) for Neovim, Helix, and others.
+`texfolia lsp` works with any LSP client. See [Language server & editors](https://docs.texfolia.com/developers/lsp/) for Zed, Neovim, and Helix.
 
 ## Building from source
 
@@ -58,13 +58,13 @@ From the monorepo root:
 ```bash
 bun install
 cargo build --release -p texfolia_cli
-bun run --cwd packages/vscode package -- --target linux-x64 --binary ../../target/release/texfolia
+bun run --cwd apps/vscode package -- --target linux-x64 --binary ../../target/release/texfolia
 ```
 
 Without `--target`, it builds the universal VSIX with no bundled binary. Install the result in a clean profile:
 
 ```bash
-code --profile "Texfolia Test" --install-extension packages/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
+code --profile "Texfolia Test" --install-extension apps/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
 ```
 
 The [VS Code release workflow](../../.github/workflows/vscode-release.yml) builds and publishes releases.
