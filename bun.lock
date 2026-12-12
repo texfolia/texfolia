@@ -39,6 +39,21 @@
         "wrangler": "^4.156.1",
       },
     },
+    "apps/vscode": {
+      "name": "texfolia-vscode",
+      "version": "0.1.0",
+      "dependencies": {
+        "vscode-languageclient": "^9.0.1",
+      },
+      "devDependencies": {
+        "@texfolia/tsconfig": "workspace:*",
+        "@types/bun": "^1.4.4",
+        "@types/node": "^22.15.3",
+        "@types/vscode": "^1.85.0",
+        "@vscode/vsce": "4.1.1",
+        "typescript": "^6.0.2",
+      },
+    },
     "apps/web": {
       "name": "web",
       "dependencies": {
@@ -266,21 +281,6 @@
     "packages/tsconfig": {
       "name": "@texfolia/tsconfig",
       "version": "0.0.0",
-    },
-    "packages/vscode": {
-      "name": "texfolia-vscode",
-      "version": "0.1.0",
-      "dependencies": {
-        "vscode-languageclient": "^9.0.1",
-      },
-      "devDependencies": {
-        "@texfolia/tsconfig": "workspace:*",
-        "@types/bun": "^1.4.4",
-        "@types/node": "^22.15.3",
-        "@types/vscode": "^1.85.0",
-        "@vscode/vsce": "4.1.1",
-        "typescript": "^6.0.2",
-      },
     },
   },
   "packages": {
@@ -2458,7 +2458,7 @@
 
     "texfolia": ["texfolia@workspace:packages/cli"],
 
-    "texfolia-vscode": ["texfolia-vscode@workspace:packages/vscode"],
+    "texfolia-vscode": ["texfolia-vscode@workspace:apps/vscode"],
 
     "textextensions": ["textextensions@6.11.0", "", { "dependencies": { "editions": "^6.21.0" } }, "sha512-tXJwSr9355kFJI3lbCkPpUH5cP8/M0GGy2xLO34aZCjMXBaK3SoPnZwr/oWmo1FdCnELcs4npdCIOFtq9W3ruQ=="],
 

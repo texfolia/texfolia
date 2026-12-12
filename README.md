@@ -40,6 +40,8 @@ npx texfolia@alpha lint    # find and fix problems
 | [`@texfolia/latex`](https://www.npmjs.com/package/@texfolia/latex)                                 | Shared core: Lezer parser, `texfolia.toml`, diagnostics format | [latex](https://docs.texfolia.com/developers/packages/latex/)                                 |
 | [`@texfolia/codemirror-lang-latex`](https://www.npmjs.com/package/@texfolia/codemirror-lang-latex) | LaTeX and BibTeX for CodeMirror 6                              | [codemirror-lang-latex](https://docs.texfolia.com/developers/packages/codemirror-lang-latex/) |
 
+Use the toolchain in [VS Code](apps/vscode/README.md) or [Zed](apps/zed/README.md).
+
 Report a problem with one of them using the
 [toolchain package issue form](https://github.com/texfolia/texfolia/issues/new?template=package.yml).
 
@@ -136,11 +138,13 @@ See the [contributing guide](.github/CONTRIBUTING.md) and the [compiler README](
 apps/
   compiler/            Compile service: Go, latexmk and TeX Live in one container image
   docs/                docs.texfolia.com: user guides and package docs (Next.js + Fumadocs)
+  vscode/              VS Code extension and VSIX packaging
   web/                 TanStack Start app: landing, pricing, policies, auth, projects, and the compile endpoint
     src/components/ui/ Generated shadcn components
     src/lib/           App features: ai, auth, billing, builds, collaboration, comments, db,
                        compile, editor, email, git, projects, references, settings,
                        sharing, shortcuts, storage, templates, theme, workspace
+  zed/                 Zed dev extension for the Texfolia language server
 docs/                  Contributor docs: development, architecture, features, operations, records
 packages/
   cli/                 The texfolia command: fmt and lint

@@ -1,6 +1,6 @@
 ---
 title: Language server & editors
-description: Use texfolia lsp in VS Code, Neovim, Helix, and any other LSP client for LaTeX formatting and linting.
+description: Use texfolia lsp in VS Code, Zed, Neovim, Helix, and any other LSP client for LaTeX formatting and linting.
 ---
 
 `texfolia lsp` runs a Language Server Protocol (LSP) server over stdio, exposing
@@ -100,9 +100,40 @@ Language Server** after changing it.
 ```sh
 bun install
 cargo build --release -p texfolia_cli
-bun run --cwd packages/vscode package -- --target linux-x64 --binary ../../target/release/texfolia
-code --install-extension packages/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
+bun run --cwd apps/vscode package -- --target linux-x64 --binary ../../target/release/texfolia
+code --install-extension apps/vscode/dist/texfolia-vscode-linux-x64-0.1.0.vsix
 ```
+
+## Zed
+
+The Texfolia dev extension uses Zed's LaTeX extension for syntax highlighting.
+It runs the local `texfolia lsp --stdio` command, which reads the nearest
+`texfolia.toml` for formatting and lint diagnostics.
+
+Build the CLI from the repository root with `cargo build --release -p texfolia_cli`.
+In Zed, install the **LaTeX** extension, then run **zed: install dev extension**
+and select `apps/zed`. Open the LaTeX project folder and add these settings to
+`.zed/settings.json`.
+
+```json
+{
+  "lsp": {
+    "texfolia": {
+      "binary": { "path": "/absolute/path/to/texfolia/target/release/texfolia" }
+    }
+  },
+  "languages": {
+    "LaTeX": {
+      "language_servers": ["texfolia"],
+      "formatter": { "language_server": { "name": "texfolia" } }
+    }
+  }
+}
+```
+
+If `texfolia` is on Zed's `PATH`, omit the `lsp` block. Use `latexmk` and your
+PDF viewer for local builds. The repository includes a sample project with a
+Zed build task. [Zed extension setup and sample project](https://github.com/texfolia/texfolia/tree/main/apps/zed)
 
 ## Neovim
 

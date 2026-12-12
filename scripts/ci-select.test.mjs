@@ -83,6 +83,21 @@ test("docs pages select the standalone build and smoke test", () => {
     assert.equal(result[key], false, key);
 });
 
+test("VS Code changes select workspace checks and the extension tests", () => {
+  const result = plan(["apps/vscode/src/resolve.ts"]);
+  assert.equal(result.typecheck, true);
+  assert.equal(result.build, true);
+  assert.ok(unitFiles(result).includes("apps/vscode/src/resolve.test.ts"));
+  assert.equal(result.zed, false);
+});
+
+test("Zed changes select the Zed build", () => {
+  const result = plan(["apps/zed/src/lib.rs"]);
+  assert.equal(result.zed, true);
+  assert.equal(result.build, false);
+  assert.equal(result.typecheck, false);
+});
+
 test("Go changes run Go tests and the engine without other suites", () => {
   const result = plan(["apps/compiler/compile.go"]);
   assert.deepEqual(selectedSuites(result), [

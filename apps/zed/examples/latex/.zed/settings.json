@@ -1,0 +1,9 @@
+{
+  "languages": {
+    "LaTeX": {
+      "language_servers": ["texfolia"],
+      "formatter": { "language_server": { "name": "texfolia" } },
+      "format_on_save": "off"
+    }
+  }
+}

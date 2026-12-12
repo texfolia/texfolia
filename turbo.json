@@ -65,15 +65,29 @@
     // These can't be named lint or format, because the root scripts with
     // those names run Turbo.
     "//#format:root": {
-      "command": ["oxfmt", "!apps/web", "!apps/docs", "!packages"],
+      "command": [
+        "oxfmt",
+        "!apps/web",
+        "!apps/docs",
+        "!apps/vscode",
+        "!packages"
+      ],
       "cache": false
     },
     "//#format:check:root": {
-      "command": ["oxfmt", "--check", "!apps/web", "!apps/docs", "!packages"],
+      "command": [
+        "oxfmt",
+        "--check",
+        "!apps/web",
+        "!apps/docs",
+        "!apps/vscode",
+        "!packages"
+      ],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!apps/web/**",
         "!apps/docs/**",
+        "!apps/vscode/**",
         "!packages/**",
         "!.agents/skills/**",
         "!**/*.go",

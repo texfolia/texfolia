@@ -413,13 +413,20 @@ export function selectChecks(
   );
   const docs = full || code.some((path) => path.startsWith(docsApp));
   const workspaces = code.some(
-    (path) => path.startsWith("apps/web/") || path.startsWith("packages/"),
+    (path) =>
+      path.startsWith(web) ||
+      path.startsWith("apps/vscode/") ||
+      path.startsWith("packages/"),
   );
 
   return {
     full,
     compiler,
     docs,
+    zed:
+      full ||
+      code.some((path) => path.startsWith("apps/zed/")) ||
+      paths.includes("rust-toolchain.toml"),
     typecheck: docs || workspaces,
     build: docs || workspaces,
     unit,
