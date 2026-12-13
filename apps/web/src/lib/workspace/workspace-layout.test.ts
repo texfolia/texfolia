@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { DockviewApi } from "dockview";
+import type { DockLayout } from "#/components/ui/dock-primitive";
 
 import {
   defaultWorkspaceChrome,
@@ -97,62 +97,88 @@ test("the bottom panel is closed by default, including for layouts saved before 
   ).toEqual(terminal);
 });
 
-test("restored editor tabs use the default renderer, even if saved with another", () => {
-  let restored: { panels: Record<string, { renderer?: unknown }> } | undefined;
+test("restored editor tabs refresh titles from current project nodes and drop unavailable panels", () => {
+  let restored: DockLayout | undefined;
   const dock = {
-    fromJSON: (value: typeof restored) => {
+    restoreLayout: (value: DockLayout) => {
       restored = value;
     },
-    getPanel: () => undefined,
-    clear: () => {},
-  } as unknown as DockviewApi;
-  const node = { id: "n1", kind: "text", name: "main.tex" };
+    clear: () => {
+      restored = undefined;
+    },
+  };
+  const node = { id: "n1", kind: "text", name: "renamed.tex" };
   const ok = restoreWorkspaceDock(
     dock,
     {
-      grid: { root: {}, height: 1, width: 1, orientation: "HORIZONTAL" },
+      version: 1,
+      root: {
+        type: "group",
+        id: "g-1",
+        tabs: ["n1", "stale"],
+        activeTab: "stale",
+      },
       panels: {
         n1: {
           id: "n1",
-          contentComponent: "editor",
-          renderer: "always",
+          component: "editor",
+          title: "main.tex",
           params: { node },
         },
+        stale: {
+          id: "stale",
+          component: "editor",
+          title: "deleted.tex",
+        },
       },
+      activeGroupId: "g-1",
+      activePanelId: "stale",
     },
     [node],
+    (id) => id === "stale",
   );
 
   expect(ok).toBe(true);
-  expect(restored?.panels.n1).not.toHaveProperty("renderer");
+  expect(restored?.panels.n1?.title).toBe("renamed.tex");
+  expect(restored?.panels.stale).toBeUndefined();
+  expect(restored?.activePanelId).toBe("n1");
 });
 
 test("the scratchpad and its preview restore without a project file", () => {
-  let restored: { panels: Record<string, { params?: unknown }> } | undefined;
+  let restored: DockLayout | undefined;
   const dock = {
-    fromJSON: (value: typeof restored) => {
+    restoreLayout: (value: DockLayout) => {
       restored = value;
     },
-    getPanel: () => undefined,
-    clear: () => {},
-  } as unknown as DockviewApi;
+    clear: () => {
+      restored = undefined;
+    },
+  };
   const restore = (scratchpadPanel: string) =>
     restoreWorkspaceDock(
       dock,
       {
-        grid: { root: {}, height: 1, width: 1, orientation: "HORIZONTAL" },
+        version: 1,
+        root: {
+          type: "group",
+          id: "g-1",
+          tabs: [scratchpadPanel, "markdown:scratchpad"],
+          activeTab: scratchpadPanel,
+        },
         panels: {
-          scratchpad: {
+          [scratchpadPanel]: {
             id: scratchpadPanel,
-            contentComponent: "scratchpad",
+            component: "scratchpad",
             params: { injected: true },
           },
           "markdown:scratchpad": {
             id: "markdown:scratchpad",
-            contentComponent: "markdown",
+            component: "markdown",
             params: { source: "stale notes" },
           },
         },
+        activeGroupId: "g-1",
+        activePanelId: scratchpadPanel,
       },
       [],
     );

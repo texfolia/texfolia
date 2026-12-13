@@ -1,3 +1,17 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 @import "@ui-sdk/core/web.css" layer(components);
+
+@theme {
+  --color-background: var(--ui-background);
+  --color-foreground: var(--ui-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --color-border: var(--ui-border);
+  --color-control: var(--ui-input);
+  --color-divider: var(--ui-border);
+  --color-primary: var(--ui-primary);
+  --color-primary-foreground: var(--ui-primary-foreground);
+  --color-destructive: var(--ui-destructive);
+  --color-ring: var(--ui-ring);
+}

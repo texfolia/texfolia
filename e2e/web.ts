@@ -310,7 +310,9 @@ async function verifyDock(page: Page, peer: Page) {
     .getByRole("button", { name: "Close Scratchpad", exact: true })
     .waitFor();
   await page.getByLabel("Source for Scratchpad").waitFor();
-  const content = page.locator(".workspace-dock .dv-content-container").first();
+  const content = page
+    .locator('[data-slot="dock"] [data-slot="dock-group"]')
+    .first();
   const bounds = await content.boundingBox();
   assert.ok(bounds);
   await page
@@ -320,7 +322,8 @@ async function verifyDock(page: Page, peer: Page) {
       targetPosition: { x: 8, y: bounds.height / 2 },
     });
   const split = () =>
-    document.querySelectorAll(".workspace-dock .dv-groupview").length === 2;
+    document.querySelectorAll('[data-slot="dock"] [data-slot="dock-group"]')
+      .length === 2;
   await page.waitForFunction(split, undefined, { timeout: 7000 });
   await page.reload();
   await page.waitForFunction(split, undefined, { timeout: 7000 });
@@ -335,9 +338,7 @@ async function verifyDock(page: Page, peer: Page) {
     .getByLabel("Source for main.tex")
     .getByText("Solid Worker says hello.", { exact: true })
     .waitFor();
-  console.log(
-    "Dockview preserved the dragged Scratchpad split after a reload.",
-  );
+  console.log("Dock preserved the dragged Scratchpad split after a reload.");
   const main = page.getByRole("region", { name: "File main.tex" });
   await main.getByRole("button", { name: "Visual mode", exact: true }).click();
   const visual = page.getByRole("textbox", {

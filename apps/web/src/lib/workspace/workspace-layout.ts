@@ -1,6 +1,12 @@
-import type { DockviewApi, SerializedDockview } from "dockview";
 import * as v from "valibot";
 
+import {
+  normalizeDockLayout,
+  type DockController,
+  type DockLayout,
+  type DockNode,
+  type DockPanel,
+} from "#/components/ui/dock-primitive";
 import { scratchpadId } from "#/lib/collaboration/protocol";
 import { hasSourcePreview } from "#/lib/storage";
 
@@ -112,7 +118,7 @@ export function readWorkspaceLayout(
 export function writeWorkspaceLayout(
   key: string,
   chrome: WorkspaceChrome,
-  dock: SerializedDockview | undefined,
+  dock: DockLayout | undefined,
 ) {
   try {
     localStorage.setItem(key, JSON.stringify({ chrome, dock }));
@@ -126,97 +132,135 @@ export function isEditorComponent(component: string) {
   return component === "editor" || component === "scratchpad";
 }
 
+const dockNodeSchema: v.GenericSchema<DockNode> = v.lazy(() =>
+  v.variant("type", [
+    v.object({
+      type: v.literal("group"),
+      id: v.string(),
+      tabs: v.array(v.string()),
+      activeTab: v.nullable(v.string()),
+    }),
+    v.object({
+      type: v.literal("split"),
+      id: v.string(),
+      orientation: v.picklist(["horizontal", "vertical"]),
+      children: v.array(dockNodeSchema),
+      sizes: v.array(v.number()),
+    }),
+  ]),
+);
+
+const workspaceDockPanelSchema = v.object({
+  id: v.string(),
+  component: v.picklist(["editor", "generated", "markdown", "scratchpad"]),
+  title: v.optional(v.string()),
+  params: v.optional(v.record(v.string(), v.unknown())),
+});
+
+const workspaceDockLayoutSchema = v.object({
+  version: v.literal(1),
+  root: v.nullable(dockNodeSchema),
+  panels: v.record(v.string(), workspaceDockPanelSchema),
+  activeGroupId: v.nullable(v.string()),
+  activePanelId: v.nullable(v.string()),
+});
+
+export function parseWorkspaceDock(
+  raw: unknown,
+  nodes: { id: string; kind: string; name: string }[],
+  dropPanel?: (id: string, component: string) => boolean,
+): DockLayout | null {
+  const parsed = v.safeParse(workspaceDockLayoutSchema, raw);
+  if (!parsed.success) return null;
+  const value = parsed.output;
+  const panels: Record<string, DockPanel> = {};
+
+  for (const [key, panel] of Object.entries(value.panels)) {
+    if (key !== panel.id) return null;
+    if (dropPanel?.(panel.id, panel.component)) continue;
+
+    if (panel.component === "editor") {
+      const node = nodes.find(
+        (item) => item.id === panel.id && item.kind !== "folder",
+      );
+      if (!node) return null;
+      panels[panel.id] = {
+        id: panel.id,
+        component: "editor",
+        title: node.name,
+        params: { node, preview: panel.params?.preview === true },
+      };
+    } else if (panel.component === "generated") {
+      if (
+        typeof panel.params?.path !== "string" ||
+        panel.id !== `out:${panel.params.path}`
+      ) {
+        return null;
+      }
+      panels[panel.id] = {
+        id: panel.id,
+        component: "generated",
+        title: panel.title ?? panel.params.path,
+        params: {
+          path: panel.params.path,
+          preview: panel.params.preview === true,
+        },
+      };
+    } else if (panel.component === "markdown") {
+      const isScratchpad = panel.id === `markdown:${scratchpadId}`;
+      const sourceNode = isScratchpad
+        ? undefined
+        : nodes.find(
+            (item) =>
+              item.id === panel.id.slice("markdown:".length) &&
+              item.kind === "text" &&
+              hasSourcePreview(item.name),
+          );
+      if (
+        !isScratchpad &&
+        (!panel.id.startsWith("markdown:") || !sourceNode)
+      ) {
+        return null;
+      }
+      panels[panel.id] = {
+        id: panel.id,
+        component: "markdown",
+        title: isScratchpad
+          ? "Preview Scratchpad"
+          : `Preview ${sourceNode!.name}`,
+        params: { source: "" },
+      };
+    } else if (panel.component === "scratchpad") {
+      if (panel.id !== scratchpadId) return null;
+      panels[panel.id] = {
+        id: panel.id,
+        component: "scratchpad",
+        title: "Scratchpad",
+        params: {},
+      };
+    }
+  }
+
+  const normalized = normalizeDockLayout({
+    version: 1,
+    root: value.root,
+    panels,
+    activeGroupId: value.activeGroupId,
+    activePanelId: value.activePanelId,
+  });
+  return normalized.root ? normalized : null;
+}
+
 export function restoreWorkspaceDock(
-  dock: DockviewApi,
+  dock: Pick<DockController, "restoreLayout" | "clear">,
   raw: unknown,
   nodes: { id: string; kind: string; name: string }[],
   dropPanel?: (id: string, component: string) => boolean,
 ) {
-  const parsed = v.safeParse(
-    v.looseObject({
-      grid: v.looseObject({
-        root: v.unknown(),
-        height: v.number(),
-        width: v.number(),
-        orientation: v.string(),
-      }),
-      panels: v.record(
-        v.string(),
-        v.looseObject({
-          id: v.string(),
-          contentComponent: v.picklist([
-            "editor",
-            "generated",
-            "markdown",
-            "scratchpad",
-          ]),
-          params: v.optional(v.record(v.string(), v.unknown())),
-        }),
-      ),
-    }),
-    raw,
-  );
-  if (!parsed.success) return false;
-  const value = parsed.output;
-  const dropped = new Set<string>();
-  for (const panel of Object.values(value.panels)) {
-    if (dropPanel?.(panel.id, panel.contentComponent)) {
-      dropped.add(panel.id);
-      continue;
-    }
-    if (panel.contentComponent === "editor") {
-      const node = nodes.find(
-        (node) => node.id === panel.id && node.kind !== "folder",
-      );
-      if (!node) return false;
-      panel.params = { node, preview: panel.params?.preview === true };
-      // Layouts saved before editors used the default renderer kept every
-      // editor tab rendered.
-      delete panel.renderer;
-    }
-    if (panel.contentComponent === "generated") {
-      if (
-        typeof panel.params?.path !== "string" ||
-        panel.id !== `out:${panel.params.path}`
-      )
-        return false;
-      panel.params = {
-        path: panel.params.path,
-        preview: panel.params.preview === true,
-      };
-    }
-    if (panel.contentComponent === "markdown") {
-      if (
-        panel.id !== `markdown:${scratchpadId}` &&
-        (!panel.id.startsWith("markdown:") ||
-          !nodes.some(
-            (node) =>
-              node.id === panel.id.slice(9) &&
-              node.kind === "text" &&
-              hasSourcePreview(node.name),
-          ))
-      )
-        return false;
-      panel.params = { source: "" };
-    }
-    if (panel.contentComponent === "scratchpad") {
-      if (panel.id !== scratchpadId) return false;
-      panel.params = {};
-    }
-  }
+  const layout = parseWorkspaceDock(raw, nodes, dropPanel);
+  if (!layout) return false;
   try {
-    // Restore the grid intact and let Dockview collapse groups that lose tabs.
-    const panels = Object.fromEntries(
-      Object.entries(value.panels).map(([key, panel]) => [
-        key,
-        dropped.has(panel.id)
-          ? { ...panel, contentComponent: "unavailable", params: {} }
-          : panel,
-      ]),
-    );
-    // Dockview owns and validates the opaque grid format; panel inputs above belong to us.
-    dock.fromJSON({ ...value, panels } as SerializedDockview);
-    for (const id of dropped) dock.getPanel(id)?.api.close();
+    dock.restoreLayout(layout);
     return true;
   } catch {
     dock.clear();
