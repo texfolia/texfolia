@@ -40,7 +40,6 @@ fn texfolia(cwd: &Path, args: &[&str], stdin_str: &str) -> Output {
         stdout: &mut stdout,
         stderr: &mut stderr,
         stdin: &mut stdin,
-        stdin_is_terminal: false,
     };
     let code = run(&args, &mut io);
     Output {
