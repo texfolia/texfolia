@@ -11,27 +11,17 @@ import {
   user,
 } from "#/db/schema";
 
-import { createCommentAnchor } from "../../src/lib/comments/anchor";
+import { createCommentAnchor } from "../../src/features/collaboration/comments/anchor";
 import {
   createCommentThread,
   listComments,
   replyToCommentThread,
   updateComment,
-} from "../../src/lib/comments/project-comments.server";
-import type { EmailMessage } from "../../src/lib/email/delivery";
-import { listProjectMentionCandidates } from "../../src/lib/mentions/people.server";
-import {
-  resolveScratchpadMentions,
-  syncScratchpadMentions,
-} from "../../src/lib/mentions/scratchpad-mentions.server";
-import { formatMentionToken } from "../../src/lib/mentions/tokens";
-import {
-  listNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-} from "../../src/lib/notifications/notifications.server";
-import { sharePrincipal } from "../../src/lib/projects/access";
-import { createProject } from "../../src/lib/projects/projects.server";
+} from "../../src/features/collaboration/comments/project-comments.server";
+import { listProjectMentionCandidates } from "../../src/features/collaboration/mentions/people.server";
+import { formatMentionToken } from "../../src/features/collaboration/mentions/tokens";
+import { sharePrincipal } from "../../src/features/projects/access";
+import { createProject } from "../../src/features/projects/projects.server";
 
 export async function checkMentions(db: Db) {
   const [ownerId, editorId, viewerId, formerId, deletedId, strangerId] =
@@ -51,14 +41,6 @@ export async function checkMentions(db: Db) {
       updatedAt: new Date(),
     })),
   );
-
-  const sentEmails: EmailMessage[] = [];
-  const email = {
-    baseURL: "https://app.texfolia.com",
-    async send(message: EmailMessage) {
-      sentEmails.push(message);
-    },
-  };
 
   try {
     const created = await createProject({
@@ -96,8 +78,7 @@ export async function checkMentions(db: Db) {
       /Project not found/,
     );
 
-    // 2. Comment mentions: valid mention stored + notified, self-mention ignored,
-    // unauthorized user ID sanitized to plain text and never notified.
+    // 2. Comment mentions: valid mention stored, unauthorized user ID sanitized to plain text.
     const [main] = await db
       .select()
       .from(projectNode)
@@ -131,7 +112,6 @@ export async function checkMentions(db: Db) {
         quote: "Check equation 1.",
         body,
       },
-      email,
     });
 
     // Stranger token was stripped to plain `@Stranger`.
@@ -149,25 +129,6 @@ export async function checkMentions(db: Db) {
     assert(storedSet.has(editorId));
     assert(storedSet.has(ownerId));
     assert(!storedSet.has(strangerId));
-
-    // Self-mention produces no notification; editor receives 1 in-app + 1 email.
-    const ownerNotifs = await listNotifications({ db, userId: ownerId });
-    assert.equal(ownerNotifs.items.length, 0);
-    const strangerNotifs = await listNotifications({ db, userId: strangerId });
-    assert.equal(strangerNotifs.items.length, 0);
-    const editorNotifs = await listNotifications({ db, userId: editorId });
-    assert.equal(editorNotifs.unreadCount, 1);
-    assert.equal(editorNotifs.items[0]?.kind, "comment_mention");
-    assert.equal(editorNotifs.items[0]?.threadId, threadId);
-    assert(
-      sentEmails.some(
-        (msg) =>
-          msg.to === `${editorId}@example.com` &&
-          msg.text.includes(`?thread=${threadId}`),
-      ),
-    );
-    assert(!sentEmails.some((msg) => msg.to === `${ownerId}@example.com`));
-    assert(!sentEmails.some((msg) => msg.to === `${strangerId}@example.com`));
 
     // 3. Profile rename stays current on render; revoking access shows "Former collaborator";
     // deleting account shows "Deleted user".
@@ -193,12 +154,7 @@ export async function checkMentions(db: Db) {
     assert.equal(afterChanges.mentions[deletedId]?.name, "Deleted user");
     assert.equal(afterChanges.mentions[deletedId]?.status, "deleted");
 
-    // Revoked user no longer sees project notifications.
-    const formerNotifs = await listNotifications({ db, userId: formerId });
-    assert.equal(formerNotifs.items.length, 0);
-
-    // 4. Editing a comment only notifies newly added mentions (not existing ones).
-    const emailsBeforeEdit = sentEmails.length;
+    // 4. Editing a comment updates stored mentions.
     await updateComment({
       db,
       userId: ownerId,
@@ -207,18 +163,9 @@ export async function checkMentions(db: Db) {
         commentId: firstComment.id,
         body: `${firstComment.body} cc ${formatMentionToken({ id: viewerId, name: "Viewer" })}`,
       },
-      email,
     });
-    const editorNotifsAfterEdit = await listNotifications({
-      db,
-      userId: editorId,
-    });
-    assert.equal(editorNotifsAfterEdit.items.length, 1);
-    const viewerNotifs = await listNotifications({ db, userId: viewerId });
-    assert.equal(viewerNotifs.unreadCount, 1);
-    assert.equal(sentEmails.length, emailsBeforeEdit + 1);
 
-    // 5. Replying with a mention notifies the mentioned user.
+    // 5. Replying with a mention stores the mention.
     await replyToCommentThread({
       db,
       userId: editorId,
@@ -227,77 +174,7 @@ export async function checkMentions(db: Db) {
         threadId,
         body: `Thanks ${formatMentionToken({ id: ownerId, name: "Owner" })}!`,
       },
-      email,
     });
-    const ownerAfterReply = await listNotifications({ db, userId: ownerId });
-    assert.equal(ownerAfterReply.unreadCount, 1);
-
-    // 6. Scratchpad mention sync: rejects viewers, deduplicates across edits,
-    // notifies newly added mentions only, and resolves historical mentions.
-    await assert.rejects(
-      syncScratchpadMentions({
-        db,
-        userId: viewerId,
-        projectId,
-        body: formatMentionToken({ id: ownerId, name: "Owner" }),
-      }),
-    );
-
-    const scratchpadBody = `TODO: ask ${formatMentionToken({ id: editorId, name: "Editor" })} and ${formatMentionToken({ id: ownerId, name: "Owner" })} and ${formatMentionToken({ id: strangerId, name: "Stranger" })}`;
-    const firstSync = await syncScratchpadMentions({
-      db,
-      userId: ownerId,
-      projectId,
-      body: scratchpadBody,
-      email,
-    });
-    assert.deepEqual(firstSync.notifiedUserIds, [editorId]);
-    assert(!firstSync.mentionedUserIds.includes(strangerId));
-
-    // Re-syncing the same mentions must not create duplicate notifications.
-    const secondSync = await syncScratchpadMentions({
-      db,
-      userId: ownerId,
-      projectId,
-      body: `${scratchpadBody}\nMore notes.`,
-      email,
-    });
-    assert.deepEqual(secondSync.notifiedUserIds, []);
-
-    const editorAfterScratchpad = await listNotifications({
-      db,
-      userId: editorId,
-    });
-    assert.equal(editorAfterScratchpad.items.length, 2);
-    assert.equal(editorAfterScratchpad.items[0]?.kind, "scratchpad_mention");
-
-    const resolvedScratchpad = await resolveScratchpadMentions({
-      db,
-      userId: ownerId,
-      projectId,
-      userIds: [editorId, formerId, deletedId],
-    });
-    assert.equal(resolvedScratchpad.mentions[editorId]?.name, "Editor Renamed");
-    assert.equal(resolvedScratchpad.mentions[formerId]?.status, "former");
-    assert.equal(resolvedScratchpad.mentions[deletedId]?.status, "deleted");
-
-    // 7. Marking notifications read (single + all).
-    const firstNotifId = editorAfterScratchpad.items[0]?.id;
-    assert(firstNotifId);
-    await markNotificationRead({
-      db,
-      userId: editorId,
-      notificationId: firstNotifId,
-    });
-    assert.equal(
-      (await listNotifications({ db, userId: editorId })).unreadCount,
-      1,
-    );
-    await markAllNotificationsRead({ db, userId: editorId });
-    assert.equal(
-      (await listNotifications({ db, userId: editorId })).unreadCount,
-      0,
-    );
   } finally {
     await db.delete(user).where(inArray(user.id, allIds));
   }

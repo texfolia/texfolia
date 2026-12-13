@@ -10,10 +10,10 @@ import {
   encodeCompileHeaders,
   readCompilePlacement,
   readCompileResponse,
-} from "#/lib/builds/compiler-protocol";
-import { readSourceTree } from "#/lib/builds/source-tree";
-import type { CompileEngine } from "#/lib/compile/engines";
-import { engineTimingSchema } from "#/lib/compile/telemetry-schema";
+} from "#/features/builds/compiler-protocol";
+import { readSourceTree } from "#/features/builds/source-tree";
+import type { CompileEngine } from "#/features/compile/engines";
+import { engineTimingSchema } from "#/features/compile/telemetry-schema";
 import { hashSource } from "#/lib/storage";
 import { r2Endpoint } from "#/lib/storage/buckets";
 import { s3Bucket } from "#/lib/storage/s3-bucket";

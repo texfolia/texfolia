@@ -10,8 +10,8 @@ import { project, projectCollaborator, projectNode } from "#/db/schema";
 import {
   awarenessFrame,
   type MultiplexServerMessage,
-} from "#/lib/collaboration/protocol";
-import { shareCookieName } from "#/lib/sharing/share-token";
+} from "#/features/collaboration/protocol";
+import { shareCookieName } from "#/features/sharing/share-token";
 
 import {
   connectDocument,

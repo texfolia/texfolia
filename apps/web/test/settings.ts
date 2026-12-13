@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
-import { createDb } from "#/db";
 import {
   aiMessage,
   aiRequest,
@@ -18,21 +17,17 @@ import {
   user,
 } from "#/db/schema";
 
-import { saveOrganizationAiCap } from "../src/lib/billing/overview";
-import { formatUsageCsv } from "../src/lib/billing/usage-analytics";
-import { getUsageDashboard } from "../src/lib/billing/usage-analytics.server";
-import { createProject, getProject } from "../src/lib/projects/projects.server";
-import {
-  accountArchive,
-  exportAccountData,
-} from "../src/lib/settings/account-export.server";
+import { saveOrganizationAiCap } from "../src/features/billing/overview";
+import { formatUsageCsv } from "../src/features/billing/usage-analytics";
+import { getUsageDashboard } from "../src/features/billing/usage-analytics.server";
+import { createProject, getProject } from "../src/features/projects/projects.server";
 import {
   getAccountUsage,
   saveAccountAiSettings,
-} from "../src/lib/settings/account-settings.server";
+} from "../src/features/settings/account-settings.server";
 import { testDatabase } from "./test-database";
 
-const { connectionString: connection, db } = await testDatabase();
+const { db } = await testDatabase();
 const ids = Array.from({ length: 4 }, () => crypto.randomUUID());
 const [owner, editor, viewer, outsider] = ids;
 assert(owner && editor && viewer && outsider);
@@ -194,51 +189,6 @@ try {
       chargedNanos,
     })),
   );
-  let closed = 0;
-  async function exported(userId: string) {
-    const archive = accountArchive({
-      openDb() {
-        const own = createDb(connection);
-        const end = own.$client.end.bind(own.$client);
-        own.$client.end = async () => {
-          closed++;
-          await end();
-        };
-        return own;
-      },
-      bucket: {
-        get: (async (key: string) =>
-          key === "fixture/source"
-            ? new Response("source text")
-            : null) as never,
-      },
-      userId,
-      data: await exportAccountData(db, userId),
-    });
-    return new TextDecoder().decode(await new Response(archive).arrayBuffer());
-  }
-  // Archives are uncompressed.
-  const owned = await exported(owner);
-  for (const text of [
-    "account.json",
-    '"chargedDollars": 0.75',
-    `ai-chats/${chats[0]!.id}.json`,
-    "quoted-source",
-    "projects/Settings access/sized.tex",
-    "source text",
-    "missing-files.txt",
-    "projects/Settings access/lost.tex",
-  ])
-    assert(owned.includes(text), text);
-  assert(!owned.includes("deleted.tex"));
-  assert(!owned.includes(chats[1]!.id));
-  const others = await exported(editor);
-  assert(others.includes(`ai-chats/${chats[1]!.id}.json`));
-  assert(others.includes(`ai-chats/${chats[2]!.id}.json`));
-  assert(others.includes("said"));
-  for (const text of ["quoted-source", "projects/", "source text", runId])
-    assert(!others.includes(text), text);
-  assert.equal(closed, 2);
   // Usage & cost dashboard: personal aggregation, reserved vs charged, org auth, and CSV.
   await db.insert(aiRequest).values({
     runId,

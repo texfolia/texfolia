@@ -6,13 +6,13 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createSignal, For, Show } from "solid-js";
 
-import type { OrganizationAiControls } from "#/lib/billing/usage-analytics";
-import { formatUsd } from "#/lib/billing/usage-format";
+import type { OrganizationAiControls } from "#/features/billing/usage-analytics";
+import { formatUsd } from "#/features/billing/usage-format";
 import {
   changeUsageControls,
   loadUsage,
   type UsageControl,
-} from "#/lib/settings/usage";
+} from "#/features/settings/usage";
 
 export function UsageControls(props: {
   dollars: number;

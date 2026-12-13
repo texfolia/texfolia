@@ -1,18 +1,17 @@
-import { handlers as assistantHandlers } from "#/lib/ai/assistant-http.server";
+import { handlers as assistantHandlers } from "#/features/ai/assistant-http.server";
 import { handlers as authHandlers } from "#/lib/auth/auth-http.server";
-import { handlers as usageHandlers } from "#/lib/billing/usage-http.server";
-import { handlers as usageRunsHandlers } from "#/lib/billing/usage-runs-http.server";
-import { handlers as collaborationHandlers } from "#/lib/collaboration/socket-http.server";
-import { handlers as pdfHandlers } from "#/lib/compile/pdf-http.server";
-import { handlers as projectCompileHandlers } from "#/lib/compile/project-compile-http.server";
-import { handlers as publicCompileHandlers } from "#/lib/compile/public-http.server";
-import { handlers as synctexHandlers } from "#/lib/compile/synctex-http.server";
+import { handlers as usageHandlers } from "#/features/billing/usage-http.server";
+import { handlers as usageRunsHandlers } from "#/features/billing/usage-runs-http.server";
+import { handlers as collaborationHandlers } from "#/features/collaboration/socket-http.server";
+import { handlers as pdfHandlers } from "#/features/compile/pdf-http.server";
+import { handlers as projectCompileHandlers } from "#/features/compile/project-compile-http.server";
+import { handlers as publicCompileHandlers } from "#/features/compile/public-http.server";
+import { handlers as synctexHandlers } from "#/features/compile/synctex-http.server";
 import { handlers as healthHandlers } from "#/lib/health-http.server";
-import { handlers as mcpHandlers } from "#/lib/mcp/mcp-http.server";
-import { handlers as metadataHandlers } from "#/lib/projects/metadata-http.server";
-import { handlers as sourceHandlers } from "#/lib/projects/source-http.server";
-import { handlers as accountExportHandlers } from "#/lib/settings/account-export-http.server";
-import { handlers as accountSettingsHandlers } from "#/lib/settings/account-settings-http.server";
+import { handlers as mcpHandlers } from "#/features/mcp/mcp-http.server";
+import { handlers as metadataHandlers } from "#/features/projects/metadata-http.server";
+import { handlers as sourceHandlers } from "#/features/projects/source-http.server";
+import { handlers as accountSettingsHandlers } from "#/features/settings/account-settings-http.server";
 import type {
   WebHttpHandler,
   WebRequestContext,
@@ -48,7 +47,6 @@ const apiRoutes: readonly ApiRoute[] = [
   route(/^\/mcp$/, [], mcpHandlers),
   route(/^\/api\/health$/, [], healthHandlers),
   route(/^\/api\/auth(?:\/.*)?$/, [], authHandlers),
-  route(/^\/api\/account\/export$/, [], accountExportHandlers),
   route(/^\/api\/account\/settings$/, [], accountSettingsHandlers),
   route(/^\/api\/usage\/export$/, [], usageHandlers),
   route(/^\/api\/usage\/runs\/export$/, [], usageRunsHandlers),

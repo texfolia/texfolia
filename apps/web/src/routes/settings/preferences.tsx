@@ -18,20 +18,20 @@ import { SettingsFrame } from "#/components/settings/frame";
 import {
   editorKeymapLabels,
   editorKeymaps,
-} from "#/lib/editor/keymaps/keymaps";
-import { isThemeId, themeCatalog } from "#/lib/editor/themes/themes";
+} from "#/features/editor/keymaps/keymaps";
+import { isThemeId, themeCatalog } from "#/features/editor/themes/themes";
 import {
   holdAccountSettings,
-  type AccountSettings,
-} from "#/lib/settings/account-settings.browser";
-import { loadSettingsUser } from "#/lib/settings/session";
+} from "#/features/settings/account-settings.browser";
+import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+import { loadSettingsUser } from "#/features/settings/session";
 import {
   autoCompileDelays,
+  defaultSettings,
   editorFontSizes,
   editorLintDelays,
-} from "#/lib/settings/settings-documents";
-import type { AccountSettingsStore } from "#/lib/settings/settings.functions";
-import { defaultSettings, type Settings } from "#/lib/settings/settings.schema";
+  type Settings,
+} from "#/features/settings/settings.schema";
 
 const keymapOptions = editorKeymaps.map((value) => ({
   value,
@@ -66,7 +66,7 @@ function PreferenceSelect(props: {
       <SelectTrigger class="secondary">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent class="border-border z-50 rounded border bg-white p-2 shadow">
+      <SelectContent class="border-border bg-background text-foreground z-50 rounded border p-2 shadow">
         <For each={props.options}>
           {(entry) => (
             <SelectItem
@@ -88,12 +88,10 @@ function PreferencesForm(props: { userId: string }) {
   const [saving, setSaving] = createSignal(false);
   const [status, setStatus] = createSignal("");
   let store: AccountSettingsStore | undefined;
-  let account: AccountSettings | undefined;
 
   onSettled(() => {
     const hold = holdAccountSettings(props.userId);
-    account = hold.account;
-    store = account.store;
+    store = hold.account.store;
     const sync = () => {
       if (!store) return;
       setSettings(store.get());
@@ -108,7 +106,7 @@ function PreferencesForm(props: { userId: string }) {
   });
 
   async function save(form: FormData) {
-    if (!store || !account || !ready() || saving()) return;
+    if (!store || !ready() || saving()) return;
     setSaving(true);
     setStatus("");
     try {
@@ -149,8 +147,6 @@ function PreferencesForm(props: { userId: string }) {
             ) ?? current.compile.afterIdle,
         },
       });
-      const documents = await account.documents();
-      await documents.settings.save();
       setStatus("Preferences saved.");
     } catch {
       setStatus(

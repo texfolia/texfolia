@@ -3,7 +3,7 @@ import { redirect } from "@solidjs/web";
 import * as v from "valibot";
 
 import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
-import { readConsentRequest } from "#/lib/mcp/consent.server";
+import { readConsentRequest } from "#/features/mcp/consent.server";
 
 const consentQuerySchema = v.pipe(v.string(), v.maxLength(16_384));
 const invitationIdSchema = v.pipe(v.string(), v.minLength(1));

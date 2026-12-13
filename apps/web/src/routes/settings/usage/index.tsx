@@ -5,13 +5,13 @@ import { createMemo, For, Show } from "solid-js";
 import { SettingsFrame } from "#/components/settings/frame";
 import { UsageControls } from "#/components/settings/usage-controls";
 import { UsageTable, usageUrl } from "#/components/settings/usage-table";
-import { usagePeriods } from "#/lib/billing/usage-analytics";
+import { usagePeriods } from "#/features/billing/usage-analytics";
 import {
   formatCompactNumber,
   formatHitRate,
   formatUsd,
-} from "#/lib/billing/usage-format";
-import { loadUsage } from "#/lib/settings/usage";
+} from "#/features/billing/usage-format";
+import { loadUsage } from "#/features/settings/usage";
 
 const periodNames = [
   "This month",

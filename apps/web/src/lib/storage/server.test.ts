@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { mebibyte } from "#/lib/billing/plans";
+import { mebibyte } from "#/features/billing/plans";
 
 import { checkProjectQuota } from "./server";
 

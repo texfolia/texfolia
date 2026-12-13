@@ -11,8 +11,8 @@ import {
   user,
 } from "#/db/schema";
 
-import { createCommentAnchor } from "../../src/lib/comments/anchor";
-import { maxCommentThreads } from "../../src/lib/comments/project-comments.schema";
+import { createCommentAnchor } from "../../src/features/collaboration/comments/anchor";
+import { maxCommentThreads } from "../../src/features/collaboration/comments/project-comments.schema";
 import {
   createCommentThread,
   deleteComment,
@@ -21,10 +21,10 @@ import {
   replyToCommentThread,
   resolveCommentThread,
   updateComment,
-} from "../../src/lib/comments/project-comments.server";
-import { sharePrincipal } from "../../src/lib/projects/access";
-import { getProjectMetadata } from "../../src/lib/projects/metadata.server";
-import { createProject } from "../../src/lib/projects/projects.server";
+} from "../../src/features/collaboration/comments/project-comments.server";
+import { sharePrincipal } from "../../src/features/projects/access";
+import { getProjectMetadata } from "../../src/features/projects/metadata.server";
+import { createProject } from "../../src/features/projects/projects.server";
 
 // Review comments follow Google Docs: viewers only read them, commenters add,
 // reply, and resolve, authors own their comments, editors moderate, strangers

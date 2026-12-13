@@ -161,12 +161,6 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
-      path: "/templates/:templateId";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/templates/[templateId]"), Extract<"default", keyof typeof import("./src/routes/templates/[templateId]")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/templates/[templateId]"), Extract<"route", keyof typeof import("./src/routes/templates/[templateId]")>>>;
-    },
-    {
       path: "/templates/";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/templates/index"), Extract<"default", keyof typeof import("./src/routes/templates/index")>>>;
@@ -341,14 +335,6 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/settings/compile-keys"), Extract<"default", keyof typeof import("./src/routes/settings/compile-keys")>>>;
       $$route?: undefined;
-      children?: undefined;
-    },
-    {
-      path: "/templates/:templateId";
-      id: "/templates/:templateId";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/templates/[templateId]"), Extract<"default", keyof typeof import("./src/routes/templates/[templateId]")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/templates/[templateId]"), Extract<"route", keyof typeof import("./src/routes/templates/[templateId]")>>>;
       children?: undefined;
     },
     {

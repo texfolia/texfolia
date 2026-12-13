@@ -8,13 +8,13 @@ import { UsageTable, usageUrl } from "#/components/settings/usage-table";
 import {
   usageRunFilterKeys,
   type UsageRunRequest,
-} from "#/lib/billing/usage-analytics";
-import { formatUsd } from "#/lib/billing/usage-format";
+} from "#/features/billing/usage-analytics";
+import { formatUsd } from "#/features/billing/usage-format";
 import {
   loadUsageRuns,
   readRunRequests,
   usageSearch,
-} from "#/lib/settings/usage";
+} from "#/features/settings/usage";
 
 const path = "/settings/usage/runs";
 const filterLabels = {

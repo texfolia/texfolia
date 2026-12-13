@@ -38,7 +38,7 @@ const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
 test("documentation runs only lint", () => {
   const result = plan([
     "docs/features/projects.md",
-    "apps/web/src/lib/builds/README.md",
+    "apps/web/src/features/builds/README.md",
     "packages/latex/README.md",
   ]);
   for (const key of [
@@ -133,7 +133,7 @@ test("the path-policy fixture reaches the compiler, the app, and its own tests",
   assert.equal(result.compiler, true);
   assert.deepEqual(selectedSuites(result), Object.keys(suites));
   assert.ok(
-    unitFiles(result).includes("apps/web/src/lib/projects/path-policy.test.ts"),
+    unitFiles(result).includes("apps/web/src/features/projects/path-policy.test.ts"),
   );
 });
 
@@ -141,7 +141,7 @@ test("unit tests follow imports across workspace packages", () => {
   const files = unitFiles(plan(["packages/latex/src/diagnostics.ts"]));
   assert.ok(files.includes("packages/latex/src/diagnostics.test.ts"));
   assert.ok(
-    files.includes("apps/web/src/lib/compile/diagnostics.test.ts"),
+    files.includes("apps/web/src/features/compile/diagnostics.test.ts"),
     "web test importing @texfolia/latex",
   );
   assert.ok(!files.includes("packages/synctex/test/read.test.ts"));
@@ -283,7 +283,7 @@ test("lockfile, CI, environment, schema, and unknown root changes select everyth
     "apps/web/src/env.ts",
     "apps/web/src/vite-env.d.ts",
     "apps/web/src/env/config.ts",
-    "apps/web/src/lib/projects/project.schema.ts",
+    "apps/web/src/features/projects/project.schema.ts",
     "go.work",
     "apps/web/worker-configuration.d.ts",
     "new-build-config.json",

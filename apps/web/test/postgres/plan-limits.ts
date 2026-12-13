@@ -4,14 +4,14 @@ import { eq, inArray } from "drizzle-orm";
 
 import type { Db } from "#/db";
 import { projectNode, subscription, user } from "#/db/schema";
-import { mebibyte } from "#/lib/billing/plans";
-import { createProjectNode } from "#/lib/projects/nodes.server";
-import { createProject } from "#/lib/projects/projects.server";
+import { mebibyte } from "#/features/billing/plans";
+import { createProjectNode } from "#/features/projects/nodes.server";
+import { createProject } from "#/features/projects/projects.server";
 import {
   createShareLink,
   redeemShareLink,
-} from "#/lib/sharing/project-share-links.server";
-import { grantProjectAccess } from "#/lib/sharing/project-sharing.server";
+} from "#/features/sharing/project-share-links.server";
+import { grantProjectAccess } from "#/features/sharing/project-sharing.server";
 import { encodeSource } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 

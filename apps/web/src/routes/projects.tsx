@@ -3,6 +3,7 @@ import { useHead } from "@solidjs/web";
 import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
+  DialogBackdrop,
   DialogClose,
   DialogContent,
   DialogTitle,
@@ -15,14 +16,13 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { GitRemoteForm } from "#/components/projects/git-remote-form";
 import { ProjectImportForm } from "#/components/projects/import-form";
 import { authClient } from "#/lib/auth/client";
-import { importGitProject } from "#/lib/projects/git";
+import { importGitProject } from "#/features/projects/git";
 import {
   addProject,
   changeProject,
   loadProjects,
   type ProjectAction,
-} from "#/lib/projects/load";
-import { starterCatalog } from "#/lib/templates/catalog";
+} from "#/features/projects/load";
 
 export const route = {
   preload: ({ location }) =>
@@ -48,10 +48,6 @@ export default function Projects() {
   const trashed = () =>
     new URLSearchParams(location.search).get("view") === "trash";
   const cursor = () => new URLSearchParams(location.search).get("cursor");
-  const starter = createMemo(() => {
-    const id = new URLSearchParams(location.search).get("template");
-    return starterCatalog.find((entry) => entry.id === id);
-  });
   const data = createMemo(() =>
     loadProjects(location.pathname + location.search, cursor()),
   );
@@ -61,11 +57,7 @@ export default function Projects() {
     setCreating(true);
     setError("");
     try {
-      const id = await addProject(
-        name,
-        crypto.randomUUID(),
-        starter()?.id ?? null,
-      );
+      const id = await addProject(name, crypto.randomUUID());
       window.location.assign(`/project/${id}`);
     } catch {
       setError("Could not create the project. Try again.");
@@ -148,15 +140,10 @@ export default function Projects() {
         >
           <Field class="grid flex-1 gap-2">
             <FieldLabel>Project name</FieldLabel>
-            <Input
-              class="input"
-              name="name"
-              defaultValue={starter()?.title}
-              required
-            />
+            <Input class="input" name="name" required />
           </Field>
           <Button class="primary" type="submit" disabled={creating()}>
-            {starter() ? `Use ${starter()?.title}` : "New project"}
+            New project
           </Button>
         </form>
         <ProjectImportForm />
@@ -169,7 +156,8 @@ export default function Projects() {
           <DialogTrigger class="secondary mb-5 ml-2">
             Import Git repository
           </DialogTrigger>
-          <DialogContent class="share-dialog border-control rounded-xl border bg-white p-5 shadow-xl">
+          <DialogBackdrop />
+          <DialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
             <DialogTitle class="mb-4 text-xl font-semibold">
               Import Git repository
             </DialogTitle>
@@ -193,7 +181,7 @@ export default function Projects() {
         </Dialog>
       </Show>
       <Show when={error()}>{(message) => <p role="alert">{message()}</p>}</Show>
-      <ul class="divide-divider border-border divide-y rounded-lg border bg-white">
+      <ul class="divide-divider border-border bg-background text-foreground divide-y rounded-lg border">
         <For
           each={data()?.projects}
           fallback={<li class="p-4">No projects yet.</li>}

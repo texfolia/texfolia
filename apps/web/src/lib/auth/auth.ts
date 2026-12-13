@@ -12,15 +12,14 @@ import type { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import type { Db } from "#/db";
 import * as schema from "#/db/schema";
-import { createDbAuditWriter } from "#/lib/audit/audit.server";
-import { forgetAiSubscription } from "#/lib/billing/metering";
+import { forgetAiSubscription } from "#/features/billing/metering";
 import {
   assertBillingScope,
   createBillingPlugin,
   getLazyStripeClient,
   isStripeAutomaticTaxEnabled,
-} from "#/lib/billing/stripe";
-import { forgetCompilePlans } from "#/lib/builds/plans.server";
+} from "#/features/billing/stripe";
+import { forgetCompilePlans } from "#/features/builds/plans.server";
 import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
@@ -32,21 +31,21 @@ import {
   createClientMetadataFetch,
   mcpResource,
   mcpScopes,
-} from "#/lib/mcp/oauth";
+} from "#/features/mcp/oauth";
 import {
   afterOrganizationAuth,
   beforeOrganizationAuth,
   createOrganizationPlugin,
-} from "#/lib/organizations/organization-auth";
+} from "#/lib/auth/organization-auth";
 import {
   memberOrganizations,
   syncSeats,
-} from "#/lib/organizations/organization-policy";
+} from "#/lib/auth/organization-policy";
 import {
   deletionNotice,
   type LiveProjects,
   teamAccessNotice,
-} from "#/lib/projects/live";
+} from "#/features/projects/live";
 
 import { readAuthEnv } from "./auth-env";
 
@@ -220,7 +219,6 @@ function configureAuth(
 
   const deleting = forward(() => current().deleting);
   const teams = forward(() => current().teams);
-  const audit = createDbAuditWriter(db);
 
   return betterAuth({
     appName: "Texfolia",
@@ -262,7 +260,6 @@ function configureAuth(
       before: beforeAuth,
       after: createAfterAuth({
         db,
-        audit,
         get live() {
           return current().live;
         },
@@ -314,7 +311,6 @@ function configureAuth(
         sendInvitationEmail: deliver,
         deleting,
         teams,
-        audit,
         joined: (userId) => forgetCompilePlans(db, userId),
       }),
       emailOTP({
@@ -367,19 +363,11 @@ function configureAuth(
             event.type === "charge.refunded"
           ) {
             const { prepaidStripeEvent } =
-              await import("#/lib/billing/prepaid-payments.server");
+              await import("#/features/billing/prepaid-payments.server");
             await prepaidStripeEvent(db, event);
           }
         },
         onPlanChange: (referenceId) => forgetCompilePlans(db, referenceId),
-        onAuditEvent: audit,
-        resolveOrganizationByCustomerId: async (stripeCustomerId) => {
-          const found = await db.query.organization.findFirst({
-            where: { stripeCustomerId },
-            columns: { id: true },
-          });
-          return found?.id ?? null;
-        },
       }),
       ...(cookiePlugin ? [cookiePlugin] : []),
     ],

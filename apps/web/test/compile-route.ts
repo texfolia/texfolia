@@ -15,35 +15,35 @@ import {
   subscription,
   user,
 } from "#/db/schema";
-import { msPerHour, type PrepaidPricing } from "#/lib/billing/prepaid-pricing";
-import { buildSnapshotSchema } from "#/lib/builds/build-schema";
-import { compileHeaders } from "#/lib/builds/compiler-protocol";
-import { readSourceTree } from "#/lib/builds/source-tree";
+import { msPerHour, type PrepaidPricing } from "#/features/billing/prepaid-pricing";
+import { buildSnapshotSchema } from "#/features/builds/build-schema";
+import { compileHeaders } from "#/features/builds/compiler-protocol";
+import { readSourceTree } from "#/features/builds/source-tree";
 import {
   compileHistoryLimit,
   compileHistorySchema,
   parseJobTimeline,
   sessionHistoryParam,
   timelineRetentionMs,
-} from "#/lib/compile/compile-history";
-import { createCompileKey } from "#/lib/compile/keys.server";
-import { projectMetadataVersion } from "#/lib/projects/metadata";
+} from "#/features/compile/compile-history";
+import { createCompileKey } from "#/features/compile/keys.server";
+import { projectMetadataVersion } from "#/features/projects/metadata";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
-} from "#/lib/projects/path-policy";
+} from "#/features/projects/path-policy";
 import { hashSource } from "#/lib/storage";
 
-import { lockProject, sharePrincipal } from "../src/lib/projects/access";
-import { getProjectMetadata } from "../src/lib/projects/metadata.server";
-import { createProject } from "../src/lib/projects/projects.server";
+import { lockProject, sharePrincipal } from "../src/features/projects/access";
+import { getProjectMetadata } from "../src/features/projects/metadata.server";
+import { createProject } from "../src/features/projects/projects.server";
 import {
   createShareLink,
   getSharedProject,
   listShareLinks,
   revokeShareLink,
-} from "../src/lib/sharing/project-share-links.server";
-import { shareCookieName } from "../src/lib/sharing/share-token";
+} from "../src/features/sharing/project-share-links.server";
+import { shareCookieName } from "../src/features/sharing/share-token";
 import {
   createCompilerFixture,
   serveCompiler,

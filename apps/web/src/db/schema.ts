@@ -17,7 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { templateLicenses } from "#/lib/templates/hosted";
+import type { templateLicenses } from "#/features/templates/hosted";
 
 import * as authSchema from "./auth-schema";
 import { organization, team, user } from "./auth-schema";
@@ -493,73 +493,6 @@ export const projectCommentMention = pgTable(
   ],
 );
 
-// People currently mentioned in a project's collaborative Markdown scratchpad.
-// Tracks active mentions so edits only notify newly added mentions.
-export const projectScratchpadMention = pgTable(
-  "project_scratchpad_mention",
-  {
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => project.id, { onDelete: "cascade" }),
-    mentionedUserId: text("mentioned_user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    mentionedBy: text("mentioned_by").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.projectId, t.mentionedUserId] }),
-    index("project_scratchpad_mention_user_id_idx").on(t.mentionedUserId),
-    index("project_scratchpad_mention_by_idx").on(t.mentionedBy),
-  ],
-);
-
-export const notificationKind = pgEnum("notification_kind", [
-  "comment_mention",
-  "scratchpad_mention",
-]);
-
-/** Per-user in-app notifications, e.g. when mentioned in a comment or scratchpad. */
-export const userNotification = pgTable(
-  "user_notification",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    actorId: text("actor_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    kind: notificationKind("kind").notNull(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => project.id, { onDelete: "cascade" }),
-    threadId: uuid("thread_id").references(() => projectCommentThread.id, {
-      onDelete: "cascade",
-    }),
-    commentId: uuid("comment_id").references(() => projectComment.id, {
-      onDelete: "cascade",
-    }),
-    excerpt: text("excerpt").notNull().default(""),
-    readAt: timestamp("read_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    index("user_notification_user_id_created_at_idx").on(t.userId, t.createdAt),
-    index("user_notification_user_id_read_at_idx").on(t.userId, t.readAt),
-    index("user_notification_actor_id_idx").on(t.actorId),
-    index("user_notification_project_id_idx").on(t.projectId),
-    index("user_notification_thread_id_idx").on(t.threadId),
-    index("user_notification_comment_id_idx").on(t.commentId),
-  ],
-);
-
 export const aiRunStatus = pgEnum("ai_run_status", [
   "running",
   "succeeded",
@@ -875,54 +808,6 @@ export const aiRequest = pgTable(
   ],
 );
 
-export type AuditMetadataValue =
-  | string
-  | number
-  | boolean
-  | null
-  | AuditMetadataValue[]
-  | { [key: string]: AuditMetadataValue };
-
-export type AuditMetadata = Record<string, AuditMetadataValue>;
-
-/**
- * Append-only audit log of sensitive organization actions (invites, membership
- * and role changes, teams, billing, and org-owned project sharing).
- *
- * Writes are server-side only; org members cannot edit or delete entries.
- * Never store secrets, webhook secrets, access tokens, or raw share tokens in
- * `metadata`.
- */
-export const organizationAuditEvent = pgTable(
-  "organization_audit_event",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    organizationId: text("organization_id")
-      .notNull()
-      .references(() => organization.id, { onDelete: "cascade" }),
-    actorUserId: text("actor_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    action: text("action").notNull(),
-    targetType: text("target_type").notNull(),
-    targetId: text("target_id"),
-    metadata: jsonb("metadata").$type<AuditMetadata>().notNull().default({}),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (t) => [
-    // The audit page reads one organization's events newest first.
-    index("organization_audit_event_org_created_at_id_idx").on(
-      t.organizationId,
-      // ORDER BY ... DESC sorts nulls first; the index must match to be used.
-      t.createdAt.desc().nullsFirst(),
-      t.id.desc().nullsFirst(),
-    ),
-    index("organization_audit_event_actor_user_id_idx").on(t.actorUserId),
-  ],
-);
-
 export const compileKey = pgTable(
   "compile_key",
   {
@@ -1139,9 +1024,6 @@ export const relations = defineRelations(
     projectCommentThread,
     projectComment,
     projectCommentMention,
-    projectScratchpadMention,
-    notificationKind,
-    userNotification,
     aiRunStatus,
     aiRequestStatus,
     aiThreadVisibility,
@@ -1156,7 +1038,6 @@ export const relations = defineRelations(
     aiRun,
     aiMeterAttachment,
     aiRequest,
-    organizationAuditEvent,
     compileKey,
     usageMeter,
     prepaidAccount,
@@ -1167,16 +1048,6 @@ export const relations = defineRelations(
     organizationTemplate,
   },
   (r) => ({
-    organizationAuditEvent: {
-      organization: r.one.organization({
-        from: r.organizationAuditEvent.organizationId,
-        to: r.organization.id,
-      }),
-      actor: r.one.user({
-        from: r.organizationAuditEvent.actorUserId,
-        to: r.user.id,
-      }),
-    },
     project: {
       collaborators: r.many.projectCollaborator(),
       shareGrants: r.many.projectShareGrant(),

@@ -12,7 +12,7 @@ import {
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { SettingsFrame } from "#/components/settings/frame";
-import { changeAiModel, loadAiSettings } from "#/lib/settings/ai";
+import { changeAiModel, loadAiSettings } from "#/features/settings/ai";
 
 export default function AiSettings() {
   const settings = createMemo(() => loadAiSettings());
@@ -82,7 +82,7 @@ export default function AiSettings() {
           <SelectTrigger class="secondary">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent class="border-border z-50 max-h-64 overflow-auto rounded border bg-white p-2 shadow">
+          <SelectContent class="border-border bg-background text-foreground z-50 max-h-64 overflow-auto rounded border p-2 shadow">
             <For each={models()}>
               {(model) => (
                 <SelectItem

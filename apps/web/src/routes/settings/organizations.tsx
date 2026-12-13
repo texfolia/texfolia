@@ -2,6 +2,7 @@ import { revalidate, useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import {
   AlertDialog,
+  AlertDialogBackdrop,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
@@ -13,21 +14,20 @@ import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { SettingsFrame } from "#/components/settings/frame";
-import { OrganizationAudit } from "#/components/settings/organization-audit";
 import { OrganizationMembers } from "#/components/settings/organization-members";
 import { OrganizationTeams } from "#/components/settings/organization-teams";
 import { OrganizationTemplates } from "#/components/settings/organization-templates";
 import { authClient } from "#/lib/auth/client";
-import { isOrgAdmin, mainOrgRole } from "#/lib/organizations/roles";
+import { isOrgAdmin, mainOrgRole } from "#/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
   type OrganizationConfirmation,
-} from "#/lib/settings/organization-fields";
+} from "#/features/settings/organization-fields";
 import {
   loadOrganizations,
   type Organization,
-} from "#/lib/settings/organizations";
+} from "#/features/settings/organizations";
 
 const path = "/settings/organizations";
 
@@ -163,9 +163,6 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
           />
         )}
       </Show>
-      <Show when={manager()}>
-        <OrganizationAudit organizationId={props.org.id} />
-      </Show>
       <div class="border-border flex flex-wrap gap-2 border-t pt-4">
         <Button
           class="secondary"
@@ -190,9 +187,10 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
           if (!open && !pending()) setConfirmation(undefined);
         }}
       >
+        <AlertDialogBackdrop />
         <Show when={confirmation()} keyed>
           {(prompt) => (
-            <AlertDialogContent class="share-dialog border-control rounded-xl border bg-white p-5 shadow-xl">
+            <AlertDialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
               <AlertDialogTitle class="text-lg font-semibold">
                 {prompt.title}
               </AlertDialogTitle>

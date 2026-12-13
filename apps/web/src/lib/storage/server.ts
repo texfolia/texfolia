@@ -2,14 +2,14 @@ import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import type { Db } from "#/db";
 import { projectNode, sourceGarbage } from "#/db/schema";
-import { projectPlan } from "#/lib/billing/entitlements";
-import { sourceLimitMessage } from "#/lib/billing/plan-limit-messages";
-import { planLimits, type ProductPlan } from "#/lib/billing/plans";
+import { projectPlan } from "#/features/billing/entitlements";
+import { sourceLimitMessage } from "#/features/billing/plan-limit-messages";
+import { planLimits, type ProductPlan } from "#/features/billing/plans";
 import { mapLimit } from "#/lib/map-limit";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
-} from "#/lib/projects/path-policy";
+} from "#/features/projects/path-policy";
 
 import { decodeSource, hashSource, sourceHashFromKey } from "./index";
 

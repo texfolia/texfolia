@@ -9,9 +9,9 @@ import {
   gitProvider,
   gitProviders,
   type GitProvider,
-} from "#/lib/git/providers";
-import { gitRemoteSchema } from "#/lib/git/schema";
-import { loadGitConnections } from "#/lib/projects/git";
+} from "#/features/git/providers";
+import { gitRemoteSchema } from "#/features/git/schema";
+import { loadGitConnections } from "#/features/projects/git";
 
 export async function authorizeGit(provider: GitProvider, path: string) {
   const { error } = await authClient.linkSocial({

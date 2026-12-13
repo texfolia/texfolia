@@ -1,7 +1,7 @@
 import { withEnv } from "cloudflare:workers";
 
 import { createDb, type Db } from "#/db";
-import { handleBuildQueue } from "#/lib/builds/project-builds.server";
+import { handleBuildQueue } from "#/features/builds/project-builds.server";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import {
@@ -11,13 +11,12 @@ import {
   withSecurityHeaders,
 } from "./lib/security-headers";
 
-export { ProjectAgents } from "./lib/ai/agent-room.server";
+export { ProjectAgents } from "./features/ai/agent-room.server";
 export {
   CompileUsage,
   ProjectBuilds,
-} from "./lib/builds/project-builds.server";
-export { ProjectCollaboration } from "./lib/collaboration/room";
-export { AccountSettings } from "./lib/settings/account-room";
+} from "./features/builds/project-builds.server";
+export { ProjectCollaboration } from "./features/collaboration/room";
 
 // Runs a job on its own Postgres connection so concurrent jobs do not contend
 // on a single-connection pool. Jobs that do not need Postgres never open one.
@@ -72,35 +71,31 @@ export function createWebWorker(
         () =>
           withDb(env, async (db) => {
             const { deleteExpiredProjects } =
-              await import("./lib/projects/trash.server");
+              await import("./features/projects/trash.server");
             await deleteExpiredProjects({ db, collaboration });
           }),
         () =>
           withDb(env, async (db) => {
-            const { expireOrganizationInvitations } =
-              await import("#/lib/audit/audit.server");
-            await expireOrganizationInvitations(db);
-          }),
-        () =>
-          withDb(env, async (db) => {
             const { collectProjectSources } =
-              await import("./lib/projects/project-source.server");
+              await import("./features/projects/project-source.server");
             await collectProjectSources({ db, bucket, collaboration });
           }),
         () =>
           withDb(env, async (db) => {
             const { collectDiscardedTemplates } =
-              await import("#/lib/templates/hosted.server");
+              await import("#/features/templates/hosted.server");
             await collectDiscardedTemplates(db, bucket);
           }),
         () =>
           withDb(env, async (db) => {
-            const { collectGitObjects } = await import("#/lib/git/actions");
+            const { collectGitObjects } =
+              await import("#/features/git/actions");
             await collectGitObjects({ db, bucket });
           }),
         () =>
           withDb(env, async (db) => {
-            const { deleteOldAiUsage } = await import("#/lib/billing/metering");
+            const { deleteOldAiUsage } =
+              await import("#/features/billing/metering");
             await deleteOldAiUsage(db);
           }),
       ];
@@ -110,17 +105,17 @@ export function createWebWorker(
         jobs.push(() =>
           withDb(env, async (db) => {
             const { prepaidPricing } =
-              await import("#/lib/billing/prepaid-pricing");
+              await import("#/features/billing/prepaid-pricing");
             const pricing = prepaidPricing();
             if (!pricing) return;
             const { reconcileStorage } =
-              await import("#/lib/billing/prepaid.server");
+              await import("#/features/billing/prepaid.server");
             await reconcileStorage(db, pricing);
             if (stripeKey) {
               const [{ reconcileAutoRefills }, { getStripeClient }] =
                 await Promise.all([
-                  import("#/lib/billing/prepaid-payments.server"),
-                  import("#/lib/billing/stripe"),
+                  import("#/features/billing/prepaid-payments.server"),
+                  import("#/features/billing/stripe"),
                 ]);
               await reconcileAutoRefills(db, await getStripeClient(stripeKey));
             }
@@ -132,8 +127,8 @@ export function createWebWorker(
           withDb(env, async (db) => {
             const [{ reconcileTeamSeats }, { getStripeClient }] =
               await Promise.all([
-                import("#/lib/billing/seats"),
-                import("#/lib/billing/stripe"),
+                import("#/features/billing/seats"),
+                import("#/features/billing/stripe"),
               ]);
             await reconcileTeamSeats({
               db,
@@ -147,8 +142,8 @@ export function createWebWorker(
           withDb(env, async (db) => {
             const [{ aiConfig, gatewayRequestCost }, { reconcileAiUsage }] =
               await Promise.all([
-                import("#/lib/ai/gateway.server"),
-                import("#/lib/billing/metering"),
+                import("#/features/ai/gateway.server"),
+                import("#/features/billing/metering"),
               ]);
             const config = aiConfig();
             const { retryAfterSeconds } = await reconcileAiUsage({

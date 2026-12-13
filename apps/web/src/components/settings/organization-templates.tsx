@@ -5,13 +5,13 @@ import { Textarea } from "@ui-sdk/solid/textarea";
 import { For, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
-import type { OrganizationActions } from "#/lib/settings/organization-fields";
+import type { OrganizationActions } from "#/features/settings/organization-fields";
 import {
   createOrganizationTemplate,
   setOrganizationTemplateVisibility,
   type Organization,
-} from "#/lib/settings/organizations";
-import { templateLicenses } from "#/lib/templates/hosted";
+} from "#/features/settings/organizations";
+import { templateLicenses } from "#/features/templates/hosted";
 
 const licenses = templateLicenses.map((value) => ({ value, label: value }));
 

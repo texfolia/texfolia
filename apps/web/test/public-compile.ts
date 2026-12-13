@@ -10,7 +10,7 @@ import { createDb } from "#/db";
 import { compileKey, session, subscription, user } from "#/db/schema";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
-import { revokeCompileKey } from "../src/lib/compile/keys.server";
+import { revokeCompileKey } from "../src/features/compile/keys.server";
 import { signSessionCookieValue } from "./harness";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -99,7 +99,7 @@ try {
   await mkdir(join(directory, "images"));
   await copyFile(
     new URL(
-      "../src/lib/templates/starters/article/preview.png",
+      "../src/features/templates/starters/article/preview.png",
       import.meta.url,
     ),
     join(directory, "images", "figure.png"),

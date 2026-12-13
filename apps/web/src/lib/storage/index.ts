@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
-import { mebibyte, publicPlanLimits } from "#/lib/billing/plans";
-import { sourcePathSchema } from "#/lib/projects/path-policy";
+import { mebibyte, publicPlanLimits } from "#/features/billing/plans";
+import { sourcePathSchema } from "#/features/projects/path-policy";
 
 export const maxSourceFileBytes = Math.max(
   ...Object.values(publicPlanLimits).map((limits) => limits.sourceFileBytes),

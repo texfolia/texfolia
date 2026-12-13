@@ -6,7 +6,7 @@ import * as Y from "yjs";
 
 import type { Db } from "#/db";
 import { projectCollaborator } from "#/db/schema";
-import type { CompileRequest } from "#/lib/builds/compile-request";
+import type { CompileRequest } from "#/features/builds/compile-request";
 import {
   type CompileMessage,
   type CompileReply,
@@ -15,10 +15,10 @@ import {
   encodeCompileMessage,
   encodeMultiplexClientMessage,
   multiplexCollaborationProtocol,
-} from "#/lib/collaboration/protocol";
+} from "#/features/collaboration/protocol";
 import { sourceHashFromKey } from "#/lib/storage";
 
-import { createProject } from "../../src/lib/projects/projects.server";
+import { createProject } from "../../src/features/projects/projects.server";
 
 // Cmd+S: one message on the project's socket saves every unsaved document,
 // collaborators' too, then asks the project's builds to build.

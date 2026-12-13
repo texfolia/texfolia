@@ -1,14 +1,23 @@
 import { useParams, type RouteDefinition } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
+import {
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@ui-sdk/solid/resizable";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
-import { GuestWorkspace } from "#/components/editor/guest-workspace";
-import { PdfPreview } from "#/components/editor/pdf-preview";
-import { WorkspaceDock } from "#/components/editor/workspace-dock";
-import { WorkspaceHeader } from "#/components/editor/workspace-header";
-import { WorkspaceSidebar } from "#/components/editor/workspace-sidebar";
-import { loadProject, type WorkspaceProject } from "#/lib/projects/load";
-import { createWorkspace } from "#/lib/workspace/create-workspace";
+import { ProjectFooter } from "#/components/project/footer";
+import { GuestWorkspace } from "#/components/project/guest-workspace";
+import { ProjectHeader } from "#/components/project/header";
+import { SidebarLeft } from "#/components/project/sidebar-left";
+import { SidebarRight } from "#/components/project/sidebar-right";
+import {
+  useWorkspace,
+  WorkspaceProvider,
+} from "#/components/project/workspace-context";
+import { WorkspaceDock } from "#/components/project/workspace-dock";
+import { loadProject, type WorkspaceProject } from "#/features/projects/load";
 
 export const route = {
   preload: ({ params }) => {
@@ -16,64 +25,50 @@ export const route = {
   },
 } satisfies RouteDefinition;
 
-function Workspace(props: { project: WorkspaceProject }) {
-  const ws = createWorkspace(props.project);
+function WorkspaceLayout() {
+  const ws = useWorkspace();
 
   return (
-    <main class="bg-background text-foreground flex h-dvh flex-col overflow-hidden">
-      <WorkspaceHeader workspace={ws} />
-      <div class="flex min-h-0 flex-1 overflow-hidden">
-        <WorkspaceSidebar workspace={ws} />
-        <div class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <Show
-              when={ws.session()}
-              fallback={
-                <div
-                  class="bg-background text-muted-foreground flex h-full min-h-0 min-w-0 flex-1 items-center justify-center text-sm"
-                  aria-label="Source editor"
-                >
-                  Loading workspace…
-                </div>
-              }
-            >
-              {(session) => (
-                <WorkspaceDock
-                  project={ws.project}
-                  files={ws.files()}
-                  documents={session().documents}
-                  preferences={session().preferences}
-                  onActive={ws.setSelected}
-                  onError={ws.setStatus}
-                  problems={ws.problemsForPath}
-                  locate={(path, line) => {
-                    void ws.showInPdf(path, line);
-                  }}
-                  outputUrl={ws.outputUrl}
-                  canComment={ws.canComment}
-                  onComment={(selection) => {
-                    ws.setCommentSelection(selection);
-                    ws.setCommentsOpen(true);
-                  }}
-                  onHandle={ws.bindDock}
-                />
-              )}
-            </Show>
-          </div>
-          <Show when={ws.preview.pdf()}>
-            {(pdf) => (
-              <div class="border-border bg-muted/20 flex min-h-0 w-[45%] min-w-[20rem] shrink-0 flex-col overflow-auto border-l p-3">
-                <PdfPreview
-                  pdf={pdf()}
-                  target={ws.syncTexUrl() ? ws.pdfTarget() : undefined}
-                  onLocate={ws.syncTexUrl() ? ws.showInSource : undefined}
-                />
-              </div>
-            )}
-          </Show>
-        </div>
-      </div>
+    <main class="flex h-dvh flex-col overflow-hidden">
+      <ProjectHeader />
+      <Resizable class="min-h-0 flex-1">
+        <Show when={ws.leftOpen()}>
+          <ResizablePanel
+            defaultSize={22}
+            minSize={15}
+            class="flex min-h-0 flex-col overflow-hidden p-0"
+          >
+            <SidebarLeft />
+          </ResizablePanel>
+          <ResizableHandle aria-label="Resize agent sidebar" />
+        </Show>
+        <ResizablePanel
+          minSize={30}
+          class="flex min-h-0 flex-col overflow-hidden p-0"
+        >
+          <WorkspaceDock />
+        </ResizablePanel>
+        <Show when={ws.rightPanel()}>
+          <ResizableHandle aria-label="Resize project sidebar" />
+          <ResizablePanel
+            defaultSize={22}
+            minSize={15}
+            class="flex min-h-0 flex-col overflow-hidden p-0"
+          >
+            <SidebarRight />
+          </ResizablePanel>
+        </Show>
+      </Resizable>
+      <ProjectFooter />
     </main>
+  );
+}
+
+function Workspace(props: { project: WorkspaceProject }) {
+  return (
+    <WorkspaceProvider project={props.project}>
+      <WorkspaceLayout />
+    </WorkspaceProvider>
   );
 }
 

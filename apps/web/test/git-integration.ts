@@ -20,12 +20,12 @@ import {
 import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
-} from "#/lib/collaboration/protocol";
-import { type GitProvider, gitProvider } from "#/lib/git/providers";
-import { gitHttp, GitRepository } from "#/lib/git/repository";
-import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";
+} from "#/features/collaboration/protocol";
+import { type GitProvider, gitProvider } from "#/features/git/providers";
+import { gitHttp, GitRepository } from "#/features/git/repository";
+import { gitCommand, gitServer, memoryFiles } from "#/features/git/testing";
 
-import { createProject } from "../src/lib/projects/projects.server";
+import { createProject } from "../src/features/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import { projectSocketUrl } from "./collaboration/client";
 import {

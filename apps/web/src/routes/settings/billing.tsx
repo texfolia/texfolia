@@ -8,12 +8,12 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { SettingsFrame } from "#/components/settings/frame";
 import { PrepaidBilling } from "#/components/settings/prepaid-billing";
 import { authClient } from "#/lib/auth/client";
-import { paidPlans } from "#/lib/billing/plans";
+import { paidPlans } from "#/features/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,
-} from "#/lib/billing/subscription-status";
-import { loadBilling, saveOrganizationCap } from "#/lib/settings/billing";
+} from "#/features/billing/subscription-status";
+import { loadBilling, saveOrganizationCap } from "#/features/settings/billing";
 
 const usd = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -167,7 +167,7 @@ export default function Billing() {
             >
               <p
                 role="alert"
-                class="border-border mt-4 rounded-lg border bg-white p-4 text-sm"
+                class="border-border bg-background text-foreground mt-4 rounded-lg border p-4 text-sm"
               >
                 {billing().selected?.name
                   ? `Payment issue for ${billing().selected?.name}. `
@@ -190,7 +190,7 @@ export default function Billing() {
                 }}
               />
             </Show>
-            <section class="border-border mt-6 grid gap-4 rounded-lg border bg-white p-5">
+            <section class="border-border bg-background text-foreground mt-6 grid gap-4 rounded-lg border p-5">
               <h2 class="text-lg font-semibold">
                 {billing().selected?.name ?? "Personal plan"}
               </h2>
@@ -298,7 +298,7 @@ export default function Billing() {
               </p>
             </section>
             <Show when={billing().selected && billing().ai}>
-              <section class="border-border mt-6 grid gap-4 rounded-lg border bg-white p-5">
+              <section class="border-border bg-background text-foreground mt-6 grid gap-4 rounded-lg border p-5">
                 <h2 class="text-lg font-semibold">AI usage</h2>
                 <p class="text-sm">
                   Members have used {usd(billing().ai!.spentDollars)} this month

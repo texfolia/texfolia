@@ -5,12 +5,12 @@ import { For, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
 import { authClient } from "#/lib/auth/client";
-import { isOrgAdmin } from "#/lib/organizations/roles";
+import { isOrgAdmin } from "#/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
-} from "#/lib/settings/organization-fields";
-import type { Organization } from "#/lib/settings/organizations";
+} from "#/features/settings/organization-fields";
+import type { Organization } from "#/features/settings/organizations";
 
 export function OrganizationTeams(props: {
   org: Organization;

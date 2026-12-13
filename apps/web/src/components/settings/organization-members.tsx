@@ -10,12 +10,12 @@ import {
   mainOrgRole,
   organizationRoleLabels,
   organizationRoleNames,
-} from "#/lib/organizations/roles";
+} from "#/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
-} from "#/lib/settings/organization-fields";
-import type { Organization } from "#/lib/settings/organizations";
+} from "#/features/settings/organization-fields";
+import type { Organization } from "#/features/settings/organizations";
 
 export function OrganizationMembers(props: {
   org: Organization;

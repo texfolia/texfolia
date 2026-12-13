@@ -9,7 +9,7 @@ import {
   createPrepaidCheckout,
   setPrepaidAutoRefill,
   type PrepaidOverview,
-} from "#/lib/settings/billing";
+} from "#/features/settings/billing";
 
 const meterNames = { storage: "Storage", compile: "Compilation", ai: "AI" };
 
@@ -65,7 +65,7 @@ export function PrepaidBilling(props: {
 
   return (
     <section
-      class="border-border mt-6 grid gap-5 rounded-lg border bg-white p-5"
+      class="border-border bg-background text-foreground mt-6 grid gap-5 rounded-lg border p-5"
       aria-labelledby="prepaid-heading"
     >
       <div>

@@ -9,9 +9,18 @@
   --color-muted-foreground: var(--ui-muted-foreground);
   --color-border: var(--ui-border);
   --color-control: var(--ui-input);
+  --color-control-strong: var(--ui-input);
   --color-divider: var(--ui-border);
   --color-primary: var(--ui-primary);
   --color-primary-foreground: var(--ui-primary-foreground);
   --color-destructive: var(--ui-destructive);
   --color-ring: var(--ui-ring);
+  --color-highlight: var(--ui-ring);
+}
+
+@layer base {
+  body {
+    background-color: var(--ui-background);
+    color: var(--ui-foreground);
+  }
 }

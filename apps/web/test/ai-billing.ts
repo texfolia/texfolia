@@ -1,7 +1,7 @@
 import { setSystemTime, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import {
   aiOrganizationSettings,
@@ -11,7 +11,6 @@ import {
   aiThread,
   member,
   organization,
-  organizationAuditEvent,
   project,
   subscription,
   user,
@@ -20,13 +19,13 @@ import {
   type AiConfig,
   type AiFetch,
   gatewayRequestCost,
-} from "#/lib/ai/gateway.server";
+} from "#/features/ai/gateway.server";
 import {
   saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
   saveOrganizationAiModels,
-} from "#/lib/billing/ai-controls";
-import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
+} from "#/features/billing/ai-controls";
+import { aiEntitlement, compilePlan } from "#/features/billing/entitlements";
 import {
   aiSpend,
   deleteOldAiUsage,
@@ -39,21 +38,21 @@ import {
   reconcileAiUsage,
   recordRunUsage,
   reserveAiRequest,
-} from "#/lib/billing/metering";
+} from "#/features/billing/metering";
 import {
   billingOverview,
   paymentIssues,
   saveOrganizationAiCap,
-} from "#/lib/billing/overview";
-import { reconcileTeamSeats } from "#/lib/billing/seats";
-import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing/usage";
-import { formatUsageRunsCsv } from "#/lib/billing/usage-analytics";
-import { getUsageDashboard } from "#/lib/billing/usage-analytics.server";
+} from "#/features/billing/overview";
+import { reconcileTeamSeats } from "#/features/billing/seats";
+import { BillingError, markedUpNanos, nanoDollars } from "#/features/billing/usage";
+import { formatUsageRunsCsv } from "#/features/billing/usage-analytics";
+import { getUsageDashboard } from "#/features/billing/usage-analytics.server";
 import {
   exportUsageRuns,
   getUsageRunRequests,
   getUsageRuns,
-} from "#/lib/billing/usage-runs.server";
+} from "#/features/billing/usage-runs.server";
 
 import { testDatabase } from "./test-database";
 
@@ -891,16 +890,6 @@ try {
     reservedNanos: 1,
   });
   await controlsFor(userId, teamId, true, null);
-  const auditActions = new Set(
-    (
-      await db
-        .select({ action: organizationAuditEvent.action })
-        .from(organizationAuditEvent)
-        .where(eq(organizationAuditEvent.organizationId, orgId))
-    ).map((event) => event.action),
-  );
-  assert(auditActions.has("billing.ai_member_updated"));
-  assert(auditActions.has("billing.ai_models_updated"));
 
   // Pricing records the provider; the stream records the cache counts the
   // provider reported. Nothing derived is stored.
@@ -1028,17 +1017,6 @@ try {
     "Secret plans",
   );
   await chatTitles(userId, false);
-  const [titlesEvent] = await db
-    .select({ metadata: organizationAuditEvent.metadata })
-    .from(organizationAuditEvent)
-    .where(
-      and(
-        eq(organizationAuditEvent.organizationId, orgId),
-        eq(organizationAuditEvent.action, "billing.ai_chat_titles_updated"),
-      ),
-    )
-    .limit(1);
-  assert(titlesEvent);
   assert.equal(
     (await runsPage(undefined, { provider: "workers-ai" })).runs.length,
     1,

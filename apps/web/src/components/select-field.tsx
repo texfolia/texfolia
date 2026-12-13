@@ -27,7 +27,7 @@ export function SelectField(props: {
         <SelectTrigger class="secondary">
           <SelectValue placeholder="Choose one" />
         </SelectTrigger>
-        <SelectContent class="border-control z-50 max-h-64 overflow-auto rounded border bg-white p-2 shadow">
+        <SelectContent class="border-control bg-background text-foreground z-50 max-h-64 overflow-auto rounded border p-2 shadow">
           <For each={props.choices}>
             {(choice) => (
               <SelectItem

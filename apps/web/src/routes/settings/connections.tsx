@@ -2,6 +2,7 @@ import { revalidate, useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import {
   AlertDialog,
+  AlertDialogBackdrop,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
@@ -16,11 +17,11 @@ import {
   gitProvider,
   hasRepositoryAccess,
   isGitProvider,
-} from "#/lib/git/providers";
+} from "#/features/git/providers";
 import {
   loadConnections,
   removeConnectedApp,
-} from "#/lib/settings/connections";
+} from "#/features/settings/connections";
 
 const path = "/settings/connections";
 const providers = [
@@ -249,9 +250,10 @@ export default function Connections() {
           if (!open && !pending()) setDisconnect(undefined);
         }}
       >
+        <AlertDialogBackdrop />
         <Show when={disconnect()} keyed>
           {(target) => (
-            <AlertDialogContent class="share-dialog border-control rounded-xl border bg-white p-5 shadow-xl">
+            <AlertDialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
               <AlertDialogTitle class="text-lg font-semibold">
                 Disconnect {disconnectName()}?
               </AlertDialogTitle>

@@ -8,7 +8,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import {
   loadHostedTemplate,
   copyHostedTemplate,
-} from "#/lib/projects/templates";
+} from "#/features/projects/templates";
 
 export default function HostedTemplate() {
   const params = useParams();

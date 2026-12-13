@@ -6,7 +6,7 @@ import {
   mebibyte,
   paidPlans,
   publicPlanLimits,
-} from "#/lib/billing/plans";
+} from "#/features/billing/plans";
 
 const plans = [
   {
@@ -48,7 +48,7 @@ export default function Pricing() {
           {(plan) => {
             const limits = publicPlanLimits[plan.key];
             return (
-              <article class="border-border grid content-start gap-4 rounded-lg border bg-white p-5">
+              <article class="border-border bg-background text-foreground grid content-start gap-4 rounded-lg border p-5">
                 <h2 class="text-xl font-semibold">{plan.name}</h2>
                 <p>
                   <strong class="text-3xl">${plan.monthlyUsd}</strong>

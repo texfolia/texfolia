@@ -2,6 +2,7 @@ import { revalidate } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import {
   AlertDialog,
+  AlertDialogBackdrop,
   AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
@@ -17,7 +18,7 @@ import {
   addCompileKey,
   loadCompileKeys,
   removeCompileKey,
-} from "#/lib/settings/compile-keys";
+} from "#/features/settings/compile-keys";
 
 export default function CompileKeys() {
   const keys = createMemo(() => loadCompileKeys());
@@ -153,9 +154,10 @@ export default function CompileKeys() {
           if (!open && !pending()) setRevoke(undefined);
         }}
       >
+        <AlertDialogBackdrop />
         <Show when={revoke()} keyed>
           {(key) => (
-            <AlertDialogContent class="share-dialog border-control rounded-xl border bg-white p-5 shadow-xl">
+            <AlertDialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
               <AlertDialogTitle class="text-lg font-semibold">
                 Revoke {key.label}?
               </AlertDialogTitle>

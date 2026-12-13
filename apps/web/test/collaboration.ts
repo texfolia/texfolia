@@ -24,11 +24,10 @@ import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
   type MultiplexServerMessage,
-} from "#/lib/collaboration/protocol";
+} from "#/features/collaboration/protocol";
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
-import { createProject } from "../src/lib/projects/projects.server";
-import { checkAccountSettings } from "./collaboration/account-settings";
+import { createProject } from "../src/features/projects/projects.server";
 import type { BrowserApi } from "./collaboration/browser";
 import {
   connectDocument,
@@ -39,7 +38,6 @@ import { checkCompile } from "./collaboration/compile";
 import { checkDeletion } from "./collaboration/deletion";
 import { checkRevocation } from "./collaboration/revocation";
 import { checkRooms } from "./collaboration/rooms";
-import { checkScratchpad } from "./collaboration/scratchpad";
 import { checkShareLinks } from "./collaboration/share-links";
 import {
   authFixtureBindings,
@@ -80,7 +78,6 @@ const runtimeOptions = {
     durableObjects: {
       COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
       BUILDS: { className: "BuildsFixture", useSQLite: true },
-      ACCOUNT_SETTINGS: { className: "AccountSettings", useSQLite: true },
     },
     r2Buckets: ["SOURCES"],
     hyperdrives: { HYPERDRIVE: connectionString },
@@ -755,23 +752,6 @@ try {
     ownerId,
     editorId,
     linkedId: viewerId,
-    cookies,
-  });
-  await checkAccountSettings({
-    mf,
-    db,
-    origin,
-    ownerId,
-    editorId,
-    cookies,
-  });
-  await checkScratchpad({
-    mf,
-    db,
-    origin,
-    ownerId,
-    editorId,
-    viewerId,
     cookies,
   });
   await checkCompile({

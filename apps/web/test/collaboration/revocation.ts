@@ -14,7 +14,7 @@ import {
   projectJob,
   projectNode,
 } from "#/db/schema";
-import { awarenessFrame } from "#/lib/collaboration/protocol";
+import { awarenessFrame } from "#/features/collaboration/protocol";
 
 import {
   connectDocument,

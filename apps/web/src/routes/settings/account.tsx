@@ -6,7 +6,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import { SettingsFrame } from "#/components/settings/frame";
 import { authClient } from "#/lib/auth/client";
-import { loadSettingsUser } from "#/lib/settings/session";
+import { loadSettingsUser } from "#/features/settings/session";
 
 export default function Account() {
   useHead({ tag: "title", props: { children: "Account | Texfolia" } });
@@ -79,9 +79,6 @@ export default function Account() {
                 {status()}
               </p>
             </form>
-            <a class="mt-5 inline-block underline" href="/api/account/export">
-              Export account data
-            </a>
           </>
         )}
       </Show>

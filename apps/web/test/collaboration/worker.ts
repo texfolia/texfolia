@@ -4,41 +4,39 @@ import * as v from "valibot";
 
 import { createDb } from "#/db";
 import { project } from "#/db/schema";
-import { liveUserHeader } from "#/lib/builds/client";
+import { liveUserHeader } from "#/features/builds/client";
 import type {
   CompileRequest,
   CompileResult,
-} from "#/lib/builds/compile-request";
-import { LiveAccess } from "#/lib/builds/live-access";
-import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
-import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
-import { invalidateOrganizationAccess } from "#/lib/projects/live";
+} from "#/features/builds/compile-request";
+import { LiveAccess } from "#/features/builds/live-access";
+import { requestCollaborationCleanup } from "#/features/collaboration/cleanup";
+import type { ProjectEventDelivery } from "#/features/collaboration/protocol";
+import { invalidateOrganizationAccess } from "#/features/projects/live";
 
 import { createAuth } from "../../src/lib/auth/auth";
-import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
-import { handlers as collaborationHandlers } from "../../src/lib/collaboration/socket-http.server";
-import { handlers as compileHandlers } from "../../src/lib/compile/project-compile-http.server";
-import { lockProject } from "../../src/lib/projects/access";
-import { deleteProjectNode } from "../../src/lib/projects/project-source.server";
+import { ProjectCollaboration as Room } from "../../src/features/collaboration/room";
+import { handlers as collaborationHandlers } from "../../src/features/collaboration/socket-http.server";
+import { handlers as compileHandlers } from "../../src/features/compile/project-compile-http.server";
+import { lockProject } from "../../src/features/projects/access";
+import { deleteProjectNode } from "../../src/features/projects/project-source.server";
 import {
   deleteTrashedProject,
   restoreProject,
   trashProject,
-} from "../../src/lib/projects/trash.server";
-import { handlers as accountSettingsHandlers } from "../../src/lib/settings/account-settings-http.server";
+} from "../../src/features/projects/trash.server";
+import { handlers as accountSettingsHandlers } from "../../src/features/settings/account-settings-http.server";
 import {
   createShareLink,
   redeemShareLink,
   revokeShareLink,
-} from "../../src/lib/sharing/project-share-links.server";
-import { projectRoleSchema } from "../../src/lib/sharing/project-sharing.schema";
+} from "../../src/features/sharing/project-share-links.server";
+import { projectRoleSchema } from "../../src/features/sharing/project-sharing.schema";
 import {
   grantProjectAccess,
   revokeProjectAccess,
-} from "../../src/lib/sharing/project-sharing.server";
+} from "../../src/features/sharing/project-sharing.server";
 import { collectProjectSources } from "../collection";
-
-export { AccountSettings } from "../../src/lib/settings/account-room";
 
 // Count Postgres use and alarms so tests can assert edits stay off the database.
 export class ProjectCollaboration extends Room {
@@ -222,21 +220,6 @@ export default {
         return new Response("Access change failed", { status: 500 });
       } finally {
         await db.$client.end();
-      }
-    }
-    if (url.pathname.startsWith("/scratchpad/")) {
-      // The RPC behind the assistant's read_scratchpad tool.
-      const projectId = url.pathname.split("/")[2] ?? "";
-      const body: Record<string, string> = await request.json();
-      try {
-        return new Response(
-          await env.COLLABORATION.getByName(projectId).readScratchpad({
-            projectId,
-            userId: body.userId ?? "",
-          }),
-        );
-      } catch {
-        return new Response("Not found", { status: 404 });
       }
     }
     const room = (

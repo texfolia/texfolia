@@ -4,9 +4,9 @@ import { dispatchApiRoute } from "#/lib/api-router.server";
 import type { readSession } from "#/lib/auth/session";
 import { hasSessionCookie } from "#/lib/auth/session-cookie";
 import { authSearch } from "#/lib/auth/sign-in-search";
-import { serveOAuthMetadata } from "#/lib/mcp/metadata.server";
-import { openShareLink } from "#/lib/sharing/open-share-http.server";
-import { readShareCookie } from "#/lib/sharing/share-cookie.server";
+import { serveOAuthMetadata } from "#/features/mcp/metadata.server";
+import { openShareLink } from "#/features/sharing/open-share-http.server";
+import { readShareCookie } from "#/features/sharing/share-cookie.server";
 import {
   withWebRequest,
   type WebRequestContext,
@@ -21,7 +21,6 @@ declare module "@solidjs/web" {
 }
 
 export {
-  AccountSettings,
   CompileUsage,
   ProjectAgents,
   ProjectBuilds,

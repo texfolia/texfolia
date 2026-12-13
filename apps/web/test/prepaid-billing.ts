@@ -9,34 +9,34 @@ import Stripe from "stripe";
 
 import { createDb } from "#/db";
 import * as schema from "#/db/schema";
-import { aiEntitlement } from "#/lib/billing/entitlements";
+import { aiEntitlement } from "#/features/billing/entitlements";
 import {
   getAiSettings,
   reconcileAiUsage,
   reserveAiRequest,
-} from "#/lib/billing/metering";
-import { withPrepaidCompile } from "#/lib/billing/prepaid-compile.server";
+} from "#/features/billing/metering";
+import { withPrepaidCompile } from "#/features/billing/prepaid-compile.server";
 import {
   prepaidStripeEvent,
   reconcileAutoRefills,
   saveAutoRefill,
   startTopUp,
-} from "#/lib/billing/prepaid-payments.server";
+} from "#/features/billing/prepaid-payments.server";
 import {
   bytesPerGb,
   msPerHour,
   nanosPerCent,
   type PrepaidPricing,
-} from "#/lib/billing/prepaid-pricing";
+} from "#/features/billing/prepaid-pricing";
 import {
   getPrepaidOverview,
   type BillingScope,
   reservePrepaidUsage,
   settlePrepaidUsage,
   trackStorageChange,
-} from "#/lib/billing/prepaid.server";
-import { createBillingPlugin } from "#/lib/billing/stripe";
-import { BillingError } from "#/lib/billing/usage";
+} from "#/features/billing/prepaid.server";
+import { createBillingPlugin } from "#/features/billing/stripe";
+import { BillingError } from "#/features/billing/usage";
 
 import { testDatabase } from "./test-database";
 
@@ -233,7 +233,7 @@ try {
   // same wrapper serves both API and saved-project compilation.
   const compile = withPrepaidCompile<string>(
     async () => {
-      throw new (await import("#/lib/builds/types")).HttpError(
+      throw new (await import("#/features/builds/types")).HttpError(
         422,
         "LaTeX failed",
         "",

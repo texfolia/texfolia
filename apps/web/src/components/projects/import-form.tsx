@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
+  DialogBackdrop,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -12,9 +13,9 @@ import { Input } from "@ui-sdk/solid/input";
 import { createSignal, For, Show } from "solid-js";
 import * as v from "valibot";
 
-import { mebibyte } from "#/lib/billing/plans";
-import { importProject } from "#/lib/projects/load";
-import { sourcePathSchema } from "#/lib/projects/path-policy";
+import { mebibyte } from "#/features/billing/plans";
+import { importProject } from "#/features/projects/load";
+import { sourcePathSchema } from "#/features/projects/path-policy";
 import {
   encodeSource,
   maxSourceFileBytes,
@@ -103,7 +104,8 @@ export function ProjectImportForm() {
       }}
     >
       <DialogTrigger class="secondary mb-5">Import files</DialogTrigger>
-      <DialogContent class="share-dialog border-control rounded-xl border bg-white p-5 shadow-xl">
+      <DialogBackdrop />
+      <DialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
         <DialogTitle class="text-xl font-semibold">
           Import project files
         </DialogTitle>

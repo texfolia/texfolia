@@ -6,14 +6,14 @@ import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
 import * as schema from "#/db/schema";
-import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
-import { reconcileTeamSeats } from "#/lib/billing/seats";
+import { aiEntitlement, compilePlan } from "#/features/billing/entitlements";
+import { reconcileTeamSeats } from "#/features/billing/seats";
 import {
   createBillingPlugin,
   enforceBillingScope,
   isStripeAutomaticTaxEnabled,
-} from "#/lib/billing/stripe";
-import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
+} from "#/features/billing/stripe";
+import { createOrganizationPlugin } from "#/lib/auth/organization-auth";
 
 import { testDatabase } from "./test-database";
 

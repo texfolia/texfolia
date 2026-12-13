@@ -3,9 +3,20 @@ import { env, waitUntil } from "cloudflare:workers";
 import { createDb, type Db } from "#/db";
 
 import { sharedAuth, withAuthRequest, type Auth } from "./auth/auth";
-import { lazy } from "./lazy";
 
 export type WebRequestContext = { auth: Auth; db: Db };
+
+function lazy<T extends object>(create: () => T): T {
+  let value: T | undefined;
+  return new Proxy({} as T, {
+    get(_, key) {
+      value ??= create();
+      const property: unknown = Reflect.get(value, key);
+      return typeof property === "function" ? property.bind(value) : property;
+    },
+    has: (_, key) => Reflect.has((value ??= create()), key),
+  });
+}
 
 export async function withWebRequest<T>(
   run: (context: WebRequestContext) => T,

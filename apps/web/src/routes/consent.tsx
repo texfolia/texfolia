@@ -8,7 +8,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import { authClient } from "#/lib/auth/client";
 import { loadConsent } from "#/lib/auth/flows";
-import { grantedScopes } from "#/lib/mcp/consent";
+import { grantedScopes } from "#/features/mcp/consent";
 
 export default function Consent() {
   useHead({ tag: "title", props: { children: "Connect an app | Texfolia" } });
