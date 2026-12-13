@@ -452,26 +452,6 @@ async function verifyImportAndTags(page: Page) {
   );
 }
 
-async function verifyStarter(page: Page) {
-  await page.goto(new URL("/templates/article", origin).href);
-  await page.getByRole("heading", { name: "Article" }).waitFor();
-  await page.getByRole("link", { name: "Use this template" }).click();
-  await page.waitForURL(new URL("/projects?template=article", origin).href);
-  const name = page.getByLabel("Project name");
-  await name.fill("Article from Solid templates");
-  await page.getByRole("button", { name: "Use Article" }).click();
-  await page.waitForURL(/\/project\/[0-9a-f-]+$/, { timeout: 15000 });
-  await page
-    .getByLabel("Source for main.tex")
-    .getByText(/documentclass/)
-    .first()
-    .waitFor();
-  await page.goto(new URL("/projects", origin).href);
-  console.log(
-    "Template selection, project creation, and loading the starter source passed.",
-  );
-}
-
 async function verifyProjectActions(page: Page) {
   const card = page
     .getByRole("listitem")
@@ -611,7 +591,6 @@ try {
   await verifyWorkspace(page, browser);
   await verifyProjectActions(page);
   await verifyImportAndTags(page);
-  await verifyStarter(page);
   await verifySettings(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(new URL("/login", origin).href, { timeout: 15000 });

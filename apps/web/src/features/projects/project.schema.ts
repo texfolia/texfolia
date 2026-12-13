@@ -1,6 +1,9 @@
 import * as v from "valibot";
 
-import { nodeNameSchema, sourcePathSchema } from "#/features/projects/path-policy";
+import {
+  nodeNameSchema,
+  sourcePathSchema,
+} from "#/features/projects/path-policy";
 import { sourceContentSchema } from "#/lib/storage";
 
 export { nodeNameSchema };
@@ -91,9 +94,4 @@ export const importProjectFilesSchema = v.object({
     v.minLength(1, "Choose at least one file."),
     v.maxLength(400, "Choose at most 400 files."),
   ),
-});
-
-export const createProjectFromTemplateSchema = v.object({
-  name: projectNameSchema,
-  templateId: v.pipe(v.string(), v.maxLength(64)),
 });

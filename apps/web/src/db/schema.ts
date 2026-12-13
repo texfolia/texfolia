@@ -17,8 +17,6 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import type { templateLicenses } from "#/features/templates/hosted";
-
 import * as authSchema from "./auth-schema";
 import { organization, team, user } from "./auth-schema";
 
@@ -973,34 +971,6 @@ export const userSettings = pgTable(
   ],
 );
 
-export const templateState = pgEnum("organization_template_state", [
-  "preparing",
-  "draft",
-  "published",
-]);
-
-export const organizationTemplate = pgTable(
-  "organization_template",
-  {
-    id: uuid("id").primaryKey(),
-    organizationId: text("organization_id").references(() => organization.id, {
-      onDelete: "set null",
-    }),
-    slug: text("slug").notNull(),
-    title: text("title").notNull(),
-    description: text("description").notNull(),
-    license: text("license")
-      .$type<(typeof templateLicenses)[number]>()
-      .notNull(),
-    paths: text("paths").array().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    state: templateState("state").notNull(),
-  },
-  (table) => [unique().on(table.organizationId, table.slug)],
-);
-
 export const relations = defineRelations(
   {
     ...authSchema,
@@ -1044,8 +1014,6 @@ export const relations = defineRelations(
     prepaidUsage,
     prepaidTopUp,
     userSettings,
-    templateState,
-    organizationTemplate,
   },
   (r) => ({
     project: {

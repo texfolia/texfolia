@@ -62,15 +62,9 @@ export const privacySections: PolicySection[] = [
     ],
   },
   {
-    id: "publishing-and-git",
-    title: "Published templates and Git",
+    id: "git",
+    title: "Git",
     paragraphs: [
-      {
-        draft: false,
-        content: [
-          "Publishing a template creates a separate snapshot of saved files for review. Approved public templates appear in the gallery. Approved unlisted templates are accessible to anyone with their URL. Downloads and project copies are independent of the original project.",
-        ],
-      },
       {
         draft: false,
         content: [
@@ -156,13 +150,13 @@ export const privacySections: PolicySection[] = [
             href: "/settings/account",
             label: "Account settings",
           },
-          " includes an email-confirmed account deletion flow. Published templates, independent project copies, browser caches, and files already downloaded or pushed to a repository host have separate lifecycles. Removing access does not recall those copies.",
+          " includes an email-confirmed account deletion flow. Independent project copies, browser caches, and files already downloaded or pushed to a repository host have separate lifecycles. Removing access does not recall those copies.",
         ],
       },
       {
         draft: true,
         content: [
-          "Specify retention periods and deletion handling for accounts, saved chats, deleted metadata, logs, backups, templates, and billing records. Do not assume immediate erasure of every copy.",
+          "Specify retention periods and deletion handling for accounts, saved chats, deleted metadata, logs, backups, and billing records. Do not assume immediate erasure of every copy.",
         ],
       },
     ],
@@ -201,7 +195,7 @@ export const termsSections: PolicySection[] = [
       {
         draft: false,
         content: [
-          "Texfolia provides an online LaTeX workspace with project storage, compilation, collaboration, optional GitHub and GitLab integration, reviewed templates, and a managed AI agent. Available plans and features are described on the ",
+          "Texfolia provides an online LaTeX workspace with project storage, compilation, collaboration, optional GitHub and GitLab integration, and a managed AI agent. Available plans and features are described on the ",
           {
             href: "/pricing",
             label: "pricing page",
@@ -243,24 +237,6 @@ export const termsSections: PolicySection[] = [
         draft: true,
         content: [
           "Add content ownership wording and the permission Texfolia needs to store, process, compile, share, and publish content. Define responsibility for uploaded and shared material.",
-        ],
-      },
-    ],
-  },
-  {
-    id: "templates",
-    title: "Templates and licenses",
-    paragraphs: [
-      {
-        draft: false,
-        content: [
-          "Publishing creates a separate snapshot of saved project files. Submissions require confirmation of redistribution rights under the selected license and review before public access. Approved unlisted templates can be accessed by anyone with their URL. The displayed license applies to the source distribution. Downloads and project copies do not track later changes to the original project.",
-        ],
-      },
-      {
-        draft: true,
-        content: [
-          "Complete the terms for publishing, moderation, license compliance, and removal requests.",
         ],
       },
     ],
@@ -361,7 +337,7 @@ export const termsSections: PolicySection[] = [
       {
         draft: true,
         content: [
-          "Complete retention and deletion terms, including the handling of saved chats, templates, independent copies, and billing records.",
+          "Complete retention and deletion terms, including the handling of saved chats, independent copies, and billing records.",
         ],
       },
     ],

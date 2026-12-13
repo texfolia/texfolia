@@ -20,7 +20,6 @@ import {
 } from "#/features/settings/organization-fields";
 import { OrganizationMembers } from "#/features/settings/organization-members";
 import { OrganizationTeams } from "#/features/settings/organization-teams";
-import { OrganizationTemplates } from "#/features/settings/organization-templates";
 import {
   loadOrganizations,
   type Organization,
@@ -154,15 +153,6 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
         actions={actions}
       />
       <OrganizationTeams org={props.org} actions={actions} />
-      <Show when={props.org.templates}>
-        {(templates) => (
-          <OrganizationTemplates
-            organizationId={props.org.id}
-            templates={templates()}
-            actions={actions}
-          />
-        )}
-      </Show>
       <div class="border-border flex flex-wrap gap-2 border-t pt-4">
         <Button
           class="secondary"

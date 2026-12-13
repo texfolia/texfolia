@@ -12,9 +12,6 @@ export default function Home() {
         <a class="underline" href="/pricing">
           Pricing
         </a>
-        <a class="underline" href="/templates">
-          Templates
-        </a>
         <a class="underline" href="/privacy">
           Privacy
         </a>

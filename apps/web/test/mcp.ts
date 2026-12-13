@@ -956,13 +956,10 @@ try {
     /Too many compiles/,
   );
 
-  // Templates, starting files and repeated names.
-  const fromTemplate = await ok(agent, "create_project", {
-    name: "Agent paper",
-    template: "article",
-  });
-  assert.equal(fromTemplate.name, "Agent paper (2)");
-  assert((fromTemplate.files as string[]).includes("main.tex"));
+  // Repeated names and starting files.
+  const repeated = await ok(agent, "create_project", { name: "Agent paper" });
+  assert.equal(repeated.name, "Agent paper (2)");
+  assert.deepEqual(repeated.files, ["main.tex"]);
   const fromFiles = await ok(agent, "create_project", {
     name: "From files",
     files: [
@@ -971,16 +968,6 @@ try {
     ],
   });
   assert.deepEqual(fromFiles.files, ["paper.tex", "img/a.png"]);
-  await denied(
-    agent,
-    "create_project",
-    {
-      name: "Both",
-      template: "article",
-      files: [{ path: "a.tex", content: "" }],
-    },
-    /either a template or files/,
-  );
   await denied(
     agent,
     "create_project",

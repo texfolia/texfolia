@@ -82,12 +82,6 @@ export function createWebWorker(
           }),
         () =>
           withDb(env, async (db) => {
-            const { collectDiscardedTemplates } =
-              await import("#/features/templates/hosted.server");
-            await collectDiscardedTemplates(db, bucket);
-          }),
-        () =>
-          withDb(env, async (db) => {
             const { collectGitObjects } =
               await import("#/features/git/actions");
             await collectGitObjects({ db, bucket });
