@@ -1,6 +1,39 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "./solid-ui.css";
 @import "@ui-sdk/core/web.css" layer(components);
+
+/* Solid UI's tokens follow ui-sdk's, which follow the system's light or dark
+   mode. This replaces solid-ui.css's light-only defaults; a page theme
+   still sets every one of them inline on the root. */
+:root {
+  --background: var(--ui-background);
+  --foreground: var(--ui-foreground);
+  --card: var(--ui-muted);
+  --card-foreground: var(--ui-foreground);
+  --popover: var(--ui-background);
+  --popover-foreground: var(--ui-foreground);
+  --primary: var(--ui-primary);
+  --primary-foreground: var(--ui-primary-foreground);
+  --secondary: var(--ui-muted);
+  --secondary-foreground: var(--ui-foreground);
+  --muted: var(--ui-muted);
+  --muted-foreground: var(--ui-muted-foreground);
+  --accent: var(--ui-muted);
+  --accent-foreground: var(--ui-foreground);
+  --destructive: var(--ui-destructive);
+  --border: var(--ui-border);
+  --input: var(--ui-input);
+  --ring: var(--ui-ring);
+  --sidebar: var(--ui-muted);
+  --sidebar-foreground: var(--ui-foreground);
+  --sidebar-primary: var(--ui-primary);
+  --sidebar-primary-foreground: var(--ui-primary-foreground);
+  --sidebar-accent: var(--ui-muted);
+  --sidebar-accent-foreground: var(--ui-foreground);
+  --sidebar-border: var(--ui-border);
+  --sidebar-ring: var(--ui-ring);
+}
 
 /* Semantic colors. A page with a theme sets the tokens on its root (see
    page-theme.ts); without one, each falls back to ui-sdk's default. */

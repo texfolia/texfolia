@@ -19,24 +19,23 @@ Settings live in `apps/web/.env`, which `bun dev` copies from `.env.example`
 with working local defaults. See [`.env.example`](.env.example)
 for optional Stripe, OAuth, and assistant settings.
 
-## Prepaid usage configuration
+## Prepaid usage
 
-Set `PREPAID_USAGE_PRICING` to a JSON object after setting plan allowances and
-verifying costs against the compiler, storage, and AI provider bills. An empty
-value keeps the existing billing flow.
+Usage is billed against prepaid credit. Each plan includes an allowance per
+billing period, and usage past it draws on the credit balance. Plans live in
+[`src/features/billing/plans.ts`](src/features/billing/plans.ts) as `plans`,
+the same objects the Better Auth Stripe plugin takes (`createBillingPlugin` adds
+their Stripe price IDs). Each plan's `limits` holds its file, collaborator, and
+compile limits, and `limits.included` its `storageGbMonths`, `compileHours`,
+and `aiTokens` per period.
 
-| JSON path                               | Fields                                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `plans.free`, `plans.pro`, `plans.team` | `storageGbMonths`, `compileHours`, and `aiTokens` per billing period                      |
-| `storage`                               | `costPerGbMonthUsd` and `markupBps`                                                       |
-| `compile`                               | `costPerHourUsd` and `markupBps`                                                          |
-| `ai`                                    | `markupBps`, `routingFeeBps`, and optional `modelRoutingFeeBps` keyed by catalog model ID |
+| Constant      | What it sets                                                           |
+| ------------- | ---------------------------------------------------------------------- |
+| `usagePrices` | Storage per GB-month and compile per hour, in USD, charged at cost     |
+| `aiMarkup`    | What AI costs: the AI Gateway's logged cost for the request times this |
 
-A markup of 10,000 basis points multiplies cost by one. Specify the routing fee
-as extra basis points over the cost in the AI request log. Match the fee to the
-route actually used, and use a model override when its fee differs. A request
-that crosses the included token limit uses a proportionate share of its actual
-routed cost for the overage.
+A request that crosses the included token limit pays a proportionate share of
+its cost for the overage.
 
 Free allowances reset at the start of each UTC calendar month. Paid allowances
 use the Stripe subscription period. Storage measures saved project source bytes

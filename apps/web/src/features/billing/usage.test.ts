@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { paidPlans } from "#/features/billing/plans";
+import { plans } from "#/features/billing/plans";
 
 import { BillingError, markedUpNanos, nanoDollars } from "./usage";
 
@@ -28,8 +28,9 @@ test("billing errors carry an HTTP status", () => {
 });
 
 test("public plan data has no price IDs", () => {
-  expect(paidPlans).toEqual({
-    pro: { name: "Pro", monthlyUsd: 15 },
-    team: { name: "Team", monthlyUsd: 20 },
-  });
+  for (const plan of Object.values(plans))
+    expect(plan).not.toHaveProperty("priceId");
+
+  expect(plans.pro.monthlyUsd).toBe(15);
+  expect(plans.team.monthlyUsd).toBe(20);
 });

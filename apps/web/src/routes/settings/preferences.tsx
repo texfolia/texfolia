@@ -1,9 +1,8 @@
-import { Check } from "@lucide/solid";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -215,25 +214,15 @@ function PreferencesForm(props: { userId: string }) {
           <Field class="flex items-center gap-3">
             <Checkbox
               name="onSave"
-              class="border-control-strong grid size-6 place-items-center rounded border"
               defaultChecked={settings().compile.onSave}
-            >
-              <CheckboxIndicator aria-hidden="true">
-                <Check size={14} strokeWidth={1} />
-              </CheckboxIndicator>
-            </Checkbox>
+/>
             <FieldLabel>Compile on save</FieldLabel>
           </Field>
           <Field class="flex items-center gap-3">
             <Checkbox
               name="fastPreview"
-              class="border-control-strong grid size-6 place-items-center rounded border"
               defaultChecked={settings().compile.fastPreview}
-            >
-              <CheckboxIndicator aria-hidden="true">
-                <Check size={14} strokeWidth={1} />
-              </CheckboxIndicator>
-            </Checkbox>
+/>
             <FieldLabel>Fast PDF preview</FieldLabel>
           </Field>
           <div class="grid gap-2">
@@ -247,28 +236,18 @@ function PreferencesForm(props: { userId: string }) {
           <Field class="flex items-center gap-3">
             <Checkbox
               name="wrapLines"
-              class="border-control-strong grid size-6 place-items-center rounded border"
               defaultChecked={settings().editor.wrapLines}
-            >
-              <CheckboxIndicator aria-hidden="true">
-                <Check size={14} strokeWidth={1} />
-              </CheckboxIndicator>
-            </Checkbox>
+/>
             <FieldLabel>Wrap long lines</FieldLabel>
           </Field>
           <Field class="flex items-center gap-3">
             <Checkbox
               name="equationPreview"
-              class="border-control-strong grid size-6 place-items-center rounded border"
               defaultChecked={settings().editor.equationPreview}
-            >
-              <CheckboxIndicator aria-hidden="true">
-                <Check size={14} strokeWidth={1} />
-              </CheckboxIndicator>
-            </Checkbox>
+/>
             <FieldLabel>Inline equation preview</FieldLabel>
           </Field>
-          <Button class="primary" type="submit" disabled={saving()}>
+          <Button variant="outline" class="primary" type="submit" disabled={saving()}>
             Save preferences
           </Button>
           <p class="text-sm" role="status">

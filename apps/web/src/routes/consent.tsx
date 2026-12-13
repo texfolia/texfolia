@@ -1,8 +1,7 @@
-import { Check } from "@lucide/solid";
 import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, Show } from "solid-js";
 
@@ -87,23 +86,18 @@ export default function Consent() {
                 <Field class="flex items-center gap-3">
                   <Checkbox
                     name="write"
-                    class="border-control-strong grid size-6 place-items-center rounded border"
                     defaultChecked
-                  >
-                    <CheckboxIndicator aria-hidden="true">
-                      <Check size={14} strokeWidth={1} />
-                    </CheckboxIndicator>
-                  </Checkbox>
+/>
                   <FieldLabel>
                     Allow edits, comments, and compilation
                   </FieldLabel>
                 </Field>
               </Show>
               <div class="flex gap-3">
-                <Button class="primary" type="submit" disabled={pending()}>
+                <Button variant="outline" class="primary" type="submit" disabled={pending()}>
                   Allow
                 </Button>
-                <Button
+                <Button variant="outline"
                   class="secondary"
                   disabled={pending()}
                   onClick={() => answer(false)}

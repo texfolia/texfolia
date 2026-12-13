@@ -12,7 +12,7 @@ import {
   sourceGarbage,
   user,
 } from "#/db/schema";
-import { publicPlanLimits } from "#/features/billing/plans";
+import { plans } from "#/features/billing/plans";
 import { projectMetadataVersion } from "#/features/projects/metadata";
 import {
   encodeSource,
@@ -49,7 +49,7 @@ export { ProjectCollaboration } from "../../src/features/collaboration/room";
 const {
   sourceFileBytes: maxSourceFileBytes,
   sourceProjectBytes: maxSourceProjectBytes,
-} = publicPlanLimits.free;
+} = plans.free.limits;
 
 async function deleteForever(db: Db, userId: string, projectId: string) {
   await trashProject({ db, userId, projectId });

@@ -3,7 +3,6 @@ import { aiOrganizationSettings } from "#/db/schema";
 import { isOrgAdmin } from "#/lib/auth/organization-roles";
 
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";
-import { prepaidPricing } from "./prepaid-pricing";
 import { getPrepaidOverview } from "./prepaid.server";
 import { isPaymentIssue, paymentIssueStatuses } from "./subscription-status";
 import { BillingError, nanoDollars } from "./usage";
@@ -64,16 +63,13 @@ export async function billingOverview(
     selected && canManage
       ? await organizationAi(db, selected.id, subscriptions)
       : null;
-  const pricing = prepaidPricing();
-  const prepaid =
-    canManage && pricing
-      ? await getPrepaidOverview(
-          db,
-          { referenceId: selected?.id ?? userId, organization: !!selected },
-          pricing,
-          topUpId,
-        )
-      : null;
+  const prepaid = canManage
+    ? await getPrepaidOverview(
+        db,
+        { referenceId: selected?.id ?? userId, organization: !!selected },
+        topUpId,
+      )
+    : null;
   return {
     prepaid,
     organizations: organizations.map(({ id, name }) => ({ id, name })),

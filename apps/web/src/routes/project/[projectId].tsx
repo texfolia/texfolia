@@ -7,7 +7,7 @@ import {
 } from "@ui-sdk/solid/resizable";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
-import { AppShell } from "#/components/sidebar/app-sidebar";
+import { AgentThreadsProvider } from "#/features/ai/agent-threads";
 import { usePageTheme } from "#/features/editor/themes/use-page-theme";
 import { GuestProjectView } from "#/features/projects/guest-project-view";
 import { loadProject, type MemberProject } from "#/features/projects/load";
@@ -21,11 +21,10 @@ import {
 } from "#/features/projects/project-provider";
 import { ProjectSidebarLeft } from "#/features/projects/project-sidebar-left";
 import { ProjectSidebarRight } from "#/features/projects/project-sidebar-right";
-import { ProjectsSidebar } from "#/features/projects/projects-sidebar";
+import { ProjectThreadsPanel } from "#/features/projects/project-threads-panel";
 import {
   createSettingsDialogController,
   ProjectSettingsDialog,
-  ProjectSettingsTrigger,
 } from "#/features/settings/project-settings-dialog";
 
 export const route = {
@@ -40,16 +39,20 @@ function ProjectLayout() {
   usePageTheme(() => project.session()?.preferences);
 
   return (
-    <AppShell
-      sidebar={
-        <ProjectsSidebar collapsible>
-          <ProjectSettingsTrigger controller={settings} />
-        </ProjectsSidebar>
-      }
-    >
+    <main class="bg-background flex h-dvh flex-col overflow-hidden">
       <ProjectSettingsDialog controller={settings} />
-      <ProjectHeader />
+      <ProjectHeader settings={settings} />
       <Resizable class="min-h-0 flex-1">
+        <Show when={project.state.threadsOpen}>
+          <ResizablePanel
+            defaultSize={16}
+            minSize={10}
+            class="flex min-h-0 flex-col overflow-hidden p-0"
+          >
+            <ProjectThreadsPanel />
+          </ResizablePanel>
+          <ResizableHandle aria-label="Resize chats sidebar" />
+        </Show>
         <Show when={project.state.leftOpen}>
           <ResizablePanel
             defaultSize={22}
@@ -95,14 +98,16 @@ function ProjectLayout() {
         </Show>
       </Resizable>
       <ProjectFooter />
-    </AppShell>
+    </main>
   );
 }
 
 function MemberProjectView(props: { project: MemberProject }) {
   return (
     <ProjectProvider project={props.project}>
-      <ProjectLayout />
+      <AgentThreadsProvider projectId={props.project.id}>
+        <ProjectLayout />
+      </AgentThreadsProvider>
     </ProjectProvider>
   );
 }

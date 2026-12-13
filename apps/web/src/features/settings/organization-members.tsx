@@ -1,6 +1,6 @@
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { For, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
@@ -81,7 +81,7 @@ export function OrganizationMembers(props: {
                       mainOrgRole(member.role) === "owner" && owners() === 1
                     }
                   />
-                  <Button
+                  <Button variant="outline"
                     class="secondary"
                     type="submit"
                     disabled={
@@ -100,7 +100,7 @@ export function OrganizationMembers(props: {
                     (manager() && mainOrgRole(member.role) === "member"))
                 }
               >
-                <Button
+                <Button variant="outline"
                   class="secondary justify-self-start"
                   disabled={props.actions.pending}
                   aria-label={`Remove ${member.name}`}
@@ -164,7 +164,7 @@ export function OrganizationMembers(props: {
             }
             initial="member"
           />
-          <Button
+          <Button variant="outline"
             class="primary"
             type="submit"
             disabled={props.actions.pending}
@@ -186,7 +186,7 @@ export function OrganizationMembers(props: {
                       ]
                     }
                   </span>
-                  <Button
+                  <Button variant="outline"
                     class="secondary"
                     disabled={props.actions.pending}
                     onClick={() =>

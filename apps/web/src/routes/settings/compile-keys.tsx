@@ -8,9 +8,9 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
@@ -83,7 +83,7 @@ export default function CompileKeys() {
             required
           />
         </Field>
-        <Button class="primary" type="submit" disabled={pending()}>
+        <Button variant="outline" class="primary" type="submit" disabled={pending()}>
           Create key
         </Button>
       </form>
@@ -96,7 +96,7 @@ export default function CompileKeys() {
             <Input class="input font-mono" value={created()} readonly />
           </Field>
           <div class="flex gap-2">
-            <Button
+            <Button variant="outline"
               class="secondary"
               onClick={async () => {
                 try {
@@ -109,7 +109,7 @@ export default function CompileKeys() {
             >
               Copy key
             </Button>
-            <Button class="secondary" onClick={() => setCreated("")}>
+            <Button variant="outline" class="secondary" onClick={() => setCreated("")}>
               Dismiss
             </Button>
           </div>
@@ -133,7 +133,7 @@ export default function CompileKeys() {
                   Ends in <code>{key.suffix}</code>
                 </p>
               </div>
-              <Button
+              <Button variant="outline"
                 class="secondary"
                 aria-label={`Revoke ${key.label}`}
                 disabled={pending()}
@@ -173,7 +173,7 @@ export default function CompileKeys() {
                 <AlertDialogClose class="secondary" disabled={pending()}>
                   Cancel
                 </AlertDialogClose>
-                <Button
+                <Button variant="outline"
                   class="primary"
                   disabled={pending()}
                   onClick={() =>

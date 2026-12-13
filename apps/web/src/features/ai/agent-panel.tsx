@@ -1,22 +1,12 @@
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
-import { createSignal, For, lazy, Loading, onSettled, Show } from "solid-js";
+import { Input } from "#/components/ui/input";
+import { lazy, Loading, onSettled, Show } from "solid-js";
 
-import type { AiConfiguration } from "#/features/ai/schema";
-import {
-  threadPageSize,
-  type AssistantThread,
-  type StoredMessage,
-} from "#/features/ai/threads";
+import { useAgentThreads } from "#/features/ai/agent-threads";
 import {
   changeAssistantPreferences,
-  changeAssistantThread,
-  readAssistantConfiguration,
-  readAssistantHistory,
-  readAssistantThreads,
   reconcileAssistantUsage,
-  type ThreadAction,
 } from "#/features/projects/assistant";
 
 const AgentChat = lazy(() => import("#/features/ai/agent-chat"));
@@ -27,81 +17,10 @@ export function AgentPanel(props: {
   canWrite: boolean;
   beforeSend: () => Promise<void>;
 }) {
-  const [pending, setPending] = createSignal(false);
-  const [error, setError] = createSignal("");
-  const [config, setConfig] = createSignal<AiConfiguration>();
-  const [threads, setThreads] = createSignal<AssistantThread[]>([]);
-  const [limit, setLimit] = createSignal(threadPageSize);
-  const [more, setMore] = createSignal(false);
-  const [history, setHistory] = createSignal<{
-    thread: AssistantThread;
-    messages: StoredMessage[];
-  }>();
+  const agent = useAgentThreads();
+  const { pending, error, config, setConfig, history, run, manage } = agent;
 
-  async function run(action: () => Promise<void>) {
-    if (pending()) return;
-    setPending(true);
-    setError("");
-    try {
-      await action();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "The agent is unavailable.",
-      );
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function refresh(nextLimit = limit()) {
-    const list = await readAssistantThreads(props.projectId, nextLimit);
-    setThreads(list.threads);
-    setMore(list.more);
-    setLimit(nextLimit);
-  }
-
-  async function load() {
-    const [settings] = await Promise.all([
-      readAssistantConfiguration(props.projectId),
-      refresh(),
-    ]);
-    setConfig(settings);
-    const current = history()?.thread.id;
-    const first =
-      threads().find((thread) => thread.id === current) ?? threads()[0];
-    setHistory(
-      first ? await readAssistantHistory(props.projectId, first.id) : undefined,
-    );
-  }
-
-  async function manage(...actions: ThreadAction[]) {
-    await run(async () => {
-      let updated:
-        | Awaited<ReturnType<typeof changeAssistantThread>>
-        | undefined;
-      try {
-        for (const action of actions)
-          updated = await changeAssistantThread(props.projectId, action);
-      } finally {
-        if (updated !== undefined) setHistory(updated ?? undefined);
-        await refresh();
-      }
-    });
-  }
-
-  function afterReply() {
-    void run(async () => {
-      const [settings] = await Promise.all([
-        readAssistantConfiguration(props.projectId),
-        refresh(),
-      ]);
-      setConfig(settings);
-    });
-  }
-
-  onSettled(() => {
-    void run(load);
-  });
+  onSettled(() => agent.start());
 
   return (
     <section
@@ -110,7 +29,7 @@ export function AgentPanel(props: {
     >
       <Show when={error()}>
         <p role="alert">{error()}</p>
-        <Button disabled={pending()} onClick={() => run(load)}>
+        <Button variant="outline" disabled={pending()} onClick={() => void agent.reload()}>
           Reload agent
         </Button>
       </Show>
@@ -163,7 +82,7 @@ export function AgentPanel(props: {
                         required
                       />
                     </Field>
-                    <Button type="submit" disabled={pending()}>
+                    <Button variant="outline" type="submit" disabled={pending()}>
                       Save cap
                     </Button>
                   </form>
@@ -172,7 +91,7 @@ export function AgentPanel(props: {
                 {(org) => <p class="mt-2">Billed to {org().name}.</p>}
               </Show>
               <Show when={settings().pendingRequests > 0}>
-                <Button
+                <Button variant="outline"
                   class="mt-2"
                   disabled={pending()}
                   onClick={() =>
@@ -185,8 +104,8 @@ export function AgentPanel(props: {
                 </Button>
               </Show>
             </details>
-            <div class="flex flex-wrap gap-1.5" aria-label="Chat history">
-              <Button
+            <div class="flex flex-wrap gap-1.5">
+              <Button variant="outline"
                 disabled={pending() || !settings().enabled}
                 onClick={() =>
                   manage({
@@ -197,36 +116,6 @@ export function AgentPanel(props: {
               >
                 New chat
               </Button>
-              <For each={threads()}>
-                {(thread) => (
-                  <Button
-                    aria-pressed={
-                      thread.id === history()?.thread.id ? "true" : "false"
-                    }
-                    disabled={pending()}
-                    onClick={() =>
-                      run(async () => {
-                        setHistory(
-                          await readAssistantHistory(
-                            props.projectId,
-                            thread.id,
-                          ),
-                        );
-                      })
-                    }
-                  >
-                    {thread.title}
-                  </Button>
-                )}
-              </For>
-              <Show when={more()}>
-                <Button
-                  disabled={pending()}
-                  onClick={() => run(() => refresh(limit() + threadPageSize))}
-                >
-                  More chats
-                </Button>
-              </Show>
             </div>
             <Loading fallback={<p>Opening chat…</p>}>
               <Show when={history()} keyed>
@@ -239,7 +128,7 @@ export function AgentPanel(props: {
                     config={settings()}
                     beforeSend={props.beforeSend}
                     onChange={manage}
-                    onRefresh={afterReply}
+                    onRefresh={agent.afterReply}
                   />
                 )}
               </Show>

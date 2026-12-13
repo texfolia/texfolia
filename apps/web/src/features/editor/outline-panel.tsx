@@ -1,4 +1,4 @@
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import {
   Tree,
   TreeGroup,
@@ -95,7 +95,7 @@ export function OutlinePanel() {
     <section aria-label="Document outline" class="grid gap-2">
       <div class="flex items-center justify-between gap-2">
         <span>Outline</span>
-        <Button disabled={loading()} onClick={() => void refresh()}>
+        <Button variant="outline" disabled={loading()} onClick={() => void refresh()}>
           Refresh
         </Button>
       </div>

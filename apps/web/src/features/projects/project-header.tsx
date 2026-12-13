@@ -6,9 +6,13 @@ import {
 
 import { CommandPalette } from "#/features/projects/command-palette";
 import { useProject } from "#/features/projects/project-provider";
+import {
+  ProjectSettingsTrigger,
+  type SettingsDialogController,
+} from "#/features/settings/project-settings-dialog";
 import { ShareDialog } from "#/features/sharing/share-dialog";
 
-export function ProjectHeader() {
+export function ProjectHeader(props: { settings: SettingsDialogController }) {
   const project = useProject();
 
   return (
@@ -31,6 +35,7 @@ export function ProjectHeader() {
           Save
         </ToolbarButton>
         <ShareDialog projectId={project.id} />
+        <ProjectSettingsTrigger controller={props.settings} />
         <ToolbarSeparator />
         <ToolbarButton
           data-variant="solid"

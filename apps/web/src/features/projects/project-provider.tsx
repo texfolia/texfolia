@@ -102,6 +102,8 @@ type ProjectState = {
   pdfTarget?: SyncTexBox;
   reveal?: { id: string; target: SourceReveal };
   commentSelection?: CommentSelection;
+  /** The agent chats list, left of the agent sidebar. */
+  threadsOpen: boolean;
   leftOpen: boolean;
   rightPanel: RightPanel | null;
   bottomOpen: boolean;
@@ -145,7 +147,8 @@ function createProjectValue(data: MemberProject) {
     building: false,
     saving: false,
     sourceChanged: false,
-    leftOpen: data.assistantAvailable,
+    threadsOpen: false,
+    leftOpen: true,
     rightPanel: "project",
     bottomOpen: false,
     bottomPanel: "problems",
@@ -322,6 +325,12 @@ function createProjectValue(data: MemberProject) {
   function setStatus(status: string) {
     setState((s) => {
       s.status = status;
+    });
+  }
+
+  function setThreadsOpen(open: boolean) {
+    setState((s) => {
+      s.threadsOpen = open;
     });
   }
 
@@ -823,6 +832,7 @@ function createProjectValue(data: MemberProject) {
       registerShortcut("mod+s", () => void save()),
       registerShortcut("mod+shift+b", () => void compile()),
       registerShortcut("mod+shift+a", () => setLeftOpen(!state.leftOpen)),
+      registerShortcut("mod+shift+h", () => setThreadsOpen(!state.threadsOpen)),
       registerShortcut("mod+shift+f", () => openSearch()),
       registerShortcut("mod+shift+o", () => toggleRightPanel("outline")),
       registerShortcut("mod+shift+u", () => toggleRightPanel("collaboration")),
@@ -889,7 +899,6 @@ function createProjectValue(data: MemberProject) {
     get toolchain() {
       return config();
     },
-    assistantAvailable: data.assistantAvailable,
     /** Reactive project state. Change it through the functions beside it. */
     state: state as Readonly<ProjectState>,
     layout: dockLayout,
@@ -922,6 +931,7 @@ function createProjectValue(data: MemberProject) {
       return file ? buildFileUrl(data.id, file) : undefined;
     },
     setStatus,
+    setThreadsOpen,
     setLeftOpen,
     setRightPanel,
     toggleRightPanel,

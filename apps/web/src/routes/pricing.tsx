@@ -1,29 +1,21 @@
 import { useHead } from "@solidjs/web";
 import { For } from "solid-js";
 
-import {
-  freePlan,
-  mebibyte,
-  paidPlans,
-  publicPlanLimits,
-} from "#/features/billing/plans";
+import { mebibyte, plans } from "#/features/billing/plans";
 
-const plans = [
+const offers = [
   {
-    ...freePlan,
-    key: "free",
+    ...plans.free,
     unit: "",
     details: "Start writing and compiling LaTeX.",
   },
   {
-    ...paidPlans.pro,
-    key: "pro",
+    ...plans.pro,
     unit: " per month",
     details: "Longer compiles and access to the AI agent.",
   },
   {
-    ...paidPlans.team,
-    key: "team",
+    ...plans.team,
     unit: " per seat per month",
     details: "Shared billing for an organization’s projects.",
   },
@@ -44,12 +36,12 @@ export default function Pricing() {
         Plans and pricing
       </h1>
       <div class="mt-8 grid gap-4 md:grid-cols-3">
-        <For each={plans}>
+        <For each={offers}>
           {(plan) => {
-            const limits = publicPlanLimits[plan.key];
+            const { limits } = plan;
             return (
               <article class="border-border bg-background text-foreground grid content-start gap-4 rounded-lg border p-5">
-                <h2 class="text-xl font-semibold">{plan.name}</h2>
+                <h2 class="text-xl font-semibold">{plan.title}</h2>
                 <p>
                   <strong class="text-3xl">${plan.monthlyUsd}</strong>
                   {plan.unit}
@@ -63,17 +55,17 @@ export default function Pricing() {
                   <dt>Collaborators</dt>
                   <dd>{limits.collaborators ?? "No count limit"}</dd>
                   <dt>Compile timeout</dt>
-                  <dd>{limits.compileTimeoutMs / 1000} seconds</dd>
+                  <dd>{limits.compile.timeoutMs / 1000} seconds</dd>
                 </dl>
                 <a
                   class="primary"
                   href={
-                    plan.key === "free"
+                    plan.name === "free"
                       ? "/projects"
-                      : `/settings/billing?plan=${plan.key}`
+                      : `/settings/billing?plan=${plan.name}`
                   }
                 >
-                  {plan.key === "free" ? "Get started" : `Choose ${plan.name}`}
+                  {plan.name === "free" ? "Get started" : `Choose ${plan.title}`}
                 </a>
               </article>
             );

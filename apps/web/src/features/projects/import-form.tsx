@@ -1,4 +1,4 @@
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -9,7 +9,7 @@ import {
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createSignal, For, Show } from "solid-js";
 import * as v from "valibot";
 
@@ -121,7 +121,7 @@ export function ProjectImportForm() {
           }}
         >
           <div class="flex flex-wrap gap-2">
-            <Button
+            <Button variant="outline"
               class="secondary"
               type="button"
               disabled={pending()}
@@ -129,7 +129,7 @@ export function ProjectImportForm() {
             >
               Choose files
             </Button>
-            <Button
+            <Button variant="outline"
               class="secondary"
               type="button"
               disabled={pending()}
@@ -183,7 +183,7 @@ export function ProjectImportForm() {
             <DialogClose class="secondary" disabled={pending()}>
               Cancel
             </DialogClose>
-            <Button
+            <Button variant="outline"
               class="primary"
               type="submit"
               disabled={pending() || !files().length}

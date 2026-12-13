@@ -5,7 +5,7 @@ import type Stripe from "stripe";
 
 // Checkout, the customer portal and Stripe webhooks are Better Auth Stripe
 // plugin endpoints. createAuth installs the plugin and its policy.
-import { paidPlans } from "#/features/billing/plans";
+import { type PaidPlan, plans } from "#/features/billing/plans";
 import { isOrgAdmin } from "#/lib/auth/organization-roles";
 
 /** Stripe Tax product codes for Texfolia's SaaS plans and metered AI add-on. */
@@ -36,11 +36,11 @@ function productTaxCode(product: Stripe.Price["product"]) {
 
 /** Validates a Stripe Pro or Team price, including tax fields when opted in. */
 export function validatePlanPrice(
-  plan: keyof typeof paidPlans,
+  plan: PaidPlan,
   price: Stripe.Price,
   { automaticTax = false } = {},
 ) {
-  const config = paidPlans[plan];
+  const config = plans[plan];
   if (
     !price.active ||
     price.currency !== "usd" ||
@@ -300,8 +300,8 @@ export function createBillingPlugin({
       enabled: true,
       authorizeReference: authorizeOrganizationBilling,
       plans: [
-        { name: "pro", priceId: proPriceId },
-        { name: "team", priceId: teamPriceId, seatPriceId: teamPriceId },
+        { ...plans.pro, priceId: proPriceId },
+        { ...plans.team, priceId: teamPriceId, seatPriceId: teamPriceId },
       ],
       async onSubscriptionComplete({ subscription }) {
         await onPlanChange?.(subscription.referenceId);

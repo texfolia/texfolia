@@ -1,6 +1,6 @@
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import * as v from "valibot";
 
@@ -58,7 +58,7 @@ export function GitRemoteForm(props: {
           <For each={gitProviders}>
             {(provider) => (
               <Show when={!connections()[provider.id]}>
-                <Button
+                <Button variant="outline"
                   class="secondary"
                   disabled={props.pending || authorizing()}
                   onClick={async () => {
@@ -110,7 +110,7 @@ export function GitRemoteForm(props: {
         <Show when={error()}>
           <p role="alert">{error()}</p>
         </Show>
-        <Button
+        <Button variant="outline"
           class="primary justify-self-start"
           type="submit"
           disabled={props.pending || authorizing()}

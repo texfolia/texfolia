@@ -2,12 +2,8 @@ import type { Db } from "#/db";
 import { compilePolicy, type Plan } from "#/features/builds/limits";
 import { type Engine, EngineError, HttpError } from "#/features/builds/types";
 
-import {
-  msPerHour,
-  type PrepaidPricing,
-  scaleCost,
-  unitRate,
-} from "./prepaid-pricing";
+import { usagePrices } from "./plans";
+import { msPerHour, scaleCost, unitRate } from "./prepaid-pricing";
 import {
   billingPeriod,
   type BillingScope,
@@ -46,7 +42,6 @@ export async function compileBillingScope(
 
 export async function prepaidCompileAdmission(
   db: Db,
-  pricing: PrepaidPricing,
   request: { userId: string; plan: Plan; jobId: string; projectId?: string },
   checkOnly: boolean,
 ) {
@@ -56,16 +51,12 @@ export async function prepaidCompileAdmission(
     request.projectId,
   );
   const units = BigInt(compilePolicy(request.plan).timeoutMs);
-  const rate = unitRate(
-    pricing.compile.costPerHourUsd,
-    pricing.compile.markupBps,
-  );
+  const rate = unitRate(usagePrices.compilePerHourUsd);
   const id = `compile:${crypto.randomUUID()}`;
   const { units: allowed } = await db.transaction((tx) =>
     reservePrepaidUsage(
       tx,
       scope,
-      pricing,
       {
         id,
         sourceId: request.jobId,
@@ -92,7 +83,6 @@ export function settleCompileUsage(
 export function withPrepaidCompile<Input>(
   engine: Engine<Input>,
   withDb: WithDb,
-  pricing: PrepaidPricing,
   projectId?: string,
   settle: (usage: CompileSettlement, userId: string) => Promise<unknown> = (
     usage,
@@ -102,12 +92,7 @@ export function withPrepaidCompile<Input>(
     const { userId, jobId, plan } = context;
     if (!userId) throw new HttpError(400, "Compile user is required");
     const reservation = await withDb((db) =>
-      prepaidCompileAdmission(
-        db,
-        pricing,
-        { userId, jobId, plan, projectId },
-        false,
-      ),
+      prepaidCompileAdmission(db, { userId, jobId, plan, projectId }, false),
     ).catch((error: unknown) => {
       if (error instanceof BillingError)
         throw new HttpError(error.status, error.message);

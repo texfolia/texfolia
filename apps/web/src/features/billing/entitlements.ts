@@ -4,10 +4,8 @@ import type { Db } from "#/db";
 import { member, subscription } from "#/db/schema";
 import type { ProductPlan } from "#/features/billing/plans";
 
-import { type PrepaidPricing, prepaidPricing } from "./prepaid-pricing";
 import type { BillingScope } from "./prepaid.server";
 import { entitledStatuses } from "./subscription-status";
-import { BillingError } from "./usage";
 
 /**
  * A subscription still grants its plan until its paid period ends. Statuses
@@ -113,62 +111,26 @@ export async function aiEntitlement(
   const subscription =
     (membership && eligible.find((s) => s.referenceId === organizationId)) ||
     eligible.find((s) => s.referenceId === userId);
-  const pricing = prepaidPricing();
-  if (pricing) {
-    const payerOrganization =
-      membership && subscription?.referenceId === organizationId
-        ? organizationId
-        : null;
-    return {
-      customerId: subscription?.stripeCustomerId ?? null,
-      subscriptionId: subscription?.stripeSubscriptionId ?? null,
-      organizationId: payerOrganization,
-      prepaid: {
-        pricing,
-        scope: {
-          referenceId: payerOrganization ?? userId,
-          organization: !!payerOrganization,
-        },
-      },
-    };
-  }
-  if (!subscription?.stripeCustomerId || !subscription.stripeSubscriptionId)
-    throw new BillingError(
-      organizationId && !membership
-        ? "The AI agent requires your own Pro plan in projects outside your organizations. Upgrade to use AI."
-        : "The AI agent requires Pro or Team. Upgrade to use AI.",
-      403,
-    );
+  const payerOrganization =
+    membership && subscription?.referenceId === organizationId
+      ? organizationId
+      : null;
   return {
-    customerId: subscription.stripeCustomerId,
-    subscriptionId: subscription.stripeSubscriptionId,
-    /** The organization that pays, or null when the user pays. */
-    organizationId:
-      subscription.referenceId === userId ? null : subscription.referenceId,
+    customerId: subscription?.stripeCustomerId ?? null,
+    subscriptionId: subscription?.stripeSubscriptionId ?? null,
+    organizationId: payerOrganization,
+    prepaid: {
+      scope: {
+        referenceId: payerOrganization ?? userId,
+        organization: !!payerOrganization,
+      },
+    },
   };
 }
 export type AiPayer = {
+  /** The organization that pays, or null when the user pays. */
   organizationId: string | null;
-} & (
-  | { customerId: string; subscriptionId: string; prepaid?: undefined }
-  | {
-      customerId: string | null;
-      subscriptionId: string | null;
-      prepaid: { pricing: PrepaidPricing; scope: BillingScope };
-    }
-);
-
-/** Whether the user can use the AI agent in a project. */
-export async function hasAiEntitlement(
-  db: Pick<Db, "query">,
-  userId: string,
-  organizationId: string | null,
-) {
-  try {
-    await aiEntitlement(db, userId, organizationId);
-    return true;
-  } catch (error) {
-    if (error instanceof BillingError) return false;
-    throw error;
-  }
-}
+  customerId: string | null;
+  subscriptionId: string | null;
+  prepaid: { scope: BillingScope };
+};

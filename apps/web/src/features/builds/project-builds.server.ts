@@ -14,7 +14,6 @@ import {
   settleCompileUsage,
   withPrepaidCompile,
 } from "#/features/billing/prepaid-compile.server";
-import { prepaidPricing } from "#/features/billing/prepaid-pricing";
 import { compileJobSchema, jobIdSchema } from "#/features/builds/build-schema";
 import type { ProjectEventDelivery } from "#/features/collaboration/protocol";
 import {
@@ -59,7 +58,6 @@ import {
   checkCompileAdmission,
   CompileUsageCore,
   type Plan,
-  withCompileUsage,
 } from "./limits";
 import { LiveAccess } from "./live-access";
 import { compileQueue, processQueueMessage } from "./queues";
@@ -437,7 +435,6 @@ export class ProjectBuilds extends DurableObject<Env> {
           "SELECT coalesce(max(seq), 0) AS maxSeq FROM recent_jobs",
         )
         .toArray()[0]?.maxSeq ?? 0;
-    const pricing = prepaidPricing();
     const store = artifactStore(this.env.BUILD_ARTIFACTS);
     const stickyFetch = this.stickyCompiler(projectId);
     const compile = createCompilerEngine({
@@ -537,18 +534,13 @@ export class ProjectBuilds extends DurableObject<Env> {
         ).send(message);
       },
       store,
-      engine: pricing
-        ? withPrepaidCompile(
-            compile,
-            (operation) => this.withDb(operation),
-            pricing,
-            projectId,
-            (usage, userId) =>
-              usageFor(this.env)(userId).recordCompileSettlement(usage),
-          )
-        : withCompileUsage(compile, usageFor(this.env), (task) =>
-            this.ctx.waitUntil(task),
-          ),
+      engine: withPrepaidCompile(
+        compile,
+        (operation) => this.withDb(operation),
+        projectId,
+        (usage, userId) =>
+          usageFor(this.env)(userId).recordCompileSettlement(usage),
+      ),
       releaseReservation: ({ userId, id }) => {
         this.ctx.waitUntil(
           usageFor(this.env)(userId)
@@ -569,29 +561,25 @@ export class ProjectBuilds extends DurableObject<Env> {
   submit(projectId: string, submission: BuildSubmission) {
     this.lastWarmAt = Date.now();
     const core = this.coordinator(projectId);
-    const pricing = prepaidPricing();
     return submitBuild(core, submission, () =>
       checkCompileAdmission(
         submission,
         this.env.COMPILE_LIMIT,
         usageFor(this.env),
         !core.busy(),
-        pricing
-          ? (userId) =>
-              this.withDb((db) =>
-                prepaidCompileAdmission(
-                  db,
-                  pricing,
-                  {
-                    userId,
-                    projectId,
-                    jobId: submission.id,
-                    plan: submission.plan,
-                  },
-                  true,
-                ),
-              )
-          : undefined,
+        (userId) =>
+          this.withDb((db) =>
+            prepaidCompileAdmission(
+              db,
+              {
+                userId,
+                projectId,
+                jobId: submission.id,
+                plan: submission.plan,
+              },
+              true,
+            ),
+          ),
       ),
     );
   }

@@ -1,8 +1,7 @@
-import { Check } from "@lucide/solid";
-import { Button } from "@ui-sdk/solid/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createSignal, For, Show } from "solid-js";
 
 import {
@@ -85,7 +84,7 @@ export function PrepaidBilling(props: {
       <Show when={props.billing.topUpStatus === "pending"}>
         <div class="flex items-center gap-3 text-sm">
           <p role="status">Waiting for Stripe to confirm your top-up.</p>
-          <Button
+          <Button variant="outline"
             class="secondary"
             type="button"
             disabled={pending()}
@@ -219,17 +218,12 @@ export function PrepaidBilling(props: {
           <Field class="flex items-center gap-2 text-sm">
             <Checkbox
               name="saveCard"
-              class="border-control-strong grid size-5 place-items-center rounded border"
-            >
-              <CheckboxIndicator aria-hidden="true">
-                <Check size={14} strokeWidth={1} />
-              </CheckboxIndicator>
-            </Checkbox>
+/>
             <FieldLabel>
               Save this card for optional automatic top-ups
             </FieldLabel>
           </Field>
-          <Button
+          <Button variant="outline"
             class="primary justify-self-start"
             type="submit"
             disabled={pending()}
@@ -316,11 +310,11 @@ export function PrepaidBilling(props: {
               reaches the threshold.
             </p>
             <div class="flex flex-wrap gap-2">
-              <Button class="primary" type="submit" disabled={pending()}>
+              <Button variant="outline" class="primary" type="submit" disabled={pending()}>
                 {enabled() ? "Save auto-refill" : "Enable auto-refill"}
               </Button>
               <Show when={enabled()}>
-                <Button
+                <Button variant="outline"
                   class="secondary"
                   type="button"
                   disabled={pending()}

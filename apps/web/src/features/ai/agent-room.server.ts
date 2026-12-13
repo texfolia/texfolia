@@ -19,8 +19,8 @@ import {
   recordRunUsage,
   reserveAiRequest,
 } from "#/features/billing/metering";
-import { routedAiCost, routingFeeFor } from "#/features/billing/prepaid-pricing";
-import { markedUpNanos, nanoDollars } from "#/features/billing/usage";
+import { aiPrice } from "#/features/billing/prepaid-pricing";
+import { nanoDollars } from "#/features/billing/usage";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import { compactHistory } from "./context";
@@ -131,14 +131,7 @@ export function meteredGatewayFetch({
         outputTokens * model.outputPrice) *
         nanoDollars,
     );
-    const reservedNanos = payer.prepaid
-      ? Number(
-          routedAiCost(BigInt(base), {
-            ...payer.prepaid.pricing.ai,
-            routingFeeBps: routingFeeFor(payer.prepaid.pricing.ai, model.id),
-          }),
-        )
-      : markedUpNanos(base);
+    const reservedNanos = Number(aiPrice(BigInt(base)));
     const reserved = await reserveAiRequest({
       db,
       runId,

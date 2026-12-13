@@ -1,8 +1,4 @@
-import {
-  mebibyte,
-  type ProductPlan,
-  publicPlanLimits,
-} from "#/features/billing/plans";
+import { mebibyte, plans, type ProductPlan } from "#/features/billing/plans";
 
 export const planUpgradePrompt = "Compare plans to upgrade.";
 
@@ -10,7 +6,7 @@ export function sourceLimitMessage(
   plan: ProductPlan,
   kind: "file" | "project",
 ) {
-  const limits = publicPlanLimits[plan];
+  const { limits } = plans[plan];
   const bytes =
     kind === "file" ? limits.sourceFileBytes : limits.sourceProjectBytes;
   const subject = kind === "file" ? "File" : "Project";

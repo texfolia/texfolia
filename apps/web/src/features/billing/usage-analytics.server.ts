@@ -23,7 +23,7 @@ import {
   user,
 } from "#/db/schema";
 import type { AiModel } from "#/features/ai/schema";
-import { paidPlans } from "#/features/billing/plans";
+import { plans } from "#/features/billing/plans";
 import { isOrgAdmin } from "#/lib/auth/organization-roles";
 import { accessibleProjects } from "#/features/projects/projects.server";
 
@@ -683,7 +683,7 @@ export async function getUsageDashboard(
     seatsSection = {
       currentSeats,
       memberCount,
-      monthlyRateUsd: paidPlans.team.monthlyUsd,
+      monthlyRateUsd: plans.team.monthlyUsd,
       history: buildSeatHistorySeries({
         days: resolved.days,
         events,

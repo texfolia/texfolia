@@ -1,13 +1,13 @@
 import * as v from "valibot";
 
-import { mebibyte, publicPlanLimits } from "#/features/billing/plans";
+import { mebibyte, plans } from "#/features/billing/plans";
 import { sourcePathSchema } from "#/features/projects/path-policy";
 
 export const maxSourceFileBytes = Math.max(
-  ...Object.values(publicPlanLimits).map((limits) => limits.sourceFileBytes),
+  ...Object.values(plans).map((plan) => plan.limits.sourceFileBytes),
 );
 export const maxSourceProjectBytes = Math.max(
-  ...Object.values(publicPlanLimits).map((limits) => limits.sourceProjectBytes),
+  ...Object.values(plans).map((plan) => plan.limits.sourceProjectBytes),
 );
 export const sourceContentSchema = v.pipe(
   v.string(),

@@ -1,5 +1,4 @@
-import { and, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
-import type Stripe from "stripe";
+import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 
 import type { Db } from "#/db";
 import {
@@ -13,10 +12,10 @@ import {
 import { modelNotAllowedMessage } from "#/features/ai/schema";
 
 import type { AiPayer } from "./entitlements";
-import { markedUpCost } from "./prepaid-pricing";
+import { aiMarkup } from "./plans";
+import { aiPrice } from "./prepaid-pricing";
 import { reservePrepaidUsage, settlePrepaidUsage } from "./prepaid.server";
-import { getStripeClient, isValidAiMeter } from "./stripe";
-import { entitledStatuses } from "./subscription-status";
+import { getStripeClient } from "./stripe";
 import { BillingError, markedUpNanos, nanoDollars } from "./usage";
 
 /** The Stripe side of AI metering. The app's AI config satisfies it. */
@@ -46,103 +45,6 @@ export type RequestCost = (request: {
   accountId: string;
   gatewayId: string;
 }) => Promise<UsageCost>;
-
-// A webhook drops an attachment as soon as Stripe changes the subscription, so
-// this only bounds how long a missed webhook goes unnoticed.
-const attachmentMs = 24 * 60 * 60_000;
-
-/**
- * Makes sure the payer's subscription carries the AI usage price. Asks Stripe
- * only when that is not already known.
- */
-export async function ensureAiSubscription({
-  db,
-  config,
-  payer,
-  stripe,
-}: {
-  db: Db;
-  config: MeteringConfig;
-  payer: AiPayer;
-  stripe?: Pick<
-    Stripe,
-    "prices" | "subscriptions" | "subscriptionItems" | "billing"
-  >;
-}) {
-  if (payer.prepaid) return;
-  const attachment = {
-    stripeCustomerId: payer.customerId,
-    priceId: config.priceId,
-    meterEventName: config.meterEventName,
-  };
-  const [known] = await db
-    .select({ checkedAt: aiMeterAttachment.checkedAt })
-    .from(aiMeterAttachment)
-    .where(
-      and(
-        eq(aiMeterAttachment.stripeSubscriptionId, payer.subscriptionId),
-        eq(aiMeterAttachment.stripeCustomerId, attachment.stripeCustomerId),
-        eq(aiMeterAttachment.priceId, attachment.priceId),
-        eq(aiMeterAttachment.meterEventName, attachment.meterEventName),
-        gt(aiMeterAttachment.checkedAt, new Date(Date.now() - attachmentMs)),
-      ),
-    );
-  if (known) return;
-  const client = stripe ?? (await getStripeClient(config.stripeKey));
-  // Recorded as of now: a change during the checks is newer than this.
-  const checkedAt = new Date();
-  const [price, subscription] = await Promise.all([
-    client.prices.retrieve(config.priceId),
-    client.subscriptions.retrieve(payer.subscriptionId),
-  ]);
-  const customerId =
-    typeof subscription.customer === "string"
-      ? subscription.customer
-      : subscription.customer.id;
-  if (
-    customerId !== payer.customerId ||
-    !(entitledStatuses as readonly string[]).includes(subscription.status)
-  )
-    throw new BillingError(
-      "Your subscription changed. Refresh before using AI.",
-      409,
-    );
-  if (
-    price.currency !== "usd" ||
-    Number(price.unit_amount_decimal) !== 0.0000001 ||
-    price.recurring?.interval !== "month" ||
-    price.recurring.interval_count !== 1 ||
-    price.recurring.usage_type !== "metered" ||
-    !price.recurring.meter
-  )
-    throw new BillingError(
-      "AI billing is not configured correctly. Try again later.",
-      503,
-    );
-  const meter = await client.billing.meters.retrieve(price.recurring.meter);
-  if (!isValidAiMeter(meter, config.meterEventName))
-    throw new BillingError("AI usage meter is not configured correctly.", 503);
-  if (!subscription.items.data.some((item) => item.price.id === price.id))
-    await client.subscriptionItems.create(
-      {
-        subscription: subscription.id,
-        price: price.id,
-        proration_behavior: "none",
-      },
-      { idempotencyKey: `ai-item-${subscription.id}-${price.id}` },
-    );
-  await db
-    .insert(aiMeterAttachment)
-    .values({
-      stripeSubscriptionId: payer.subscriptionId,
-      ...attachment,
-      checkedAt,
-    })
-    .onConflictDoUpdate({
-      target: aiMeterAttachment.stripeSubscriptionId,
-      set: { ...attachment, checkedAt },
-    });
-}
 
 /** Has the next AI run check the subscription with Stripe again. */
 export async function forgetAiSubscription(db: Db, subscriptionId: string) {
@@ -312,7 +214,7 @@ export async function reserveAiRequest({
 }) {
   const payerFilter = aiPayerFilter(
     payer.customerId ? [payer.customerId] : [],
-    payer.prepaid?.scope.referenceId,
+    payer.prepaid.scope.referenceId,
   );
   if (payer.organizationId)
     await getOrganizationAiSettings(db, payer.organizationId);
@@ -326,23 +228,20 @@ export async function reserveAiRequest({
       .for("update");
     if (!settings) throw new Error("AI settings not found");
     const id = crypto.randomUUID();
-    if (payer.prepaid) {
-      if (!reservedTokens) throw new Error("Missing AI token estimate");
-      const { incrementalCost } = await reservePrepaidUsage(
-        tx,
-        payer.prepaid.scope,
-        payer.prepaid.pricing,
-        {
-          id: `ai:${id}`,
-          sourceId: id,
-          meter: "ai",
-          units: BigInt(reservedTokens),
-          cost: BigInt(reservedNanos),
-          holdMs: aiRunReservationWindowMs,
-        },
-      );
-      reservedNanos = Number(incrementalCost > 0n ? incrementalCost : 0n);
-    }
+    if (!reservedTokens) throw new Error("Missing AI token estimate");
+    const { incrementalCost } = await reservePrepaidUsage(
+      tx,
+      payer.prepaid.scope,
+      {
+        id: `ai:${id}`,
+        sourceId: id,
+        meter: "ai",
+        units: BigInt(reservedTokens),
+        cost: BigInt(reservedNanos),
+        holdMs: aiRunReservationWindowMs,
+      },
+    );
+    reservedNanos = Number(incrementalCost > 0n ? incrementalCost : 0n);
     const [usage] = await tx
       .select({
         total: sql<string>`coalesce(sum(coalesce(${aiRequest.chargedNanos}, ${aiRequest.reservedNanos})), 0)`,
@@ -414,7 +313,6 @@ export async function reserveAiRequest({
     }
     const [run] = await tx
       .select({
-        stripeCustomerId: aiRun.stripeCustomerId,
         billingReferenceId: aiRun.billingReferenceId,
         current: sql<boolean>`${aiRun.createdAt} > now() - ${aiRunReservationWindowMs} * interval '1 millisecond'`,
       })
@@ -422,10 +320,7 @@ export async function reserveAiRequest({
       .where(and(eq(aiRun.id, runId), eq(aiRun.userId, userId)));
     if (
       !run ||
-      (payer.prepaid
-        ? run.billingReferenceId !== payer.prepaid.scope.referenceId
-        : run.stripeCustomerId !== payer.customerId ||
-          run.billingReferenceId !== null)
+      run.billingReferenceId !== payer.prepaid.scope.referenceId
     )
       throw new BillingError("Your access changed. Refresh the project.", 409);
     // The monthly totals rely on this window.
@@ -540,9 +435,6 @@ export async function reconcileAiUsage({
         if (log.cost == null) throw new Error("Gateway log has no cost yet");
         const base = Math.ceil(log.cost * nanoDollars);
         if (row.run.billingReferenceId) {
-          const { prepaidMarkupBps, routingFeeBps } = row.run;
-          if (prepaidMarkupBps === null || routingFeeBps === null)
-            throw new Error("Missing prepaid AI price");
           const inputTokens = log.tokensIn ?? current.inputTokens;
           const outputTokens = log.tokensOut ?? current.outputTokens;
           if (
@@ -552,13 +444,12 @@ export async function reconcileAiUsage({
               inputTokens + outputTokens === 0)
           )
             throw new Error("Gateway log has no billable token counts yet");
-          const routed = markedUpCost(BigInt(base), 10_000 + routingFeeBps);
           await db.transaction(async (tx) => {
             const debit = await settlePrepaidUsage(
               tx,
               `ai:${current.id}`,
               BigInt((inputTokens ?? 0) + (outputTokens ?? 0)),
-              markedUpCost(routed, prepaidMarkupBps),
+              aiPrice(BigInt(base)),
               {
                 model: log.model,
                 provider: log.provider ?? null,
@@ -567,9 +458,8 @@ export async function reconcileAiUsage({
                 outputTokens,
                 cacheReadTokens: current.cachedInputTokens,
                 cacheWriteTokens: current.cacheWriteInputTokens,
-                routedCostNanos: String(routed),
-                routingFeeBps,
-                markupBps: prepaidMarkupBps,
+                costNanos: String(base),
+                markup: aiMarkup,
               },
             );
             await tx
@@ -580,7 +470,7 @@ export async function reconcileAiUsage({
                 provider: log.provider,
                 inputTokens,
                 outputTokens,
-                baseCostNanos: Number(routed),
+                baseCostNanos: base,
                 chargedNanos: Number(debit),
                 reportedAt: new Date(),
                 attempts,

@@ -1,6 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import {
@@ -126,7 +126,7 @@ export default function UsageRuns() {
             run.model,
             run.status,
             formatUsd(run.chargedDollars),
-            <Button
+            <Button variant="outline"
               class="secondary"
               aria-label={`View requests for ${run.chatTitle || run.id}`}
               disabled={loading()}
@@ -153,7 +153,7 @@ export default function UsageRuns() {
         <Show when={details()}>
           {(detail) => (
             <div class="grid gap-3">
-              <Button
+              <Button variant="outline"
                 class="secondary justify-self-start"
                 onClick={() => setDetails(undefined)}
               >

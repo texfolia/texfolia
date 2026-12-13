@@ -45,7 +45,6 @@ declare module 'virtual:solid-env/server' {
     readonly "STRIPE_AUTOMATIC_TAX": __Out<__Schema["server"]["STRIPE_AUTOMATIC_TAX"]>;
     readonly "STRIPE_AI_PRICE_ID": __Out<__Schema["server"]["STRIPE_AI_PRICE_ID"]>;
     readonly "STRIPE_AI_METER_EVENT_NAME": __Out<__Schema["server"]["STRIPE_AI_METER_EVENT_NAME"]>;
-    readonly "PREPAID_USAGE_PRICING": __Out<__Schema["server"]["PREPAID_USAGE_PRICING"]>;
     readonly "CLOUDFLARE_ACCOUNT_ID": __Out<__Schema["server"]["CLOUDFLARE_ACCOUNT_ID"]>;
     readonly "CLOUDFLARE_AI_GATEWAY_ID": __Out<__Schema["server"]["CLOUDFLARE_AI_GATEWAY_ID"]>;
     readonly "CLOUDFLARE_AI_API_TOKEN": __Out<__Schema["server"]["CLOUDFLARE_AI_API_TOKEN"]>;

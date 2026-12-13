@@ -705,8 +705,6 @@ export const aiRun = pgTable(
     stripeCustomerId: text("stripe_customer_id"),
     stripeSubscriptionId: text("stripe_subscription_id"),
     billingReferenceId: text("billing_reference_id"),
-    prepaidMarkupBps: integer("prepaid_markup_bps"),
-    routingFeeBps: integer("routing_fee_bps"),
     accountId: text("account_id").notNull(),
     gatewayId: text("gateway_id").notNull(),
     meterEventName: text("meter_event_name").notNull(),

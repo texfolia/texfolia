@@ -1,4 +1,4 @@
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import {
@@ -103,7 +103,7 @@ export function PdfViewer(props: {
   return (
     <section class="grid justify-items-center gap-3" aria-label="PDF preview">
       <div class="flex items-center gap-2">
-        <Button
+        <Button variant="outline"
           disabled={page() <= 1}
           onClick={() => setPage((value) => value - 1)}
         >
@@ -112,13 +112,13 @@ export function PdfViewer(props: {
         <output>
           {page()} / {count()}
         </output>
-        <Button
+        <Button variant="outline"
           disabled={page() >= count()}
           onClick={() => setPage((value) => value + 1)}
         >
           Next
         </Button>
-        <Button onClick={() => downloadFile(props.pdf, props.pdf.name)}>
+        <Button variant="outline" onClick={() => downloadFile(props.pdf, props.pdf.name)}>
           Download PDF
         </Button>
       </div>

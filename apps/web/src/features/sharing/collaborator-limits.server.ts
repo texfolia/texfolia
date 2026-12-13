@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { projectCollaborator, projectShareGrant } from "#/db/schema";
 import { collaboratorLimitMessage } from "#/features/billing/plan-limit-messages";
-import { planLimits, type ProductPlan } from "#/features/billing/plans";
+import { plans, type ProductPlan } from "#/features/billing/plans";
 import type { ProjectTransaction } from "#/features/projects/access";
 
 export class CollaboratorLimitError extends Error {
@@ -26,7 +26,7 @@ export async function checkCollaboratorLimit(
     userId: string;
   },
 ) {
-  const limit = planLimits[plan].collaborators;
+  const limit = plans[plan].limits.collaborators;
   if (limit === null || userId === ownerId) return;
   const people = await tx
     .select({ userId: projectCollaborator.userId })

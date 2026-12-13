@@ -37,7 +37,6 @@ export function ProjectSidebarRight() {
           <GitPanel
             projectId={project.id}
             canWrite={project.state.canWrite}
-            assistantAvailable={project.assistantAvailable}
             onChanged={project.refreshFiles}
             beforeChange={project.saveSources}
           />

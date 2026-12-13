@@ -1,8 +1,8 @@
 import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
@@ -158,7 +158,7 @@ export default function Login() {
           <div class="mb-6 grid grid-cols-2 gap-2">
             <For each={providers}>
               {(provider) => (
-                <Button
+                <Button variant="outline"
                   class="secondary gap-2"
                   disabled={busy()}
                   onClick={() => socialSignIn(provider.id)}
@@ -225,15 +225,15 @@ export default function Login() {
               </p>
             )}
           </Show>
-          <Button class="primary" type="submit" disabled={busy()}>
+          <Button variant="outline" class="primary" type="submit" disabled={busy()}>
             {step().step === "email" ? "Send sign-in code" : "Verify code"}
           </Button>
           <Show when={step().step === "code"}>
             <div class="flex gap-2">
-              <Button class="secondary" disabled={busy()} onClick={resendCode}>
+              <Button variant="outline" class="secondary" disabled={busy()} onClick={resendCode}>
                 Resend code
               </Button>
-              <Button class="secondary" disabled={busy()} onClick={changeEmail}>
+              <Button variant="outline" class="secondary" disabled={busy()} onClick={changeEmail}>
                 Change email
               </Button>
             </div>

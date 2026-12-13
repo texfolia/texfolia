@@ -1,7 +1,7 @@
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { loadSettingsUser } from "#/features/settings/session";
@@ -72,7 +72,7 @@ export default function Account() {
                   defaultValue={user().image}
                 />
               </Field>
-              <Button class="primary" type="submit" disabled={saving()}>
+              <Button variant="outline" class="primary" type="submit" disabled={saving()}>
                 Save profile
               </Button>
               <p class="text-sm" role="status">

@@ -1,4 +1,4 @@
-import { Search, Settings2, X } from "@lucide/solid";
+import { Search, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import {
   compileEngines,
@@ -7,7 +7,6 @@ import {
   spellingLanguages,
 } from "@texfolia/latex";
 import { rulesByCode } from "@texfolia/lint";
-import { Button } from "@ui-sdk/solid/button";
 import {
   createDialogController,
   Dialog,
@@ -33,7 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/solid/select";
-import { Switch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
 import {
   createMemo,
@@ -45,14 +43,14 @@ import {
   Switch as Choose,
 } from "solid-js";
 
-import { appSidebarLinkClass } from "#/components/sidebar/app-sidebar";
-import { SidebarItem, SidebarLabel } from "#/components/sidebar/sidebar-parts";
+import { Button } from "#/components/ui/button";
+import { Switch } from "#/components/ui/switch";
 import { defaultCompileEngine } from "#/features/compile/engines";
-import { defaultFormatSettings } from "#/features/editor/latex/format";
 import {
   editorKeymapLabels,
   editorKeymaps,
 } from "#/features/editor/keymaps/keymaps";
+import { defaultFormatSettings } from "#/features/editor/latex/format";
 import { spellingLanguageLabels } from "#/features/editor/spelling/languages";
 import type { Appearance } from "#/features/editor/themes/appearance";
 import {
@@ -150,20 +148,7 @@ function themeColors(key: string) {
 export function ProjectSettingsTrigger(props: {
   controller: SettingsDialogController;
 }) {
-  return (
-    <SidebarItem>
-      <DialogTrigger
-        controller={props.controller}
-        class={[
-          appSidebarLinkClass,
-          "h-8 justify-start border-0 bg-transparent font-normal in-data-collapsed:w-8",
-        ]}
-      >
-        <Settings2 aria-hidden="true" />
-        <SidebarLabel>Project settings</SidebarLabel>
-      </DialogTrigger>
-    </SidebarItem>
-  );
+  return <DialogTrigger controller={props.controller}>Settings</DialogTrigger>;
 }
 
 export function ProjectSettingsDialog(props: {
@@ -297,7 +282,7 @@ function ScopeSettings(props: {
             {(result) => (
               <TabsTab
                 value={result().section.id}
-                class="justify-between rounded-md border-e-0 data-selected:bg-muted"
+                class="data-selected:bg-muted justify-between rounded-md border-e-0"
               >
                 {result().section.title}
                 <Show when={props.query}>
@@ -321,9 +306,7 @@ function ScopeSettings(props: {
             value={result().section.id}
             class="min-h-0 flex-1 overflow-y-auto p-6"
           >
-            <h3 class="mb-4 text-lg font-semibold">
-              {result().section.title}
-            </h3>
+            <h3 class="mb-4 text-lg font-semibold">{result().section.title}</h3>
             <div class="divide-divider grid divide-y">
               <For each={result().entries} keyed={(entry) => entry.id}>
                 {(entry) => (
@@ -401,9 +384,7 @@ function SettingSwitch(props: {
         <Switch
           checked={props.checked}
           onCheckedChange={(checked) => props.onChange(checked)}
-        >
-          <SwitchThumb />
-        </Switch>
+        />
         <FieldLabel class="font-medium">{props.title}</FieldLabel>
       </div>
       <FieldDescription>{props.description}</FieldDescription>
@@ -698,7 +679,9 @@ function ThemeSetting(props: {
             {"{presentation}. % a comment"}
           </pre>
           <figcaption class="text-muted-foreground text-sm" aria-live="polite">
-            {preview() ? `Previewing ${themeLabels[shown()]}` : themeLabels[shown()]}
+            {preview()
+              ? `Previewing ${themeLabels[shown()]}`
+              : themeLabels[shown()]}
           </figcaption>
         </figure>
       </div>
@@ -741,6 +724,7 @@ function ProjectSetting(props: {
           <code class="text-foreground">{path.join(".")}</code>.
         </span>
         <Button
+          variant="outline"
           class="h-7 px-2"
           disabled={disabled()}
           onClick={() => write(path, undefined)}
@@ -808,7 +792,9 @@ function ProjectSetting(props: {
                 ...candidates().map((path) => ({ value: path, label: path })),
               ]}
               disabled={disabled()}
-              onChange={(value) => write(["compile", "main"], value || undefined)}
+              onChange={(value) =>
+                write(["compile", "main"], value || undefined)
+              }
               footer={source(
                 ["compile", "main"],
                 set() !== undefined,
@@ -838,8 +824,7 @@ function ProjectSetting(props: {
           title={props.entry.title}
           description={props.entry.description}
           value={
-            config()?.spelling?.language ??
-            account.settings().spelling.language
+            config()?.spelling?.language ?? account.settings().spelling.language
           }
           options={languageOptions}
           disabled={disabled()}

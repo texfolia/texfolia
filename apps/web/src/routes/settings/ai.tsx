@@ -1,6 +1,6 @@
 import { revalidate } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -99,7 +99,7 @@ export default function AiSettings() {
           <p role="alert">{error() || settings().modelsError}</p>
         </Show>
         <p role="status">{status()}</p>
-        <Button
+        <Button variant="outline"
           class="primary justify-self-start"
           type="submit"
           disabled={pending() || Boolean(settings().modelsError)}

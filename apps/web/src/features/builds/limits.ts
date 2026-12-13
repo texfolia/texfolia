@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
 import { compileLimitMessage } from "#/features/billing/plan-limit-messages";
-import { compileRollingWindowMs, planLimits } from "#/features/billing/plans";
+import { compileRollingWindowMs, plans } from "#/features/billing/plans";
 import { BillingError } from "#/features/billing/usage";
 import type { planSchema } from "#/features/compile/telemetry-schema";
 
@@ -20,8 +20,7 @@ export const isPaid = (plan: Plan) => plan === "pro" || plan === "team";
 // Paid compiles wait less when containers are scarce: they queue ahead, and
 // Free compiles yield one short arbitration window before they claim.
 export function compilePolicy(plan: Plan) {
-  const limits = planLimits[plan === "unknown" ? "free" : plan];
-  return { ...limits.compile, timeoutMs: limits.compileTimeoutMs };
+  return plans[plan === "unknown" ? "free" : plan].limits.compile;
 }
 
 const usageSchema = v.object({

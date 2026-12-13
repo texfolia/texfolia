@@ -211,11 +211,22 @@ async function activate(
   return subscription;
 }
 
+/** Without a paid plan that covers this project, a user's own prepaid credit pays for AI. */
+async function assertSelfPays(userId: string, organizationId: string | null) {
+  const payer = await aiEntitlement(db, userId, organizationId);
+  assert.equal(payer.subscriptionId, null);
+  assert.equal(payer.organizationId, null);
+  assert.deepEqual(payer.prepaid.scope, {
+    referenceId: userId,
+    organization: false,
+  });
+}
+
 try {
   const owner = await signup();
   const teammate = await signup();
   assert.equal(await compilePlan(db, teammate.id), "free");
-  await assert.rejects(aiEntitlement(db, teammate.id, null));
+  await assertSelfPays(teammate.id, null);
   const personal = await checkout(owner.headers, {
     plan: "pro",
     customerType: "user",
@@ -359,12 +370,10 @@ try {
   );
   await setTeamStatus("unpaid");
   assert.equal(await compilePlan(db, teammate.id), "free");
-  await assert.rejects(aiEntitlement(db, teammate.id, org.id));
+  await assertSelfPays(teammate.id, org.id);
   await setTeamStatus("active");
-  await assert.rejects(
-    aiEntitlement(db, teammate.id, null),
-    "The organization never pays for a member's personal projects",
-  );
+  // The organization never pays for a member's personal projects.
+  await assertSelfPays(teammate.id, null);
   await assert.rejects(
     auth.api.createBillingPortal({
       headers: teammate.headers,
@@ -386,7 +395,7 @@ try {
     "Removing a member updates Stripe seats",
   );
   assert.equal(await compilePlan(db, teammate.id), "free");
-  await assert.rejects(aiEntitlement(db, teammate.id, null));
+  await assertSelfPays(teammate.id, null);
   await stripe.subscriptions.cancel(teamSub.id);
   await webhook(
     "customer.subscription.deleted",
@@ -407,7 +416,7 @@ try {
     await stripe.subscriptions.retrieve(personalSub.id),
   );
   assert.equal(await compilePlan(db, owner.id), "free");
-  await assert.rejects(aiEntitlement(db, owner.id, null));
+  await assertSelfPays(owner.id, null);
   if (taxAuth) {
     // Both owner and org already have Stripe customer IDs from the checks above,
     // exercising Stripe's existing-customer tax_id_collection + customer_update.name requirement.

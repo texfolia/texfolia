@@ -1,5 +1,5 @@
 import { revalidate } from "@solidjs/router";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
@@ -41,7 +41,6 @@ function CommentForm(props: {
         />
       </Field>
       <Button
-        data-variant="solid"
         type="submit"
         disabled={props.pending}
         class="justify-self-start"
@@ -124,7 +123,7 @@ export function CollaborationPanel(props: {
                   {(thread) => (
                     <article class="border-border grid gap-2 border p-3">
                       <div class="flex flex-wrap items-center gap-2">
-                        <Button
+                        <Button variant="outline"
                           onClick={() =>
                             props.onOpenFile(thread.nodeId, {
                               anchorStart: thread.anchorStart,
@@ -183,7 +182,7 @@ export function CollaborationPanel(props: {
                             >
                               <div class="flex flex-wrap gap-2">
                                 <Show when={comment.authorId === data().userId}>
-                                  <Button
+                                  <Button variant="outline"
                                     onClick={() =>
                                       setEditing(
                                         editing() === comment.id
@@ -197,7 +196,7 @@ export function CollaborationPanel(props: {
                                       : "Edit comment"}
                                   </Button>
                                 </Show>
-                                <Button
+                                <Button variant="outline"
                                   onClick={() =>
                                     setConfirm({
                                       type: "remove-comment",
@@ -228,7 +227,7 @@ export function CollaborationPanel(props: {
                           }
                         />
                         <div class="flex flex-wrap gap-2">
-                          <Button
+                          <Button variant="outline"
                             disabled={pending()}
                             onClick={() =>
                               submit({
@@ -249,7 +248,7 @@ export function CollaborationPanel(props: {
                               thread.createdBy === data().userId
                             }
                           >
-                            <Button
+                            <Button variant="outline"
                               onClick={() =>
                                 setConfirm({
                                   type: "remove-thread",
@@ -286,14 +285,13 @@ export function CollaborationPanel(props: {
               ?
             </p>
             <div class="flex gap-2">
-              <Button
+              <Button variant="outline"
                 disabled={pending()}
                 onClick={() => setConfirm(undefined)}
               >
                 Keep it
               </Button>
               <Button
-                data-variant="solid"
                 disabled={pending()}
                 onClick={async () => {
                   if (await submit(action())) setConfirm(undefined);

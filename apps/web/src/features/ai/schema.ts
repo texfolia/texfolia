@@ -40,13 +40,6 @@ export const aiConfigurationSchema = v.object({
     null,
   ),
   models: v.array(aiModelSchema),
-  prepaidPricing: v.optional(
-    v.object({
-      routingFeeBps: v.number(),
-      modelRoutingFeeBps: v.optional(v.record(v.string(), v.number())),
-      markupBps: v.number(),
-    }),
-  ),
   defaultModel: v.nullable(v.string()),
   monthlyCapDollars: v.number(),
   spentDollars: v.number(),

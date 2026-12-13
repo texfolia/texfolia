@@ -3,6 +3,7 @@ import {
   Files,
   GitBranch,
   ListTree,
+  MessagesSquare,
   PanelBottom,
   Search,
   Users,
@@ -83,6 +84,27 @@ export function ProjectFooter() {
     >
       <div class="flex min-w-0 items-center gap-2">
         <Toolbar aria-label="Project tools">
+          <Tooltip shortcut="mod+shift+h">
+            <TooltipTrigger
+              render={(triggerProps) => (
+                <Toggle
+                  {...triggerProps}
+                  aria-label="Chats"
+                  aria-controls="sidebar-threads"
+                  pressed={project.state.threadsOpen}
+                  onPressedChange={(pressed) => project.setThreadsOpen(pressed)}
+                >
+                  <ToggleIcon>
+                    <MessagesSquare aria-hidden="true" />
+                  </ToggleIcon>
+                </Toggle>
+              )}
+            />
+            <TooltipContent side="top">
+              Chats
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
           <Tooltip shortcut="mod+shift+a">
             <TooltipTrigger
               render={(triggerProps) => (

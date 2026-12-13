@@ -8,6 +8,8 @@ import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
 import {
+  prepaidAccount,
+  prepaidUsage,
   projectCollaborator,
   projectJob,
   projectNode,
@@ -15,7 +17,8 @@ import {
   subscription,
   user,
 } from "#/db/schema";
-import { msPerHour, type PrepaidPricing } from "#/features/billing/prepaid-pricing";
+import { plans } from "#/features/billing/plans";
+import { msPerHour } from "#/features/billing/prepaid-pricing";
 import { buildSnapshotSchema } from "#/features/builds/build-schema";
 import { compileHeaders } from "#/features/builds/compiler-protocol";
 import { readSourceTree } from "#/features/builds/source-tree";
@@ -134,7 +137,7 @@ const modules = await bundleWorkerdModules(
 );
 // The route, signed-session auth, Postgres, R2, queues, and build coordinator
 // run for real. Only the compiler and a lost coordinator response are fixtures.
-const workerdOptions = (pricing = "") => ({
+const workerdOptions = () => ({
   ...convertV4MiniflareOptions({
     modules,
     compatibilityDate: "2026-10-31",
@@ -151,7 +154,6 @@ const workerdOptions = (pricing = "") => ({
       STRIPE_SECRET_KEY: "sk_test_compile_fixture",
       ...authFixtureBindings,
       ...served.bindings,
-      PREPAID_USAGE_PRICING: pricing,
     },
     serviceBindings: {
       // Observes submissions inside the coordinator's Durable Object.
@@ -1200,30 +1202,41 @@ try {
       ?.job.sources?.some((source) => source.path === "extra.tex"),
     "A tab that knows a newer tree makes the build read it",
   );
-  const limits = {
-    storageGbMonths: 1,
-    compileHours: 2 / Number(msPerHour),
-    aiTokens: 1,
-  };
-  const pricing: PrepaidPricing = {
-    plans: { free: limits, pro: limits, team: limits },
-    storage: { costPerGbMonthUsd: 1, markupBps: 50_000 },
-    compile: { costPerHourUsd: 1, markupBps: 50_000 },
-    ai: { routingFeeBps: 0, markupBps: 12_000 },
-  };
   await mf.dispose();
   mf = new Miniflare({
-    ...workerdOptions(JSON.stringify(pricing)),
+    ...workerdOptions(),
     resourcePersistencePath: join(directory, "prepaid"),
   });
   const metered = { ...(await fixture()), id: crypto.randomUUID() };
+  const periodStart = new Date(Date.now() - 86_400_000);
   await db.insert(subscription).values({
     id: crypto.randomUUID(),
     referenceId: metered.userId,
     plan: "pro",
     status: "active",
-    periodStart: new Date(Date.now() - 86_400_000),
+    periodStart,
     periodEnd: new Date(Date.now() + 86_400_000),
+  });
+  const earlierBuilds = "earlier-builds";
+  // Earlier builds used all but 2 ms of Pro's included compile time.
+  const includedMs = BigInt(
+    Math.round(plans.pro.limits.included.compileHours * Number(msPerHour)),
+  );
+  await db
+    .insert(prepaidAccount)
+    .values({ referenceId: metered.userId, organization: false });
+  await db.insert(prepaidUsage).values({
+    id: `compile:${crypto.randomUUID()}`,
+    referenceId: metered.userId,
+    sourceId: earlierBuilds,
+    meter: "compile",
+    periodStart,
+    includedUnits: includedMs,
+    reservedUnits: 0n,
+    heldNanos: 0n,
+    usedUnits: includedMs - 2n,
+    overageUnits: 0n,
+    debitedNanos: 0n,
   });
   const key = await createCompileKey(
     db,
@@ -1242,7 +1255,8 @@ try {
           usedUnits: { isNotNull: true },
         },
       });
-      if (rows.length === count) return rows;
+      const settled = rows.filter((row) => row.sourceId !== earlierBuilds);
+      if (settled.length === count) return settled;
       await Bun.sleep(25);
     }
     assert.fail(

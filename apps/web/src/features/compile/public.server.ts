@@ -4,7 +4,6 @@ import * as v from "valibot";
 
 import type { Db } from "#/db";
 import { withPrepaidCompile } from "#/features/billing/prepaid-compile.server";
-import { prepaidPricing } from "#/features/billing/prepaid-pricing";
 import {
   createCompilerEngine,
   createStickyCompilerFetch,
@@ -14,7 +13,7 @@ import {
   maxInlineRequestBytes,
   maxInlineSourceBytes,
 } from "#/features/builds/compiler-protocol";
-import { checkCompileAdmission, withCompileUsage } from "#/features/builds/limits";
+import { checkCompileAdmission } from "#/features/builds/limits";
 import type { LivePdf } from "#/features/builds/live-pdf";
 import { HttpError } from "#/features/builds/types";
 import {
@@ -116,14 +115,13 @@ export async function publicCompile(
 
     const usageFor = (owner: string) => bindings.COMPILE_USAGE.getByName(owner);
     const plan = await usageFor(userId).planFor(userId);
-    const pricing = prepaidPricing();
     jobId = crypto.randomUUID();
     const admission = await checkCompileAdmission(
       { userId, plan },
       bindings.COMPILE_LIMIT,
       usageFor,
       true,
-      pricing ? "at-execution" : undefined,
+      "at-execution",
     );
     if (!admission.ok)
       return failure(
@@ -138,15 +136,12 @@ export async function publicCompile(
       projectId: jobId,
       fetch: createStickyCompilerFetch({ projectId: jobId }),
     });
-    const compile = pricing
-      ? withPrepaidCompile(
-          compiler,
-          (operation) => operation(db),
-          pricing,
-          undefined,
-          (usage, owner) => usageFor(owner).recordCompileSettlement(usage),
-        )
-      : withCompileUsage(compiler, usageFor);
+    const compile = withPrepaidCompile(
+      compiler,
+      (operation) => operation(db),
+      undefined,
+      (usage, owner) => usageFor(owner).recordCompileSettlement(usage),
+    );
     const output: { pdf?: LivePdf } = {};
     await compile(
       { engine, mainFile, inlineSources: files },

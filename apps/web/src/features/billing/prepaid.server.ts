@@ -18,11 +18,10 @@ import {
   msPerHour,
   overageUnits,
   priceHolds,
-  type PrepaidPricing,
-  prepaidPricing,
   scaleCost,
   unitRate,
 } from "./prepaid-pricing";
+import { plans, usagePrices } from "./plans";
 import { entitledStatuses } from "./subscription-status";
 import { BillingError, nanoDollars } from "./usage";
 
@@ -79,8 +78,8 @@ export async function billingPeriod(
 const periodMs = (period: Period) =>
   BigInt(period.end.getTime() - period.start.getTime());
 
-function included(pricing: PrepaidPricing, period: Period, meter: Meter) {
-  const limits = pricing.plans[period.plan];
+function included(period: Period, meter: Meter) {
+  const limits = plans[period.plan].limits.included;
   switch (meter) {
     case "storage":
       return (
@@ -199,12 +198,11 @@ type UsageQuote = {
 export async function reservePrepaidUsage(
   tx: Transaction,
   scope: BillingScope,
-  pricing: PrepaidPricing,
   quote: UsageQuote,
   { checkOnly = false } = {},
 ) {
-  const { account, now, period } = await checkpointStorage(tx, scope, pricing);
-  const limit = included(pricing, period, quote.meter);
+  const { account, now, period } = await checkpointStorage(tx, scope);
+  const limit = included(period, quote.meter);
   const used = await usedUnits(
     tx,
     scope.referenceId,
@@ -338,7 +336,6 @@ export async function settlePrepaidUsage(
 export async function checkpointStorage(
   tx: Transaction,
   scope: BillingScope,
-  pricing: PrepaidPricing,
 ) {
   const account = await lockPrepaidAccount(tx, scope);
   const now = new Date(
@@ -391,7 +388,7 @@ export async function checkpointStorage(
           : Infinity,
       );
       const quantity = bytes * BigInt(end - start);
-      const limit = included(pricing, active, "storage");
+      const limit = included(active, "storage");
       const used = await usedUnits(
         tx,
         scope.referenceId,
@@ -400,7 +397,7 @@ export async function checkpointStorage(
       );
       const overage = overageUnits(limit, used, quantity);
       const charged = scaleCost(
-        unitRate(pricing.storage.costPerGbMonthUsd, pricing.storage.markupBps),
+        unitRate(usagePrices.storagePerGbMonthUsd),
         overage,
         bytesPerGb * periodMs(active),
       );
@@ -439,33 +436,26 @@ export async function trackStorageChange(
   tx: Transaction,
   ...scopes: (BillingScope | null)[]
 ) {
-  const pricing = prepaidPricing();
-  if (!pricing) return;
   const distinct = new Map(
     scopes.flatMap((scope) => (scope ? [[scope.referenceId, scope]] : [])),
   );
   for (const id of [...distinct.keys()].sort()) {
     const scope = distinct.get(id);
-    if (scope) await checkpointStorage(tx, scope, pricing);
+    if (scope) await checkpointStorage(tx, scope);
   }
 }
 
 export async function getPrepaidOverview(
   db: Db,
   scope: BillingScope,
-  pricing: PrepaidPricing,
   topUpId?: string,
 ) {
   return db.transaction(async (tx) => {
-    const { account, now, period } = await checkpointStorage(
-      tx,
-      scope,
-      pricing,
-    );
+    const { account, now, period } = await checkpointStorage(tx, scope);
     const balance = await availableCredit(tx, account.referenceId, now);
     const usage = [];
     for (const meter of meters) {
-      const limit = included(pricing, period, meter);
+      const limit = included(period, meter);
       const used = await usedUnits(tx, scope.referenceId, period.start, meter);
       const divisor =
         meter === "storage"
@@ -512,14 +502,11 @@ export async function getPrepaidOverview(
       usage,
       storageRate:
         Number(
-          unitRate(
-            pricing.storage.costPerGbMonthUsd,
-            pricing.storage.markupBps,
-          ),
+          unitRate(usagePrices.storagePerGbMonthUsd),
         ) / nanoDollars,
       compileRate:
         Number(
-          unitRate(pricing.compile.costPerHourUsd, pricing.compile.markupBps),
+          unitRate(usagePrices.compilePerHourUsd),
         ) / nanoDollars,
       refillThresholdCents: account.refillThresholdCents,
       refillAmountCents: account.refillAmountCents,
@@ -533,7 +520,7 @@ export async function getPrepaidOverview(
   });
 }
 
-export async function reconcileStorage(db: Db, pricing: PrepaidPricing) {
+export async function reconcileStorage(db: Db) {
   const { rows } = await db.execute<{
     referenceId: string;
     organization: boolean;
@@ -549,5 +536,5 @@ export async function reconcileStorage(db: Db, pricing: PrepaidPricing) {
     limit 500
   `);
   for (const scope of rows)
-    await db.transaction((tx) => checkpointStorage(tx, scope, pricing));
+    await db.transaction((tx) => checkpointStorage(tx, scope));
 }

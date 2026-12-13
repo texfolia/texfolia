@@ -1,6 +1,6 @@
 import type { ParentProps } from "solid-js";
 
-import { AppShell } from "#/components/sidebar/app-sidebar";
+import { AppShell } from "#/components/app-shell";
 import { SettingsSidebar } from "#/features/settings/settings-sidebar";
 
 export function SettingsFrame(props: ParentProps) {

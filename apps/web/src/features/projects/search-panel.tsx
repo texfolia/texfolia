@@ -1,8 +1,7 @@
-import { Check } from "@lucide/solid";
-import { Button } from "@ui-sdk/solid/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { createSearchWorker } from "#/features/editor/latex/workers";
@@ -64,20 +63,16 @@ export function SearchPanel(props: {
           <Input name="query" required />
         </Field>
         <div class="flex flex-wrap gap-3">
-          <Checkbox name="caseSensitive">
-            <CheckboxIndicator>
-              <Check />
-            </CheckboxIndicator>
-            Case sensitive
-          </Checkbox>
-          <Checkbox name="regex">
-            <CheckboxIndicator>
-              <Check />
-            </CheckboxIndicator>
-            Regular expression
-          </Checkbox>
+          <Field class="flex items-center gap-2">
+            <Checkbox name="caseSensitive" />
+            <FieldLabel>Case sensitive</FieldLabel>
+          </Field>
+          <Field class="flex items-center gap-2">
+            <Checkbox name="regex" />
+            <FieldLabel>Regular expression</FieldLabel>
+          </Field>
         </div>
-        <Button data-variant="solid" type="submit" disabled={busy()}>
+        <Button type="submit" disabled={busy()}>
           {busy() ? "Searching…" : "Search"}
         </Button>
       </form>
@@ -105,7 +100,7 @@ export function SearchPanel(props: {
                       <p>{group.path}</p>
                       <For each={group.matches}>
                         {(match) => (
-                          <Button
+                          <Button variant="outline"
                             class="h-auto w-full justify-start text-left break-all whitespace-normal"
                             onClick={() => props.reveal(match.path, match.line)}
                           >

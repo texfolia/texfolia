@@ -95,16 +95,11 @@ export function createWebWorker(
       ];
       const stripeKey = process.env.STRIPE_SECRET_KEY;
       const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
-      if (process.env.PREPAID_USAGE_PRICING)
-        jobs.push(() =>
-          withDb(env, async (db) => {
-            const { prepaidPricing } =
-              await import("#/features/billing/prepaid-pricing");
-            const pricing = prepaidPricing();
-            if (!pricing) return;
-            const { reconcileStorage } =
-              await import("#/features/billing/prepaid.server");
-            await reconcileStorage(db, pricing);
+      jobs.push(() =>
+        withDb(env, async (db) => {
+          const { reconcileStorage } =
+            await import("#/features/billing/prepaid.server");
+          await reconcileStorage(db);
             if (stripeKey) {
               const [{ reconcileAutoRefills }, { getStripeClient }] =
                 await Promise.all([

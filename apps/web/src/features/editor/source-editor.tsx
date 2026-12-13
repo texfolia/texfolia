@@ -14,7 +14,7 @@ import {
 } from "@codemirror/view";
 import { toCodeMirrorDiagnostic } from "@texfolia/codemirror-lang-latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -24,7 +24,7 @@ import {
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import {
   createEffect,
   createMemo,
@@ -496,7 +496,7 @@ export function SourceEditor(props: {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <div class="border-divider flex flex-wrap gap-2 border-b p-2">
-        <Button
+        <Button variant="outline"
           class="secondary"
           onClick={() => {
             if (view) openSearchPanel(view);
@@ -505,7 +505,7 @@ export function SourceEditor(props: {
           Find
         </Button>
         <Show when={props.onComment}>
-          <Button
+          <Button variant="outline"
             class="secondary"
             disabled={!hasSelection() || !props.file.getStatus().ready}
             onClick={comment}
@@ -514,14 +514,14 @@ export function SourceEditor(props: {
           </Button>
         </Show>
         <Show when={latex}>
-          <Button
+          <Button variant="outline"
             class="secondary"
             disabled={!editable() || formatting()}
             onClick={format}
           >
             Format document
           </Button>
-          <Button class="secondary" onClick={props.onProblems}>
+          <Button variant="outline" class="secondary" onClick={props.onProblems}>
             Problems
           </Button>
           <Dialog
@@ -555,7 +555,7 @@ export function SourceEditor(props: {
                 >
                   {(symbol) => (
                     <li>
-                      <Button
+                      <Button variant="outline"
                         class="secondary flex w-full items-center justify-between gap-2 text-left"
                         onClick={() => insertSymbol(symbol)}
                       >
@@ -570,7 +570,7 @@ export function SourceEditor(props: {
             </DialogContent>
           </Dialog>
           <Show when={props.onLocate}>
-            <Button
+            <Button variant="outline"
               class="secondary"
               onClick={() => {
                 if (view)

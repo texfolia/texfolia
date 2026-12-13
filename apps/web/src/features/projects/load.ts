@@ -196,7 +196,6 @@ export async function readProject(projectId: string) {
       name: project.name,
       canWrite: project.canWrite,
       canComment: project.canComment,
-      assistantAvailable: project.assistantAvailable,
       nodes: project.nodes,
       sourceContents: project.sourceContents,
       sourceVersions: project.sourceVersions,

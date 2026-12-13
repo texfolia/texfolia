@@ -1,6 +1,6 @@
 import { Columns2, Rows2, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { createParts, type PartProps } from "@ui-sdk/solid/primitive";
 import {
   Resizable,
@@ -169,7 +169,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                         {title()}
                       </span>
                     </TabsTab>
-                    <Button
+                    <Button variant="outline"
                       data-dock-no-drag=""
                       aria-label={`Close ${title()}`}
                       class="text-muted-foreground hover:bg-background/80 hover:text-foreground mr-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border-0 bg-transparent p-0"
@@ -190,7 +190,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
           <Show when={canSplit() && activePanel()}>
             {(panel) => (
               <div class="border-border flex shrink-0 items-center gap-0.5 border-l px-1">
-                <Button
+                <Button variant="outline"
                   aria-label={`Split ${panel().title} right`}
                   class="text-muted-foreground hover:bg-background/80 hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0"
                   onClick={() =>
@@ -201,7 +201,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                 >
                   <Columns2 size={13} strokeWidth={1.5} aria-hidden="true" />
                 </Button>
-                <Button
+                <Button variant="outline"
                   aria-label={`Split ${panel().title} down`}
                   class="text-muted-foreground hover:bg-background/80 hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0"
                   onClick={() =>

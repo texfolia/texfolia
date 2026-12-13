@@ -1,6 +1,5 @@
 import { revalidate, useLocation, type RouteDefinition } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -10,10 +9,11 @@ import {
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { AppShell } from "#/components/sidebar/app-sidebar";
+import { AppShell } from "#/components/app-shell";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { GitRemoteForm } from "#/features/git/git-remote-form";
 import { importGitProject } from "#/features/projects/git";
 import { ProjectImportForm } from "#/features/projects/import-form";
@@ -126,7 +126,12 @@ export default function Projects() {
               <FieldLabel>Project name</FieldLabel>
               <Input class="input" name="name" required />
             </Field>
-            <Button class="primary" type="submit" disabled={creating()}>
+            <Button
+              variant="outline"
+              class="primary"
+              type="submit"
+              disabled={creating()}
+            >
               New project
             </Button>
           </form>
@@ -191,6 +196,7 @@ export default function Projects() {
                           when={!trashed()}
                           fallback={
                             <Button
+                              variant="outline"
                               class="secondary"
                               disabled={changing()}
                               onClick={() =>
@@ -205,6 +211,7 @@ export default function Projects() {
                           }
                         >
                           <Button
+                            variant="outline"
                             class="secondary"
                             disabled={changing()}
                             onClick={() => setTagging(project.id)}
@@ -212,6 +219,7 @@ export default function Projects() {
                             Edit tags
                           </Button>
                           <Button
+                            variant="outline"
                             class="secondary"
                             disabled={changing()}
                             onClick={() =>
@@ -225,6 +233,7 @@ export default function Projects() {
                           </Button>
                           <Show when={project.canManage}>
                             <Button
+                              variant="outline"
                               class="secondary"
                               disabled={changing()}
                               onClick={() => setRenaming(project.id)}
@@ -232,6 +241,7 @@ export default function Projects() {
                               Rename
                             </Button>
                             <Button
+                              variant="outline"
                               class="secondary"
                               disabled={changing()}
                               onClick={() =>
@@ -271,10 +281,16 @@ export default function Projects() {
                         required
                       />
                     </Field>
-                    <Button class="primary" type="submit" disabled={changing()}>
+                    <Button
+                      variant="outline"
+                      class="primary"
+                      type="submit"
+                      disabled={changing()}
+                    >
                       Save name
                     </Button>
                     <Button
+                      variant="outline"
                       class="secondary"
                       disabled={changing()}
                       onClick={() => setRenaming(undefined)}
@@ -327,6 +343,7 @@ export default function Projects() {
                         />
                       </Field>
                       <Button
+                        variant="outline"
                         class="primary"
                         type="submit"
                         disabled={changing()}
@@ -334,6 +351,7 @@ export default function Projects() {
                         Save tags
                       </Button>
                       <Button
+                        variant="outline"
                         class="secondary"
                         disabled={changing()}
                         onClick={() => setTagging(undefined)}

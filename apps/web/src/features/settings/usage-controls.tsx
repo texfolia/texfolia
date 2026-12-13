@@ -1,9 +1,8 @@
-import { Check } from "@lucide/solid";
 import { revalidate } from "@solidjs/router";
-import { Button } from "@ui-sdk/solid/button";
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createSignal, For, Show } from "solid-js";
 
 import type { OrganizationAiControls } from "#/features/billing/usage-analytics";
@@ -72,7 +71,7 @@ export function UsageControls(props: {
             required
           />
         </Field>
-        <Button class="primary" type="submit" disabled={pending()}>
+        <Button variant="outline" class="primary" type="submit" disabled={pending()}>
           Save cap
         </Button>
       </form>
@@ -99,17 +98,12 @@ export function UsageControls(props: {
                 <Checkbox
                   name="visible"
                   defaultChecked={team().controls.privateChatTitlesVisible}
-                  class="border-control-strong grid size-6 place-items-center rounded border"
-                >
-                  <CheckboxIndicator aria-hidden="true">
-                    <Check size={14} strokeWidth={1} />
-                  </CheckboxIndicator>
-                </Checkbox>
+/>
                 <FieldLabel>
                   Show private chat titles to owners and admins
                 </FieldLabel>
               </Field>
-              <Button
+              <Button variant="outline"
                 class="secondary justify-self-start"
                 type="submit"
                 disabled={pending()}
@@ -142,12 +136,7 @@ export function UsageControls(props: {
                       <Checkbox
                         name="all"
                         defaultChecked={team().controls.allowedModels === null}
-                        class="border-control-strong grid size-6 place-items-center rounded border"
-                      >
-                        <CheckboxIndicator aria-hidden="true">
-                          <Check size={14} strokeWidth={1} />
-                        </CheckboxIndicator>
-                      </Checkbox>
+/>
                       <FieldLabel>Allow every model</FieldLabel>
                     </Field>
                     <div class="grid max-h-48 gap-2 overflow-auto">
@@ -163,18 +152,14 @@ export function UsageControls(props: {
                                 ) ?? false
                               }
                               class="border-control-strong grid size-6 shrink-0 place-items-center rounded border"
-                            >
-                              <CheckboxIndicator aria-hidden="true">
-                                <Check size={14} strokeWidth={1} />
-                              </CheckboxIndicator>
-                            </Checkbox>
+/>
                             <FieldLabel>{model.name}</FieldLabel>
                           </Field>
                         )}
                       </For>
                     </div>
                   </fieldset>
-                  <Button
+                  <Button variant="outline"
                     class="secondary justify-self-start"
                     type="submit"
                     disabled={pending()}
@@ -224,15 +209,10 @@ export function UsageControls(props: {
                         <Checkbox
                           name="enabled"
                           defaultChecked={member.assistantEnabled}
-                          class="border-control-strong grid size-6 place-items-center rounded border"
-                        >
-                          <CheckboxIndicator aria-hidden="true">
-                            <Check size={14} strokeWidth={1} />
-                          </CheckboxIndicator>
-                        </Checkbox>
+/>
                         <FieldLabel>Assistant enabled</FieldLabel>
                       </Field>
-                      <Button
+                      <Button variant="outline"
                         class="secondary"
                         type="submit"
                         disabled={pending()}

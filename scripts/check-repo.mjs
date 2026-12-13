@@ -89,6 +89,8 @@ for (const file of files.filter(
   (file) =>
     file.startsWith("apps/web/src/") &&
     file.endsWith(".css") &&
+    // Solid UI's theme, which solidui-cli generates and owns.
+    file !== "apps/web/src/solid-ui.css" &&
     existsSync(resolve(root, file)),
 )) {
   if (file !== "apps/web/src/App.css") {

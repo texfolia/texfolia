@@ -1,5 +1,5 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
 import type { CollaborativeFile } from "#/features/collaboration/file";
@@ -46,13 +46,13 @@ export function Editor(props: {
     <div class="flex min-h-0 flex-1 flex-col gap-2">
       <Show when={supportsVisualEditing()}>
         <div class="flex gap-1.5">
-          <Button
+          <Button variant="outline"
             aria-pressed={!visual() ? "true" : "false"}
             onClick={() => setVisual(false)}
           >
             Source
           </Button>
-          <Button
+          <Button variant="outline"
             aria-pressed={visual() ? "true" : "false"}
             onClick={() => setVisual(true)}
           >

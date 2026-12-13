@@ -16,7 +16,6 @@ import { type AiPayer, aiEntitlement } from "#/features/billing/entitlements";
 import {
   aiSpend,
   assistantOffMessage,
-  ensureAiSubscription,
   getAiSettings,
   getOrganizationAiMember,
   getOrganizationAiSettings,
@@ -24,7 +23,6 @@ import {
   reconcileAiUsage,
   recordRunUsage,
 } from "#/features/billing/metering";
-import { prepaidPricing, routingFeeFor } from "#/features/billing/prepaid-pricing";
 import { BillingError, nanoDollars } from "#/features/billing/usage";
 import { gitIdentity, runGitAction } from "#/features/git/git-action.server";
 import { lockProject } from "#/features/projects/access";
@@ -197,7 +195,6 @@ export async function assistantConfiguration({
     disabledReason,
     organization,
     models,
-    prepaidPricing: prepaidPricing()?.ai,
     defaultModel: settings.defaultModel,
     monthlyCapDollars: settings.monthlyCapNanos / nanoDollars,
     spentDollars: spend.spent / nanoDollars,
@@ -423,14 +420,12 @@ export async function runAssistant({
     );
     if (!clientRunId.success || params.threadId.length > 200)
       throw new AiError("Invalid chat identifier", 400);
-    // Stripe is asked, rarely, before any transaction opens.
     const [settings, { models, catalog, disabledReason, organization }] =
       await Promise.all([
         getAiSettings(db, userId),
         gatewayModels(config).then((models) =>
           organizationAiPolicy(db, payer, userId, models),
         ),
-        ensureAiSubscription({ db, config, payer }),
       ]);
     if (disabledReason) throw new AiError(disabledReason, 403);
     if (settings.monthlyCapNanos === 0)
@@ -477,10 +472,7 @@ export async function runAssistant({
           model: chosen.id,
           stripeCustomerId: payer.customerId,
           stripeSubscriptionId: payer.subscriptionId,
-          billingReferenceId: payer.prepaid?.scope.referenceId,
-          prepaidMarkupBps: payer.prepaid?.pricing.ai.markupBps,
-          routingFeeBps:
-            payer.prepaid && routingFeeFor(payer.prepaid.pricing.ai, chosen.id),
+          billingReferenceId: payer.prepaid.scope.referenceId,
           accountId: config.accountId,
           gatewayId: config.gatewayId,
           meterEventName: config.meterEventName,

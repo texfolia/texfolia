@@ -6,11 +6,7 @@ import type { Db } from "#/db";
 import { organization, prepaidAccount, prepaidTopUp, user } from "#/db/schema";
 import { isOrgAdmin } from "#/lib/auth/organization-roles";
 
-import {
-  billingCurrency,
-  nanosPerCent,
-  prepaidPricing,
-} from "./prepaid-pricing";
+import { billingCurrency, nanosPerCent } from "./prepaid-pricing";
 import { type BillingScope, lockPrepaidAccount } from "./prepaid.server";
 import { getStripeClient } from "./stripe";
 import { BillingError } from "./usage";
@@ -24,8 +20,6 @@ export async function requirePrepaidManager(
   userId: string,
   organizationId?: string,
 ): Promise<BillingScope> {
-  if (!prepaidPricing())
-    throw new BillingError("Prepaid billing is unavailable.", 503);
   if (organizationId) {
     const member = await db.query.member.findFirst({
       where: { userId, organizationId },

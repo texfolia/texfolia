@@ -12,7 +12,6 @@ import {
   teamMember,
   user,
 } from "#/db/schema";
-import { hasAiEntitlement } from "#/features/billing/entitlements";
 import type { BuildSnapshot } from "#/features/builds/build-schema";
 import { commentsVersion } from "#/features/collaboration/comments/project-comments.server";
 import { isOrgAdmin } from "#/lib/auth/organization-roles";
@@ -400,11 +399,10 @@ export async function getProject({
     lock: "none",
   });
   const openedState = await openStatePromise;
-  const [rows, comments, git, assistantAvailable] = await Promise.all([
+  const [rows, comments, git] = await Promise.all([
     liveNodes(db, projectId),
     commentsVersion(db, projectId, canComment),
     gitState(db, projectId),
-    hasAiEntitlement(db, ownerId, found.organizationId),
   ]);
   const metadata = {
     ...metadataOf(rows, { canWrite, canComment }),
@@ -492,7 +490,6 @@ export async function getProject({
     gitBranch: git.gitBranch,
     initialBuild: openedState?.build ?? null,
     initialConfig: parsedConfig?.config,
-    assistantAvailable,
     // What the workspace's metadata requests would answer now, for opening.
     opened: openState
       ? {

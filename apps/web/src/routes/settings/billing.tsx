@@ -1,11 +1,11 @@
 import { revalidate, useSearchParams } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "@ui-sdk/solid/button";
+import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "@ui-sdk/solid/input";
+import { Input } from "#/components/ui/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { paidPlans } from "#/features/billing/plans";
+import { plans } from "#/features/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,
@@ -209,10 +209,10 @@ export default function Billing() {
                         <>
                           <p>
                             {billing().selected
-                              ? `Team costs $${paidPlans.team.monthlyUsd} per seat per month.`
-                              : `Pro costs $${paidPlans.pro.monthlyUsd} per month.`}
+                              ? `Team costs $${plans.team.monthlyUsd} per seat per month.`
+                              : `Pro costs $${plans.pro.monthlyUsd} per month.`}
                           </p>
-                          <Button
+                          <Button variant="outline"
                             class="primary justify-self-start"
                             disabled={pending()}
                             onClick={() => openBilling("checkout")}
@@ -231,7 +231,7 @@ export default function Billing() {
                           <Show when={subscription().cancelAtPeriodEnd}>
                             <p>Cancels at the end of the billing period.</p>
                           </Show>
-                          <Button
+                          <Button variant="outline"
                             class="primary justify-self-start"
                             disabled={pending()}
                             onClick={() => openBilling("portal")}
@@ -264,7 +264,7 @@ export default function Billing() {
                         required
                       />
                     </Field>
-                    <Button
+                    <Button variant="outline"
                       class="primary justify-self-start"
                       type="submit"
                       disabled={pending()}
@@ -330,7 +330,7 @@ export default function Billing() {
                       required
                     />
                   </Field>
-                  <Button
+                  <Button variant="outline"
                     class="secondary justify-self-start"
                     type="submit"
                     disabled={pending()}
