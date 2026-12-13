@@ -14,6 +14,8 @@ import {
   createDockController,
   createEmptyDockLayout,
   dock,
+  type DockDropZone,
+  emptyDockTarget,
   normalizeDockLayout,
   type DockController,
   type DockGroupNode,
@@ -74,10 +76,7 @@ export type DockProps = DockOptions &
     empty?: JSX.Element;
   };
 
-function findNodeById(
-  node: DockNode | null,
-  id: string,
-): DockNode | undefined {
+function findNodeById(node: DockNode | null, id: string): DockNode | undefined {
   if (!node) return undefined;
   if (node.id === id) return node;
   if (node.type === "split") {
@@ -87,6 +86,23 @@ function findNodeById(
     }
   }
   return undefined;
+}
+
+function dropOverlayClass(state: { zone: DockDropZone | null }) {
+  const base =
+    "bg-primary/15 pointer-events-none absolute z-20 transition-all duration-75";
+  switch (state.zone) {
+    case "left":
+      return `${base} inset-y-0 left-0 w-1/2`;
+    case "right":
+      return `${base} inset-y-0 right-0 w-1/2`;
+    case "top":
+      return `${base} inset-x-0 top-0 h-1/2`;
+    case "bottom":
+      return `${base} inset-x-0 bottom-0 h-1/2`;
+    default:
+      return `${base} inset-0`;
+  }
 }
 
 function DockGroupView(props: {
@@ -117,7 +133,7 @@ function DockGroupView(props: {
           }
         }}
       >
-        <div class="border-border bg-muted flex h-9 shrink-0 items-stretch justify-between border-b">
+        <div class="border-border bg-muted flex h-9 shrink-0 items-stretch justify-between border-b select-none">
           <TabsList
             aria-label="Open tabs"
             class="flex min-w-0 flex-1 items-stretch overflow-x-auto border-b-0"
@@ -197,25 +213,7 @@ function DockGroupView(props: {
           </For>
         </div>
       </Tabs>
-      <DockDropOverlay
-        value={props.group().id}
-        class={(state) => {
-          const base =
-            "border-primary bg-primary/10 pointer-events-none absolute z-20 rounded-sm border-2 transition-all duration-75";
-          switch (state.zone) {
-            case "left":
-              return `${base} inset-y-1 left-1 w-1/2`;
-            case "right":
-              return `${base} inset-y-1 right-1 w-1/2`;
-            case "top":
-              return `${base} inset-x-1 top-1 h-1/2`;
-            case "bottom":
-              return `${base} inset-x-1 bottom-1 h-1/2`;
-            default:
-              return `${base} inset-1`;
-          }
-        }}
-      />
+      <DockDropOverlay value={props.group().id} class={dropOverlayClass} />
     </DockGroup>
   );
 }
@@ -353,7 +351,7 @@ export function Dock(props: DockProps) {
         const extra =
           typeof props.class === "function" ? props.class(state) : props.class;
         return [
-          "flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden",
+          "relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden",
           extra,
         ];
       }}
@@ -361,11 +359,14 @@ export function Dock(props: DockProps) {
       <Show
         when={rootId()}
         fallback={
-          props.empty ?? (
-            <div class="text-muted-foreground flex h-full items-center justify-center p-4 text-sm">
-              No open panels
-            </div>
-          )
+          <>
+            {props.empty ?? (
+              <div class="text-muted-foreground flex h-full items-center justify-center p-4 text-sm">
+                No open panels
+              </div>
+            )}
+            <DockDropOverlay value={emptyDockTarget} class={dropOverlayClass} />
+          </>
         }
       >
         {(id) => (

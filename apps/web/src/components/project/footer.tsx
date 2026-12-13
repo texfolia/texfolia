@@ -34,8 +34,8 @@ const rightPanels = [
     icon: GitBranch,
   },
   {
-    panel: "files",
-    label: "Files",
+    panel: "project",
+    label: "Project",
     shortcut: "mod+shift+e",
     icon: Files,
   },
@@ -51,7 +51,7 @@ function isRightPanel(value: string): value is RightPanel {
     value === "outline" ||
     value === "collaboration" ||
     value === "git" ||
-    value === "files"
+    value === "project"
   );
 }
 

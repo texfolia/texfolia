@@ -13,26 +13,19 @@ import {
   untrack,
 } from "solid-js";
 
-import { Editor } from "#/components/project/editor";
-import { PdfViewer } from "#/components/project/pdf-viewer";
-import { SearchPanel } from "#/components/project/search-panel";
-import { useWorkspace } from "#/components/project/workspace-context";
 import {
   addDockPanel,
   createEmptyDockLayout,
   Dock,
   type DockLayout,
   type DockPanel,
-} from "#/components/ui/dock";
+} from "#/components/project/dock";
+import { Editor } from "#/components/project/editor";
+import { PdfViewer } from "#/components/project/pdf-viewer";
+import { SearchPanel } from "#/components/project/search-panel";
+import { useWorkspace } from "#/components/project/workspace-context";
 import type { CollaborativeDocuments } from "#/features/collaboration/documents";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
-import { debounce } from "#/features/workspace/debounce";
-import {
-  parseWorkspaceDock,
-  readWorkspaceLayout,
-  workspaceLayoutKey,
-  writeWorkspaceLayout,
-} from "#/features/workspace/workspace-layout";
 
 const FilePreview = lazy(() =>
   import("#/components/project/file-preview").then(({ FilePreview }) => ({
@@ -144,55 +137,25 @@ function DockHost(props: {
 }) {
   const ws = useWorkspace();
 
-  const legacyKey = workspaceLayoutKey(ws.project.userId, ws.project.id);
-  const key = `${legacyKey}:solid`;
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
-  } catch {
-    // Local storage can be disabled by the browser.
-  }
-  const { chrome, dock: savedDock } = readWorkspaceLayout(saved);
   const initialNodes = untrack(() =>
     ws.files().map(({ id, path, kind }) => ({ id, name: path, kind })),
   );
   const initialFiles = untrack(() => ws.filesById());
 
-  let initialLayout: DockLayout =
-    parseWorkspaceDock(savedDock, initialNodes, (id, component) => {
-      if (component === "generated" || component === "search") return false;
-      if (component === "markdown")
-        return !initialFiles.has(id.slice("markdown:".length));
-      return !initialFiles.has(id);
-    }) ?? createEmptyDockLayout();
-
-  if (!initialLayout.root) {
-    const firstId = ws.project.mainFile?.id ?? initialNodes[0]?.id;
-    const first = firstId ? initialFiles.get(firstId) : undefined;
-    if (first) {
-      initialLayout = addDockPanel(initialLayout, {
-        id: first.id,
-        title: first.path,
-        component: "editor",
-        params: { node: { id: first.id, name: first.path, kind: first.kind } },
-      });
-    }
+  let initialLayout: DockLayout = createEmptyDockLayout();
+  const firstId = ws.project.mainFile?.id ?? initialNodes[0]?.id;
+  const first = firstId ? initialFiles.get(firstId) : undefined;
+  if (first) {
+    initialLayout = addDockPanel(initialLayout, {
+      id: first.id,
+      title: first.path,
+      component: "editor",
+      params: { node: { id: first.id, name: first.path, kind: first.kind } },
+    });
   }
 
-  let latestLayout = initialLayout;
-  const save = debounce(
-    () => writeWorkspaceLayout(key, chrome, latestLayout),
-    200,
-  );
-  const flush = () => save.flush();
-
   onSettled(() => {
-    window.addEventListener("pagehide", flush);
     ws.setSelected(initialLayout.activePanelId ?? undefined);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      flush();
-    };
   });
 
   createEffect(
@@ -213,10 +176,6 @@ function DockHost(props: {
       class="h-full min-h-0 min-w-0 flex-1"
       controller={ws.dock}
       defaultLayout={initialLayout}
-      onLayoutChange={(next) => {
-        latestLayout = next;
-        save.schedule();
-      }}
       onActivePanelChange={(panelId) => ws.setSelected(panelId ?? undefined)}
       renderPanel={(panel) =>
         panel.component === "search" ? (

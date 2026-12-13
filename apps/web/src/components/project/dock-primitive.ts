@@ -1,11 +1,13 @@
 import {
   announce,
   bindDrag,
+  bindDragPreview,
   createChange,
   createController,
   definePrimitive,
   dragThreshold,
   type ChangeDetails,
+  type DragPreview,
 } from "@ui-sdk/core";
 
 export type DockOrientation = "horizontal" | "vertical";
@@ -82,6 +84,11 @@ export type DockController = {
   splitPanel: (panelId: string, direction: DockSplitDirection) => void;
   resizeSplit: (splitId: string, sizes: number[]) => void;
   setPanelTitle: (panelId: string, title: string) => void;
+  startPanelDrag: (
+    panel: DockPanel,
+    event: PointerEvent,
+    el: HTMLElement,
+  ) => void;
   restoreLayout: (layout: DockLayout) => void;
   clear: () => void;
   getLayout: () => DockLayout;
@@ -576,13 +583,11 @@ export function resizeDockSplit(
   return changed ? { ...layout, root: nextRoot } : layout;
 }
 
-function hitTestDropZone(
-  rect: DOMRect,
-  x: number,
-  y: number,
-  canSplit: boolean,
-): DockDropZone {
-  if (!canSplit || rect.width <= 0 || rect.height <= 0) return "center";
+/** The drop target that stands for the whole dock while it has no groups. */
+export const emptyDockTarget = "dock-empty";
+
+function hitTestDropZone(rect: DOMRect, x: number, y: number): DockDropZone {
+  if (rect.width <= 0 || rect.height <= 0) return "center";
   const relX = (x - rect.left) / rect.width;
   const relY = (y - rect.top) / rect.height;
   // Keep the header strip (top 40px) as a tab-bar drop zone so dropping onto tabs merges into the group.
@@ -722,27 +727,30 @@ export const dock = definePrimitive({
       commitLayout(createEmptyDockLayout(), "imperative");
     }
 
-    function startTabDrag(
+    // Drags a panel, by its tab or from outside the dock, and drops it on a group or one of its edges.
+    function startDrag(
       panelId: string,
       event: PointerEvent,
       el: HTMLElement,
+      drop: (target: DockDropTarget, endEvent: Event) => void,
     ) {
       if (event.button !== 0) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-dock-no-drag]")
-      ) {
-        return;
-      }
       stopDrag?.();
-      const layout = context.store.get().layout;
-      const sourceGroup = findDockGroupByPanel(layout.root, panelId);
-      if (!sourceGroup) return;
-
-      stopDrag = bindDrag(el, event, {
+      let preview: DragPreview | undefined;
+      const doc = el.ownerDocument;
+      // A drag crosses editors and panels, so text under the pointer stays unselected.
+      const blockSelection = (selectEvent: Event) =>
+        selectEvent.preventDefault();
+      const release = bindDrag(el, event, {
         threshold: dragThreshold,
         cancelOnEscape: true,
+        onStart: () => {
+          doc.getSelection()?.removeAllRanges();
+          doc.addEventListener("selectstart", blockSelection, true);
+          preview = bindDragPreview(el, { x: event.clientX, y: event.clientY });
+        },
         onMove: ({ x, y }) => {
+          preview?.move(x, y);
           const current = context.store.get();
           let hit: DockDropTarget | null = null;
           for (const group of listDockGroups(current.layout.root)) {
@@ -755,14 +763,26 @@ export const dock = definePrimitive({
               y >= rect.top &&
               y <= rect.bottom
             ) {
-              const canSplit =
-                group.id !== sourceGroup.id || sourceGroup.tabs.length > 1;
               hit = {
                 groupId: group.id,
-                zone: hitTestDropZone(rect, x, y, canSplit),
+                zone: hitTestDropZone(rect, x, y),
               };
               break;
             }
+          }
+          const rootEl = context.element("root");
+          if (!hit && current.layout.root === null && rootEl) {
+            const rect = rootEl.getBoundingClientRect();
+            if (
+              x >= rect.left &&
+              x <= rect.right &&
+              y >= rect.top &&
+              y <= rect.bottom
+            )
+              hit = {
+                groupId: emptyDockTarget,
+                zone: hitTestDropZone(rect, x, y),
+              };
           }
           if (
             current.draggingPanelId !== panelId ||
@@ -775,25 +795,62 @@ export const dock = definePrimitive({
         onEnd: (endEvent, canceled) => {
           const target = context.store.get().dropTarget;
           context.store.set({ draggingPanelId: null, dropTarget: null });
-          stopDrag = undefined;
-          if (!canceled && target) {
-            const panel = context.store.get().layout.panels[panelId];
-            movePanel(
-              panelId,
-              target.groupId,
-              target.zone,
-              undefined,
-              endEvent,
-            );
-            if (panel) {
-              announce(
-                target.zone === "center"
-                  ? `Moved ${panel.title}`
-                  : `Split ${panel.title} to the ${target.zone}`,
-              );
-            }
-          }
+          stopDrag?.();
+          if (!canceled && target) drop(target, endEvent);
         },
+      });
+      stopDrag = () => {
+        release();
+        doc.removeEventListener("selectstart", blockSelection, true);
+        preview?.remove();
+        stopDrag = undefined;
+      };
+    }
+
+    function announceDrop(title: string, zone: DockDropZone, verb: string) {
+      announce(
+        zone === "center"
+          ? `${verb} ${title}`
+          : `Split ${title} to the ${zone}`,
+      );
+    }
+
+    function startTabDrag(
+      panelId: string,
+      event: PointerEvent,
+      el: HTMLElement,
+    ) {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-dock-no-drag]")
+      ) {
+        return;
+      }
+      if (!findDockGroupByPanel(context.store.get().layout.root, panelId))
+        return;
+      startDrag(panelId, event, el, (target, endEvent) => {
+        const panel = context.store.get().layout.panels[panelId];
+        movePanel(panelId, target.groupId, target.zone, undefined, endEvent);
+        if (panel) announceDrop(panel.title, target.zone, "Moved");
+      });
+    }
+
+    function startPanelDrag(
+      panel: DockPanel,
+      event: PointerEvent,
+      el: HTMLElement,
+    ) {
+      startDrag(panel.id, event, el, (target, endEvent) => {
+        if (context.store.get().layout.panels[panel.id]) {
+          movePanel(panel.id, target.groupId, target.zone, undefined, endEvent);
+        } else {
+          openPanel(panel, {
+            groupId:
+              target.groupId === emptyDockTarget ? undefined : target.groupId,
+            position: target.zone,
+          });
+        }
+        announceDrop(panel.title, target.zone, "Opened");
       });
     }
 
@@ -810,6 +867,7 @@ export const dock = definePrimitive({
       restoreLayout,
       clear,
       startTabDrag,
+      startPanelDrag,
       getLayout: () => context.store.get().layout,
       getPanel: (panelId: string) => context.store.get().layout.panels[panelId],
       getActivePanel: () => {

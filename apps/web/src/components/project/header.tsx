@@ -35,12 +35,6 @@ export function ProjectHeader() {
         >
           Compile
         </ToolbarButton>
-        <ToolbarButton
-          disabled={!ws.canWrite() || !ws.mainFile() || ws.building()}
-          onClick={() => void ws.compile({ clean: true })}
-        >
-          Clean build
-        </ToolbarButton>
       </Toolbar>
     </header>
   );

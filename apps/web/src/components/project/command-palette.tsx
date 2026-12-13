@@ -38,9 +38,6 @@ export function CommandPalette() {
       case "compile":
         void ws.compile();
         break;
-      case "clean-build":
-        void ws.compile({ clean: true });
-        break;
       case "search":
         ws.openSearch();
         break;
@@ -56,8 +53,8 @@ export function CommandPalette() {
       case "panel-git":
         ws.setRightPanel("git");
         break;
-      case "panel-files":
-        ws.setRightPanel("files");
+      case "panel-project":
+        ws.setRightPanel("project");
         break;
     }
   }
@@ -96,12 +93,6 @@ export function CommandPalette() {
                 Compile
                 <CommandShortcut />
               </CommandItem>
-              <CommandItem
-                value="clean-build"
-                disabled={!ws.canWrite() || !ws.mainFile() || ws.building()}
-              >
-                Clean build
-              </CommandItem>
               <CommandItem value="search" shortcut="mod+shift+f">
                 Search in project
                 <CommandShortcut />
@@ -126,8 +117,8 @@ export function CommandPalette() {
                 Show Git panel
                 <CommandShortcut />
               </CommandItem>
-              <CommandItem value="panel-files" shortcut="mod+shift+e">
-                Show Files panel
+              <CommandItem value="panel-project" shortcut="mod+shift+e">
+                Show Project panel
                 <CommandShortcut />
               </CommandItem>
             </CommandGroup>

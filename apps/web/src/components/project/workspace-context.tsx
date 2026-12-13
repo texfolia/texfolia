@@ -10,11 +10,11 @@ import {
 } from "solid-js";
 import * as v from "valibot";
 
-import type { SourceReveal } from "#/components/project/source-editor";
 import {
   createDockController,
   type DockController,
-} from "#/components/ui/dock";
+} from "#/components/project/dock";
+import type { SourceReveal } from "#/components/project/source-editor";
 import { CollaborationConnection } from "#/features/collaboration/connection";
 import { CollaborativeDocuments } from "#/features/collaboration/documents";
 import { requestCompilation } from "#/features/compile/compile-project";
@@ -22,15 +22,24 @@ import { toToolchainDiagnostic } from "#/features/compile/diagnostics";
 import { ProjectBuildEvents } from "#/features/compile/project-build-events";
 import { buildFileUrl, isCurrentBuild } from "#/features/compile/shared-pdf";
 import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
-import { syncTexArtifact, type SyncTexBox } from "#/features/editor/latex/synctex";
+import {
+  syncTexArtifact,
+  type SyncTexBox,
+} from "#/features/editor/latex/synctex";
 import {
   createSyncTexClient,
   type SyncTexClient,
 } from "#/features/editor/latex/synctex-client";
 import { createSyncTexWorker } from "#/features/editor/latex/workers";
 import { createProjectPdf } from "#/features/editor/project-pdf";
-import { loadComments, type CommentSelection } from "#/features/projects/comments";
-import { projectDocuments, type WorkspaceProject } from "#/features/projects/load";
+import {
+  loadComments,
+  type CommentSelection,
+} from "#/features/projects/comments";
+import {
+  projectDocuments,
+  type WorkspaceProject,
+} from "#/features/projects/load";
 import { projectMainFile } from "#/features/projects/main-file";
 import { projectMetadataSchema } from "#/features/projects/metadata";
 import { projectPaths } from "#/features/projects/paths";
@@ -38,7 +47,7 @@ import { holdAccountSettings } from "#/features/settings/account-settings.browse
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 import { sourceUrl } from "#/lib/storage/browser";
 
-export type RightPanel = "outline" | "collaboration" | "git" | "files";
+export type RightPanel = "outline" | "collaboration" | "git" | "project";
 
 export type WorkspaceSession = {
   documents: CollaborativeDocuments;
@@ -73,7 +82,9 @@ function createWorkspaceValue(project: WorkspaceProject) {
   const [canWrite, setCanWrite] = createSignal(project.canWrite);
   const [canComment, setCanComment] = createSignal(project.canComment);
   const [leftOpen, setLeftOpen] = createSignal(project.assistantAvailable);
-  const [rightPanel, setRightPanel] = createSignal<RightPanel | null>("files");
+  const [rightPanel, setRightPanel] = createSignal<RightPanel | null>(
+    "project",
+  );
   const [commentSelection, setCommentSelection] =
     createSignal<CommentSelection>();
   const [session, setSession] = createSignal<WorkspaceSession>();
@@ -115,19 +126,30 @@ function createWorkspaceValue(project: WorkspaceProject) {
   let pendingAutoCompile: ReturnType<typeof setTimeout> | undefined;
   let lastEditAt: number | undefined;
 
-  function openFile(id: string) {
+  function filePanel(id: string) {
     const item = filesById().get(id);
     if (!item) return;
-    if (dock.getPanel(id)) {
-      dock.activatePanel(id);
-      return;
-    }
-    dock.openPanel({
+    return {
       id,
       title: item.path,
       component: "editor",
       params: { node: { id, name: item.path, kind: item.kind } },
-    });
+    };
+  }
+
+  function openFile(id: string) {
+    const panel = filePanel(id);
+    if (!panel) return;
+    if (dock.getPanel(id)) {
+      dock.activatePanel(id);
+      return;
+    }
+    dock.openPanel(panel);
+  }
+
+  function dragFile(id: string, event: PointerEvent, el: HTMLElement) {
+    const panel = filePanel(id);
+    if (panel) dock.startPanelDrag(panel, event, el);
   }
 
   function openPreview(
@@ -143,8 +165,21 @@ function createWorkspaceValue(project: WorkspaceProject) {
     dock.openPanel({ id, component, title, params: { path } });
   }
 
+  function outputPanel(path: string) {
+    return {
+      id: `out:${path}`,
+      component: "generated",
+      title: path,
+      params: { path },
+    };
+  }
+
   function openOutput(path: string) {
     openPreview(`out:${path}`, path, "generated", path);
+  }
+
+  function dragOutput(path: string, event: PointerEvent, el: HTMLElement) {
+    dock.startPanelDrag(outputPanel(path), event, el);
   }
 
   function openSearch() {
@@ -231,9 +266,7 @@ function createWorkspaceValue(project: WorkspaceProject) {
           canWrite: data.canWrite,
           deleted,
           textIds: new Set(
-            nextFiles
-              .filter(({ kind }) => kind === "text")
-              .map(({ id }) => id),
+            nextFiles.filter(({ kind }) => kind === "text").map(({ id }) => id),
           ),
         });
       } catch {
@@ -256,8 +289,7 @@ function createWorkspaceValue(project: WorkspaceProject) {
 
   async function save() {
     if (!canWrite() || !documents || saving() || building()) return;
-    if (mainFile() && preferences?.get().compile.onSave)
-      return compile();
+    if (mainFile() && preferences?.get().compile.onSave) return compile();
     setSaving(true);
     try {
       await saveSources();
@@ -269,7 +301,7 @@ function createWorkspaceValue(project: WorkspaceProject) {
     }
   }
 
-  async function compile(options: { auto?: boolean; clean?: boolean } = {}) {
+  async function compile(options: { auto?: boolean } = {}) {
     const path = mainFile()?.path;
     const socket = connection;
     if (!canWrite() || !path || !socket || !documents || !events || building())
@@ -415,7 +447,7 @@ function createWorkspaceValue(project: WorkspaceProject) {
       registerShortcut("mod+shift+o", () => toggleRightPanel("outline")),
       registerShortcut("mod+shift+u", () => toggleRightPanel("collaboration")),
       registerShortcut("mod+shift+g", () => toggleRightPanel("git")),
-      registerShortcut("mod+shift+e", () => toggleRightPanel("files")),
+      registerShortcut("mod+shift+e", () => toggleRightPanel("project")),
     ];
 
     setSession({ documents, preferences: account.account.store });
@@ -497,7 +529,9 @@ function createWorkspaceValue(project: WorkspaceProject) {
       return file ? buildFileUrl(project.id, file) : undefined;
     },
     openFile,
+    dragFile,
     openOutput,
+    dragOutput,
     openSearch,
     previewSource,
     revealFile,

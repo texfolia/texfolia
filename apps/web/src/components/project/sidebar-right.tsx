@@ -1,9 +1,9 @@
 import { Match, Switch } from "solid-js";
 
 import { CollaborationPanel } from "#/components/project/collaboration-panel";
-import { FilesPanel } from "#/components/project/files-panel";
 import { GitPanel } from "#/components/project/git-panel";
 import { OutlinePanel } from "#/components/project/outline-panel";
+import { ProjectPanel } from "#/components/project/project-panel";
 import { useWorkspace } from "#/components/project/workspace-context";
 
 export function SidebarRight() {
@@ -13,7 +13,8 @@ export function SidebarRight() {
     <aside
       id="sidebar-right"
       aria-label="Project sidebar"
-      class="flex h-full min-h-0 flex-col overflow-y-auto p-3"
+      class="flex h-full min-h-0 flex-col overflow-y-auto p-3 data-[panel=project]:p-0"
+      data-panel={ws.rightPanel() ?? undefined}
     >
       <Switch>
         <Match when={ws.rightPanel() === "outline"}>
@@ -41,8 +42,8 @@ export function SidebarRight() {
             beforeChange={ws.saveSources}
           />
         </Match>
-        <Match when={ws.rightPanel() === "files"}>
-          <FilesPanel />
+        <Match when={ws.rightPanel() === "project"}>
+          <ProjectPanel />
         </Match>
       </Switch>
     </aside>
