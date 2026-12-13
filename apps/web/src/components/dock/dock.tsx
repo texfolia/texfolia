@@ -14,6 +14,7 @@ import {
   dock,
   type DockDropZone,
   emptyDockTarget,
+  keepDockPanel,
   normalizeDockLayout,
   removeDockPanel,
   resizeDockSplit,
@@ -35,6 +36,8 @@ export {
   findDockGroup,
   findDockGroupByPanel,
   listDockGroups,
+  keepDockPanel,
+  previewDockPanel,
   moveDockPanel,
   normalizeDockLayout,
   removeDockPanel,
@@ -153,9 +156,18 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                   >
                     <TabsTab
                       value={panelId}
+                      onDblClick={() =>
+                        props.update((layout) => keepDockPanel(layout, panelId))
+                      }
                       class="text-muted-foreground hover:text-foreground data-selected:bg-background data-selected:text-foreground mb-0 flex h-full min-w-0 flex-1 items-center gap-1.5 truncate border-b-2 border-transparent px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset"
                     >
-                      <span class="truncate">{title()}</span>
+                      <span
+                        class={
+                          panel()?.preview ? "truncate italic" : "truncate"
+                        }
+                      >
+                        {title()}
+                      </span>
                     </TabsTab>
                     <Button
                       data-dock-no-drag=""

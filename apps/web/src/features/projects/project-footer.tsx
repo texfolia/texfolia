@@ -1,4 +1,12 @@
-import { Bot, Files, GitBranch, ListTree, Search, Users } from "@lucide/solid";
+import {
+  Bot,
+  Files,
+  GitBranch,
+  ListTree,
+  PanelBottom,
+  Search,
+  Users,
+} from "@lucide/solid";
 import { Toggle, ToggleGroup, ToggleIcon } from "@ui-sdk/solid/toggle";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import {
@@ -61,7 +69,11 @@ export function ProjectFooter() {
   const activePath = () => {
     const id = project.activePanelId();
     if (!id) return "";
-    return project.paths().get(id) ?? "";
+    return (
+      project.paths().get(id) ??
+      (id.startsWith("out:") ? project.layout().panels[id]?.title : "") ??
+      ""
+    );
   };
 
   return (
@@ -110,10 +122,49 @@ export function ProjectFooter() {
               <TooltipShortcut />
             </TooltipContent>
           </Tooltip>
+          <Tooltip shortcut="mod+j">
+            <TooltipTrigger
+              render={(triggerProps) => (
+                <Toggle
+                  {...triggerProps}
+                  aria-label="Bottom panel"
+                  aria-controls="panel-bottom"
+                  pressed={project.state.bottomOpen}
+                  onPressedChange={(pressed) => project.setBottomOpen(pressed)}
+                >
+                  <ToggleIcon>
+                    <PanelBottom aria-hidden="true" />
+                  </ToggleIcon>
+                </Toggle>
+              )}
+            />
+            <TooltipContent side="top">
+              Bottom panel
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
         </Toolbar>
 
-        <Show when={project.state.diagnostics.length > 0}>
-          <span>Problems ({project.state.diagnostics.length})</span>
+        <Show when={project.problems().length > 0}>
+          <Tooltip shortcut="mod+shift+m">
+            <TooltipTrigger
+              render={(triggerProps) => (
+                <button
+                  {...triggerProps}
+                  type="button"
+                  class="hover:bg-muted rounded px-1"
+                  aria-controls="panel-bottom"
+                  onClick={() => project.toggleBottomPanel("problems")}
+                >
+                  Problems ({project.problems().length})
+                </button>
+              )}
+            />
+            <TooltipContent side="top">
+              Show problems
+              <TooltipShortcut />
+            </TooltipContent>
+          </Tooltip>
         </Show>
         <span class="truncate" role="status" aria-live="polite">
           {project.state.building

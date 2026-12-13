@@ -1,5 +1,9 @@
 import type { FmtConfig } from "@texfolia/latex";
 
+import type { CollaborativeFile } from "#/features/collaboration/file";
+
+import type { LatexFormatter } from "./formatter";
+
 export type FormatSettings = {
   indent: number;
   wrap: boolean;
@@ -40,3 +44,32 @@ export type FormatResponse = { id: number } & (
   | { changes: FormatChange[] }
   | { error: string }
 );
+
+type SaveDocument = {
+  getStatus: () => { ready: boolean; canWrite: boolean };
+  text: { toString(): string };
+  applyEdits: CollaborativeFile["applyEdits"];
+};
+
+export async function formatOnSave(
+  current: () => SaveDocument | undefined,
+  fmt: FmtConfig | undefined,
+  format: LatexFormatter = async (source, settings) => {
+    const { browserLatexFormatter } = await import("./formatter");
+    return browserLatexFormatter()(source, settings);
+  },
+) {
+  const file = current();
+  if (!file) return;
+  const { ready, canWrite } = file.getStatus();
+  if (!ready || !canWrite) return;
+  const source = file.text.toString();
+  const edits = await format(source, withFmtConfig(defaultFormatSettings, fmt));
+  if (
+    edits.length &&
+    current() === file &&
+    file.text.toString() === source &&
+    file.getStatus().canWrite
+  )
+    file.applyEdits(edits);
+}

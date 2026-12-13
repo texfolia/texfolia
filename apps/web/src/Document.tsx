@@ -10,7 +10,9 @@ export default function Document(props: ParentProps) {
         <title>Texfolia</title>
         <HydrationScript />
       </head>
-      <body class="web-page">{props.children}</body>
+      <body class="web-page bg-background text-foreground">
+        {props.children}
+      </body>
     </html>
   );
 }

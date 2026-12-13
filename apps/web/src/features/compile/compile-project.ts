@@ -1,5 +1,6 @@
 import * as v from "valibot";
 
+import { pdfPath } from "#/features/builds/artifacts";
 import type {
   CompileMessage,
   CompileReply,
@@ -290,7 +291,9 @@ export async function requestCompilation(options: {
       void reader.cancel().catch(() => {});
     }
     if (!size) return null;
-    const file = new File(chunks, "output.pdf", { type: "application/pdf" });
+    const file = new File(chunks, pdfPath(mainFile), {
+      type: "application/pdf",
+    });
     trackCompilePreview({
       file,
       statusUrl,

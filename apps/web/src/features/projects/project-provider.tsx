@@ -10,6 +10,7 @@ import { initLint, parseConfig } from "@texfolia/lint";
 import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import {
   createContext,
+  createEffect,
   createMemo,
   createSignal,
   createStore,
@@ -23,6 +24,8 @@ import {
   activateDockPanel,
   addDockPanel,
   createEmptyDockLayout,
+  keepDockPanel,
+  previewDockPanel,
   setDockPanelTitle,
   startDockPanelDrag,
   type DockLayout,
@@ -31,10 +34,17 @@ import {
 import { CollaborationConnection } from "#/features/collaboration/connection";
 import { CollaborativeDocuments } from "#/features/collaboration/documents";
 import { requestCompilation } from "#/features/compile/compile-project";
-import { toToolchainDiagnostic } from "#/features/compile/diagnostics";
 import { ProjectBuildEvents } from "#/features/compile/project-build-events";
 import { buildFileUrl, isCurrentBuild } from "#/features/compile/shared-pdf";
-import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
+import { fileProfile } from "#/features/editor/file-profile";
+import {
+  emptyAnalysis,
+  type AnalyzeResponse,
+  type FileDiagnostic,
+} from "#/features/editor/latex/analysis/analysis";
+import { LatexAnalyzer } from "#/features/editor/latex/analysis/analyzer";
+import { latexCompletion } from "#/features/editor/latex/analysis/completion";
+import { formatOnSave } from "#/features/editor/latex/format";
 import {
   syncTexArtifact,
   type SyncTexBox,
@@ -43,7 +53,10 @@ import {
   createSyncTexClient,
   type SyncTexClient,
 } from "#/features/editor/latex/synctex-client";
-import { createSyncTexWorker } from "#/features/editor/latex/workers";
+import {
+  createAnalysisWorker,
+  createSyncTexWorker,
+} from "#/features/editor/latex/workers";
 import { createProjectPdf } from "#/features/editor/project-pdf";
 import type { SourceReveal } from "#/features/editor/source-editor";
 import {
@@ -67,6 +80,8 @@ const newConfigText = `# Texfolia project settings, shared by everyone in this p
 
 export type RightPanel = "outline" | "collaboration" | "git" | "project";
 
+export type BottomPanel = "problems" | "output";
+
 export type ProjectSession = {
   documents: CollaborativeDocuments;
   preferences: AccountSettingsStore;
@@ -83,29 +98,23 @@ type ProjectState = {
   saving: boolean;
   /** Sources changed since the PDF was built. */
   sourceChanged: boolean;
-  diagnostics: FileDiagnostic[];
+
   pdfTarget?: SyncTexBox;
   reveal?: { id: string; target: SourceReveal };
   commentSelection?: CommentSelection;
   leftOpen: boolean;
   rightPanel: RightPanel | null;
+  bottomOpen: boolean;
+  /** The bottom panel's tab, kept while the panel is closed. */
+  bottomPanel: BottomPanel;
 };
-
-function toolchainDiagnostics(
-  items: Parameters<typeof toToolchainDiagnostic>[0][],
-) {
-  return items.flatMap((item) => {
-    const diagnostic = toToolchainDiagnostic(item);
-    return diagnostic ? [diagnostic] : [];
-  });
-}
 
 function initialLayout(data: MemberProject) {
   const first =
     data.documents.find((file) => file.id === data.mainFile?.id) ??
     data.documents[0];
   return first
-    ? addDockPanel(createEmptyDockLayout(), filePanel(first))
+    ? previewDockPanel(createEmptyDockLayout(), filePanel(first))
     : createEmptyDockLayout();
 }
 
@@ -136,12 +145,16 @@ function createProjectValue(data: MemberProject) {
     building: false,
     saving: false,
     sourceChanged: false,
-    diagnostics: [],
     leftOpen: data.assistantAvailable,
     rightPanel: "project",
+    bottomOpen: false,
+    bottomPanel: "problems",
   });
   const [layout, setLayout] = createSignal<DockLayout>(initialLayout(data));
   const [session, setSession] = createSignal<ProjectSession>();
+  const [openDocuments, setOpenDocuments] = createSignal<
+    ReturnType<CollaborativeDocuments["snapshot"]>
+  >(new Map());
   const [config, setConfig] = createSignal<Config | undefined>(data.toolchain);
   const [configuredMain, setConfiguredMain] = createSignal(
     data.configuredMainFile,
@@ -151,6 +164,7 @@ function createProjectValue(data: MemberProject) {
     data.id,
     data.initialBuild,
     () => state.building,
+    (path) => Boolean(layout().panels[outputPanel(path).id]),
     setStatus,
   );
 
@@ -160,17 +174,127 @@ function createProjectValue(data: MemberProject) {
     () => new Map<string, ProjectFile>(files().map((item) => [item.id, item])),
   );
   const mainFile = createMemo(() => projectMainFile(paths(), configuredMain()));
+  const analyzer = new LatexAnalyzer(createAnalysisWorker);
+  const [configProblems, setConfigProblems] = createSignal<FileDiagnostic[]>(
+    [],
+  );
+  const [result, setResult] = createSignal<AnalyzeResponse>();
+  const [syntax, setSyntax] = createSignal(new Map<string, FileDiagnostic[]>());
+  const analysis = () => result()?.analysis ?? emptyAnalysis;
+  const filePaths = createMemo(() => files().map(({ path }) => path));
+  const completion = createMemo(() => latexCompletion(analysis, filePaths()));
+  const problems = createMemo(() => {
+    const open = syntax();
+    const paths = new Set(filePaths());
+    return [
+      ...analysis().problems,
+      ...configProblems(),
+      ...(result()?.lint ?? []).filter((item) => !open.has(item.path)),
+      ...Array.from(open.values()).flat(),
+    ].filter((item) => paths.has(item.path));
+  });
+
+  function publishSyntax(path: string, items: FileDiagnostic[] | undefined) {
+    setSyntax((previous) => {
+      const next = new Map(previous);
+      if (items) next.set(path, items);
+      else next.delete(path);
+      return next;
+    });
+  }
+
+  createEffect(
+    () => ({ active: session(), rules: config()?.lint?.rules }),
+    ({ active, rules }) => {
+      if (active) analyzer.setLintRules(rules);
+    },
+  );
+  createEffect(
+    () => ({ active: session(), paths: filePaths(), main: mainFile()?.path }),
+    ({ active, paths, main }) => {
+      if (active) analyzer.setProject(paths, main);
+    },
+  );
+  const sourceText = new Map(Object.entries(data.sourceContents));
+  const versions = new Map(
+    Object.entries(data.sourceVersions).map(([id, source]) => [
+      id,
+      source.objectKey,
+    ]),
+  );
+  const reads = new Map<string, AbortController>();
+  async function readSource(file: ProjectFile, objectKey?: string | null) {
+    const { id, path } = file;
+    if (file.kind !== "text" || !fileProfile(path).analyze) return;
+    reads.get(id)?.abort();
+    const live = documents?.get(id);
+    if (live?.getStatus().ready) {
+      analyzer.update(path, live.text.toString());
+      return;
+    }
+    const saved = sourceText.get(id);
+    if (saved !== undefined && objectKey === undefined) {
+      analyzer.update(path, saved);
+      return;
+    }
+    const controller = new AbortController();
+    reads.set(id, controller);
+    const { signal } = controller;
+    try {
+      const response = await fetch(sourceUrl(data.id, id, objectKey), {
+        signal,
+      });
+      if (!response.ok) throw new Error(`Could not read ${path}.`);
+      const text = await response.text();
+      if (!signal.aborted) {
+        sourceText.set(id, text);
+        analyzer.update(path, text);
+      }
+    } catch {
+      if (!signal.aborted) setStatus(`Could not analyze ${path}.`);
+    } finally {
+      if (reads.get(id) === controller) reads.delete(id);
+    }
+  }
+
+  createEffect(
+    () => ({ active: session(), sources: files() }),
+    ({ active, sources }) => {
+      if (!active) return;
+      let cancelled = false;
+      async function readSources() {
+        for (let i = 0; !cancelled && i < sources.length; i += 6) {
+          await Promise.all(
+            sources.slice(i, i + 6).map((file) => readSource(file)),
+          );
+        }
+      }
+      void readSources();
+      return () => {
+        cancelled = true;
+        for (const controller of reads.values()) controller.abort();
+        reads.clear();
+      };
+    },
+  );
+
   const configId = createMemo(() => {
     for (const [id, path] of paths()) if (path === CONFIG_FILENAME) return id;
   });
+  const [fileSelection, setFileSelection] = createSignal<string[]>([]);
   const activePanelId = createMemo(() => layout().activePanelId);
   // Editor tabs follow their file's path as it's renamed or moved.
   const dockLayout = createMemo(() => {
     let next = layout();
     for (const panel of Object.values(next.panels)) {
-      const file = filesById().get(panel.id);
-      if (file && panel.title !== file.path)
-        next = setDockPanelTitle(next, panel.id, file.path);
+      const preview = panel.component === "preview";
+      const file = filesById().get(
+        preview ? panel.id.slice("preview:".length) : panel.id,
+      );
+      if (!file) continue;
+      const title = preview ? `Preview ${file.path}` : file.path;
+      if (panel.title !== title)
+        next = setDockPanelTitle(next, panel.id, title);
     }
     return next;
   });
@@ -219,6 +343,26 @@ function createProjectValue(data: MemberProject) {
     });
   }
 
+  function setBottomOpen(open: boolean) {
+    setState((s) => {
+      s.bottomOpen = open;
+    });
+  }
+
+  /** Opens the bottom panel at a tab. */
+  function showBottomPanel(panel: BottomPanel) {
+    setState((s) => {
+      s.bottomOpen = true;
+      s.bottomPanel = panel;
+    });
+  }
+
+  /** Closes the bottom panel when it shows this tab, and shows the tab otherwise. */
+  function toggleBottomPanel(panel: BottomPanel = state.bottomPanel) {
+    if (state.bottomOpen && state.bottomPanel === panel) setBottomOpen(false);
+    else showBottomPanel(panel);
+  }
+
   function setCommentSelection(selection: CommentSelection | undefined) {
     setState((s) => {
       s.commentSelection = selection;
@@ -226,17 +370,19 @@ function createProjectValue(data: MemberProject) {
   }
 
   /** Shows a panel, opening it first when it isn't in the dock. */
-  function showPanel(panel: DockPanel) {
+  function showPanel(panel: DockPanel, keep = true) {
     setLayout((current) =>
-      current.panels[panel.id]
-        ? activateDockPanel(current, panel.id)
-        : addDockPanel(current, panel),
+      !keep
+        ? previewDockPanel(current, panel)
+        : current.panels[panel.id]
+          ? activateDockPanel(keepDockPanel(current, panel.id), panel.id)
+          : addDockPanel(current, panel),
     );
   }
 
-  function openFile(id: string) {
+  function openFile(id: string, keep = false) {
     const file = filesById().get(id);
-    if (file) showPanel(filePanel(file));
+    if (file) showPanel(filePanel(file), keep);
   }
 
   function dragFile(id: string, event: PointerEvent, el: HTMLElement) {
@@ -244,8 +390,8 @@ function createProjectValue(data: MemberProject) {
     if (file) startDockPanelDrag(el, filePanel(file), event);
   }
 
-  function openOutput(path: string) {
-    showPanel(outputPanel(path));
+  function openOutput(path: string, keep = false) {
+    showPanel(outputPanel(path), keep);
   }
 
   function dragOutput(path: string, event: PointerEvent, el: HTMLElement) {
@@ -260,8 +406,8 @@ function createProjectValue(data: MemberProject) {
     const file = filesById().get(id);
     if (!file) return;
     showPanel({
-      id: `markdown:${id}`,
-      component: "markdown",
+      id: `preview:${id}`,
+      component: "preview",
       title: `Preview ${file.path}`,
       params: { path: file.path },
     });
@@ -290,7 +436,10 @@ function createProjectValue(data: MemberProject) {
       return;
     }
     if (parse !== configParse) return;
-    const next = parseConfig(text, CONFIG_FILENAME).config;
+    const { config: next, diagnostics } = parseConfig(text, CONFIG_FILENAME);
+    setConfigProblems(
+      diagnostics.map((item) => ({ ...item, path: CONFIG_FILENAME })),
+    );
     setConfig(next);
     setConfiguredMain(next?.compile?.main ?? null);
   }
@@ -298,15 +447,23 @@ function createProjectValue(data: MemberProject) {
     void readConfigText(text);
   }
 
-  /** Keeps texfolia.toml's document open, so its settings stay current. */
-  function holdConfig() {
-    const id = configId();
-    if (id === undefined || !documents) return () => {};
-    const release = documents.hold(id);
-    const file = documents.get(id);
-    void file?.whenReady().then(() => applyConfigText(file.text.toString()));
-    return release;
-  }
+  createEffect(
+    () => session() && configId(),
+    (id) => {
+      if (!documents) return;
+      if (!id) {
+        configParse++;
+        setConfig(undefined);
+        setConfigProblems([]);
+        setConfiguredMain(null);
+        return;
+      }
+      const release = documents.hold(id);
+      const file = documents.get(id);
+      if (file?.getStatus().ready) applyConfigText(file.text.toString());
+      return release;
+    },
+  );
 
   /**
    * Sets or removes one texfolia.toml key through the file's collaborative
@@ -393,6 +550,12 @@ function createProjectValue(data: MemberProject) {
         if (signal.aborted) return;
         metadataTag = response.headers.get("ETag");
         const nextFiles = projectDocuments(next.nodes);
+        for (const [id, key] of versions) {
+          if (next.sourceVersions[id]?.objectKey !== key) sourceText.delete(id);
+        }
+        versions.clear();
+        for (const [id, source] of Object.entries(next.sourceVersions))
+          versions.set(id, source.objectKey);
         const currentIds = new Set(next.nodes.map(({ id }) => id));
         const deleted = new Set(
           state.nodes
@@ -429,15 +592,40 @@ function createProjectValue(data: MemberProject) {
     );
   }
 
+  async function formatActiveFile() {
+    const id = activePanelId();
+    if (!id) return;
+    const path = filesById().get(id)?.path;
+    if (!path || !fileProfile(path).latex) return;
+    await formatOnSave(
+      () =>
+        session() && filesById().get(id)?.path === path
+          ? documents?.get(id)
+          : undefined,
+      config()?.fmt,
+    );
+  }
+
   async function save() {
     if (!state.canWrite || !documents || state.saving || state.building) return;
-    if (mainFile() && preferences?.get().compile.onSave) return compile();
     setState((s) => {
       s.saving = true;
     });
     try {
-      await saveSources();
-      setStatus("Changes saved.");
+      let formatFailed = false;
+      try {
+        await formatActiveFile();
+      } catch {
+        formatFailed = true;
+      }
+      if (!session()) return;
+      if (mainFile() && preferences?.get().compile.onSave) {
+        await runCompile();
+      } else {
+        await saveSources();
+        setStatus("Changes saved.");
+      }
+      if (formatFailed) setStatus(`${state.status} Could not format LaTeX.`);
     } catch {
       setStatus("Could not save. Check your connection and try again.");
     } finally {
@@ -447,7 +635,13 @@ function createProjectValue(data: MemberProject) {
     }
   }
 
+  let openedFirstBuild = false;
+
   async function compile(options: { auto?: boolean } = {}) {
+    if (!state.saving) await runCompile(options);
+  }
+
+  async function runCompile(options: { auto?: boolean } = {}) {
     const path = mainFile()?.path;
     const socket = connection;
     if (
@@ -485,13 +679,13 @@ function createProjectValue(data: MemberProject) {
             isCurrentBuild(preview.build(), currentBuild) ||
             !preview.build()?.current
           ) {
-            preview.apply({ type: "preview", pdf, build: currentBuild });
+            preview.apply({
+              type: "preview",
+              pdf,
+              build: currentBuild,
+            });
           }
         },
-      });
-      const diagnostics = toolchainDiagnostics(result.diagnostics);
-      setState((s) => {
-        s.diagnostics = diagnostics;
       });
       if ("error" in result) {
         setStatus(result.error);
@@ -506,6 +700,12 @@ function createProjectValue(data: MemberProject) {
             pdf: result.pdf,
             build: currentBuild,
           });
+          if (!openedFirstBuild) {
+            openedFirstBuild = true;
+            const output = result.pdf.name;
+            if (!layout().panels[outputPanel(output).id])
+              openOutput(output, true);
+          }
           if (lastEditAt === startedAfterEdit) {
             setState((s) => {
               s.sourceChanged = false;
@@ -537,6 +737,8 @@ function createProjectValue(data: MemberProject) {
     setState((s) => {
       s.pdfTarget = target ?? undefined;
     });
+    const output = preview.path();
+    if (target && output) openOutput(output, true);
     if (!target) setStatus("No PDF location was found for this line.");
   }
 
@@ -577,7 +779,15 @@ function createProjectValue(data: MemberProject) {
       projectId: data.id,
       userId: data.userId,
       connection,
+      onLocalEdit(id) {
+        if (layout().panels[id]?.preview)
+          setLayout((current) => keepDockPanel(current, id));
+      },
       onChange(id, value, local) {
+        sourceText.set(id, value);
+        reads.get(id)?.abort();
+        const path = filesById().get(id)?.path;
+        if (path && fileProfile(path).analyze) analyzer.update(path, value);
         if (id === configId()) applyConfigText(value);
         if (!local) return;
         lastEditAt = performance.now();
@@ -589,7 +799,9 @@ function createProjectValue(data: MemberProject) {
       },
       onSaved: () => {},
       onClose: () => {},
-      onDocuments: () => {},
+      onDocuments: () => {
+        if (documents) setOpenDocuments(documents.snapshot());
+      },
     });
     documents.update({
       canWrite: data.canWrite,
@@ -616,20 +828,26 @@ function createProjectValue(data: MemberProject) {
       registerShortcut("mod+shift+u", () => toggleRightPanel("collaboration")),
       registerShortcut("mod+shift+g", () => toggleRightPanel("git")),
       registerShortcut("mod+shift+e", () => toggleRightPanel("project")),
+      registerShortcut("mod+j", () => toggleBottomPanel()),
+      registerShortcut("mod+shift+m", () => toggleBottomPanel("problems")),
     ];
 
+    analyzer.open(setResult);
     setSession({ documents, preferences: account.account.store });
 
     metadata = new AbortController();
     const unsubscribe = events.subscribe((event) => {
+      if (event.kind === "metadata" && event.source) {
+        const { nodeId, objectKey } = event.source;
+        versions.set(nodeId, objectKey);
+        const file = filesById().get(nodeId);
+        if (file && !documents?.get(nodeId)?.getStatus().ready) {
+          sourceText.delete(nodeId);
+          void readSource(file, objectKey);
+        }
+      }
       if (event.kind === "snapshot") {
         preview.setBuild(event.snapshot);
-        const diagnostics = toolchainDiagnostics(
-          event.snapshot.current?.diagnostics ?? [],
-        );
-        setState((s) => {
-          s.diagnostics = diagnostics;
-        });
       }
       if (
         state.rightPanel === "collaboration" &&
@@ -654,6 +872,7 @@ function createProjectValue(data: MemberProject) {
       build?.abort();
       syncTex?.terminate();
       syncTex = undefined;
+      analyzer.close();
       setSession(undefined);
       account.release();
       documents?.destroy();
@@ -676,15 +895,26 @@ function createProjectValue(data: MemberProject) {
     layout: dockLayout,
     setLayout,
     activePanelId,
+    fileSelection,
+    setFileSelection,
     session,
+    openDocuments,
+    savedText: (id: string) => sourceText.get(id),
     files,
     filesById,
     paths,
     mainFile,
     preview,
     syncTexUrl,
+    problems,
+    publishSyntax,
+    get completion() {
+      return completion();
+    },
     problemsForPath: (path: string) =>
-      state.diagnostics.filter((diagnostic) => diagnostic.path === path),
+      path === CONFIG_FILENAME
+        ? configProblems()
+        : analysis().problems.filter((diagnostic) => diagnostic.path === path),
     outputUrl: (path: string) => {
       const file = preview
         .build()
@@ -695,6 +925,9 @@ function createProjectValue(data: MemberProject) {
     setLeftOpen,
     setRightPanel,
     toggleRightPanel,
+    setBottomOpen,
+    showBottomPanel,
+    toggleBottomPanel,
     setCommentSelection,
     openFile,
     dragFile,
@@ -707,7 +940,6 @@ function createProjectValue(data: MemberProject) {
     showInPdf,
     showInSource,
     refreshFiles,
-    holdConfig,
     editConfig,
     searchSources,
     saveSources,

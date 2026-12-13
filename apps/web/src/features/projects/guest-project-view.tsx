@@ -1,9 +1,11 @@
 import { Button } from "@ui-sdk/solid/button";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { usePageTheme } from "#/features/editor/themes/use-page-theme";
 import type { GuestProject } from "#/features/projects/load";
 
 export function GuestProjectView(props: { project: GuestProject }) {
+  usePageTheme(() => undefined);
   const project = props.project;
   const [file, setFile] = createSignal<GuestProject["documents"][number]>();
   const [text, setText] = createSignal("");

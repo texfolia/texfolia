@@ -37,6 +37,7 @@ export function ProjectHeader() {
           disabled={
             !project.state.canWrite ||
             !project.mainFile() ||
+            project.state.saving ||
             project.state.building
           }
           onClick={() => void project.compile()}

@@ -376,6 +376,7 @@ test("submission carries the browser job ID and preview reports only once after 
 
     if (!("pdf" in result)) throw new Error(result.error);
 
+    expect(result.pdf.name).toBe("main.pdf");
     expect(await result.pdf.text()).toBe("%PDF-1.5");
     expect(reports).toHaveLength(0);
 

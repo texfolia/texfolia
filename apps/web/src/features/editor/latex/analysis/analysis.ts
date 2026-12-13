@@ -2,6 +2,7 @@ import {
   type Diagnostic,
   type FileDiagnostic,
   LineIndex,
+  type LintConfig,
   rangeOf,
 } from "@texfolia/latex";
 import { maskLatexSource, type WordCount } from "@texfolia/latex-prose";
@@ -358,9 +359,14 @@ export type TextDelta = {
   insert: string;
 };
 
+/** Lint rule levels, as in texfolia.toml's `[lint.rules]`. */
+export type LintRules = LintConfig["rules"];
+
 export type AnalyzeRequest = {
   revision: number;
   paths: string[];
+  /** The project's lint rule levels; a change lints every file again. */
+  lintRules?: LintRules;
   /** Root file for the word count. */
   main?: string;
   updates: Array<[path: string, text: string]>;
@@ -370,6 +376,8 @@ export type AnalyzeRequest = {
 export type AnalyzeResponse = {
   revision: number;
   analysis: LatexAnalysis;
+  /** Every LaTeX file's lint problems, as the editor's live linter finds them. */
+  lint: FileDiagnostic[];
   words: WordCount;
   outline: OutlineEntry[];
 };

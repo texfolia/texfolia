@@ -1,3 +1,5 @@
+import { isLatexFilename } from "@texfolia/codemirror-lang-latex";
+import type { FileDiagnostic } from "@texfolia/latex";
 import {
   countWords,
   ProseDocument,
@@ -8,6 +10,7 @@ import {
   type AnalysisDocument,
   createAnalysisDocument,
   isLintReady,
+  lint,
   type OutlineItem,
 } from "@texfolia/lint";
 
@@ -16,6 +19,7 @@ import {
   type AnalyzeRequest,
   type AnalyzeWorkerResponse,
   type FileSymbols,
+  type LintRules,
   scanFile,
   type TextDelta,
 } from "./analysis";
@@ -62,6 +66,10 @@ export function createProjectAnalysisWorker(
   const words = new Map<string, WordEvent[]>();
   // Each file's prose, which updates parse again only what changed.
   const prose = new Map<string, ProseDocument>();
+  // Each file's lint problems, linted again when it or the rules change.
+  const lintProblems = new Map<string, FileDiagnostic[]>();
+  let lintRules: LintRules | undefined;
+  let lintRulesKey = "";
   let latest: AnalyzeRequest | undefined;
   let packages: PackageCommands = {};
   let catalogVersion = 0;
@@ -100,6 +108,7 @@ export function createProjectAnalysisWorker(
     respond({
       revision,
       analysis,
+      lint: [...lintProblems.values()].flat(),
       words: countWords(words, main),
       outline: computeOutline(main),
     });
@@ -111,6 +120,21 @@ export function createProjectAnalysisWorker(
     if (document) document.setText(text);
     else prose.set(path, (document = new ProseDocument(text)));
     words.set(path, wordEvents(document));
+  }
+
+  function updateLint(path: string, text: string) {
+    if (!isLatexFilename(path) || !isLintReady()) return;
+    try {
+      lintProblems.set(
+        path,
+        lint(text, { rules: lintRules, path }).map((problem) => ({
+          ...problem,
+          path,
+        })),
+      );
+    } catch {
+      lintProblems.delete(path);
+    }
   }
 
   function updateFile(
@@ -140,6 +164,7 @@ export function createProjectAnalysisWorker(
       files.set(path, scanFile(path, text));
     }
     updateProse(path, text);
+    updateLint(path, text);
   }
 
   return {
@@ -153,7 +178,14 @@ export function createProjectAnalysisWorker(
           outlineItems.delete(path);
           words.delete(path);
           prose.delete(path);
+          lintProblems.delete(path);
         }
+      const rulesKey = JSON.stringify(request.lintRules ?? {});
+      if (rulesKey !== lintRulesKey) {
+        lintRulesKey = rulesKey;
+        lintRules = request.lintRules;
+        for (const [path, file] of files) updateLint(path, file.text);
+      }
       const useWasm = isLintReady();
       for (const [path, text] of request.updates)
         updateFile(path, text, useWasm);
@@ -179,6 +211,7 @@ export function createProjectAnalysisWorker(
       files.clear();
       words.clear();
       prose.clear();
+      lintProblems.clear();
       lastPackagesKey = undefined;
     },
   };

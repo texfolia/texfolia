@@ -28,7 +28,9 @@ export type ProjectContextAction =
   | "expand-all"
   | "collapse-all"
   | "rename"
-  | "delete";
+  | "delete"
+  | "undo"
+  | "redo";
 
 export const projectShortcuts = {
   cut: "mod+x",
@@ -38,6 +40,8 @@ export const projectShortcuts = {
   "copy-path": "mod+alt+c",
   rename: "f2",
   delete: "delete mod+backspace",
+  undo: "mod+z",
+  redo: "mod+shift+z",
 } as const satisfies Partial<Record<ProjectContextAction, string>>;
 
 // These open an editor or a dialog, which needs the menu closed and focus back first.
@@ -46,6 +50,8 @@ const afterClose = new Set<ProjectContextAction>([
   "new-folder",
   "rename",
   "delete",
+  "undo",
+  "redo",
 ]);
 
 export type ProjectMenuController = ReturnType<
@@ -57,6 +63,8 @@ export function ProjectContextMenu(props: {
   projectName: string;
   canWrite: boolean;
   canPaste: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   canPreview: (node: ProjectNode) => boolean;
   onAction: (action: ProjectContextAction, node: ProjectNode) => unknown;
 }) {
@@ -165,6 +173,25 @@ export function ProjectContextMenu(props: {
                         <MenuItem value="expand-all">Expand all</MenuItem>
                         <MenuItem value="collapse-all">Collapse all</MenuItem>
                       </Show>
+                    </MenuGroup>
+                  </Show>
+                  <Show when={props.canWrite}>
+                    <MenuSeparator />
+                    <MenuGroup>
+                      <MenuItem
+                        value="undo"
+                        shortcut={projectShortcuts.undo}
+                        disabled={!props.canUndo}
+                      >
+                        Undo move
+                      </MenuItem>
+                      <MenuItem
+                        value="redo"
+                        shortcut={projectShortcuts.redo}
+                        disabled={!props.canRedo}
+                      >
+                        Redo move
+                      </MenuItem>
                     </MenuGroup>
                   </Show>
                   <Show when={canEdit()}>

@@ -33,6 +33,7 @@ export class CollaborativeDocuments {
       connection?: CollaborationConnection;
       /** How long a released document stays connected, so reopening is cheap. */
       closeDelayMs?: number;
+      onLocalEdit?: (id: string) => void;
       onChange: (id: string, value: string, local: boolean | undefined) => void;
       onSaved: (id: string, saved: Saved, file: CollaborativeFile) => void;
       /** Called before a document closes, while its text can still be read. */
@@ -174,6 +175,7 @@ export class CollaborativeDocuments {
       canWrite: this.project.canWrite,
       connection: this.connection,
       debounceText: true,
+      onLocalEdit: () => this.options.onLocalEdit?.(id),
       onSaved: (saved) => {
         this.options.onSaved(id, saved, file);
         this.scheduleClose(id);

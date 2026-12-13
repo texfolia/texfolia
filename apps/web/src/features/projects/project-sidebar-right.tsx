@@ -3,7 +3,7 @@ import { Match, Switch } from "solid-js";
 import { CollaborationPanel } from "#/features/collaboration/collaboration-panel";
 import { OutlinePanel } from "#/features/editor/outline-panel";
 import { GitPanel } from "#/features/git/git-panel";
-import { ProjectPanel } from "#/features/projects/project-panel";
+import { ProjectFilesPanel } from "#/features/projects/project-files-panel";
 import { useProject } from "#/features/projects/project-provider";
 
 export function ProjectSidebarRight() {
@@ -43,7 +43,7 @@ export function ProjectSidebarRight() {
           />
         </Match>
         <Match when={project.state.rightPanel === "project"}>
-          <ProjectPanel />
+          <ProjectFilesPanel />
         </Match>
       </Switch>
     </aside>

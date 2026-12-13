@@ -8,8 +8,10 @@ import {
 import { createMemo, Match, Show, Switch } from "solid-js";
 
 import { AppShell } from "#/components/sidebar/app-sidebar";
+import { usePageTheme } from "#/features/editor/themes/use-page-theme";
 import { GuestProjectView } from "#/features/projects/guest-project-view";
 import { loadProject, type MemberProject } from "#/features/projects/load";
+import { ProjectBottomPanel } from "#/features/projects/project-bottom-panel";
 import { ProjectDock } from "#/features/projects/project-dock";
 import { ProjectFooter } from "#/features/projects/project-footer";
 import { ProjectHeader } from "#/features/projects/project-header";
@@ -35,6 +37,7 @@ export const route = {
 function ProjectLayout() {
   const project = useProject();
   const settings = createSettingsDialogController();
+  usePageTheme(() => project.session()?.preferences);
 
   return (
     <AppShell
@@ -61,7 +64,24 @@ function ProjectLayout() {
           minSize={30}
           class="flex min-h-0 flex-col overflow-hidden p-0"
         >
-          <ProjectDock />
+          <Resizable orientation="vertical" class="min-h-0 flex-1">
+            <ResizablePanel
+              minSize={20}
+              class="flex min-h-0 flex-col overflow-hidden p-0"
+            >
+              <ProjectDock />
+            </ResizablePanel>
+            <Show when={project.state.bottomOpen}>
+              <ResizableHandle aria-label="Resize bottom panel" />
+              <ResizablePanel
+                defaultSize={30}
+                minSize={12}
+                class="flex min-h-0 flex-col overflow-hidden p-0"
+              >
+                <ProjectBottomPanel />
+              </ResizablePanel>
+            </Show>
+          </Resizable>
         </ResizablePanel>
         <Show when={project.state.rightPanel}>
           <ResizableHandle aria-label="Resize project sidebar" />

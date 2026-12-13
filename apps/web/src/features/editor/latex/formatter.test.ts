@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 
-import { defaultFormatSettings, type FormatRequest } from "./format";
+import {
+  defaultFormatSettings,
+  formatOnSave,
+  type FormatRequest,
+} from "./format";
 import { createLatexFormatter } from "./formatter";
 
 function fakeWorker() {
@@ -63,3 +67,45 @@ for (const failure of ["onerror", "onmessageerror"] as const)
 
     expect(await retried).toEqual([]);
   });
+
+test("save applies the configured formatter's edits in one transaction", async () => {
+  const changes = [{ from: 0, to: 0, insert: "    " }];
+  const applied: unknown[] = [];
+  const file = {
+    getStatus: () => ({ ready: true, canWrite: true }),
+    text: "item",
+    applyEdits: (edits: unknown) => Boolean(applied.push(edits)),
+  };
+  await formatOnSave(
+    () => file,
+    { tabsize: 4 },
+    async (source, options) => {
+      expect(source).toBe("item");
+      expect(options.indent).toBe(4);
+
+      return changes;
+    },
+  );
+
+  expect(applied).toEqual([changes]);
+});
+
+test("save discards stale edits when a collaborator types during formatting", async () => {
+  const file = {
+    getStatus: () => ({ ready: true, canWrite: true }),
+    text: "original",
+    applyEdits: () => {
+      throw new Error("Applied stale changes");
+    },
+  };
+  await formatOnSave(
+    () => file,
+    undefined,
+    async () => {
+      file.text = "new content";
+      return [{ from: 0, to: 8, insert: "formatted" }];
+    },
+  );
+
+  expect(file.text).toBe("new content");
+});

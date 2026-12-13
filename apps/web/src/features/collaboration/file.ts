@@ -134,6 +134,7 @@ export class CollaborativeFile {
        * whole text on every keystroke costs time in long files. Off when unset.
        */
       debounceText?: boolean;
+      onLocalEdit?: () => void;
       onSaved?: (saved: Saved) => void;
     },
   ) {
@@ -237,6 +238,7 @@ export class CollaborativeFile {
     if (origin === this.persistence && this.synchronized)
       this.cacheAddedAfterSync = true;
     if (local) {
+      this.options.onLocalEdit?.();
       this.localRevision++;
       // localStorage writes block, so only the first edit since the server
       // acknowledged the last ones writes the marker.
@@ -520,7 +522,8 @@ export class CollaborativeFile {
   async replace(value: string) {
     if (!this.status.ready || !this.status.canWrite)
       throw new Error("Wait for this file to synchronize before editing.");
-    const { formatChanges } = await import("#/features/editor/latex/format-changes");
+    const { formatChanges } =
+      await import("#/features/editor/latex/format-changes");
     if (this.destroyed || !this.status.ready || !this.status.canWrite) return;
     this.doc.transact(() => {
       for (const change of formatChanges(

@@ -199,10 +199,7 @@ function SettingsBody(props: {
   query: string;
   onQuery: (query: string) => void;
 }) {
-  const project = useProject();
   const [error, setError] = createSignal("");
-
-  onSettled(() => project.holdConfig());
 
   return (
     <Tabs

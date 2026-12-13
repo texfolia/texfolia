@@ -23,6 +23,7 @@ import {
 } from "#/features/projects/tree-actions";
 import { writeProjectFiles } from "#/features/projects/write-files.server";
 import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import { withBuckets } from "#/lib/storage/buckets";
 
 const changeFileSchema = v.union([
   v.intersect([v.object({ type: v.literal("create") }), createNodeSchema]),
@@ -55,7 +56,7 @@ export async function changeFile(input: FileChange) {
         db,
         ownerId: userId,
         data,
-        bucket: env.SOURCES,
+        bucket: withBuckets(env).SOURCES,
       });
     case "rename":
       await renameProjectNode({ db, userId, data });
@@ -113,7 +114,7 @@ async function ignoreProjectNode({
     ? new TextDecoder().decode(
         await readProjectSource({
           db,
-          bucket: env.SOURCES,
+          bucket: withBuckets(env).SOURCES,
           userId,
           projectId,
           nodeId: existing.id,
@@ -124,7 +125,7 @@ async function ignoreProjectNode({
   if (next === null) return;
   await writeProjectFiles({
     db,
-    env,
+    env: withBuckets(env),
     projectId,
     userId,
     agentName: userName,

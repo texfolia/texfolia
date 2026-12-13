@@ -56,6 +56,15 @@ export function CommandPalette() {
       case "panel-project":
         project.setRightPanel("project");
         break;
+      case "toggle-bottom":
+        project.toggleBottomPanel();
+        break;
+      case "panel-problems":
+        project.showBottomPanel("problems");
+        break;
+      case "panel-output":
+        project.showBottomPanel("output");
+        break;
     }
   }
 
@@ -129,6 +138,15 @@ export function CommandPalette() {
                 Show Project panel
                 <CommandShortcut />
               </CommandItem>
+              <CommandItem value="toggle-bottom" shortcut="mod+j">
+                Toggle bottom panel
+                <CommandShortcut />
+              </CommandItem>
+              <CommandItem value="panel-problems" shortcut="mod+shift+m">
+                Show Problems
+                <CommandShortcut />
+              </CommandItem>
+              <CommandItem value="panel-output">Show Output</CommandItem>
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup>

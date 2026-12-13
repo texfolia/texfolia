@@ -1,22 +1,19 @@
-import {
-  defaultKeymap,
-  indentWithTab,
-  isolateHistory,
-} from "@codemirror/commands";
+import type { CompletionSource } from "@codemirror/autocomplete";
+import { defaultKeymap, isolateHistory } from "@codemirror/commands";
 import { bracketMatching, indentUnit } from "@codemirror/language";
-import { openLintPanel } from "@codemirror/lint";
+import { setDiagnostics } from "@codemirror/lint";
 import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import {
+  highlightActiveLine,
+  highlightActiveLineGutter,
   drawSelection,
   EditorView,
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import {
-  isLatexFilename,
-  languageForFilename,
-} from "@texfolia/codemirror-lang-latex";
+import { toCodeMirrorDiagnostic } from "@texfolia/codemirror-lang-latex";
+import { CONFIG_FILENAME } from "@texfolia/latex";
 import { Button } from "@ui-sdk/solid/button";
 import {
   Dialog,
@@ -76,13 +73,21 @@ import {
   personalDictionaryHas,
 } from "#/features/settings/settings.schema";
 
+import type { FileProfile } from "./file-profile";
+import { sourceExtensions } from "./source-extensions";
+
 export type SourceReveal =
   | { kind: "comment"; anchor: CommentAnchor }
   | { kind: "line"; line: number };
 
 export function SourceEditor(props: {
   file: CollaborativeFile;
+  savedText?: string;
   path: string;
+  profile: FileProfile;
+  completion: CompletionSource;
+  onProblems: () => void;
+  publishSyntax: (items: FileDiagnostic[] | undefined) => void;
   preferences: AccountSettingsStore;
   onError: (message: string) => void;
   onComment?: (selection: Omit<CommentSelection, "nodeId">) => void;
@@ -91,6 +96,8 @@ export function SourceEditor(props: {
   toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
 }) {
+  const [opening, setOpening] = createSignal(true);
+  const [openError, setOpenError] = createSignal("");
   let container: HTMLDivElement | undefined;
   let view: EditorView | undefined;
   let revealed: SourceReveal | undefined;
@@ -101,8 +108,7 @@ export function SourceEditor(props: {
   const [formatting, setFormatting] = createSignal(false);
   const [symbolsOpen, setSymbolsOpen] = createSignal(false);
   const [symbolQuery, setSymbolQuery] = createSignal("");
-  const latex = isLatexFilename(props.path);
-  const proseLatex = /\.(?:tex|ltx)$/i.test(props.path);
+  const { latex, spelling: proseLatex } = props.profile;
   const formatSettings = () =>
     withFmtConfig(defaultFormatSettings, props.toolchain?.fmt);
   const matchingSymbols = createMemo(() =>
@@ -152,7 +158,13 @@ export function SourceEditor(props: {
   }
 
   function reveal(target: SourceReveal | undefined) {
-    if (!view || !target || target === revealed) return;
+    if (
+      !view ||
+      !props.file.getStatus().ready ||
+      !target ||
+      target === revealed
+    )
+      return;
     const range =
       target.kind === "comment"
         ? resolveCommentAnchor(props.file.text, target.anchor)
@@ -209,7 +221,6 @@ export function SourceEditor(props: {
     let unsubscribePreferences: (() => void) | undefined;
     let notifyDictionary: (() => void) | undefined;
     let cancelled = false;
-    let unsubscribe: (() => void) | undefined;
     const readMacros = cachedLatexMacros(
       () => view?.state.doc.toString() ?? "",
     );
@@ -234,10 +245,16 @@ export function SourceEditor(props: {
       return mathPreview({ getMacros: readMacros });
     }
 
-    const writable = () => [
-      EditorState.readOnly.of(!file.getStatus().canWrite),
-      EditorView.editable.of(file.getStatus().canWrite),
-    ];
+    const writable = () => {
+      const { ready, canWrite } = file.getStatus();
+      return [
+        EditorState.readOnly.of(!ready || !canWrite),
+        EditorView.editable.of(ready && canWrite),
+      ];
+    };
+    const collaboration = new Compartment();
+    const sync = () =>
+      yCollab(file.text, file.awareness, { undoManager: file.undoManager });
 
     function updateKeymap(editor: EditorView) {
       const preference = props.preferences.get().editor.keymap;
@@ -267,184 +284,208 @@ export function SourceEditor(props: {
     };
     colorQuery.addEventListener("change", onColorSchemeChange);
 
-    void file
-      .whenReady()
-      .then(() => {
-        const language = languageForFilename(props.path);
-        if (cancelled) return;
-        view = new EditorView({
-          parent,
-          doc: file.text.toString(),
-          extensions: [
-            lineNumbers(),
-            drawSelection(),
-            search(),
-            indentUnit.of(" ".repeat(formatSettings().indent)),
-            keymapHistory.of({
-              undo: () => file.undoManager.undo(),
-              redo: () => file.undoManager.redo(),
-            }),
-            modalKeys.of([]),
-            Prec.high(
-              keymap.of([
-                {
-                  key: "Alt-Shift-f",
-                  run: () => {
-                    if (!latex || !editable()) return false;
-                    format();
-                    return true;
-                  },
-                },
-              ]),
+    let attached = false;
+    function mount(doc: string) {
+      attached = file.getStatus().ready;
+      const { language, extensions } = sourceExtensions(
+        props.path,
+        props.profile,
+        () => {
+          if (!editable()) return false;
+          format();
+          return true;
+        },
+      );
+      if (cancelled) return;
+      view = new EditorView({
+        parent,
+        doc,
+        extensions: [
+          lineNumbers(),
+          drawSelection(),
+          highlightActiveLine(),
+          highlightActiveLineGutter(),
+          ...extensions,
+          search(),
+          indentUnit.of(" ".repeat(formatSettings().indent)),
+          keymapHistory.of({
+            undo: () => file.undoManager.undo(),
+            redo: () => file.undoManager.redo(),
+          }),
+          modalKeys.of([]),
+          keymap.of([...searchKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),
+          bracketMatching(),
+          themeCompartment.of(activeTheme()),
+          EditorView.contentAttributes.of({
+            "aria-label": `Source for ${props.path}`,
+          }),
+          EditorView.updateListener.of(({ state, selectionSet }) => {
+            if (selectionSet) setHasSelection(!state.selection.main.empty);
+          }),
+          preferences.of(editorPreferences()),
+          mathCompartment.of(activeMathPreview()),
+          spellingCompartment.of([]),
+          compartment.of(writable()),
+          collaboration.of(attached ? sync() : []),
+          languageExtension.of(language),
+        ],
+      });
+      const editor = view;
+      setOpening(false);
+      if (props.path === CONFIG_FILENAME) {
+        refreshLint = () =>
+          editor.dispatch(
+            setDiagnostics(
+              editor.state,
+              props.problems.map((item) =>
+                toCodeMirrorDiagnostic(editor.state, item),
+              ),
             ),
-            keymap.of([
-              ...searchKeymap,
-              ...yUndoManagerKeymap,
-              indentWithTab,
-              ...defaultKeymap,
-            ]),
-            bracketMatching(),
-            themeCompartment.of(activeTheme()),
-            EditorView.contentAttributes.of({
-              "aria-label": `Source for ${props.path}`,
-            }),
-            EditorView.updateListener.of(({ state, selectionSet }) => {
-              if (selectionSet) setHasSelection(!state.selection.main.empty);
-            }),
-            preferences.of(editorPreferences()),
-            mathCompartment.of(activeMathPreview()),
-            spellingCompartment.of([]),
-            compartment.of(writable()),
-            yCollab(file.text, file.awareness, {
-              undoManager: file.undoManager,
-            }),
-            languageExtension.of(language ?? []),
+          );
+        refreshLint();
+      }
+      setEditable(attached && file.getStatus().canWrite);
+      updateKeymap(editor);
+      if (latex)
+        void import("#/features/editor/latex/language").then(
+          ({ editorLanguage, projectProblemsChanged }) => {
+            if (view !== editor) return;
+            refreshLint = () =>
+              editor.dispatch({ effects: projectProblemsChanged.of() });
+            editor.dispatch({
+              effects: languageExtension.reconfigure(
+                editorLanguage({
+                  filename: props.path,
+                  getProblems: () => props.problems,
+                  getLintRules: () => props.toolchain?.lint?.rules,
+                  getLintDelay: () => props.preferences.get().editor.lintDelay,
+                  completion: (context) => props.completion(context),
+                  publishSyntax: (items) => props.publishSyntax(items),
+                }),
+              ),
+            });
+          },
+          () => {
+            if (view === editor)
+              props.onError("Could not load LaTeX diagnostics.");
+          },
+        );
+      let appliedSpelling = "";
+      applySpelling = () => {
+        const { language, grammar } = resolveSpelling(
+          props.toolchain?.spelling,
+          props.preferences.get().spelling,
+        );
+        const applied = `${language}:${grammar}`;
+        if (!proseLatex || applied === appliedSpelling) return;
+        appliedSpelling = applied;
+        if (language === "off") {
+          notifyDictionary = undefined;
+          editor.dispatch({ effects: spellingCompartment.reconfigure([]) });
+          return;
+        }
+        void Promise.all([
+          import("#/features/editor/spelling/checker"),
+          import("#/features/editor/spelling/editor"),
+        ]).then(
+          ([
+            { browserProseChecker },
+            { personalDictionaryChanged, spellcheck },
+          ]) => {
+            if (view !== editor || appliedSpelling !== applied) return;
+            notifyDictionary = () =>
+              editor.dispatch({ effects: personalDictionaryChanged.of() });
+            editor.dispatch({
+              effects: spellingCompartment.reconfigure(
+                spellcheck({
+                  language,
+                  grammar,
+                  checker: browserProseChecker(),
+                  isKnown: (word) =>
+                    personalDictionaryHas(
+                      new Set(props.preferences.get().spelling.words),
+                      word,
+                    ),
+                  addWord: (word) => {
+                    const current = props.preferences.saved();
+                    void props.preferences.save({
+                      ...current,
+                      spelling: {
+                        ...current.spelling,
+                        words: addPersonalWord(current.spelling.words, word),
+                      },
+                    });
+                  },
+                  onError: props.onError,
+                }),
+              ),
+            });
+          },
+          () => {
+            if (view === editor)
+              props.onError("Could not load spell checking.");
+          },
+        );
+      };
+      applySpelling();
+      let lastWords = props.preferences.get().spelling.words;
+      unsubscribePreferences = props.preferences.subscribe(() => {
+        editor.dispatch({
+          effects: [
+            preferences.reconfigure(editorPreferences()),
+            themeCompartment.reconfigure(activeTheme()),
+            mathCompartment.reconfigure(activeMathPreview()),
           ],
         });
-        const editor = view;
-        setEditable(file.getStatus().canWrite);
         updateKeymap(editor);
-        if (latex)
-          void import("#/features/editor/latex/language").then(
-            ({ editorLanguage, projectProblemsChanged }) => {
-              if (view !== editor) return;
-              refreshLint = () =>
-                editor.dispatch({ effects: projectProblemsChanged.of() });
-              editor.dispatch({
-                effects: languageExtension.reconfigure(
-                  editorLanguage({
-                    filename: props.path,
-                    getProblems: () => props.problems,
-                    getLintRules: () => props.toolchain?.lint?.rules,
-                    getLintDelay: () =>
-                      props.preferences.get().editor.lintDelay,
-                    publishSyntax: () => {},
-                  }),
-                ),
-              });
-            },
-            () => {
-              if (view === editor)
-                props.onError("Could not load LaTeX diagnostics.");
-            },
-          );
-        let appliedSpelling = "";
-        applySpelling = () => {
-          const { language, grammar } = resolveSpelling(
-            props.toolchain?.spelling,
-            props.preferences.get().spelling,
-          );
-          const applied = `${language}:${grammar}`;
-          if (!proseLatex || applied === appliedSpelling) return;
-          appliedSpelling = applied;
-          if (language === "off") {
-            notifyDictionary = undefined;
-            editor.dispatch({ effects: spellingCompartment.reconfigure([]) });
-            return;
-          }
-          void Promise.all([
-            import("#/features/editor/spelling/checker"),
-            import("#/features/editor/spelling/editor"),
-          ]).then(
-            ([
-              { browserProseChecker },
-              { personalDictionaryChanged, spellcheck },
-            ]) => {
-              if (view !== editor || appliedSpelling !== applied) return;
-              notifyDictionary = () =>
-                editor.dispatch({ effects: personalDictionaryChanged.of() });
-              editor.dispatch({
-                effects: spellingCompartment.reconfigure(
-                  spellcheck({
-                    language,
-                    grammar,
-                    checker: browserProseChecker(),
-                    isKnown: (word) =>
-                      personalDictionaryHas(
-                        new Set(props.preferences.get().spelling.words),
-                        word,
-                      ),
-                    addWord: (word) => {
-                      const current = props.preferences.saved();
-                      void props.preferences.save({
-                        ...current,
-                        spelling: {
-                          ...current.spelling,
-                          words: addPersonalWord(current.spelling.words, word),
-                        },
-                      });
-                    },
-                    onError: props.onError,
-                  }),
-                ),
-              });
-            },
-            () => {
-              if (view === editor)
-                props.onError("Could not load spell checking.");
-            },
-          );
-        };
-        applySpelling();
-        let lastWords = props.preferences.get().spelling.words;
-        unsubscribePreferences = props.preferences.subscribe(() => {
-          editor.dispatch({
-            effects: [
-              preferences.reconfigure(editorPreferences()),
-              themeCompartment.reconfigure(activeTheme()),
-              mathCompartment.reconfigure(activeMathPreview()),
-            ],
-          });
-          updateKeymap(editor);
-          applySpelling?.();
-          const nextWords = props.preferences.get().spelling.words;
-          if (nextWords !== lastWords) {
-            lastWords = nextWords;
-            notifyDictionary?.();
-          }
-        });
-        unsubscribe = file.subscribe(() => {
-          setEditable(file.getStatus().canWrite);
-          view?.dispatch({ effects: compartment.reconfigure(writable()) });
-          reveal(props.reveal);
-        });
-        reveal(props.reveal);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled)
-          props.onError(
-            error instanceof Error
-              ? error.message
-              : "Could not open the editor.",
-          );
+        applySpelling?.();
+        const nextWords = props.preferences.get().spelling.words;
+        if (nextWords !== lastWords) {
+          lastWords = nextWords;
+          notifyDictionary?.();
+        }
       });
+    }
+
+    function updateDocument() {
+      if (cancelled) return;
+      const { ready, canWrite, error } = file.getStatus();
+      setOpenError(error);
+      setOpening(!ready && props.savedText === undefined && !error);
+      if (!view) {
+        const text = ready ? file.text.toString() : props.savedText;
+        if (text === undefined) return;
+        mount(text);
+      } else if (ready && !attached) {
+        // Reconcile the snapshot before attaching Yjs so it never becomes a local edit.
+        const text = file.text.toString();
+        if (text !== view.state.doc.toString())
+          view.dispatch({
+            changes: { from: 0, to: view.state.doc.length, insert: text },
+          });
+        attached = true;
+        view.dispatch({
+          effects: [
+            collaboration.reconfigure(sync()),
+            compartment.reconfigure(writable()),
+          ],
+        });
+      } else if (attached && editable() !== canWrite) {
+        view.dispatch({ effects: compartment.reconfigure(writable()) });
+      }
+      setEditable(ready && canWrite);
+      if (ready) reveal(props.reveal);
+    }
+    const unsubscribe = file.subscribe(updateDocument);
+    queueMicrotask(updateDocument);
 
     return () => {
       cancelled = true;
       colorQuery.removeEventListener("change", onColorSchemeChange);
       unsubscribePreferences?.();
-      unsubscribe?.();
+      unsubscribe();
       view?.destroy();
+      if (latex) props.publishSyntax(undefined);
       view = undefined;
       refreshLint = undefined;
       applySpelling = undefined;
@@ -453,7 +494,7 @@ export function SourceEditor(props: {
   });
 
   return (
-    <div class="flex h-full min-h-0 flex-col">
+    <div class="flex min-h-0 flex-1 flex-col">
       <div class="border-divider flex flex-wrap gap-2 border-b p-2">
         <Button
           class="secondary"
@@ -466,7 +507,7 @@ export function SourceEditor(props: {
         <Show when={props.onComment}>
           <Button
             class="secondary"
-            disabled={!hasSelection()}
+            disabled={!hasSelection() || !props.file.getStatus().ready}
             onClick={comment}
           >
             Comment on selection
@@ -480,12 +521,7 @@ export function SourceEditor(props: {
           >
             Format document
           </Button>
-          <Button
-            class="secondary"
-            onClick={() => {
-              if (view) openLintPanel(view);
-            }}
-          >
+          <Button class="secondary" onClick={props.onProblems}>
             Problems
           </Button>
           <Dialog
@@ -549,8 +585,18 @@ export function SourceEditor(props: {
           </Show>
         </Show>
       </div>
+      <Show when={opening()}>
+        <p role="status" class="p-3 text-sm">
+          Loading {props.path}…
+        </p>
+      </Show>
+      <Show when={openError()}>
+        <p role="alert" class="p-3 text-sm">
+          {openError()}
+        </p>
+      </Show>
       <div
-        class="editor-host min-h-0 flex-1"
+        class="min-h-0 flex-1"
         ref={(element) => {
           container = element;
         }}

@@ -17,6 +17,7 @@ export type DockPanel = {
   id: string;
   component: string;
   title: string;
+  preview?: boolean;
   params?: Record<string, unknown>;
 };
 
@@ -330,6 +331,35 @@ function insertIntoGroup(
   return { root: nextRoot, groupId: newGroupId };
 }
 
+export function keepDockPanel(layout: DockLayout, id: string): DockLayout {
+  const panel = layout.panels[id];
+  if (!panel?.preview) return layout;
+  return {
+    ...layout,
+    panels: { ...layout.panels, [id]: { ...panel, preview: false } },
+  };
+}
+
+export function previewDockPanel(
+  layout: DockLayout,
+  panel: DockPanel,
+): DockLayout {
+  if (layout.panels[panel.id]) return activateDockPanel(layout, panel.id);
+  const group = layout.activeGroupId
+    ? findDockGroup(layout.root, layout.activeGroupId)
+    : undefined;
+  const prior = group?.tabs.find((id) => layout.panels[id]?.preview);
+  // Insert first so replacing the only tab preserves the group and split sizes.
+  const next = addDockPanel(
+    layout,
+    { ...panel, preview: true },
+    {
+      index: prior ? group?.tabs.indexOf(prior) : undefined,
+    },
+  );
+  return prior ? removeDockPanel(next, prior) : next;
+}
+
 export function addDockPanel(
   layout: DockLayout,
   panel: DockPanel,
@@ -495,6 +525,7 @@ export function moveDockPanel(
   ) {
     return layout;
   }
+  layout = keepDockPanel(layout, panelId);
   if (sourceGroup.id === targetGroup.id && zone === "center") {
     const currentIndex = sourceGroup.tabs.indexOf(panelId);
     const tabs = sourceGroup.tabs.filter((id) => id !== panelId);

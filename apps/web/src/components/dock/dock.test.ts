@@ -14,6 +14,8 @@ import {
   dock,
   findDockGroupByPanel,
   listDockGroups,
+  keepDockPanel,
+  previewDockPanel,
   moveDockPanel,
   normalizeDockLayout,
   removeDockPanel,
@@ -249,4 +251,48 @@ test("dock primitive renders safely on the server and exposes slot attributes an
   } finally {
     instance.destroy();
   }
+});
+
+const sourcePanel = (id: string) => ({ id, title: id, component: "editor" });
+
+test("an editor group reuses its preview slot and keeps edited or explicitly opened tabs", () => {
+  let layout = previewDockPanel(
+    createEmptyDockLayout(),
+    sourcePanel("main.tex"),
+  );
+  layout = previewDockPanel(layout, sourcePanel("texfolia.toml"));
+
+  expect(Object.keys(layout.panels)).toEqual(["texfolia.toml"]);
+  expect(layout.panels["texfolia.toml"]?.preview).toBe(true);
+
+  layout = keepDockPanel(layout, "texfolia.toml");
+  layout = previewDockPanel(layout, sourcePanel("other.tex"));
+  layout = previewDockPanel(layout, sourcePanel("texfolia.toml"));
+
+  expect(layout.activePanelId).toBe("texfolia.toml");
+  expect(layout.panels["texfolia.toml"]?.preview).toBe(false);
+
+  layout = previewDockPanel(layout, sourcePanel("main.tex"));
+
+  expect(listDockGroups(layout.root)[0]?.tabs).toEqual([
+    "texfolia.toml",
+    "main.tex",
+  ]);
+});
+
+test("preview replacement stays in the focused split and preserves its size", () => {
+  let layout = addDockPanel(createEmptyDockLayout(), sourcePanel("left"));
+  layout = previewDockPanel(layout, sourcePanel("right"));
+  layout = splitDockPanel(layout, "right", "right");
+  layout = previewDockPanel(layout, sourcePanel("old"));
+  layout = activateDockPanel(layout, "left");
+  layout = previewDockPanel(layout, sourcePanel("next"));
+  layout = previewDockPanel(layout, sourcePanel("new"));
+
+  expect(listDockGroups(layout.root).map((group) => group.tabs)).toEqual([
+    ["left", "new"],
+    ["right", "old"],
+  ]);
+  expect(layout.panels.right?.preview).toBe(false);
+  expect(layout.activePanelId).toBe("new");
 });

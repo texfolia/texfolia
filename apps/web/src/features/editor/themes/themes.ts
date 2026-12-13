@@ -59,7 +59,25 @@ export function contrast(a: string, b: string) {
   return (high! + 0.05) / (low! + 0.05);
 }
 
+const resolvedThemes = new WeakMap<
+  ThemeDefinition,
+  ReturnType<typeof computeTheme>
+>();
+
+/**
+ * The app's semantic tokens for a theme, from its editor colors. The same
+ * theme gives the same object, so the editor and the page share it.
+ */
 export function resolveTheme(definition: ThemeDefinition) {
+  let theme = resolvedThemes.get(definition);
+  if (!theme) {
+    theme = computeTheme(definition);
+    resolvedThemes.set(definition, theme);
+  }
+  return theme;
+}
+
+function computeTheme(definition: ThemeDefinition) {
   const { id, settings, mode, name } = definition;
   const bg = settings.background;
   const fg = settings.foreground;

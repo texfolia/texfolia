@@ -39,6 +39,7 @@ import {
   readShareCookie,
 } from "#/features/sharing/share-cookie.server";
 import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import { withBuckets } from "#/lib/storage/buckets";
 
 async function requireSession(redirectTo: string) {
   const event = requestEvent();
@@ -97,7 +98,7 @@ export async function importProject(
   const data = v.parse(importProjectFilesSchema, input);
   const created = await importProjectFiles({
     db,
-    bucket: env.SOURCES,
+    bucket: withBuckets(env).SOURCES,
     ownerId: userId,
     data,
   });
@@ -136,7 +137,7 @@ export async function readProject(projectId: string) {
       db,
       token,
       projectId: id,
-      bucket: env.SOURCES,
+      bucket: withBuckets(env).SOURCES,
     });
     if (guest) {
       return {
@@ -176,7 +177,7 @@ export async function readProject(projectId: string) {
       db,
       ownerId: userId,
       projectId: id,
-      bucket: env.SOURCES,
+      bucket: withBuckets(env).SOURCES,
       openState: projectOpenState,
     });
   } catch (error) {
@@ -197,6 +198,8 @@ export async function readProject(projectId: string) {
       canComment: project.canComment,
       assistantAvailable: project.assistantAvailable,
       nodes: project.nodes,
+      sourceContents: project.sourceContents,
+      sourceVersions: project.sourceVersions,
       configuredMainFile: project.mainFile,
       toolchain: project.initialConfig,
       initialBuild: project.initialBuild,
@@ -258,6 +261,8 @@ export async function changeProject(input: ProjectAction) {
       await restoreProject(args);
       return null;
     case "duplicate":
-      return (await duplicateProject({ ...args, bucket: env.SOURCES })).id;
+      return (
+        await duplicateProject({ ...args, bucket: withBuckets(env).SOURCES })
+      ).id;
   }
 }

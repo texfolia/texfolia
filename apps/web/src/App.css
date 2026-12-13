@@ -2,6 +2,8 @@
 @import "tailwindcss";
 @import "@ui-sdk/core/web.css" layer(components);
 
+/* Semantic colors. A page with a theme sets the tokens on its root (see
+   page-theme.ts); without one, each falls back to ui-sdk's default. */
 @theme {
   --color-background: var(--ui-background);
   --color-foreground: var(--ui-foreground);
@@ -15,12 +17,20 @@
   --color-primary-foreground: var(--ui-primary-foreground);
   --color-destructive: var(--ui-destructive);
   --color-ring: var(--ui-ring);
-  --color-highlight: var(--ui-ring);
-}
-
-@layer base {
-  body {
-    background-color: var(--ui-background);
-    color: var(--ui-foreground);
-  }
+  --color-accent: var(--accent, var(--ui-muted));
+  --color-accent-foreground: var(--accent-foreground, var(--ui-foreground));
+  --color-card: var(--card, var(--ui-muted));
+  --color-card-foreground: var(--card-foreground, var(--ui-foreground));
+  --color-popover: var(--popover, var(--ui-background));
+  --color-popover-foreground: var(--popover-foreground, var(--ui-foreground));
+  --color-brand: var(--brand, var(--ui-primary));
+  --color-brand-foreground: var(
+    --brand-foreground,
+    var(--ui-primary-foreground)
+  );
+  --color-success: var(--success, light-dark(#1a7f37, #3fb950));
+  --color-warning: var(--warning, light-dark(#9a6700, #d29922));
+  --color-info: var(--info, light-dark(#0969da, #58a6ff));
+  --color-selection: var(--selection, var(--ui-muted));
+  --color-highlight: var(--highlight, var(--ui-ring));
 }

@@ -1,3 +1,4 @@
+import type { CompletionSource } from "@codemirror/autocomplete";
 import { Button } from "@ui-sdk/solid/button";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
@@ -11,13 +12,19 @@ import type { CommentSelection } from "#/features/projects/comments";
 import type { MemberProject } from "#/features/projects/load";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 
+import type { FileProfile } from "./file-profile";
+
 const VisualEditor = lazy(() => import("#/features/editor/visual-editor"));
 
 export function Editor(props: {
   file: CollaborativeFile;
+  savedText?: string;
   path: string;
+  profile: FileProfile;
+  completion: CompletionSource;
+  onProblems: () => void;
+  publishSyntax: (items: FileDiagnostic[] | undefined) => void;
   preferences: AccountSettingsStore;
-  markdown: boolean;
   onError: (message: string) => void;
   onComment?: (selection: Omit<CommentSelection, "nodeId">) => void;
   reveal?: SourceReveal;
@@ -26,7 +33,7 @@ export function Editor(props: {
   problems: readonly FileDiagnostic[];
 }) {
   const [visual, setVisual] = createSignal(false);
-  const supportsVisualEditing = () => props.markdown;
+  const supportsVisualEditing = () => props.profile.markdown;
 
   createEffect(
     () => props.reveal,
@@ -57,6 +64,11 @@ export function Editor(props: {
         when={visual() && supportsVisualEditing()}
         fallback={
           <SourceEditor
+            savedText={props.savedText}
+            profile={props.profile}
+            completion={props.completion}
+            onProblems={props.onProblems}
+            publishSyntax={props.publishSyntax}
             file={props.file}
             path={props.path}
             preferences={props.preferences}
