@@ -2,13 +2,8 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import * as v from "valibot";
 
-import type { Db } from "#/lib/db";
-import {
-  organization,
-  prepaidAccount,
-  prepaidTopUp,
-  user,
-} from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { organization, prepaidAccount, prepaidTopUp, user } from "#/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import {

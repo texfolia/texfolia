@@ -2,7 +2,7 @@
 
 The Texfolia web application at `texfolia.com`: landing, pricing, and policy
 pages alongside accounts, projects, the CodeMirror editor, real-time
-collaboration, builds, billing, and the built-in AI agent. TanStack Start + React on
+collaboration, builds, billing, and the built-in AI agent. SolidJS 2 and unstyled UI SDK components run on
 Cloudflare Workers, with PostgreSQL through Hyperdrive and project sources in
 R2.
 
@@ -16,8 +16,7 @@ bun run dev       # the same, plus the docs app
 ```
 
 Settings live in `apps/web/.env`, which `bun dev` copies from `.env.example`
-with working local defaults. Local email goes to Mailpit at
-[localhost:8025](http://localhost:8025). See [`.env.example`](.env.example)
+with working local defaults. See [`.env.example`](.env.example)
 for optional Stripe, OAuth, and assistant settings.
 
 ## Prepaid usage configuration
@@ -58,76 +57,22 @@ exercise checkout and signed webhooks using a local Stripe fixture.
 
 ## Commands
 
-Run with `bun run --cwd apps/web <command>`.
-
-| Command           | What it does                                                   |
-| ----------------- | -------------------------------------------------------------- |
-| `dev`             | Copy LaTeX and dictionary assets, then start Vite on port 3000 |
-| `build`           | Production build for Cloudflare Workers                        |
-| `test`            | Unit tests with `bun test`                                     |
-| `test:<suite>`    | Browser and database suites in `test/`, such as `test:login`   |
-| `typecheck`       | `tsc --noEmit`                                                 |
-| `generate-routes` | Rewrite `src/routeTree.gen.ts`                                 |
-| `auth:schema`     | Regenerate the Better Auth tables in `src/lib/db`              |
-| `billing:setup`   | Create or reuse the Stripe sandbox prices                      |
-| `cf:typegen`      | Rewrite `worker-configuration.d.ts` after changing bindings    |
+Run web commands with `bun run --cwd apps/web <command>`. Use `dev` for Vite on
+port 3000, `build` for a production Worker, and `typecheck` for the web sources.
+Run `bun run test:e2e` from the repository root against the local Solid Worker.
 
 ## Layout
 
-```text
-src/routes/         Route files only: flat, dot-named pages, plus api/ and settings/
-src/lib/<feature>/  Features: ai, auth, billing, builds, collaboration, editor, git, projects, ...
-src/lib/            Helpers shared across features (lazy, map-limit, etag, head, ...)
-src/components/     Components: app chrome, plus a folder per area (project, projects, settings, ...)
-src/hooks/          Hooks: generic ones, plus hooks/project/ for the project workspace
-test/               Browser and integration suites
-scripts/            Asset copying, route generation and billing setup
-```
-
-### Where code goes
-
-- **Routes** are files named with dots (`templates.$templateId.tsx` is
-  `/templates/$templateId`). Only two groups of routes get a folder: `api/`
-  for API endpoints (`api/pdf.$projectId.$jobId.ts`) and `settings/`, whose
-  `route.tsx` is the layout its pages share. Nothing but route files lives
-  in `src/routes/`; there are no `-components` folders. A page used by one
-  route is written in its route file: TanStack Start splits
-  each route's `component`, `errorComponent` and `notFoundComponent` into
-  their own chunk, so it is not in every page's bundle. Code a route's
-  `loader`, `beforeLoad` or `validateSearch` imports is in every page's
-  bundle; load anything large there with `await import()`.
-- **Components** that a page is made of live in `src/components/<area>/`, and
-  their hooks in `src/hooks/`. When code is part of a feature rather than of
-  one page, it goes in that feature's `src/lib/<feature>/` instead.
-- **Server-side operations** have one implementation in
-  `src/lib/<feature>/*.server.ts`, which checks access and validates input.
-  Server functions (`*.functions.ts`), API routes, assistant tools and MCP
-  tools are thin adapters that call it directly, never each other over HTTP.
-  Project tools for the assistant and MCP are defined once in
-  `lib/ai/tools.server.ts`.
-- **shadcn components** live in `src/components/ui`. Run `shadcn add` from
-  `apps/web` to add or update components. Import them as
-  `#/components/ui/<name>`. Product compositions such as the assistant's
-  `ModelSelector` live with their features.
-- **`src/lib/<feature>/`** owns everything a feature shares between routes:
-  server setup, server functions, browser clients, stores, providers, the UI
-  more than one route uses, and the tests beside them. `lib/auth/` holds Better
-  Auth, its client, session helpers, the sign-in page and CAPTCHA;
-  `lib/settings/` holds the settings UI and its provider. Route entry points
-  stay in `src/routes/`. A helper used by one feature lives in that feature's
-  folder; only code shared across features sits at the `src/lib/` root.
-- **Hooks** earn a file when they are reused or wrap a real subscription,
-  worker, or imperative API. Otherwise write the code in the component. Read
-  server data with TanStack Query (`useQuery`) or a TanStack DB collection
-  rather than fetching in an effect and calling `setState`. Subscribe to
-  external stores with `useSyncExternalStore`. The workspace's
-  `QueryClientProvider` is `WorkspaceQueries`, kept out of the root route.
-- **`packages/*`** is only for code with a real boundary: more than one
-  consumer (another workspace, the Rust crates or the compiler), a published
-  API, or its own runtime or build target. Code only this app uses stays here,
-  including the editor's LaTeX libraries (analysis, tables, symbols, math,
-  commands, keymaps) in `lib/editor/` and rich-text conversion in
-  `lib/rich-text/`.
+- `src/App.tsx`, `src/Document.tsx`, `src/middleware.ts`, `src/router.ts`, and
+  `src/worker.ts` are the SolidJS 2.0 fullstack and Cloudflare Worker entry
+  points.
+- `src/routes/` contains the file-system pages and API routes.
+- `src/components/` contains Solid UI components built on unstyled UI SDK
+  controls and Dockview core.
+- `src/lib/` contains server functions, queries, feature logic, and shared
+  Worker services (database, storage, collaboration, and compiler).
+- `test/` contains feature and integration suites. The remaining React fixtures
+  build with `vite.legacy.config.ts` into `dist-legacy/` during the migration.
 
 ## Documentation
 

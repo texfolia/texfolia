@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 
 import { sharedAuth, withAuthRequest } from "./auth";
 
@@ -8,7 +8,6 @@ const env = {
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "shared-auth-test-secret-at-least-32-characters",
   STRIPE_SECRET_KEY: "sk_test_shared_auth",
-  TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
 };
 
 // A database that names itself in the error of every query.

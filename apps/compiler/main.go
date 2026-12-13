@@ -55,7 +55,7 @@ func main() {
 			log.Fatalf("%s is not installed: %v", program, err)
 		}
 	}
-	buckets, err := newBuckets(settings.s3Endpoint, settings.s3AccessKey, settings.s3SecretKey, settings.s3Region, settings.sourcesBucket, settings.artifactsBucket)
+	buckets, err := newBuckets(settings.r2AccountID, settings.r2AccessKey, settings.r2SecretKey, settings.sourcesBucket, settings.artifactsBucket)
 	if err != nil {
 		log.Fatal(err)
 	}

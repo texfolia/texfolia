@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { ensureSyntaxTree, foldable } from "@codemirror/language";
-import { EditorState } from "@uiw/react-codemirror";
+import { EditorState } from "@codemirror/state";
 
 import { markdownSupport } from "./markdown";
 

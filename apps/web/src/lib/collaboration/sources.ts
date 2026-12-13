@@ -1,8 +1,8 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { project, projectCollaboration, projectNode } from "#/db/schema";
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
-import type { Db } from "#/lib/db";
-import { project, projectCollaboration, projectNode } from "#/lib/db/schema";
 import { lockProject, type ProjectTransaction } from "#/lib/projects/access";
 import {
   checkProjectQuota,

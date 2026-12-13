@@ -1,62 +1,51 @@
-import { useRef, useState } from "react";
+import { Check } from "@lucide/solid";
+import { Button } from "@ui-sdk/solid/button";
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
 import {
   createPrepaidCheckout,
   setPrepaidAutoRefill,
-} from "#/lib/billing/billing.functions";
-import type { getPrepaidOverview } from "#/lib/billing/prepaid.server";
-
-type PrepaidOverview = Awaited<ReturnType<typeof getPrepaidOverview>>;
+  type PrepaidOverview,
+} from "#/lib/settings/billing";
 
 const meterNames = { storage: "Storage", compile: "Compilation", ai: "AI" };
 
-export function PrepaidBilling({
-  billing,
-  organizationId,
-  refresh,
-}: {
-  billing: PrepaidOverview;
+export function PrepaidBilling(props: {
+  billing: NonNullable<PrepaidOverview>;
   organizationId?: string;
   refresh: () => Promise<unknown>;
 }) {
-  const money = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: billing.currency,
-  });
-  const preciseMoney = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: billing.currency,
-    maximumFractionDigits: 9,
-  });
+  const money = () =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: props.billing.currency,
+    });
+  const preciseMoney = () =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: props.billing.currency,
+      maximumFractionDigits: 9,
+    });
   const units = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 6 });
-  const [amount, setAmount] = useState("");
-  const [saveCard, setSaveCard] = useState(false);
-  const [threshold, setThreshold] = useState(
-    billing.refillThresholdCents === null
-      ? ""
-      : String(billing.refillThresholdCents / 100),
-  );
-  const [refill, setRefill] = useState(
-    billing.refillAmountCents === null
-      ? ""
-      : String(billing.refillAmountCents / 100),
-  );
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const checkout = useRef<{
+
+  const [pending, setPending] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const [notice, setNotice] = createSignal("");
+  let checkout: {
     id: string;
     amountCents: number;
     savePaymentMethod: boolean;
-  } | null>(null);
-  const inFlight = useRef(false);
-  const enabled = billing.refillThresholdCents !== null;
+  } | null = null;
+  let inFlight = false;
+
+  const enabled = () => props.billing.refillThresholdCents !== null;
 
   async function run(action: () => Promise<void>) {
-    if (inFlight.current) return;
-    inFlight.current = true;
+    if (inFlight) return;
+    inFlight = true;
     setPending(true);
     setError("");
     setNotice("");
@@ -70,128 +59,141 @@ export function PrepaidBilling({
       );
     } finally {
       setPending(false);
-      inFlight.current = false;
+      inFlight = false;
     }
   }
 
   return (
     <section
-      className="flex flex-col gap-6 border-t pt-8"
+      class="border-border mt-6 grid gap-5 rounded-lg border bg-white p-5"
       aria-labelledby="prepaid-heading"
     >
       <div>
-        <h2 id="prepaid-heading" className="text-xl font-semibold">
+        <h2 id="prepaid-heading" class="text-lg font-semibold">
           Usage and prepaid credit
         </h2>
-        <p className="text-muted-foreground mt-2 text-sm">
-          {money.format(billing.available)} available for overages across all
-          three meters. Allowances reset{" "}
-          {billing.resetsAt.toLocaleDateString("en-US", {
+        <p class="mt-2 text-sm">
+          {money().format(props.billing.available)} available for overages
+          across all three meters. Allowances reset{" "}
+          {new Date(props.billing.resetsAt).toLocaleDateString("en-US", {
             timeZone: "UTC",
             dateStyle: "long",
           })}{" "}
           (UTC).
         </p>
       </div>
-      {billing.topUpStatus === "pending" && (
-        <div className="flex items-center gap-3 text-sm">
+      <Show when={props.billing.topUpStatus === "pending"}>
+        <div class="flex items-center gap-3 text-sm">
           <p role="status">Waiting for Stripe to confirm your top-up.</p>
           <Button
+            class="secondary"
             type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void refresh()}
+            disabled={pending()}
+            onClick={() => void props.refresh()}
           >
             Refresh balance
           </Button>
         </div>
-      )}
-      {billing.topUpStatus === "paid" && (
-        <p role="status" className="text-sm">
+      </Show>
+      <Show when={props.billing.topUpStatus === "paid"}>
+        <p role="status" class="text-sm">
           Stripe confirmed your top-up.
         </p>
-      )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="text-muted-foreground border-b">
+      </Show>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="border-border border-b">
             <tr>
-              <th scope="col" className="py-2 pr-3 font-medium">
+              <th scope="col" class="py-2 pr-3 font-medium">
                 Meter
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" class="px-3 py-2 font-medium">
                 Included
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" class="px-3 py-2 font-medium">
                 Used
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" class="px-3 py-2 font-medium">
                 Remaining
               </th>
-              <th scope="col" className="py-2 pl-3 font-medium">
+              <th scope="col" class="py-2 pl-3 font-medium">
                 Overage rate
               </th>
             </tr>
           </thead>
-          <tbody className="tabular-nums">
-            {billing.usage.map(({ meter, included, used, remaining }) => {
-              const unit =
-                meter === "storage"
-                  ? "GB-month"
-                  : meter === "compile"
-                    ? "compile hours"
-                    : "tokens";
-              return (
-                <tr key={meter} className="border-b">
-                  <th scope="row" className="py-3 pr-3 font-medium">
-                    {meterNames[meter]}{" "}
-                    <span className="text-muted-foreground block text-xs font-normal">
-                      {unit}
-                    </span>
-                  </th>
-                  <td className="px-3 py-3">{units.format(included)}</td>
-                  <td className="px-3 py-3">{units.format(used)}</td>
-                  <td className="px-3 py-3">{units.format(remaining)}</td>
-                  <td className="py-3 pl-3">
-                    {meter === "storage"
-                      ? `${preciseMoney.format(billing.storageRate)} / GB-month`
-                      : meter === "compile"
-                        ? `${preciseMoney.format(billing.compileRate)} / compile hour`
-                        : "Per million tokens, by model"}
-                  </td>
-                </tr>
-              );
-            })}
+          <tbody class="tabular-nums">
+            <For each={props.billing.usage}>
+              {(item) => {
+                const unit =
+                  item.meter === "storage"
+                    ? "GB-month"
+                    : item.meter === "compile"
+                      ? "compile hours"
+                      : "tokens";
+                return (
+                  <tr class="border-divider border-b">
+                    <th scope="row" class="py-3 pr-3 font-medium">
+                      {meterNames[item.meter]}{" "}
+                      <span class="block text-xs font-normal">{unit}</span>
+                    </th>
+                    <td class="px-3 py-3">{units.format(item.included)}</td>
+                    <td class="px-3 py-3">{units.format(item.used)}</td>
+                    <td class="px-3 py-3">{units.format(item.remaining)}</td>
+                    <td class="py-3 pl-3">
+                      {item.meter === "storage"
+                        ? `${preciseMoney().format(props.billing.storageRate)} / GB-month`
+                        : item.meter === "compile"
+                          ? `${preciseMoney().format(props.billing.compileRate)} / compile hour`
+                          : "Per million tokens, by model"}
+                    </td>
+                  </tr>
+                );
+              }}
+            </For>
           </tbody>
         </table>
       </div>
-      <p role="alert" className="text-destructive text-sm empty:sr-only">
-        {error}
-      </p>
-      <p role="status" className="text-muted-foreground text-sm empty:sr-only">
-        {notice}
-      </p>
-      <div className="grid gap-6 md:grid-cols-2">
+      <Show when={error()}>
+        {(message) => (
+          <p role="alert" class="text-sm">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <Show when={notice()}>
+        {(message) => (
+          <p role="status" class="text-sm">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <div class="grid gap-6 md:grid-cols-2">
         <form
-          className="flex flex-col items-start gap-3"
+          class="grid items-start gap-3"
           onSubmit={(event) => {
             event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const amount = Number(form.get("amount"));
+            const savePaymentMethod = form.has("saveCard");
             void run(async () => {
-              const amountCents = Math.round(Number(amount) * 100);
+              const amountCents = Math.round(amount * 100);
               if (
-                checkout.current?.amountCents !== amountCents ||
-                checkout.current.savePaymentMethod !== saveCard
-              )
-                checkout.current = {
+                checkout?.amountCents !== amountCents ||
+                checkout.savePaymentMethod !== savePaymentMethod
+              ) {
+                checkout = {
                   id: crypto.randomUUID(),
                   amountCents,
-                  savePaymentMethod: saveCard,
+                  savePaymentMethod,
                 };
+              }
               const result = await createPrepaidCheckout({
-                data: { ...checkout.current, organizationId },
+                ...checkout,
+                organizationId: props.organizationId,
               });
               if (result.url) window.location.assign(result.url);
               else {
-                checkout.current = null;
+                checkout = null;
                 setNotice(
                   "This checkout is closed. Continue to Stripe to start a new top-up.",
                 );
@@ -199,140 +201,170 @@ export function PrepaidBilling({
             });
           }}
         >
-          <h3 className="font-medium">Add credit</h3>
-          <label className="flex flex-col gap-1 text-sm">
-            Amount ({billing.currency.toUpperCase()})
+          <h3 class="font-medium">Add credit</h3>
+          <Field class="grid gap-1 text-sm">
+            <FieldLabel>
+              Amount ({props.billing.currency.toUpperCase()})
+            </FieldLabel>
             <Input
+              class="input"
+              name="amount"
               type="number"
               min="0.50"
               step="0.01"
               max="999999.99"
               required
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
             />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={saveCard}
-              onChange={(event) => setSaveCard(event.target.checked)}
-            />
-            Save this card for optional automatic top-ups
-          </label>
-          <Button type="submit" disabled={pending}>
+          </Field>
+          <Field class="flex items-center gap-2 text-sm">
+            <Checkbox
+              name="saveCard"
+              class="border-control-strong grid size-5 place-items-center rounded border"
+            >
+              <CheckboxIndicator aria-hidden="true">
+                <Check size={14} strokeWidth={1} />
+              </CheckboxIndicator>
+            </Checkbox>
+            <FieldLabel>
+              Save this card for optional automatic top-ups
+            </FieldLabel>
+          </Field>
+          <Button
+            class="primary justify-self-start"
+            type="submit"
+            disabled={pending()}
+          >
             Continue to Stripe
           </Button>
         </form>
         <form
-          className="flex flex-col items-start gap-3"
+          class="grid items-start gap-3"
           onSubmit={(event) => {
             event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const threshold = Number(form.get("threshold"));
+            const refill = Number(form.get("refill"));
             void run(async () => {
               await setPrepaidAutoRefill({
-                data: {
-                  organizationId,
-                  settings: {
-                    thresholdCents: Math.round(Number(threshold) * 100),
-                    amountCents: Math.round(Number(refill) * 100),
-                  },
+                organizationId: props.organizationId,
+                settings: {
+                  thresholdCents: Math.round(threshold * 100),
+                  amountCents: Math.round(refill * 100),
                 },
               });
-              await refresh();
+              await props.refresh();
               setNotice("Auto-refill settings saved.");
             });
           }}
         >
-          <h3 className="font-medium">Auto-refill {enabled ? "on" : "off"}</h3>
-          {billing.refillError && (
-            <p className="text-destructive text-sm">{billing.refillError}</p>
-          )}
-          {billing.canRefill ? (
-            <>
-              <label className="flex flex-col gap-1 text-sm">
-                Balance threshold ({billing.currency.toUpperCase()})
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  max="999999.99"
-                  required
-                  value={threshold}
-                  onChange={(event) => setThreshold(event.target.value)}
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                Refill amount ({billing.currency.toUpperCase()})
-                <Input
-                  type="number"
-                  min="0.50"
-                  step="0.01"
-                  max="999999.99"
-                  required
-                  value={refill}
-                  onChange={(event) => setRefill(event.target.value)}
-                />
-              </label>
-              <p className="text-muted-foreground text-sm">
-                Texfolia charges your saved card automatically when your balance
-                reaches the threshold.
+          <h3 class="font-medium">Auto-refill {enabled() ? "on" : "off"}</h3>
+          <Show when={props.billing.refillError}>
+            {(message) => (
+              <p role="alert" class="text-sm">
+                {message()}
               </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={pending}>
-                  {enabled ? "Save auto-refill" : "Enable auto-refill"}
-                </Button>
-                {enabled && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => {
-                      void run(async () => {
-                        await setPrepaidAutoRefill({
-                          data: { organizationId, settings: null },
-                        });
-                        await refresh();
-                        setNotice("Auto-refill is off.");
-                      });
-                    }}
-                  >
-                    Turn off
-                  </Button>
-                )}
-              </div>
-            </>
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              Save a card during a top-up to enable auto-refill.
+            )}
+          </Show>
+          <Show
+            when={props.billing.canRefill}
+            fallback={
+              <p class="text-sm">
+                Save a card during a top-up to enable auto-refill.
+              </p>
+            }
+          >
+            <Field class="grid gap-1 text-sm">
+              <FieldLabel>
+                Balance threshold ({props.billing.currency.toUpperCase()})
+              </FieldLabel>
+              <Input
+                class="input"
+                name="threshold"
+                type="number"
+                min="0"
+                step="0.01"
+                max="999999.99"
+                required
+                defaultValue={
+                  props.billing.refillThresholdCents === null
+                    ? ""
+                    : String(props.billing.refillThresholdCents / 100)
+                }
+              />
+            </Field>
+            <Field class="grid gap-1 text-sm">
+              <FieldLabel>
+                Refill amount ({props.billing.currency.toUpperCase()})
+              </FieldLabel>
+              <Input
+                class="input"
+                name="refill"
+                type="number"
+                min="0.50"
+                step="0.01"
+                max="999999.99"
+                required
+                defaultValue={
+                  props.billing.refillAmountCents === null
+                    ? ""
+                    : String(props.billing.refillAmountCents / 100)
+                }
+              />
+            </Field>
+            <p class="text-sm">
+              Texfolia charges your saved card automatically when your balance
+              reaches the threshold.
             </p>
-          )}
+            <div class="flex flex-wrap gap-2">
+              <Button class="primary" type="submit" disabled={pending()}>
+                {enabled() ? "Save auto-refill" : "Enable auto-refill"}
+              </Button>
+              <Show when={enabled()}>
+                <Button
+                  class="secondary"
+                  type="button"
+                  disabled={pending()}
+                  onClick={() => {
+                    void run(async () => {
+                      await setPrepaidAutoRefill({
+                        organizationId: props.organizationId,
+                        settings: null,
+                      });
+                      await props.refresh();
+                      setNotice("Auto-refill is off.");
+                    });
+                  }}
+                >
+                  Turn off
+                </Button>
+              </Show>
+            </div>
+          </Show>
         </form>
       </div>
-      {billing.recentDebits.length > 0 && (
+      <Show when={props.billing.recentDebits.length > 0}>
         <details>
-          <summary className="cursor-pointer text-sm font-medium">
+          <summary class="cursor-pointer text-sm font-medium">
             Recent debits
           </summary>
-          <ul className="mt-2 divide-y text-sm">
-            {billing.recentDebits.map((debit) => (
-              <li
-                key={debit.id}
-                className="flex flex-wrap items-baseline justify-between gap-2 py-2"
-              >
-                <span>
-                  {meterNames[debit.meter]} · {debit.at.toLocaleString()}
-                </span>
-                <span className="tabular-nums">
-                  {preciseMoney.format(debit.amount)}
-                </span>
-                <span className="text-muted-foreground w-full text-xs break-all">
-                  {debit.sourceId}
-                </span>
-              </li>
-            ))}
+          <ul class="mt-2 divide-y text-sm">
+            <For each={props.billing.recentDebits}>
+              {(debit) => (
+                <li class="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                  <span>
+                    {meterNames[debit.meter]} ·{" "}
+                    {new Date(debit.at).toLocaleString()}
+                  </span>
+                  <span class="tabular-nums">
+                    {preciseMoney().format(debit.amount)}
+                  </span>
+                  <span class="w-full text-xs break-all">{debit.sourceId}</span>
+                </li>
+              )}
+            </For>
           </ul>
         </details>
-      )}
+      </Show>
     </section>
   );
 }

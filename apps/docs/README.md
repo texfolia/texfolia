@@ -58,7 +58,7 @@ bun run --cwd apps/docs preview      # Serve ./out locally via Wrangler on port 
 bun run --cwd apps/docs test         # Smoke-test ./out with the local Wrangler runtime
 bun run --cwd apps/docs typecheck    # Generate Fumadocs and Next.js types and check TypeScript
 bun run --cwd apps/docs lint         # Run Oxlint
-bun run --cwd apps/docs format:check # Check formatting with Oxfmt
+bun fmt --check apps/docs           # Check docs formatting from the repository root
 ```
 
 Run `bun run deploy --filter=docs` from the repository root to build and deploy

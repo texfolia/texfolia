@@ -7,6 +7,8 @@ import { organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 
+import { createDb } from "#/db";
+import * as schema from "#/db/schema";
 import { aiEntitlement } from "#/lib/billing/entitlements";
 import {
   getAiSettings,
@@ -35,8 +37,6 @@ import {
 } from "#/lib/billing/prepaid.server";
 import { createBillingPlugin } from "#/lib/billing/stripe";
 import { BillingError } from "#/lib/billing/usage";
-import { createDb } from "#/lib/db";
-import * as schema from "#/lib/db/schema";
 
 import { testDatabase } from "./test-database";
 

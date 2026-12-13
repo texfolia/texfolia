@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import type { Db } from "#/db";
+import { project, projectNode } from "#/db/schema";
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
 } from "#/lib/builds/client";
-import type { Db } from "#/lib/db";
-import { project, projectNode } from "#/lib/db/schema";
 import { assertSourcePath } from "#/lib/storage";
 import {
   checkProjectFileCount,

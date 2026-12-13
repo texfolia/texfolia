@@ -1,4 +1,4 @@
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import { sharePrincipal } from "#/lib/projects/access";
 import { resolveShareToken } from "#/lib/sharing/project-share-links.server";
 import { readShareCookie } from "#/lib/sharing/share-cookie.server";

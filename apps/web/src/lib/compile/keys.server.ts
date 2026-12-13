@@ -2,8 +2,8 @@ import { Buffer } from "node:buffer";
 
 import { and, desc, eq } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import { compileKey } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { compileKey } from "#/db/schema";
 
 async function digestKey(key: string) {
   const hash = await crypto.subtle.digest(

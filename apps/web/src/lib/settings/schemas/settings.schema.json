@@ -40,9 +40,9 @@
       "description": "Wrap long lines in the editor."
     },
     "editor.keymap": {
-      "enum": ["default", "vim", "emacs"],
+      "enum": ["default", "vim"],
       "type": "string",
-      "description": "The editor's key bindings: default, Vim, or Emacs."
+      "description": "The editor's key bindings: default or Vim."
     },
     "editor.equationPreview": {
       "type": "boolean",

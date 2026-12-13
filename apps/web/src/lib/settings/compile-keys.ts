@@ -1,0 +1,50 @@
+import { query } from "@solidjs/router";
+import * as v from "valibot";
+
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import * as keys from "#/lib/compile/keys.server";
+
+async function compileKeySession() {
+  const event = requestEvent();
+  const session = await (event.locals.session ??= readSession(event));
+  if (!session) throw loginRedirect("/settings/compile-keys");
+  event.response?.headers.set("Cache-Control", "private, no-store");
+  return { event, db: event.locals.web.db, userId: session.user.id };
+}
+
+function requireSameOrigin(request: Request) {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (
+    site !== "same-origin" &&
+    (site !== null ||
+      request.headers.get("Origin") !== new URL(request.url).origin)
+  )
+    throw new Error("Request must come from Texfolia.");
+}
+
+export async function readCompileKeys() {
+  "use server";
+  const { db, userId } = await compileKeySession();
+  return keys.listCompileKeys(db, userId);
+}
+
+export const loadCompileKeys = query(readCompileKeys, "compile-keys");
+
+export async function addCompileKey(input: string) {
+  "use server";
+  const label = v.parse(
+    v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+    input,
+  );
+  const { event, db, userId } = await compileKeySession();
+  requireSameOrigin(event.request);
+  return keys.createCompileKey(db, userId, label);
+}
+
+export async function removeCompileKey(input: string) {
+  "use server";
+  const id = v.parse(v.pipe(v.string(), v.uuid()), input);
+  const { event, db, userId } = await compileKeySession();
+  requireSameOrigin(event.request);
+  await keys.revokeCompileKey(db, userId, id);
+}

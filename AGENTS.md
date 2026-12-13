@@ -12,7 +12,7 @@ tanstackIntent:
 
 - id: "drizzle-kit#drizzle"
   run: "bunx --no-install --package @tanstack/intent intent load drizzle-kit#drizzle"
-  for: "Drizzle ORM schemas, relations-v2, queries, and drizzle-kit workflows in apps/web/src/lib/db"
+  for: "Drizzle ORM schemas, relations-v2, queries, and drizzle-kit workflows in apps/web/src/db"
 - id: "drizzle-kit#drizzle-migrations"
   run: "bunx --no-install --package @tanstack/intent intent load drizzle-kit#drizzle-migrations"
   for: "Drizzle migrations, db:push, db:generate, and schema snapshots"

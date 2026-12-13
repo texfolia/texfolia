@@ -3,10 +3,7 @@ import { parseConfig } from "@texfolia/lint";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
-import { hasAiEntitlement } from "#/lib/billing/entitlements";
-import type { BuildSnapshot } from "#/lib/builds/build-schema";
-import { commentsVersion } from "#/lib/comments/project-comments.server";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   project,
   projectNode,
@@ -14,7 +11,10 @@ import {
   tag,
   teamMember,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { hasAiEntitlement } from "#/lib/billing/entitlements";
+import type { BuildSnapshot } from "#/lib/builds/build-schema";
+import { commentsVersion } from "#/lib/comments/project-comments.server";
 import { weakEtag } from "#/lib/etag";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { SourceBucket } from "#/lib/storage/server";

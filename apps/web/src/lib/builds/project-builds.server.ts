@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { createDb, type Db } from "#/db";
+import { project } from "#/db/schema";
 import { aiConfig, gatewayRequestCost } from "#/lib/ai/gateway.server";
 import { compilePlan } from "#/lib/billing/entitlements";
 import { reconcileAiUsage } from "#/lib/billing/metering";
@@ -20,8 +22,6 @@ import {
   defaultCompileEngine,
 } from "#/lib/compile/engines";
 import { encodePdfFrame } from "#/lib/compile/pdf-frame";
-import { createDb, type Db } from "#/lib/db";
-import { project } from "#/lib/db/schema";
 import { DutyAlarm } from "#/lib/duty-alarm";
 import { sendEmail } from "#/lib/email/delivery";
 import { lockProject } from "#/lib/projects/access";

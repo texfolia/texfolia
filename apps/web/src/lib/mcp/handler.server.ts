@@ -1,9 +1,9 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { eq } from "drizzle-orm";
 
+import { createDb, type Db } from "#/db";
+import { user as userTable } from "#/db/schema";
 import type { Auth } from "#/lib/auth/auth";
-import { createDb, type Db } from "#/lib/db";
-import { user as userTable } from "#/lib/db/schema";
 import { createEmailDelivery } from "#/lib/email/delivery";
 
 import { isConnected } from "./connected-apps.server";

@@ -6,12 +6,12 @@ import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
 import { lastLoginMethod } from "better-auth/plugins";
-import { captcha } from "better-auth/plugins/captcha";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
-import { tanstackStartCookies } from "better-auth/tanstack-start";
-import * as v from "valibot";
+import type { tanstackStartCookies } from "better-auth/tanstack-start";
 
+import type { Db } from "#/db";
+import * as schema from "#/db/schema";
 import { createDbAuditWriter } from "#/lib/audit/audit.server";
 import { forgetAiSubscription } from "#/lib/billing/metering";
 import {
@@ -21,8 +21,6 @@ import {
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
 import { forgetCompilePlans } from "#/lib/builds/plans.server";
-import type { Db } from "#/lib/db";
-import * as schema from "#/lib/db/schema";
 import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
@@ -51,7 +49,6 @@ import {
 } from "#/lib/projects/live";
 
 import { readAuthEnv } from "./auth-env";
-import { AUTH_EMAIL_CAPTCHA_ACTION } from "./captcha-action";
 
 // The Better Auth setup for TanStack Start and Drizzle, as in its docs:
 // https://better-auth.com/docs/integrations/tanstack. Each departure from the
@@ -124,10 +121,6 @@ export function createAfterAuth(
   });
 }
 
-// https://developers.cloudflare.com/turnstile/troubleshooting/testing/
-const turnstileTestSecret = /^[123]x0{31}AA$/;
-const localHostnames = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
 /** The database, live projects, and background scheduler one request's auth calls use. */
 export type AuthRequest = {
   db: Db;
@@ -184,12 +177,14 @@ let shared: Auth | undefined;
  * Worker can't share a database connection between requests, so the instance
  * uses the one `withAuthRequest` sets (src/start.ts) and throws outside it.
  */
-export function sharedAuth(): Auth {
+export function sharedAuth(
+  cookiePlugin?: ReturnType<typeof tanstackStartCookies>,
+): Auth {
   return (shared ??= configureAuth(() => {
     const state = requests.getStore();
     if (!state) throw new Error("Auth used outside withAuthRequest");
     return state;
-  }));
+  }, cookiePlugin));
 }
 
 /** An instance bound to one database, for work outside a request's scope. */
@@ -201,7 +196,10 @@ export function createAuth(db: Db, live?: LiveProjects) {
 // Reads its secrets from process.env and throws if sign-in can't work.
 // BETTER_AUTH_URL is the app origin (https://app.texfolia.com in production),
 // where OAuth callbacks land.
-function configureAuth(current: () => AuthRequestState) {
+function configureAuth(
+  current: () => AuthRequestState,
+  cookiePlugin?: ReturnType<typeof tanstackStartCookies>,
+) {
   const db = forward(() => current().db);
   const env = readAuthEnv(process.env);
   const baseURL = env.BETTER_AUTH_URL;
@@ -216,29 +214,6 @@ function configureAuth(current: () => AuthRequestState) {
             `${parsedBaseURL.protocol}//localhost${parsedBaseURL.port ? `:${parsedBaseURL.port}` : ""}`,
           ]
         : undefined;
-  const allowedHostnames = v.parse(
-    v.pipe(
-      v.array(
-        v.pipe(
-          v.string(),
-          v.regex(
-            /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-z0-9-]{1,63}(?<!-))*$/i,
-          ),
-        ),
-      ),
-      v.nonEmpty(),
-    ),
-    (process.env.TURNSTILE_HOSTNAMES ?? new URL(baseURL).hostname)
-      .split(",")
-      .map((hostname) => hostname.trim().toLowerCase())
-      .filter(Boolean),
-  );
-  // Cloudflare's test secrets answer with hostname example.com and no action,
-  // so local development skips both checks. Real hosts must use real keys.
-  const turnstileSecret = env.TURNSTILE_SECRET;
-  const turnstileTestKeys = turnstileTestSecret.test(turnstileSecret);
-  if (turnstileTestKeys && !localHostnames.has(new URL(baseURL).hostname))
-    throw new Error("Turnstile test keys only work on localhost.");
   // Most requests never reach Stripe.
   const stripeKey = process.env.STRIPE_SECRET_KEY!;
   const stripeClient = getLazyStripeClient(stripeKey);
@@ -342,19 +317,6 @@ function configureAuth(current: () => AuthRequestState) {
         audit,
         joined: (userId) => forgetCompilePlans(db, userId),
       }),
-      captcha({
-        provider: "cloudflare-turnstile",
-        secretKey: turnstileSecret,
-        ...(!turnstileTestKeys && {
-          allowedHostnames,
-          expectedAction: AUTH_EMAIL_CAPTCHA_ACTION,
-        }),
-        endpoints: [
-          "/email-otp/send-verification-otp",
-          "/send-verification-email",
-          "/change-email",
-        ],
-      }),
       emailOTP({
         // A leaked database row must not sign anyone in.
         storeOTP: "hashed",
@@ -371,7 +333,7 @@ function configureAuth(current: () => AuthRequestState) {
       mcp({
         resource: mcpResource(baseURL),
         loginPage: "/login",
-        consentPage: "/oauth/consent",
+        consentPage: "/consent",
         scopes: ["openid", "offline_access", ...mcpScopes],
         // Clients from before Client ID Metadata Documents still register
         // themselves. Registration is rate limited and grants nothing until
@@ -419,7 +381,7 @@ function configureAuth(current: () => AuthRequestState) {
           return found?.id ?? null;
         },
       }),
-      tanstackStartCookies(),
+      ...(cookiePlugin ? [cookiePlugin] : []),
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },

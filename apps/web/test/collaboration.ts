@@ -14,17 +14,17 @@ import { type BrowserContext, chromium } from "playwright";
 import * as Y from "yjs";
 
 import {
-  decodeMultiplexServerMessage,
-  encodeMultiplexClientMessage,
-  type MultiplexServerMessage,
-} from "#/lib/collaboration/protocol";
-import {
   projectCollaborator,
   projectNode,
   session,
   subscription,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import {
+  decodeMultiplexServerMessage,
+  encodeMultiplexClientMessage,
+  type MultiplexServerMessage,
+} from "#/lib/collaboration/protocol";
 import { hashSource, sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../src/lib/projects/projects.server";

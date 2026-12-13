@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import { member } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { member } from "#/db/schema";
 import { mapLimit } from "#/lib/map-limit";
 
 /**

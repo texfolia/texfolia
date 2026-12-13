@@ -3,8 +3,9 @@ import {
   syntaxHighlighting,
   type TagStyle,
 } from "@codemirror/language";
+import type { Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
-import { EditorView, type Extension } from "@uiw/react-codemirror";
 
 import {
   catalogTheme,

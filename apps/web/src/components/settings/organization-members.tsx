@@ -1,244 +1,212 @@
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { Button } from "@ui-sdk/solid/button";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+import { SelectField } from "#/components/select-field";
+import { authClient } from "#/lib/auth/client";
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "#/components/ui/item";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "#/components/ui/native-select";
-import {
-  check,
-  type Member,
-  type OrganizationState,
-} from "#/hooks/use-organization";
-import { authClient } from "#/lib/auth/auth-client";
-import {
+  isOrgAdmin,
   mainOrgRole,
-  type OrganizationRole,
   organizationRoleLabels,
   organizationRoleNames,
 } from "#/lib/organizations/roles";
+import {
+  handleOrgResult,
+  type OrganizationActions,
+} from "#/lib/settings/organization-fields";
+import type { Organization } from "#/lib/settings/organizations";
 
-export function OrganizationMembers({ org }: { org: OrganizationState }) {
-  const { organization, canManage } = org;
-  return (
-    <Item variant="outline">
-      <ItemContent className="gap-4">
-        <ItemTitle>Members</ItemTitle>
-        <ItemDescription>
-          With a Team subscription, every member is a paid seat. Seat changes
-          are prorated.{" "}
-          <Link
-            to="/settings/billing"
-            search={{ organizationId: organization.id }}
-            className="underline underline-offset-4"
-          >
-            Billing
-          </Link>
-        </ItemDescription>
-        <ul className="divide-y">
-          {organization.members.map((member) => (
-            <MemberRow key={member.id} org={org} member={member} />
-          ))}
-        </ul>
-        {canManage && <InviteForm org={org} />}
-        {organization.invitations.length > 0 && <Invitations org={org} />}
-      </ItemContent>
-    </Item>
-  );
-}
-
-function MemberRow({
-  org,
-  member,
-}: {
-  org: OrganizationState;
-  member: Member;
+export function OrganizationMembers(props: {
+  org: Organization;
+  userId: string;
+  actions: OrganizationActions;
 }) {
-  const { isOwner, canManage, owners, pending, userId } = org;
-  const memberRole = mainOrgRole(member.role);
-  // The server refuses to demote the last owner, too.
-  const lastOwner = memberRole === "owner" && owners === 1;
-  const canRemove =
-    member.userId !== userId &&
-    (isOwner || (canManage && memberRole === "member"));
-
-  function setRole(next: OrganizationRole) {
-    void org.run(async () => {
-      check(
-        await authClient.organization.updateMemberRole({
-          organizationId: org.organization.id,
-          memberId: member.id,
-          role: next,
-        }),
-        "The role could not be changed. Try again.",
-      );
-      await org.refresh();
-      return `${member.name} is now ${next === "member" ? "a" : "an"} ${next}.`;
-    });
-  }
+  const owner = () => mainOrgRole(props.org.role) === "owner";
+  const manager = () => isOrgAdmin(props.org.role);
+  const owners = () =>
+    props.org.members.filter((member) => mainOrgRole(member.role) === "owner")
+      .length;
+  const roles = organizationRoleNames.map((value) => ({
+    value,
+    label: organizationRoleLabels[value],
+  }));
+  const organizationId = props.org.id;
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <p className="wrap-anywhere">
-          {member.name}
-          {member.userId === userId ? " (you)" : ""}
-        </p>
-        <p className="text-muted-foreground text-sm wrap-anywhere">
-          {member.email}
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        {isOwner ? (
-          <NativeSelect
-            size="sm"
-            aria-label={`Role of ${member.name}`}
-            value={memberRole}
-            disabled={pending || lastOwner}
-            onChange={(event) => {
-              const next = organizationRoleNames.find(
-                (name) => name === event.target.value,
+    <section class="border-border grid gap-3 border-t pt-4">
+      <h2 class="text-lg font-semibold">Members</h2>
+      <ul class="divide-divider divide-y">
+        <For each={props.org.members}>
+          {(member) => (
+            <li class="grid gap-1 py-3">
+              <p>
+                {member.name} {member.userId === props.userId ? "(you)" : ""}
+              </p>
+              <p class="text-sm">{member.email}</p>
+              <Show
+                when={owner()}
+                fallback={
+                  <span>
+                    {organizationRoleLabels[mainOrgRole(member.role)]}
+                  </span>
+                }
+              >
+                <form
+                  class="flex flex-wrap items-end gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const value = new FormData(event.currentTarget).get("role");
+                    const role = organizationRoleNames.find(
+                      (item) => item === value,
+                    );
+                    if (!role) return;
+                    void props.actions.run(async () => {
+                      handleOrgResult(
+                        await authClient.organization.updateMemberRole({
+                          organizationId,
+                          memberId: member.id,
+                          role,
+                        }),
+                      );
+                    });
+                  }}
+                >
+                  <SelectField
+                    name="role"
+                    label={`Role of ${member.name}`}
+                    choices={roles}
+                    initial={mainOrgRole(member.role)}
+                    disabled={
+                      mainOrgRole(member.role) === "owner" && owners() === 1
+                    }
+                  />
+                  <Button
+                    class="secondary"
+                    type="submit"
+                    disabled={
+                      props.actions.pending ||
+                      (mainOrgRole(member.role) === "owner" && owners() === 1)
+                    }
+                  >
+                    Save role
+                  </Button>
+                </form>
+              </Show>
+              <Show
+                when={
+                  member.userId !== props.userId &&
+                  (owner() ||
+                    (manager() && mainOrgRole(member.role) === "member"))
+                }
+              >
+                <Button
+                  class="secondary justify-self-start"
+                  disabled={props.actions.pending}
+                  aria-label={`Remove ${member.name}`}
+                  onClick={() =>
+                    props.actions.confirm({
+                      title: `Remove ${member.name}?`,
+                      description:
+                        "They lose access to organization projects, and billing follows the updated seat count.",
+                      label: "Remove member",
+                      async action() {
+                        handleOrgResult(
+                          await authClient.organization.removeMember({
+                            organizationId,
+                            memberIdOrEmail: member.id,
+                          }),
+                        );
+                      },
+                    })
+                  }
+                >
+                  Remove member
+                </Button>
+              </Show>
+            </li>
+          )}
+        </For>
+      </ul>
+      <Show when={manager()}>
+        <form
+          class="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const data = new FormData(form);
+            const email = String(data.get("email") ?? "").trim();
+            const role = organizationRoleNames.find(
+              (value) => value === data.get("role"),
+            );
+            if (!email || !role) return;
+            void props.actions.run(async () => {
+              handleOrgResult(
+                await authClient.organization.inviteMember({
+                  organizationId,
+                  email,
+                  role,
+                }),
               );
-              if (next) setRole(next);
-            }}
-          >
-            {organizationRoleNames.map((name) => (
-              <NativeSelectOption key={name} value={name}>
-                {organizationRoleLabels[name]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        ) : (
-          <span className="text-muted-foreground text-sm">
-            {organizationRoleLabels[memberRole]}
-          </span>
-        )}
-        {canRemove && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pending}
-            aria-label={`Remove ${member.name}`}
-            onClick={() => org.confirm({ kind: "remove", member })}
-          >
-            Remove
-          </Button>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function InviteForm({ org }: { org: OrganizationState }) {
-  const { isOwner, pending, run, refresh } = org;
-  const organizationId = org.organization.id;
-  const [email, setEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<OrganizationRole>("member");
-  return (
-    <form
-      className="flex flex-col gap-4 border-t pt-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void run(async () => {
-          check(
-            await authClient.organization.inviteMember({
-              organizationId,
-              email: email.trim(),
-              role: inviteRole,
-            }),
-            "The invitation could not be sent. Try again.",
-          );
-          setEmail("");
-          setInviteRole("member");
-          await refresh();
-          return "Invitation sent. A seat will be added when it is accepted.";
-        });
-      }}
-    >
-      <div className="flex flex-wrap items-end gap-3">
-        <Field className="min-w-0 flex-1 basis-60">
-          <FieldLabel htmlFor="member-email">Invite by email</FieldLabel>
-          <Input
-            id="member-email"
-            type="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </Field>
-        {isOwner && (
-          <NativeSelect
-            aria-label="Role of the invited person"
-            value={inviteRole}
-            onChange={(event) =>
-              setInviteRole(
-                organizationRoleNames.find(
-                  (name) => name === event.target.value,
-                ) ?? "member",
-              )
-            }
-          >
-            {organizationRoleNames.map((name) => (
-              <NativeSelectOption key={name} value={name}>
-                {organizationRoleLabels[name]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
-        <Button type="submit" variant="outline" disabled={pending}>
-          Send invitation
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function Invitations({ org }: { org: OrganizationState }) {
-  const { organization, pending, run, refresh } = org;
-  return (
-    <ul aria-label="Pending invitations" className="flex flex-col gap-3">
-      {organization.invitations.map((invitation) => (
-        <li
-          key={invitation.id}
-          className="flex flex-wrap items-center justify-between gap-3 text-sm"
+              form.reset();
+            });
+          }}
         >
-          <span className="wrap-anywhere">
-            {invitation.email} · Invited as{" "}
-            {organizationRoleLabels[
-              mainOrgRole(invitation.role ?? "member")
-            ].toLowerCase()}
-          </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={pending}
-            aria-label={`Cancel invitation of ${invitation.email}`}
-            onClick={() =>
-              void run(async () => {
-                check(
-                  await authClient.organization.cancelInvitation({
-                    invitationId: invitation.id,
-                  }),
-                  "The invitation could not be canceled. Try again.",
-                );
-                await refresh();
-                return "Invitation canceled.";
-              })
+          <Field class="grid gap-1">
+            <FieldLabel>Invite by email</FieldLabel>
+            <Input class="input" type="email" name="email" required />
+          </Field>
+          <SelectField
+            name="role"
+            label="Invitation role"
+            choices={
+              owner() ? roles : roles.filter((role) => role.value === "member")
             }
+            initial="member"
+          />
+          <Button
+            class="primary"
+            type="submit"
+            disabled={props.actions.pending}
           >
-            Cancel invitation
+            Send invitation
           </Button>
-        </li>
-      ))}
-    </ul>
+        </form>
+        <Show when={props.org.invitations.length > 0}>
+          <h3 class="font-semibold">Pending invitations</h3>
+          <ul class="divide-divider divide-y">
+            <For each={props.org.invitations}>
+              {(invitation) => (
+                <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    {invitation.email} ·{" "}
+                    {
+                      organizationRoleLabels[
+                        mainOrgRole(invitation.role ?? "member")
+                      ]
+                    }
+                  </span>
+                  <Button
+                    class="secondary"
+                    disabled={props.actions.pending}
+                    onClick={() =>
+                      props.actions.run(async () => {
+                        handleOrgResult(
+                          await authClient.organization.cancelInvitation({
+                            invitationId: invitation.id,
+                          }),
+                        );
+                      })
+                    }
+                  >
+                    Cancel invitation
+                  </Button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </Show>
+    </section>
   );
 }

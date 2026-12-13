@@ -35,8 +35,6 @@
   },
   "scripts": {
     "build": "true",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test": "bun test",

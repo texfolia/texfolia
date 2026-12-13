@@ -1,10 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import type { Db } from "#/db";
+import { member, project, projectNode, user } from "#/db/schema";
 import { projectPlan } from "#/lib/billing/entitlements";
 import { trackStorageChange } from "#/lib/billing/prepaid.server";
-import type { Db } from "#/lib/db";
-import { member, project, projectNode, user } from "#/lib/db/schema";
 import {
   createProjectFromTemplateSchema,
   importProjectFilesSchema,

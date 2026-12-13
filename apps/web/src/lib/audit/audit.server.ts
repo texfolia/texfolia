@@ -1,7 +1,7 @@
 import { and, desc, eq, like, lte, sql } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import { invitation, organizationAuditEvent, user } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { invitation, organizationAuditEvent, user } from "#/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import {

@@ -1,116 +1,112 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { revalidate } from "@solidjs/router";
+import { useHead } from "@solidjs/web";
+import { Button } from "@ui-sdk/solid/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/solid/select";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "#/components/ui/item";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "#/components/ui/native-select";
-import {
-  getAccountAiSettings,
-  saveAccountAiSettings,
-} from "#/lib/settings/account-settings.functions";
+import { SettingsFrame } from "#/components/settings/frame";
+import { changeAiModel, loadAiSettings } from "#/lib/settings/ai";
 
-function AiSettingsPage() {
-  const settings = Route.useLoaderData();
-  const [model, setModel] = useState(settings.defaultModel ?? "");
-  const [saved, setSaved] = useState(model);
-  const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+export default function AiSettings() {
+  const settings = createMemo(() => loadAiSettings());
+  const defaultValue = "agent-default";
+  const models = createMemo(() => {
+    const data = settings();
+    const options = [
+      { value: defaultValue, label: "Use the agent default" },
+      ...data.models.map(({ id, name }) => ({ value: id, label: name })),
+    ];
+    if (
+      data.defaultModel &&
+      !data.models.some(({ id }) => id === data.defaultModel)
+    )
+      options.push({
+        value: data.defaultModel,
+        label: `${data.defaultModel} (unavailable)`,
+      });
+    return options;
+  });
+  const [pending, setPending] = createSignal(false);
+  const [status, setStatus] = createSignal("");
+  const [error, setError] = createSignal("");
+  useHead({ tag: "title", props: { children: "AI settings | Texfolia" } });
+
+  async function save(form: HTMLFormElement) {
+    if (pending()) return;
+    const value = String(new FormData(form).get("model") ?? defaultValue);
+    const model = value === defaultValue ? null : value;
+    setPending(true);
+    setStatus("");
+    setError("");
+    try {
+      await changeAiModel(model);
+      revalidate(loadAiSettings.keyFor());
+      setStatus("Preferred model saved.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not save the model.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h2 className="text-xl font-semibold">AI</h2>
-        <p className="text-muted-foreground mt-2 text-sm">
-          Choose the agent’s default model for new conversations. AI requires
-          Pro or Team.
-        </p>
-      </div>
-      <Item variant="outline">
-        <ItemContent className="gap-4">
-          <ItemTitle>Preferred model</ItemTitle>
-          <ItemDescription>
-            Existing conversations keep their selected model.
-          </ItemDescription>
-          <label htmlFor="preferred-model" className="text-sm font-medium">
-            Default AI model
-          </label>
-          <NativeSelect
-            id="preferred-model"
-            className="w-full"
-            value={model}
-            disabled={pending || !!settings.modelsError}
-            onChange={(event) => setModel(event.target.value)}
-          >
-            <NativeSelectOption value="">
-              Use the agent default
-            </NativeSelectOption>
-            {settings.defaultModel &&
-              !settings.models.some(
-                (entry) => entry.id === settings.defaultModel,
-              ) && (
-                <NativeSelectOption value={settings.defaultModel}>
-                  {settings.defaultModel} (unavailable)
-                </NativeSelectOption>
+    <SettingsFrame page="ai">
+      <h1 class="mb-2 text-2xl font-semibold">AI</h1>
+      <p class="mb-4 text-sm">
+        Choose the default model for new agent conversations. AI requires Pro or
+        Team.
+      </p>
+      <form
+        class="grid max-w-md gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(event.currentTarget);
+        }}
+      >
+        <Select
+          name="model"
+          defaultValue={settings().defaultModel ?? defaultValue}
+          items={models()}
+          disabled={pending() || Boolean(settings().modelsError)}
+        >
+          <SelectLabel>Default AI model</SelectLabel>
+          <SelectTrigger class="secondary">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent class="border-border z-50 max-h-64 overflow-auto rounded border bg-white p-2 shadow">
+            <For each={models()}>
+              {(model) => (
+                <SelectItem
+                  class="data-highlighted:bg-muted cursor-default px-2 py-1"
+                  value={model.value}
+                >
+                  {model.label}
+                </SelectItem>
               )}
-            {settings.models.map((entry) => (
-              <NativeSelectOption key={entry.id} value={entry.id}>
-                {entry.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          {settings.modelsError && (
-            <p role="alert" className="text-destructive text-sm">
-              {settings.modelsError}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
-          <p role="status" className="text-muted-foreground text-sm">
-            {message}
-          </p>
-          <Button
-            className="w-fit"
-            disabled={pending || model === saved || !!settings.modelsError}
-            onClick={() => {
-              setPending(true);
-              setError("");
-              void saveAccountAiSettings({
-                data: { kind: "model", model: model || null },
-              })
-                .then(() => {
-                  setSaved(model);
-                  setMessage("Preferred model saved.");
-                })
-                .catch((cause: unknown) =>
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Could not save model. Try again.",
-                  ),
-                )
-                .finally(() => setPending(false));
-            }}
-          >
-            {pending ? "Saving…" : "Save model"}
-          </Button>
-        </ItemContent>
-      </Item>
-    </div>
+            </For>
+          </SelectContent>
+        </Select>
+        <Show when={error() || settings().modelsError}>
+          <p role="alert">{error() || settings().modelsError}</p>
+        </Show>
+        <p role="status">{status()}</p>
+        <Button
+          class="primary justify-self-start"
+          type="submit"
+          disabled={pending() || Boolean(settings().modelsError)}
+        >
+          Save model
+        </Button>
+      </form>
+    </SettingsFrame>
   );
 }
-
-export const Route = createFileRoute("/settings/ai")({
-  loader: () => getAccountAiSettings(),
-  component: AiSettingsPage,
-});

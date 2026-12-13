@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 
 import { ensureSyntaxTree, highlightingFor } from "@codemirror/language";
+import { EditorState, type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { highlightTree, tagHighlighter, tags } from "@lezer/highlight";
 import {
   bibtexLanguage,
   latex,
   latexTags,
 } from "@texfolia/codemirror-lang-latex";
-import { EditorState, EditorView, type Extension } from "@uiw/react-codemirror";
 import * as v from "valibot";
 
 import {

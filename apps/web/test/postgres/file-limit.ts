@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 import { eq } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import { projectNode, user } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { projectNode, user } from "#/db/schema";
 import { duplicateProject } from "#/lib/projects/duplicate.server";
 import { createProjectNode } from "#/lib/projects/nodes.server";
 import {

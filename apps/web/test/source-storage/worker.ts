@@ -4,15 +4,15 @@ import { createHash } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { publicPlanLimits } from "#/lib/billing/plans";
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 import {
   projectCollaboration,
   projectCollaborator,
   projectNode,
   sourceGarbage,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { publicPlanLimits } from "#/lib/billing/plans";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
   encodeSource,

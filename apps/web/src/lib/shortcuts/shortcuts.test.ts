@@ -131,30 +131,25 @@ test("modifier-led sequences run while typing; plain first keys do not", () => {
   expect(startsWithModifier("")).toBe(false);
 });
 
-test("Vim and Emacs take their keys in the editor, except protected actions", () => {
+test("Vim takes its keys in the editor, except protected actions", () => {
   const yields = (
     action: Parameters<typeof yieldsToKeymap>[0],
     keymap: Parameters<typeof yieldsToKeymap>[2],
     mac = false,
   ) => yieldsToKeymap(action, defaultShortcuts[action], keymap, mac);
 
-  // Mod+B is Vim's page up and Emacs's backward-char off macOS.
+  // Mod+B is Vim's page up off macOS.
   expect(yields("bold", "vim")).toBe(true);
-  expect(yields("bold", "emacs")).toBe(true);
   expect(yields("bold", "default")).toBe(false);
-  // Command never reaches either keymap.
+  // Command never reaches Vim.
   expect(yields("bold", "vim", true)).toBe(false);
-  // Emacs's C-k (kill line) starts Mod+K sequences.
-  expect(yields("saveWithoutCompiling", "emacs")).toBe(true);
   expect(yields("saveWithoutCompiling", "vim")).toBe(false);
-  // Alt+Shift+F is Emacs's select-word-forward on every platform.
-  expect(yields("format", "emacs", true)).toBe(true);
 
-  // Save, compile, and tab switching always win, even over Emacs's C-s.
+  // Save, compile, and tab switching always win.
   for (const action of ["save", "compile", "nextTab", "previousTab"] as const)
-    expect(yields(action, "emacs")).toBe(false);
+    expect(yields(action, "vim")).toBe(false);
 
   // Explicit Ctrl bindings collide on macOS too.
-  expect(yieldsToKeymap("search", "Ctrl+P", "emacs", true)).toBe(true);
-  expect(yieldsToKeymap("search", "", "emacs", false)).toBe(false);
+  expect(yieldsToKeymap("search", "Ctrl+P", "vim", true)).toBe(true);
+  expect(yieldsToKeymap("search", "", "vim", false)).toBe(false);
 });

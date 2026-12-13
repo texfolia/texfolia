@@ -1,11 +1,6 @@
 import { type Diagnostic, forEachDiagnostic, linter } from "@codemirror/lint";
-import {
-  ChangeSet,
-  EditorView,
-  StateEffect,
-  type Text,
-  ViewPlugin,
-} from "@uiw/react-codemirror";
+import { ChangeSet, StateEffect, type Text } from "@codemirror/state";
+import { EditorView, ViewPlugin } from "@codemirror/view";
 
 import type {
   ProseChecker,

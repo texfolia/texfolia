@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
 import {
   createProseChecker,
@@ -126,14 +125,19 @@ test("a full cache still returns every text's lints", async () => {
 });
 
 test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
-  const { lintText } = await import("./harper.worker");
-  const { initSync, Linter } = await import("./wasm/harper.js");
-  initSync({
-    module: readFileSync(new URL("./wasm/harper_bg.wasm", import.meta.url)),
+  const [{ Dialect, LocalLinter }, { binaryInlined }, { lintText }] =
+    await Promise.all([
+      import("harper.js"),
+      import("harper.js/binaryInlined"),
+      import("./harper.worker"),
+    ]);
+  const linter = new LocalLinter({
+    binary: binaryInlined,
+    dialect: Dialect.Canadian,
   });
-  const linter = new Linter("en-CA");
+  await linter.setup();
   const text = "😀 This is an test. The colour is nice. Their is a probem.";
-  const lints = lintText(linter, text);
+  const lints = await lintText(linter, text);
   const found = lints.map(({ from, to, kind }) => [text.slice(from, to), kind]);
 
   expect(found).toContainEqual(["an", "Miscellaneous"]);
@@ -148,7 +152,7 @@ test("Harper lints spelling and grammar with UTF-16 ranges", async () => {
     text: "problem",
   });
 
-  linter.free();
+  await linter.dispose();
 }, 30_000);
 
 test("aborting checkDocument sends a cancel-document message to the worker", async () => {

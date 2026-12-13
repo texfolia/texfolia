@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import * as v from "valibot";
 
-import fixtures from "../../../../../fixtures/compiler/path-policy.json";
+import fixtures from "../../../../compiler/testdata/path-policy.json";
 import {
   artifactPathSchema,
   maxProjectFiles,

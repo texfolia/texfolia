@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { projectNode, subscription, user } from "#/db/schema";
 import { mebibyte } from "#/lib/billing/plans";
-import type { Db } from "#/lib/db";
-import { projectNode, subscription, user } from "#/lib/db/schema";
 import { createProjectNode } from "#/lib/projects/nodes.server";
 import { createProject } from "#/lib/projects/projects.server";
 import {

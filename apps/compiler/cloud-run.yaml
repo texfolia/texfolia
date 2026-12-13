@@ -35,8 +35,8 @@ spec:
           env:
             - name: COMPILE_SLOTS
               value: "4"
-            - name: S3_ENDPOINT_URL_S3
-              value: https://ACCOUNT_ID.r2.cloudflarestorage.com
+            - name: R2_ACCOUNT_ID
+              value: ACCOUNT_ID
             - name: SOURCES_BUCKET
               value: texfolia-sources
             - name: ARTIFACTS_BUCKET
@@ -46,15 +46,15 @@ spec:
                 secretKeyRef:
                   name: compiler-token
                   key: latest
-            - name: S3_ACCESS_KEY_ID
+            - name: R2_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:
-                  name: compiler-s3-access-key-id
+                  name: compiler-r2-access-key-id
                   key: latest
-            - name: S3_SECRET_ACCESS_KEY
+            - name: R2_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
-                  name: compiler-s3-secret-access-key
+                  name: compiler-r2-secret-access-key
                   key: latest
           volumeMounts:
             - name: compile

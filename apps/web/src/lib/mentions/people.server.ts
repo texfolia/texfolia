@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   projectCollaborator,
@@ -9,7 +9,7 @@ import {
   projectTeam,
   teamMember,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import type { ProjectRow, ProjectTransaction } from "#/lib/projects/access";
 import { lockProject, shareLinkIdOf } from "#/lib/projects/access";

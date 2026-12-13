@@ -9,10 +9,6 @@ import * as v from "valibot";
 import * as Y from "yjs";
 
 import {
-  decodeMultiplexServerMessage,
-  encodeMultiplexClientMessage,
-} from "#/lib/collaboration/protocol";
-import {
   account,
   project,
   projectCollaborator,
@@ -20,7 +16,11 @@ import {
   projectNode,
   session,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import {
+  decodeMultiplexServerMessage,
+  encodeMultiplexClientMessage,
+} from "#/lib/collaboration/protocol";
 import { type GitProvider, gitProvider } from "#/lib/git/providers";
 import { gitHttp, GitRepository } from "#/lib/git/repository";
 import { gitCommand, gitServer, memoryFiles } from "#/lib/git/testing";

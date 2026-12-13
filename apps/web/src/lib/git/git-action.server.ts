@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Db } from "#/lib/db";
-import { user as userTable } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { user as userTable } from "#/db/schema";
 
 import { type GitAction, gitActionSchema, type GitResult } from "./schema";
 
@@ -45,7 +45,12 @@ export async function runGitAction({
     user: { id: user.id, name: user.name, email: user.email },
     // JSON Schema cannot carry trimming or ref-name rules, so tools' input
     // is checked again here.
-    action: v.parse(gitActionSchema, action),
+    action: v.parse(
+      gitActionSchema,
+      action.kind === "link" || action.kind === "import"
+        ? { ...action, remote: action.remote.url }
+        : action,
+    ),
   });
   return { status: result.status, diff: result.diff };
 }

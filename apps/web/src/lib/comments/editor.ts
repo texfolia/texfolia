@@ -1,15 +1,17 @@
 import {
-  Decoration,
-  type DecorationSet,
   type EditorState,
-  EditorView,
-  gutter,
-  GutterMarker,
   RangeSet,
   StateEffect,
   StateField,
+} from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  gutter,
+  GutterMarker,
   ViewPlugin,
-} from "@uiw/react-codemirror";
+} from "@codemirror/view";
 
 export type CommentRange = { id: string; from: number; to: number };
 

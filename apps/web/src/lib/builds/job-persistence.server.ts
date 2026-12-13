@@ -11,6 +11,8 @@ import {
 } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
+import type { Db } from "#/db";
+import { projectJob } from "#/db/schema";
 import type { CompileJob } from "#/lib/builds/build-schema";
 import {
   compileHistoryLimit,
@@ -18,8 +20,6 @@ import {
   timelineRetentionMs,
 } from "#/lib/compile/compile-history";
 import type { PreviewTiming } from "#/lib/compile/telemetry-schema";
-import type { Db } from "#/lib/db";
-import { projectJob } from "#/lib/db/schema";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 

@@ -30,7 +30,7 @@ function contentSecurityPolicy(url: string, nonce: string | undefined) {
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'self'",
-    `script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""} 'wasm-unsafe-eval' https://challenges.cloudflare.com`,
+    `script-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""} 'wasm-unsafe-eval'`,
     "script-src-attr 'none'",
     // CodeMirror, dockview, React, and user themes generate styles at runtime.
     "style-src 'self' 'unsafe-inline'",
@@ -38,7 +38,6 @@ function contentSecurityPolicy(url: string, nonce: string | undefined) {
     "font-src 'self' data: blob:",
     `connect-src 'self' ${websocket.origin} blob:`,
     "worker-src 'self' blob:",
-    "frame-src https://challenges.cloudflare.com",
     "form-action 'self'",
   ].join("; ");
 }

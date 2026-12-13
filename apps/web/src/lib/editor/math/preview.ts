@@ -1,16 +1,18 @@
 import {
-  EditorView,
   type Extension,
-  hoverTooltip,
-  keymap,
   Prec,
-  showTooltip,
   StateEffect,
   StateField,
+} from "@codemirror/state";
+import {
+  EditorView,
+  hoverTooltip,
+  keymap,
+  showTooltip,
   type Tooltip,
   ViewPlugin,
   type ViewUpdate,
-} from "@uiw/react-codemirror";
+} from "@codemirror/view";
 
 import {
   extractLatexMacros,

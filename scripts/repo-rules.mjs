@@ -41,9 +41,10 @@ const WEB_UI_RULES = [
     message: "use toast from #/components/ui/toast instead of sonner",
   },
   {
-    id: "tabler-icons-only",
-    pattern: /from\s+["'](?:lucide-react|@heroicons\/[^"']+)["']/,
-    message: "use @tabler/icons-react instead of other icon libraries",
+    id: "lucide-icons-only",
+    pattern:
+      /from\s+["'](?:@tabler\/icons[^"']*|lucide-react|@heroicons\/[^"']+)["']/,
+    message: "use @lucide/solid instead of other icon libraries",
   },
   {
     id: "no-hardcoded-cmd-ctrl",

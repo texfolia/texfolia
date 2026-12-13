@@ -1,10 +1,10 @@
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { projectNode, sourceGarbage } from "#/db/schema";
 import { projectPlan } from "#/lib/billing/entitlements";
 import { sourceLimitMessage } from "#/lib/billing/plan-limit-messages";
 import { planLimits, type ProductPlan } from "#/lib/billing/plans";
-import type { Db } from "#/lib/db";
-import { projectNode, sourceGarbage } from "#/lib/db/schema";
 import { mapLimit } from "#/lib/map-limit";
 import {
   maxProjectFiles,

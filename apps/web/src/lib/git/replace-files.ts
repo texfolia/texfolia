@@ -1,7 +1,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 
+import { project, projectNode } from "#/db/schema";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
-import { project, projectNode } from "#/lib/db/schema";
 import type { ProjectTransaction } from "#/lib/projects/access";
 import { projectNodePaths } from "#/lib/projects/paths";
 import { retireSources } from "#/lib/storage/server";

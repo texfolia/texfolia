@@ -1,9 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
-import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import { projectPlan } from "#/lib/billing/entitlements";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   project,
@@ -11,7 +9,9 @@ import {
   projectTeam,
   team,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+import { projectPlan } from "#/lib/billing/entitlements";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { projectCollaboratorEmail } from "#/lib/email/messages";
 import { isOrgAdmin } from "#/lib/organizations/roles";

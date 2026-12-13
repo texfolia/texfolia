@@ -48,8 +48,6 @@
     "build": "tsc -p tsconfig.build.json",
     "check:runtimes": "bun scripts/check-runtimes.ts",
     "fixtures": "bash scripts/generate-fixtures.sh",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test": "bun test",

@@ -28,15 +28,15 @@
   },
   "ignorePatterns": [
     ".agents/skills/*",
-    "apps/*/src/routeTree.gen.ts",
+    "apps/web/file-routes.d.ts",
+    "apps/web/solid-env.d.ts",
     "apps/web/worker-configuration.d.ts",
     "packages/codemirror-lang-latex/src/syntax/parser.js",
     "packages/codemirror-lang-latex/src/syntax/parser.terms.js",
     "packages/codemirror-lang-latex/src/syntax/bibtex-parser.js",
     "packages/codemirror-lang-latex/src/syntax/bibtex-parser.terms.js",
     "packages/fmt/src/wasm/*",
-    "packages/lint/src/wasm/*",
-    "apps/web/src/lib/editor/spelling/wasm/*"
+    "packages/lint/src/wasm/*"
   ],
   "rules": {
     // Restrictions that each forbid a feature the code uses on purpose:
@@ -321,26 +321,15 @@
   },
   "overrides": [
     {
-      "files": ["apps/docs/**"],
-      "plugins": ["nextjs"]
+      "files": ["apps/web/src/**"],
+      "rules": {
+        "react/jsx-key": "off",
+        "react/no-unknown-property": "off"
+      }
     },
     {
-      // Stock shadcn components, kept as the CLI writes them so they update
-      // cleanly. Rules their upstream code breaks are off here only.
-      "files": ["apps/web/src/components/ui/**"],
-      "rules": {
-        "typescript/restrict-template-expressions": "off",
-        "typescript/no-unnecessary-type-assertion": "off",
-        "typescript/no-import-type-side-effects": "off",
-        "eslint/eqeqeq": "off",
-        "react/button-has-type": "off",
-        // chart.tsx writes its color variables with a <style> tag.
-        "react/no-danger": "off",
-        // sidebar.tsx remembers its open state in a cookie.
-        "unicorn/no-document-cookie": "off",
-        // input-group.tsx focuses its input when an addon is clicked.
-        "jsx-a11y/click-events-have-key-events": "off"
-      }
+      "files": ["apps/docs/**"],
+      "plugins": ["nextjs"]
     }
   ],
   "env": {

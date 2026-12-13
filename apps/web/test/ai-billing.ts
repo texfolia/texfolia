@@ -4,6 +4,19 @@ import assert from "node:assert/strict";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
+  aiOrganizationSettings,
+  aiRequest,
+  aiRun,
+  aiSettings,
+  aiThread,
+  member,
+  organization,
+  organizationAuditEvent,
+  project,
+  subscription,
+  user,
+} from "#/db/schema";
+import {
   type AiConfig,
   type AiFetch,
   gatewayRequestCost,
@@ -41,19 +54,6 @@ import {
   getUsageRunRequests,
   getUsageRuns,
 } from "#/lib/billing/usage-runs.server";
-import {
-  aiOrganizationSettings,
-  aiRequest,
-  aiRun,
-  aiSettings,
-  aiThread,
-  member,
-  organization,
-  organizationAuditEvent,
-  project,
-  subscription,
-  user,
-} from "#/lib/db/schema";
 
 import { testDatabase } from "./test-database";
 

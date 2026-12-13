@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createDb } from "#/lib/db";
+import { createDb } from "#/db";
 
 import { createAuth } from "./auth";
 import { localAuthSecret, readAuthEnv } from "./auth-env";
@@ -8,7 +8,6 @@ import { localAuthSecret, readAuthEnv } from "./auth-env";
 const local = {
   BETTER_AUTH_SECRET: "secret",
   BETTER_AUTH_URL: "http://localhost:3000",
-  TURNSTILE_SECRET: "turnstile",
 };
 const providers = Object.fromEntries(
   ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
@@ -18,16 +17,14 @@ const providers = Object.fromEntries(
 );
 
 // NAT-559: with no apps/web/.env the app started, then every sign-in returned
-// 500 ("OAuth provider requires clientId", Turnstile "Missing secret key").
+// 500 ("OAuth provider requires clientId").
 test("missing sign-in settings are named before anything starts", () => {
   expect(() => readAuthEnv({})).toThrow(
-    "Sign-in is not configured. Set BETTER_AUTH_SECRET, BETTER_AUTH_URL, TURNSTILE_SECRET (see apps/web/.env.example).",
+    "Sign-in is not configured. Set BETTER_AUTH_SECRET, BETTER_AUTH_URL (see apps/web/.env.example).",
   );
   expect(() =>
-    readAuthEnv({ ...local, TURNSTILE_SECRET: " " }, [
-      "VITE_TURNSTILE_SITE_KEY",
-    ]),
-  ).toThrow("Set TURNSTILE_SECRET, VITE_TURNSTILE_SITE_KEY (see");
+    readAuthEnv({ ...local, BETTER_AUTH_URL: " " }, ["EXTRA_REQUIRED_VAR"]),
+  ).toThrow("Set BETTER_AUTH_URL, EXTRA_REQUIRED_VAR (see");
 });
 
 test("OAuth providers are optional on localhost, one at a time", () => {

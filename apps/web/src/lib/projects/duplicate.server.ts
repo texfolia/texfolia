@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { project, projectNode, user } from "#/db/schema";
 import { projectPlan } from "#/lib/billing/entitlements";
 import { trackStorageChange } from "#/lib/billing/prepaid.server";
-import type { Db } from "#/lib/db";
-import { project, projectNode, user } from "#/lib/db/schema";
 import { mapLimit } from "#/lib/map-limit";
 import {
   checkProjectFileCount,

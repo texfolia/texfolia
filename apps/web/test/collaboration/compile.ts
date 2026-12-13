@@ -4,6 +4,8 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
+import type { Db } from "#/db";
+import { projectCollaborator } from "#/db/schema";
 import type { CompileRequest } from "#/lib/builds/compile-request";
 import {
   type CompileMessage,
@@ -14,8 +16,6 @@ import {
   encodeMultiplexClientMessage,
   multiplexCollaborationProtocol,
 } from "#/lib/collaboration/protocol";
-import type { Db } from "#/lib/db";
-import { projectCollaborator } from "#/lib/db/schema";
 import { sourceHashFromKey } from "#/lib/storage";
 
 import { createProject } from "../../src/lib/projects/projects.server";

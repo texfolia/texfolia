@@ -1,6 +1,8 @@
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
+import type { Db } from "#/db";
+import { projectJob } from "#/db/schema";
 import type { Auth } from "#/lib/auth/auth";
 import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import {
@@ -17,8 +19,6 @@ import {
   defaultCompileEngine,
 } from "#/lib/compile/engines";
 import { previewTimingSchema } from "#/lib/compile/telemetry-schema";
-import type { Db } from "#/lib/db";
-import { projectJob } from "#/lib/db/schema";
 import { lockProject } from "#/lib/projects/access";
 import { sourcePathSchema } from "#/lib/projects/path-policy";
 

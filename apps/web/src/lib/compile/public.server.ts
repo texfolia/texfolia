@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 
 import * as v from "valibot";
 
+import type { Db } from "#/db";
 import { withPrepaidCompile } from "#/lib/billing/prepaid-compile.server";
 import { prepaidPricing } from "#/lib/billing/prepaid-pricing";
 import {
@@ -20,7 +21,6 @@ import {
   compileEngineSchema,
   defaultCompileEngine,
 } from "#/lib/compile/engines";
-import type { Db } from "#/lib/db";
 import { maxProjectFiles, sourcePathSchema } from "#/lib/projects/path-policy";
 
 import { readJsonBody } from "./json-body";

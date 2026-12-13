@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { DockviewApi } from "dockview-react";
+import type { DockviewApi } from "dockview";
 
 import {
   defaultWorkspaceChrome,

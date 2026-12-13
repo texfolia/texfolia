@@ -6,6 +6,7 @@
   "compatibility_date": "2026-10-31",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/worker.ts",
+  "assets": { "binding": "ASSETS" },
   "r2_buckets": [
     {
       "binding": "SOURCES",
@@ -136,9 +137,6 @@
   ],
   "vars": {
     "EMAIL_FROM": "noreply@texfolia.com",
-    "TURNSTILE_HOSTNAMES": "localhost",
-    // Local email goes to Mailpit (compose.yaml) instead of EMAIL.
-    "MAILPIT_URL": "http://localhost:8025",
   },
   "hyperdrive": [
     {
@@ -237,7 +235,6 @@
       "send_email": [{ "name": "EMAIL" }],
       "vars": {
         "EMAIL_FROM": "noreply@texfolia.com",
-        "TURNSTILE_HOSTNAMES": "app.texfolia.com,texfolia.com,www.texfolia.com",
         // The Go compiler service. Its token is the COMPILER_TOKEN secret.
         "COMPILER_URL": "<https URL of the compiler service>",
       },

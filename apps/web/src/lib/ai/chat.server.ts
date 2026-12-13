@@ -9,6 +9,8 @@ import { env, waitUntil } from "cloudflare:workers";
 import { and, eq, getColumns, gt, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { createDb, type Db } from "#/db";
+import { aiMessage, aiRun, aiSettings, aiThread } from "#/db/schema";
 import type { Auth } from "#/lib/auth/auth";
 import { type AiPayer, aiEntitlement } from "#/lib/billing/entitlements";
 import {
@@ -24,8 +26,6 @@ import {
 } from "#/lib/billing/metering";
 import { prepaidPricing, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { BillingError, nanoDollars } from "#/lib/billing/usage";
-import { createDb, type Db } from "#/lib/db";
-import { aiMessage, aiRun, aiSettings, aiThread } from "#/lib/db/schema";
 import { gitIdentity, runGitAction } from "#/lib/git/git-action.server";
 import { lockProject } from "#/lib/projects/access";
 import { readBoundedText } from "#/lib/read-bounded-text";

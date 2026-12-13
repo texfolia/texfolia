@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import type { Miniflare } from "miniflare";
 import * as Y from "yjs";
 
+import type { Db } from "#/db";
+import { userSettings } from "#/db/schema";
 import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
@@ -11,8 +13,6 @@ import {
   multiplexCollaborationProtocol,
   type MultiplexServerMessage,
 } from "#/lib/collaboration/protocol";
-import type { Db } from "#/lib/db";
-import { userSettings } from "#/lib/db/schema";
 
 async function eventually(
   check: () => Promise<boolean> | boolean,

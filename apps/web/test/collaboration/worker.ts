@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { createDb } from "#/db";
+import { project } from "#/db/schema";
 import { liveUserHeader } from "#/lib/builds/client";
 import type {
   CompileRequest,
@@ -10,12 +12,12 @@ import type {
 import { LiveAccess } from "#/lib/builds/live-access";
 import { requestCollaborationCleanup } from "#/lib/collaboration/cleanup";
 import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
-import { createDb } from "#/lib/db";
-import { project } from "#/lib/db/schema";
 import { invalidateOrganizationAccess } from "#/lib/projects/live";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import { ProjectCollaboration as Room } from "../../src/lib/collaboration/room";
+import { handlers as collaborationHandlers } from "../../src/lib/collaboration/socket-http.server";
+import { handlers as compileHandlers } from "../../src/lib/compile/project-compile-http.server";
 import { lockProject } from "../../src/lib/projects/access";
 import { deleteProjectNode } from "../../src/lib/projects/project-source.server";
 import {
@@ -23,6 +25,7 @@ import {
   restoreProject,
   trashProject,
 } from "../../src/lib/projects/trash.server";
+import { handlers as accountSettingsHandlers } from "../../src/lib/settings/account-settings-http.server";
 import {
   createShareLink,
   redeemShareLink,
@@ -33,9 +36,6 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../../src/lib/sharing/project-sharing.server";
-import { Route as accountSettingsRoute } from "../../src/routes/api/account.settings";
-import { Route as collaborationMultiplexRoute } from "../../src/routes/api/collaboration.$projectId.index";
-import { Route as compileRoute } from "../../src/routes/api/compile.$projectId";
 import { collectProjectSources } from "../collection";
 
 export { AccountSettings } from "../../src/lib/settings/account-room";
@@ -262,54 +262,24 @@ export default {
     const db = createDb(env.HYPERDRIVE.connectionString);
     const context = { db, auth: createAuth(db, live) };
     try {
-      const next = () => {
-        throw new Error("Unexpected route chaining");
-      };
       if (channel === "account") {
-        const handlers = accountSettingsRoute.options.server?.handlers;
-        if (
-          !handlers ||
-          typeof handlers === "function" ||
-          typeof handlers.GET !== "function"
-        )
-          throw new Error("Missing account settings GET route");
-        return await handlers.GET({
+        return await accountSettingsHandlers.GET({
           request,
           context,
           params: {},
-          pathname: "/api/account/settings",
-          next,
         });
       }
       if (channel === "collaboration") {
-        const handlers = collaborationMultiplexRoute.options.server?.handlers;
-        if (
-          !handlers ||
-          typeof handlers === "function" ||
-          typeof handlers.GET !== "function"
-        )
-          throw new Error("Missing collaboration GET route");
-        return await handlers.GET({
+        return await collaborationHandlers.GET({
           request,
           context,
           params: { projectId },
-          pathname: "/api/collaboration/$projectId",
-          next,
         });
       }
-      const handlers = compileRoute.options.server?.handlers;
-      if (
-        !handlers ||
-        typeof handlers === "function" ||
-        typeof handlers.GET !== "function"
-      )
-        throw new Error("Missing compile GET route");
-      return await handlers.GET({
+      return await compileHandlers.GET({
         request,
         context,
         params: { projectId },
-        pathname: "/api/compile/$projectId",
-        next,
       });
     } finally {
       await db.$client.end();

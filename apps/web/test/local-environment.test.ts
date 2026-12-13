@@ -11,7 +11,7 @@ test("local development rejects cloud endpoints and environment overrides", () =
     "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE",
     "COMPILER_URL",
     "ENGINE_URL",
-    "S3_ENDPOINT_URL_S3",
+    "R2_ACCOUNT_ID",
   ]) {
     expect(() =>
       assertLocalEnvironment({ [key]: "https://example.com" }),

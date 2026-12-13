@@ -1,7 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 
-import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   aiOrganizationMember,
   aiOrganizationSettings,
@@ -9,7 +8,8 @@ import {
   aiRun,
   member,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
 import { hasOrgRole, isOrgAdmin, mainOrgRole } from "#/lib/organizations/roles";
 
 import {

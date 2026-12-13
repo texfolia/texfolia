@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { EditorState } from "@uiw/react-codemirror";
+import { EditorState } from "@codemirror/state";
 
 import { commentRanges, commentRangesOf, setCommentRanges } from "./editor";
 

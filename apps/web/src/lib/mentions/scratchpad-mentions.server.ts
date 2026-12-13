@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import { projectScratchpadMention } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { projectScratchpadMention } from "#/db/schema";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   deliverQueuedEmails,

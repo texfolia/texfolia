@@ -1,9 +1,7 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { storedMessageSchema } from "#/lib/ai/threads";
-import { nanoDollars } from "#/lib/billing/usage";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   account,
   aiMessage,
@@ -20,7 +18,9 @@ import {
   tag,
   user,
   userSettings,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { storedMessageSchema } from "#/lib/ai/threads";
+import { nanoDollars } from "#/lib/billing/usage";
 import { projectPaths } from "#/lib/projects/paths";
 import type { SourceBucket } from "#/lib/storage/server";
 import { type ZipEntry, zipStream } from "#/lib/storage/zip";

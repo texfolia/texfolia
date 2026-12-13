@@ -12,6 +12,7 @@ import {
   StateEffect,
   type Text,
 } from "@codemirror/state";
+import { type EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import {
   isLatexFilename,
   languageForFilename,
@@ -29,11 +30,6 @@ import {
   type LintSession,
   type OffsetDiagnostic,
 } from "@texfolia/lint";
-import {
-  type EditorView,
-  ViewPlugin,
-  type ViewUpdate,
-} from "@uiw/react-codemirror";
 
 import {
   type FileDiagnostic,

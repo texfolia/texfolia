@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createDb } from "#/lib/db";
-import { user as userTable } from "#/lib/db/schema";
+import { createDb } from "#/db";
+import { user as userTable } from "#/db/schema";
 import { collectGitObjects } from "#/lib/git/actions";
 import { gitActionSchema } from "#/lib/git/schema";
 
 import { createAuth } from "../../src/lib/auth/auth";
-import { Route as collaborationRoute } from "../../src/routes/api/collaboration.$projectId.index";
+import { handlers as collaborationHandlers } from "../../src/lib/collaboration/socket-http.server";
 import { afterNow, collectProjectSources } from "../collection";
 
 export { ProjectCollaboration } from "../../src/lib/collaboration/room";
@@ -19,21 +19,10 @@ export default {
     try {
       if (url.pathname.startsWith("/api/collaboration/")) {
         const [, , , projectId = ""] = url.pathname.split("/");
-        const handlers = collaborationRoute.options.server?.handlers;
-        if (
-          !handlers ||
-          typeof handlers === "function" ||
-          typeof handlers.GET !== "function"
-        )
-          throw new Error("Missing collaboration handler");
-        return await handlers.GET({
+        return await collaborationHandlers.GET({
           request,
           context: { db, auth: createAuth(db) },
           params: { projectId },
-          pathname: "/api/collaboration/$projectId",
-          next: () => {
-            throw new Error("Unexpected next");
-          },
         });
       }
       if (url.pathname === "/collect") {

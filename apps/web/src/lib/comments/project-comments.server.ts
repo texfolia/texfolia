@@ -2,15 +2,15 @@ import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type * as v from "valibot";
 
-import { notifyProjectCommentChanged } from "#/lib/builds/client";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   projectComment,
   projectCommentMention,
   projectCommentThread,
   projectNode,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { notifyProjectCommentChanged } from "#/lib/builds/client";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   type AccessibleProjectPerson,

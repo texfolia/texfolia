@@ -27,7 +27,7 @@ import {
   rateLimit,
   session,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 
 import {
   disconnectApp,
@@ -248,7 +248,7 @@ async function connect(
   });
   assert.equal(authorized.status, 302, await authorized.clone().text());
   const consentUrl = new URL(authorized.headers.get("Location") ?? "", base);
-  assert.equal(consentUrl.pathname, "/oauth/consent");
+  assert.equal(consentUrl.pathname, "/consent");
   const consented = await fetchFn(`${base}/api/auth/oauth2/consent`, {
     method: "POST",
     headers: {

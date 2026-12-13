@@ -33,13 +33,8 @@
     "go-workspace#dev": {
       "dependsOn": []
     },
-    // `bun run lint` runs lint and format:check, `bun run format` runs
-    // format and `bun run lint:fix` runs lint:fix, each with its :root
-    // task. JavaScript workspaces run oxlint and oxfmt with the root
-    // configs. Go and Cargo workspaces keep Turbo's built-in lint and
-    // format (go vet, go fmt, cargo fmt; clippy is made strict below) and
-    // add format:check, which neither has. Type-aware rules read dependency
-    // sources, so lint depends on transit like typecheck.
+    // Go and Rust use their native formatters. Bun formats the JavaScript
+    // workspaces and repository configuration from the root.
     "format": {
       "cache": false
     },
@@ -59,46 +54,23 @@
     "lint:fix": {
       "cache": false
     },
-    // Files outside the JavaScript workspaces: scripts, docs, CI,
-    // changesets, crate manifests, root configs, and the compiler's README,
-    // YAML and fixtures. Go and Rust sources are left to their own tools.
-    // These can't be named lint or format, because the root scripts with
-    // those names run Turbo.
     "//#format:root": {
-      "command": [
-        "oxfmt",
-        "!apps/web",
-        "!apps/docs",
-        "!apps/vscode",
-        "!packages"
-      ],
+      "command": ["bun", "fmt"],
       "cache": false
     },
     "//#format:check:root": {
-      "command": [
-        "oxfmt",
-        "--check",
-        "!apps/web",
-        "!apps/docs",
-        "!apps/vscode",
-        "!packages"
-      ],
+      "command": ["bun", "fmt", "--check"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "!apps/web/**",
-        "!apps/docs/**",
-        "!apps/vscode/**",
-        "!packages/**",
         "!.agents/skills/**",
         "!**/*.go",
         "!**/*.rs"
       ],
       "outputLogs": "new-only"
     },
-    // The only other JavaScript is in scripts/ and the compiler's fixture
-    // generator. The parity script imports the latex and lint sources.
+    // The parity script imports the latex and lint sources.
     "//#lint:root": {
-      "command": ["oxlint", "scripts", "apps/compiler"],
+      "command": ["oxlint", "scripts", "apps/compiler", "e2e"],
       "dependsOn": ["@texfolia/latex#transit", "@texfolia/lint#transit"],
       "inputs": [
         "scripts/**",

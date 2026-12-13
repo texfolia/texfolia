@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 import { like } from "drizzle-orm";
 
-import { createDb } from "#/lib/db";
-import { rateLimit } from "#/lib/db/schema";
+import { createDb } from "#/db";
+import { rateLimit } from "#/db/schema";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import { authFixtureBindings } from "../harness";
@@ -13,8 +13,6 @@ const env = {
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "auth-rate-limit-integration-test-secret-32",
   STRIPE_SECRET_KEY: "sk_test_auth_rate_limit",
-  TURNSTILE_SECRET: "turnstile-test-secret",
-  TURNSTILE_HOSTNAMES: "localhost",
 };
 
 /** Separate auth instances stand in for Worker isolates sharing one database. */

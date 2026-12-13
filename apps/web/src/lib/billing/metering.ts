@@ -1,8 +1,7 @@
 import { and, eq, gt, inArray, lte, or, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import { modelNotAllowedMessage } from "#/lib/ai/schema";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   aiMeterAttachment,
   aiOrganizationMember,
@@ -10,7 +9,8 @@ import {
   aiRequest,
   aiRun,
   aiSettings,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { modelNotAllowedMessage } from "#/lib/ai/schema";
 
 import type { AiPayer } from "./entitlements";
 import { markedUpCost } from "./prepaid-pricing";

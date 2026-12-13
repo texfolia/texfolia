@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
+import * as schema from "#/db/schema";
 import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
 import { reconcileTeamSeats } from "#/lib/billing/seats";
 import {
@@ -12,7 +13,6 @@ import {
   enforceBillingScope,
   isStripeAutomaticTaxEnabled,
 } from "#/lib/billing/stripe";
-import * as schema from "#/lib/db/schema";
 import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 
 import { testDatabase } from "./test-database";

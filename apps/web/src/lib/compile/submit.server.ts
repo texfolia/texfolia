@@ -1,6 +1,6 @@
+import type { Db } from "#/db";
 import type { RequestPrincipal } from "#/lib/auth/request-principal.server";
 import { buildsFor } from "#/lib/builds/client";
-import type { Db } from "#/lib/db";
 import { lockProject } from "#/lib/projects/access";
 
 /**

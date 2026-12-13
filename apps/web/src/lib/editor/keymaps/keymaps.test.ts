@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { emacsKeys } from "@replit/codemirror-emacs";
-
 import { keymapChords } from "./keymaps";
 
 const keyNames: Record<string, string> = {
@@ -31,21 +29,6 @@ const modified = (chords: Iterable<string>) =>
   [...new Set(chords)].filter((value) => /^(?:Ctrl|Alt)\+/.test(value)).sort();
 
 describe("keymap chords", () => {
-  test("cover every Emacs binding's first chord", () => {
-    const chords = Object.keys(emacsKeys).flatMap((group) =>
-      group.split("|").map((binding) => {
-        const parts = (binding.split(/\s+/)[0] ?? "").split(/-(?=.)/);
-        const key = parts.pop() ?? "";
-        return chord(parts, key);
-      }),
-    );
-    const digits = Array.from({ length: 10 }, (_, digit) => `Ctrl+${digit}`);
-
-    expect(modified(keymapChords.emacs)).toEqual(
-      modified([...chords, ...digits]),
-    );
-  });
-
   test("cover every Vim key binding", () => {
     // The default keymap is internal to vim-core, so read it from the source.
     const vimPackage = dirname(

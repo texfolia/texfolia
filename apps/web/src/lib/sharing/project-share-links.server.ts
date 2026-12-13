@@ -3,16 +3,16 @@ import { parseConfig } from "@texfolia/lint";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import { projectPlan } from "#/lib/billing/entitlements";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   project,
   projectCollaborator,
   projectShareGrant,
   projectShareLink,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
+import { projectPlan } from "#/lib/billing/entitlements";
 import type {
   EmailDelivery,
   EmailNotificationStatus,

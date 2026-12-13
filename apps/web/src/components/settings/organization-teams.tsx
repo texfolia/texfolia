@@ -1,216 +1,169 @@
-import { useState } from "react";
+import { Button } from "@ui-sdk/solid/button";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Field, FieldLabel } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
+import { SelectField } from "#/components/select-field";
+import { authClient } from "#/lib/auth/client";
+import { isOrgAdmin } from "#/lib/organizations/roles";
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "#/components/ui/item";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "#/components/ui/native-select";
-import { check, type OrganizationState } from "#/hooks/use-organization";
-import { authClient } from "#/lib/auth/auth-client";
+  handleOrgResult,
+  type OrganizationActions,
+} from "#/lib/settings/organization-fields";
+import type { Organization } from "#/lib/settings/organizations";
 
-type Team = OrganizationState["organization"]["teams"][number];
+export function OrganizationTeams(props: {
+  org: Organization;
+  actions: OrganizationActions;
+}) {
+  const organizationId = props.org.id;
+  const manager = () => isOrgAdmin(props.org.role);
 
-// Teams group members so a project can be shared with all of them at once,
-// from the project's sharing panel. Owners and admins manage them.
-export function OrganizationTeams({ org }: { org: OrganizationState }) {
-  const { organization, canManage, pending } = org;
-  const [name, setName] = useState("");
-  if (!canManage && organization.teams.length === 0) return null;
   return (
-    <Item variant="outline">
-      <ItemContent className="gap-4">
-        <ItemTitle>Teams</ItemTitle>
-        <ItemDescription>
-          Share a project with a team from the project’s access panel. Members
-          get the team’s access for as long as they’re on it.
-        </ItemDescription>
-        {organization.teams.length > 0 ? (
-          <ul className="divide-y">
-            {organization.teams.map((team) => (
-              <TeamRow key={team.id} org={org} team={team} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground text-sm">No teams yet.</p>
-        )}
-        {canManage && (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const teamName = name.trim();
-              if (!teamName) return;
-              void org.run(async () => {
-                check(
-                  await authClient.organization.createTeam({
-                    name: teamName,
-                    organizationId: organization.id,
-                  }),
-                  "The team could not be created. Try again.",
-                );
-                setName("");
-                await org.refresh();
-                return `Team ${teamName} created.`;
-              });
-            }}
-          >
-            <Field className="min-w-48 flex-1">
-              <FieldLabel htmlFor="new-team-name">New team</FieldLabel>
-              <Input
-                id="new-team-name"
-                maxLength={100}
-                placeholder="Reviewers"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <Button
-              type="submit"
-              variant="outline"
-              disabled={pending || !name.trim()}
-            >
-              Create team
-            </Button>
-          </form>
-        )}
-      </ItemContent>
-    </Item>
-  );
-}
-
-function TeamRow({ org, team }: { org: OrganizationState; team: Team }) {
-  const { organization, canManage, pending } = org;
-  const members = organization.members.filter((member) =>
-    team.userIds.includes(member.userId),
-  );
-  const others = organization.members.filter(
-    (member) => !team.userIds.includes(member.userId),
-  );
-  const [adding, setAdding] = useState("");
-  function change(action: () => Promise<string>) {
-    void org.run(async () => {
-      const message = await action();
-      await org.refresh();
-      return message;
-    });
-  }
-  return (
-    <li className="flex flex-col gap-2 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium wrap-anywhere">{team.name}</p>
-        {canManage && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={pending}
-            aria-label={`Delete team ${team.name}`}
-            onClick={() =>
-              change(async () => {
-                check(
-                  await authClient.organization.removeTeam({
-                    teamId: team.id,
-                    organizationId: organization.id,
-                  }),
-                  "The team could not be deleted. Try again.",
-                );
-                return `Team ${team.name} deleted. Its members lost the access it gave them.`;
-              })
-            }
-          >
-            Delete
-          </Button>
-        )}
-      </div>
-      {members.length > 0 ? (
-        <ul className="text-sm" aria-label={`Members of ${team.name}`}>
-          {members.map((member) => (
-            <li
-              key={member.userId}
-              className="flex items-center justify-between gap-2 py-1"
-            >
-              <span className="wrap-anywhere">{member.name}</span>
-              {canManage && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  disabled={pending}
-                  aria-label={`Remove ${member.name} from ${team.name}`}
-                  onClick={() =>
-                    change(async () => {
-                      check(
-                        await authClient.organization.removeTeamMember({
+    <section class="border-border grid gap-3 border-t pt-4">
+      <h2 class="text-lg font-semibold">Teams</h2>
+      <For each={props.org.teams} fallback={<p>No teams yet.</p>}>
+        {(team) => {
+          const members = () =>
+            props.org.members.filter((member) =>
+              team.userIds.includes(member.userId),
+            );
+          const otherMembers = () =>
+            props.org.members
+              .filter((member) => !team.userIds.includes(member.userId))
+              .map((member) => ({
+                value: member.userId,
+                label: member.name || member.email,
+              }));
+          return (
+            <article class="border-border grid gap-2 rounded border p-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-medium">{team.name}</h3>
+                <Show when={manager()}>
+                  <Button
+                    class="secondary"
+                    disabled={props.actions.pending}
+                    aria-label={`Delete team ${team.name}`}
+                    onClick={() =>
+                      props.actions.confirm({
+                        title: `Delete ${team.name}?`,
+                        description:
+                          "Members lose project access granted through this team.",
+                        label: "Delete team",
+                        async action() {
+                          handleOrgResult(
+                            await authClient.organization.removeTeam({
+                              organizationId,
+                              teamId: team.id,
+                            }),
+                          );
+                        },
+                      })
+                    }
+                  >
+                    Delete team
+                  </Button>
+                </Show>
+              </div>
+              <ul>
+                <For each={members()} fallback={<li>No team members yet.</li>}>
+                  {(member) => (
+                    <li class="flex items-center justify-between gap-2 py-1">
+                      <span>{member.name || member.email}</span>
+                      <Show when={manager()}>
+                        <Button
+                          class="secondary"
+                          disabled={props.actions.pending}
+                          aria-label={`Remove ${member.name} from ${team.name}`}
+                          onClick={() =>
+                            props.actions.run(async () => {
+                              handleOrgResult(
+                                await authClient.organization.removeTeamMember({
+                                  organizationId,
+                                  teamId: team.id,
+                                  userId: member.userId,
+                                }),
+                              );
+                            })
+                          }
+                        >
+                          Remove
+                        </Button>
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <Show when={manager() && otherMembers().length > 0}>
+                <form
+                  class="flex flex-wrap items-end gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const userId = new FormData(form).get("member");
+                    if (typeof userId !== "string" || !userId) return;
+                    void props.actions.run(async () => {
+                      handleOrgResult(
+                        await authClient.organization.addTeamMember({
+                          organizationId,
                           teamId: team.id,
-                          userId: member.userId,
-                          organizationId: organization.id,
+                          userId,
                         }),
-                        "The member could not be removed. Try again.",
                       );
-                      return `${member.name} left ${team.name}.`;
-                    })
-                  }
+                      form.reset();
+                    });
+                  }}
                 >
-                  Remove
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-muted-foreground text-sm">No members.</p>
-      )}
-      {canManage && others.length > 0 && (
+                  <SelectField
+                    name="member"
+                    label={`Add a member to ${team.name}`}
+                    choices={otherMembers()}
+                  />
+                  <Button
+                    class="secondary"
+                    type="submit"
+                    disabled={props.actions.pending}
+                  >
+                    Add member
+                  </Button>
+                </form>
+              </Show>
+            </article>
+          );
+        }}
+      </For>
+      <Show when={manager()}>
         <form
-          className="flex gap-2"
+          class="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const member = others.find((item) => item.userId === adding);
-            if (!member) return;
-            change(async () => {
-              check(
-                await authClient.organization.addTeamMember({
-                  teamId: team.id,
-                  userId: member.userId,
-                  organizationId: organization.id,
+            const form = event.currentTarget;
+            const name = String(new FormData(form).get("name") ?? "").trim();
+            if (!name) return;
+            void props.actions.run(async () => {
+              handleOrgResult(
+                await authClient.organization.createTeam({
+                  organizationId,
+                  name,
                 }),
-                "The member could not be added. Try again.",
               );
-              setAdding("");
-              return `${member.name} joined ${team.name}.`;
+              form.reset();
             });
           }}
         >
-          <NativeSelect
-            size="sm"
-            aria-label={`Add a member to ${team.name}`}
-            value={adding}
-            disabled={pending}
-            onChange={(event) => setAdding(event.target.value)}
-          >
-            <NativeSelectOption value="">Add a member…</NativeSelectOption>
-            {others.map((member) => (
-              <NativeSelectOption key={member.userId} value={member.userId}>
-                {member.name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          <Field class="grid gap-1">
+            <FieldLabel>Team name</FieldLabel>
+            <Input class="input" name="name" required />
+          </Field>
           <Button
+            class="primary"
             type="submit"
-            size="sm"
-            variant="outline"
-            disabled={pending || !adding}
+            disabled={props.actions.pending}
           >
-            Add
+            Create team
           </Button>
         </form>
-      )}
-    </li>
+      </Show>
+    </section>
   );
 }

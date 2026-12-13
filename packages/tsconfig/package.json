@@ -10,7 +10,6 @@
     "tanstack-start.json"
   ],
   "scripts": {
-    "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "bun fmt --check"
   }
 }

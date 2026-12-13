@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { chromium } from "playwright";
 
-import { createDb } from "#/lib/db";
-import { compileKey, session, subscription, user } from "#/lib/db/schema";
+import { createDb } from "#/db";
+import { compileKey, session, subscription, user } from "#/db/schema";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
 import { revokeCompileKey } from "../src/lib/compile/keys.server";

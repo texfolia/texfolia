@@ -1,4 +1,4 @@
-import type { AuditMetadata, AuditMetadataValue } from "#/lib/db/schema/audit";
+import type { AuditMetadata, AuditMetadataValue } from "#/db/schema";
 
 export type { AuditMetadata };
 

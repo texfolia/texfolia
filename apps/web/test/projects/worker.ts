@@ -4,8 +4,7 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 import {
   member,
   organization,
@@ -15,7 +14,8 @@ import {
   projectShareLink,
   tag,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
 import { projectPaths } from "#/lib/projects/paths";
 import {
   projectTagsSchema,

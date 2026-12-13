@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { createDb } from "#/db";
+import { project, projectNode, user } from "#/db/schema";
 import {
   compileArchiveType,
   compileHeaders,
@@ -12,9 +14,8 @@ import {
 import { readSourceTree } from "#/lib/builds/source-tree";
 import type { CompileEngine } from "#/lib/compile/engines";
 import { engineTimingSchema } from "#/lib/compile/telemetry-schema";
-import { createDb } from "#/lib/db";
-import { project, projectNode, user } from "#/lib/db/schema";
 import { hashSource } from "#/lib/storage";
+import { r2Endpoint } from "#/lib/storage/buckets";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
 
 // Saves projects to Postgres and MinIO and compiles them through the Go
@@ -28,19 +29,18 @@ export const compilerUrl = env.COMPILER_URL ?? "http://127.0.0.1:8080";
 export const compilerToken = env.COMPILER_TOKEN ?? "local_compiler_token";
 /** The settings the app's withBuckets reads, to share the compiler's buckets. */
 export const storageSettings = {
-  S3_ENDPOINT_URL_S3: env.S3_ENDPOINT_URL_S3 ?? "http://localhost:9000",
-  S3_ACCESS_KEY_ID: env.S3_ACCESS_KEY_ID ?? "local_access_key_id",
-  S3_SECRET_ACCESS_KEY: env.S3_SECRET_ACCESS_KEY ?? "local_secret_access_key",
-  S3_REGION: env.S3_REGION ?? "local_region",
+  R2_ACCOUNT_ID: env.R2_ACCOUNT_ID || "http://localhost:9000",
+  R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID || "local_access_key_id",
+  R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY || "local_secret_access_key",
   SOURCES_BUCKET: env.SOURCES_BUCKET ?? "texfolia-sources",
   ARTIFACTS_BUCKET: env.ARTIFACTS_BUCKET ?? "texfolia-compilations",
 };
 const bucket = (name: string) =>
   s3Bucket({
-    endpoint: storageSettings.S3_ENDPOINT_URL_S3,
-    accessKeyId: storageSettings.S3_ACCESS_KEY_ID,
-    secretAccessKey: storageSettings.S3_SECRET_ACCESS_KEY,
-    region: storageSettings.S3_REGION,
+    endpoint: r2Endpoint(storageSettings.R2_ACCOUNT_ID),
+    accessKeyId: storageSettings.R2_ACCESS_KEY_ID,
+    secretAccessKey: storageSettings.R2_SECRET_ACCESS_KEY,
+    region: "auto",
     bucket: name,
   });
 const sources = bucket(storageSettings.SOURCES_BUCKET);

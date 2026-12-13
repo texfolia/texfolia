@@ -7,6 +7,14 @@ import { eq } from "drizzle-orm";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import * as v from "valibot";
 
+import {
+  projectCollaborator,
+  projectJob,
+  projectNode,
+  session,
+  subscription,
+  user,
+} from "#/db/schema";
 import { msPerHour, type PrepaidPricing } from "#/lib/billing/prepaid-pricing";
 import { buildSnapshotSchema } from "#/lib/builds/build-schema";
 import { compileHeaders } from "#/lib/builds/compiler-protocol";
@@ -19,14 +27,6 @@ import {
   timelineRetentionMs,
 } from "#/lib/compile/compile-history";
 import { createCompileKey } from "#/lib/compile/keys.server";
-import {
-  projectCollaborator,
-  projectJob,
-  projectNode,
-  session,
-  subscription,
-  user,
-} from "#/lib/db/schema";
 import { projectMetadataVersion } from "#/lib/projects/metadata";
 import {
   maxProjectFiles,

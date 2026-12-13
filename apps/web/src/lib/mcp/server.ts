@@ -4,6 +4,7 @@ import { createMCPServer } from "@tanstack/ai-mcp/server";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
+import type { Db } from "#/db";
 import {
   type ProjectToolContext,
   type ProjectToolDefinition,
@@ -12,7 +13,6 @@ import {
 } from "#/lib/ai/tools.server";
 import { findSuccessfulCompile } from "#/lib/compile/jobs.server";
 import { signPdfLink, signSynctexLink } from "#/lib/compile/pdf-link";
-import type { Db } from "#/lib/db";
 import type { EmailDelivery } from "#/lib/email/delivery";
 import { listUserOrganizations } from "#/lib/organizations/organization.server";
 import { requireProjectAccess } from "#/lib/projects/access";

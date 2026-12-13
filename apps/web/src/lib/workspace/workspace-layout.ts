@@ -1,4 +1,4 @@
-import type { DockviewApi, SerializedDockview } from "dockview-react";
+import type { DockviewApi, SerializedDockview } from "dockview";
 import * as v from "valibot";
 
 import { scratchpadId } from "#/lib/collaboration/protocol";
@@ -130,6 +130,7 @@ export function restoreWorkspaceDock(
   dock: DockviewApi,
   raw: unknown,
   nodes: { id: string; kind: string; name: string }[],
+  dropPanel?: (id: string, component: string) => boolean,
 ) {
   const parsed = v.safeParse(
     v.looseObject({
@@ -157,7 +158,12 @@ export function restoreWorkspaceDock(
   );
   if (!parsed.success) return false;
   const value = parsed.output;
+  const dropped = new Set<string>();
   for (const panel of Object.values(value.panels)) {
+    if (dropPanel?.(panel.id, panel.contentComponent)) {
+      dropped.add(panel.id);
+      continue;
+    }
     if (panel.contentComponent === "editor") {
       const node = nodes.find(
         (node) => node.id === panel.id && node.kind !== "folder",
@@ -199,8 +205,18 @@ export function restoreWorkspaceDock(
     }
   }
   try {
+    // Restore the grid intact and let Dockview collapse groups that lose tabs.
+    const panels = Object.fromEntries(
+      Object.entries(value.panels).map(([key, panel]) => [
+        key,
+        dropped.has(panel.id)
+          ? { ...panel, contentComponent: "unavailable", params: {} }
+          : panel,
+      ]),
+    );
     // Dockview owns and validates the opaque grid format; panel inputs above belong to us.
-    dock.fromJSON(value as SerializedDockview);
+    dock.fromJSON({ ...value, panels } as SerializedDockview);
+    for (const id of dropped) dock.getPanel(id)?.api.close();
     return true;
   } catch {
     dock.clear();

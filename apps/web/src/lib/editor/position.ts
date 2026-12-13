@@ -1,4 +1,5 @@
-import { type EditorState, EditorView } from "@uiw/react-codemirror";
+import type { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 
 export type EditorCommand =
   | "undo"

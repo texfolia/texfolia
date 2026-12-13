@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 import * as Y from "yjs";
 
+import { createDb } from "#/db";
+import { userSettings } from "#/db/schema";
 import {
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
@@ -21,8 +23,6 @@ import {
   measureUsage,
   type Usage,
 } from "#/lib/collaboration/usage";
-import { createDb } from "#/lib/db";
-import { userSettings } from "#/lib/db/schema";
 
 import {
   type AccountDocumentId,

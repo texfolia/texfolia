@@ -1,6 +1,6 @@
+import type { Db } from "#/db";
+import { aiOrganizationSettings } from "#/db/schema";
 import { recordOrganizationAuditEvent } from "#/lib/audit/audit.server";
-import type { Db } from "#/lib/db";
-import { aiOrganizationSettings } from "#/lib/db/schema";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";

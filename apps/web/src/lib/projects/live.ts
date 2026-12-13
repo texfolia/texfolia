@@ -1,7 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
-import { trackStorageChange } from "#/lib/billing/prepaid.server";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   project,
@@ -10,7 +9,8 @@ import {
   projectNode,
   projectShareGrant,
   projectTeam,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { trackStorageChange } from "#/lib/billing/prepaid.server";
 import { mapLimit } from "#/lib/map-limit";
 import { retireSources } from "#/lib/storage/server";
 

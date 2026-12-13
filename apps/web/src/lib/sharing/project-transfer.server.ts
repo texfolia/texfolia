@@ -1,9 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type * as v from "valibot";
 
-import { projectPlan } from "#/lib/billing/entitlements";
-import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   project,
@@ -11,7 +9,9 @@ import {
   projectShareLink,
   projectTeam,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { projectPlan } from "#/lib/billing/entitlements";
+import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   availableProjectName,
   lockProject,

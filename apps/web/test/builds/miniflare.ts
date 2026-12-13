@@ -4,6 +4,7 @@ import {
   Response as RuntimeResponse,
 } from "miniflare";
 
+import { createDb } from "#/db";
 import {
   type CompileRequest,
   compileRequestDigest,
@@ -12,7 +13,6 @@ import {
 import { reserveProjectJob } from "#/lib/builds/job-persistence.server";
 import { readSourceTree } from "#/lib/builds/source-tree";
 import { defaultCompileEngine } from "#/lib/compile/engines";
-import { createDb } from "#/lib/db";
 
 type Options = Parameters<typeof convertV4MiniflareOptions>[0];
 type WorkerOptions = Exclude<Options, { workers: unknown }>;

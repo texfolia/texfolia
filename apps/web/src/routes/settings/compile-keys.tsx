@@ -1,187 +1,195 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-
-import { ConfirmAlert } from "#/components/confirm-dialog";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { revalidate } from "@solidjs/router";
+import { useHead } from "@solidjs/web";
 import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "#/components/ui/item";
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@ui-sdk/solid/alert-dialog";
+import { Button } from "@ui-sdk/solid/button";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input } from "@ui-sdk/solid/input";
+import { createMemo, createSignal, For, Show } from "solid-js";
+
+import { SettingsFrame } from "#/components/settings/frame";
 import {
-  createCompileKey,
-  listCompileKeys,
-  revokeCompileKey,
-} from "#/lib/compile/keys.functions";
+  addCompileKey,
+  loadCompileKeys,
+  removeCompileKey,
+} from "#/lib/settings/compile-keys";
 
-function CompileKeysPage() {
-  const keys = Route.useLoaderData();
-  const router = useRouter();
-  const createKey = useServerFn(createCompileKey);
-  const revokeKey = useServerFn(revokeCompileKey);
-  const [label, setLabel] = useState("");
-  const [newKey, setNewKey] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [revoking, setRevoking] = useState<(typeof keys)[number] | null>(null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+export default function CompileKeys() {
+  const keys = createMemo(() => loadCompileKeys());
+  const [created, setCreated] = createSignal("");
+  const [revoke, setRevoke] = createSignal<{ id: string; label: string }>();
+  const [status, setStatus] = createSignal("");
+  const [error, setError] = createSignal("");
+  const [pending, setPending] = createSignal(false);
+  useHead({ tag: "title", props: { children: "Compile keys | Texfolia" } });
 
-  async function create() {
+  async function change(operation: () => Promise<void>) {
+    if (pending()) return;
     setPending(true);
     setError("");
+    setStatus("");
     try {
-      setNewKey(await createKey({ data: label }));
-      setCopied(false);
-      setLabel("");
-      await router.invalidate();
-    } catch {
-      setError("Could not create a compile key. Try again.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function revoke(keyId: string) {
-    setPending(true);
-    setError("");
-    try {
-      await revokeKey({ data: keyId });
-      setRevoking(null);
-      setNewKey("");
-      await router.invalidate();
-    } catch {
-      setError("Could not revoke the key. Try again.");
+      await operation();
+      revalidate(loadCompileKeys.keyFor());
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not update compile keys.",
+      );
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <div className="flex max-w-2xl flex-col gap-5">
-      <div>
-        <h2 className="text-xl font-semibold">Compile keys</h2>
-        <p className="text-muted-foreground mt-2 text-sm">
-          Use compile keys to build LaTeX from an editor or CI. Builds use your
-          account's compile allowance.{" "}
-          <a
-            className="underline underline-offset-4"
-            href="https://docs.texfolia.com/cloud-compilation/"
-          >
-            Set up cloud compilation
-          </a>
-        </p>
-      </div>
+    <SettingsFrame page="compile-keys">
+      <h1 class="mb-2 text-2xl font-semibold">Compile keys</h1>
+      <p class="mb-4 text-sm">
+        Compile keys let editors and CI use your account’s Cloud Compiler
+        allowance.{" "}
+        <a
+          class="underline"
+          href="https://docs.texfolia.com/cloud-compilation/"
+        >
+          Cloud compilation setup
+        </a>
+      </p>
       <form
-        className="flex flex-wrap items-end gap-2"
+        class="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void create();
+          const form = event.currentTarget;
+          const name = String(new FormData(form).get("label") ?? "");
+          void change(async () => {
+            setCreated(await addCompileKey(name));
+            form.reset();
+          });
         }}
       >
-        <div className="flex min-w-40 flex-1 flex-col gap-2">
-          <label className="text-sm font-medium" htmlFor="compile-key-label">
-            Key name
-          </label>
+        <Field class="grid gap-1">
+          <FieldLabel>Key name</FieldLabel>
           <Input
-            id="compile-key-label"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="Thesis CI"
-            autoComplete="off"
-            maxLength={80}
+            class="input"
+            name="label"
+            maxlength={80}
+            autocomplete="off"
             required
           />
-        </div>
-        <Button type="submit" disabled={pending || !label.trim()}>
+        </Field>
+        <Button class="primary" type="submit" disabled={pending()}>
           Create key
         </Button>
       </form>
-      {error && !revoking && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-      {newKey && (
-        <div className="flex flex-col gap-2 rounded-md border p-4">
-          <label className="text-sm font-medium" htmlFor="new-compile-key">
-            Copy this key now. Texfolia shows it only once.
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id="new-compile-key"
-              className="min-w-40 flex-1 font-mono"
-              value={newKey}
-              readOnly
-            />
+      <Show when={created()}>
+        <section class="border-border mt-4 grid gap-2 rounded border p-3">
+          <Field class="grid gap-1">
+            <FieldLabel>
+              Copy this key now. Texfolia shows it only once.
+            </FieldLabel>
+            <Input class="input font-mono" value={created()} readonly />
+          </Field>
+          <div class="flex gap-2">
             <Button
-              variant="outline"
+              class="secondary"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(newKey);
-                  setCopied(true);
+                  await navigator.clipboard.writeText(created());
+                  setStatus("Key copied.");
                 } catch {
                   setError("Copy the key from the text field.");
                 }
               }}
             >
-              {copied ? "Copied" : "Copy key"}
+              Copy key
             </Button>
-            <Button variant="ghost" onClick={() => setNewKey("")}>
+            <Button class="secondary" onClick={() => setCreated("")}>
               Dismiss
             </Button>
           </div>
-        </div>
-      )}
-      {keys.length === 0 && (
-        <p className="text-muted-foreground text-sm">No compile keys.</p>
-      )}
-      {keys.map((key) => (
-        <Item key={key.id} variant="outline">
-          <ItemContent className="min-w-0">
-            <ItemTitle className="wrap-anywhere">{key.label}</ItemTitle>
-            <ItemDescription>
-              Ends in <code>{key.suffix}</code>
-            </ItemDescription>
-          </ItemContent>
-          <Button
-            variant="outline"
-            disabled={pending}
-            aria-label={`Revoke ${key.label}`}
-            onClick={() => {
-              setError("");
-              setRevoking(key);
-            }}
-          >
-            Revoke
-          </Button>
-        </Item>
-      ))}
-      <ConfirmAlert
-        open={revoking !== null}
+        </section>
+      </Show>
+      <Show when={error() && !revoke()}>
+        <p role="alert" class="mt-3">
+          {error()}
+        </p>
+      </Show>
+      <p role="status" class="mt-3">
+        {status()}
+      </p>
+      <ul class="divide-y divide-stone-300">
+        <For each={keys()} fallback={<li>No compile keys.</li>}>
+          {(key) => (
+            <li class="flex items-center justify-between gap-3 py-3">
+              <div>
+                <p class="font-medium">{key.label}</p>
+                <p class="text-sm">
+                  Ends in <code>{key.suffix}</code>
+                </p>
+              </div>
+              <Button
+                class="secondary"
+                aria-label={`Revoke ${key.label}`}
+                disabled={pending()}
+                onClick={() => {
+                  setError("");
+                  setRevoke(key);
+                }}
+              >
+                Revoke
+              </Button>
+            </li>
+          )}
+        </For>
+      </ul>
+      <AlertDialog
+        open={Boolean(revoke())}
         onOpenChange={(open) => {
-          if (!open) {
-            setRevoking(null);
-            setError("");
-          }
+          if (!open && !pending()) setRevoke(undefined);
         }}
-        title={`Revoke ${revoking?.label ?? "compile key"}?`}
-        description="Editors and CI jobs that use this key will need a new one."
-        action="Revoke key"
-        pendingAction="Revoking…"
-        pending={pending}
-        error={error}
-        onConfirm={() => {
-          if (revoking) void revoke(revoking.id);
-        }}
-      />
-    </div>
+      >
+        <Show when={revoke()} keyed>
+          {(key) => (
+            <AlertDialogContent class="share-dialog border-control rounded-xl border bg-white p-5 shadow-xl">
+              <AlertDialogTitle class="text-lg font-semibold">
+                Revoke {key.label}?
+              </AlertDialogTitle>
+              <AlertDialogDescription class="mt-2">
+                Editors and CI jobs using this key will need a new one.
+              </AlertDialogDescription>
+              <Show when={error()}>
+                <p role="alert" class="mt-2">
+                  {error()}
+                </p>
+              </Show>
+              <div class="mt-4 flex gap-2">
+                <AlertDialogClose class="secondary" disabled={pending()}>
+                  Cancel
+                </AlertDialogClose>
+                <Button
+                  class="primary"
+                  disabled={pending()}
+                  onClick={() =>
+                    change(async () => {
+                      await removeCompileKey(key.id);
+                      setRevoke(undefined);
+                      setCreated("");
+                      setStatus("Compile key revoked.");
+                    })
+                  }
+                >
+                  Revoke key
+                </Button>
+              </div>
+            </AlertDialogContent>
+          )}
+        </Show>
+      </AlertDialog>
+    </SettingsFrame>
   );
 }
-
-export const Route = createFileRoute("/settings/compile-keys")({
-  loader: () => listCompileKeys(),
-  component: CompileKeysPage,
-});

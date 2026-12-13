@@ -1,14 +1,14 @@
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
-import type { ProductPlan } from "#/lib/billing/plans";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   prepaidAccount,
   prepaidUsage,
   project,
   projectNode,
   subscription,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import type { ProductPlan } from "#/lib/billing/plans";
 
 import {
   billingCurrency,

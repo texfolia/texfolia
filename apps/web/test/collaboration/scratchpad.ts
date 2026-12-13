@@ -5,12 +5,12 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
+import type { Db } from "#/db";
+import { project, projectCollaborator, projectNode } from "#/db/schema";
 import {
   type MultiplexServerMessage,
   scratchpadId,
 } from "#/lib/collaboration/protocol";
-import type { Db } from "#/lib/db";
-import { project, projectCollaborator, projectNode } from "#/lib/db/schema";
 import { shareCookieName } from "#/lib/sharing/share-token";
 
 import { createProject } from "../../src/lib/projects/projects.server";

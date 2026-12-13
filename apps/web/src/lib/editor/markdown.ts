@@ -4,7 +4,8 @@ import {
   pasteURLAsLink,
 } from "@codemirror/lang-markdown";
 import { foldService, LanguageSupport, syntaxTree } from "@codemirror/language";
-import { type Extension, keymap, Prec } from "@uiw/react-codemirror";
+import { type Extension, Prec } from "@codemirror/state";
+import { keymap } from "@codemirror/view";
 
 function headingLevel(name: string) {
   const match = /^(?:ATX|Setext)Heading(\d)$/.exec(name);

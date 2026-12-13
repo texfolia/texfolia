@@ -11,6 +11,8 @@ import { DurableObject } from "cloudflare:workers";
 import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { createDb, type Db } from "#/db";
+import { aiMessage, aiRequest, aiRun, aiThread } from "#/db/schema";
 import type { AiPayer } from "#/lib/billing/entitlements";
 import {
   reconcileAiUsage,
@@ -19,8 +21,6 @@ import {
 } from "#/lib/billing/metering";
 import { routedAiCost, routingFeeFor } from "#/lib/billing/prepaid-pricing";
 import { markedUpNanos, nanoDollars } from "#/lib/billing/usage";
-import { createDb, type Db } from "#/lib/db";
-import { aiMessage, aiRequest, aiRun, aiThread } from "#/lib/db/schema";
 import { withBuckets } from "#/lib/storage/buckets";
 
 import { compactHistory } from "./context";

@@ -80,11 +80,19 @@ type bucket struct {
 	name   string
 }
 
+func r2Endpoint(accountID string) string {
+	if strings.HasPrefix(accountID, "http://") || strings.HasPrefix(accountID, "https://") {
+		return accountID
+	}
+	return fmt.Sprintf("https://%s.r2.cloudflarestorage.com", accountID)
+}
+
 // newBuckets connects to R2, or to any S3 API such as MinIO in development.
-func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) ([]objects, error) {
+func newBuckets(accountID, accessKey, secretKey string, names ...string) ([]objects, error) {
+	endpoint := r2Endpoint(accountID)
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Host == "" {
-		return nil, fmt.Errorf("S3_ENDPOINT_URL_S3 must be a URL, not %q", endpoint)
+		return nil, fmt.Errorf("R2_ACCOUNT_ID must be a Cloudflare account ID or URL, not %q", accountID)
 	}
 	secure := parsed.Scheme == "https"
 	transport, err := minio.DefaultTransport(secure)
@@ -97,7 +105,7 @@ func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) 
 	client, err := minio.New(parsed.Host, &minio.Options{
 		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure:       secure,
-		Region:       region,
+		Region:       "auto",
 		BucketLookup: minio.BucketLookupPath,
 		Transport:    transport,
 	})

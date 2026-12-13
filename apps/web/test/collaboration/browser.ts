@@ -1,4 +1,5 @@
-import { EditorState, EditorView, keymap } from "@uiw/react-codemirror";
+import { EditorState } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 

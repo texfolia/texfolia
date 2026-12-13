@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
-import { createDb } from "#/lib/db";
+import { createDb } from "#/db";
 import {
   aiMessage,
   aiRequest,
@@ -16,7 +16,7 @@ import {
   projectJob,
   projectNode,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 
 import { saveOrganizationAiCap } from "../src/lib/billing/overview";
 import { formatUsageCsv } from "../src/lib/billing/usage-analytics";

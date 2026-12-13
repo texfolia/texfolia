@@ -1,11 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
+import { createDb } from "#/db";
 import { projectTools } from "#/lib/ai/tools.server";
 import { editorVersionSchema } from "#/lib/builds/coordinator";
 import type { BuildSubmission } from "#/lib/builds/submission";
 import { publicCompile } from "#/lib/compile/public.server";
-import { createDb } from "#/lib/db";
 import { lockProject } from "#/lib/projects/access";
 
 import { createAuth } from "../../src/lib/auth/auth";
@@ -14,8 +14,8 @@ import {
   handleBuildQueue,
   ProjectBuilds as Builds,
 } from "../../src/lib/builds/project-builds.server";
-import { Route } from "../../src/routes/api/compile.$projectId";
-import { Route as SourceRoute } from "../../src/routes/api/sources.$projectId.$nodeId";
+import { handlers as compileHandlers } from "../../src/lib/compile/project-compile-http.server";
+import { handlers as sourceHandlers } from "../../src/lib/projects/source-http.server";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 
@@ -66,19 +66,10 @@ export default {
         return await publicCompile(request, db, env);
       if (pathname.startsWith("/api/sources/")) {
         const [, , , sourceProjectId = "", nodeId = ""] = pathname.split("/");
-        const handlers = SourceRoute.options.server?.handlers;
-        if (!handlers || typeof handlers === "function" || !handlers.GET)
-          throw new Error("Missing source handler");
-        if (typeof handlers.GET !== "function")
-          throw new Error("Missing source handler");
-        return await handlers.GET({
+        return await sourceHandlers.GET({
           request,
           context: { db, auth: createAuth(db) },
           params: { projectId: sourceProjectId, nodeId },
-          pathname: "/api/sources/$projectId/$nodeId",
-          next: () => {
-            throw new Error("Unexpected route chaining");
-          },
         });
       }
       const forgetPlan = new URL(request.url).searchParams.get("forget-plan");
@@ -119,25 +110,16 @@ export default {
       }
       if (request.method === "POST" && request.headers.has("X-Compilation-Id"))
         return await roomCompile(request, env, db, auth, projectId);
-      const handlers = Route.options.server?.handlers;
-      if (!handlers || typeof handlers === "function")
-        throw new Error("Missing compile handlers");
       const handler =
         request.method === "POST"
-          ? handlers.POST
+          ? compileHandlers.POST
           : request.method === "PATCH"
-            ? handlers.PATCH
-            : handlers.GET;
-      if (typeof handler !== "function")
-        throw new Error("Missing compile handler");
+            ? compileHandlers.PATCH
+            : compileHandlers.GET;
       return await handler({
         request,
         context: { db, auth },
         params: { projectId },
-        pathname: "/api/compile/$projectId",
-        next: () => {
-          throw new Error("Unexpected route chaining");
-        },
       });
     } finally {
       await db.$client.end();

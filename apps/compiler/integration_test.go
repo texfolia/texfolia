@@ -41,8 +41,8 @@ type liveEnv struct {
 func setting(name, fallback string) string { return cmp.Or(os.Getenv(name), fallback) }
 
 var connect = sync.OnceValues(func() (*liveEnv, error) {
-	buckets, err := newBuckets(setting("S3_ENDPOINT_URL_S3", "http://127.0.0.1:9000"), setting("S3_ACCESS_KEY_ID", "local_access_key_id"),
-		setting("S3_SECRET_ACCESS_KEY", "local_secret_access_key"), setting("S3_REGION", "local_region"),
+	buckets, err := newBuckets(setting("R2_ACCOUNT_ID", "http://127.0.0.1:9000"), setting("R2_ACCESS_KEY_ID", "local_access_key_id"),
+		setting("R2_SECRET_ACCESS_KEY", "local_secret_access_key"),
 		setting("SOURCES_BUCKET", "texfolia-sources"), setting("ARTIFACTS_BUCKET", "texfolia-compilations"))
 	if err != nil {
 		return nil, err

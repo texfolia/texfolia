@@ -4,7 +4,7 @@
 // with `bun run schemas` and can be referenced as `$schema` once hosted.
 import * as v from "valibot";
 
-export const editorKeymaps = ["default", "vim", "emacs"] as const;
+export const editorKeymaps = ["default", "vim"] as const;
 export type EditorKeymap = (typeof editorKeymaps)[number];
 
 /** The workspace themes. The product app checks that its catalog matches. */
@@ -106,7 +106,7 @@ export const settingsDocumentSchema = v.pipe(
     "editor.keymap": v.optional(
       v.pipe(
         v.picklist(editorKeymaps),
-        v.description("The editor's key bindings: default, Vim, or Emacs."),
+        v.description("The editor's key bindings: default or Vim."),
       ),
     ),
     "editor.equationPreview": v.optional(

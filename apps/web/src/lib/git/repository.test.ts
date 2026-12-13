@@ -226,6 +226,7 @@ async function importing(
   files: Record<string, string>,
   prepare: (directory: string) => Promise<unknown> = async () => {},
   maxBytes?: number,
+  indexedPaths: readonly string[] = [],
 ) {
   const url = await server.create(`${name}.git`);
   const work = await mkdtemp(join(directory, `${name}-`));
@@ -237,6 +238,14 @@ async function importing(
   }
   await prepare(work);
   await run("add", "--all", "--force");
+  if (indexedPaths.length) {
+    // A Git tree can contain paths that collide on a case-insensitive worktree.
+    const fixture = join(work, ".git", "fixture-source");
+    await writeFile(fixture, "body");
+    const blob = await run("hash-object", "-w", fixture);
+    for (const path of indexedPaths)
+      await run("update-index", "--add", "--cacheinfo", "100644", blob, path);
+  }
   await run(
     "-c",
     "user.name=Test",
@@ -274,13 +283,13 @@ test("rejects unrepresentable imports and preserves nested ignore rules", async 
     "reserved",
   );
   await expect(
-    importing("collide", { "main.tex": "a", "MAIN.tex": "b" }),
+    importing("collide", {}, undefined, undefined, ["main.tex", "MAIN.tex"]),
   ).rejects.toThrow("case-colliding");
   await expect(
-    importing("folders", { "a/one.tex": "a", "A/two.tex": "b" }),
+    importing("folders", {}, undefined, undefined, ["a/one.tex", "A/two.tex"]),
   ).rejects.toThrow("case-colliding");
   await expect(
-    importing("mixed", { "a/one.tex": "a", A: "b" }),
+    importing("mixed", {}, undefined, undefined, ["a/one.tex", "A"]),
   ).rejects.toThrow("case-colliding");
   await expect(
     importing("symlink", { "main.tex": "a" }, (work) =>

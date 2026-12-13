@@ -42,8 +42,6 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test": "bun test",

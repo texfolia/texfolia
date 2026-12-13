@@ -12,14 +12,14 @@ import {
 } from "drizzle-orm";
 import * as v from "valibot";
 
-import { mebibyte } from "#/lib/billing/plans";
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   organization,
   organizationTemplate,
   project,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import { mebibyte } from "#/lib/billing/plans";
 import { mapLimit } from "#/lib/map-limit";
 import { isOrgAdmin } from "#/lib/organizations/roles";
 import {

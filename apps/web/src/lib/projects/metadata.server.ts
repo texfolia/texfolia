@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { projectGit, type projectNode } from "#/db/schema";
 import { commentsVersion } from "#/lib/comments/project-comments.server";
-import type { Db } from "#/lib/db";
-import { projectGit, type projectNode } from "#/lib/db/schema";
 
 import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
 

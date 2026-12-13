@@ -40,7 +40,7 @@ license is in `node_modules`, the Go module cache, or the engine image.
   [React](https://react.dev) (MIT).
 - [Base UI](https://base-ui.com), [shadcn/ui](https://ui.shadcn.com),
   [Tailwind CSS](https://tailwindcss.com) and
-  [Tabler Icons](https://tabler.io/icons) (MIT).
+  [Lucide](https://lucide.dev) (ISC).
 - [Cloudflare Workers](https://workers.cloudflare.com), Wrangler and workerd
   (MIT, Apache-2.0).
 - [Better Auth](https://better-auth.com): accounts, organizations and Stripe
@@ -55,7 +55,7 @@ license is in `node_modules`, the Go module cache, or the engine image.
 
 [Bun](https://bun.sh), [Turborepo](https://turborepo.com),
 [TypeScript](https://www.typescriptlang.org), [Vite](https://vite.dev),
-[Oxc](https://oxc.rs) (oxlint and oxfmt), [Playwright](https://playwright.dev)
+[Oxc](https://oxc.rs) (oxlint), [Playwright](https://playwright.dev)
 and [Go](https://go.dev).
 
 The local development setup takes its shape from

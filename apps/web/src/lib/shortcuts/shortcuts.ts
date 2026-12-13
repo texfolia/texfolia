@@ -6,7 +6,7 @@ import {
   defineAppHotkeys,
   type Hotkey,
   type HotkeyPlatform,
-} from "@tanstack/react-hotkeys";
+} from "@tanstack/hotkeys";
 import * as v from "valibot";
 
 import { type EditorKeymap, keymapChords } from "#/lib/editor/keymaps/keymaps";

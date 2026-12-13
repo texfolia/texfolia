@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { and, count, eq, inArray } from "drizzle-orm";
 import * as Y from "yjs";
 
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 import {
   projectCollaborator,
   projectCommentThread,
   projectNode,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 
 import { createCommentAnchor } from "../../src/lib/comments/anchor";
 import { maxCommentThreads } from "../../src/lib/comments/project-comments.schema";

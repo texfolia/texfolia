@@ -1,4 +1,3 @@
-import { redo, undo } from "@codemirror/commands";
 import { type Extension, Facet, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
@@ -38,18 +37,6 @@ const loaders: Record<
       };
     }
     return vim({ status: true });
-  },
-  async emacs() {
-    const { emacs, EmacsHandler } = await import("@replit/codemirror-emacs");
-    const run = (name: "undo" | "redo") => (view: EditorView) => {
-      const history = view.state.facet(keymapHistory);
-      return history
-        ? history[name](view)
-        : (name === "undo" ? undo : redo)(view);
-    };
-    EmacsHandler.bindKey("C-/|C-x u|S-C--|C-z", run("undo"));
-    EmacsHandler.bindKey("S-C-/|S-C-x u|C--|S-C-z", run("redo"));
-    return emacs();
   },
 };
 

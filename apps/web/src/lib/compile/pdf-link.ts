@@ -1,7 +1,7 @@
 import * as v from "valibot";
 
+import type { Db } from "#/db";
 import { readBuildFile } from "#/lib/builds/storage";
-import type { Db } from "#/lib/db";
 
 import { findSuccessfulCompile } from "./jobs.server";
 

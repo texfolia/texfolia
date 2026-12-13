@@ -1,7 +1,7 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import { project, user, userNotification } from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { project, user, userNotification } from "#/db/schema";
 import type { EmailDelivery, EmailMessage } from "#/lib/email/delivery";
 import { mentionEmail } from "#/lib/email/messages";
 import type { AccessibleProjectPerson } from "#/lib/mentions/people.server";

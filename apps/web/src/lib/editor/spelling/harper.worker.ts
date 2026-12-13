@@ -4,37 +4,79 @@ import {
   proseRuns,
   proseRunSource,
 } from "@texfolia/latex-prose";
+import { Dialect, LocalLinter, SuggestionKind } from "harper.js";
+import { binary } from "harper.js/binary";
 
 import type {
   ProseLint,
   ProseRequest,
   ProseResponse,
+  ProseSuggestion,
   ProseTextDelta,
   SourceProseDiagnostic,
 } from "./checker";
 import type { SpellingDialect } from "./languages";
 import { LruCache } from "./lru-cache";
-import initHarper, { Linter } from "./wasm/harper.js";
+
+const dialects: Record<SpellingDialect, Dialect> = {
+  "en-US": Dialect.American,
+  "en-GB": Dialect.British,
+  "en-CA": Dialect.Canadian,
+};
 
 // Harper's binary loads on the first request and stays for the worker's life.
-let ready: Promise<unknown> | undefined;
-let current: { dialect: SpellingDialect; linter: Linter } | undefined;
+let current: { dialect: SpellingDialect; linter: LocalLinter } | undefined;
 
 async function harper(dialect: SpellingDialect) {
-  ready ??= initHarper({
-    module_or_path: new URL("./wasm/harper_bg.wasm", import.meta.url),
-  });
-  await ready;
-  if (current?.dialect !== dialect) {
-    current?.linter.free();
-    current = { dialect, linter: new Linter(dialect) };
+  if (!current) {
+    const linter = new LocalLinter({ binary, dialect: dialects[dialect] });
+    await linter.setup();
+    current = { dialect, linter };
+  } else if (current.dialect !== dialect) {
+    await current.linter.setDialect(dialects[dialect]);
+    current.dialect = dialect;
   }
   return current.linter;
 }
 
+function mapSuggestionKind(kind: SuggestionKind): ProseSuggestion["kind"] {
+  if (kind === SuggestionKind.Remove) return "remove";
+  if (kind === SuggestionKind.InsertAfter) return "insert";
+  return "replace";
+}
+
 /** Lints one run of prose, with UTF-16 offsets into it. */
-export function lintText(linter: Linter, text: string): ProseLint[] {
-  return JSON.parse(linter.lint(text));
+export async function lintText(
+  linter: LocalLinter,
+  text: string,
+): Promise<ProseLint[]> {
+  const lints = await linter.lint(text, { language: "plaintext" });
+  return lints.map((lint) => {
+    try {
+      const span = lint.span();
+      const suggestions: ProseSuggestion[] = lint
+        .suggestions()
+        .map((suggestion) => {
+          try {
+            return {
+              kind: mapSuggestionKind(suggestion.kind()),
+              text: suggestion.get_replacement_text(),
+            };
+          } finally {
+            suggestion.free();
+          }
+        });
+      return {
+        from: span.start,
+        to: span.end,
+        kind: lint.lint_kind(),
+        message: lint.message(),
+        suggestions,
+      };
+    } finally {
+      lint.free();
+    }
+  });
 }
 
 const maxSuggestions = 5;
@@ -196,7 +238,7 @@ async function checkDocument(
       }
       const key = `${language}\u0000${runText}`;
       if (runCache.get(key) !== undefined) continue;
-      runCache.set(key, lintText(activeLinter, runText));
+      runCache.set(key, await lintText(activeLinter, runText));
     }
   }
 
@@ -266,7 +308,7 @@ async function pumpQueue() {
           const activeLinter = await harper(item.request.language);
           const lints: ProseLint[][] = [];
           for (const text of item.request.texts)
-            lints.push(lintText(activeLinter, text));
+            lints.push(await lintText(activeLinter, text));
           response = { id: item.request.id, lints };
         }
       } catch (cause) {

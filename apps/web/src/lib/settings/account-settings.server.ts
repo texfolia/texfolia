@@ -1,11 +1,11 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { aiSettings, projectJob, projectNode } from "#/db/schema";
 import { aiConfig, gatewayModels } from "#/lib/ai/gateway.server";
 import type { AiModel } from "#/lib/ai/schema";
 import { aiSpend, getAiSettings } from "#/lib/billing/metering";
 import { nanoDollars } from "#/lib/billing/usage";
-import type { Db } from "#/lib/db";
-import { aiSettings, projectJob, projectNode } from "#/lib/db/schema";
 import { accessibleProjects } from "#/lib/projects/projects.server";
 
 export async function getAccountAiSettings(db: Db, userId: string) {

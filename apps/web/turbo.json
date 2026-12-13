@@ -14,7 +14,7 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/fixtures/compiler/path-policy.json",
+        "$TURBO_ROOT$/apps/compiler/testdata/path-policy.json",
         "$TURBO_ROOT$/scripts/local-environment.mts"
       ]
     }

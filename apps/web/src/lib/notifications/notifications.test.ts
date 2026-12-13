@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 
-import { userNotification } from "#/lib/db/schema";
+import { userNotification } from "#/db/schema";
 import type { EmailMessage } from "#/lib/email/delivery";
 import type { AccessibleProjectPerson } from "#/lib/mentions/people.server";
 import type { ProjectTransaction } from "#/lib/projects/access";

@@ -335,15 +335,17 @@ export class SyncTexParser {
       }
     }
     if (this.at !== end) return;
-    if (!(
-      fits(tag) &&
-      fits(line) &&
-      fits(h) &&
-      fits(v) &&
-      fits(width) &&
-      fits(height) &&
-      fits(depth)
-    ))
+    if (
+      !(
+        fits(tag) &&
+        fits(line) &&
+        fits(h) &&
+        fits(v) &&
+        fits(width) &&
+        fits(height) &&
+        fits(depth)
+      )
+    )
       throw new SyncTexError("Invalid SyncTeX coordinates");
     this.lastV = v;
     const parent = this.depth ? this.stack[this.depth - 1]! : null;

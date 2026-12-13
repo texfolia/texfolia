@@ -1,5 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { project, projectNode } from "#/db/schema";
 import { ownerScope, trackStorageChange } from "#/lib/billing/prepaid.server";
 import {
   invalidateSourceBuild,
@@ -11,8 +13,6 @@ import {
   collectCollaborationSources,
   requestCollaborationCleanup,
 } from "#/lib/collaboration/cleanup";
-import type { Db } from "#/lib/db";
-import { project, projectNode } from "#/lib/db/schema";
 import { lockProject } from "#/lib/projects/access";
 import {
   collectSourceGarbage,

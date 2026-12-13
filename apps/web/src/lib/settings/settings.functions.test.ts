@@ -143,7 +143,7 @@ test("settings.json round-trips every setting", () => {
       "appearance.pdfMode": "original",
       "editor.fontSize": 11,
       "editor.wrapLines": false,
-      "editor.keymap": "emacs",
+      "editor.keymap": "vim",
       "editor.equationPreview": false,
       "editor.lintDelay": 300,
       "compile.onSave": false,
@@ -157,7 +157,7 @@ test("settings.json round-trips every setting", () => {
   expect(settings.editor).toEqual({
     fontSize: 11,
     wrapLines: false,
-    keymap: "emacs",
+    keymap: "vim",
     equationPreview: false,
     lintDelay: 300,
   });

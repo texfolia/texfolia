@@ -1,9 +1,9 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 
+import type { Db } from "#/db";
+import { project, projectJob } from "#/db/schema";
 import { buildsFor } from "#/lib/builds/client";
 import { reconcileProjectJob } from "#/lib/builds/job-persistence.server";
-import type { Db } from "#/lib/db";
-import { project, projectJob } from "#/lib/db/schema";
 
 type StoredJob = Pick<
   typeof projectJob.$inferSelect,
