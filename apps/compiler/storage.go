@@ -119,6 +119,28 @@ func newBuckets(accountID, accessKey, secretKey string, names ...string) ([]obje
 	return buckets, nil
 }
 
+// createLocalBuckets creates missing buckets when R2_ACCOUNT_ID is a URL, as
+// for MinIO in local development, so a fresh volume needs no setup step. Real
+// R2 buckets are provisioned with the account and never created here.
+func createLocalBuckets(ctx context.Context, accountID string, buckets []objects) error {
+	if !strings.HasPrefix(accountID, "http://") && !strings.HasPrefix(accountID, "https://") {
+		return nil
+	}
+	for _, store := range buckets {
+		b, ok := store.(bucket)
+		if !ok {
+			continue
+		}
+		err := b.client.MakeBucket(ctx, b.name, minio.MakeBucketOptions{Region: "auto"})
+		if err != nil {
+			if code := minio.ToErrorResponse(err).Code; code != "BucketAlreadyOwnedByYou" && code != "BucketAlreadyExists" {
+				return fmt.Errorf("creating bucket %s: %w", b.name, err)
+			}
+		}
+	}
+	return nil
+}
+
 // get reads an object with one GET. The Client's GetObject would send a HEAD
 // first to learn the size: a second round trip for every source and cache.
 func (b bucket) get(ctx context.Context, key string) (io.ReadCloser, int64, error) {

@@ -59,6 +59,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := createLocalBuckets(context.Background(), settings.r2AccountID, buckets); err != nil {
+		log.Fatal(err)
+	}
 	service, err := newService(settings, storage{sources: buckets[0], artifacts: buckets[1]})
 	if err != nil {
 		log.Fatalf("Preparing %s failed: %v", settings.workDir, err)
