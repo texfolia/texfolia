@@ -13,12 +13,12 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
 import {
   addCompileKey,
   loadCompileKeys,
   removeCompileKey,
 } from "#/features/settings/compile-keys";
+import { SettingsFrame } from "#/features/settings/settings-frame";
 
 export default function CompileKeys() {
   const keys = createMemo(() => loadCompileKeys());
@@ -49,7 +49,7 @@ export default function CompileKeys() {
   }
 
   return (
-    <SettingsFrame page="compile-keys">
+    <SettingsFrame>
       <h1 class="mb-2 text-2xl font-semibold">Compile keys</h1>
       <p class="mb-4 text-sm">
         Compile keys let editors and CI use your account’s Cloud Compiler

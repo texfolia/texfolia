@@ -13,16 +13,18 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { GitRemoteForm } from "#/components/projects/git-remote-form";
-import { ProjectImportForm } from "#/components/projects/import-form";
-import { authClient } from "#/lib/auth/client";
+import { AppShell } from "#/components/sidebar/app-sidebar";
+import { GitRemoteForm } from "#/features/git/git-remote-form";
 import { importGitProject } from "#/features/projects/git";
+import { ProjectImportForm } from "#/features/projects/import-form";
 import {
   addProject,
   changeProject,
   loadProjects,
+  loadRecentProjects,
   type ProjectAction,
 } from "#/features/projects/load";
+import { ProjectsSidebar } from "#/features/projects/projects-sidebar";
 
 export const route = {
   preload: ({ location }) =>
@@ -77,18 +79,13 @@ export default function Projects() {
       } else {
         setRenaming(undefined);
         setTagging(undefined);
-        await revalidate("projects");
+        await revalidate([loadProjects.key, loadRecentProjects.key]);
       }
     } catch {
       setError("Could not update the project. Try again.");
     } finally {
       setChanging(false);
     }
-  }
-
-  async function signOut() {
-    const { error } = await authClient.signOut();
-    if (!error) window.location.assign("/login");
   }
 
   async function importRepository(remote: string, name: string) {
@@ -110,263 +107,257 @@ export default function Projects() {
   }
 
   return (
-    <main class="mx-auto max-w-3xl px-6 py-12">
-      <header class="mb-6 flex items-center justify-between gap-4">
-        <h1 class="text-3xl font-semibold tracking-tight">Projects</h1>
-        <Button class="secondary" onClick={signOut}>
-          Sign out
-        </Button>
-      </header>
-      <nav class="mb-5 flex gap-4 text-sm">
-        <a class="underline" href="/settings/preferences">
-          Settings
-        </a>
-        <a class="underline" href="/projects">
-          Active projects
-        </a>
-        <a class="underline" href="/projects?view=trash">
-          Trash
-        </a>
-      </nav>
-      <Show when={!trashed()}>
-        <form
-          class="mb-6 flex items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitProject(
-              String(new FormData(event.currentTarget).get("name") ?? ""),
-            );
-          }}
-        >
-          <Field class="grid flex-1 gap-2">
-            <FieldLabel>Project name</FieldLabel>
-            <Input class="input" name="name" required />
-          </Field>
-          <Button class="primary" type="submit" disabled={creating()}>
-            New project
-          </Button>
-        </form>
-        <ProjectImportForm />
-        <Dialog
-          open={gitOpen()}
-          onOpenChange={(open) => {
-            if (!importing()) setGitOpen(open);
-          }}
-        >
-          <DialogTrigger class="secondary mb-5 ml-2">
-            Import Git repository
-          </DialogTrigger>
-          <DialogBackdrop />
-          <DialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
-            <DialogTitle class="mb-4 text-xl font-semibold">
+    <AppShell sidebar={<ProjectsSidebar />} class="overflow-y-auto">
+      <div class="mx-auto w-full max-w-3xl px-6 py-12">
+        <h1 class="mb-6 text-3xl font-semibold tracking-tight">
+          {trashed() ? "Trash" : "Projects"}
+        </h1>
+        <Show when={!trashed()}>
+          <form
+            class="mb-6 flex items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitProject(
+                String(new FormData(event.currentTarget).get("name") ?? ""),
+              );
+            }}
+          >
+            <Field class="grid flex-1 gap-2">
+              <FieldLabel>Project name</FieldLabel>
+              <Input class="input" name="name" required />
+            </Field>
+            <Button class="primary" type="submit" disabled={creating()}>
+              New project
+            </Button>
+          </form>
+          <ProjectImportForm />
+          <Dialog
+            open={gitOpen()}
+            onOpenChange={(open) => {
+              if (!importing()) setGitOpen(open);
+            }}
+          >
+            <DialogTrigger class="secondary mb-5 ml-2">
               Import Git repository
-            </DialogTitle>
-            <Show when={gitOpen()}>
-              <GitRemoteForm
-                mode="import"
-                path="/projects"
-                pending={importing()}
-                onSubmit={importRepository}
-              />
-            </Show>
-            <Show when={gitError()}>
-              <p role="alert" class="mt-2">
-                {gitError()}
-              </p>
-            </Show>
-            <DialogClose class="secondary mt-4" disabled={importing()}>
-              Cancel
-            </DialogClose>
-          </DialogContent>
-        </Dialog>
-      </Show>
-      <Show when={error()}>{(message) => <p role="alert">{message()}</p>}</Show>
-      <ul class="divide-divider border-border bg-background text-foreground divide-y rounded-lg border">
-        <For
-          each={data()?.projects}
-          fallback={<li class="p-4">No projects yet.</li>}
-        >
-          {(project) => (
-            <li class="grid gap-3 p-4">
-              <Show
-                when={renaming() === project.id}
-                fallback={
-                  <div class="flex flex-wrap items-center justify-between gap-3">
-                    <Show
-                      when={!trashed()}
-                      fallback={<span>{project.name}</span>}
-                    >
-                      <a class="underline" href={`/project/${project.id}`}>
-                        {project.name}
-                      </a>
-                    </Show>
-                    <div class="flex gap-2">
+            </DialogTrigger>
+            <DialogBackdrop />
+            <DialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
+              <DialogTitle class="mb-4 text-xl font-semibold">
+                Import Git repository
+              </DialogTitle>
+              <Show when={gitOpen()}>
+                <GitRemoteForm
+                  mode="import"
+                  path="/projects"
+                  pending={importing()}
+                  onSubmit={importRepository}
+                />
+              </Show>
+              <Show when={gitError()}>
+                <p role="alert" class="mt-2">
+                  {gitError()}
+                </p>
+              </Show>
+              <DialogClose class="secondary mt-4" disabled={importing()}>
+                Cancel
+              </DialogClose>
+            </DialogContent>
+          </Dialog>
+        </Show>
+        <Show when={error()}>
+          {(message) => <p role="alert">{message()}</p>}
+        </Show>
+        <ul class="divide-divider border-border bg-background text-foreground divide-y rounded-lg border">
+          <For
+            each={data()?.projects}
+            fallback={<li class="p-4">No projects yet.</li>}
+          >
+            {(project) => (
+              <li class="grid gap-3 p-4">
+                <Show
+                  when={renaming() === project.id}
+                  fallback={
+                    <div class="flex flex-wrap items-center justify-between gap-3">
                       <Show
                         when={!trashed()}
-                        fallback={
-                          <Button
-                            class="secondary"
-                            disabled={changing()}
-                            onClick={() =>
-                              runAction({
-                                type: "restore",
-                                projectId: project.id,
-                              })
-                            }
-                          >
-                            Restore
-                          </Button>
-                        }
+                        fallback={<span>{project.name}</span>}
                       >
-                        <Button
-                          class="secondary"
-                          disabled={changing()}
-                          onClick={() => setTagging(project.id)}
-                        >
-                          Edit tags
-                        </Button>
-                        <Button
-                          class="secondary"
-                          disabled={changing()}
-                          onClick={() =>
-                            runAction({
-                              type: "duplicate",
-                              projectId: project.id,
-                            })
+                        <a class="underline" href={`/project/${project.id}`}>
+                          {project.name}
+                        </a>
+                      </Show>
+                      <div class="flex gap-2">
+                        <Show
+                          when={!trashed()}
+                          fallback={
+                            <Button
+                              class="secondary"
+                              disabled={changing()}
+                              onClick={() =>
+                                runAction({
+                                  type: "restore",
+                                  projectId: project.id,
+                                })
+                              }
+                            >
+                              Restore
+                            </Button>
                           }
                         >
-                          Duplicate
-                        </Button>
-                        <Show when={project.canManage}>
                           <Button
                             class="secondary"
                             disabled={changing()}
-                            onClick={() => setRenaming(project.id)}
+                            onClick={() => setTagging(project.id)}
                           >
-                            Rename
+                            Edit tags
                           </Button>
                           <Button
                             class="secondary"
                             disabled={changing()}
                             onClick={() =>
                               runAction({
-                                type: "trash",
+                                type: "duplicate",
                                 projectId: project.id,
                               })
                             }
                           >
-                            Move to trash
+                            Duplicate
                           </Button>
+                          <Show when={project.canManage}>
+                            <Button
+                              class="secondary"
+                              disabled={changing()}
+                              onClick={() => setRenaming(project.id)}
+                            >
+                              Rename
+                            </Button>
+                            <Button
+                              class="secondary"
+                              disabled={changing()}
+                              onClick={() =>
+                                runAction({
+                                  type: "trash",
+                                  projectId: project.id,
+                                })
+                              }
+                            >
+                              Move to trash
+                            </Button>
+                          </Show>
                         </Show>
-                      </Show>
+                      </div>
                     </div>
-                  </div>
-                }
-              >
-                <form
-                  class="flex flex-wrap items-end gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void runAction({
-                      type: "rename",
-                      projectId: project.id,
-                      name: String(
-                        new FormData(event.currentTarget).get("name") ?? "",
-                      ),
-                    });
-                  }}
-                >
-                  <Field class="grid flex-1 gap-2">
-                    <FieldLabel>New project name</FieldLabel>
-                    <Input
-                      class="input"
-                      name="name"
-                      defaultValue={project.name}
-                      required
-                    />
-                  </Field>
-                  <Button class="primary" type="submit" disabled={changing()}>
-                    Save name
-                  </Button>
-                  <Button
-                    class="secondary"
-                    disabled={changing()}
-                    onClick={() => setRenaming(undefined)}
-                  >
-                    Cancel
-                  </Button>
-                </form>
-              </Show>
-              <Show when={!trashed()}>
-                <Show
-                  when={tagging() === project.id}
-                  fallback={
-                    <Show when={project.tags.length}>
-                      <ul
-                        class="flex flex-wrap gap-2 text-sm"
-                        aria-label="Project tags"
-                      >
-                        <For each={project.tags}>
-                          {(tag) => (
-                            <li class="bg-muted rounded px-2 py-1">{tag}</li>
-                          )}
-                        </For>
-                      </ul>
-                    </Show>
                   }
                 >
                   <form
                     class="flex flex-wrap items-end gap-2"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      const tags = String(
-                        new FormData(event.currentTarget).get("tags") ?? "",
-                      );
                       void runAction({
-                        type: "tag",
+                        type: "rename",
                         projectId: project.id,
-                        tags: tags
-                          .split(",")
-                          .map((tag) => tag.trim())
-                          .filter(Boolean),
+                        name: String(
+                          new FormData(event.currentTarget).get("name") ?? "",
+                        ),
                       });
                     }}
                   >
                     <Field class="grid flex-1 gap-2">
-                      <FieldLabel>Tags, separated by commas</FieldLabel>
+                      <FieldLabel>New project name</FieldLabel>
                       <Input
                         class="input"
-                        name="tags"
-                        defaultValue={project.tags.join(", ")}
+                        name="name"
+                        defaultValue={project.name}
+                        required
                       />
                     </Field>
                     <Button class="primary" type="submit" disabled={changing()}>
-                      Save tags
+                      Save name
                     </Button>
                     <Button
                       class="secondary"
                       disabled={changing()}
-                      onClick={() => setTagging(undefined)}
+                      onClick={() => setRenaming(undefined)}
                     >
                       Cancel
                     </Button>
                   </form>
                 </Show>
-              </Show>
-            </li>
+                <Show when={!trashed()}>
+                  <Show
+                    when={tagging() === project.id}
+                    fallback={
+                      <Show when={project.tags.length}>
+                        <ul
+                          class="flex flex-wrap gap-2 text-sm"
+                          aria-label="Project tags"
+                        >
+                          <For each={project.tags}>
+                            {(tag) => (
+                              <li class="bg-muted rounded px-2 py-1">{tag}</li>
+                            )}
+                          </For>
+                        </ul>
+                      </Show>
+                    }
+                  >
+                    <form
+                      class="flex flex-wrap items-end gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const tags = String(
+                          new FormData(event.currentTarget).get("tags") ?? "",
+                        );
+                        void runAction({
+                          type: "tag",
+                          projectId: project.id,
+                          tags: tags
+                            .split(",")
+                            .map((tag) => tag.trim())
+                            .filter(Boolean),
+                        });
+                      }}
+                    >
+                      <Field class="grid flex-1 gap-2">
+                        <FieldLabel>Tags, separated by commas</FieldLabel>
+                        <Input
+                          class="input"
+                          name="tags"
+                          defaultValue={project.tags.join(", ")}
+                        />
+                      </Field>
+                      <Button
+                        class="primary"
+                        type="submit"
+                        disabled={changing()}
+                      >
+                        Save tags
+                      </Button>
+                      <Button
+                        class="secondary"
+                        disabled={changing()}
+                        onClick={() => setTagging(undefined)}
+                      >
+                        Cancel
+                      </Button>
+                    </form>
+                  </Show>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+        <Show when={data()?.nextCursor}>
+          {(next) => (
+            <a
+              class="mt-4 block underline"
+              href={`/projects?${new URLSearchParams({ cursor: next() })}`}
+            >
+              Next page
+            </a>
           )}
-        </For>
-      </ul>
-      <Show when={data()?.nextCursor}>
-        {(next) => (
-          <a
-            class="mt-4 block underline"
-            href={`/projects?${new URLSearchParams({ cursor: next() })}`}
-          >
-            Next page
-          </a>
-        )}
-      </Show>
-    </main>
+        </Show>
+      </div>
+    </AppShell>
   );
 }

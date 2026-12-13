@@ -4,9 +4,9 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
-import { authClient } from "#/lib/auth/client";
 import { loadSettingsUser } from "#/features/settings/session";
+import { SettingsFrame } from "#/features/settings/settings-frame";
+import { authClient } from "#/lib/auth/client";
 
 export default function Account() {
   useHead({ tag: "title", props: { children: "Account | Texfolia" } });
@@ -39,7 +39,7 @@ export default function Account() {
   }
 
   return (
-    <SettingsFrame page="account">
+    <SettingsFrame>
       <h1 class="text-3xl font-semibold">Account</h1>
       <Show when={account()}>
         {(user) => (

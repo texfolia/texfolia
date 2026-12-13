@@ -4,13 +4,13 @@ import { Input } from "@ui-sdk/solid/input";
 import { For, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
-import { authClient } from "#/lib/auth/client";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
 } from "#/features/settings/organization-fields";
 import type { Organization } from "#/features/settings/organizations";
+import { authClient } from "#/lib/auth/client";
+import { isOrgAdmin } from "#/lib/auth/organization-roles";
 
 export function OrganizationTeams(props: {
   org: Organization;

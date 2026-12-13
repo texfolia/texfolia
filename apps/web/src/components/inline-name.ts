@@ -1,57 +1,70 @@
-import {
-  createController,
-  createInlineEdit,
-  definePrimitive,
-} from "@ui-sdk/core";
+import { createInlineEdit, definePrimitive } from "@ui-sdk/core";
 import { createParts } from "@ui-sdk/solid/primitive";
 
-export type InlineNameController = {
-  start: (id: string) => boolean;
-  cancel: () => void;
-};
-
 type InlineNameOptions = {
+  /** The id being renamed, or `null`. Setting it starts or cancels an edit. */
+  editing?: string | null;
+  /** Runs when an edit starts or ends, with the id or `null`. */
+  onEditingChange?: (id: string | null) => void;
   value?: (id: string) => string;
   commit?: (id: string, text: string) => boolean;
-  onEnd?: (id: string) => void;
-  controller?: InlineNameController;
 };
 
-type InlineNameState = { editing: string | null };
-
-export function createInlineNameController() {
-  return createController<InlineNameController>();
-}
+type InlineNameState = {
+  editing: string | null;
+  requested: string | null;
+};
 
 const inlineName = definePrimitive({
   name: "inline-name",
   options: {
+    editing: "value",
+    onEditingChange: "callback",
     value: "value",
     commit: "action",
-    onEnd: "callback",
-    controller: "value",
   },
-  state: (_options: InlineNameOptions): InlineNameState => ({ editing: null }),
+  state: (options: InlineNameOptions): InlineNameState => ({
+    editing: null,
+    requested: options.editing ?? null,
+  }),
+  sync: (options) => ({ requested: options.editing ?? null }),
   api: (context) => {
     const edit = createInlineEdit<InlineNameState>(context, {
       key: "editing",
       value: (id) => context.options().value?.(id) ?? "",
       commit: (id, text) => context.options().commit?.(id, text) ?? false,
     });
+    let requested: string | null = null;
     let editing: string | null = null;
-    context.onDestroy(
-      context.store.subscribe(() => {
+    let following = false;
+
+    // Follows the `editing` option into the edit, and reports where the edit goes.
+    function follow() {
+      if (following) return;
+      following = true;
+      try {
+        const state = context.store.get();
+        if (state.requested !== requested) {
+          requested = state.requested;
+          if (requested === null) edit.cancel();
+          else if (requested !== state.editing) edit.start(requested);
+        }
+        // An edit that couldn't start reports that it ended.
         const next = context.store.get().editing;
-        if (editing !== null && next !== editing)
-          context.options().onEnd?.(editing);
-        editing = next;
-      }),
-    );
-    return {
-      edit,
-      start: (id: string) => edit.start(id),
-      cancel: () => edit.cancel(),
-    };
+        if (next !== editing) {
+          editing = next;
+          context.options().onEditingChange?.(next);
+        } else if (requested !== null && next === null) {
+          context.options().onEditingChange?.(null);
+        }
+      } finally {
+        following = false;
+      }
+    }
+
+    context.onDestroy(context.store.subscribe(follow));
+    follow();
+    return { edit };
   },
   slots: (slot) => ({
     input: slot<{ value: string }>({

@@ -8,11 +8,11 @@ import {
 } from "@ui-sdk/solid/tree";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { useWorkspace } from "#/components/project/workspace-context";
 import {
   projectOutline,
   type OutlineEntry,
 } from "#/features/editor/latex/analysis/outline";
+import { useProject } from "#/features/projects/project-provider";
 
 function entryKey(entry: OutlineEntry, index: number) {
   return `${entry.path}:${entry.line}:${index}`;
@@ -50,7 +50,7 @@ function OutlineItems(props: {
 }
 
 export function OutlinePanel() {
-  const ws = useWorkspace();
+  const project = useProject();
   const [entries, setEntries] = createSignal<OutlineEntry[]>([]);
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -63,12 +63,12 @@ export function OutlinePanel() {
     setLoading(true);
     setError("");
     try {
-      const sources = await ws.searchSources(controller.signal);
+      const sources = await project.searchSources(controller.signal);
       if (controller.signal.aborted) return;
       const map = new Map(sources.map((item) => [item.path, item.text]));
       const root =
-        ws.mainFile()?.path ??
-        ws.paths().get(ws.selected() ?? "") ??
+        project.mainFile()?.path ??
+        project.paths().get(project.activePanelId() ?? "") ??
         sources[0]?.path;
       setEntries(projectOutline(map, root));
     } catch (cause) {
@@ -85,7 +85,7 @@ export function OutlinePanel() {
   onCleanup(() => activeRequest?.abort());
 
   createEffect(
-    () => ({ main: ws.mainFile()?.path, count: ws.files().length }),
+    () => ({ main: project.mainFile()?.path, count: project.files().length }),
     () => {
       void refresh();
     },
@@ -111,7 +111,7 @@ export function OutlinePanel() {
         <Tree aria-label="Outline">
           <OutlineItems
             entries={entries()}
-            onReveal={(path, line) => ws.revealSource(path, line)}
+            onReveal={(path, line) => project.revealSource(path, line)}
           />
         </Tree>
       </Show>

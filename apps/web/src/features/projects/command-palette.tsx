@@ -19,42 +19,42 @@ import {
 } from "@ui-sdk/solid/dialog";
 import { createSignal, For } from "solid-js";
 
-import { useWorkspace } from "#/components/project/workspace-context";
+import { useProject } from "#/features/projects/project-provider";
 
 export function CommandPalette() {
-  const ws = useWorkspace();
+  const project = useProject();
   const [open, setOpen] = createSignal(false);
 
   function handleAction(value: string) {
     setOpen(false);
     if (value.startsWith("file:")) {
-      ws.openFile(value.slice("file:".length));
+      project.openFile(value.slice("file:".length));
       return;
     }
     switch (value) {
       case "save":
-        void ws.save();
+        void project.save();
         break;
       case "compile":
-        void ws.compile();
+        void project.compile();
         break;
       case "search":
-        ws.openSearch();
+        project.openSearch();
         break;
       case "toggle-agent":
-        ws.setLeftOpen((value) => !value);
+        project.setLeftOpen(!project.state.leftOpen);
         break;
       case "panel-outline":
-        ws.setRightPanel("outline");
+        project.setRightPanel("outline");
         break;
       case "panel-collaboration":
-        ws.setRightPanel("collaboration");
+        project.setRightPanel("collaboration");
         break;
       case "panel-git":
-        ws.setRightPanel("git");
+        project.setRightPanel("git");
         break;
       case "panel-project":
-        ws.setRightPanel("project");
+        project.setRightPanel("project");
         break;
     }
   }
@@ -80,7 +80,11 @@ export function CommandPalette() {
               <CommandItem
                 value="save"
                 shortcut="mod+s"
-                disabled={!ws.canWrite() || ws.saving() || ws.building()}
+                disabled={
+                  !project.state.canWrite ||
+                  project.state.saving ||
+                  project.state.building
+                }
               >
                 Save
                 <CommandShortcut />
@@ -88,7 +92,11 @@ export function CommandPalette() {
               <CommandItem
                 value="compile"
                 shortcut="mod+shift+b"
-                disabled={!ws.canWrite() || !ws.mainFile() || ws.building()}
+                disabled={
+                  !project.state.canWrite ||
+                  !project.mainFile() ||
+                  project.state.building
+                }
               >
                 Compile
                 <CommandShortcut />
@@ -125,7 +133,7 @@ export function CommandPalette() {
             <CommandSeparator />
             <CommandGroup>
               <CommandGroupLabel>Files</CommandGroupLabel>
-              <For each={ws.files()}>
+              <For each={project.files()}>
                 {(file) => (
                   <CommandItem value={`file:${file.id}`}>
                     {file.path}

@@ -13,21 +13,21 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
-import { OrganizationMembers } from "#/components/settings/organization-members";
-import { OrganizationTeams } from "#/components/settings/organization-teams";
-import { OrganizationTemplates } from "#/components/settings/organization-templates";
-import { authClient } from "#/lib/auth/client";
-import { isOrgAdmin, mainOrgRole } from "#/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
   type OrganizationConfirmation,
 } from "#/features/settings/organization-fields";
+import { OrganizationMembers } from "#/features/settings/organization-members";
+import { OrganizationTeams } from "#/features/settings/organization-teams";
+import { OrganizationTemplates } from "#/features/settings/organization-templates";
 import {
   loadOrganizations,
   type Organization,
 } from "#/features/settings/organizations";
+import { SettingsFrame } from "#/features/settings/settings-frame";
+import { authClient } from "#/lib/auth/client";
+import { isOrgAdmin, mainOrgRole } from "#/lib/auth/organization-roles";
 
 const path = "/settings/organizations";
 
@@ -254,7 +254,7 @@ export default function Organizations() {
   );
   useHead({ tag: "title", props: { children: "Organizations | Texfolia" } });
   return (
-    <SettingsFrame page="organizations">
+    <SettingsFrame>
       <h1 class="mb-4 text-2xl font-semibold">Organizations</h1>
       <nav class="mb-5 flex flex-wrap gap-2" aria-label="Choose organization">
         <For each={data().organizations}>

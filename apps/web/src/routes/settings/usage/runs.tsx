@@ -3,18 +3,18 @@ import { useHead } from "@solidjs/web";
 import { Button } from "@ui-sdk/solid/button";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
-import { UsageTable, usageUrl } from "#/components/settings/usage-table";
 import {
   usageRunFilterKeys,
   type UsageRunRequest,
 } from "#/features/billing/usage-analytics";
 import { formatUsd } from "#/features/billing/usage-format";
+import { SettingsFrame } from "#/features/settings/settings-frame";
 import {
   loadUsageRuns,
   readRunRequests,
   usageSearch,
 } from "#/features/settings/usage";
+import { UsageTable, usageUrl } from "#/features/settings/usage-table";
 
 const path = "/settings/usage/runs";
 const filterLabels = {
@@ -69,7 +69,7 @@ export default function UsageRuns() {
     threadId: null,
   };
   return (
-    <SettingsFrame page="usage">
+    <SettingsFrame>
       <div class="grid gap-4">
         <h1 class="text-2xl font-semibold">AI runs</h1>
         <p class="text-sm">

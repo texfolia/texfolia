@@ -2,14 +2,11 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import { projectOpenState } from "#/features/builds/client";
 import { duplicateProject } from "#/features/projects/duplicate.server";
 import { projectMainFile } from "#/features/projects/main-file";
 import { projectPaths } from "#/features/projects/paths";
-import {
-  importProjectFiles,
-} from "#/features/projects/project-import.server";
+import { importProjectFiles } from "#/features/projects/project-import.server";
 import {
   createProjectSchema,
   importProjectFilesSchema,
@@ -22,6 +19,7 @@ import {
   createProject,
   getProject,
   getProjects,
+  getRecentProjects,
   renameProject,
   setProjectTags,
 } from "#/features/projects/projects.server";
@@ -40,6 +38,7 @@ import {
   clearShareCookie,
   readShareCookie,
 } from "#/features/sharing/share-cookie.server";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 
 async function requireSession(redirectTo: string) {
   const event = requestEvent();
@@ -81,6 +80,14 @@ export async function readProjects(redirectTo: string, cursor: string | null) {
 }
 
 export const loadProjects = query(readProjects, "projects");
+
+export async function readRecentProjects(redirectTo: string) {
+  "use server";
+  const { db, userId } = await requireSession(redirectTo);
+  return getRecentProjects({ db, userId, limit: 8 });
+}
+
+export const loadRecentProjects = query(readRecentProjects, "recent-projects");
 
 export async function importProject(
   input: v.InferInput<typeof importProjectFilesSchema>,
@@ -210,7 +217,7 @@ export function projectDocuments(nodes: Parameters<typeof projectPaths>[0]) {
 }
 
 export const loadProject = query(readProject, "project");
-export type WorkspaceProject = Extract<
+export type MemberProject = Extract<
   Awaited<ReturnType<typeof readProject>>,
   { kind: "member" }
 >["project"];

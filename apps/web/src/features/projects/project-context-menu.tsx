@@ -1,5 +1,5 @@
 import {
-  createMenuController,
+  type createMenuController,
   Menu,
   MenuContent,
   MenuGroup,
@@ -51,10 +51,6 @@ const afterClose = new Set<ProjectContextAction>([
 export type ProjectMenuController = ReturnType<
   typeof createMenuController<ProjectNode>
 >;
-
-export function createProjectMenuController(): ProjectMenuController {
-  return createMenuController<ProjectNode>();
-}
 
 export function ProjectContextMenu(props: {
   controller: ProjectMenuController;

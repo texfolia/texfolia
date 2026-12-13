@@ -10,9 +10,9 @@ import {
 import { For, Show } from "solid-js";
 
 import {
-  useWorkspace,
+  useProject,
   type RightPanel,
-} from "#/components/project/workspace-context";
+} from "#/features/projects/project-provider";
 
 const rightPanels = [
   {
@@ -56,21 +56,21 @@ function isRightPanel(value: string): value is RightPanel {
 }
 
 export function ProjectFooter() {
-  const ws = useWorkspace();
+  const project = useProject();
 
   const activePath = () => {
-    const id = ws.selected();
+    const id = project.activePanelId();
     if (!id) return "";
-    return ws.paths().get(id) ?? "";
+    return project.paths().get(id) ?? "";
   };
 
   return (
     <footer
-      aria-label="Workspace status"
+      aria-label="Project status"
       class="border-border flex shrink-0 items-center justify-between gap-2 border-t px-3 py-1"
     >
       <div class="flex min-w-0 items-center gap-2">
-        <Toolbar aria-label="Workspace tools">
+        <Toolbar aria-label="Project tools">
           <Tooltip shortcut="mod+shift+a">
             <TooltipTrigger
               render={(triggerProps) => (
@@ -78,8 +78,8 @@ export function ProjectFooter() {
                   {...triggerProps}
                   aria-label="Agent"
                   aria-controls="sidebar-left"
-                  pressed={ws.leftOpen()}
-                  onPressedChange={(pressed) => ws.setLeftOpen(pressed)}
+                  pressed={project.state.leftOpen}
+                  onPressedChange={(pressed) => project.setLeftOpen(pressed)}
                 >
                   <ToggleIcon>
                     <Bot aria-hidden="true" />
@@ -99,7 +99,7 @@ export function ProjectFooter() {
                 <ToolbarButton
                   {...triggerProps}
                   aria-label="Search in project"
-                  onClick={() => ws.openSearch()}
+                  onClick={() => project.openSearch()}
                 >
                   <Search aria-hidden="true" />
                 </ToolbarButton>
@@ -112,15 +112,15 @@ export function ProjectFooter() {
           </Tooltip>
         </Toolbar>
 
-        <Show when={ws.diagnostics().length > 0}>
-          <span>Problems ({ws.diagnostics().length})</span>
+        <Show when={project.state.diagnostics.length > 0}>
+          <span>Problems ({project.state.diagnostics.length})</span>
         </Show>
         <span class="truncate" role="status" aria-live="polite">
-          {ws.building()
+          {project.state.building
             ? "Compiling…"
-            : ws.saving()
+            : project.state.saving
               ? "Saving…"
-              : ws.status() || "Ready"}
+              : project.state.status || "Ready"}
         </span>
       </div>
 
@@ -130,10 +130,10 @@ export function ProjectFooter() {
         </Show>
         <ToggleGroup
           aria-label="Right sidebar panels"
-          value={ws.rightPanel() ? [ws.rightPanel()!] : []}
+          value={project.state.rightPanel ? [project.state.rightPanel] : []}
           onValueChange={(values) => {
             const next = values[0];
-            ws.setRightPanel(next && isRightPanel(next) ? next : null);
+            project.setRightPanel(next && isRightPanel(next) ? next : null);
           }}
         >
           <For each={rightPanels}>

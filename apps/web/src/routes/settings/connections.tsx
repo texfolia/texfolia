@@ -11,8 +11,6 @@ import {
 import { Button } from "@ui-sdk/solid/button";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
-import { authClient } from "#/lib/auth/client";
 import {
   gitProvider,
   hasRepositoryAccess,
@@ -22,6 +20,8 @@ import {
   loadConnections,
   removeConnectedApp,
 } from "#/features/settings/connections";
+import { SettingsFrame } from "#/features/settings/settings-frame";
+import { authClient } from "#/lib/auth/client";
 
 const path = "/settings/connections";
 const providers = [
@@ -128,7 +128,7 @@ export default function Connections() {
   }
 
   return (
-    <SettingsFrame page="connections">
+    <SettingsFrame>
       <h1 class="mb-5 text-2xl font-semibold">Connections</h1>
       <h2 class="font-semibold">Sign-in and Git providers</h2>
       <Show when={showCallback() && callback()}>

@@ -10,7 +10,6 @@ import {
 import {
   activateDockPanel,
   addDockPanel,
-  createDockController,
   createEmptyDockLayout,
   dock,
   findDockGroupByPanel,
@@ -197,10 +196,6 @@ test("dock primitive tracks changes, reasons, cancellation, and controlled sync"
   } finally {
     instance.destroy();
   }
-
-  const controller = createDockController();
-
-  expect(typeof controller.openPanel).toBe("function");
 });
 
 test("dock primitive renders safely on the server and exposes slot attributes and state", () => {

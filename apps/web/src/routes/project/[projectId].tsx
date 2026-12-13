@@ -7,17 +7,19 @@ import {
 } from "@ui-sdk/solid/resizable";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
-import { ProjectFooter } from "#/components/project/footer";
-import { GuestWorkspace } from "#/components/project/guest-workspace";
-import { ProjectHeader } from "#/components/project/header";
-import { SidebarLeft } from "#/components/project/sidebar-left";
-import { SidebarRight } from "#/components/project/sidebar-right";
+import { AppShell } from "#/components/sidebar/app-sidebar";
+import { GuestProjectView } from "#/features/projects/guest-project-view";
+import { loadProject, type MemberProject } from "#/features/projects/load";
+import { ProjectDock } from "#/features/projects/project-dock";
+import { ProjectFooter } from "#/features/projects/project-footer";
+import { ProjectHeader } from "#/features/projects/project-header";
 import {
-  useWorkspace,
-  WorkspaceProvider,
-} from "#/components/project/workspace-context";
-import { WorkspaceDock } from "#/components/project/workspace-dock";
-import { loadProject, type WorkspaceProject } from "#/features/projects/load";
+  ProjectProvider,
+  useProject,
+} from "#/features/projects/project-provider";
+import { ProjectSidebarLeft } from "#/features/projects/project-sidebar-left";
+import { ProjectSidebarRight } from "#/features/projects/project-sidebar-right";
+import { ProjectsSidebar } from "#/features/projects/projects-sidebar";
 
 export const route = {
   preload: ({ params }) => {
@@ -25,20 +27,20 @@ export const route = {
   },
 } satisfies RouteDefinition;
 
-function WorkspaceLayout() {
-  const ws = useWorkspace();
+function ProjectLayout() {
+  const project = useProject();
 
   return (
-    <main class="flex h-dvh flex-col overflow-hidden">
+    <AppShell sidebar={<ProjectsSidebar collapsible />}>
       <ProjectHeader />
       <Resizable class="min-h-0 flex-1">
-        <Show when={ws.leftOpen()}>
+        <Show when={project.state.leftOpen}>
           <ResizablePanel
             defaultSize={22}
             minSize={15}
             class="flex min-h-0 flex-col overflow-hidden p-0"
           >
-            <SidebarLeft />
+            <ProjectSidebarLeft />
           </ResizablePanel>
           <ResizableHandle aria-label="Resize agent sidebar" />
         </Show>
@@ -46,29 +48,29 @@ function WorkspaceLayout() {
           minSize={30}
           class="flex min-h-0 flex-col overflow-hidden p-0"
         >
-          <WorkspaceDock />
+          <ProjectDock />
         </ResizablePanel>
-        <Show when={ws.rightPanel()}>
+        <Show when={project.state.rightPanel}>
           <ResizableHandle aria-label="Resize project sidebar" />
           <ResizablePanel
             defaultSize={22}
             minSize={15}
             class="flex min-h-0 flex-col overflow-hidden p-0"
           >
-            <SidebarRight />
+            <ProjectSidebarRight />
           </ResizablePanel>
         </Show>
       </Resizable>
       <ProjectFooter />
-    </main>
+    </AppShell>
   );
 }
 
-function Workspace(props: { project: WorkspaceProject }) {
+function MemberProjectView(props: { project: MemberProject }) {
   return (
-    <WorkspaceProvider project={props.project}>
-      <WorkspaceLayout />
-    </WorkspaceProvider>
+    <ProjectProvider project={props.project}>
+      <ProjectLayout />
+    </ProjectProvider>
   );
 }
 
@@ -94,10 +96,10 @@ export default function Project() {
   return (
     <Switch>
       <Match when={member()} keyed>
-        {(project) => <Workspace project={project} />}
+        {(project) => <MemberProjectView project={project} />}
       </Match>
       <Match when={guest()} keyed>
-        {(project) => <GuestWorkspace project={project} />}
+        {(project) => <GuestProjectView project={project} />}
       </Match>
       <Match when={result()?.kind === "collaborator-limit"}>
         <p class="p-6">The project has reached its sharing limit.</p>

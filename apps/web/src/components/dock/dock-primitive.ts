@@ -3,7 +3,6 @@ import {
   bindDrag,
   bindDragPreview,
   createChange,
-  createController,
   definePrimitive,
   dragThreshold,
   type ChangeDetails,
@@ -69,34 +68,6 @@ export type OpenDockPanelOptions = {
   activate?: boolean;
 };
 
-export type DockController = {
-  openPanel: (panel: DockPanel, options?: OpenDockPanelOptions) => void;
-  closePanel: (panelId: string) => void;
-  activatePanel: (panelId: string) => void;
-  selectGroupTab: (groupId: string, panelId: string) => void;
-  activateGroup: (groupId: string) => void;
-  movePanel: (
-    panelId: string,
-    targetGroupId: string,
-    zone: DockDropZone,
-    index?: number,
-  ) => void;
-  splitPanel: (panelId: string, direction: DockSplitDirection) => void;
-  resizeSplit: (splitId: string, sizes: number[]) => void;
-  setPanelTitle: (panelId: string, title: string) => void;
-  startPanelDrag: (
-    panel: DockPanel,
-    event: PointerEvent,
-    el: HTMLElement,
-  ) => void;
-  restoreLayout: (layout: DockLayout) => void;
-  clear: () => void;
-  getLayout: () => DockLayout;
-  getPanel: (panelId: string) => DockPanel | undefined;
-  getActivePanel: () => DockPanel | undefined;
-  getPanels: () => DockPanel[];
-};
-
 export type DockOptions = {
   layout?: DockLayout;
   defaultLayout?: DockLayout;
@@ -105,8 +76,29 @@ export type DockOptions = {
     details: ChangeDetails<DockChangeReason>,
   ) => void;
   onActivePanelChange?: (panelId: string | null) => void;
-  controller?: DockController;
 };
+
+/** The event a drag source outside the dock sends to drag a panel into it. */
+const panelDragEvent = "dock:panel-drag";
+
+type PanelDragDetail = { panel: DockPanel; event: PointerEvent };
+
+/**
+ * Drags a panel into the dock from outside it, such as a file from a tree.
+ * The dock opens the panel where it's dropped, or moves it when it's open.
+ */
+export function startDockPanelDrag(
+  el: HTMLElement,
+  panel: DockPanel,
+  event: PointerEvent,
+) {
+  el.dispatchEvent(
+    new CustomEvent<PanelDragDetail>(panelDragEvent, {
+      bubbles: true,
+      detail: { panel, event },
+    }),
+  );
+}
 
 export function createEmptyDockLayout(): DockLayout {
   return {
@@ -603,10 +595,6 @@ function hitTestDropZone(rect: DOMRect, x: number, y: number): DockDropZone {
   return distances[0]!.dist < edge ? distances[0]!.zone : "center";
 }
 
-export function createDockController(): DockController {
-  return createController<DockController>();
-}
-
 export const dock = definePrimitive({
   name: "dock",
   options: {
@@ -614,7 +602,6 @@ export const dock = definePrimitive({
     defaultLayout: "value",
     onLayoutChange: "callback",
     onActivePanelChange: "callback",
-    controller: "value",
   },
   controlled: ["layout"],
   state: (options: DockOptions) => ({
@@ -884,6 +871,17 @@ export const dock = definePrimitive({
       role: "region",
       keys: {
         none: "Tabs and resizable handles inside the dock own keyboard navigation.",
+      },
+      // Drag sources outside the dock reach it through the document.
+      bind: (el, { api }) => {
+        const doc = el.ownerDocument;
+        const onDrag = (event: Event) => {
+          const { detail, target } = event as CustomEvent<PanelDragDetail>;
+          if (target instanceof HTMLElement)
+            api.startPanelDrag(detail.panel, detail.event, target);
+        };
+        doc.addEventListener(panelDragEvent, onDrag);
+        return () => doc.removeEventListener(panelDragEvent, onDrag);
       },
       attrs: (state) => ({
         "data-dragging": state.draggingPanelId ? "" : undefined,

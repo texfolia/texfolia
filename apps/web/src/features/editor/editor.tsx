@@ -1,17 +1,17 @@
 import { Button } from "@ui-sdk/solid/button";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
+import type { CollaborativeFile } from "#/features/collaboration/file";
+import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
 import {
   SourceEditor,
   type SourceReveal,
-} from "#/components/project/source-editor";
-import type { CollaborativeFile } from "#/features/collaboration/file";
-import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
+} from "#/features/editor/source-editor";
 import type { CommentSelection } from "#/features/projects/comments";
-import type { WorkspaceProject } from "#/features/projects/load";
+import type { MemberProject } from "#/features/projects/load";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 
-const VisualEditor = lazy(() => import("#/components/project/visual-editor"));
+const VisualEditor = lazy(() => import("#/features/editor/visual-editor"));
 
 export function Editor(props: {
   file: CollaborativeFile;
@@ -22,7 +22,7 @@ export function Editor(props: {
   onComment?: (selection: Omit<CommentSelection, "nodeId">) => void;
   reveal?: SourceReveal;
   onLocate?: (line: number) => void;
-  toolchain: WorkspaceProject["toolchain"];
+  toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
 }) {
   const [visual, setVisual] = createSignal(false);

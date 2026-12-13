@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { GuestProject } from "#/features/projects/load";
 
-export function GuestWorkspace(props: { project: GuestProject }) {
+export function GuestProjectView(props: { project: GuestProject }) {
   const project = props.project;
   const [file, setFile] = createSignal<GuestProject["documents"][number]>();
   const [text, setText] = createSignal("");

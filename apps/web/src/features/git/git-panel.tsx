@@ -4,11 +4,8 @@ import { Input } from "@ui-sdk/solid/input";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
-import {
-  authorizeGit,
-  GitRemoteForm,
-} from "#/components/projects/git-remote-form";
 import { SelectField } from "#/components/select-field";
+import { authorizeGit, GitRemoteForm } from "#/features/git/git-remote-form";
 import type { GitResult } from "#/features/git/schema";
 import { suggestCommitMessage } from "#/features/projects/assistant";
 import { changeRepository, type GitRequest } from "#/features/projects/git";

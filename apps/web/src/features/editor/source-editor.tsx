@@ -38,13 +38,13 @@ import {
 } from "solid-js";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 
-import type { CollaborativeFile } from "#/features/collaboration/file";
 import {
   createCommentAnchor,
   resolveCommentAnchor,
   type CommentAnchor,
 } from "#/features/collaboration/comments/anchor";
 import { commentQuote } from "#/features/collaboration/comments/project-comments.schema";
+import type { CollaborativeFile } from "#/features/collaboration/file";
 import {
   keymapHistory,
   loadedKeymapExtension,
@@ -68,7 +68,7 @@ import { selectedTheme } from "#/features/editor/themes/appearance";
 import { editorTheme } from "#/features/editor/themes/theme-extensions";
 import { resolveTheme } from "#/features/editor/themes/themes";
 import type { CommentSelection } from "#/features/projects/comments";
-import type { WorkspaceProject } from "#/features/projects/load";
+import type { MemberProject } from "#/features/projects/load";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 import {
   addPersonalWord,
@@ -87,7 +87,7 @@ export function SourceEditor(props: {
   onComment?: (selection: Omit<CommentSelection, "nodeId">) => void;
   reveal?: SourceReveal;
   onLocate?: (line: number) => void;
-  toolchain: WorkspaceProject["toolchain"];
+  toolchain: MemberProject["toolchain"];
   problems: readonly FileDiagnostic[];
 }) {
   let container: HTMLDivElement | undefined;

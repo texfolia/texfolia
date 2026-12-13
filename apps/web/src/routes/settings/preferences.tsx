@@ -14,17 +14,15 @@ import {
 } from "@ui-sdk/solid/select";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
 import {
   editorKeymapLabels,
   editorKeymaps,
 } from "#/features/editor/keymaps/keymaps";
 import { isThemeId, themeCatalog } from "#/features/editor/themes/themes";
-import {
-  holdAccountSettings,
-} from "#/features/settings/account-settings.browser";
-import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+import { holdAccountSettings } from "#/features/settings/account-settings.browser";
 import { loadSettingsUser } from "#/features/settings/session";
+import { SettingsFrame } from "#/features/settings/settings-frame";
+import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 import {
   autoCompileDelays,
   defaultSettings,
@@ -286,7 +284,7 @@ export default function Preferences() {
   useHead({ tag: "title", props: { children: "Preferences | Texfolia" } });
   const account = createMemo(() => loadSettingsUser("/settings/preferences"));
   return (
-    <SettingsFrame page="preferences">
+    <SettingsFrame>
       <Show when={account()?.id} keyed>
         {(id) => <PreferencesForm userId={id} />}
       </Show>

@@ -1,7 +1,10 @@
 import { Button } from "@ui-sdk/solid/button";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
-import { rotatePdfPoint, type SyncTexBox } from "#/features/editor/latex/synctex";
+import {
+  rotatePdfPoint,
+  type SyncTexBox,
+} from "#/features/editor/latex/synctex";
 import { downloadFile } from "#/lib/storage/browser";
 
 export function PdfViewer(props: {

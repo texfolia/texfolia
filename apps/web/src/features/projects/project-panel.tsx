@@ -16,10 +16,9 @@ import {
   FileInputDropzone,
   relativePath,
 } from "@ui-sdk/solid/file-input";
-import { MenuContextTrigger } from "@ui-sdk/solid/menu";
+import { createMenuController, MenuContextTrigger } from "@ui-sdk/solid/menu";
 import { useShortcut } from "@ui-sdk/solid/shortcuts";
 import {
-  createTreeController,
   Tree,
   TreeGroup,
   TreeItem,
@@ -36,22 +35,17 @@ import {
 } from "solid-js";
 import * as v from "valibot";
 
+import { InlineName, InlineNameInput } from "#/components/inline-name";
+import { changeFile } from "#/features/projects/files";
+import { nodeNameSchema } from "#/features/projects/path-policy";
+import { projectNodePaths, type ProjectNode } from "#/features/projects/paths";
 import {
-  createInlineNameController,
-  InlineName,
-  InlineNameInput,
-} from "#/components/project/inline-name";
-import {
-  createProjectMenuController,
   type ProjectContextAction,
   ProjectContextMenu,
   type ProjectMenuController,
   projectShortcuts,
-} from "#/components/project/project-context-menu";
-import { useWorkspace } from "#/components/project/workspace-context";
-import { changeFile } from "#/features/projects/files";
-import { nodeNameSchema } from "#/features/projects/path-policy";
-import { projectNodePaths, type ProjectNode } from "#/features/projects/paths";
+} from "#/features/projects/project-context-menu";
+import { useProject } from "#/features/projects/project-provider";
 import { copyName, isWithin } from "#/features/projects/tree-actions";
 import { uploadProjectFiles } from "#/features/projects/upload";
 import { encodeSource, hasSourcePreview } from "#/lib/storage";
@@ -231,10 +225,8 @@ function ProjectTreeItems(props: { entries: TreeEntry[] }) {
 }
 
 export function ProjectPanel() {
-  const ws = useWorkspace();
-  const menu = createProjectMenuController();
-  const tree = createTreeController();
-  const inline = createInlineNameController();
+  const project = useProject();
+  const menu = createMenuController<ProjectNode>();
   const picker = createFileInputController();
   const confirmDelete = createConfirm<{ path: string }>();
   const [draft, setDraft] = createSignal<Draft>();
@@ -245,14 +237,18 @@ export function ProjectPanel() {
   const [error, setError] = createSignal("");
   const [uploading, setUploading] = createSignal(false);
   const [optimistic, setOptimistic] = createSignal<ProjectNode[]>([]);
+  // Folders start expanded, so the tree keeps the ones someone closed.
+  const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(
+    new Set(),
+  );
   let pickerParentId: string | undefined;
 
   // Created and renamed nodes show at once, until a refresh brings the saved ones.
   const nodes = createMemo(() => {
     const pending = optimistic();
-    if (!pending.length) return ws.nodes();
+    if (!pending.length) return project.state.nodes;
     const byId = new Map(pending.map((node) => [node.id, node]));
-    const merged = ws.nodes().map((node) => byId.get(node.id) ?? node);
+    const merged = project.state.nodes.map((node) => byId.get(node.id) ?? node);
     const known = new Set(merged.map((node) => node.id));
     return [...merged, ...pending.filter((node) => !known.has(node.id))];
   });
@@ -269,10 +265,19 @@ export function ProjectPanel() {
     const clip = clipboard();
     return Boolean(clip && nodesById().has(clip.nodeId));
   });
-  const defaultExpanded = () =>
+  const folderIds = createMemo(() =>
     nodes()
       .filter((node) => node.kind === "folder")
-      .map((node) => node.id);
+      .map((node) => node.id),
+  );
+  const expanded = createMemo(() =>
+    folderIds().filter((id) => !collapsed().has(id)),
+  );
+
+  function setExpanded(open: string[]) {
+    const keep = new Set(open);
+    setCollapsed(new Set(folderIds().filter((id) => !keep.has(id))));
+  }
 
   function folderFor(node: ProjectNode) {
     return node.kind === "folder" ? node.id : (node.parentId ?? node.id);
@@ -291,7 +296,7 @@ export function ProjectPanel() {
     } catch (cause) {
       setError(message(cause, "File operation failed."));
     } finally {
-      await ws.refreshFiles();
+      await project.refreshFiles();
     }
   }
 
@@ -313,12 +318,15 @@ export function ProjectPanel() {
   function startEdit(id: string) {
     setEditError("");
     setEditing(id);
-    inline.start(id);
   }
 
   function newEntry(kind: Draft["kind"], node: ProjectNode) {
     const parentId = folderFor(node);
-    tree.expand(parentId);
+    setCollapsed((current) => {
+      const next = new Set(current);
+      next.delete(parentId);
+      return next;
+    });
     setDraft({ parentId, kind });
     startEdit(draftId);
   }
@@ -341,7 +349,7 @@ export function ProjectPanel() {
       setEditError(`There's already a file or folder named ${name}.`);
       return false;
     }
-    const projectId = ws.project.id;
+    const projectId = project.id;
     if (pendingDraft) {
       const created: ProjectNode = {
         id: crypto.randomUUID(),
@@ -353,7 +361,7 @@ export function ProjectPanel() {
       void optimistically(created, () =>
         changeFile({ type: "create", ...created, parentId }),
       ).then(() => {
-        if (created.kind === "text") ws.openFile(created.id);
+        if (created.kind === "text") project.openFile(created.id);
       });
     } else if (node) {
       void optimistically({ ...node, name }, () =>
@@ -369,10 +377,10 @@ export function ProjectPanel() {
     return true;
   }
 
-  function endEdit(id: string) {
+  function endEdit() {
+    if (editing() === draftId) setDraft(undefined);
     setEditing(null);
     setEditError("");
-    if (id === draftId) setDraft(undefined);
   }
 
   async function copyNode(
@@ -381,7 +389,7 @@ export function ProjectPanel() {
     name: string,
     nodes: ProjectNode[],
   ) {
-    const projectId = ws.project.id;
+    const projectId = project.id;
     const id = crypto.randomUUID();
     if (source.kind === "folder") {
       await changeFile({
@@ -410,7 +418,7 @@ export function ProjectPanel() {
 
   async function copyInto(source: ProjectNode, parentId: string) {
     const snapshot = nodes();
-    await ws.saveSources();
+    await project.saveSources();
     const names = siblingNames(parentId);
     const name = names.some(
       (sibling) => sibling.toLowerCase() === source.name.toLowerCase(),
@@ -432,7 +440,7 @@ export function ProjectPanel() {
     if (source.parentId === parentId) return;
     await changeFile({
       type: "rename",
-      projectId: ws.project.id,
+      projectId: project.id,
       nodeId: source.id,
       parentId,
       name: source.name,
@@ -445,15 +453,15 @@ export function ProjectPanel() {
     await run(() =>
       changeFile({
         type: "delete",
-        projectId: ws.project.id,
+        projectId: project.id,
         nodeId: node.id,
       }),
     );
   }
 
   async function download(node: ProjectNode) {
-    await ws.saveSources();
-    const response = await fetchSource(ws.project.id, node.id, node.name);
+    await project.saveSources();
+    const response = await fetchSource(project.id, node.id, node.name);
     downloadFile(await response.blob(), node.name);
   }
 
@@ -463,10 +471,10 @@ export function ProjectPanel() {
   ): unknown {
     switch (action) {
       case "open":
-        if (node.kind !== "folder") ws.openFile(node.id);
+        if (node.kind !== "folder") project.openFile(node.id);
         return;
       case "preview":
-        if (node.kind !== "folder") ws.previewSource(node.id);
+        if (node.kind !== "folder") project.previewSource(node.id);
         return;
       case "copy":
         setClipboard({ mode: "copy", nodeId: node.id });
@@ -475,18 +483,18 @@ export function ProjectPanel() {
         return navigator.clipboard.writeText(paths().get(node.id) ?? "/");
       case "copy-name":
         return navigator.clipboard.writeText(
-          node.parentId === null ? ws.project.name : node.name,
+          node.parentId === null ? project.name : node.name,
         );
       case "download":
         return run(() => download(node));
       case "expand-all":
-        tree.expandAll();
+        setCollapsed(new Set<string>());
         return;
       case "collapse-all":
-        tree.collapseAll();
+        setCollapsed(new Set(folderIds()));
         return;
     }
-    if (!ws.canWrite()) return;
+    if (!project.state.canWrite) return;
     switch (action) {
       case "new-file":
         return newEntry("text", node);
@@ -506,10 +514,10 @@ export function ProjectPanel() {
         return run(() => copyInto(node, node.parentId!));
       case "gitignore":
         return run(async () => {
-          await ws.saveSources();
+          await project.saveSources();
           await changeFile({
             type: "ignore",
-            projectId: ws.project.id,
+            projectId: project.id,
             nodeId: node.id,
           });
         });
@@ -522,9 +530,10 @@ export function ProjectPanel() {
   }
 
   async function upload(files: File[], parentId: string | undefined) {
-    const projectId = ws.project.id;
+    const projectId = project.id;
     const targetParentId = parentId ?? root()?.id;
-    if (!targetParentId || files.length === 0 || !ws.canWrite()) return;
+    if (!targetParentId || files.length === 0 || !project.state.canWrite)
+      return;
     setUploading(true);
     try {
       await run(() =>
@@ -591,7 +600,7 @@ export function ProjectPanel() {
         focus: setFocused,
         drag: (node, event, el) => {
           if (node.kind !== "folder" && editing() !== node.id)
-            ws.dragFile(node.id, event, el);
+            project.dragFile(node.id, event, el);
         },
       }}
     >
@@ -604,7 +613,7 @@ export function ProjectPanel() {
           class="min-h-0 max-w-none flex-1 gap-0"
           multiple
           controller={picker}
-          disabled={!ws.canWrite() || uploading()}
+          disabled={!project.state.canWrite || uploading()}
           onValueChange={(_, details) => {
             details.cancel();
             const dropNode = nodesById().get(
@@ -620,17 +629,19 @@ export function ProjectPanel() {
         >
           <FileInputDropzone class="data-dragging:bg-muted min-h-0 flex-1 items-stretch gap-0 overflow-y-auto rounded-none border-0 p-0 text-start">
             <InlineName
-              controller={inline}
+              editing={editing()}
+              onEditingChange={(id) => {
+                if (id === null) endEdit();
+              }}
               value={(id) => nodesById().get(id)?.name ?? ""}
               commit={commitName}
-              onEnd={endEdit}
             >
               <Tree
                 aria-label="Project files"
                 class="max-w-none gap-0 [&_[data-slot=tree-group]]:mt-0 [&_[data-slot=tree-group]]:gap-0"
-                controller={tree}
-                value={ws.selected() ?? null}
-                defaultExpanded={defaultExpanded()}
+                value={project.activePanelId()}
+                expanded={expanded()}
+                onExpandedChange={setExpanded}
                 onFocusIn={() => shortcuts.setScope(treeScope, true)}
                 onFocusOut={(event) => {
                   if (
@@ -640,19 +651,19 @@ export function ProjectPanel() {
                 }}
                 onAction={(value) => {
                   if (value.startsWith(outputPrefix)) {
-                    ws.openOutput(value.slice(outputPrefix.length));
+                    project.openOutput(value.slice(outputPrefix.length));
                     return;
                   }
                   const node = nodesById().get(value);
-                  if (node && node.kind !== "folder") ws.openFile(node.id);
+                  if (node && node.kind !== "folder") project.openFile(node.id);
                 }}
               >
                 <Show when={root()}>
                   {(rootNode) => (
-                    <ProjectTreeItem node={rootNode()} label={ws.project.name}>
+                    <ProjectTreeItem node={rootNode()} label={project.name}>
                       <ProjectTreeItems entries={entries()} />
                       <For
-                        each={ws.preview.build()?.artifacts?.files ?? []}
+                        each={project.preview.build()?.artifacts?.files ?? []}
                         keyed={(file) => file.path}
                       >
                         {(output) => (
@@ -660,7 +671,7 @@ export function ProjectPanel() {
                             <TreeItemLabel
                               class={rowClass}
                               onPointerDown={(event) =>
-                                ws.dragOutput(
+                                project.dragOutput(
                                   output().path,
                                   event,
                                   event.currentTarget,
@@ -692,8 +703,8 @@ export function ProjectPanel() {
 
       <ProjectContextMenu
         controller={menu}
-        projectName={ws.project.name}
-        canWrite={ws.canWrite()}
+        projectName={project.name}
+        canWrite={project.state.canWrite}
         canPaste={canPaste()}
         canPreview={(node) => hasSourcePreview(paths().get(node.id) ?? "")}
         onAction={handleAction}

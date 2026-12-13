@@ -3,32 +3,18 @@ import {
   ResizableHandle,
   ResizablePanel,
 } from "@ui-sdk/solid/resizable";
-import {
-  createEffect,
-  lazy,
-  Loading,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { lazy, Loading, onCleanup, Show, untrack } from "solid-js";
 
-import {
-  addDockPanel,
-  createEmptyDockLayout,
-  Dock,
-  type DockLayout,
-  type DockPanel,
-} from "#/components/project/dock";
-import { Editor } from "#/components/project/editor";
-import { PdfViewer } from "#/components/project/pdf-viewer";
-import { SearchPanel } from "#/components/project/search-panel";
-import { useWorkspace } from "#/components/project/workspace-context";
+import { Dock, type DockPanel } from "#/components/dock/dock";
 import type { CollaborativeDocuments } from "#/features/collaboration/documents";
+import { Editor } from "#/features/editor/editor";
+import { PdfViewer } from "#/features/editor/pdf-viewer";
+import { useProject } from "#/features/projects/project-provider";
+import { SearchPanel } from "#/features/projects/search-panel";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 
 const FilePreview = lazy(() =>
-  import("#/components/project/file-preview").then(({ FilePreview }) => ({
+  import("#/features/editor/file-preview").then(({ FilePreview }) => ({
     default: FilePreview,
   })),
 );
@@ -37,14 +23,14 @@ function PreviewTab(props: {
   panel: DockPanel;
   documents: CollaborativeDocuments;
 }) {
-  const ws = useWorkspace();
+  const project = useProject();
   const isMarkdown = props.panel.component === "markdown";
   const sourceId = isMarkdown
     ? props.panel.id.slice("markdown:".length)
     : undefined;
   const path = () =>
     sourceId
-      ? (ws.filesById().get(sourceId)?.path ?? props.panel.id)
+      ? (project.filesById().get(sourceId)?.path ?? props.panel.id)
       : props.panel.id.slice("out:".length);
 
   if (sourceId) {
@@ -58,7 +44,7 @@ function PreviewTab(props: {
       <FilePreview
         path={path()}
         file={file}
-        url={sourceId ? undefined : ws.outputUrl(path())}
+        url={sourceId ? undefined : project.outputUrl(path())}
       />
     </Loading>
   );
@@ -69,8 +55,8 @@ function EditorTab(props: {
   documents: CollaborativeDocuments;
   preferences: AccountSettingsStore;
 }) {
-  const ws = useWorkspace();
-  const file = () => ws.filesById().get(props.panel.id);
+  const project = useProject();
+  const file = () => project.filesById().get(props.panel.id);
   const path = () => file()?.path ?? props.panel.title;
   const isBinary = untrack(() => file()?.kind === "binary");
 
@@ -80,7 +66,7 @@ function EditorTab(props: {
   }
 
   const document = !isBinary ? props.documents.get(props.panel.id) : undefined;
-  const source = `/api/sources/${ws.project.id}/${props.panel.id}`;
+  const source = `/api/sources/${project.id}/${props.panel.id}`;
 
   return (
     <section class="flex h-full min-h-0 flex-col" aria-label={`File ${path()}`}>
@@ -99,25 +85,25 @@ function EditorTab(props: {
                 <Editor
                   file={currentDocument()}
                   preferences={props.preferences}
-                  toolchain={ws.project.toolchain}
-                  problems={ws.problemsForPath(currentPath)}
-                  onLocate={(line) => void ws.showInPdf(currentPath, line)}
+                  toolchain={project.toolchain}
+                  problems={project.problemsForPath(currentPath)}
+                  onLocate={(line) => void project.showInPdf(currentPath, line)}
                   path={currentPath}
                   markdown={/\.(?:md|markdown)$/i.test(currentPath)}
-                  onError={ws.setStatus}
+                  onError={project.setStatus}
                   reveal={
-                    ws.reveal()?.id === props.panel.id
-                      ? ws.reveal()?.target
+                    project.state.reveal?.id === props.panel.id
+                      ? project.state.reveal?.target
                       : undefined
                   }
                   onComment={
-                    ws.canComment()
+                    project.state.canComment
                       ? (selection) => {
-                          ws.setCommentSelection({
+                          project.setCommentSelection({
                             ...selection,
                             nodeId: props.panel.id,
                           });
-                          ws.setRightPanel("collaboration");
+                          project.setRightPanel("collaboration");
                         }
                       : undefined
                   }
@@ -135,52 +121,21 @@ function DockHost(props: {
   documents: CollaborativeDocuments;
   preferences: AccountSettingsStore;
 }) {
-  const ws = useWorkspace();
-
-  const initialNodes = untrack(() =>
-    ws.files().map(({ id, path, kind }) => ({ id, name: path, kind })),
-  );
-  const initialFiles = untrack(() => ws.filesById());
-
-  let initialLayout: DockLayout = createEmptyDockLayout();
-  const firstId = ws.project.mainFile?.id ?? initialNodes[0]?.id;
-  const first = firstId ? initialFiles.get(firstId) : undefined;
-  if (first) {
-    initialLayout = addDockPanel(initialLayout, {
-      id: first.id,
-      title: first.path,
-      component: "editor",
-      params: { node: { id: first.id, name: first.path, kind: first.kind } },
-    });
-  }
-
-  onSettled(() => {
-    ws.setSelected(initialLayout.activePanelId ?? undefined);
-  });
-
-  createEffect(
-    () => ws.files(),
-    (files) => {
-      for (const file of files) {
-        const panel = ws.dock.getPanel(file.id);
-        if (panel && panel.title !== file.path) {
-          ws.dock.setPanelTitle(file.id, file.path);
-        }
-      }
-    },
-  );
+  const project = useProject();
 
   return (
     <Dock
       aria-label="Source editor"
       class="h-full min-h-0 min-w-0 flex-1"
-      controller={ws.dock}
-      defaultLayout={initialLayout}
-      onActivePanelChange={(panelId) => ws.setSelected(panelId ?? undefined)}
+      layout={project.layout()}
+      onLayoutChange={project.setLayout}
       renderPanel={(panel) =>
         panel.component === "search" ? (
           <div class="h-full min-h-0 overflow-y-auto p-4">
-            <SearchPanel sources={ws.searchSources} reveal={ws.revealSource} />
+            <SearchPanel
+              sources={project.searchSources}
+              reveal={project.revealSource}
+            />
           </div>
         ) : panel.component === "generated" ||
           panel.component === "markdown" ? (
@@ -197,8 +152,8 @@ function DockHost(props: {
   );
 }
 
-export function WorkspaceDock() {
-  const ws = useWorkspace();
+export function ProjectDock() {
+  const project = useProject();
 
   return (
     <Resizable class="h-full min-h-0 min-w-0 flex-1">
@@ -208,13 +163,13 @@ export function WorkspaceDock() {
         class="flex min-h-0 flex-col overflow-hidden p-0"
       >
         <Show
-          when={ws.session()}
+          when={project.session()}
           fallback={
             <div
               class="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center"
               aria-label="Source editor"
             >
-              Loading workspace…
+              Loading project…
             </div>
           }
         >
@@ -226,7 +181,7 @@ export function WorkspaceDock() {
           )}
         </Show>
       </ResizablePanel>
-      <Show when={ws.preview.pdf()}>
+      <Show when={project.preview.pdf()}>
         {(pdf) => (
           <>
             <ResizableHandle aria-label="Resize PDF preview" />
@@ -237,8 +192,12 @@ export function WorkspaceDock() {
             >
               <PdfViewer
                 pdf={pdf()}
-                target={ws.syncTexUrl() ? ws.pdfTarget() : undefined}
-                onLocate={ws.syncTexUrl() ? ws.showInSource : undefined}
+                target={
+                  project.syncTexUrl() ? project.state.pdfTarget : undefined
+                }
+                onLocate={
+                  project.syncTexUrl() ? project.showInSource : undefined
+                }
               />
             </ResizablePanel>
           </>

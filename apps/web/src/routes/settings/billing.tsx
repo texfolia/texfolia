@@ -5,15 +5,15 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
-import { PrepaidBilling } from "#/components/settings/prepaid-billing";
-import { authClient } from "#/lib/auth/client";
 import { paidPlans } from "#/features/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,
 } from "#/features/billing/subscription-status";
 import { loadBilling, saveOrganizationCap } from "#/features/settings/billing";
+import { PrepaidBilling } from "#/features/settings/prepaid-billing";
+import { SettingsFrame } from "#/features/settings/settings-frame";
+import { authClient } from "#/lib/auth/client";
 
 const usd = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -129,7 +129,7 @@ export default function Billing() {
   }
 
   return (
-    <SettingsFrame page="billing">
+    <SettingsFrame>
       <h1 class="text-3xl font-semibold">Billing</h1>
       <Show
         when={details()}

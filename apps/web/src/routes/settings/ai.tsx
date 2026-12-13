@@ -11,8 +11,8 @@ import {
 } from "@ui-sdk/solid/select";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
 import { changeAiModel, loadAiSettings } from "#/features/settings/ai";
+import { SettingsFrame } from "#/features/settings/settings-frame";
 
 export default function AiSettings() {
   const settings = createMemo(() => loadAiSettings());
@@ -59,7 +59,7 @@ export default function AiSettings() {
   }
 
   return (
-    <SettingsFrame page="ai">
+    <SettingsFrame>
       <h1 class="mb-2 text-2xl font-semibold">AI</h1>
       <p class="mb-4 text-sm">
         Choose the default model for new agent conversations. AI requires Pro or

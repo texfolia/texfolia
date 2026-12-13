@@ -8,20 +8,20 @@ import {
   ResizablePanel,
 } from "@ui-sdk/solid/resizable";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
-import { createMemo, createSignal, For, omit, Show, untrack } from "solid-js";
+import { createMemo, For, omit, Show, untrack } from "solid-js";
 
 import {
-  createDockController,
-  createEmptyDockLayout,
   dock,
   type DockDropZone,
   emptyDockTarget,
   normalizeDockLayout,
-  type DockController,
+  removeDockPanel,
+  resizeDockSplit,
+  setGroupActiveTab,
+  splitDockPanel,
   type DockGroupNode,
   type DockLayout,
   type DockNode,
-  type DockOptions,
   type DockPanel,
   type DockSplitNode,
 } from "./dock-primitive";
@@ -30,7 +30,6 @@ export {
   activateDockGroup,
   activateDockPanel,
   addDockPanel,
-  createDockController,
   createEmptyDockLayout,
   dock,
   findDockGroup,
@@ -43,8 +42,8 @@ export {
   setDockPanelTitle,
   setGroupActiveTab,
   splitDockPanel,
+  startDockPanelDrag,
   type DockChangeReason,
-  type DockController,
   type DockDropTarget,
   type DockDropZone,
   type DockGroupNode,
@@ -70,11 +69,19 @@ const {
   "drop-overlay": "div",
 });
 
-export type DockProps = DockOptions &
-  Omit<PartProps<"div">, "children"> & {
-    renderPanel: (panel: DockPanel) => JSX.Element;
-    empty?: JSX.Element;
-  };
+export type DockProps = Omit<PartProps<"div">, "children"> & {
+  /** The layout to show. The dock never changes it; it asks through `onLayoutChange`. */
+  layout: DockLayout;
+  onLayoutChange: (layout: DockLayout) => void;
+  renderPanel: (panel: DockPanel) => JSX.Element;
+  empty?: JSX.Element;
+};
+
+type ViewProps = {
+  layout: () => DockLayout;
+  update: (change: (layout: DockLayout) => DockLayout) => void;
+  renderPanel: (panel: DockPanel) => JSX.Element;
+};
 
 function findNodeById(node: DockNode | null, id: string): DockNode | undefined {
   if (!node) return undefined;
@@ -105,12 +112,7 @@ function dropOverlayClass(state: { zone: DockDropZone | null }) {
   }
 }
 
-function DockGroupView(props: {
-  controller: DockController;
-  layout: () => DockLayout;
-  group: () => DockGroupNode;
-  renderPanel: (panel: DockPanel) => JSX.Element;
-}) {
+function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
   const tabIds = createMemo(() => props.group().tabs);
   const activeTab = () => props.group().activeTab;
   const activePanel = () => {
@@ -129,7 +131,9 @@ function DockGroupView(props: {
         value={activeTab()}
         onValueChange={(next) => {
           if (next) {
-            props.controller.selectGroupTab(props.group().id, next);
+            props.update((layout) =>
+              setGroupActiveTab(layout, props.group().id, next),
+            );
           }
         }}
       >
@@ -159,7 +163,9 @@ function DockGroupView(props: {
                       class="text-muted-foreground hover:bg-background/80 hover:text-foreground mr-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border-0 bg-transparent p-0"
                       onClick={(event) => {
                         event.stopPropagation();
-                        props.controller.closePanel(panelId);
+                        props.update((layout) =>
+                          removeDockPanel(layout, panelId),
+                        );
                       }}
                     >
                       <X size={12} strokeWidth={1.5} aria-hidden="true" />
@@ -176,7 +182,9 @@ function DockGroupView(props: {
                   aria-label={`Split ${panel().title} right`}
                   class="text-muted-foreground hover:bg-background/80 hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0"
                   onClick={() =>
-                    props.controller.splitPanel(panel().id, "right")
+                    props.update((layout) =>
+                      splitDockPanel(layout, panel().id, "right"),
+                    )
                   }
                 >
                   <Columns2 size={13} strokeWidth={1.5} aria-hidden="true" />
@@ -185,7 +193,9 @@ function DockGroupView(props: {
                   aria-label={`Split ${panel().title} down`}
                   class="text-muted-foreground hover:bg-background/80 hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0"
                   onClick={() =>
-                    props.controller.splitPanel(panel().id, "bottom")
+                    props.update((layout) =>
+                      splitDockPanel(layout, panel().id, "bottom"),
+                    )
                   }
                 >
                   <Rows2 size={13} strokeWidth={1.5} aria-hidden="true" />
@@ -218,12 +228,7 @@ function DockGroupView(props: {
   );
 }
 
-function DockSplitView(props: {
-  controller: DockController;
-  layout: () => DockLayout;
-  split: () => DockSplitNode;
-  renderPanel: (panel: DockPanel) => JSX.Element;
-}) {
+function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
   const childIds = createMemo(() =>
     props.split().children.map((child) => child.id),
   );
@@ -234,7 +239,9 @@ function DockSplitView(props: {
       orientation={orientation()}
       layout={props.split().sizes}
       onLayoutChange={(sizes) =>
-        props.controller.resizeSplit(props.split().id, sizes)
+        props.update((layout) =>
+          resizeDockSplit(layout, props.split().id, sizes),
+        )
       }
       class="flex h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 data-[orientation=vertical]:flex-col"
     >
@@ -257,8 +264,8 @@ function DockSplitView(props: {
               class="flex min-h-0 min-w-0 overflow-hidden p-0"
             >
               <DockNodeView
-                controller={props.controller}
                 layout={props.layout}
+                update={props.update}
                 nodeId={childId}
                 renderPanel={props.renderPanel}
               />
@@ -270,12 +277,7 @@ function DockSplitView(props: {
   );
 }
 
-function DockNodeView(props: {
-  controller: DockController;
-  layout: () => DockLayout;
-  nodeId: string;
-  renderPanel: (panel: DockPanel) => JSX.Element;
-}) {
+function DockNodeView(props: ViewProps & { nodeId: string }) {
   const node = createMemo(() =>
     findNodeById(props.layout().root, props.nodeId),
   );
@@ -287,16 +289,16 @@ function DockNodeView(props: {
           when={current().type === "split"}
           fallback={
             <DockGroupView
-              controller={props.controller}
               layout={props.layout}
+              update={props.update}
               group={() => current() as DockGroupNode}
               renderPanel={props.renderPanel}
             />
           }
         >
           <DockSplitView
-            controller={props.controller}
             layout={props.layout}
+            update={props.update}
             split={() => current() as DockSplitNode}
             renderPanel={props.renderPanel}
           />
@@ -307,26 +309,16 @@ function DockNodeView(props: {
 }
 
 export function Dock(props: DockProps) {
-  const controller = props.controller ?? createDockController();
-  const [uncontrolledLayout, setUncontrolledLayout] = createSignal<DockLayout>(
-    normalizeDockLayout(
-      props.layout ?? props.defaultLayout ?? createEmptyDockLayout(),
-    ),
-  );
-
-  const layout = createMemo(() =>
-    props.layout !== undefined
-      ? normalizeDockLayout(props.layout)
-      : uncontrolledLayout(),
-  );
+  const layout = createMemo(() => normalizeDockLayout(props.layout));
+  const update = (change: (layout: DockLayout) => DockLayout) => {
+    const next = change(layout());
+    if (next !== layout()) props.onLayoutChange(next);
+  };
 
   const rest = omit(
     props,
     "layout",
-    "defaultLayout",
     "onLayoutChange",
-    "onActivePanelChange",
-    "controller",
     "renderPanel",
     "empty",
     "class",
@@ -337,16 +329,10 @@ export function Dock(props: DockProps) {
   return (
     <DockRoot
       {...rest}
-      layout={props.layout}
-      defaultLayout={props.defaultLayout}
-      controller={controller}
+      layout={layout()}
       onLayoutChange={(next, details) => {
-        props.onLayoutChange?.(next, details);
-        if (props.layout === undefined && !details.canceled) {
-          setUncontrolledLayout(next);
-        }
+        if (!details.canceled) props.onLayoutChange(next);
       }}
-      onActivePanelChange={props.onActivePanelChange}
       class={(state) => {
         const extra =
           typeof props.class === "function" ? props.class(state) : props.class;
@@ -371,8 +357,8 @@ export function Dock(props: DockProps) {
       >
         {(id) => (
           <DockNodeView
-            controller={controller}
             layout={layout}
+            update={update}
             nodeId={id()}
             renderPanel={props.renderPanel}
           />

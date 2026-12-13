@@ -2,16 +2,16 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 
-import { SettingsFrame } from "#/components/settings/frame";
-import { UsageControls } from "#/components/settings/usage-controls";
-import { UsageTable, usageUrl } from "#/components/settings/usage-table";
 import { usagePeriods } from "#/features/billing/usage-analytics";
 import {
   formatCompactNumber,
   formatHitRate,
   formatUsd,
 } from "#/features/billing/usage-format";
+import { SettingsFrame } from "#/features/settings/settings-frame";
 import { loadUsage } from "#/features/settings/usage";
+import { UsageControls } from "#/features/settings/usage-controls";
+import { UsageTable, usageUrl } from "#/features/settings/usage-table";
 
 const periodNames = [
   "This month",
@@ -33,7 +33,7 @@ export default function Usage() {
   useHead({ tag: "title", props: { children: "Usage | Texfolia" } });
 
   return (
-    <SettingsFrame page="usage">
+    <SettingsFrame>
       <div class="grid gap-6">
         <header class="grid gap-3">
           <h1 class="text-2xl font-semibold">Usage</h1>

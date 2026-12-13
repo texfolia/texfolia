@@ -15,8 +15,8 @@ import {
 import { hasAiEntitlement } from "#/features/billing/entitlements";
 import type { BuildSnapshot } from "#/features/builds/build-schema";
 import { commentsVersion } from "#/features/collaboration/comments/project-comments.server";
-import { weakEtag } from "#/lib/etag";
 import { isOrgAdmin } from "#/lib/auth/organization-roles";
+import { weakEtag } from "#/lib/etag";
 import type { SourceBucket } from "#/lib/storage/server";
 
 import { accessibleProjectIds, lockProject } from "./access";
@@ -170,6 +170,23 @@ async function organizationPeople(
     if (person.user) entry.people.push({ ...person.user, role: person.role });
   }
   return byOrganization;
+}
+
+export async function getRecentProjects({
+  db,
+  userId,
+  limit,
+}: {
+  db: Db;
+  userId: string;
+  limit: number;
+}) {
+  return db.query.project.findMany({
+    columns: { id: true, name: true },
+    where: accessibleProjects(userId),
+    orderBy: { updatedAt: "desc", id: "desc" },
+    limit,
+  });
 }
 
 // One relational query loads access, tags and people per project; members of
@@ -408,7 +425,15 @@ export async function getProject({
     if (!node.objectKey) return "";
     if (!bucket) return undefined;
     const object = await bucket.get(node.objectKey);
-    if (!object) throw new Error("Saved source is missing from storage");
+    // Preloading only saves a request, so a missing object leaves the file to
+    // load on demand, where it fails alone instead of failing the whole page.
+    if (!object) {
+      console.error("Saved source is missing from storage", {
+        projectId,
+        nodeId: node.id,
+      });
+      return undefined;
+    }
     return object.text();
   };
   const sourceContents: Record<string, string> = {};

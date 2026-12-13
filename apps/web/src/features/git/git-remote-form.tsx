@@ -4,7 +4,6 @@ import { Input } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import * as v from "valibot";
 
-import { authClient } from "#/lib/auth/client";
 import {
   gitProvider,
   gitProviders,
@@ -12,6 +11,7 @@ import {
 } from "#/features/git/providers";
 import { gitRemoteSchema } from "#/features/git/schema";
 import { loadGitConnections } from "#/features/projects/git";
+import { authClient } from "#/lib/auth/client";
 
 export async function authorizeGit(provider: GitProvider, path: string) {
   const { error } = await authClient.linkSocial({

@@ -4,6 +4,7 @@ import {
   createContext,
   createMemo,
   createSignal,
+  createStore,
   onSettled,
   useContext,
   type ParentProps,
@@ -11,10 +12,14 @@ import {
 import * as v from "valibot";
 
 import {
-  createDockController,
-  type DockController,
-} from "#/components/project/dock";
-import type { SourceReveal } from "#/components/project/source-editor";
+  activateDockPanel,
+  addDockPanel,
+  createEmptyDockLayout,
+  setDockPanelTitle,
+  startDockPanelDrag,
+  type DockLayout,
+  type DockPanel,
+} from "#/components/dock/dock";
 import { CollaborationConnection } from "#/features/collaboration/connection";
 import { CollaborativeDocuments } from "#/features/collaboration/documents";
 import { requestCompilation } from "#/features/compile/compile-project";
@@ -32,14 +37,12 @@ import {
 } from "#/features/editor/latex/synctex-client";
 import { createSyncTexWorker } from "#/features/editor/latex/workers";
 import { createProjectPdf } from "#/features/editor/project-pdf";
+import type { SourceReveal } from "#/features/editor/source-editor";
 import {
   loadComments,
   type CommentSelection,
 } from "#/features/projects/comments";
-import {
-  projectDocuments,
-  type WorkspaceProject,
-} from "#/features/projects/load";
+import { projectDocuments, type MemberProject } from "#/features/projects/load";
 import { projectMainFile } from "#/features/projects/main-file";
 import { projectMetadataSchema } from "#/features/projects/metadata";
 import { projectPaths } from "#/features/projects/paths";
@@ -49,12 +52,29 @@ import { sourceUrl } from "#/lib/storage/browser";
 
 export type RightPanel = "outline" | "collaboration" | "git" | "project";
 
-export type WorkspaceSession = {
+export type ProjectSession = {
   documents: CollaborativeDocuments;
   preferences: AccountSettingsStore;
 };
 
-export type WorkspaceFile = WorkspaceProject["documents"][number];
+export type ProjectFile = MemberProject["documents"][number];
+
+type ProjectState = {
+  nodes: MemberProject["nodes"];
+  canWrite: boolean;
+  canComment: boolean;
+  status: string;
+  building: boolean;
+  saving: boolean;
+  /** Sources changed since the PDF was built. */
+  sourceChanged: boolean;
+  diagnostics: FileDiagnostic[];
+  pdfTarget?: SyncTexBox;
+  reveal?: { id: string; target: SourceReveal };
+  commentSelection?: CommentSelection;
+  leftOpen: boolean;
+  rightPanel: RightPanel | null;
+};
 
 function toolchainDiagnostics(
   items: Parameters<typeof toToolchainDiagnostic>[0][],
@@ -65,53 +85,82 @@ function toolchainDiagnostics(
   });
 }
 
-function createWorkspaceValue(project: WorkspaceProject) {
-  const dock: DockController = createDockController();
-  const [selected, setSelected] = createSignal<string>();
-  const [reveal, setReveal] = createSignal<{
-    id: string;
-    target: SourceReveal;
-  }>();
-  const [status, setStatus] = createSignal("");
-  const [building, setBuilding] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
-  const [sourceChanged, setSourceChanged] = createSignal(false);
-  const [pdfTarget, setPdfTarget] = createSignal<SyncTexBox>();
-  const [diagnostics, setDiagnostics] = createSignal<FileDiagnostic[]>([]);
-  const [nodes, setNodes] = createSignal(project.nodes);
-  const [canWrite, setCanWrite] = createSignal(project.canWrite);
-  const [canComment, setCanComment] = createSignal(project.canComment);
-  const [leftOpen, setLeftOpen] = createSignal(project.assistantAvailable);
-  const [rightPanel, setRightPanel] = createSignal<RightPanel | null>(
-    "project",
-  );
-  const [commentSelection, setCommentSelection] =
-    createSignal<CommentSelection>();
-  const [session, setSession] = createSignal<WorkspaceSession>();
+function initialLayout(data: MemberProject) {
+  const first =
+    data.documents.find((file) => file.id === data.mainFile?.id) ??
+    data.documents[0];
+  return first
+    ? addDockPanel(createEmptyDockLayout(), filePanel(first))
+    : createEmptyDockLayout();
+}
+
+function filePanel(file: ProjectFile): DockPanel {
+  return {
+    id: file.id,
+    title: file.path,
+    component: "editor",
+    params: { node: { id: file.id, name: file.path, kind: file.kind } },
+  };
+}
+
+function outputPanel(path: string): DockPanel {
+  return {
+    id: `out:${path}`,
+    component: "generated",
+    title: path,
+    params: { path },
+  };
+}
+
+function createProjectValue(data: MemberProject) {
+  const [state, setState] = createStore<ProjectState>({
+    nodes: data.nodes,
+    canWrite: data.canWrite,
+    canComment: data.canComment,
+    status: "",
+    building: false,
+    saving: false,
+    sourceChanged: false,
+    diagnostics: [],
+    leftOpen: data.assistantAvailable,
+    rightPanel: "project",
+  });
+  const [layout, setLayout] = createSignal<DockLayout>(initialLayout(data));
+  const [session, setSession] = createSignal<ProjectSession>();
 
   const preview = createProjectPdf(
-    project.id,
-    project.initialBuild,
-    building,
+    data.id,
+    data.initialBuild,
+    () => state.building,
     setStatus,
   );
 
-  const paths = createMemo(() => projectPaths(nodes()));
-  const files = createMemo(() => projectDocuments(nodes()));
+  const paths = createMemo(() => projectPaths(state.nodes));
+  const files = createMemo(() => projectDocuments(state.nodes));
   const filesById = createMemo(
-    () =>
-      new Map<string, WorkspaceFile>(files().map((item) => [item.id, item])),
+    () => new Map<string, ProjectFile>(files().map((item) => [item.id, item])),
   );
   const mainFile = createMemo(() =>
-    projectMainFile(paths(), project.configuredMainFile),
+    projectMainFile(paths(), data.configuredMainFile),
   );
+  const activePanelId = createMemo(() => layout().activePanelId);
+  // Editor tabs follow their file's path as it's renamed or moved.
+  const dockLayout = createMemo(() => {
+    let next = layout();
+    for (const panel of Object.values(next.panels)) {
+      const file = filesById().get(panel.id);
+      if (file && panel.title !== file.path)
+        next = setDockPanelTitle(next, panel.id, file.path);
+    }
+    return next;
+  });
   const syncTexUrl = createMemo(() => {
-    if (sourceChanged() || preview.build()?.stale) return;
+    if (state.sourceChanged || preview.build()?.stale) return;
     const file = syncTexArtifact({
       build: preview.build(),
       pdfBuildId: preview.buildId(),
     });
-    return file ? buildFileUrl(project.id, file) : undefined;
+    return file ? buildFileUrl(data.id, file) : undefined;
   });
 
   let metadata: AbortController | undefined;
@@ -126,84 +175,82 @@ function createWorkspaceValue(project: WorkspaceProject) {
   let pendingAutoCompile: ReturnType<typeof setTimeout> | undefined;
   let lastEditAt: number | undefined;
 
-  function filePanel(id: string) {
-    const item = filesById().get(id);
-    if (!item) return;
-    return {
-      id,
-      title: item.path,
-      component: "editor",
-      params: { node: { id, name: item.path, kind: item.kind } },
-    };
+  function setStatus(status: string) {
+    setState((s) => {
+      s.status = status;
+    });
+  }
+
+  function setLeftOpen(open: boolean) {
+    setState((s) => {
+      s.leftOpen = open;
+    });
+  }
+
+  function setRightPanel(panel: RightPanel | null) {
+    setState((s) => {
+      s.rightPanel = panel;
+    });
+  }
+
+  function toggleRightPanel(panel: RightPanel) {
+    setState((s) => {
+      s.rightPanel = s.rightPanel === panel ? null : panel;
+    });
+  }
+
+  function setCommentSelection(selection: CommentSelection | undefined) {
+    setState((s) => {
+      s.commentSelection = selection;
+    });
+  }
+
+  /** Shows a panel, opening it first when it isn't in the dock. */
+  function showPanel(panel: DockPanel) {
+    setLayout((current) =>
+      current.panels[panel.id]
+        ? activateDockPanel(current, panel.id)
+        : addDockPanel(current, panel),
+    );
   }
 
   function openFile(id: string) {
-    const panel = filePanel(id);
-    if (!panel) return;
-    if (dock.getPanel(id)) {
-      dock.activatePanel(id);
-      return;
-    }
-    dock.openPanel(panel);
+    const file = filesById().get(id);
+    if (file) showPanel(filePanel(file));
   }
 
   function dragFile(id: string, event: PointerEvent, el: HTMLElement) {
-    const panel = filePanel(id);
-    if (panel) dock.startPanelDrag(panel, event, el);
-  }
-
-  function openPreview(
-    id: string,
-    title: string,
-    component: "markdown" | "generated",
-    path: string,
-  ) {
-    if (dock.getPanel(id)) {
-      dock.activatePanel(id);
-      return;
-    }
-    dock.openPanel({ id, component, title, params: { path } });
-  }
-
-  function outputPanel(path: string) {
-    return {
-      id: `out:${path}`,
-      component: "generated",
-      title: path,
-      params: { path },
-    };
+    const file = filesById().get(id);
+    if (file) startDockPanelDrag(el, filePanel(file), event);
   }
 
   function openOutput(path: string) {
-    openPreview(`out:${path}`, path, "generated", path);
+    showPanel(outputPanel(path));
   }
 
   function dragOutput(path: string, event: PointerEvent, el: HTMLElement) {
-    dock.startPanelDrag(outputPanel(path), event, el);
+    startDockPanelDrag(el, outputPanel(path), event);
   }
 
   function openSearch() {
-    if (dock.getPanel("search")) {
-      dock.activatePanel("search");
-      return;
-    }
-    dock.openPanel({ id: "search", component: "search", title: "Search" });
+    showPanel({ id: "search", component: "search", title: "Search" });
   }
 
   function previewSource(id: string) {
     const file = filesById().get(id);
-    if (file) {
-      openPreview(
-        `markdown:${id}`,
-        `Preview ${file.path}`,
-        "markdown",
-        file.path,
-      );
-    }
+    if (!file) return;
+    showPanel({
+      id: `markdown:${id}`,
+      component: "markdown",
+      title: `Preview ${file.path}`,
+      params: { path: file.path },
+    });
   }
 
   function revealFile(id: string, target: SourceReveal) {
-    setReveal({ id, target });
+    setState((s) => {
+      s.reveal = { id, target };
+    });
     openFile(id);
   }
 
@@ -212,18 +259,14 @@ function createWorkspaceValue(project: WorkspaceProject) {
     if (entry) revealFile(entry[0], { kind: "line", line });
   }
 
-  function toggleRightPanel(panel: RightPanel) {
-    setRightPanel((current) => (current === panel ? null : panel));
-  }
-
   function scheduleAutoCompile() {
     clearTimeout(pendingAutoCompile);
     pendingAutoCompile = undefined;
     const delay = preferences?.get().compile.afterIdle ?? 0;
-    if (!delay || !canWrite() || !mainFile()) return;
+    if (!delay || !state.canWrite || !mainFile()) return;
     pendingAutoCompile = setTimeout(() => {
       pendingAutoCompile = undefined;
-      if (building() || saving()) scheduleAutoCompile();
+      if (state.building || state.saving) scheduleAutoCompile();
       else void compile({ auto: true });
     }, delay * 1000);
   }
@@ -233,14 +276,16 @@ function createWorkspaceValue(project: WorkspaceProject) {
     refreshQueue = refreshQueue.then(async () => {
       if (!signal || signal.aborted) return;
       try {
-        const response = await fetch(`/api/projects/${project.id}/metadata`, {
+        const response = await fetch(`/api/projects/${data.id}/metadata`, {
           headers: metadataTag ? { "If-None-Match": metadataTag } : {},
           signal,
         });
         if (response.status === 304 || signal.aborted) return;
         if (response.status === 401 || response.status === 404) {
-          setCanWrite(false);
-          setCanComment(false);
+          setState((s) => {
+            s.canWrite = false;
+            s.canComment = false;
+          });
           documents?.update({
             textIds: new Set(),
             deleted: new Set(),
@@ -249,21 +294,23 @@ function createWorkspaceValue(project: WorkspaceProject) {
           return;
         }
         if (!response.ok) throw new Error("Project files are unavailable.");
-        const data = v.parse(projectMetadataSchema, await response.json());
+        const next = v.parse(projectMetadataSchema, await response.json());
         if (signal.aborted) return;
         metadataTag = response.headers.get("ETag");
-        const nextFiles = projectDocuments(data.nodes);
-        const currentIds = new Set(data.nodes.map(({ id }) => id));
+        const nextFiles = projectDocuments(next.nodes);
+        const currentIds = new Set(next.nodes.map(({ id }) => id));
         const deleted = new Set(
-          nodes()
+          state.nodes
             .filter(({ id }) => !currentIds.has(id))
             .map(({ id }) => id),
         );
-        setNodes(data.nodes);
-        setCanWrite(data.canWrite);
-        setCanComment(data.canComment ?? false);
+        setState((s) => {
+          s.nodes = next.nodes;
+          s.canWrite = next.canWrite;
+          s.canComment = next.canComment ?? false;
+        });
         documents?.update({
-          canWrite: data.canWrite,
+          canWrite: next.canWrite,
           deleted,
           textIds: new Set(
             nextFiles.filter(({ kind }) => kind === "text").map(({ id }) => id),
@@ -288,35 +335,48 @@ function createWorkspaceValue(project: WorkspaceProject) {
   }
 
   async function save() {
-    if (!canWrite() || !documents || saving() || building()) return;
+    if (!state.canWrite || !documents || state.saving || state.building) return;
     if (mainFile() && preferences?.get().compile.onSave) return compile();
-    setSaving(true);
+    setState((s) => {
+      s.saving = true;
+    });
     try {
       await saveSources();
       setStatus("Changes saved.");
     } catch {
       setStatus("Could not save. Check your connection and try again.");
     } finally {
-      setSaving(false);
+      setState((s) => {
+        s.saving = false;
+      });
     }
   }
 
   async function compile(options: { auto?: boolean } = {}) {
     const path = mainFile()?.path;
     const socket = connection;
-    if (!canWrite() || !path || !socket || !documents || !events || building())
+    if (
+      !state.canWrite ||
+      !path ||
+      !socket ||
+      !documents ||
+      !events ||
+      state.building
+    )
       return;
     clearTimeout(pendingAutoCompile);
     pendingAutoCompile = undefined;
     const controller = new AbortController();
     build = controller;
-    setBuilding(true);
-    setStatus("Compiling…");
+    setState((s) => {
+      s.building = true;
+      s.status = "Compiling…";
+    });
     try {
       documents.flush();
       const startedAfterEdit = lastEditAt;
       const result = await requestCompilation({
-        projectId: project.id,
+        projectId: data.id,
         events,
         mainFile: path,
         lastEditAt,
@@ -334,7 +394,10 @@ function createWorkspaceValue(project: WorkspaceProject) {
           }
         },
       });
-      setDiagnostics(toolchainDiagnostics(result.diagnostics));
+      const diagnostics = toolchainDiagnostics(result.diagnostics);
+      setState((s) => {
+        s.diagnostics = diagnostics;
+      });
       if ("error" in result) {
         setStatus(result.error);
       } else {
@@ -349,8 +412,10 @@ function createWorkspaceValue(project: WorkspaceProject) {
             build: currentBuild,
           });
           if (lastEditAt === startedAfterEdit) {
-            setSourceChanged(false);
-            setPdfTarget(undefined);
+            setState((s) => {
+              s.sourceChanged = false;
+              s.pdfTarget = undefined;
+            });
           }
         }
         setStatus("Compilation complete.");
@@ -359,7 +424,10 @@ function createWorkspaceValue(project: WorkspaceProject) {
       if (!controller.signal.aborted)
         setStatus("Could not compile. Try again.");
     } finally {
-      if (!controller.signal.aborted) setBuilding(false);
+      if (!controller.signal.aborted)
+        setState((s) => {
+          s.building = false;
+        });
     }
   }
 
@@ -371,7 +439,9 @@ function createWorkspaceValue(project: WorkspaceProject) {
     }
     const target = await syncTex.forward(url, paths().values(), path, line);
     if (url !== syncTexUrl()) return;
-    setPdfTarget(target ?? undefined);
+    setState((s) => {
+      s.pdfTarget = target ?? undefined;
+    });
     if (!target) setStatus("No PDF location was found for this line.");
   }
 
@@ -394,7 +464,7 @@ function createWorkspaceValue(project: WorkspaceProject) {
             const file = documents?.get(id);
             if (file?.getStatus().ready)
               return { path, text: file.text.toString() };
-            const response = await fetch(sourceUrl(project.id, id), { signal });
+            const response = await fetch(sourceUrl(data.id, id), { signal });
             if (!response.ok) throw new Error(`Could not read ${path}.`);
             return { path, text: await response.text() };
           }),
@@ -406,17 +476,19 @@ function createWorkspaceValue(project: WorkspaceProject) {
 
   onSettled(() => {
     syncTex = createSyncTexClient(createSyncTexWorker);
-    connection = new CollaborationConnection(project.id);
+    connection = new CollaborationConnection(data.id);
     events = new ProjectBuildEvents(connection);
     documents = new CollaborativeDocuments({
-      projectId: project.id,
-      userId: project.userId,
+      projectId: data.id,
+      userId: data.userId,
       connection,
       onChange(_id, _value, local) {
         if (!local) return;
         lastEditAt = performance.now();
-        setSourceChanged(true);
-        setPdfTarget(undefined);
+        setState((s) => {
+          s.sourceChanged = true;
+          s.pdfTarget = undefined;
+        });
         scheduleAutoCompile();
       },
       onSaved: () => {},
@@ -424,16 +496,16 @@ function createWorkspaceValue(project: WorkspaceProject) {
       onDocuments: () => {},
     });
     documents.update({
-      canWrite: project.canWrite,
+      canWrite: data.canWrite,
       deleted: new Set(),
       textIds: new Set(
-        project.documents
+        data.documents
           .filter(({ kind }) => kind === "text")
           .map(({ id }) => id),
       ),
     });
 
-    const account = holdAccountSettings(project.userId);
+    const account = holdAccountSettings(data.userId);
     preferences = account.account.store;
     const unsubscribePreferences = preferences.subscribe(() => {
       if (pendingAutoCompile) scheduleAutoCompile();
@@ -442,7 +514,7 @@ function createWorkspaceValue(project: WorkspaceProject) {
     const shortcuts = [
       registerShortcut("mod+s", () => void save()),
       registerShortcut("mod+shift+b", () => void compile()),
-      registerShortcut("mod+shift+a", () => setLeftOpen((open) => !open)),
+      registerShortcut("mod+shift+a", () => setLeftOpen(!state.leftOpen)),
       registerShortcut("mod+shift+f", () => openSearch()),
       registerShortcut("mod+shift+o", () => toggleRightPanel("outline")),
       registerShortcut("mod+shift+u", () => toggleRightPanel("collaboration")),
@@ -456,15 +528,18 @@ function createWorkspaceValue(project: WorkspaceProject) {
     const unsubscribe = events.subscribe((event) => {
       if (event.kind === "snapshot") {
         preview.setBuild(event.snapshot);
-        setDiagnostics(
-          toolchainDiagnostics(event.snapshot.current?.diagnostics ?? []),
+        const diagnostics = toolchainDiagnostics(
+          event.snapshot.current?.diagnostics ?? [],
         );
+        setState((s) => {
+          s.diagnostics = diagnostics;
+        });
       }
       if (
-        rightPanel() === "collaboration" &&
+        state.rightPanel === "collaboration" &&
         (event.kind === "comment" || event.kind === "reconnected")
       ) {
-        revalidate(loadComments.keyFor(project.id));
+        revalidate(loadComments.keyFor(data.id));
       }
       if (
         (event.kind === "metadata" && !event.source) ||
@@ -492,42 +567,36 @@ function createWorkspaceValue(project: WorkspaceProject) {
   });
 
   return {
-    project,
-    dock,
+    id: data.id,
+    name: data.name,
+    userId: data.userId,
+    toolchain: data.toolchain,
+    assistantAvailable: data.assistantAvailable,
+    /** Reactive project state. Change it through the functions beside it. */
+    state: state as Readonly<ProjectState>,
+    layout: dockLayout,
+    setLayout,
+    activePanelId,
     session,
-    selected,
-    setSelected,
-    reveal,
-    status,
-    setStatus,
-    building,
-    saving,
-    nodes,
     files,
     filesById,
     paths,
     mainFile,
-    canWrite,
-    canComment,
-    leftOpen,
-    setLeftOpen,
-    rightPanel,
-    setRightPanel,
-    toggleRightPanel,
-    commentSelection,
-    setCommentSelection,
-    diagnostics,
     preview,
-    pdfTarget,
     syncTexUrl,
     problemsForPath: (path: string) =>
-      diagnostics().filter((diagnostic) => diagnostic.path === path),
+      state.diagnostics.filter((diagnostic) => diagnostic.path === path),
     outputUrl: (path: string) => {
       const file = preview
         .build()
         ?.artifacts?.files.find((output) => output.path === path);
-      return file ? buildFileUrl(project.id, file) : undefined;
+      return file ? buildFileUrl(data.id, file) : undefined;
     },
+    setStatus,
+    setLeftOpen,
+    setRightPanel,
+    toggleRightPanel,
+    setCommentSelection,
     openFile,
     dragFile,
     openOutput,
@@ -546,21 +615,21 @@ function createWorkspaceValue(project: WorkspaceProject) {
   };
 }
 
-export type WorkspaceContextValue = ReturnType<typeof createWorkspaceValue>;
+export type ProjectContextValue = ReturnType<typeof createProjectValue>;
 
-const WorkspaceContext = createContext<WorkspaceContextValue>();
+const ProjectContext = createContext<ProjectContextValue>();
 
-export function WorkspaceProvider(
-  props: ParentProps<{ project: WorkspaceProject }>,
+export function ProjectProvider(
+  props: ParentProps<{ project: MemberProject }>,
 ) {
-  const value = createWorkspaceValue(props.project);
-  return <WorkspaceContext value={value}>{props.children}</WorkspaceContext>;
+  const value = createProjectValue(props.project);
+  return <ProjectContext value={value}>{props.children}</ProjectContext>;
 }
 
-export function useWorkspace(): WorkspaceContextValue {
-  const value = useContext(WorkspaceContext);
+export function useProject(): ProjectContextValue {
+  const value = useContext(ProjectContext);
   if (!value) {
-    throw new Error("useWorkspace must be used inside WorkspaceProvider.");
+    throw new Error("useProject must be used inside ProjectProvider.");
   }
   return value;
 }

@@ -19,7 +19,7 @@ import {
   type ThreadAction,
 } from "#/features/projects/assistant";
 
-const AgentChat = lazy(() => import("#/components/project/agent-chat"));
+const AgentChat = lazy(() => import("#/features/ai/agent-chat"));
 
 export function AgentPanel(props: {
   projectId: string;
