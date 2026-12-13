@@ -1,6 +1,7 @@
 import * as v from "valibot";
 
 import { editorKeymaps } from "#/features/editor/keymaps/keymaps";
+import { spellingLanguages } from "#/features/editor/spelling/languages";
 import {
   appearanceSchema,
   defaultAppearance,
@@ -39,6 +40,9 @@ const spellingSettingsSchema = v.object({
     v.array(v.pipe(v.string(), v.regex(personalWordPattern))),
     v.maxLength(maxPersonalWords),
   ),
+  // Defaults for projects whose texfolia.toml doesn't set [spelling].
+  language: v.optional(v.picklist(spellingLanguages), "en-US"),
+  grammar: v.optional(v.boolean(), true),
 });
 
 /** Normalizes a word for the personal dictionary, or returns undefined. */
@@ -58,7 +62,11 @@ export function addPersonalWord(words: readonly string[], word: string) {
 export const settingsSchema = v.object({
   editor: editorSettingsSchema,
   compile: compileSettingsSchema,
-  spelling: v.optional(spellingSettingsSchema, { words: [] }),
+  spelling: v.optional(spellingSettingsSchema, {
+    words: [],
+    language: "en-US",
+    grammar: true,
+  }),
   appearance: v.optional(appearanceSchema, defaultAppearance),
 });
 
@@ -73,7 +81,7 @@ export const defaultSettings: Settings = {
     lintDelay: 150,
   },
   compile: { onSave: true, fastPreview: true, afterIdle: 0 },
-  spelling: { words: [] },
+  spelling: { words: [], language: "en-US", grammar: true },
   appearance: defaultAppearance,
 };
 

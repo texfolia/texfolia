@@ -1,6 +1,6 @@
 import { Folders, Trash2 } from "@lucide/solid";
 import { useLocation } from "@solidjs/router";
-import { createMemo, For, Loading } from "solid-js";
+import { createMemo, For, Loading, type ParentProps } from "solid-js";
 
 import { AppSidebar, AppSidebarLink } from "#/components/sidebar/app-sidebar";
 import {
@@ -11,7 +11,7 @@ import {
 import { loadRecentProjects } from "#/features/projects/load";
 import { UserMenu } from "#/features/settings/user-menu";
 
-export function ProjectsSidebar(props: { collapsible?: boolean }) {
+export function ProjectsSidebar(props: ParentProps<{ collapsible?: boolean }>) {
   const location = useLocation();
   const trash = () =>
     new URLSearchParams(location.search).get("view") === "trash";
@@ -38,6 +38,7 @@ export function ProjectsSidebar(props: { collapsible?: boolean }) {
         >
           <Trash2 aria-hidden="true" />
         </AppSidebarLink>
+        {props.children}
       </SidebarList>
       <SidebarGroup value="recent">
         <SidebarGroupLabel>Recent</SidebarGroupLabel>

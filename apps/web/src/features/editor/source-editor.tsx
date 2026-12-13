@@ -69,6 +69,7 @@ import { editorTheme } from "#/features/editor/themes/theme-extensions";
 import { resolveTheme } from "#/features/editor/themes/themes";
 import type { CommentSelection } from "#/features/projects/comments";
 import type { MemberProject } from "#/features/projects/load";
+import { resolveSpelling } from "#/features/settings/settings-catalog";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 import {
   addPersonalWord,
@@ -94,6 +95,7 @@ export function SourceEditor(props: {
   let view: EditorView | undefined;
   let revealed: SourceReveal | undefined;
   let refreshLint: (() => void) | undefined;
+  let applySpelling: (() => void) | undefined;
   const [hasSelection, setHasSelection] = createSignal(false);
   const [editable, setEditable] = createSignal(false);
   const [formatting, setFormatting] = createSignal(false);
@@ -101,10 +103,8 @@ export function SourceEditor(props: {
   const [symbolQuery, setSymbolQuery] = createSignal("");
   const latex = isLatexFilename(props.path);
   const proseLatex = /\.(?:tex|ltx)$/i.test(props.path);
-  const formatSettings = withFmtConfig(
-    defaultFormatSettings,
-    props.toolchain?.fmt,
-  );
+  const formatSettings = () =>
+    withFmtConfig(defaultFormatSettings, props.toolchain?.fmt);
   const matchingSymbols = createMemo(() =>
     searchLatexSymbols(symbolQuery()).slice(0, 48),
   );
@@ -116,7 +116,7 @@ export function SourceEditor(props: {
     setFormatting(true);
     void import("#/features/editor/latex/formatter")
       .then(({ browserLatexFormatter }) =>
-        browserLatexFormatter()(source.toString(), formatSettings),
+        browserLatexFormatter()(source.toString(), formatSettings()),
       )
       .then((changes) => {
         if (view !== editor || editor.state.readOnly) return;
@@ -169,6 +169,16 @@ export function SourceEditor(props: {
   }
 
   createEffect(() => props.reveal, reveal);
+  createEffect(
+    () => ({
+      spelling: props.toolchain?.spelling,
+      rules: props.toolchain?.lint?.rules,
+    }),
+    () => {
+      applySpelling?.();
+      refreshLint?.();
+    },
+  );
   createEffect(
     () => props.problems,
     () => refreshLint?.(),
@@ -269,7 +279,7 @@ export function SourceEditor(props: {
             lineNumbers(),
             drawSelection(),
             search(),
-            indentUnit.of(" ".repeat(formatSettings.indent)),
+            indentUnit.of(" ".repeat(formatSettings().indent)),
             keymapHistory.of({
               undo: () => file.undoManager.undo(),
               redo: () => file.undoManager.redo(),
@@ -338,14 +348,20 @@ export function SourceEditor(props: {
                 props.onError("Could not load LaTeX diagnostics.");
             },
           );
-        const spellingConfig = props.toolchain?.spelling;
-        if (
-          proseLatex &&
-          spellingConfig?.language &&
-          spellingConfig.language !== "off"
-        ) {
-          const spellingLanguage = spellingConfig.language;
-          const grammar = spellingConfig.grammar ?? true;
+        let appliedSpelling = "";
+        applySpelling = () => {
+          const { language, grammar } = resolveSpelling(
+            props.toolchain?.spelling,
+            props.preferences.get().spelling,
+          );
+          const applied = `${language}:${grammar}`;
+          if (!proseLatex || applied === appliedSpelling) return;
+          appliedSpelling = applied;
+          if (language === "off") {
+            notifyDictionary = undefined;
+            editor.dispatch({ effects: spellingCompartment.reconfigure([]) });
+            return;
+          }
           void Promise.all([
             import("#/features/editor/spelling/checker"),
             import("#/features/editor/spelling/editor"),
@@ -354,13 +370,13 @@ export function SourceEditor(props: {
               { browserProseChecker },
               { personalDictionaryChanged, spellcheck },
             ]) => {
-              if (view !== editor) return;
+              if (view !== editor || appliedSpelling !== applied) return;
               notifyDictionary = () =>
                 editor.dispatch({ effects: personalDictionaryChanged.of() });
               editor.dispatch({
                 effects: spellingCompartment.reconfigure(
                   spellcheck({
-                    language: spellingLanguage,
+                    language,
                     grammar,
                     checker: browserProseChecker(),
                     isKnown: (word) =>
@@ -369,10 +385,11 @@ export function SourceEditor(props: {
                         word,
                       ),
                     addWord: (word) => {
-                      const current = props.preferences.get();
+                      const current = props.preferences.saved();
                       void props.preferences.save({
                         ...current,
                         spelling: {
+                          ...current.spelling,
                           words: addPersonalWord(current.spelling.words, word),
                         },
                       });
@@ -387,7 +404,8 @@ export function SourceEditor(props: {
                 props.onError("Could not load spell checking.");
             },
           );
-        }
+        };
+        applySpelling();
         let lastWords = props.preferences.get().spelling.words;
         unsubscribePreferences = props.preferences.subscribe(() => {
           editor.dispatch({
@@ -398,6 +416,7 @@ export function SourceEditor(props: {
             ],
           });
           updateKeymap(editor);
+          applySpelling?.();
           const nextWords = props.preferences.get().spelling.words;
           if (nextWords !== lastWords) {
             lastWords = nextWords;
@@ -428,6 +447,7 @@ export function SourceEditor(props: {
       view?.destroy();
       view = undefined;
       refreshLint = undefined;
+      applySpelling = undefined;
       notifyDictionary = undefined;
     };
   });

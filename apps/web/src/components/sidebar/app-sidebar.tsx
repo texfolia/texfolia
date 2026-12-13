@@ -24,6 +24,8 @@ const classes: Record<string, string> = {
   label: "min-w-0 truncate data-collapsed:sr-only",
 };
 
+export const appSidebarLinkClass = classes.link!;
+
 export function AppSidebar(
   props: ParentProps<{
     label: string;

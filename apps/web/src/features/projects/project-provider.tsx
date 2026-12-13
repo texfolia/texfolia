@@ -1,4 +1,12 @@
 import { revalidate } from "@solidjs/router";
+import {
+  applyConfigEdit,
+  type Config,
+  CONFIG_FILENAME,
+  type ConfigValue,
+  editConfig as editConfigText,
+} from "@texfolia/latex";
+import { initLint, parseConfig } from "@texfolia/lint";
 import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import {
   createContext,
@@ -42,13 +50,20 @@ import {
   loadComments,
   type CommentSelection,
 } from "#/features/projects/comments";
+import { changeFile } from "#/features/projects/files";
 import { projectDocuments, type MemberProject } from "#/features/projects/load";
 import { projectMainFile } from "#/features/projects/main-file";
 import { projectMetadataSchema } from "#/features/projects/metadata";
 import { projectPaths } from "#/features/projects/paths";
 import { holdAccountSettings } from "#/features/settings/account-settings.browser";
 import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+import { encodeSource } from "#/lib/storage";
 import { sourceUrl } from "#/lib/storage/browser";
+
+/** What a new texfolia.toml starts with, before its first key. */
+const newConfigText = `# Texfolia project settings, shared by everyone in this project and read by
+# the texfolia command.
+`;
 
 export type RightPanel = "outline" | "collaboration" | "git" | "project";
 
@@ -127,6 +142,10 @@ function createProjectValue(data: MemberProject) {
   });
   const [layout, setLayout] = createSignal<DockLayout>(initialLayout(data));
   const [session, setSession] = createSignal<ProjectSession>();
+  const [config, setConfig] = createSignal<Config | undefined>(data.toolchain);
+  const [configuredMain, setConfiguredMain] = createSignal(
+    data.configuredMainFile,
+  );
 
   const preview = createProjectPdf(
     data.id,
@@ -140,9 +159,10 @@ function createProjectValue(data: MemberProject) {
   const filesById = createMemo(
     () => new Map<string, ProjectFile>(files().map((item) => [item.id, item])),
   );
-  const mainFile = createMemo(() =>
-    projectMainFile(paths(), data.configuredMainFile),
-  );
+  const mainFile = createMemo(() => projectMainFile(paths(), configuredMain()));
+  const configId = createMemo(() => {
+    for (const [id, path] of paths()) if (path === CONFIG_FILENAME) return id;
+  });
   const activePanelId = createMemo(() => layout().activePanelId);
   // Editor tabs follow their file's path as it's renamed or moved.
   const dockLayout = createMemo(() => {
@@ -257,6 +277,81 @@ function createProjectValue(data: MemberProject) {
   function revealSource(path: string, line: number) {
     const entry = [...paths()].find(([, value]) => value === path);
     if (entry) revealFile(entry[0], { kind: "line", line });
+  }
+
+  let configParse = 0;
+  /** Reads texfolia.toml as it now stands, with the parser the CLI uses. */
+  async function readConfigText(text: string) {
+    const parse = ++configParse;
+    try {
+      await initLint();
+    } catch {
+      setStatus("Could not read texfolia.toml.");
+      return;
+    }
+    if (parse !== configParse) return;
+    const next = parseConfig(text, CONFIG_FILENAME).config;
+    setConfig(next);
+    setConfiguredMain(next?.compile?.main ?? null);
+  }
+  function applyConfigText(text: string) {
+    void readConfigText(text);
+  }
+
+  /** Keeps texfolia.toml's document open, so its settings stay current. */
+  function holdConfig() {
+    const id = configId();
+    if (id === undefined || !documents) return () => {};
+    const release = documents.hold(id);
+    const file = documents.get(id);
+    void file?.whenReady().then(() => applyConfigText(file.text.toString()));
+    return release;
+  }
+
+  /**
+   * Sets or removes one texfolia.toml key through the file's collaborative
+   * document, so collaborators see it as a typed change and comments stay.
+   */
+  async function editConfig(
+    path: readonly string[],
+    value: ConfigValue | undefined,
+  ) {
+    if (!state.canWrite || !documents)
+      throw new Error("You can't change this project's settings.");
+    const id = configId();
+    if (id !== undefined) {
+      await documents.edit(
+        id,
+        (file) => {
+          const change = editConfigText(file.text.toString(), path, value);
+          if (change)
+            file.applyEdits([
+              { from: change.from, to: change.to, insert: change.text },
+            ]);
+          applyConfigText(file.text.toString());
+        },
+        { latest: true },
+      );
+      return;
+    }
+    if (value === undefined) return;
+    const root = state.nodes.find((node) => node.parentId === null);
+    if (!root) throw new Error("This project has no root folder.");
+    const text = applyConfigEdit(
+      newConfigText,
+      editConfigText(newConfigText, path, value),
+    );
+    await changeFile({
+      type: "create",
+      id: crypto.randomUUID(),
+      projectId: data.id,
+      parentId: root.id,
+      name: CONFIG_FILENAME,
+      kind: "text",
+      content: encodeSource(new TextEncoder().encode(text)),
+    });
+    applyConfigText(text);
+    await refreshFiles();
   }
 
   function scheduleAutoCompile() {
@@ -482,7 +577,8 @@ function createProjectValue(data: MemberProject) {
       projectId: data.id,
       userId: data.userId,
       connection,
-      onChange(_id, _value, local) {
+      onChange(id, value, local) {
+        if (id === configId()) applyConfigText(value);
         if (!local) return;
         lastEditAt = performance.now();
         setState((s) => {
@@ -570,7 +666,10 @@ function createProjectValue(data: MemberProject) {
     id: data.id,
     name: data.name,
     userId: data.userId,
-    toolchain: data.toolchain,
+    /** The project's texfolia.toml, as it's edited. */
+    get toolchain() {
+      return config();
+    },
     assistantAvailable: data.assistantAvailable,
     /** Reactive project state. Change it through the functions beside it. */
     state: state as Readonly<ProjectState>,
@@ -608,6 +707,8 @@ function createProjectValue(data: MemberProject) {
     showInPdf,
     showInSource,
     refreshFiles,
+    holdConfig,
+    editConfig,
     searchSources,
     saveSources,
     save,

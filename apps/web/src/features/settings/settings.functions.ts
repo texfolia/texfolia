@@ -1,3 +1,5 @@
+import type { Appearance } from "#/features/editor/themes/appearance";
+
 import {
   defaultSettings,
   parseSettings,
@@ -5,7 +7,10 @@ import {
 } from "./settings.schema";
 
 export type AccountSettingsStore = {
+  /** The settings in effect, with any theme being previewed. */
   get(): Settings;
+  saved(): Settings;
+  previewTheme(selection: Appearance["selection"] | null): void;
   isLoaded(): boolean;
   subscribe(listener: () => void): () => void;
   save(next: Settings): Promise<void>;
@@ -15,6 +20,7 @@ export type AccountSettingsStore = {
 export function createSettingsStore(): AccountSettingsStore {
   let current: Settings = defaultSettings;
   let loaded = false;
+  let preview: Appearance["selection"] | null = null;
   const listeners = new Set<() => void>();
 
   const notify = () => {
@@ -53,7 +59,16 @@ export function createSettingsStore(): AccountSettingsStore {
   }
 
   return {
-    get: () => current,
+    get: () =>
+      preview
+        ? { ...current, appearance: { ...current.appearance, selection: preview } }
+        : current,
+    saved: () => current,
+    previewTheme(selection) {
+      if (selection === preview) return;
+      preview = selection;
+      notify();
+    },
     isLoaded: () => loaded,
     subscribe(listener) {
       listeners.add(listener);

@@ -20,6 +20,11 @@ import {
 import { ProjectSidebarLeft } from "#/features/projects/project-sidebar-left";
 import { ProjectSidebarRight } from "#/features/projects/project-sidebar-right";
 import { ProjectsSidebar } from "#/features/projects/projects-sidebar";
+import {
+  createSettingsDialogController,
+  ProjectSettingsDialog,
+  ProjectSettingsTrigger,
+} from "#/features/settings/project-settings-dialog";
 
 export const route = {
   preload: ({ params }) => {
@@ -29,9 +34,17 @@ export const route = {
 
 function ProjectLayout() {
   const project = useProject();
+  const settings = createSettingsDialogController();
 
   return (
-    <AppShell sidebar={<ProjectsSidebar collapsible />}>
+    <AppShell
+      sidebar={
+        <ProjectsSidebar collapsible>
+          <ProjectSettingsTrigger controller={settings} />
+        </ProjectsSidebar>
+      }
+    >
+      <ProjectSettingsDialog controller={settings} />
       <ProjectHeader />
       <Resizable class="min-h-0 flex-1">
         <Show when={project.state.leftOpen}>
