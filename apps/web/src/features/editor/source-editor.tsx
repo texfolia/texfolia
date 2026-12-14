@@ -12,9 +12,16 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
+import {
+  AlignLeft,
+  CircleAlert,
+  FileOutput,
+  MessageSquarePlus,
+  Omega,
+  Search,
+} from "@lucide/solid";
 import { toCodeMirrorDiagnostic } from "@texfolia/codemirror-lang-latex";
 import { CONFIG_FILENAME } from "@texfolia/latex";
-import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -24,7 +31,7 @@ import {
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
+import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import {
   createEffect,
   createMemo,
@@ -35,6 +42,9 @@ import {
 } from "solid-js";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 
+import { DockPanelTools } from "#/components/dock/dock";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import {
   createCommentAnchor,
   resolveCommentAnchor,
@@ -318,6 +328,7 @@ export function SourceEditor(props: {
           themeCompartment.of(activeTheme()),
           EditorView.contentAttributes.of({
             "aria-label": `Source for ${props.path}`,
+            tabindex: "0",
           }),
           EditorView.updateListener.of(({ state, selectionSet }) => {
             if (selectionSet) setHasSelection(!state.selection.main.empty);
@@ -495,96 +506,121 @@ export function SourceEditor(props: {
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="border-divider flex flex-wrap gap-2 border-b p-2">
-        <Button variant="outline"
-          class="secondary"
-          onClick={() => {
-            if (view) openSearchPanel(view);
-          }}
-        >
-          Find
-        </Button>
-        <Show when={props.onComment}>
-          <Button variant="outline"
-            class="secondary"
-            disabled={!hasSelection() || !props.file.getStatus().ready}
-            onClick={comment}
+      <DockPanelTools>
+        <Toolbar class="file-tools" aria-label="Source tools">
+          <ToolbarButton
+            title="Find"
+            aria-label="Find"
+            onClick={() => {
+              if (view) openSearchPanel(view);
+            }}
           >
-            Comment on selection
-          </Button>
-        </Show>
-        <Show when={latex}>
-          <Button variant="outline"
-            class="secondary"
-            disabled={!editable() || formatting()}
-            onClick={format}
-          >
-            Format document
-          </Button>
-          <Button variant="outline" class="secondary" onClick={props.onProblems}>
-            Problems
-          </Button>
-          <Dialog
-            open={symbolsOpen()}
-            onOpenChange={(next) => setSymbolsOpen(next)}
-          >
-            <DialogTrigger class="secondary" disabled={!editable()}>
-              Symbols
-            </DialogTrigger>
-            <DialogBackdrop />
-            <DialogContent>
-              <DialogTitle class="text-xl font-semibold">
-                Insert LaTeX symbol
-              </DialogTitle>
-              <Field class="mt-3 grid gap-1">
-                <FieldLabel>Search symbols</FieldLabel>
-                <Input
-                  class="input"
-                  value={symbolQuery()}
-                  onInput={(event) => setSymbolQuery(event.currentTarget.value)}
-                  placeholder="alpha, sum, arrow…"
-                />
-              </Field>
-              <ul
-                class="mt-3 grid max-h-64 grid-cols-2 gap-2 overflow-auto text-sm sm:grid-cols-3"
-                aria-label="Matching symbols"
-              >
-                <For
-                  each={matchingSymbols()}
-                  fallback={<li class="col-span-full">No matching symbols.</li>}
-                >
-                  {(symbol) => (
-                    <li>
-                      <Button variant="outline"
-                        class="secondary flex w-full items-center justify-between gap-2 text-left"
-                        onClick={() => insertSymbol(symbol)}
-                      >
-                        <span class="truncate">{symbol.name}</span>
-                        <code class="text-xs">{symbol.command}</code>
-                      </Button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-              <DialogClose class="secondary mt-4">Close</DialogClose>
-            </DialogContent>
-          </Dialog>
-          <Show when={props.onLocate}>
-            <Button variant="outline"
-              class="secondary"
-              onClick={() => {
-                if (view)
-                  props.onLocate?.(
-                    view.state.doc.lineAt(view.state.selection.main.head)
-                      .number,
-                  );
-              }}
+            <Search aria-hidden="true" />
+            <span>Find</span>
+          </ToolbarButton>
+          <Show when={props.onComment}>
+            <ToolbarButton
+              title="Comment on selection"
+              aria-label="Comment on selection"
+              disabled={!hasSelection() || !props.file.getStatus().ready}
+              onClick={comment}
             >
-              Show in PDF
-            </Button>
+              <MessageSquarePlus aria-hidden="true" />
+              <span>Comment</span>
+            </ToolbarButton>
           </Show>
-        </Show>
-      </div>
+          <Show when={latex}>
+            <ToolbarButton
+              title="Format document"
+              aria-label="Format document"
+              disabled={!editable() || formatting()}
+              onClick={format}
+            >
+              <AlignLeft aria-hidden="true" />
+              <span>Format</span>
+            </ToolbarButton>
+            <ToolbarButton
+              title="Problems"
+              aria-label="Problems"
+              onClick={props.onProblems}
+            >
+              <CircleAlert aria-hidden="true" />
+              <span>Problems</span>
+            </ToolbarButton>
+            <Dialog
+              open={symbolsOpen()}
+              onOpenChange={(next) => setSymbolsOpen(next)}
+            >
+              <DialogTrigger
+                title="Symbols"
+                aria-label="Symbols"
+                disabled={!editable()}
+              >
+                <Omega aria-hidden="true" />
+                <span>Symbols</span>
+              </DialogTrigger>
+              <DialogBackdrop />
+              <DialogContent>
+                <DialogTitle class="text-xl font-semibold">
+                  Insert LaTeX symbol
+                </DialogTitle>
+                <Field class="mt-3 grid gap-1">
+                  <FieldLabel>Search symbols</FieldLabel>
+                  <Input
+                    class="input"
+                    value={symbolQuery()}
+                    onInput={(event) =>
+                      setSymbolQuery(event.currentTarget.value)
+                    }
+                    placeholder="alpha, sum, arrow…"
+                  />
+                </Field>
+                <ul
+                  class="mt-3 grid max-h-64 grid-cols-2 gap-2 overflow-auto text-sm sm:grid-cols-3"
+                  aria-label="Matching symbols"
+                >
+                  <For
+                    each={matchingSymbols()}
+                    fallback={
+                      <li class="col-span-full">No matching symbols.</li>
+                    }
+                  >
+                    {(symbol) => (
+                      <li>
+                        <Button
+                          variant="outline"
+                          class="secondary flex w-full items-center justify-between gap-2 text-left"
+                          onClick={() => insertSymbol(symbol)}
+                        >
+                          <span class="truncate">{symbol.name}</span>
+                          <code class="text-xs">{symbol.command}</code>
+                        </Button>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+                <DialogClose class="secondary mt-4">Close</DialogClose>
+              </DialogContent>
+            </Dialog>
+            <Show when={props.onLocate}>
+              <ToolbarButton
+                title="Show in PDF"
+                aria-label="Show in PDF"
+                onClick={() => {
+                  if (view)
+                    props.onLocate?.(
+                      view.state.doc.lineAt(view.state.selection.main.head)
+                        .number,
+                    );
+                }}
+              >
+                <FileOutput aria-hidden="true" />
+                <span>Show in PDF</span>
+              </ToolbarButton>
+            </Show>
+          </Show>
+        </Toolbar>
+      </DockPanelTools>
       <Show when={opening()}>
         <p role="status" class="p-3 text-sm">
           Loading {props.path}…

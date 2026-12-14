@@ -1,6 +1,7 @@
 import { lazy, Loading, onSettled, Show, untrack } from "solid-js";
 
 import { Dock, type DockPanel } from "#/components/dock/dock";
+import { Button } from "#/components/ui/button";
 import type { CollaborativeDocuments } from "#/features/collaboration/documents";
 import { Editor } from "#/features/editor/editor";
 import { fileProfile } from "#/features/editor/file-profile";
@@ -159,7 +160,38 @@ export function ProjectDock() {
           aria-label="Source editor"
           class="h-full min-h-0 min-w-0 flex-1"
           layout={project.layout()}
+          stacked={project.compact()}
           onLayoutChange={project.setLayout}
+          empty={
+            <div class="flex h-full min-w-0 flex-col items-center justify-center gap-3 p-6 text-sm">
+              <Show when={project.mainFile()}>
+                {(file) => (
+                  <Button
+                    variant="outline"
+                    class="max-w-full"
+                    onClick={() => project.openFile(file().id)}
+                  >
+                    <span class="truncate">Open {file().path}</span>
+                  </Button>
+                )}
+              </Show>
+              <Show
+                when={project.state.rightPanel !== "project"}
+                fallback={
+                  <p class="text-muted-foreground">
+                    Select a file in the project tree.
+                  </p>
+                }
+              >
+                <Button
+                  variant="ghost"
+                  onClick={() => project.setRightPanel("project")}
+                >
+                  Browse project files
+                </Button>
+              </Show>
+            </div>
+          }
           renderPanel={(panel) => (
             <ProjectDockPanel
               panel={panel}

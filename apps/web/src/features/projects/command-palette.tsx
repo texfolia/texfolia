@@ -1,3 +1,4 @@
+import { Search } from "@lucide/solid";
 import {
   Command,
   CommandEmpty,
@@ -70,9 +71,13 @@ export function CommandPalette() {
 
   return (
     <Dialog open={open()} onOpenChange={(next) => setOpen(next)}>
-      <DialogTrigger shortcut="mod+k">
-        Command palette
-        <DialogShortcut />
+      <DialogTrigger
+        shortcut="mod+k"
+        aria-label="Command palette"
+        title="Command palette"
+      >
+        <Search aria-hidden="true" />
+        <DialogShortcut class="hidden sm:inline-flex" />
       </DialogTrigger>
       <DialogBackdrop />
       <DialogContent>

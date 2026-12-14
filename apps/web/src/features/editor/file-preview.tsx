@@ -74,7 +74,12 @@ export function FilePreview(props: {
 
   return (
     <section
-      class="grid min-h-0 min-w-0 content-start gap-3 overflow-auto p-4"
+      class={[
+        "grid min-h-0 min-w-0 content-start gap-3 overflow-auto",
+        isPdf() && (props.pdf ?? downloaded())
+          ? "flex-1 bg-(--pdf-surround)"
+          : "p-4",
+      ]}
       aria-label={`Preview ${props.path}`}
     >
       <Show when={isPdf()}>

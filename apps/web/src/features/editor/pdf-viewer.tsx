@@ -1,6 +1,8 @@
-import { Button } from "#/components/ui/button";
+import { ChevronLeft, ChevronRight, Download } from "@lucide/solid";
+import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
+import { DockPanelTools } from "#/components/dock/dock";
 import {
   rotatePdfPoint,
   type SyncTexBox,
@@ -12,15 +14,17 @@ export function PdfViewer(props: {
   target?: SyncTexBox;
   onLocate?: (page: number, x: number, y: number) => void;
 }) {
-  const [page, setPage] = createSignal(1);
-  const [count, setCount] = createSignal(0);
+  const [requestedPage, setRequestedPage] = createSignal(1);
   const [error, setError] = createSignal("");
   const [geometry, setGeometry] = createSignal<{
     page: number;
+    count: number;
     width: number;
     height: number;
     rotation: number;
   }>();
+  const page = () => geometry()?.page ?? 1;
+  const count = () => geometry()?.count ?? 0;
   let canvas: HTMLCanvasElement | undefined;
 
   const highlight = createMemo(() => {
@@ -48,12 +52,12 @@ export function PdfViewer(props: {
   createEffect(
     () => props.target,
     (target) => {
-      if (target) setPage(target.page);
+      if (target) setRequestedPage(target.page);
     },
   );
 
   createEffect(
-    () => ({ pdf: props.pdf, page: page() }),
+    () => ({ pdf: props.pdf, page: requestedPage() }),
     ({ pdf, page: number }) => {
       let cancelled = false;
       let close: (() => void) | undefined;
@@ -73,23 +77,30 @@ export function PdfViewer(props: {
         close = () => void loading.destroy().catch(() => {});
         const document = await loading.promise;
         if (cancelled) return;
-        setCount(document.numPages);
         const pdfPage = await document.getPage(
           Math.min(number, document.numPages),
         );
         if (cancelled) return;
         const viewport = pdfPage.getViewport({ scale: 1.25 });
+        const density = Math.min(window.devicePixelRatio || 1, 2);
         const [left = 0, bottom = 0, right = 0, top = 0] = pdfPage.view;
+        canvas.width = Math.floor(viewport.width * density);
+        canvas.height = Math.floor(viewport.height * density);
+        canvas.style.width = `${viewport.width}px`;
+        await pdfPage.render({
+          canvas,
+          viewport,
+          transform: [density, 0, 0, density, 0, 0],
+        }).promise;
+        if (cancelled) return;
         setGeometry({
           page: pdfPage.pageNumber,
+          count: document.numPages,
           width: right - left,
           height: top - bottom,
           rotation: pdfPage.rotate,
         });
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        await pdfPage.render({ canvas, viewport }).promise;
-        if (!cancelled) setError("");
+        setError("");
       })().catch(() => {
         if (!cancelled) setError("Could not render the PDF.");
       });
@@ -101,28 +112,45 @@ export function PdfViewer(props: {
   );
 
   return (
-    <section class="grid justify-items-center gap-3" aria-label="PDF preview">
-      <div class="flex items-center gap-2">
-        <Button variant="outline"
-          disabled={page() <= 1}
-          onClick={() => setPage((value) => value - 1)}
-        >
-          Previous
-        </Button>
-        <output>
-          {page()} / {count()}
-        </output>
-        <Button variant="outline"
-          disabled={page() >= count()}
-          onClick={() => setPage((value) => value + 1)}
-        >
-          Next
-        </Button>
-        <Button variant="outline" onClick={() => downloadFile(props.pdf, props.pdf.name)}>
-          Download PDF
-        </Button>
-      </div>
-      <div class="border-border relative max-w-full overflow-hidden border bg-white">
+    <section
+      class="grid min-w-0 justify-items-center p-3"
+      aria-label="PDF preview"
+    >
+      <DockPanelTools>
+        <Toolbar class="file-tools" aria-label="PDF tools">
+          <ToolbarButton
+            aria-label="Previous"
+            title="Previous page"
+            disabled={page() <= 1}
+            onClick={() => setRequestedPage(page() - 1)}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </ToolbarButton>
+          <output class="px-1 text-xs tabular-nums">
+            {count() ? `${page()} / ${count()}` : "…"}
+          </output>
+          <ToolbarButton
+            aria-label="Next"
+            title="Next page"
+            disabled={page() >= count()}
+            onClick={() => setRequestedPage(page() + 1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </ToolbarButton>
+          <ToolbarButton
+            title="Download PDF"
+            aria-label="Download PDF"
+            onClick={() => downloadFile(props.pdf, props.pdf.name)}
+          >
+            <Download aria-hidden="true" />
+            <span>Download PDF</span>
+          </ToolbarButton>
+        </Toolbar>
+      </DockPanelTools>
+      <div
+        hidden={!geometry() || !!error()}
+        class="relative max-w-full overflow-hidden bg-white shadow-sm"
+      >
         <canvas
           class="block max-w-full"
           aria-label={`PDF page ${page()}`}
@@ -131,12 +159,7 @@ export function PdfViewer(props: {
           }}
           onClick={(event) => {
             const size = geometry();
-            if (
-              !(event.metaKey || event.ctrlKey) ||
-              !size ||
-              size.page !== page() ||
-              !props.onLocate
-            )
+            if (!(event.metaKey || event.ctrlKey) || !size || !props.onLocate)
               return;
             const bounds = event.currentTarget.getBoundingClientRect();
             if (!bounds.width || !bounds.height) return;
@@ -162,7 +185,9 @@ export function PdfViewer(props: {
           )}
         </Show>
       </div>
-      <p role="status">{error()}</p>
+      <p class="text-muted-foreground text-sm" role="status">
+        {error() || (!geometry() && "Loading PDF…")}
+      </p>
     </section>
   );
 }

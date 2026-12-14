@@ -1,8 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "#/components/ui/button";
-import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
+import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
@@ -10,6 +8,9 @@ import { GitHubIcon } from "#/components/icons/github";
 import { GitLabIcon } from "#/components/icons/gitlab";
 import { GoogleIcon } from "#/components/icons/google";
 import { MicrosoftIcon } from "#/components/icons/microsoft";
+import { Wordmark } from "#/components/site/site-layout";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { authClient } from "#/lib/auth/client";
 import { authSearch } from "#/lib/auth/sign-in-search";
 
@@ -148,18 +149,19 @@ export default function Login() {
   }
 
   return (
-    <main class="flex min-h-dvh flex-col justify-center px-6 py-12">
-      <section class="mx-auto w-full max-w-sm">
-        <a class="text-sm font-semibold" href="/">
-          Texfolia
-        </a>
-        <h1 class="mt-3 mb-6 text-3xl font-semibold tracking-tight">Sign in</h1>
+    <main class="site dark flex min-h-dvh flex-col justify-center px-5 py-12">
+      <section class="mx-auto w-full max-w-[22rem]">
+        <Wordmark />
+        <h1 class="mt-9 mb-6 text-[2rem] leading-tight font-medium tracking-[-0.04em]">
+          {step().step === "email" ? "Sign in" : "Check your email"}
+        </h1>
         <Show when={step().step === "email"}>
-          <div class="mb-6 grid grid-cols-2 gap-2">
+          <div class="border-border mb-6 grid grid-cols-2 gap-2.5 border-b pb-6">
             <For each={providers}>
               {(provider) => (
-                <Button variant="outline"
-                  class="secondary gap-2"
+                <Button
+                  variant="outline"
+                  class="h-11 gap-2 rounded-[7px]"
                   disabled={busy()}
                   onClick={() => socialSignIn(provider.id)}
                 >
@@ -188,30 +190,45 @@ export default function Login() {
             fallback={
               <Field class="grid gap-2">
                 <FieldLabel>Verification code</FieldLabel>
-                <p class="text-muted-foreground text-sm">
+                <p class="text-muted-foreground text-sm [overflow-wrap:anywhere]">
                   Enter the code sent to {destinationEmail()}.
                 </p>
-                <OTPInput name="otp" maxLength={6} required>
-                  <OTPInputGroup class="flex gap-2">
+                <OTPInput
+                  name="otp"
+                  maxLength={6}
+                  required
+                  onValueChange={() => setError("")}
+                >
+                  <OTPInputGroup class="flex w-full justify-between gap-1.5">
                     <For each={slots}>
                       {(index) => (
-                        <OTPInputSlot class="otp-slot" index={index} />
+                        <OTPInputSlot
+                          class="h-12 flex-1 rounded-md text-lg"
+                          index={index}
+                        />
                       )}
                     </For>
                   </OTPInputGroup>
                 </OTPInput>
+                <FieldError>Enter all six digits.</FieldError>
               </Field>
             }
           >
             <Field class="grid gap-2">
               <FieldLabel>Email</FieldLabel>
               <Input
-                class="input"
+                class="border-input h-11 rounded-[7px] bg-transparent px-3"
                 name="email"
                 type="email"
                 autocomplete="email"
                 required
               />
+              <FieldError match="valueMissing">
+                Enter your email address.
+              </FieldError>
+              <FieldError match="typeMismatch">
+                Enter a valid email address.
+              </FieldError>
             </Field>
           </Show>
           <Show
@@ -225,15 +242,25 @@ export default function Login() {
               </p>
             )}
           </Show>
-          <Button variant="outline" class="primary" type="submit" disabled={busy()}>
+          <Button class="site-button h-11" type="submit" disabled={busy()}>
             {step().step === "email" ? "Send sign-in code" : "Verify code"}
           </Button>
           <Show when={step().step === "code"}>
-            <div class="flex gap-2">
-              <Button variant="outline" class="secondary" disabled={busy()} onClick={resendCode}>
+            <div class="flex justify-between gap-2">
+              <Button
+                variant="ghost"
+                class="rounded-md"
+                disabled={busy()}
+                onClick={resendCode}
+              >
                 Resend code
               </Button>
-              <Button variant="outline" class="secondary" disabled={busy()} onClick={changeEmail}>
+              <Button
+                variant="ghost"
+                class="rounded-md"
+                disabled={busy()}
+                onClick={changeEmail}
+              >
                 Change email
               </Button>
             </div>

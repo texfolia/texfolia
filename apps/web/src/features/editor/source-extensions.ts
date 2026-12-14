@@ -59,7 +59,19 @@ export function sourceExtensions(
     extensions: [
       EditorView.theme({
         "&": { height: "100%" },
-        ".cm-scroller": { overflow: "auto" },
+        ".cm-scroller": {
+          overflow: "auto",
+          fontFamily: "var(--ui-font-mono)",
+          lineHeight: "1.6",
+        },
+        ".cm-content": { paddingBlock: "12px" },
+        ".cm-gutters": {
+          paddingLeft: "6px",
+          border: "none",
+          backgroundColor: "var(--background)",
+          color: "var(--muted-foreground)",
+        },
+        ".cm-line": { paddingInline: "8px 12px" },
       }),
       ...(path === CONFIG_FILENAME
         ? [

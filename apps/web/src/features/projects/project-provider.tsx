@@ -80,6 +80,8 @@ const newConfigText = `# Texfolia project settings, shared by everyone in this p
 
 export type RightPanel = "outline" | "collaboration" | "git" | "project";
 
+type Sidebar = "chats" | "agent" | RightPanel;
+
 export type BottomPanel = "problems" | "output";
 
 export type ProjectSession = {
@@ -139,6 +141,12 @@ function outputPanel(path: string): DockPanel {
 }
 
 function createProjectValue(data: MemberProject) {
+  const [compact, setCompact] = createSignal(true);
+  const [sidebar, setSidebar] = createSignal<Sidebar | null>(null);
+  const [desktop, setDesktop] = createStore<
+    Pick<ProjectState, "threadsOpen" | "leftOpen" | "rightPanel">
+  >({ threadsOpen: false, leftOpen: false, rightPanel: "project" });
+
   const [state, setState] = createStore<ProjectState>({
     nodes: data.nodes,
     canWrite: data.canWrite,
@@ -147,9 +155,17 @@ function createProjectValue(data: MemberProject) {
     building: false,
     saving: false,
     sourceChanged: false,
-    threadsOpen: false,
-    leftOpen: true,
-    rightPanel: "project",
+    get threadsOpen() {
+      return compact() ? sidebar() === "chats" : desktop.threadsOpen;
+    },
+    get leftOpen() {
+      return compact() ? sidebar() === "agent" : desktop.leftOpen;
+    },
+    get rightPanel() {
+      if (!compact()) return desktop.rightPanel;
+      const panel = sidebar();
+      return panel === "chats" || panel === "agent" ? null : panel;
+    },
     bottomOpen: false,
     bottomPanel: "problems",
   });
@@ -329,30 +345,32 @@ function createProjectValue(data: MemberProject) {
   }
 
   function setThreadsOpen(open: boolean) {
-    setState((s) => {
+    if (compact()) return setSidebar(open ? "chats" : null);
+    setDesktop((s) => {
       s.threadsOpen = open;
     });
   }
 
   function setLeftOpen(open: boolean) {
-    setState((s) => {
+    if (compact()) return setSidebar(open ? "agent" : null);
+    setDesktop((s) => {
       s.leftOpen = open;
     });
   }
 
   function setRightPanel(panel: RightPanel | null) {
-    setState((s) => {
+    if (compact()) return setSidebar(panel);
+    setDesktop((s) => {
       s.rightPanel = panel;
     });
   }
 
   function toggleRightPanel(panel: RightPanel) {
-    setState((s) => {
-      s.rightPanel = s.rightPanel === panel ? null : panel;
-    });
+    setRightPanel(state.rightPanel === panel ? null : panel);
   }
 
   function setBottomOpen(open: boolean) {
+    if (open) setSidebar(null);
     setState((s) => {
       s.bottomOpen = open;
     });
@@ -360,6 +378,7 @@ function createProjectValue(data: MemberProject) {
 
   /** Opens the bottom panel at a tab. */
   function showBottomPanel(panel: BottomPanel) {
+    setSidebar(null);
     setState((s) => {
       s.bottomOpen = true;
       s.bottomPanel = panel;
@@ -380,6 +399,7 @@ function createProjectValue(data: MemberProject) {
 
   /** Shows a panel, opening it first when it isn't in the dock. */
   function showPanel(panel: DockPanel, keep = true) {
+    setSidebar(null);
     setLayout((current) =>
       !keep
         ? previewDockPanel(current, panel)
@@ -781,6 +801,13 @@ function createProjectValue(data: MemberProject) {
   }
 
   onSettled(() => {
+    const narrow = window.matchMedia("(width < 48rem)");
+    function resize() {
+      setCompact(narrow.matches);
+      setSidebar(null);
+    }
+    resize();
+    narrow.addEventListener("change", resize);
     syncTex = createSyncTexClient(createSyncTexWorker);
     connection = new CollaborationConnection(data.id);
     events = new ProjectBuildEvents(connection);
@@ -874,6 +901,7 @@ function createProjectValue(data: MemberProject) {
     });
 
     return () => {
+      narrow.removeEventListener("change", resize);
       clearTimeout(pendingAutoCompile);
       for (const unregister of shortcuts) unregister();
       unsubscribePreferences();
@@ -931,6 +959,9 @@ function createProjectValue(data: MemberProject) {
       return file ? buildFileUrl(data.id, file) : undefined;
     },
     setStatus,
+    compact,
+    sidebar,
+    closeSidebar: () => setSidebar(null),
     setThreadsOpen,
     setLeftOpen,
     setRightPanel,

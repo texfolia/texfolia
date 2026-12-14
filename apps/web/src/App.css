@@ -67,3 +67,209 @@
   --color-selection: var(--selection, var(--ui-muted));
   --color-highlight: var(--highlight, var(--ui-ring));
 }
+
+@utility site {
+  @apply font-sans antialiased;
+  color-scheme: dark;
+  --ui-background: #0b0c0e;
+  --ui-foreground: var(--foreground);
+  --ui-muted: var(--muted);
+  --ui-muted-foreground: var(--muted-foreground);
+  --ui-border: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --ui-input: var(--input);
+  --ui-primary: var(--primary);
+  --ui-primary-foreground: var(--primary-foreground);
+  --ui-destructive: var(--destructive);
+  --ui-ring: var(--ring);
+  background: var(--ui-background);
+  color: var(--foreground);
+
+  & :where(a:not(.underline)) {
+    text-decoration: none;
+  }
+  & :focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 4px;
+  }
+}
+
+@utility site-width {
+  width: min(76rem, 100% - clamp(2.5rem, 11vw, 12rem));
+  margin-inline: auto;
+}
+
+@utility site-links {
+  & a {
+    @apply text-foreground/80 hover:text-foreground;
+  }
+}
+
+@utility site-button {
+  @apply inline-flex min-h-10 items-center justify-center gap-3 rounded-[7px] px-4 py-2 text-sm font-[550] tracking-[-0.015em];
+  background: var(--foreground);
+  color: var(--ui-background);
+  &:hover {
+    background: var(--primary);
+  }
+  &.site-button-secondary {
+    @apply border-border text-foreground hover:bg-muted border bg-transparent;
+  }
+}
+
+@utility site-intro {
+  @apply grid items-center gap-5 pt-10 pb-8;
+  & h1 {
+    font-size: clamp(1.875rem, 9.45vw, 3.25rem);
+    font-weight: 550;
+    line-height: 1.055;
+    letter-spacing: -0.049em;
+  }
+  & p {
+    @apply text-foreground/78 max-w-[31.5rem] text-balance;
+    font-size: clamp(1rem, 1.45vw, 1.25rem);
+    line-height: 1.5;
+    letter-spacing: -0.015em;
+  }
+  & .site-button {
+    @apply min-h-11 px-4.5 text-[0.9375rem];
+  }
+  @media (width > 48rem) {
+    grid-template-columns: 56% 1fr;
+    gap: 0;
+    padding-block: clamp(3rem, 4.5vw, 4rem) clamp(2.5rem, 3.8vw, 3.375rem);
+    & h1 {
+      font-size: clamp(2rem, 4.75vw, 4rem);
+    }
+  }
+}
+
+@utility site-feature {
+  @apply border-border grid items-center gap-6 border-t;
+  padding-block: clamp(3rem, 5vw, 5rem);
+  @media (width > 48rem) {
+    grid-template-columns: 46% minmax(0, 1fr);
+    gap: 2rem;
+  }
+  & h2 {
+    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+    font-weight: 525;
+    line-height: 1.15;
+    letter-spacing: -0.04em;
+  }
+  & p {
+    @apply text-muted-foreground mt-4 mb-6 max-w-[26rem] leading-relaxed text-pretty;
+  }
+}
+
+@utility site-example {
+  @apply bg-foreground/4 text-muted-foreground grid min-h-36 content-center gap-3.5 rounded-md wrap-anywhere md:min-h-44;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  font-family: var(--ui-font-mono);
+  font-size: clamp(0.8125rem, 1.05vw, 0.9375rem);
+  line-height: 1.7;
+  & :is(code, samp) {
+    padding: 0;
+    background: none;
+    font: inherit;
+  }
+  & code {
+    color: var(--foreground);
+  }
+}
+
+@utility site-text-link {
+  @apply text-foreground inline-flex items-center gap-1.5 text-sm font-medium;
+  & svg {
+    @apply size-4;
+    stroke-width: 1.6;
+  }
+  &:hover {
+    @apply underline underline-offset-4;
+  }
+}
+
+@utility workspace-panes {
+  &[data-sidebar] > .workspace-sidebar {
+    @apply absolute inset-0;
+  }
+  &[data-sidebar] > :is(.workspace-main, [data-slot="resizable-handle"]) {
+    visibility: hidden;
+  }
+}
+
+@utility workspace {
+  @apply font-sans antialiased;
+  --ui-font-sans: var(--font-sans);
+  --ui-radius: 6px;
+
+  &
+    :where(
+      .project-actions,
+      .project-footer [data-slot="toolbar"],
+      .project-footer [data-slot="toggle-group"]
+    ) {
+    @apply shrink-0 flex-nowrap gap-0 border-0 bg-transparent p-0 sm:gap-0.5;
+
+    & button {
+      @apply text-muted-foreground m-0 inline-flex h-9.5 w-8 items-center justify-center rounded-md border-0 bg-transparent p-0 sm:h-8 sm:min-w-8;
+      @media (width < 40rem) {
+        min-width: clamp(2rem, 9.7vw, 2.625rem);
+      }
+      &:hover:not(:disabled),
+      &[aria-pressed="true"] {
+        @apply bg-accent text-foreground;
+      }
+    }
+    & svg {
+      @apply size-4;
+      stroke-width: 1.6;
+    }
+  }
+
+  & .project-actions {
+    & [data-slot="dialog-shortcut"] {
+      @apply text-muted-foreground m-0 text-xs;
+    }
+    & > button {
+      @apply text-foreground w-auto gap-[0.45rem] text-[0.8125rem] font-medium sm:min-w-8 sm:px-2.5;
+      @media (width < 40rem) {
+        min-width: clamp(2rem, 8.75vw, 2.5rem);
+      }
+    }
+    & > button[data-variant="solid"] {
+      @apply text-primary-foreground ml-1 h-8.5 gap-1 px-1.5 sm:ml-2 sm:h-8 sm:gap-[0.45rem] sm:px-3.5;
+      background: var(--primary);
+      background: color-mix(
+        in srgb,
+        var(--primary) 25%,
+        light-dark(black, white)
+      );
+      &:hover:not(:disabled) {
+        color: var(--primary-foreground);
+        background: color-mix(in srgb, var(--primary) 90%, var(--background));
+      }
+      & svg {
+        @apply size-3.25;
+      }
+    }
+  }
+}
+
+@utility file-tools {
+  @apply h-10 flex-nowrap gap-px border-0 bg-transparent px-1.5 py-0;
+  & > button {
+    @apply text-muted-foreground inline-flex h-8 min-w-8 items-center justify-center gap-[0.4rem] rounded-[5px] border-0 bg-transparent px-2 py-0 text-xs font-[450];
+    &:hover:not(:disabled) {
+      @apply bg-accent text-foreground;
+    }
+    & > svg {
+      @apply size-4;
+      stroke-width: 1.6;
+    }
+    @container dock (width < 52rem) {
+      & > span {
+        display: none;
+      }
+    }
+  }
+}

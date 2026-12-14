@@ -39,15 +39,18 @@ function ProjectLayout() {
   usePageTheme(() => project.session()?.preferences);
 
   return (
-    <main class="bg-background flex h-dvh flex-col overflow-hidden">
+    <main class="workspace bg-background flex h-dvh flex-col overflow-hidden">
       <ProjectSettingsDialog controller={settings} />
       <ProjectHeader settings={settings} />
-      <Resizable class="min-h-0 flex-1">
+      <Resizable
+        class="workspace-panes relative min-h-0 flex-1 rounded-none border-0"
+        data-sidebar={project.sidebar() ?? undefined}
+      >
         <Show when={project.state.threadsOpen}>
           <ResizablePanel
             defaultSize={16}
             minSize={10}
-            class="flex min-h-0 flex-col overflow-hidden p-0"
+            class="workspace-sidebar flex min-h-0 flex-col overflow-hidden p-0"
           >
             <ProjectThreadsPanel />
           </ResizablePanel>
@@ -56,8 +59,8 @@ function ProjectLayout() {
         <Show when={project.state.leftOpen}>
           <ResizablePanel
             defaultSize={22}
-            minSize={15}
-            class="flex min-h-0 flex-col overflow-hidden p-0"
+            minSize="13rem"
+            class="workspace-sidebar flex min-h-0 flex-col overflow-hidden p-0"
           >
             <ProjectSidebarLeft />
           </ResizablePanel>
@@ -65,7 +68,7 @@ function ProjectLayout() {
         </Show>
         <ResizablePanel
           minSize={30}
-          class="flex min-h-0 flex-col overflow-hidden p-0"
+          class="workspace-main flex min-h-0 min-w-0 flex-col overflow-hidden p-0"
         >
           <Resizable orientation="vertical" class="min-h-0 flex-1">
             <ResizablePanel
@@ -90,8 +93,8 @@ function ProjectLayout() {
           <ResizableHandle aria-label="Resize project sidebar" />
           <ResizablePanel
             defaultSize={22}
-            minSize={15}
-            class="flex min-h-0 flex-col overflow-hidden p-0"
+            minSize="14rem"
+            class="workspace-sidebar flex min-h-0 flex-col overflow-hidden p-0"
           >
             <ProjectSidebarRight />
           </ResizablePanel>

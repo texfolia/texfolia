@@ -1,6 +1,5 @@
-import { Columns2, Rows2, X } from "@lucide/solid";
-import type { JSX } from "@solidjs/web";
-import { Button } from "#/components/ui/button";
+import { Columns2, FileText, Rows2, X } from "@lucide/solid";
+import { Portal, type JSX } from "@solidjs/web";
 import { createParts, type PartProps } from "@ui-sdk/solid/primitive";
 import {
   Resizable,
@@ -8,7 +7,18 @@ import {
   ResizablePanel,
 } from "@ui-sdk/solid/resizable";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/solid/tabs";
-import { createMemo, For, omit, Show, untrack } from "solid-js";
+import {
+  createContext,
+  createMemo,
+  For,
+  omit,
+  Show,
+  untrack,
+  useContext,
+  type ParentProps,
+} from "solid-js";
+
+import { Button } from "#/components/ui/button";
 
 import {
   dock,
@@ -77,11 +87,13 @@ export type DockProps = Omit<PartProps<"div">, "children"> & {
   layout: DockLayout;
   onLayoutChange: (layout: DockLayout) => void;
   renderPanel: (panel: DockPanel) => JSX.Element;
+  stacked?: boolean;
   empty?: JSX.Element;
 };
 
 type ViewProps = {
   layout: () => DockLayout;
+  stacked?: boolean;
   update: (change: (layout: DockLayout) => DockLayout) => void;
   renderPanel: (panel: DockPanel) => JSX.Element;
 };
@@ -115,7 +127,20 @@ function dropOverlayClass(state: { zone: DockDropZone | null }) {
   }
 }
 
+const PanelToolsHost = createContext<() => HTMLElement | undefined>();
+
+export function DockPanelTools(props: ParentProps) {
+  const host = useContext(PanelToolsHost);
+  if (!host) return props.children;
+  return (
+    <Show when={host()}>
+      {(target) => <Portal mount={target()}>{props.children}</Portal>}
+    </Show>
+  );
+}
+
 function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
+  let tools: HTMLDivElement | undefined;
   const tabIds = createMemo(() => props.group().tabs);
   const activeTab = () => props.group().activeTab;
   const activePanel = () => {
@@ -123,6 +148,8 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
     return id ? props.layout().panels[id] : undefined;
   };
   const canSplit = () => tabIds().length > 1;
+  const close = (id: string) =>
+    props.update((layout) => removeDockPanel(layout, id));
 
   return (
     <DockGroup
@@ -140,81 +167,134 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
           }
         }}
       >
-        <div class="border-border bg-muted flex h-9 shrink-0 items-stretch justify-between border-b select-none">
-          <TabsList
-            aria-label="Open tabs"
-            class="flex min-w-0 flex-1 items-stretch overflow-x-auto border-b-0"
+        <div class="border-border bg-muted @container/dock flex shrink-0 flex-wrap items-center border-b select-none">
+          <div
+            class={[
+              "flex h-10 min-w-0 flex-1 items-stretch",
+              canSplit() ? "basis-56" : "basis-32",
+            ]}
           >
-            <For each={tabIds()}>
-              {(panelId) => {
-                const panel = () => props.layout().panels[panelId];
-                const title = () => panel()?.title ?? panelId;
-                return (
-                  <DockTabDrag
-                    value={panelId}
-                    class="border-border inline-flex max-w-56 shrink-0 items-center border-r select-none data-dragging:opacity-50"
-                  >
-                    <TabsTab
+            <TabsList
+              aria-label="Open tabs"
+              class={[
+                "flex min-w-0 [scrollbar-width:thin] items-stretch gap-0.5 overflow-x-auto border-b-0 pt-1 pl-1",
+                { "flex-1 pr-1": canSplit() },
+              ]}
+            >
+              <For each={tabIds()}>
+                {(panelId) => {
+                  const panel = () => props.layout().panels[panelId];
+                  const title = () => panel()?.title ?? panelId;
+                  return (
+                    <DockTabDrag
                       value={panelId}
-                      onDblClick={() =>
-                        props.update((layout) => keepDockPanel(layout, panelId))
-                      }
-                      class="text-muted-foreground hover:text-foreground data-selected:bg-background data-selected:text-foreground mb-0 flex h-full min-w-0 flex-1 items-center gap-1.5 truncate border-b-2 border-transparent px-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                      class={[
+                        "has-aria-selected:bg-background inline-flex max-w-56 items-center rounded-tl-md select-none data-dragging:opacity-50",
+                        { "shrink-0 rounded-tr-md pr-2": canSplit() },
+                      ]}
                     >
-                      <span
-                        class={
-                          panel()?.preview ? "truncate italic" : "truncate"
+                      <TabsTab
+                        value={panelId}
+                        title={title()}
+                        onKeyDown={(event) => {
+                          if (event.key === "Delete") {
+                            event.preventDefault();
+                            close(panelId);
+                          }
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button === 1) close(panelId);
+                        }}
+                        onDblClick={() =>
+                          props.update((layout) =>
+                            keepDockPanel(layout, panelId),
+                          )
                         }
+                        class="text-muted-foreground hover:text-foreground data-selected:text-foreground mb-0 flex h-full min-w-0 flex-1 items-center gap-2 truncate border-0 pr-1 pl-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset"
                       >
-                        {title()}
-                      </span>
-                    </TabsTab>
-                    <Button variant="outline"
-                      data-dock-no-drag=""
-                      aria-label={`Close ${title()}`}
-                      class="text-muted-foreground hover:bg-background/80 hover:text-foreground mr-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border-0 bg-transparent p-0"
-                      onClick={(event) => {
-                        event.stopPropagation();
+                        <FileText
+                          aria-hidden="true"
+                          class="size-3.5 shrink-0"
+                          strokeWidth={1.5}
+                        />
+                        <span
+                          class={
+                            panel()?.preview ? "truncate italic" : "truncate"
+                          }
+                        >
+                          {title()}
+                        </span>
+                      </TabsTab>
+                    </DockTabDrag>
+                  );
+                }}
+              </For>
+            </TabsList>
+            <Show when={activePanel()}>
+              {(panel) => (
+                <div
+                  class={[
+                    "flex shrink-0 items-center pr-1",
+                    { "bg-background mt-1 rounded-tr-md": !canSplit() },
+                  ]}
+                >
+                  <Button
+                    variant="ghost"
+                    aria-label={`Close ${panel().title}`}
+                    title={`Close ${panel().title}`}
+                    class="text-muted-foreground hover:bg-accent hover:text-foreground size-6 rounded-sm p-0"
+                    onClick={() => close(panel().id)}
+                  >
+                    <X class="size-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+            </Show>
+            <Show when={canSplit() && activePanel()}>
+              {(panel) => (
+                <div class="border-border flex shrink-0 items-center gap-0.5 border-l px-1">
+                  <Show when={!props.stacked}>
+                    <Button
+                      variant="ghost"
+                      aria-label={`Split ${panel().title} right`}
+                      title="Split right"
+                      class="text-muted-foreground hover:bg-accent hover:text-foreground size-7 rounded-sm p-0"
+                      onClick={() =>
                         props.update((layout) =>
-                          removeDockPanel(layout, panelId),
-                        );
-                      }}
+                          splitDockPanel(layout, panel().id, "right"),
+                        )
+                      }
                     >
-                      <X size={12} strokeWidth={1.5} aria-hidden="true" />
+                      <Columns2
+                        size={13}
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
                     </Button>
-                  </DockTabDrag>
-                );
-              }}
-            </For>
-          </TabsList>
-          <Show when={canSplit() && activePanel()}>
-            {(panel) => (
-              <div class="border-border flex shrink-0 items-center gap-0.5 border-l px-1">
-                <Button variant="outline"
-                  aria-label={`Split ${panel().title} right`}
-                  class="text-muted-foreground hover:bg-background/80 hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0"
-                  onClick={() =>
-                    props.update((layout) =>
-                      splitDockPanel(layout, panel().id, "right"),
-                    )
-                  }
-                >
-                  <Columns2 size={13} strokeWidth={1.5} aria-hidden="true" />
-                </Button>
-                <Button variant="outline"
-                  aria-label={`Split ${panel().title} down`}
-                  class="text-muted-foreground hover:bg-background/80 hover:text-foreground inline-flex h-6 w-6 items-center justify-center rounded-sm border-0 bg-transparent p-0"
-                  onClick={() =>
-                    props.update((layout) =>
-                      splitDockPanel(layout, panel().id, "bottom"),
-                    )
-                  }
-                >
-                  <Rows2 size={13} strokeWidth={1.5} aria-hidden="true" />
-                </Button>
-              </div>
-            )}
-          </Show>
+                  </Show>
+                  <Button
+                    variant="ghost"
+                    aria-label={`Split ${panel().title} down`}
+                    title="Split down"
+                    class="text-muted-foreground hover:bg-accent hover:text-foreground size-7 rounded-sm p-0"
+                    onClick={() =>
+                      props.update((layout) =>
+                        splitDockPanel(layout, panel().id, "bottom"),
+                      )
+                    }
+                  >
+                    <Rows2 size={13} strokeWidth={1.5} aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+            </Show>
+          </div>
+          <div
+            ref={(element) => {
+              tools = element;
+            }}
+            class="ms-auto max-w-full min-w-0 overflow-x-auto"
+          />
         </div>
         <div class="relative min-h-0 flex-1 overflow-hidden">
           <For each={tabIds()}>
@@ -228,7 +308,11 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                   keepMounted
                   class="h-full min-h-0 w-full overflow-hidden pt-0"
                 >
-                  {initialPanel ? props.renderPanel(initialPanel) : null}
+                  <PanelToolsHost
+                    value={() => (activeTab() === panelId ? tools : undefined)}
+                  >
+                    {initialPanel ? props.renderPanel(initialPanel) : null}
+                  </PanelToolsHost>
                 </TabsPanel>
               );
             }}
@@ -244,7 +328,8 @@ function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
   const childIds = createMemo(() =>
     props.split().children.map((child) => child.id),
   );
-  const orientation = () => props.split().orientation;
+  const orientation = () =>
+    props.stacked ? "vertical" : props.split().orientation;
 
   return (
     <Resizable
@@ -277,6 +362,7 @@ function DockSplitView(props: ViewProps & { split: () => DockSplitNode }) {
             >
               <DockNodeView
                 layout={props.layout}
+                stacked={props.stacked}
                 update={props.update}
                 nodeId={childId}
                 renderPanel={props.renderPanel}
@@ -302,6 +388,7 @@ function DockNodeView(props: ViewProps & { nodeId: string }) {
           fallback={
             <DockGroupView
               layout={props.layout}
+              stacked={props.stacked}
               update={props.update}
               group={() => current() as DockGroupNode}
               renderPanel={props.renderPanel}
@@ -310,6 +397,7 @@ function DockNodeView(props: ViewProps & { nodeId: string }) {
         >
           <DockSplitView
             layout={props.layout}
+            stacked={props.stacked}
             update={props.update}
             split={() => current() as DockSplitNode}
             renderPanel={props.renderPanel}
@@ -332,6 +420,7 @@ export function Dock(props: DockProps) {
     "layout",
     "onLayoutChange",
     "renderPanel",
+    "stacked",
     "empty",
     "class",
   );
@@ -370,6 +459,7 @@ export function Dock(props: DockProps) {
         {(id) => (
           <DockNodeView
             layout={layout}
+            stacked={props.stacked}
             update={update}
             nodeId={id()}
             renderPanel={props.renderPanel}

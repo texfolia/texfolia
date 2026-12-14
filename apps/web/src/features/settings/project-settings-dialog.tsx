@@ -1,4 +1,4 @@
-import { Search, X } from "@lucide/solid";
+import { Search, Settings as SettingsIcon, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import {
   compileEngines,
@@ -148,7 +148,16 @@ function themeColors(key: string) {
 export function ProjectSettingsTrigger(props: {
   controller: SettingsDialogController;
 }) {
-  return <DialogTrigger controller={props.controller}>Settings</DialogTrigger>;
+  return (
+    <DialogTrigger
+      controller={props.controller}
+      aria-label="Settings"
+      title="Settings"
+    >
+      <SettingsIcon aria-hidden="true" />
+      <span class="hidden sm:inline">Settings</span>
+    </DialogTrigger>
+  );
 }
 
 export function ProjectSettingsDialog(props: {
@@ -194,7 +203,7 @@ function SettingsBody(props: {
       }}
       class="min-h-0 flex-1"
     >
-      <header class="border-border flex items-center gap-4 border-b px-4">
+      <header class="border-border flex items-center gap-2 border-b px-3 sm:gap-4 sm:px-4">
         <DialogTitle class="py-3 text-base font-semibold">Settings</DialogTitle>
         <DialogDescription class="sr-only">
           Project settings are saved in texfolia.toml and take precedence over
@@ -204,7 +213,10 @@ function SettingsBody(props: {
           <TabsTab value="user">User</TabsTab>
           <TabsTab value="project">Project</TabsTab>
         </TabsList>
-        <DialogClose aria-label="Close settings" class="ms-auto">
+        <DialogClose
+          aria-label="Close settings"
+          class="ms-auto size-8 shrink-0 border-0 p-0"
+        >
           <X aria-hidden="true" />
         </DialogClose>
       </header>
@@ -218,7 +230,7 @@ function SettingsBody(props: {
       </Show>
       <For each={["user", "project"] as const}>
         {(scope) => (
-          <TabsPanel value={scope} class="flex min-h-0 flex-1 p-0">
+          <TabsPanel value={scope} class="flex min-h-0 min-w-0 flex-1 p-0">
             <ScopeSettings
               scope={scope}
               query={props.query}
@@ -238,6 +250,7 @@ function ScopeSettings(props: {
   onQuery: (query: string) => void;
   onError: (message: string) => void;
 }) {
+  const project = useProject();
   const results = createMemo(() => searchSettings(props.scope, props.query));
   const [chosen, setChosen] = createSignal<string | null>(null);
   const selected = createMemo(() => {
@@ -251,12 +264,12 @@ function ScopeSettings(props: {
 
   return (
     <Tabs
-      orientation="vertical"
+      orientation={project.compact() ? "horizontal" : "vertical"}
       value={selected()}
       onValueChange={(value) => setChosen(value)}
-      class="min-h-0 flex-1"
+      class="min-h-0 min-w-0 flex-1"
     >
-      <aside class="border-border flex w-60 shrink-0 flex-col gap-3 border-e p-3">
+      <aside class="border-border flex min-w-0 shrink-0 flex-col gap-2 border-b p-3 md:w-60 md:gap-3 md:border-e md:border-b-0">
         <Field>
           <FieldLabel class="sr-only">Search settings</FieldLabel>
           <InputGroup>
@@ -276,13 +289,13 @@ function ScopeSettings(props: {
           aria-label={
             props.scope === "user" ? "User settings" : "Project settings"
           }
-          class="border-e-0"
+          class="gap-1 overflow-x-auto border-e-0 border-b-0"
         >
           <For each={results()} keyed={(result) => result.section.id}>
             {(result) => (
               <TabsTab
                 value={result().section.id}
-                class="data-selected:bg-muted justify-between rounded-md border-e-0"
+                class="data-selected:bg-muted shrink-0 justify-between rounded-md border-e-0 border-b-0 whitespace-nowrap"
               >
                 {result().section.title}
                 <Show when={props.query}>
@@ -304,7 +317,7 @@ function ScopeSettings(props: {
         {(result) => (
           <TabsPanel
             value={result().section.id}
-            class="min-h-0 flex-1 overflow-y-auto p-6"
+            class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 md:p-6"
           >
             <h3 class="mb-4 text-lg font-semibold">{result().section.title}</h3>
             <div class="divide-divider grid divide-y">
@@ -354,7 +367,7 @@ function SettingSelect(props: {
             props.onChange(value);
         }}
       >
-        <SelectTrigger class="w-64 justify-between">
+        <SelectTrigger class="w-full max-w-64 justify-between">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -636,7 +649,7 @@ function ThemeSetting(props: {
         </h4>
         <p class="text-muted-foreground text-sm">{props.entry.description}</p>
       </div>
-      <div class="grid gap-4 md:grid-cols-[16rem_1fr]">
+      <div class="grid min-w-0 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <ThemePickerRoot
           aria-labelledby={titleId}
           value={props.value}
@@ -666,7 +679,7 @@ function ThemeSetting(props: {
             )}
           </For>
         </ThemePickerRoot>
-        <figure class="grid content-start gap-2">
+        <figure class="grid min-w-0 content-start gap-2">
           <pre
             style={themeColors(shown())}
             class="border-border overflow-x-auto rounded-md border bg-(--theme-background) p-3 font-mono text-xs leading-5 text-(--theme-foreground)"

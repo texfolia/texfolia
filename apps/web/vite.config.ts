@@ -28,4 +28,13 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ["@ui-sdk/core"],
   },
+  // The worker pre-bundles its dependencies too, and the client settings above
+  // don't reach it. @ui-sdk/solid ships JSX that only the Solid plugin compiles.
+  environments: {
+    ssr: {
+      optimizeDeps: {
+        exclude: ["@ui-sdk/core", "@ui-sdk/solid"],
+      },
+    },
+  },
 });

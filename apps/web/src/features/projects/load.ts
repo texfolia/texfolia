@@ -49,6 +49,23 @@ async function requireSession(redirectTo: string) {
   return { db: event.locals.web.db, userId: session.user.id };
 }
 
+export type ProjectPerson = {
+  id: string;
+  name: string;
+  image: string | null;
+  role: string;
+};
+
+/** A row of the projects list; `changedAt` is when a trashed one was deleted. */
+export type ProjectRow = {
+  id: string;
+  name: string;
+  canManage: boolean;
+  tags: string[];
+  people: ProjectPerson[];
+  changedAt: Date;
+};
+
 export async function readProjects(redirectTo: string, cursor: string | null) {
   "use server";
   const { db, userId } = await requireSession(redirectTo);
@@ -56,7 +73,14 @@ export async function readProjects(redirectTo: string, cursor: string | null) {
   if (url.searchParams.get("view") === "trash") {
     return {
       projects: (await getTrashedProjects({ db, userId })).map(
-        ({ id, name }) => ({ id, name, canManage: true, tags: [] as string[] }),
+        ({ id, name, deletedAt }): ProjectRow => ({
+          id,
+          name,
+          canManage: true,
+          tags: [],
+          people: [],
+          changedAt: deletedAt,
+        }),
       ),
       nextCursor: null,
     };
@@ -70,12 +94,16 @@ export async function readProjects(redirectTo: string, cursor: string | null) {
     ...(paging.success ? paging.output : {}),
   });
   return {
-    projects: projects.map(({ id, name, canManage, tags }) => ({
-      id,
-      name,
-      canManage,
-      tags,
-    })),
+    projects: projects.map(
+      ({ id, name, canManage, tags, people, updatedAt }): ProjectRow => ({
+        id,
+        name,
+        canManage,
+        tags,
+        people,
+        changedAt: updatedAt,
+      }),
+    ),
     nextCursor,
   };
 }

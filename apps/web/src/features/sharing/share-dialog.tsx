@@ -1,5 +1,5 @@
+import { Share } from "@lucide/solid";
 import { revalidate } from "@solidjs/router";
-import { Button } from "#/components/ui/button";
 import {
   Dialog,
   DialogBackdrop,
@@ -10,10 +10,11 @@ import {
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { projectRoleLabels, projectRoles } from "#/features/projects/roles";
 import {
   addShareLink,
@@ -112,10 +113,15 @@ function ProjectAccessSection(props: { projectId: string }) {
                       choices={roles}
                       initial={person.role}
                     />
-                    <Button variant="outline" type="submit" disabled={pending()}>
+                    <Button
+                      variant="outline"
+                      type="submit"
+                      disabled={pending()}
+                    >
                       Save access
                     </Button>
-                    <Button variant="outline"
+                    <Button
+                      variant="outline"
                       disabled={pending()}
                       aria-label={`Remove access for ${person.name}`}
                       onClick={() =>
@@ -244,7 +250,11 @@ function ProjectAccessSection(props: { projectId: string }) {
                           choices={roleOrNone}
                           initial={team.role ?? "none"}
                         />
-                        <Button variant="outline" type="submit" disabled={pending()}>
+                        <Button
+                          variant="outline"
+                          type="submit"
+                          disabled={pending()}
+                        >
                           Save team access
                         </Button>
                       </form>
@@ -287,7 +297,8 @@ function ProjectAccessSection(props: { projectId: string }) {
                       access will end.
                     </p>
                     <div class="flex gap-2">
-                      <Button variant="outline"
+                      <Button
+                        variant="outline"
                         disabled={pending()}
                         onClick={() => setTransfer(undefined)}
                       >
@@ -346,7 +357,10 @@ export function ShareDialog(props: { projectId: string }) {
 
   return (
     <Dialog open={open()} onOpenChange={(value) => setOpen(value)}>
-      <DialogTrigger>Share</DialogTrigger>
+      <DialogTrigger aria-label="Share" title="Share">
+        <Share aria-hidden="true" />
+        <span class="hidden sm:inline">Share</span>
+      </DialogTrigger>
       <DialogBackdrop />
       <DialogContent>
         <DialogTitle>Share this project</DialogTitle>
@@ -362,7 +376,8 @@ export function ShareDialog(props: { projectId: string }) {
             <div class="flex flex-wrap gap-2">
               <For each={linkTypes}>
                 {(type) => (
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     disabled={pending()}
                     onClick={() =>
                       run(async () => {
@@ -402,7 +417,8 @@ export function ShareDialog(props: { projectId: string }) {
                   <output aria-label="New share link" class="break-all">
                     {created().url}
                   </output>
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="justify-self-start"
                     onClick={async () => {
                       await navigator.clipboard.writeText(created().url);
@@ -419,7 +435,8 @@ export function ShareDialog(props: { projectId: string }) {
                 {(previous) => (
                   <li class="flex items-center justify-between gap-4 py-2">
                     <span>{previous.role}</span>
-                    <Button variant="outline"
+                    <Button
+                      variant="outline"
                       disabled={pending()}
                       onClick={() =>
                         run(async () => {

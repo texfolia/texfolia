@@ -337,7 +337,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     comment: "#6a737d",
     classProp: "#6f42c1",
     varOp: "#005cc5",
-    keyword: "#d73a49",
+    keyword: "#cf222e",
     string: "#032f62",
     name: "#22863a",
     heading: "#24292e",
