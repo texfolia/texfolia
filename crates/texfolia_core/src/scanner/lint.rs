@@ -870,9 +870,14 @@ impl<U: Unit> Scanner<'_, U> {
         }
         self.state.lints[container].first = false;
         let lint = &mut self.state.lint;
+        // A comment isn't prose, so the next event starts a new run whatever
+        // these hold. Clearing them keeps a run from before a block of
+        // comments out of the checkpoint state: otherwise a document edited
+        // above that block never matches its old state again and is rescanned
+        // to the end on every keystroke.
+        lint.last_run = None;
+        lint.run_start = 0;
         if event.kind != EventKind::Comment {
-            lint.last_run = None;
-            lint.run_start = 0;
             lint.tie = None;
         }
         lint.prev = Some(event);
@@ -1000,7 +1005,8 @@ impl<U: Unit> Scanner<'_, U> {
                 };
                 lint.run_start = event.span.from;
             }
-        } else if event.kind != EventKind::Comment {
+        } else {
+            // Comments too: see `lint_light`.
             lint.last_run = None;
             lint.run_start = 0;
         }
