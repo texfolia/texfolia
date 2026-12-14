@@ -476,7 +476,6 @@ try {
     "read_compile_logs",
     "read_file",
     "read_finding",
-    "read_scratchpad",
     "rename_file",
     "reply_review_comment",
     "resolve_review_comment",

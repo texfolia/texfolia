@@ -141,9 +141,11 @@ jobs:
           key: ci-timings-${{ github.run_id }}
           restore-keys: ci-timings-
       - name: Test the compiler
+        timeout-minutes: 3
         if: matrix.go
         run: bun run --silent turbo run test --filter=compiler
       - name: Run unit tests
+        timeout-minutes: 3
         if: ${{ !matrix.go }}
         env:
           FILES: ${{ matrix.files }}
@@ -194,6 +196,7 @@ jobs:
       - name: Build web workspace dependencies
         run: bun run build --filter=web^...
       - name: Run suites
+        timeout-minutes: 3
         env:
           SUITES: ${{ matrix.suites }}
           OUTPUT: ${{ runner.temp }}/timings/suites-${{ strategy.job-index }}.json
@@ -281,6 +284,7 @@ jobs:
           fi
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Run engine suites
+        timeout-minutes: 3
         env:
           SUITES: ${{ fromJSON(needs.select.outputs.plan)['engine-suites'] }}
         run: |
@@ -299,7 +303,7 @@ jobs:
           preview=$!
           trap 'kill "$preview" 2>/dev/null || true' EXIT
           if ! timeout 30 sh -c 'until curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; do sleep 1; done' ||
-             ! bun run test:e2e; then
+             ! timeout 180 bun run test:e2e; then
             cat "$RUNNER_TEMP/web-preview.log"
             exit 1
           fi
@@ -378,6 +382,7 @@ jobs:
           fi
           timeout 60 sh -c 'until docker exec "$COMPILER_CONTAINER" compiler healthcheck; do sleep 1; done'
       - name: Compile real documents and attack the sandbox
+        timeout-minutes: 3
         working-directory: apps/compiler
         run: '"$RUNNER_TEMP/integration.test" -test.run Integration -test.count 1 -test.v'
       - name: Fail on unreaped compiler processes

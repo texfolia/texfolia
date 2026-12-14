@@ -14,7 +14,8 @@ fi
 
 hash=$({
 	printf '%s\n' "$stage"
-	# The log parser's fixtures (testdata/latexlog) aren't in the image.
-	find texlive.profile testdata -type f -not -path 'testdata/latexlog/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+	# Only the files the stage uses. Test fixtures elsewhere in testdata must
+	# not change the tag, or every pull request rebuilds TeX Live from source.
+	sha256sum testdata/warmup.tex texlive.profile
 } | sha256sum | cut -c 1-12)
 echo "$year-$hash"
