@@ -7,22 +7,22 @@ import { organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 
-import { createDb } from "#/db";
-import * as schema from "#/db/schema";
-import { aiEntitlement } from "#/features/billing/entitlements";
+import { createDb } from "~/db";
+import * as schema from "~/db/schema";
+import { aiEntitlement } from "~/features/billing/entitlements";
 import {
   getAiSettings,
   reconcileAiUsage,
   reserveAiRequest,
-} from "#/features/billing/metering";
-import { aiMarkup, plans, usagePrices } from "#/features/billing/plans";
-import { withPrepaidCompile } from "#/features/billing/prepaid-compile.server";
+} from "~/features/billing/metering";
+import { aiMarkup, plans, usagePrices } from "~/features/billing/plans";
+import { withPrepaidCompile } from "~/features/billing/prepaid-compile.server";
 import {
   prepaidStripeEvent,
   reconcileAutoRefills,
   saveAutoRefill,
   startTopUp,
-} from "#/features/billing/prepaid-payments.server";
+} from "~/features/billing/prepaid-payments.server";
 import {
   aiPrice,
   bytesPerGb,
@@ -31,16 +31,16 @@ import {
   overageUnits,
   scaleCost,
   unitRate,
-} from "#/features/billing/prepaid-pricing";
+} from "~/features/billing/prepaid-pricing";
 import {
   getPrepaidOverview,
   type BillingScope,
   reservePrepaidUsage,
   settlePrepaidUsage,
   trackStorageChange,
-} from "#/features/billing/prepaid.server";
-import { createBillingPlugin } from "#/features/billing/stripe";
-import { BillingError } from "#/features/billing/usage";
+} from "~/features/billing/prepaid.server";
+import { createBillingPlugin } from "~/features/billing/stripe";
+import { BillingError } from "~/features/billing/usage";
 
 import { testDatabase } from "./test-database";
 
@@ -232,7 +232,7 @@ try {
   // same wrapper serves both API and saved-project compilation.
   const compile = withPrepaidCompile<string>(
     async () => {
-      throw new (await import("#/features/builds/types")).HttpError(
+      throw new (await import("~/features/builds/types")).HttpError(
         422,
         "LaTeX failed",
         "",

@@ -1,4 +1,4 @@
-import { maxPdfBytes } from "#/features/builds/build-schema";
+import { maxPdfBytes } from "~/features/builds/build-schema";
 
 /**
  * A PDF on its way to storage. It keeps every byte that has arrived, so a

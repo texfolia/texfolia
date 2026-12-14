@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   member,
   organization,
@@ -14,12 +14,12 @@ import {
   team,
   teamMember,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 import {
   deletionNotice,
   invalidateProjectAccess,
-} from "#/features/projects/live";
-import type { ProjectRole } from "#/features/projects/roles";
+} from "~/features/projects/live";
+import type { ProjectRole } from "~/features/projects/roles";
 
 import {
   lockProject,

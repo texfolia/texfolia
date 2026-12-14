@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import * as v from "valibot";
 
-import { nodeNameSchema } from "#/features/projects/path-policy";
-import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
+import { nodeNameSchema } from "~/features/projects/path-policy";
+import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
 
 import type { ProjectNode } from "./paths";
 import {

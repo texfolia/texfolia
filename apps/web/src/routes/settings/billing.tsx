@@ -3,17 +3,19 @@ import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { plans } from "#/features/billing/plans";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { plans } from "~/features/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,
-} from "#/features/billing/subscription-status";
-import { loadBilling, saveOrganizationCap } from "#/features/settings/billing";
-import { PrepaidBilling } from "#/features/settings/prepaid-billing";
-import { SettingsFrame } from "#/features/settings/settings-frame";
-import { authClient } from "#/lib/auth/client";
+} from "~/features/billing/subscription-status";
+import { loadBilling, saveOrganizationCap } from "~/features/settings/billing";
+import { PrepaidBilling } from "~/features/settings/prepaid-billing";
+import { SettingsFrame } from "~/features/settings/settings-frame";
+import { authClient } from "~/lib/auth/client";
+
+import styles from "~/styles/settings.module.css";
 
 const usd = (amount: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -129,17 +131,16 @@ export default function Billing() {
   }
 
   return (
-    <SettingsFrame>
-      <h1 class="text-3xl font-semibold">Billing</h1>
+    <SettingsFrame title="Billing">
       <Show
         when={details()}
-        fallback={<p class="mt-4">Billing details are unavailable.</p>}
+        fallback={<p class={styles.panel}>Billing details are unavailable.</p>}
       >
         {(billing) => (
           <>
             <nav
               aria-label="Billing accounts"
-              class="mt-5 flex flex-wrap gap-4 text-sm"
+              class="flex flex-wrap gap-4 text-sm"
             >
               <a class="underline" href="/settings/billing">
                 Personal billing
@@ -165,10 +166,7 @@ export default function Billing() {
                 isPaymentIssue(billing().subscriptions[0]!.status)
               }
             >
-              <p
-                role="alert"
-                class="border-border bg-background text-foreground mt-4 rounded-lg border p-4 text-sm"
-              >
+              <p role="alert" class={styles.panel}>
                 {billing().selected?.name
                   ? `Payment issue for ${billing().selected?.name}. `
                   : "Payment issue on your personal subscription. "}
@@ -190,10 +188,8 @@ export default function Billing() {
                 }}
               />
             </Show>
-            <section class="border-border bg-background text-foreground mt-6 grid gap-4 rounded-lg border p-5">
-              <h2 class="text-lg font-semibold">
-                {billing().selected?.name ?? "Personal plan"}
-              </h2>
+            <section class={styles.panel}>
+              <h2>{billing().selected?.name ?? "Personal plan"}</h2>
               <Show
                 when={billing().canManage}
                 fallback={
@@ -213,8 +209,7 @@ export default function Billing() {
                               : `Pro costs $${plans.pro.monthlyUsd} per month.`}
                           </p>
                           <Button
-                            variant="outline"
-                            class="primary justify-self-start"
+                            class="justify-self-start"
                             disabled={pending()}
                             onClick={() => openBilling("checkout")}
                           >
@@ -233,8 +228,7 @@ export default function Billing() {
                             <p>Cancels at the end of the billing period.</p>
                           </Show>
                           <Button
-                            variant="outline"
-                            class="primary justify-self-start"
+                            class="justify-self-start"
                             disabled={pending()}
                             onClick={() => openBilling("portal")}
                           >
@@ -259,16 +253,10 @@ export default function Billing() {
                     <p>Create your organization, then choose its Team plan.</p>
                     <Field class="grid gap-1">
                       <FieldLabel>Organization name</FieldLabel>
-                      <Input
-                        class="input"
-                        name="name"
-                        maxlength={100}
-                        required
-                      />
+                      <Input name="name" maxlength={100} required />
                     </Field>
                     <Button
-                      variant="outline"
-                      class="primary justify-self-start"
+                      class="justify-self-start"
                       type="submit"
                       disabled={pending()}
                     >
@@ -301,8 +289,8 @@ export default function Billing() {
               </p>
             </section>
             <Show when={billing().selected && billing().ai}>
-              <section class="border-border bg-background text-foreground mt-6 grid gap-4 rounded-lg border p-5">
-                <h2 class="text-lg font-semibold">AI usage</h2>
+              <section class={styles.panel}>
+                <h2>AI usage</h2>
                 <p class="text-sm">
                   Members have used {usd(billing().ai!.spentDollars)} this month
                   (UTC), with {usd(billing().ai!.reservedDollars)} reserved for
@@ -323,7 +311,6 @@ export default function Billing() {
                       Organization monthly AI spend cap (USD)
                     </FieldLabel>
                     <Input
-                      class="input"
                       name="cap"
                       type="number"
                       min={0}
@@ -335,7 +322,7 @@ export default function Billing() {
                   </Field>
                   <Button
                     variant="outline"
-                    class="secondary justify-self-start"
+                    class="justify-self-start"
                     type="submit"
                     disabled={pending()}
                   >

@@ -1,15 +1,15 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { lazy, Loading, onSettled, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { useAgentThreads } from "#/features/ai/agent-threads";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { useAgentThreads } from "~/features/ai/agent-threads";
 import {
   changeAssistantPreferences,
   reconcileAssistantUsage,
-} from "#/features/projects/assistant";
+} from "~/features/projects/assistant";
 
-const AgentChat = lazy(() => import("#/features/ai/agent-chat"));
+const AgentChat = lazy(() => import("~/features/ai/agent-chat"));
 
 export function AgentPanel(props: {
   projectId: string;

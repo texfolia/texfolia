@@ -1,19 +1,19 @@
 import * as v from "valibot";
 
-import { mebibyte } from "#/features/billing/plans";
+import { mebibyte } from "~/features/billing/plans";
 import {
   maxSourcePathBytes,
   nodeNameSchema,
   pathBytes,
-} from "#/features/projects/path-policy";
+} from "~/features/projects/path-policy";
 import {
   encodeSource,
   hashSource,
   maxSourceFileBytes,
   sourceFileKind,
   sourceHashFromKey,
-} from "#/lib/storage";
-import type { DroppedFile } from "#/lib/storage/browser";
+} from "~/lib/storage";
+import type { DroppedFile } from "~/lib/storage/browser";
 
 import {
   newProjectNodePath,

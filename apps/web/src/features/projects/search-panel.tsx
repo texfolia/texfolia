@@ -1,12 +1,12 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
-import { Input } from "#/components/ui/input";
-import { createSearchWorker } from "#/features/editor/latex/workers";
-import type { ProjectSearchResult } from "#/features/projects/search";
-import { createProjectSearchClient } from "#/features/projects/search-client";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Input } from "~/components/ui/input";
+import { createSearchWorker } from "~/features/editor/latex/workers";
+import type { ProjectSearchResult } from "~/features/projects/search";
+import { createProjectSearchClient } from "~/features/projects/search-client";
 
 export function SearchPanel(props: {
   sources: (signal: AbortSignal) => Promise<{ path: string; text: string }[]>;

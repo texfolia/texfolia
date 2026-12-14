@@ -4,22 +4,22 @@ import { createHash } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createDb, type Db } from "#/db";
+import { createDb, type Db } from "~/db";
 import {
   projectCollaboration,
   projectCollaborator,
   projectNode,
   sourceGarbage,
   user,
-} from "#/db/schema";
-import { plans } from "#/features/billing/plans";
-import { projectMetadataVersion } from "#/features/projects/metadata";
+} from "~/db/schema";
+import { plans } from "~/features/billing/plans";
+import { projectMetadataVersion } from "~/features/projects/metadata";
 import {
   encodeSource,
   sourceContentSchema,
   sourceHashFromKey,
-} from "#/lib/storage";
-import { collectSourceGarbage, type SourceBucket } from "#/lib/storage/server";
+} from "~/lib/storage";
+import { collectSourceGarbage, type SourceBucket } from "~/lib/storage/server";
 
 import { readSourceTree } from "../../src/features/builds/source-tree";
 import { lockProject } from "../../src/features/projects/access";

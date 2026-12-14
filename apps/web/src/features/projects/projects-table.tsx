@@ -54,14 +54,17 @@ import {
   useContext,
 } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import type {
   ProjectAction,
   ProjectPerson,
   ProjectRow,
-} from "#/features/projects/load";
-import { createTable, renderTemplate } from "#/lib/table";
+} from "~/features/projects/load";
+import { ProjectCover } from "~/features/projects/project-cover";
+import { createTable, renderTemplate } from "~/lib/table";
+
+import styles from "~/styles/project-cards.module.css";
 
 const features = tableFeatures({
   coreReactivityFeature: storeReactivityBindings(),
@@ -208,7 +211,7 @@ function ChangedCell(props: { date: Date }) {
   const env = useEnv();
   return (
     <time
-      class="text-muted-foreground text-sm whitespace-nowrap"
+      class="text-muted-foreground whitespace-nowrap"
       datetime={props.date.toISOString()}
     >
       {env.now() === undefined ? "" : formatChanged(props.date, env.now()!)}
@@ -286,6 +289,7 @@ const columnClass: Record<string, string> = {
 };
 
 export function ProjectsTable(props: {
+  cards: boolean;
   projects: ProjectRow[];
   trashed: boolean;
   search: string;
@@ -341,86 +345,112 @@ export function ProjectsTable(props: {
         onAction: (action) => props.onAction(action),
       }}
     >
-      <table class="w-full border-separate border-spacing-0 text-sm">
-        <thead>
-          <For each={table().getHeaderGroups()}>
-            {(group) => (
-              <tr>
-                <For each={group.headers}>
-                  {(header) => {
-                    const column = header.column;
-                    const label = (): JSX.Element =>
-                      renderTemplate(
-                        column.columnDef.header,
-                        header.getContext(),
-                      );
-                    return (
-                      <th
-                        scope="col"
-                        class={[
-                          "bg-background border-border text-muted-foreground sticky top-0 z-20 h-10 border-b px-3 text-start text-xs font-medium whitespace-nowrap first:ps-6 last:pe-6",
-                          columnClass[column.id] ?? "",
-                        ]}
-                        aria-sort={
-                          column.getIsSorted() === "asc"
-                            ? "ascending"
-                            : column.getIsSorted() === "desc"
-                              ? "descending"
-                              : undefined
-                        }
-                      >
-                        <Show when={column.getCanSort()} fallback={label()}>
-                          <button
-                            type="button"
-                            class="hover:text-foreground -ms-1 inline-flex items-center gap-1 rounded px-1 py-0.5"
-                            onClick={() => column.toggleSorting()}
+      <Show
+        when={props.cards}
+        fallback={
+          <table class="w-full border-separate border-spacing-0 text-[length:var(--ui-font-size)]">
+            <thead>
+              <For each={table().getHeaderGroups()}>
+                {(group) => (
+                  <tr>
+                    <For each={group.headers}>
+                      {(header) => {
+                        const column = header.column;
+                        const label = (): JSX.Element =>
+                          renderTemplate(
+                            column.columnDef.header,
+                            header.getContext(),
+                          );
+                        return (
+                          <th
+                            scope="col"
+                            class={[
+                              "bg-background border-border text-muted-foreground sticky top-0 z-20 h-9 border-b px-3 text-start text-xs font-medium whitespace-nowrap first:ps-4 last:pe-4",
+                              columnClass[column.id] ?? "",
+                            ]}
+                            aria-sort={
+                              column.getIsSorted() === "asc"
+                                ? "ascending"
+                                : column.getIsSorted() === "desc"
+                                  ? "descending"
+                                  : undefined
+                            }
                           >
-                            {label()}
-                            <Switch>
-                              <Match when={column.getIsSorted() === "asc"}>
-                                <ArrowUp aria-hidden="true" class="size-3.5" />
-                              </Match>
-                              <Match when={column.getIsSorted() === "desc"}>
-                                <ArrowDown
-                                  aria-hidden="true"
-                                  class="size-3.5"
-                                />
-                              </Match>
-                            </Switch>
-                          </button>
-                        </Show>
-                      </th>
-                    );
-                  }}
-                </For>
-              </tr>
-            )}
-          </For>
-        </thead>
-        <tbody>
+                            <Show when={column.getCanSort()} fallback={label()}>
+                              <button
+                                type="button"
+                                class="hover:text-foreground -ms-1 inline-flex items-center gap-1 rounded px-1 py-0.5"
+                                onClick={() => column.toggleSorting()}
+                              >
+                                {label()}
+                                <Switch>
+                                  <Match when={column.getIsSorted() === "asc"}>
+                                    <ArrowUp
+                                      aria-hidden="true"
+                                      class="size-3.5"
+                                    />
+                                  </Match>
+                                  <Match when={column.getIsSorted() === "desc"}>
+                                    <ArrowDown
+                                      aria-hidden="true"
+                                      class="size-3.5"
+                                    />
+                                  </Match>
+                                </Switch>
+                              </button>
+                            </Show>
+                          </th>
+                        );
+                      }}
+                    </For>
+                  </tr>
+                )}
+              </For>
+            </thead>
+            <tbody>
+              <For each={table().getRowModel().rows} keyed={(row) => row.id}>
+                {(row) => (
+                  <tr class="group hover:bg-muted/60 relative">
+                    <For each={row().getAllCells()}>
+                      {(cell) => (
+                        <td
+                          class={[
+                            "border-border border-b px-3 py-2 align-middle first:ps-4 last:pe-4",
+                            columnClass[cell.column.id] ?? "",
+                          ]}
+                        >
+                          {renderTemplate(
+                            cell.column.columnDef.cell,
+                            cell.getContext(),
+                          )}
+                        </td>
+                      )}
+                    </For>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        }
+      >
+        <ul class={styles.cards} aria-label="Project cards">
           <For each={table().getRowModel().rows} keyed={(row) => row.id}>
             {(row) => (
-              <tr class="group hover:bg-muted/60 relative">
-                <For each={row().getAllCells()}>
-                  {(cell) => (
-                    <td
-                      class={[
-                        "border-border border-b px-3 py-3 align-middle first:ps-6 last:pe-6",
-                        columnClass[cell.column.id] ?? "",
-                      ]}
-                    >
-                      {renderTemplate(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
-                    </td>
-                  )}
-                </For>
-              </tr>
+              <li>
+                <ProjectCover id={row().original.id} />
+                <div class="flex items-center justify-between gap-2 px-3 pt-2.5 pb-2">
+                  <NameCell project={row().original} />
+                  <ActionsCell project={row().original} />
+                </div>
+                <div class="mt-auto flex items-center justify-between gap-2 px-3 pb-3 text-xs">
+                  <ChangedCell date={row().original.changedAt} />
+                  <People people={row().original.people} />
+                </div>
+              </li>
             )}
           </For>
-        </tbody>
-      </table>
+        </ul>
+      </Show>
       <Show when={!table().getRowModel().rows.length}>
         <p class="text-muted-foreground px-6 py-16 text-center text-sm">
           {props.search.trim()

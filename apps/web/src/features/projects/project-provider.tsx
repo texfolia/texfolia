@@ -30,48 +30,48 @@ import {
   startDockPanelDrag,
   type DockLayout,
   type DockPanel,
-} from "#/components/dock/dock";
-import { CollaborationConnection } from "#/features/collaboration/connection";
-import { CollaborativeDocuments } from "#/features/collaboration/documents";
-import { requestCompilation } from "#/features/compile/compile-project";
-import { ProjectBuildEvents } from "#/features/compile/project-build-events";
-import { buildFileUrl, isCurrentBuild } from "#/features/compile/shared-pdf";
-import { fileProfile } from "#/features/editor/file-profile";
+} from "~/components/dock/dock";
+import { CollaborationConnection } from "~/features/collaboration/connection";
+import { CollaborativeDocuments } from "~/features/collaboration/documents";
+import { requestCompilation } from "~/features/compile/compile-project";
+import { ProjectBuildEvents } from "~/features/compile/project-build-events";
+import { buildFileUrl, isCurrentBuild } from "~/features/compile/shared-pdf";
+import { fileProfile } from "~/features/editor/file-profile";
 import {
   emptyAnalysis,
   type AnalyzeResponse,
   type FileDiagnostic,
-} from "#/features/editor/latex/analysis/analysis";
-import { LatexAnalyzer } from "#/features/editor/latex/analysis/analyzer";
-import { latexCompletion } from "#/features/editor/latex/analysis/completion";
-import { formatOnSave } from "#/features/editor/latex/format";
+} from "~/features/editor/latex/analysis/analysis";
+import { LatexAnalyzer } from "~/features/editor/latex/analysis/analyzer";
+import { latexCompletion } from "~/features/editor/latex/analysis/completion";
+import { formatOnSave } from "~/features/editor/latex/format";
 import {
   syncTexArtifact,
   type SyncTexBox,
-} from "#/features/editor/latex/synctex";
+} from "~/features/editor/latex/synctex";
 import {
   createSyncTexClient,
   type SyncTexClient,
-} from "#/features/editor/latex/synctex-client";
+} from "~/features/editor/latex/synctex-client";
 import {
   createAnalysisWorker,
   createSyncTexWorker,
-} from "#/features/editor/latex/workers";
-import { createProjectPdf } from "#/features/editor/project-pdf";
-import type { SourceReveal } from "#/features/editor/source-editor";
+} from "~/features/editor/latex/workers";
+import { createProjectPdf } from "~/features/editor/project-pdf";
+import type { SourceReveal } from "~/features/editor/source-editor";
 import {
   loadComments,
   type CommentSelection,
-} from "#/features/projects/comments";
-import { changeFile } from "#/features/projects/files";
-import { projectDocuments, type MemberProject } from "#/features/projects/load";
-import { projectMainFile } from "#/features/projects/main-file";
-import { projectMetadataSchema } from "#/features/projects/metadata";
-import { projectPaths } from "#/features/projects/paths";
-import { holdAccountSettings } from "#/features/settings/account-settings.browser";
-import type { AccountSettingsStore } from "#/features/settings/settings.functions";
-import { encodeSource } from "#/lib/storage";
-import { sourceUrl } from "#/lib/storage/browser";
+} from "~/features/projects/comments";
+import { changeFile } from "~/features/projects/files";
+import { projectDocuments, type MemberProject } from "~/features/projects/load";
+import { projectMainFile } from "~/features/projects/main-file";
+import { projectMetadataSchema } from "~/features/projects/metadata";
+import { projectPaths } from "~/features/projects/paths";
+import { holdAccountSettings } from "~/features/settings/account-settings.browser";
+import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+import { encodeSource } from "~/lib/storage";
+import { sourceUrl } from "~/lib/storage/browser";
 
 /** What a new texfolia.toml starts with, before its first key. */
 const newConfigText = `# Texfolia project settings, shared by everyone in this project and read by
@@ -92,6 +92,7 @@ export type ProjectSession = {
 export type ProjectFile = MemberProject["documents"][number];
 
 type ProjectState = {
+  gitBranch: string | null;
   nodes: MemberProject["nodes"];
   canWrite: boolean;
   canComment: boolean;
@@ -149,6 +150,7 @@ function createProjectValue(data: MemberProject) {
 
   const [state, setState] = createStore<ProjectState>({
     nodes: data.nodes,
+    gitBranch: data.gitBranch,
     canWrite: data.canWrite,
     canComment: data.canComment,
     status: "",
@@ -593,6 +595,7 @@ function createProjectValue(data: MemberProject) {
         );
         setState((s) => {
           s.nodes = next.nodes;
+          s.gitBranch = next.gitBranch ?? null;
           s.canWrite = next.canWrite;
           s.canComment = next.canComment ?? false;
         });

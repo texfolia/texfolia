@@ -2,16 +2,19 @@ import { revalidate } from "@solidjs/router";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
-import { Input } from "#/components/ui/input";
-import type { OrganizationAiControls } from "#/features/billing/usage-analytics";
-import { formatUsd } from "#/features/billing/usage-format";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
+import type { OrganizationAiControls } from "~/features/billing/usage-analytics";
+import { formatUsd } from "~/features/billing/usage-format";
 import {
   changeUsageControls,
   loadUsage,
   type UsageControl,
-} from "#/features/settings/usage";
+} from "~/features/settings/usage";
+
+import styles from "~/styles/settings.module.css";
 
 export function UsageControls(props: {
   dollars: number;
@@ -42,8 +45,8 @@ export function UsageControls(props: {
   }
 
   return (
-    <section class="border-border grid gap-4 rounded border p-4">
-      <h2 class="text-lg font-semibold">AI controls</h2>
+    <section class={styles.panel}>
+      <h2>AI controls</h2>
       <form
         class="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
@@ -63,7 +66,6 @@ export function UsageControls(props: {
           <FieldLabel>Monthly cap (USD)</FieldLabel>
           <Input
             type="number"
-            class="input"
             name="dollars"
             defaultValue={String(props.dollars)}
             min="0"
@@ -71,12 +73,7 @@ export function UsageControls(props: {
             required
           />
         </Field>
-        <Button
-          variant="outline"
-          class="primary"
-          type="submit"
-          disabled={pending()}
-        >
+        <Button type="submit" disabled={pending()}>
           Save cap
         </Button>
       </form>
@@ -99,8 +96,8 @@ export function UsageControls(props: {
                 });
               }}
             >
-              <Field class="flex items-center gap-2">
-                <Checkbox
+              <Field class="flex flex-row items-center gap-2">
+                <Switch
                   name="visible"
                   defaultChecked={team().controls.privateChatTitlesVisible}
                 />
@@ -110,7 +107,7 @@ export function UsageControls(props: {
               </Field>
               <Button
                 variant="outline"
-                class="secondary justify-self-start"
+                class="justify-self-start"
                 type="submit"
                 disabled={pending()}
               >
@@ -138,8 +135,8 @@ export function UsageControls(props: {
                 >
                   <fieldset class="grid gap-2">
                     <legend class="font-medium">Allowed models</legend>
-                    <Field class="flex items-center gap-2">
-                      <Checkbox
+                    <Field class="flex flex-row items-center gap-2">
+                      <Switch
                         name="all"
                         defaultChecked={team().controls.allowedModels === null}
                       />
@@ -148,7 +145,7 @@ export function UsageControls(props: {
                     <div class="grid max-h-48 gap-2 overflow-auto">
                       <For each={models()}>
                         {(model) => (
-                          <Field class="flex items-center gap-2">
+                          <Field class="flex flex-row items-center gap-2">
                             <Checkbox
                               name="models"
                               value={model.id}
@@ -157,7 +154,7 @@ export function UsageControls(props: {
                                   model.id,
                                 ) ?? false
                               }
-                              class="border-control-strong grid size-6 shrink-0 place-items-center rounded border"
+                              class="shrink-0"
                             />
                             <FieldLabel>{model.name}</FieldLabel>
                           </Field>
@@ -167,7 +164,7 @@ export function UsageControls(props: {
                   </fieldset>
                   <Button
                     variant="outline"
-                    class="secondary justify-self-start"
+                    class="justify-self-start"
                     type="submit"
                     disabled={pending()}
                   >
@@ -205,15 +202,14 @@ export function UsageControls(props: {
                         <Input
                           type="number"
                           name="cap"
-                          class="input"
                           defaultValue={String(member.monthlyCapDollars ?? "")}
                           min="0"
                           step="0.01"
                           placeholder="Use organization cap"
                         />
                       </Field>
-                      <Field class="flex items-center gap-2">
-                        <Checkbox
+                      <Field class="flex flex-row items-center gap-2">
+                        <Switch
                           name="enabled"
                           defaultChecked={member.assistantEnabled}
                         />
@@ -221,7 +217,6 @@ export function UsageControls(props: {
                       </Field>
                       <Button
                         variant="outline"
-                        class="secondary"
                         type="submit"
                         disabled={pending()}
                       >

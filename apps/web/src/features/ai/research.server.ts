@@ -1,11 +1,11 @@
 import * as v from "valibot";
 
-import { parseReferenceId } from "#/features/editor/latex/analysis/bibtex";
+import { parseReferenceId } from "~/features/editor/latex/analysis/bibtex";
 import {
   lookupReference,
   userAgent,
-} from "#/features/references/references.server";
-import { readBoundedText } from "#/lib/read-bounded-text";
+} from "~/features/references/references.server";
+import { readBoundedText } from "~/lib/read-bounded-text";
 
 export type ScholarlySource = "crossref" | "arxiv" | "semantic-scholar";
 

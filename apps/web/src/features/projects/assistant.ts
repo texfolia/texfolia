@@ -1,33 +1,33 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { readAssistantResponse } from "#/features/ai/assistant-client";
+import { readAssistantResponse } from "~/features/ai/assistant-client";
 import {
   assistantRequest,
   reconcileAssistant,
-} from "#/features/ai/assistant.server";
+} from "~/features/ai/assistant.server";
 import {
   assistantConfiguration,
   runAssistant,
   updateAiPreferences,
-} from "#/features/ai/chat.server";
-import { aiConfig } from "#/features/ai/gateway.server";
+} from "~/features/ai/chat.server";
+import { aiConfig } from "~/features/ai/gateway.server";
 import {
   aiConfigurationSchema,
   aiPreferencesSchema,
-} from "#/features/ai/schema";
+} from "~/features/ai/schema";
 import {
   threadActionSchema,
   threadHistorySchema,
   threadListSchema,
-} from "#/features/ai/threads";
+} from "~/features/ai/threads";
 import {
   listAssistantThreads,
   manageAssistantThread,
   readAssistantThread,
-} from "#/features/ai/threads.server";
-import { projectIdSchema } from "#/features/projects/project.schema";
-import { requestEvent } from "#/lib/auth/session";
+} from "~/features/ai/threads.server";
+import { projectIdSchema } from "~/features/projects/project.schema";
+import { requestEvent } from "~/lib/auth/session";
 
 function assistantContext(input: string) {
   const { projectId } = v.parse(projectIdSchema, { projectId: input });

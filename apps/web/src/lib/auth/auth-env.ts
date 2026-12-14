@@ -1,4 +1,4 @@
-// Imported by vite.config.ts too, so it must not use the #/ path alias.
+// Imported by vite.config.ts too, so it must not use the ~/ path alias.
 
 /**
  * Sign-in can't work without these. If one is missing, the app would still start

@@ -12,10 +12,10 @@ import {
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
-import { SelectField } from "#/components/select-field";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { projectRoleLabels, projectRoles } from "#/features/projects/roles";
+import { SelectField } from "~/components/select-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { projectRoleLabels, projectRoles } from "~/features/projects/roles";
 import {
   addShareLink,
   changeAccess,
@@ -23,7 +23,7 @@ import {
   loadProjectAccess,
   removeShareLink,
   type AccessAction,
-} from "#/features/projects/sharing";
+} from "~/features/projects/sharing";
 
 const linkTypes = [
   { role: "viewer", label: "Create view link" },

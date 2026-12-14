@@ -1,0 +1,100 @@
+@import "./layers.module.css";
+
+@layer components {
+  .panes {
+    &[data-sidebar] > .sidebar {
+      @apply absolute inset-0;
+    }
+    &[data-sidebar] > :is(.main, [data-slot="resizable-handle"]) {
+      visibility: hidden;
+    }
+  }
+
+  .workspace {
+    @apply font-sans antialiased;
+    &
+      :where(
+        .actions,
+        .footer [data-slot="toolbar"],
+        .footer [data-slot="toggle-group"]
+      ) {
+      @apply shrink-0 flex-nowrap gap-0 border-0 bg-transparent p-0 sm:gap-0.5;
+
+      & > button {
+        @apply text-muted-foreground m-0 inline-flex h-9.5 w-8 items-center justify-center rounded-md border-0 bg-transparent p-0 sm:size-7;
+        @media (width < 40rem) {
+          min-width: clamp(2rem, 9.7vw, 2.625rem);
+        }
+        &:hover:not(:disabled),
+        &[aria-pressed="true"] {
+          @apply bg-accent text-foreground;
+        }
+      }
+      & svg {
+        @apply size-4;
+        stroke-width: 1.6;
+      }
+    }
+
+    & .actions {
+      & [data-slot="dialog-shortcut"] {
+        @apply text-muted-foreground m-0 text-xs;
+      }
+      & > button {
+        @apply text-foreground w-auto gap-[0.45rem] text-[0.8125rem] font-medium sm:w-auto sm:min-w-7 sm:px-2;
+        @media (width < 40rem) {
+          min-width: clamp(2rem, 8.75vw, 2.5rem);
+        }
+      }
+      & > button[data-variant="solid"] {
+        @apply text-primary-foreground ml-1 h-8.5 gap-1 px-1.5 sm:h-7 sm:gap-1.5 sm:px-2.5;
+        background: var(--primary);
+        &:hover:not(:disabled) {
+          color: var(--primary-foreground);
+          background: color-mix(in srgb, var(--primary) 90%, var(--background));
+        }
+        & svg {
+          @apply size-3.25;
+        }
+      }
+    }
+  }
+
+  .fileTree {
+    @apply max-w-none gap-0;
+
+    & [data-slot="tree-group"] {
+      @apply mt-0 gap-0;
+    }
+
+    & [data-slot="tree-label"] {
+      @apply rounded-none data-cut:opacity-50 data-moving:opacity-50;
+      &:is([data-selected], :has([data-lassoed])) {
+        @apply bg-accent;
+      }
+    }
+
+    & [data-slot="tree-item"]:focus-visible > [data-slot="tree-label"] {
+      @apply outline-ring outline-2 -outline-offset-2;
+    }
+  }
+
+  .fileTools {
+    @apply h-10 flex-nowrap gap-px border-0 bg-transparent px-1.5 py-0 sm:h-9;
+    & > button {
+      @apply text-muted-foreground inline-flex h-8 min-w-8 items-center justify-center gap-[0.4rem] rounded-md border-0 bg-transparent px-2 py-0 text-xs font-medium sm:h-7 sm:min-w-7 sm:px-1.5;
+      &:hover:not(:disabled) {
+        @apply bg-accent text-foreground;
+      }
+      & > svg {
+        @apply size-4;
+        stroke-width: 1.6;
+      }
+      @container dock (width < 52rem) {
+        & > span {
+          display: none;
+        }
+      }
+    }
+  }
+}

@@ -27,7 +27,7 @@ import {
   rateLimit,
   session,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 
 import {
   disconnectApp,

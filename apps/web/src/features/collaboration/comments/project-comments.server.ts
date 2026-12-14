@@ -2,33 +2,33 @@ import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type * as v from "valibot";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   projectComment,
   projectCommentMention,
   projectCommentThread,
   projectNode,
   user,
-} from "#/db/schema";
-import { notifyProjectCommentChanged } from "#/features/builds/client";
+} from "~/db/schema";
+import { notifyProjectCommentChanged } from "~/features/builds/client";
 import {
   type AccessibleProjectPerson,
   listProjectAccessiblePeople,
   resolveProjectMentions,
-} from "#/features/collaboration/mentions/people.server";
+} from "~/features/collaboration/mentions/people.server";
 import {
   extractMentionedUserIds,
   type ResolvedMention,
   sanitizeUnauthorizedMentions,
-} from "#/features/collaboration/mentions/tokens";
-import type { ProjectTransaction } from "#/features/projects/access";
+} from "~/features/collaboration/mentions/tokens";
+import type { ProjectTransaction } from "~/features/projects/access";
 import {
   lockProject,
   requireProjectAccess,
   shareLinkIdOf,
-} from "#/features/projects/access";
-import { projectPaths } from "#/features/projects/paths";
-import type { EmailDelivery } from "#/lib/email/delivery";
+} from "~/features/projects/access";
+import { projectPaths } from "~/features/projects/paths";
+import type { EmailDelivery } from "~/lib/email/delivery";
 
 import { decodeCommentPosition } from "./anchor";
 import {

@@ -1,7 +1,7 @@
 import type { RouteDefinition } from "@solidjs/router";
 import { httpStatus } from "@solidjs/web";
 
-import { paths } from "#/router";
+import { paths } from "~/router";
 
 export const route = {
   preload: () => httpStatus(404),

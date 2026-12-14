@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { readBoundedText } from "#/lib/read-bounded-text";
+import { readBoundedText } from "~/lib/read-bounded-text";
 
 export async function readJsonBody<T>(
   request: Request,

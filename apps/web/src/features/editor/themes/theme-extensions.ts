@@ -7,8 +7,10 @@ import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 
+import type { ClassicThemeId } from "./theme-catalog";
 import {
   catalogTheme,
+  isThemeId,
   type resolveTheme,
   type ThemeDefinition,
   type ThemeId,
@@ -171,9 +173,12 @@ function gruvboxStyles(p: {
   ];
 }
 
-function solarizedStyles(comment: string): readonly TagStyle[] {
+function solarizedStyles(
+  comment: string,
+  command: string,
+): readonly TagStyle[] {
   return [
-    { tag: [t.keyword, t.operator, t.operatorKeyword], color: "#859900" },
+    { tag: [t.keyword, t.operator, t.operatorKeyword], color: command },
     {
       tag: [
         t.name,
@@ -301,13 +306,16 @@ function vscodeStyles(p: {
   ];
 }
 
-const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
+function commandColor(id: ClassicThemeId) {
+  return catalogTheme(id).settings.syntax;
+}
+const themeStyles: Record<ClassicThemeId, readonly TagStyle[]> = {
   dracula: [
     { tag: t.comment, color: "#6272a4" },
     { tag: t.string, color: "#f1fa8c" },
     { tag: t.atom, color: "#bd93f9" },
     { tag: t.meta, color: "#f8f8f2" },
-    { tag: [t.keyword, t.operator, t.tagName], color: "#ff79c6" },
+    { tag: [t.keyword, t.operator, t.tagName], color: commandColor("dracula") },
     { tag: [t.function(t.propertyName), t.propertyName], color: "#66d9ef" },
     {
       tag: [
@@ -324,7 +332,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     comment: "#8b949e",
     classProp: "#d2a8ff",
     varOp: "#79c0ff",
-    keyword: "#ff7b72",
+    keyword: commandColor("githubDark"),
     string: "#a5d6ff",
     name: "#7ee787",
     heading: "#d2a8ff",
@@ -337,7 +345,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     comment: "#6a737d",
     classProp: "#6f42c1",
     varOp: "#005cc5",
-    keyword: "#cf222e",
+    keyword: commandColor("githubLight"),
     string: "#032f62",
     name: "#22863a",
     heading: "#24292e",
@@ -347,7 +355,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     invalid: "#cb2431",
   }),
   gruvboxDark: gruvboxStyles({
-    red: "#fb4934",
+    red: commandColor("gruvboxDark"),
     aqua: "#8ec07c",
     blue: "#83a598",
     green: "#b8bb26",
@@ -359,7 +367,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     link: "#a89984",
   }),
   gruvboxLight: gruvboxStyles({
-    red: "#9d0006",
+    red: commandColor("gruvboxLight"),
     aqua: "#427b58",
     blue: "#076678",
     green: "#79740e",
@@ -379,7 +387,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
         t.standard(t.name),
         t.regexp,
       ],
-      color: "#5e81ac",
+      color: commandColor("nord"),
     },
     {
       tag: [
@@ -452,8 +460,8 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     { tag: [t.heading5, t.heading6], color: "#5e81ac" },
     { tag: t.invalid, color: "#434c5e", borderBottom: "1px dotted #d30102" },
   ],
-  solarizedDark: solarizedStyles("#586E75"),
-  solarizedLight: solarizedStyles("#93A1A1"),
+  solarizedDark: solarizedStyles("#586E75", commandColor("solarizedDark")),
+  solarizedLight: solarizedStyles("#93A1A1", commandColor("solarizedLight")),
   tokyoNight: [
     {
       tag: [
@@ -464,7 +472,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
         t.operator,
         t.operatorKeyword,
       ],
-      color: "#bb9af7",
+      color: commandColor("tokyoNight"),
     },
     {
       tag: [
@@ -506,7 +514,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
   tokyoNightDay: [
     {
       tag: [t.keyword, t.typeName, t.operator, t.operatorKeyword],
-      color: "#007197",
+      color: commandColor("tokyoNightDay"),
     },
     {
       tag: [
@@ -555,7 +563,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     { tag: t.strikethrough, textDecoration: "line-through" },
   ],
   vscodeDark: vscodeStyles({
-    keyword: "#569cd6",
+    keyword: commandColor("vscodeDark"),
     control: "#c586c0",
     name: "#9cdcfe",
     type: "#4ec9b0",
@@ -570,7 +578,7 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
     invalid: "#ff0000",
   }),
   vscodeLight: vscodeStyles({
-    keyword: "#0000ff",
+    keyword: commandColor("vscodeLight"),
     control: "#af00db",
     name: "#0070c1",
     type: "#267f99",
@@ -588,10 +596,49 @@ const themeStyles: Record<ThemeId, readonly TagStyle[]> = {
 
 const extensions = new Map<ThemeId, Extension>();
 
+function paletteExtension(definition: ThemeDefinition) {
+  const { foreground, background, caret, syntax } = definition.settings;
+  const muted = `color-mix(in srgb, ${foreground} 78%, ${background})`;
+  return createThemeExtension(
+    {
+      ...definition,
+      settings: {
+        ...definition.settings,
+        gutterBackground: background,
+        gutterForeground: muted,
+        lineHighlight: `color-mix(in srgb, ${foreground} 5%, ${background})`,
+        selection: `color-mix(in srgb, ${caret} 25%, ${background})`,
+      },
+    },
+    [
+      {
+        tag: [t.keyword, t.typeName, t.tagName, t.heading, t.link],
+        color: syntax,
+      },
+      {
+        tag: t.string,
+        color: definition.settings.string ?? caret,
+      },
+      { tag: t.number, color: definition.settings.number ?? caret },
+      {
+        tag: [t.atom, t.variableName, t.meta],
+        color: caret,
+      },
+      { tag: [t.comment, t.bracket], color: muted },
+      { tag: t.strong, fontWeight: "bold" },
+      { tag: t.emphasis, fontStyle: "italic" },
+      { tag: t.invalid, textDecoration: "underline wavy" },
+    ],
+  );
+}
+
 export function themeExtension(id: ThemeId): Extension {
   let extension = extensions.get(id);
   if (!extension) {
-    extension = createThemeExtension(catalogTheme(id), themeStyles[id]);
+    const definition = catalogTheme(id);
+    extension = Object.hasOwn(themeStyles, id)
+      ? createThemeExtension(definition, themeStyles[id as ClassicThemeId])
+      : paletteExtension(definition);
     extensions.set(id, extension);
   }
   return extension;
@@ -611,7 +658,7 @@ export function editorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
 
 function createEditorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
   return [
-    themeExtension(theme.id),
+    isThemeId(theme.id) ? themeExtension(theme.id) : paletteExtension(theme),
     EditorView.theme({
       "&.cm-focused": { outline: "none" },
       ".cm-panels, .cm-tooltip": {

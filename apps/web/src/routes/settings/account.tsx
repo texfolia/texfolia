@@ -1,12 +1,17 @@
 import { useHead } from "@solidjs/web";
-import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { loadSettingsUser } from "#/features/settings/session";
-import { SettingsFrame } from "#/features/settings/settings-frame";
-import { authClient } from "#/lib/auth/client";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { loadSettingsUser } from "~/features/settings/session";
+import {
+  SettingsFrame,
+  SettingsGroup,
+  SettingsItem,
+} from "~/features/settings/settings-frame";
+import { authClient } from "~/lib/auth/client";
+
+import styles from "~/styles/settings.module.css";
 
 export default function Account() {
   useHead({ tag: "title", props: { children: "Account | Texfolia" } });
@@ -39,52 +44,35 @@ export default function Account() {
   }
 
   return (
-    <SettingsFrame>
-      <h1 class="text-3xl font-semibold">Account</h1>
+    <SettingsFrame title="Account">
       <Show when={account()}>
         {(user) => (
-          <>
-            <p class="text-muted-foreground mt-3">
-              Signed in as {user().email}
-            </p>
-            <form
-              class="mt-5 grid max-w-sm gap-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save(new FormData(event.currentTarget));
-              }}
-            >
-              <Field class="grid gap-2">
-                <FieldLabel>Display name</FieldLabel>
-                <Input
-                  name="name"
-                  class="input"
-                  defaultValue={user().name}
-                  required
-                />
-              </Field>
-              <Field class="grid gap-2">
-                <FieldLabel>Profile image URL</FieldLabel>
-                <Input
-                  name="image"
-                  class="input"
-                  type="url"
-                  defaultValue={user().image}
-                />
-              </Field>
-              <Button
-                variant="outline"
-                class="primary"
-                type="submit"
-                disabled={saving()}
-              >
+          <form
+            class={styles.stack}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save(new FormData(event.currentTarget));
+            }}
+          >
+            <SettingsGroup title="Profile">
+              <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <span class="font-medium">Email</span>
+                <span class="text-muted-foreground">{user().email}</span>
+              </div>
+              <SettingsItem label="Display name">
+                <Input name="name" defaultValue={user().name} required />
+              </SettingsItem>
+              <SettingsItem label="Profile image URL">
+                <Input name="image" type="url" defaultValue={user().image} />
+              </SettingsItem>
+            </SettingsGroup>
+            <div class={styles.actions}>
+              <p role="status">{status()}</p>
+              <Button type="submit" disabled={saving()}>
                 Save profile
               </Button>
-              <p class="text-sm" role="status">
-                {status()}
-              </p>
-            </form>
-          </>
+            </div>
+          </form>
         )}
       </Show>
     </SettingsFrame>

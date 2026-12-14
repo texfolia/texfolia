@@ -11,7 +11,7 @@ import {
   type MultiplexServerMessage,
   projectEventsRequest,
   protocolSearchParam,
-} from "#/features/collaboration/protocol";
+} from "~/features/collaboration/protocol";
 
 /** What a test sends about its one document; the client adds the document. */
 export type DocumentMessage =

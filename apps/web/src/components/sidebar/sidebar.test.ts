@@ -112,10 +112,22 @@ test("the sidebar renders on the server", () => {
   const html = checkServer(
     sidebar,
     { collapsible: true },
-    `<root aria-label="Projects"><content><group value="recent"><group-label>Recent</group-label><list><item><link current>Paper</link></item></list></group></content><footer></footer></root>`,
+    `<root aria-label="Projects">
+      <header><link href="/projects">Projects</link></header>
+      <content>
+        <group value="recent">
+          <group-label>Recent</group-label>
+          <list><item><link current>Paper</link></item></list>
+        </group>
+      </content>
+      <footer></footer>
+    </root>`,
   );
 
   expect(html).toContain('role="navigation"');
   expect(html).toContain('data-state="collapsed"');
+  expect(html).toContain('data-slot="sidebar-header"');
+  expect(html).toContain('data-slot="sidebar-content"');
+  expect(html).toContain('data-slot="sidebar-footer"');
   expect(html).toContain('aria-current="page"');
 });

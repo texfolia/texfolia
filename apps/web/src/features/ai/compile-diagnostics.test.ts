@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import type { Diagnostic } from "#/features/compile/diagnostics-schema";
+import type { Diagnostic } from "~/features/compile/diagnostics-schema";
 
 import {
   chooseDiagnostics,

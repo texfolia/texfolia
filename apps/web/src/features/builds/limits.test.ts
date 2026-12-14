@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
-import { unknownEngineTiming } from "#/features/compile/telemetry-schema";
+import { unknownEngineTiming } from "~/features/compile/telemetry-schema";
 
 import {
   checkCompileAdmission,

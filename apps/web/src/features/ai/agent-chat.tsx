@@ -8,22 +8,22 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
-import { SelectField } from "#/components/select-field";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { responseError } from "#/features/ai/assistant-client";
-import type { AiConfiguration } from "#/features/ai/schema";
+import { SelectField } from "~/components/select-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { responseError } from "~/features/ai/assistant-client";
+import type { AiConfiguration } from "~/features/ai/schema";
 import {
   sendLatestMessage,
   threadModeSchema,
   threadVisibilitySchema,
   type AssistantThread,
   type StoredMessage,
-} from "#/features/ai/threads";
+} from "~/features/ai/threads";
 import {
   readAssistantHistory,
   type ThreadAction,
-} from "#/features/projects/assistant";
+} from "~/features/projects/assistant";
 
 type Message = UIMessage;
 
@@ -198,7 +198,6 @@ export default function AgentChat(props: {
           <Field class="grid gap-1">
             <FieldLabel>Chat title</FieldLabel>
             <Input
-              class="input"
               name="title"
               defaultValue={props.history.thread.title}
               required
@@ -239,7 +238,7 @@ export default function AgentChat(props: {
           />
           <Button
             variant="outline"
-            class="secondary justify-self-start"
+            class="justify-self-start"
             type="submit"
             disabled={active() || pending()}
           >
@@ -256,7 +255,7 @@ export default function AgentChat(props: {
             fallback={
               <Button
                 variant="outline"
-                class="secondary mt-3"
+                class="mt-3"
                 disabled={active()}
                 onClick={() => setRemove(true)}
               >
@@ -267,16 +266,10 @@ export default function AgentChat(props: {
             <div class="mt-3 grid gap-2">
               <p>Delete this chat and its messages?</p>
               <div class="flex gap-2">
-                <Button
-                  variant="outline"
-                  class="secondary"
-                  onClick={() => setRemove(false)}
-                >
+                <Button variant="outline" onClick={() => setRemove(false)}>
                   Cancel
                 </Button>
                 <Button
-                  variant="outline"
-                  class="primary"
                   disabled={active()}
                   onClick={() => props.onChange({ kind: "delete", id })}
                 >
@@ -367,19 +360,17 @@ export default function AgentChat(props: {
       >
         <Field class="grid gap-1">
           <FieldLabel>Message</FieldLabel>
-          <Textarea class="input" name="message" maxlength={32768} required />
+          <Textarea name="message" maxlength={32768} required />
         </Field>
         <div class="flex gap-2">
           <Button
-            variant="outline"
-            class="primary"
             type="submit"
             disabled={!props.config.enabled || active() || pending()}
           >
             Send message
           </Button>
           <Show when={active()}>
-            <Button variant="outline" class="secondary" onClick={stop}>
+            <Button variant="outline" onClick={stop}>
               Stop reply
             </Button>
           </Show>

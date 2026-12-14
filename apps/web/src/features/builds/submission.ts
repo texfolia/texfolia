@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { jobIdSchema } from "#/features/builds/build-schema";
+import { jobIdSchema } from "~/features/builds/build-schema";
 
 import { type BuildInput, buildInputSchema } from "./build-input";
 import type {

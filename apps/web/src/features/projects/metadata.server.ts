@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { projectGit, type projectNode } from "#/db/schema";
-import { commentsVersion } from "#/features/collaboration/comments/project-comments.server";
+import type { Db } from "~/db";
+import { projectGit, type projectNode } from "~/db/schema";
+import { commentsVersion } from "~/features/collaboration/comments/project-comments.server";
 
 import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
 
@@ -84,11 +84,11 @@ export async function getProjectMetadata({
   const [rows, comments, git] = await Promise.all([
     liveNodes(db, projectId),
     signedIn ? commentsVersion(db, projectId, access.canComment) : undefined,
-    signedIn ? gitVersion(db, projectId) : undefined,
+    signedIn ? gitState(db, projectId) : undefined,
   ]);
   return {
     ...metadataOf(rows, access),
     commentsVersion: comments,
-    gitVersion: git,
+    ...git,
   };
 }

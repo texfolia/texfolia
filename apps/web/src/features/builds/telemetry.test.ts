@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import * as v from "valibot";
 
-import { jobTimingSchema } from "#/features/compile/telemetry-schema";
+import { jobTimingSchema } from "~/features/compile/telemetry-schema";
 
 import { parseEngineTiming } from "./compiler";
 

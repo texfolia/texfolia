@@ -4,8 +4,8 @@ import * as v from "valibot";
 import {
   getAccountAiSettings,
   saveAccountAiSettings,
-} from "#/features/settings/account-settings.server";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+} from "~/features/settings/account-settings.server";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
 
 async function settingsSession() {
   const event = requestEvent();

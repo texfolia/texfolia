@@ -3,34 +3,34 @@ import { parseConfig } from "@texfolia/lint";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   project,
   projectCollaborator,
   projectShareGrant,
   projectShareLink,
   user,
-} from "#/db/schema";
-import { projectPlan } from "#/features/billing/entitlements";
+} from "~/db/schema";
+import { projectPlan } from "~/features/billing/entitlements";
 import {
   lockManagedProject as lockManaged,
   readProjectAccess,
   type ProjectTransaction,
   sharePrincipal,
-} from "#/features/projects/access";
+} from "~/features/projects/access";
 import {
   invalidateProjectAccess,
   type LiveProjects,
-} from "#/features/projects/live";
-import { projectPaths } from "#/features/projects/paths";
-import type { ProjectRole } from "#/features/projects/roles";
+} from "~/features/projects/live";
+import { projectPaths } from "~/features/projects/paths";
+import type { ProjectRole } from "~/features/projects/roles";
 import type {
   EmailDelivery,
   EmailNotificationStatus,
-} from "#/lib/email/delivery";
-import { projectShareLinkEmail } from "#/lib/email/messages";
-import { encodeSource } from "#/lib/storage";
-import type { SourceBucket } from "#/lib/storage/server";
+} from "~/lib/email/delivery";
+import { projectShareLinkEmail } from "~/lib/email/messages";
+import { encodeSource } from "~/lib/storage";
+import type { SourceBucket } from "~/lib/storage/server";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import {

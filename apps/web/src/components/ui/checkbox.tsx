@@ -1,56 +1,20 @@
-// Inline SVG icons from Lucide (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
-import type { ComponentProps } from "@solidjs/web"
-import * as CheckboxPrimitive from "@ui-sdk/solid/checkbox"
-import { omit } from "solid-js"
+import type { ComponentProps } from "@solidjs/web";
+import { Checkbox as Root, CheckboxIndicator } from "@ui-sdk/solid/checkbox";
 
-import { cn } from "#/lib/utils"
-type CheckboxProps = Omit<
-  ComponentProps<typeof CheckboxPrimitive.Checkbox>,
-  "class"
-> & {
-  class?: string
-}
-const Checkbox = (props: CheckboxProps) => {
-  const rest = omit(props, "class", "children")
+import styles from "~/styles/controls.module.css";
+
+export type CheckboxProps = Omit<ComponentProps<typeof Root>, "children">;
+
+export function Checkbox(props: CheckboxProps) {
   return (
-    <CheckboxPrimitive.Checkbox
-      {...rest}
-      class={cn(
-        "flex size-4 items-center justify-center rounded-[5px] border border-transparent bg-input/90 transition-shadow group-has-disabled/field:opacity-50 group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-transparent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 aria-invalid:aria-checked:border-primary dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground group-has-[:focus-visible]/field-label:data-checked:border-primary dark:data-checked:bg-primary group/checkbox peer relative shrink-0 outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
-        props.class
-      )}
+    <Root
+      {...props}
+      class={(state) => [
+        styles.checkbox,
+        typeof props.class === "function" ? props.class(state) : props.class,
+      ]}
     >
-      <CheckboxPrimitive.CheckboxIndicator class="[&>svg]:size-3.5">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          class="group-data-indeterminate/checkbox:hidden"
-        >
-          <path d="M20 6 9 17l-5-5" />
-        </svg>
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          class="hidden group-data-indeterminate/checkbox:block"
-        >
-          <path d="M5 12h14" />
-        </svg>
-      </CheckboxPrimitive.CheckboxIndicator>
-    </CheckboxPrimitive.Checkbox>
-  )
+      <CheckboxIndicator />
+    </Root>
+  );
 }
-export { Checkbox, type CheckboxProps }

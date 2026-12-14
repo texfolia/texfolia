@@ -42,49 +42,50 @@ import {
 } from "solid-js";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 
-import { DockPanelTools } from "#/components/dock/dock";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { DockPanelTools } from "~/components/dock/dock";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
   createCommentAnchor,
   resolveCommentAnchor,
   type CommentAnchor,
-} from "#/features/collaboration/comments/anchor";
-import { commentQuote } from "#/features/collaboration/comments/project-comments.schema";
-import type { CollaborativeFile } from "#/features/collaboration/file";
+} from "~/features/collaboration/comments/anchor";
+import { commentQuote } from "~/features/collaboration/comments/project-comments.schema";
+import type { CollaborativeFile } from "~/features/collaboration/file";
 import {
   keymapHistory,
   loadedKeymapExtension,
   loadKeymapExtension,
-} from "#/features/editor/keymaps/extension";
-import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
+} from "~/features/editor/keymaps/extension";
+import type { FileDiagnostic } from "~/features/editor/latex/analysis/analysis";
 import {
   defaultFormatSettings,
   withFmtConfig,
-} from "#/features/editor/latex/format";
-import { cachedLatexMacros, mathPreview } from "#/features/editor/math/preview";
+} from "~/features/editor/latex/format";
+import { cachedLatexMacros, mathPreview } from "~/features/editor/math/preview";
 import {
   searchLatexSymbols,
   type LatexSymbol,
-} from "#/features/editor/symbols/catalog";
+} from "~/features/editor/symbols/catalog";
 import {
   addLatexPackage,
   insertLatexSymbol,
-} from "#/features/editor/symbols/symbols";
-import { selectedTheme } from "#/features/editor/themes/appearance";
-import { editorTheme } from "#/features/editor/themes/theme-extensions";
-import { resolveTheme } from "#/features/editor/themes/themes";
-import type { CommentSelection } from "#/features/projects/comments";
-import type { MemberProject } from "#/features/projects/load";
-import { resolveSpelling } from "#/features/settings/settings-catalog";
-import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+} from "~/features/editor/symbols/symbols";
+import { editorTheme } from "~/features/editor/themes/theme-extensions";
+import { useTheme } from "~/features/editor/themes/theme-provider";
+import type { CommentSelection } from "~/features/projects/comments";
+import type { MemberProject } from "~/features/projects/load";
+import { resolveSpelling } from "~/features/settings/settings-catalog";
+import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 import {
   addPersonalWord,
   personalDictionaryHas,
-} from "#/features/settings/settings.schema";
+} from "~/features/settings/settings.schema";
 
 import type { FileProfile } from "./file-profile";
 import { sourceExtensions } from "./source-extensions";
+
+import workspace from "~/styles/workspace.module.css";
 
 export type SourceReveal =
   | { kind: "comment"; anchor: CommentAnchor }
@@ -110,6 +111,13 @@ export function SourceEditor(props: {
   const [openError, setOpenError] = createSignal("");
   let container: HTMLDivElement | undefined;
   let view: EditorView | undefined;
+  const { theme } = useTheme();
+  const themeCompartment = new Compartment();
+  createEffect(theme, (value) => {
+    view?.dispatch({
+      effects: themeCompartment.reconfigure(editorTheme(value)),
+    });
+  });
   let revealed: SourceReveal | undefined;
   let refreshLint: (() => void) | undefined;
   let applySpelling: (() => void) | undefined;
@@ -130,7 +138,7 @@ export function SourceEditor(props: {
     if (!editor || editor.state.readOnly || formatting() || !latex) return;
     const source = editor.state.doc;
     setFormatting(true);
-    void import("#/features/editor/latex/formatter")
+    void import("~/features/editor/latex/formatter")
       .then(({ browserLatexFormatter }) =>
         browserLatexFormatter()(source.toString(), formatSettings()),
       )
@@ -222,12 +230,10 @@ export function SourceEditor(props: {
     const file = props.file;
     const compartment = new Compartment();
     const preferences = new Compartment();
-    const themeCompartment = new Compartment();
     const mathCompartment = new Compartment();
     const spellingCompartment = new Compartment();
     const modalKeys = new Compartment();
     const languageExtension = new Compartment();
-    const colorQuery = window.matchMedia("(prefers-color-scheme: dark)");
     let unsubscribePreferences: (() => void) | undefined;
     let notifyDictionary: (() => void) | undefined;
     let cancelled = false;
@@ -241,13 +247,6 @@ export function SourceEditor(props: {
         EditorView.theme({ "&": { fontSize: `${fontSize}px` } }),
         ...(wrapLines ? [EditorView.lineWrapping] : []),
       ];
-    }
-
-    function activeTheme() {
-      const { selection } = props.preferences.get().appearance;
-      return editorTheme(
-        resolveTheme(selectedTheme(selection, colorQuery.matches)),
-      );
     }
 
     function activeMathPreview() {
@@ -288,12 +287,6 @@ export function SourceEditor(props: {
       }
     }
 
-    const onColorSchemeChange = () => {
-      if (view)
-        view.dispatch({ effects: themeCompartment.reconfigure(activeTheme()) });
-    };
-    colorQuery.addEventListener("change", onColorSchemeChange);
-
     let attached = false;
     function mount(doc: string) {
       attached = file.getStatus().ready;
@@ -325,7 +318,7 @@ export function SourceEditor(props: {
           modalKeys.of([]),
           keymap.of([...searchKeymap, ...yUndoManagerKeymap, ...defaultKeymap]),
           bracketMatching(),
-          themeCompartment.of(activeTheme()),
+          themeCompartment.of(editorTheme(theme())),
           EditorView.contentAttributes.of({
             "aria-label": `Source for ${props.path}`,
             tabindex: "0",
@@ -358,7 +351,7 @@ export function SourceEditor(props: {
       setEditable(attached && file.getStatus().canWrite);
       updateKeymap(editor);
       if (latex)
-        void import("#/features/editor/latex/language").then(
+        void import("~/features/editor/latex/language").then(
           ({ editorLanguage, projectProblemsChanged }) => {
             if (view !== editor) return;
             refreshLint = () =>
@@ -396,8 +389,8 @@ export function SourceEditor(props: {
           return;
         }
         void Promise.all([
-          import("#/features/editor/spelling/checker"),
-          import("#/features/editor/spelling/editor"),
+          import("~/features/editor/spelling/checker"),
+          import("~/features/editor/spelling/editor"),
         ]).then(
           ([
             { browserProseChecker },
@@ -418,7 +411,7 @@ export function SourceEditor(props: {
                       word,
                     ),
                   addWord: (word) => {
-                    const current = props.preferences.saved();
+                    const current = props.preferences.get();
                     void props.preferences.save({
                       ...current,
                       spelling: {
@@ -444,7 +437,6 @@ export function SourceEditor(props: {
         editor.dispatch({
           effects: [
             preferences.reconfigure(editorPreferences()),
-            themeCompartment.reconfigure(activeTheme()),
             mathCompartment.reconfigure(activeMathPreview()),
           ],
         });
@@ -492,7 +484,6 @@ export function SourceEditor(props: {
 
     return () => {
       cancelled = true;
-      colorQuery.removeEventListener("change", onColorSchemeChange);
       unsubscribePreferences?.();
       unsubscribe();
       view?.destroy();
@@ -507,7 +498,7 @@ export function SourceEditor(props: {
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <DockPanelTools>
-        <Toolbar class="file-tools" aria-label="Source tools">
+        <Toolbar class={workspace.fileTools} aria-label="Source tools">
           <ToolbarButton
             title="Find"
             aria-label="Find"
@@ -567,7 +558,6 @@ export function SourceEditor(props: {
                 <Field class="mt-3 grid gap-1">
                   <FieldLabel>Search symbols</FieldLabel>
                   <Input
-                    class="input"
                     value={symbolQuery()}
                     onInput={(event) =>
                       setSymbolQuery(event.currentTarget.value)
@@ -589,7 +579,7 @@ export function SourceEditor(props: {
                       <li>
                         <Button
                           variant="outline"
-                          class="secondary flex w-full items-center justify-between gap-2 text-left"
+                          class="flex w-full items-center justify-between gap-2 text-left"
                           onClick={() => insertSymbol(symbol)}
                         >
                           <span class="truncate">{symbol.name}</span>
@@ -599,7 +589,7 @@ export function SourceEditor(props: {
                     )}
                   </For>
                 </ul>
-                <DialogClose class="secondary mt-4">Close</DialogClose>
+                <DialogClose class="mt-4">Close</DialogClose>
               </DialogContent>
             </Dialog>
             <Show when={props.onLocate}>

@@ -16,26 +16,26 @@ import {
   session,
   subscription,
   user,
-} from "#/db/schema";
-import { plans } from "#/features/billing/plans";
-import { msPerHour } from "#/features/billing/prepaid-pricing";
-import { buildSnapshotSchema } from "#/features/builds/build-schema";
-import { compileHeaders } from "#/features/builds/compiler-protocol";
-import { readSourceTree } from "#/features/builds/source-tree";
+} from "~/db/schema";
+import { plans } from "~/features/billing/plans";
+import { msPerHour } from "~/features/billing/prepaid-pricing";
+import { buildSnapshotSchema } from "~/features/builds/build-schema";
+import { compileHeaders } from "~/features/builds/compiler-protocol";
+import { readSourceTree } from "~/features/builds/source-tree";
 import {
   compileHistoryLimit,
   compileHistorySchema,
   parseJobTimeline,
   sessionHistoryParam,
   timelineRetentionMs,
-} from "#/features/compile/compile-history";
-import { createCompileKey } from "#/features/compile/keys.server";
-import { projectMetadataVersion } from "#/features/projects/metadata";
+} from "~/features/compile/compile-history";
+import { createCompileKey } from "~/features/compile/keys.server";
+import { projectMetadataVersion } from "~/features/projects/metadata";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
-} from "#/features/projects/path-policy";
-import { hashSource } from "#/lib/storage";
+} from "~/features/projects/path-policy";
+import { hashSource } from "~/lib/storage";
 
 import { lockProject, sharePrincipal } from "../src/features/projects/access";
 import { getProjectMetadata } from "../src/features/projects/metadata.server";

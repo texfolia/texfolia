@@ -18,7 +18,9 @@ const webUiFiles = new Set([
   "apps/web/src/App.css",
 ]);
 const isWebUi = (path) =>
-  webUiFiles.has(path) || path.startsWith("apps/web/src/components/");
+  webUiFiles.has(path) ||
+  path.startsWith("apps/web/src/components/") ||
+  (path.startsWith("apps/web/src/") && path.endsWith(".module.css"));
 
 // Integration suites. Each loads the whole app, so any runtime web change
 // selects all of them; a change confined to a suite's inputs selects only that

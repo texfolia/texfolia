@@ -1,6 +1,6 @@
 import type { FmtConfig } from "@texfolia/latex";
 
-import type { CollaborativeFile } from "#/features/collaboration/file";
+import type { CollaborativeFile } from "~/features/collaboration/file";
 
 import type { LatexFormatter } from "./formatter";
 

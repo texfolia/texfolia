@@ -1,8 +1,8 @@
 import { asc, count, eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { member, organization, project } from "#/db/schema";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+import type { Db } from "~/db";
+import { member, organization, project } from "~/db/schema";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 export function listUserOrganizations(
   db: Db,

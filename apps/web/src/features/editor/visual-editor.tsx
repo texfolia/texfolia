@@ -2,13 +2,13 @@ import { Editor, getSchema } from "@tiptap/core";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { createSignal, onSettled } from "solid-js";
 
-import type { CollaborativeFile } from "#/features/collaboration/file";
-import { cachedLatexMacros } from "#/features/editor/math/preview";
-import { SourceBinding } from "#/features/rich-text/binding";
-import { markdownEditorExtensions } from "#/features/rich-text/extensions";
-import { markdownFormat } from "#/features/rich-text/formats";
-import { MarkdownMention } from "#/features/rich-text/markdown/schema";
-import type { SourceEditing } from "#/features/rich-text/source-views";
+import type { CollaborativeFile } from "~/features/collaboration/file";
+import { cachedLatexMacros } from "~/features/editor/math/preview";
+import { SourceBinding } from "~/features/rich-text/binding";
+import { markdownEditorExtensions } from "~/features/rich-text/extensions";
+import { markdownFormat } from "~/features/rich-text/formats";
+import { MarkdownMention } from "~/features/rich-text/markdown/schema";
+import type { SourceEditing } from "~/features/rich-text/source-views";
 
 type Mark = "bold" | "italic" | "code";
 
@@ -109,7 +109,6 @@ export default function VisualEditor(props: {
         aria-label="Formatting"
       >
         <ToolbarButton
-          class="secondary"
           disabled={!canWrite()}
           aria-pressed={marks().has("bold") ? "true" : "false"}
           onClick={() => toggle("bold")}
@@ -117,7 +116,6 @@ export default function VisualEditor(props: {
           Bold
         </ToolbarButton>
         <ToolbarButton
-          class="secondary"
           disabled={!canWrite()}
           aria-pressed={marks().has("italic") ? "true" : "false"}
           onClick={() => toggle("italic")}
@@ -125,7 +123,6 @@ export default function VisualEditor(props: {
           Italic
         </ToolbarButton>
         <ToolbarButton
-          class="secondary"
           disabled={!canWrite()}
           aria-pressed={marks().has("code") ? "true" : "false"}
           onClick={() => toggle("code")}

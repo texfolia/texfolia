@@ -66,8 +66,21 @@ Run `bun run test:e2e` from the repository root against the local Solid Worker.
   `src/worker.ts` are the SolidJS 2.0 fullstack and Cloudflare Worker entry
   points.
 - `src/routes/` contains the file-system pages and API routes.
-- `src/components/` contains Solid UI components built on unstyled UI SDK
-  controls and Dockview core.
+- `~/` resolves to `src/` in the web app, including scripts and tests.
+- `src/components/ui/` contains reusable controls built on ui-sdk. Use its
+  Solid parts for standard interactions and `definePrimitive` for custom behavior.
+  For page navigation, place `Sidebar` and `SidebarInset` inside a labeled
+  `SidebarProvider`. Compose the navigation with `SidebarHeader`, `SidebarContent`,
+  and `SidebarFooter`. Put `SidebarTrigger` in the page header to open the
+  mobile drawer. Projects and Settings provide examples of both layout variants.
+- `src/styles/` holds Tailwind CSS modules for the controls and each surface.
+  Use `src/App.css` for Tailwind token names and CSS modules for layout and density.
+- `src/features/editor/themes/` supplies the shared palette for Projects,
+  Settings and the editor. Marketing pages and sign-in use a fixed palette. Add presets in `theme-catalog.ts`. The
+  `ThemeProvider` follows the system or the saved account selection.
+  Preferences and the editor use the same `ThemeSetting` picker. Custom
+  palettes use six-digit hex colors and require at least 4.5∶1 contrast
+  for text, commands and accents against the chosen background.
 - `src/lib/` contains server functions, queries, feature logic, and shared
   Worker services (database, storage, collaboration, and compiler).
 - `test/` contains feature and integration suites. The remaining React fixtures

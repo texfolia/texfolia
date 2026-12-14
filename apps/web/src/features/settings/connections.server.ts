@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { account } from "#/db/schema";
+import type { Db } from "~/db";
+import { account } from "~/db/schema";
 
 export function listConnections(db: Db, userId: string) {
   return db

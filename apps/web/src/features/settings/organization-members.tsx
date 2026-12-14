@@ -1,21 +1,23 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { For, Show } from "solid-js";
 
-import { SelectField } from "#/components/select-field";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { SelectField } from "~/components/select-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
   handleOrgResult,
   type OrganizationActions,
-} from "#/features/settings/organization-fields";
-import type { Organization } from "#/features/settings/organizations";
-import { authClient } from "#/lib/auth/client";
+} from "~/features/settings/organization-fields";
+import type { Organization } from "~/features/settings/organizations";
+import { authClient } from "~/lib/auth/client";
 import {
   isOrgAdmin,
   mainOrgRole,
   organizationRoleLabels,
   organizationRoleNames,
-} from "#/lib/auth/organization-roles";
+} from "~/lib/auth/organization-roles";
+
+import styles from "~/styles/settings.module.css";
 
 export function OrganizationMembers(props: {
   org: Organization;
@@ -34,8 +36,8 @@ export function OrganizationMembers(props: {
   const organizationId = props.org.id;
 
   return (
-    <section class="border-border grid gap-3 border-t pt-4">
-      <h2 class="text-lg font-semibold">Members</h2>
+    <section class={styles.panel}>
+      <h2>Members</h2>
       <ul class="divide-divider divide-y">
         <For each={props.org.members}>
           {(member) => (
@@ -83,7 +85,6 @@ export function OrganizationMembers(props: {
                   />
                   <Button
                     variant="outline"
-                    class="secondary"
                     type="submit"
                     disabled={
                       props.actions.pending ||
@@ -103,7 +104,7 @@ export function OrganizationMembers(props: {
               >
                 <Button
                   variant="outline"
-                  class="secondary justify-self-start"
+                  class="justify-self-start"
                   disabled={props.actions.pending}
                   aria-label={`Remove ${member.name}`}
                   onClick={() =>
@@ -156,7 +157,7 @@ export function OrganizationMembers(props: {
         >
           <Field class="grid gap-1">
             <FieldLabel>Invite by email</FieldLabel>
-            <Input class="input" type="email" name="email" required />
+            <Input type="email" name="email" required />
           </Field>
           <SelectField
             name="role"
@@ -166,12 +167,7 @@ export function OrganizationMembers(props: {
             }
             initial="member"
           />
-          <Button
-            variant="outline"
-            class="primary"
-            type="submit"
-            disabled={props.actions.pending}
-          >
+          <Button type="submit" disabled={props.actions.pending}>
             Send invitation
           </Button>
         </form>
@@ -191,7 +187,6 @@ export function OrganizationMembers(props: {
                   </span>
                   <Button
                     variant="outline"
-                    class="secondary"
                     disabled={props.actions.pending}
                     onClick={() =>
                       props.actions.run(async () => {

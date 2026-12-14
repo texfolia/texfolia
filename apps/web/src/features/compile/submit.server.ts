@@ -1,7 +1,7 @@
-import type { Db } from "#/db";
-import { buildsFor } from "#/features/builds/client";
-import { lockProject } from "#/features/projects/access";
-import type { RequestPrincipal } from "#/lib/auth/request-principal.server";
+import type { Db } from "~/db";
+import { buildsFor } from "~/features/builds/client";
+import { lockProject } from "~/features/projects/access";
+import type { RequestPrincipal } from "~/lib/auth/request-principal.server";
 
 /**
  * Builds the saved project for the assistant or an MCP client. The editor

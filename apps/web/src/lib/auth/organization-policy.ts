@@ -11,8 +11,8 @@ import {
 } from "better-auth/plugins/organization/access";
 import * as v from "valibot";
 
-import { hasRenewingSubscription } from "#/features/billing/stripe";
-import { hasOrgRole } from "#/lib/auth/organization-roles";
+import { hasRenewingSubscription } from "~/features/billing/stripe";
+import { hasOrgRole } from "~/lib/auth/organization-roles";
 
 type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 

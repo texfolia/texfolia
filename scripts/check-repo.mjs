@@ -89,13 +89,12 @@ for (const file of files.filter(
   (file) =>
     file.startsWith("apps/web/src/") &&
     file.endsWith(".css") &&
-    // Solid UI's theme, which solidui-cli generates and owns.
-    file !== "apps/web/src/solid-ui.css" &&
     existsSync(resolve(root, file)),
 )) {
+  if (file.endsWith(".module.css")) continue;
   if (file !== "apps/web/src/App.css") {
     errors.push(
-      `${file}: put styles in Tailwind classes, theme tokens, or @utility in App.css`,
+      `${file}: use a CSS module for component styles or App.css for global theme tokens`,
     );
     continue;
   }
@@ -118,6 +117,12 @@ for (const file of files.filter(
     )
       continue;
     if (
+      node.type === "atrule" &&
+      node.name === "layer" &&
+      node.params === "base"
+    )
+      continue;
+    if (
       node.type === "rule" &&
       [":root", ".dark"].includes(node.selector) &&
       node.nodes.every(
@@ -128,7 +133,7 @@ for (const file of files.filter(
     )
       continue;
     errors.push(
-      `${relative(root, node.source.input.file)}:${node.source.start.line}: use Tailwind classes; styles.css allows only imports, theme tokens, font setup, and @utility`,
+      `${relative(root, node.source.input.file)}:${node.source.start.line}: use Tailwind classes; App.css allows only imports, theme tokens, base styles, font setup, and @utility`,
     );
   }
 }
@@ -160,6 +165,6 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   console.info(
-    "Local Markdown links, heading links, Tailwind-only styles, UI rules, and workspace package rules passed.",
+    "Local Markdown links, heading links, Tailwind and CSS modules, UI rules, and workspace package rules passed.",
   );
 }

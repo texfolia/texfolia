@@ -2,11 +2,22 @@ import { query } from "@solidjs/router";
 import { redirect } from "@solidjs/web";
 import * as v from "valibot";
 
-import { readConsentRequest } from "#/features/mcp/consent.server";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import { readConsentRequest } from "~/features/mcp/consent.server";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
 
 const consentQuerySchema = v.pipe(v.string(), v.maxLength(16_384));
 const invitationIdSchema = v.pipe(v.string(), v.minLength(1));
+
+export async function getAccountId() {
+  "use server";
+  const event = requestEvent();
+  const session = await (event.locals.session ??= readSession(event));
+  if (session)
+    event.response?.headers.set("Cache-Control", "private, no-store");
+  return session?.user.id ?? null;
+}
+
+export const loadAccountId = query(getAccountId, "account-id");
 
 export async function getConsent(rawSearch: string) {
   "use server";

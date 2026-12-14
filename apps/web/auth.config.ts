@@ -1,4 +1,4 @@
-import { createDb } from "#/db";
+import { createDb } from "~/db";
 
 import { assertLocalUrl } from "../../scripts/local-environment.mts";
 import { createAuth } from "./src/lib/auth/auth";

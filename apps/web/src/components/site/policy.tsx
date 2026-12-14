@@ -1,8 +1,10 @@
 import { useHead } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
-import { SiteLayout } from "#/components/site/site-layout";
-import type { PolicySection } from "#/lib/policy-text";
+import { SiteLayout } from "~/components/site/site-layout";
+import type { PolicySection } from "~/lib/policy-text";
+
+import marketing from "~/styles/marketing.module.css";
 
 export function Policy(props: { title: string; sections: PolicySection[] }) {
   useHead(() => [
@@ -11,7 +13,7 @@ export function Policy(props: { title: string; sections: PolicySection[] }) {
   ]);
   return (
     <SiteLayout>
-      <main id="main" class="site-width max-w-3xl py-12 sm:py-18">
+      <main id="main" class={[marketing.width, "max-w-3xl py-12 sm:py-18"]}>
         <h1 class="text-4xl font-medium tracking-[-0.045em] sm:text-5xl">
           {props.title}
         </h1>
@@ -52,7 +54,7 @@ export function Policy(props: { title: string; sections: PolicySection[] }) {
               </h2>
               <For each={section.paragraphs}>
                 {(paragraph) => (
-                  <p class="text-foreground/80 leading-relaxed text-pretty [overflow-wrap:anywhere]">
+                  <p class="text-foreground leading-relaxed text-pretty [overflow-wrap:anywhere]">
                     <Show when={paragraph.draft}>
                       <strong>To be completed.</strong>{" "}
                     </Show>

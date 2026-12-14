@@ -1,6 +1,6 @@
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   aiMeterAttachment,
   aiOrganizationMember,
@@ -8,8 +8,8 @@ import {
   aiRequest,
   aiRun,
   aiSettings,
-} from "#/db/schema";
-import { modelNotAllowedMessage } from "#/features/ai/schema";
+} from "~/db/schema";
+import { modelNotAllowedMessage } from "~/features/ai/schema";
 
 import type { AiPayer } from "./entitlements";
 import { aiMarkup } from "./plans";

@@ -1,4 +1,4 @@
-import { liveAccessMs } from "#/features/projects/roles";
+import { liveAccessMs } from "~/features/projects/roles";
 
 /** Who may receive a project's live build data, as far as this object knows. */
 export class LiveAccess {

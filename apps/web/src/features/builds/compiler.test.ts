@@ -4,7 +4,7 @@ import {
   compileArchiveType,
   compileHeaders,
   writeArchive,
-} from "#/features/builds/compiler-protocol";
+} from "~/features/builds/compiler-protocol";
 
 import {
   createCompilerFixture,

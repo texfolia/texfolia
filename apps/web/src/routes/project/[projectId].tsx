@@ -7,25 +7,26 @@ import {
 } from "@ui-sdk/solid/resizable";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
-import { AgentThreadsProvider } from "#/features/ai/agent-threads";
-import { usePageTheme } from "#/features/editor/themes/use-page-theme";
-import { GuestProjectView } from "#/features/projects/guest-project-view";
-import { loadProject, type MemberProject } from "#/features/projects/load";
-import { ProjectBottomPanel } from "#/features/projects/project-bottom-panel";
-import { ProjectDock } from "#/features/projects/project-dock";
-import { ProjectFooter } from "#/features/projects/project-footer";
-import { ProjectHeader } from "#/features/projects/project-header";
+import { AgentThreadsProvider } from "~/features/ai/agent-threads";
+import { GuestProjectView } from "~/features/projects/guest-project-view";
+import { loadProject, type MemberProject } from "~/features/projects/load";
+import { ProjectBottomPanel } from "~/features/projects/project-bottom-panel";
+import { ProjectDock } from "~/features/projects/project-dock";
+import { ProjectFooter } from "~/features/projects/project-footer";
+import { ProjectHeader } from "~/features/projects/project-header";
 import {
   ProjectProvider,
   useProject,
-} from "#/features/projects/project-provider";
-import { ProjectSidebarLeft } from "#/features/projects/project-sidebar-left";
-import { ProjectSidebarRight } from "#/features/projects/project-sidebar-right";
-import { ProjectThreadsPanel } from "#/features/projects/project-threads-panel";
+} from "~/features/projects/project-provider";
+import { ProjectSidebarLeft } from "~/features/projects/project-sidebar-left";
+import { ProjectSidebarRight } from "~/features/projects/project-sidebar-right";
+import { ProjectThreadsPanel } from "~/features/projects/project-threads-panel";
 import {
   createSettingsDialogController,
   ProjectSettingsDialog,
-} from "#/features/settings/project-settings-dialog";
+} from "~/features/settings/project-settings-dialog";
+
+import workspace from "~/styles/workspace.module.css";
 
 export const route = {
   preload: ({ params }) => {
@@ -36,21 +37,31 @@ export const route = {
 function ProjectLayout() {
   const project = useProject();
   const settings = createSettingsDialogController();
-  usePageTheme(() => project.session()?.preferences);
 
   return (
-    <main class="workspace bg-background flex h-dvh flex-col overflow-hidden">
+    <main
+      class={[
+        workspace.workspace,
+        "bg-background flex h-dvh flex-col overflow-hidden",
+      ]}
+    >
       <ProjectSettingsDialog controller={settings} />
       <ProjectHeader settings={settings} />
       <Resizable
-        class="workspace-panes relative min-h-0 flex-1 rounded-none border-0"
+        class={[
+          workspace.panes,
+          "relative min-h-0 flex-1 rounded-none border-0",
+        ]}
         data-sidebar={project.sidebar() ?? undefined}
       >
         <Show when={project.state.threadsOpen}>
           <ResizablePanel
             defaultSize={16}
             minSize={10}
-            class="workspace-sidebar flex min-h-0 flex-col overflow-hidden p-0"
+            class={[
+              workspace.sidebar,
+              "flex min-h-0 flex-col overflow-hidden p-0",
+            ]}
           >
             <ProjectThreadsPanel />
           </ResizablePanel>
@@ -60,7 +71,10 @@ function ProjectLayout() {
           <ResizablePanel
             defaultSize={22}
             minSize="13rem"
-            class="workspace-sidebar flex min-h-0 flex-col overflow-hidden p-0"
+            class={[
+              workspace.sidebar,
+              "flex min-h-0 flex-col overflow-hidden p-0",
+            ]}
           >
             <ProjectSidebarLeft />
           </ResizablePanel>
@@ -68,7 +82,10 @@ function ProjectLayout() {
         </Show>
         <ResizablePanel
           minSize={30}
-          class="workspace-main flex min-h-0 min-w-0 flex-col overflow-hidden p-0"
+          class={[
+            workspace.main,
+            "flex min-h-0 min-w-0 flex-col overflow-hidden p-0",
+          ]}
         >
           <Resizable orientation="vertical" class="min-h-0 flex-1">
             <ResizablePanel
@@ -94,7 +111,10 @@ function ProjectLayout() {
           <ResizablePanel
             defaultSize={22}
             minSize="14rem"
-            class="workspace-sidebar flex min-h-0 flex-col overflow-hidden p-0"
+            class={[
+              workspace.sidebar,
+              "flex min-h-0 flex-col overflow-hidden p-0",
+            ]}
           >
             <ProjectSidebarRight />
           </ResizablePanel>

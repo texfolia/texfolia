@@ -1,6 +1,6 @@
 import type { FileDiagnostic } from "@texfolia/latex";
 
-import type { Diagnostic as CompileDiagnostic } from "#/features/compile/diagnostics-schema";
+import type { Diagnostic as CompileDiagnostic } from "~/features/compile/diagnostics-schema";
 
 /**
  * A compiler diagnostic in the toolchain's shared format, so the editor shows

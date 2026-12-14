@@ -1,21 +1,27 @@
-import { Search, X } from "@lucide/solid";
+import { LayoutGrid, List, Search, X } from "@lucide/solid";
 import { revalidate, useLocation, type RouteDefinition } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
+import { InputClear, InputGroup } from "@ui-sdk/solid/input";
 import { createMemo, createSignal, Loading, Show } from "solid-js";
 
-import { AppShell } from "#/components/app-shell";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import {
+  SidebarProvider,
+  SidebarInset,
+  SidebarTrigger,
+} from "~/components/ui/sidebar";
 import {
   changeProject,
   loadProjects,
   loadRecentProjects,
   type ProjectAction,
-} from "#/features/projects/load";
-import { NewProjectDialog } from "#/features/projects/new-project-dialog";
-import { trashRetentionDays } from "#/features/projects/project.schema";
-import { ProjectsSidebar } from "#/features/projects/projects-sidebar";
-import { ProjectsTable } from "#/features/projects/projects-table";
+} from "~/features/projects/load";
+import { NewProjectDialog } from "~/features/projects/new-project-dialog";
+import { trashRetentionDays } from "~/features/projects/project.schema";
+import { ProjectsSidebar } from "~/features/projects/projects-sidebar";
+import { ProjectsTable } from "~/features/projects/projects-table";
 
 export const route = {
   preload: ({ location }) =>
@@ -42,6 +48,7 @@ export default function Projects() {
     },
   });
 
+  const [cards, setCards] = createSignal(true);
   const [search, setSearch] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -68,72 +75,103 @@ export default function Projects() {
   }
 
   return (
-    <AppShell sidebar={<ProjectsSidebar />}>
-      <header class="flex flex-wrap items-center gap-3 px-6 pt-6 pb-4">
-        <h1 class="me-auto text-xl font-semibold tracking-tight">
-          {trashed() ? "Trash" : "Projects"}
-        </h1>
-        <Field class="w-full sm:w-72">
-          <FieldLabel class="sr-only">Search projects</FieldLabel>
-          <InputGroup>
-            <Search aria-hidden="true" class="text-muted-foreground size-4" />
-            <Input
-              type="search"
-              placeholder="Search projects"
-              value={search()}
-              onValueChange={(value) => setSearch(value)}
-            />
-            <InputClear aria-label="Clear search">
-              <X aria-hidden="true" />
-            </InputClear>
-          </InputGroup>
-        </Field>
-        <Show when={!trashed()}>
-          <NewProjectDialog />
-        </Show>
-      </header>
-      <Show when={trashed()}>
-        <p class="text-muted-foreground px-6 pb-4 text-sm">
-          Projects in the trash are deleted for good after {trashRetentionDays}{" "}
-          days.
-        </p>
-      </Show>
-      <Show when={error()}>
-        {(message) => (
-          <p role="alert" class="text-destructive px-6 pb-4 text-sm">
-            {message()}
-          </p>
-        )}
-      </Show>
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <Loading
-          fallback={
-            <p class="text-muted-foreground px-6 py-16 text-center text-sm">
-              Loading projects…
-            </p>
-          }
-        >
-          <ProjectsTable
-            projects={data().projects}
-            trashed={trashed()}
-            search={search()}
-            busy={busy()}
-            onAction={runAction}
-          />
-          <Show when={data().nextCursor}>
-            {(next) => (
-              <div class="flex justify-center px-6 py-4">
-                <a
-                  class="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline"
-                  href={`/projects?${new URLSearchParams({ cursor: next() })}`}
-                >
-                  Older projects
-                </a>
-              </div>
-            )}
+    <SidebarProvider label="Projects" variant="inset">
+      <ProjectsSidebar />
+      <SidebarInset>
+        <header class="flex flex-wrap items-center gap-2 px-3 pt-3 pb-3 md:px-4 md:pt-4">
+          <SidebarTrigger />
+          <h1 class="me-auto text-lg font-semibold tracking-tight">
+            {trashed() ? "Trash" : "Projects"}
+          </h1>
+          <Field class="w-full max-md:order-last md:w-64 lg:w-72">
+            <FieldLabel class="sr-only">Search projects</FieldLabel>
+            <InputGroup>
+              <Search aria-hidden="true" class="text-muted-foreground size-4" />
+              <Input
+                type="search"
+                placeholder="Search projects"
+                value={search()}
+                onValueChange={(value) => setSearch(value)}
+              />
+              <InputClear aria-label="Clear search">
+                <X aria-hidden="true" />
+              </InputClear>
+            </InputGroup>
+          </Field>
+          <Show when={!trashed()}>
+            <div
+              role="group"
+              aria-label="Project layout"
+              class="border-border flex rounded-md border p-0.5"
+            >
+              <Button
+                variant={cards() ? "secondary" : "ghost"}
+                size="icon-xs"
+                aria-pressed={cards() ? "true" : "false"}
+                aria-label="Card view"
+                title="Card view"
+                onClick={() => setCards(true)}
+              >
+                <LayoutGrid aria-hidden="true" />
+              </Button>
+              <Button
+                variant={cards() ? "ghost" : "secondary"}
+                size="icon-xs"
+                aria-pressed={cards() ? "false" : "true"}
+                aria-label="List view"
+                title="List view"
+                onClick={() => setCards(false)}
+              >
+                <List aria-hidden="true" />
+              </Button>
+            </div>
+            <NewProjectDialog />
           </Show>
-        </Loading>
-      </div>
-    </AppShell>
+        </header>
+        <Show when={trashed()}>
+          <p class="text-muted-foreground px-4 pb-3 text-sm">
+            Projects in the trash are deleted for good after{" "}
+            {trashRetentionDays} days.
+          </p>
+        </Show>
+        <Show when={error()}>
+          {(message) => (
+            <p role="alert" class="text-destructive px-4 pb-3 text-sm">
+              {message()}
+            </p>
+          )}
+        </Show>
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <Loading
+            fallback={
+              <p class="text-muted-foreground px-6 py-16 text-center text-sm">
+                Loading projects…
+              </p>
+            }
+          >
+            <ProjectsTable
+              cards={cards() && !trashed()}
+              projects={data().projects}
+              trashed={trashed()}
+              search={search()}
+              busy={busy()}
+              onAction={runAction}
+            />
+            <Show when={data().nextCursor}>
+              {(next) => (
+                <div class="flex justify-center px-6 py-4">
+                  <a
+                    class="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline"
+                    href={`/projects?${new URLSearchParams({ cursor: next() })}`}
+                  >
+                    Older projects
+                  </a>
+                </div>
+              )}
+            </Show>
+          </Loading>
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

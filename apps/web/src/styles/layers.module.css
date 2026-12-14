@@ -1,0 +1,4 @@
+@reference "../App.css";
+
+/* A route can load its CSS before App.css. Establish the same cascade either way. */
+@layer ui-sdk, theme, base, components, utilities;

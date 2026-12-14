@@ -4,15 +4,17 @@ import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { GitHubIcon } from "#/components/icons/github";
-import { GitLabIcon } from "#/components/icons/gitlab";
-import { GoogleIcon } from "#/components/icons/google";
-import { MicrosoftIcon } from "#/components/icons/microsoft";
-import { Wordmark } from "#/components/site/site-layout";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { authClient } from "#/lib/auth/client";
-import { authSearch } from "#/lib/auth/sign-in-search";
+import { GitHubIcon } from "~/components/icons/github";
+import { GitLabIcon } from "~/components/icons/gitlab";
+import { GoogleIcon } from "~/components/icons/google";
+import { MicrosoftIcon } from "~/components/icons/microsoft";
+import { Wordmark } from "~/components/site/site-layout";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { authClient } from "~/lib/auth/client";
+import { authSearch } from "~/lib/auth/sign-in-search";
+
+import marketing from "~/styles/marketing.module.css";
 
 const providers = [
   { id: "github", label: "GitHub", Icon: GitHubIcon },
@@ -149,7 +151,12 @@ export default function Login() {
   }
 
   return (
-    <main class="site dark flex min-h-dvh flex-col justify-center px-5 py-12">
+    <main
+      class={[
+        marketing.site,
+        "flex min-h-dvh flex-col justify-center px-5 py-12",
+      ]}
+    >
       <section class="mx-auto w-full max-w-[22rem]">
         <Wordmark />
         <h1 class="mt-9 mb-6 text-[2rem] leading-tight font-medium tracking-[-0.04em]">
@@ -161,7 +168,7 @@ export default function Login() {
               {(provider) => (
                 <Button
                   variant="outline"
-                  class="h-11 gap-2 rounded-[7px]"
+                  class="h-11 gap-2"
                   disabled={busy()}
                   onClick={() => socialSignIn(provider.id)}
                 >
@@ -203,7 +210,7 @@ export default function Login() {
                     <For each={slots}>
                       {(index) => (
                         <OTPInputSlot
-                          class="h-12 flex-1 rounded-md text-lg"
+                          class="h-12 flex-1 rounded-full text-lg"
                           index={index}
                         />
                       )}
@@ -217,7 +224,7 @@ export default function Login() {
             <Field class="grid gap-2">
               <FieldLabel>Email</FieldLabel>
               <Input
-                class="border-input h-11 rounded-[7px] bg-transparent px-3"
+                class="border-control h-11 bg-transparent px-4"
                 name="email"
                 type="email"
                 autocomplete="email"
@@ -242,25 +249,15 @@ export default function Login() {
               </p>
             )}
           </Show>
-          <Button class="site-button h-11" type="submit" disabled={busy()}>
+          <Button class="h-11" type="submit" disabled={busy()}>
             {step().step === "email" ? "Send sign-in code" : "Verify code"}
           </Button>
           <Show when={step().step === "code"}>
             <div class="flex justify-between gap-2">
-              <Button
-                variant="ghost"
-                class="rounded-md"
-                disabled={busy()}
-                onClick={resendCode}
-              >
+              <Button variant="ghost" disabled={busy()} onClick={resendCode}>
                 Resend code
               </Button>
-              <Button
-                variant="ghost"
-                class="rounded-md"
-                disabled={busy()}
-                onClick={changeEmail}
-              >
+              <Button variant="ghost" disabled={busy()} onClick={changeEmail}>
                 Change email
               </Button>
             </div>

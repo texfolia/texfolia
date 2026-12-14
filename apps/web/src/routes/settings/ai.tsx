@@ -1,18 +1,16 @@
 import { revalidate } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/solid/select";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { changeAiModel, loadAiSettings } from "#/features/settings/ai";
-import { SettingsFrame } from "#/features/settings/settings-frame";
+import { Button } from "~/components/ui/button";
+import { changeAiModel, loadAiSettings } from "~/features/settings/ai";
+import {
+  SettingsFrame,
+  SettingsGroup,
+} from "~/features/settings/settings-frame";
+import { SettingsSelect } from "~/features/settings/settings-select";
+
+import styles from "~/styles/settings.module.css";
 
 export default function AiSettings() {
   const settings = createMemo(() => loadAiSettings());
@@ -59,54 +57,36 @@ export default function AiSettings() {
   }
 
   return (
-    <SettingsFrame>
-      <h1 class="mb-2 text-2xl font-semibold">AI</h1>
-      <p class="mb-4 text-sm">
-        Choose the default model for new agent conversations. AI requires Pro or
-        Team.
-      </p>
+    <SettingsFrame title="AI">
       <form
-        class="grid max-w-md gap-3"
+        class={styles.stack}
         onSubmit={(event) => {
           event.preventDefault();
           void save(event.currentTarget);
         }}
       >
-        <Select
-          name="model"
-          defaultValue={settings().defaultModel ?? defaultValue}
-          items={models()}
-          disabled={pending() || Boolean(settings().modelsError)}
-        >
-          <SelectLabel>Default AI model</SelectLabel>
-          <SelectTrigger class="secondary">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent class="border-border bg-background text-foreground z-50 max-h-64 overflow-auto rounded border p-2 shadow">
-            <For each={models()}>
-              {(model) => (
-                <SelectItem
-                  class="data-highlighted:bg-muted cursor-default px-2 py-1"
-                  value={model.value}
-                >
-                  {model.label}
-                </SelectItem>
-              )}
-            </For>
-          </SelectContent>
-        </Select>
+        <SettingsGroup title="Agent">
+          <SettingsSelect
+            name="model"
+            label="Default AI model"
+            description="Used for new conversations. AI requires Pro or Team."
+            current={settings().defaultModel ?? defaultValue}
+            options={models()}
+            disabled={pending() || Boolean(settings().modelsError)}
+          />
+        </SettingsGroup>
         <Show when={error() || settings().modelsError}>
           <p role="alert">{error() || settings().modelsError}</p>
         </Show>
-        <p role="status">{status()}</p>
-        <Button
-          variant="outline"
-          class="primary justify-self-start"
-          type="submit"
-          disabled={pending() || Boolean(settings().modelsError)}
-        >
-          Save model
-        </Button>
+        <div class={styles.actions}>
+          <p role="status">{status()}</p>
+          <Button
+            type="submit"
+            disabled={pending() || Boolean(settings().modelsError)}
+          >
+            Save model
+          </Button>
+        </div>
       </form>
     </SettingsFrame>
   );

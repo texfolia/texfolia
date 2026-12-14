@@ -1,14 +1,17 @@
 import { useHead } from "@solidjs/web";
 import { For } from "solid-js";
 
-import { SiteLayout } from "#/components/site/site-layout";
+import { SiteLayout } from "~/components/site/site-layout";
+import { Button } from "~/components/ui/button";
 import {
   mebibyte,
   plans,
   usagePrices,
   type PlanLimits,
-} from "#/features/billing/plans";
-import { aiMarkupPercent } from "#/features/billing/usage";
+} from "~/features/billing/plans";
+import { aiMarkupPercent } from "~/features/billing/usage";
+
+import marketing from "~/styles/marketing.module.css";
 
 const offers = [
   {
@@ -84,17 +87,17 @@ export default function Pricing() {
 
   return (
     <SiteLayout>
-      <main id="main" class="site-width py-12 md:py-18">
+      <main id="main" class={[marketing.width, "py-12 md:py-18"]}>
         <h1 class="text-4xl font-medium tracking-[-0.045em] md:text-5xl">
           Plans and pricing
         </h1>
         <p class="text-muted-foreground mt-4 text-base text-pretty md:text-lg">
           Monthly prices in USD. Team members share one usage allowance.
         </p>
-        <ul class="divide-border border-border mt-10 grid divide-y border-y md:grid-cols-3 md:gap-y-5 md:divide-x md:divide-y-0">
+        <ul class="divide-border border-border mt-10 grid divide-y rounded-3xl border md:grid-cols-3 md:divide-x md:divide-y-0">
           <For each={offers}>
             {(offer) => (
-              <li class="grid py-8 md:row-span-4 md:grid-rows-subgrid md:px-4 md:first:pl-0 md:last:pr-0 lg:px-7">
+              <li class="grid px-6 py-8 md:row-span-4 md:grid-rows-subgrid md:px-4 lg:px-8">
                 <article class="grid gap-5 md:row-span-4 md:grid-rows-subgrid">
                   <header>
                     <h2 class="text-lg font-medium">{offer.plan.title}</h2>
@@ -110,16 +113,18 @@ export default function Pricing() {
                   <p class="text-muted-foreground text-sm text-pretty">
                     {offer.summary}
                   </p>
-                  <a
-                    class={
-                      offer.action.primary
-                        ? "site-button justify-self-start"
-                        : "site-button site-button-secondary justify-self-start"
-                    }
-                    href={offer.action.href}
+                  <Button
+                    variant={offer.action.primary ? "default" : "outline"}
+                    size="lg"
+                    class="h-10"
+                    render={(props) => (
+                      <a {...props} href={offer.action.href}>
+                        {props.children}
+                      </a>
+                    )}
                   >
                     {offer.action.label}
-                  </a>
+                  </Button>
                   <dl class="divide-border grid divide-y text-sm tabular-nums">
                     <For each={rows}>
                       {(row) => (

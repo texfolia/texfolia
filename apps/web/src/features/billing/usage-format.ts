@@ -2,7 +2,7 @@ import type {
   PromptCacheMetrics,
   UsagePeriod,
   UsageRunFilters,
-} from "#/features/billing/usage-analytics";
+} from "~/features/billing/usage-analytics";
 
 /** The detail view's search: whose runs, over which period, narrowed how. */
 export type UsageRunsSearch = UsageRunFilters & {

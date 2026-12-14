@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import type { SourceBucket } from "#/lib/storage/server";
+import type { SourceBucket } from "~/lib/storage/server";
 
 const magic = new TextEncoder().encode("TFGIT001");
 const headerBytes = magic.byteLength + 4;

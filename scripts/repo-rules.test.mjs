@@ -35,7 +35,7 @@ test("checkWebUiSource flags forbidden UI patterns", () => {
 test("checkWebUiSource permits semantic tokens, negative space-x overlap, shiki dark var, and dark PDF page", () => {
   const sample = [
     `import { File } from "@lucide/solid";`,
-    `import { toast } from "#/components/ui/toast";`,
+    `import { toast } from "@ui-sdk/solid/toast";`,
     `export function Good() {`,
     `  return (`,
     `    <div className="flex flex-col gap-2 text-muted-foreground -space-x-1.5">`,

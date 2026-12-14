@@ -7,7 +7,7 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "node", "bun"],
     "paths": {
-      "#/*": ["./src/*"]
+      "~/*": ["./src/*"]
     }
   },
   "exclude": ["dist", "node_modules"]

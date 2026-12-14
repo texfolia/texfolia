@@ -10,18 +10,20 @@ import {
 } from "@ui-sdk/solid/alert-dialog";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
+import { Button } from "~/components/ui/button";
 import {
   gitProvider,
   hasRepositoryAccess,
   isGitProvider,
-} from "#/features/git/providers";
+} from "~/features/git/providers";
 import {
   loadConnections,
   removeConnectedApp,
-} from "#/features/settings/connections";
-import { SettingsFrame } from "#/features/settings/settings-frame";
-import { authClient } from "#/lib/auth/client";
+} from "~/features/settings/connections";
+import { SettingsFrame } from "~/features/settings/settings-frame";
+import { authClient } from "~/lib/auth/client";
+
+import styles from "~/styles/settings.module.css";
 
 const path = "/settings/connections";
 const providers = [
@@ -128,125 +130,129 @@ export default function Connections() {
   }
 
   return (
-    <SettingsFrame>
-      <h1 class="mb-5 text-2xl font-semibold">Connections</h1>
-      <h2 class="font-semibold">Sign-in and Git providers</h2>
-      <Show when={showCallback() && callback()}>
-        {(code) => (
-          <p role="alert" class="mt-2">
-            {callbackMessages[code()] ??
-              "Could not connect the account. Try again."}
-          </p>
-        )}
-      </Show>
-      <Show when={error() && !disconnect()}>
-        <p role="alert">{error()}</p>
-      </Show>
-      <p role="status">{status()}</p>
-      <ul class="divide-divider divide-y">
-        <For each={providers}>
-          {(provider) => {
-            const accounts = createMemo(() =>
-              data().accounts.filter(({ provider: id }) => id === provider.id),
-            );
-            const repositoryAccess = () =>
-              accounts().some(
-                ({ scope }) =>
-                  isGitProvider(provider.id) &&
-                  hasRepositoryAccess(provider.id, scope),
+    <SettingsFrame title="Connections">
+      <section class={styles.group}>
+        <h2>Sign-in and Git providers</h2>
+        <Show when={showCallback() && callback()}>
+          {(code) => (
+            <p role="alert" class="mt-2">
+              {callbackMessages[code()] ??
+                "Could not connect the account. Try again."}
+            </p>
+          )}
+        </Show>
+        <Show when={error() && !disconnect()}>
+          <p role="alert">{error()}</p>
+        </Show>
+        <p role="status">{status()}</p>
+        <ul class={styles.items}>
+          <For each={providers}>
+            {(provider) => {
+              const accounts = createMemo(() =>
+                data().accounts.filter(
+                  ({ provider: id }) => id === provider.id,
+                ),
               );
-            const label = () => {
-              if (!accounts().length) return "Connect";
-              return isGitProvider(provider.id) && !repositoryAccess()
-                ? "Grant repository access"
-                : "Reconnect";
-            };
-            return (
-              <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p>{provider.name}</p>
-                  <p class="text-sm">
-                    {accounts().length
-                      ? isGitProvider(provider.id)
-                        ? repositoryAccess()
-                          ? "Repository access granted"
-                          : "Sign-in only"
-                        : "Connected"
-                      : "Not connected"}
-                  </p>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    class="secondary"
-                    disabled={pending()}
-                    aria-label={`${label()} ${provider.name}`}
-                    onClick={() => connect(provider)}
-                  >
-                    {label()}
-                  </Button>
-                  <Show when={accounts().length > 0}>
+              const repositoryAccess = () =>
+                accounts().some(
+                  ({ scope }) =>
+                    isGitProvider(provider.id) &&
+                    hasRepositoryAccess(provider.id, scope),
+                );
+              const label = () => {
+                if (!accounts().length) return "Connect";
+                return isGitProvider(provider.id) && !repositoryAccess()
+                  ? "Grant repository access"
+                  : "Reconnect";
+              };
+              return (
+                <li>
+                  <div>
+                    <p class="font-medium">{provider.name}</p>
+                    <p class="text-muted-foreground text-sm">
+                      {accounts().length
+                        ? isGitProvider(provider.id)
+                          ? repositoryAccess()
+                            ? "Repository access granted"
+                            : "Sign-in only"
+                          : "Connected"
+                        : "Not connected"}
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
                     <Button
                       variant="outline"
-                      class="secondary"
                       disabled={pending()}
-                      aria-label={`Disconnect ${provider.name}`}
-                      onClick={() => {
-                        setError("");
-                        setDisconnect({ type: "provider", provider });
-                      }}
+                      aria-label={`${label()} ${provider.name}`}
+                      onClick={() => connect(provider)}
                     >
-                      Disconnect
+                      {label()}
                     </Button>
+                    <Show when={accounts().length > 0}>
+                      <Button
+                        variant="outline"
+                        disabled={pending()}
+                        aria-label={`Disconnect ${provider.name}`}
+                        onClick={() => {
+                          setError("");
+                          setDisconnect({ type: "provider", provider });
+                        }}
+                      >
+                        Disconnect
+                      </Button>
+                    </Show>
+                  </div>
+                </li>
+              );
+            }}
+          </For>
+        </ul>
+      </section>
+      <section class={styles.group}>
+        <h2>MCP apps</h2>
+        <p class="text-muted-foreground text-sm">
+          Connected apps can access your projects.{" "}
+          <a class="underline" href="https://docs.texfolia.com/mcp/">
+            Connect an app
+          </a>
+        </p>
+        <ul class={styles.items}>
+          <For each={data().apps} fallback={<li>No apps connected.</li>}>
+            {(app) => (
+              <li>
+                <div>
+                  <p>{app.name ?? "Unnamed app"}</p>
+                  <p class="text-muted-foreground text-sm">
+                    {app.canWrite
+                      ? "Can view and change projects"
+                      : "Can view projects"}
+                  </p>
+                  <Show when={app.publisher}>
+                    <p class="text-muted-foreground text-sm">
+                      From {app.publisher}
+                    </p>
                   </Show>
                 </div>
+                <Button
+                  variant="outline"
+                  disabled={pending()}
+                  aria-label={`Disconnect ${app.name ?? "Unnamed app"}`}
+                  onClick={() => {
+                    setError("");
+                    setDisconnect({
+                      type: "app",
+                      clientId: app.clientId,
+                      name: app.name ?? "Unnamed app",
+                    });
+                  }}
+                >
+                  Disconnect
+                </Button>
               </li>
-            );
-          }}
-        </For>
-      </ul>
-      <h2 class="mt-8 font-semibold">MCP apps</h2>
-      <p class="mb-2 text-sm">
-        Connected apps can access your projects.{" "}
-        <a class="underline" href="https://docs.texfolia.com/mcp/">
-          Connect an app
-        </a>
-      </p>
-      <ul class="divide-divider divide-y">
-        <For each={data().apps} fallback={<li>No apps connected.</li>}>
-          {(app) => (
-            <li class="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p>{app.name ?? "Unnamed app"}</p>
-                <p class="text-sm">
-                  {app.canWrite
-                    ? "Can view and change projects"
-                    : "Can view projects"}
-                </p>
-                <Show when={app.publisher}>
-                  <p class="text-sm">From {app.publisher}</p>
-                </Show>
-              </div>
-              <Button
-                variant="outline"
-                class="secondary"
-                disabled={pending()}
-                aria-label={`Disconnect ${app.name ?? "Unnamed app"}`}
-                onClick={() => {
-                  setError("");
-                  setDisconnect({
-                    type: "app",
-                    clientId: app.clientId,
-                    name: app.name ?? "Unnamed app",
-                  });
-                }}
-              >
-                Disconnect
-              </Button>
-            </li>
-          )}
-        </For>
-      </ul>
+            )}
+          </For>
+        </ul>
+      </section>
       <AlertDialog
         open={Boolean(disconnect())}
         onOpenChange={(open) => {
@@ -256,7 +262,7 @@ export default function Connections() {
         <AlertDialogBackdrop />
         <Show when={disconnect()} keyed>
           {(target) => (
-            <AlertDialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
+            <AlertDialogContent class="border-control bg-background text-foreground rounded-lg border p-5 shadow-xl">
               <AlertDialogTitle class="text-lg font-semibold">
                 Disconnect {disconnectName()}?
               </AlertDialogTitle>
@@ -279,15 +285,10 @@ export default function Connections() {
                 </p>
               </Show>
               <div class="mt-4 flex gap-2">
-                <AlertDialogClose class="secondary" disabled={pending()}>
+                <AlertDialogClose disabled={pending()}>
                   Keep connected
                 </AlertDialogClose>
-                <Button
-                  variant="outline"
-                  class="primary"
-                  disabled={pending()}
-                  onClick={() => remove(target)}
-                >
+                <Button disabled={pending()} onClick={() => remove(target)}>
                   Disconnect
                 </Button>
               </div>

@@ -1,6 +1,6 @@
-import type { Db } from "#/db";
-import { aiOrganizationSettings } from "#/db/schema";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+import type { Db } from "~/db";
+import { aiOrganizationSettings } from "~/db/schema";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import { getOrganizationAiSettings, payerAiSpend } from "./metering";
 import { getPrepaidOverview } from "./prepaid.server";

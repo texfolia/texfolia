@@ -4,11 +4,11 @@ import * as Y from "yjs";
 import {
   clearCollaborationCaches,
   stopDocumentCaching,
-} from "#/features/collaboration/cache";
-import { CollaborationConnection } from "#/features/collaboration/connection";
-import { CollaborativeDocuments } from "#/features/collaboration/documents";
-import { CollaborativeFile } from "#/features/collaboration/file";
-import { authClient } from "#/lib/auth/client";
+} from "~/features/collaboration/cache";
+import { CollaborationConnection } from "~/features/collaboration/connection";
+import { CollaborativeDocuments } from "~/features/collaboration/documents";
+import { CollaborativeFile } from "~/features/collaboration/file";
+import { authClient } from "~/lib/auth/client";
 
 let file: CollaborativeFile | undefined;
 let documents: CollaborativeDocuments | undefined;

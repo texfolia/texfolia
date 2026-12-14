@@ -1,8 +1,8 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { organizationOverview } from "#/lib/auth/organization.server";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import { organizationOverview } from "~/lib/auth/organization.server";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
 
 async function organizationSession(id?: string) {
   const event = requestEvent();

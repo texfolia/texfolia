@@ -35,6 +35,66 @@ assert.ok(
   `The browser suite requires a local HTTP endpoint, got ${origin.origin}.`,
 );
 
+async function verifySiteNavigation(page: Page) {
+  await page.goto(origin.href, { waitUntil: "networkidle" });
+  const demo = page.getByRole("region", { name: "Interactive editor demo" });
+  await demo.getByRole("button", { name: "Apply change" }).click();
+  await demo.getByRole("img", { name: /dashed decay envelope/ }).waitFor();
+  await demo.getByText(/input.*envelope.tex/).waitFor();
+  await demo.getByRole("button", { name: "Resolve" }).click();
+  await demo.getByText("Comment resolved").waitFor();
+  await demo.getByRole("button", { name: "Undo change" }).click();
+  await demo.getByRole("img", { name: "Damped wave", exact: true }).waitFor();
+  const signIn = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sign in" });
+  assert.ok(
+    await signIn.evaluate((button) => {
+      const style = getComputedStyle(button);
+      return (
+        style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        Number.parseFloat(style.borderRadius) >=
+          button.getBoundingClientRect().height / 2
+      );
+    }),
+    "The marketing header button has fully rounded ends",
+  );
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const product = nav.getByRole("button", { name: "Product" });
+  const pricing = nav.getByRole("link", { name: "Pricing" });
+  await product.press("ArrowRight");
+  assert.ok(await pricing.evaluate((link) => link.matches(":focus")));
+  await pricing.press("ArrowLeft");
+  assert.ok(await product.evaluate((button) => button.matches(":focus")));
+  await product.press("ArrowDown");
+  const editor = nav.getByRole("link", { name: /^Editor/ });
+  await editor.waitFor();
+  assert.ok(await editor.evaluate((link) => link.matches(":focus")));
+  await page.keyboard.press("Escape");
+  await editor.waitFor({ state: "hidden" });
+  assert.ok(await product.evaluate((button) => button.matches(":focus")));
+  await pricing.click();
+  await page.waitForURL(new URL("/pricing", origin).href);
+  assert.equal(await pricing.getAttribute("aria-current"), "page");
+
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 360, height: 760 });
+  const menu = nav.getByRole("button", { name: "Navigation menu" });
+  await menu.click();
+  await pricing.waitFor();
+  assert.equal(
+    await nav.getByRole("link", { name: "Docs" }).getAttribute("href"),
+    "https://docs.texfolia.com/",
+  );
+  await nav.getByRole("link", { name: /^Language tools/ }).click();
+  await page.waitForURL(new URL("/#language-tools", origin).href);
+  await page.setViewportSize(desktop);
+  await signIn.click();
+  await page.waitForURL(new URL("/login", origin).href);
+  console.log("Desktop and mobile site navigation passed.");
+}
+
 async function signIn(page: Page) {
   const redirectURL = new URL("/projects?view=trash", origin);
   const response = await fetch(redirectURL, { redirect: "manual" });
@@ -51,7 +111,9 @@ async function signIn(page: Page) {
   );
 
   const email = `e2e-${randomUUID()}@example.com`;
-  await page.goto(new URL("/login?redirectTo=%2Fprojects", origin).href);
+  await page.goto(new URL("/login?redirectTo=%2Fprojects", origin).href, {
+    waitUntil: "networkidle",
+  });
   await page.getByLabel("Email", { exact: true }).fill(email);
   const requestedAt = Date.now() - 1000;
   await page
@@ -72,6 +134,134 @@ async function signIn(page: Page) {
   console.log("Protected redirect and email sign-in passed.");
 }
 
+async function saveAppearance(page: Page, action: () => Promise<void>) {
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/account/settings") &&
+      response.request().method() === "PUT",
+  );
+  await action();
+  assert.ok((await saved).ok());
+}
+
+async function createCustomTheme(page: Page) {
+  await page.goto(new URL("/settings/preferences", origin).href);
+  const mocha = page.getByRole("radio", {
+    name: "Catppuccin Mocha",
+    exact: true,
+  });
+  await saveAppearance(page, () => mocha.click());
+  await page.reload();
+  await page
+    .getByRole("radio", { name: "Catppuccin Mocha", checked: true })
+    .waitFor();
+  const midnight = page.getByRole("radio", { name: "Midnight", exact: true });
+  await saveAppearance(page, () => midnight.click());
+  await page.getByRole("button", { name: "Customize theme" }).click();
+  await page.getByLabel("Theme name").fill("Polar sky");
+  const accent = page.getByLabel("Accent hex");
+  await accent.fill("#101523");
+  await accent.press("Enter");
+  const save = page.getByRole("button", { name: "Save theme", exact: true });
+  assert.ok(await save.isDisabled());
+  await accent.fill("#a2e2f0");
+  await accent.press("Enter");
+  await saveAppearance(page, () => save.click());
+  await page.reload();
+  await page.getByRole("radio", { name: "Polar sky", checked: true }).waitFor();
+  await page.getByRole("link", { name: "Back to projects" }).click();
+  await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() =>
+      document.documentElement.style
+        .getPropertyValue("--primary")
+        .toLowerCase(),
+    ),
+    "#a2e2f0",
+  );
+}
+
+async function verifyThemeBoundary(page: Page) {
+  const projects = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Projects" });
+  const create = page.getByRole("button", { name: "New project" });
+  const checkMarketing = async () => {
+    await projects.waitFor();
+    assert.equal(await page.locator("html").getAttribute("data-theme"), null);
+    assert.equal(
+      await page.evaluate(
+        () => getComputedStyle(document.body).backgroundColor,
+      ),
+      "rgb(12, 13, 15)",
+    );
+    assert.ok(
+      await projects.evaluate(
+        (button) =>
+          Number.parseFloat(getComputedStyle(button).borderRadius) >=
+          button.getBoundingClientRect().height / 2,
+      ),
+    );
+  };
+  await page.goto(new URL("/pricing", origin).href, {
+    waitUntil: "networkidle",
+  });
+  await checkMarketing();
+  await projects.click();
+  await create.waitFor();
+  await page.waitForFunction(
+    () =>
+      document.documentElement.style.getPropertyValue("--primary") ===
+      "#a2e2f0",
+  );
+  assert.ok(
+    await create.evaluate((button) => {
+      const radius = Number.parseFloat(getComputedStyle(button).borderRadius);
+      const height = button.getBoundingClientRect().height;
+      return radius > 0 && radius < height / 2 && height <= 28;
+    }),
+  );
+  await page.goBack();
+  await checkMarketing();
+  await page.goForward();
+  await create.waitFor();
+  await page.waitForFunction(() =>
+    document.documentElement.dataset.theme?.startsWith("custom-"),
+  );
+  console.log(
+    "Marketing and app themes stay separate across browser navigation.",
+  );
+}
+
+async function verifyEditorTheme(page: Page) {
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".cm-editor") &&
+      getComputedStyle(document.querySelector(".cm-editor")!)
+        .backgroundColor === "rgb(16, 21, 35)",
+  );
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  await dialog.getByRole("tab", { name: "User", exact: true }).click();
+  await dialog
+    .getByRole("radio", { name: "Polar sky", checked: true })
+    .waitFor();
+  await dialog.getByRole("button", { name: "Edit theme" }).click();
+  await dialog.getByRole("button", { name: "Delete theme" }).click();
+  await saveAppearance(page, () =>
+    dialog.getByRole("button", { name: "Confirm delete" }).click(),
+  );
+  await dialog.getByRole("radio", { name: "System", checked: true }).waitFor();
+  await dialog.getByRole("button", { name: "Close settings" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() =>
+    document.documentElement.dataset.theme?.startsWith("github"),
+  );
+  console.log(
+    "Custom theme validation, persistence and editor settings passed.",
+  );
+}
+
 async function verifyWorkspace(page: Page, browser: Browser) {
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
@@ -86,6 +276,10 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   const editor = page.getByLabel("Source for main.tex");
   await editor.waitFor({ timeout: 15000 });
 
+  const breadcrumb = page.getByRole("navigation", {
+    name: "Project navigation",
+  });
+  await verifyEditorTheme(page);
   const peer = await page.context().newPage();
   await peer.goto(page.url());
   const peerEditor = peer.getByLabel("Source for main.tex");
@@ -110,7 +304,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
       )?.width ?? 0) > 300,
   );
   try {
-    await page.getByRole("button", { name: "Git", exact: true }).click();
+    await breadcrumb.getByRole("button", { name: "Worktree" }).click();
     const git = page.getByRole("region", { name: "Git repository" });
     await git.getByText("No repository is linked.", { exact: true }).waitFor();
     await git
@@ -164,6 +358,17 @@ async function verifyWorkspace(page: Page, browser: Browser) {
   }
   await page.getByRole("link", { name: "Projects", exact: true }).click();
   await page.waitForURL(new URL("/projects", origin).href);
+  const cards = page.getByRole("list", { name: "Project cards" });
+  await cards
+    .getByRole("img", { name: "First PDF page" })
+    .waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "List view" }).click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "Solid Worker smoke test" })
+    .waitFor();
+  await page.getByRole("button", { name: "Card view" }).click();
+  await cards.waitFor();
   console.log(
     "Project creation, collaborative edits, compilation, and PDF preview passed.",
   );
@@ -326,6 +531,31 @@ async function verifyFiles(page: Page, peer: Page) {
     .getByLabel("Source for sources.bib")
     .getByText("% Uploaded bibliography", { exact: true })
     .waitFor();
+  const tree = page.getByRole("tree", { name: "Project files" });
+  const file = tree.getByText("sources.bib", { exact: true });
+  const folder = tree.getByText("notes", { exact: true });
+  const target = tree.locator("[data-drop-target]");
+  await file.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  assert.ok(
+    await folder.evaluate((label) =>
+      label.closest('[role="treeitem"]')?.matches(":focus"),
+    ),
+  );
+  await file.hover();
+  await page.mouse.down();
+  await folder.hover();
+  await target.waitFor();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await target.waitFor({ state: "detached" });
+  await page.getByLabel("Source for sources.bib").waitFor();
+  await file.dragTo(folder);
+  await peerTree
+    .getByRole("treeitem", { name: "notes", exact: true })
+    .getByRole("treeitem", { name: "sources.bib", exact: true })
+    .waitFor();
   await treeMenu(page, "chapter.tex", "Delete");
   await page
     .getByRole("alertdialog", { name: "Delete notes/chapter.tex?" })
@@ -395,7 +625,7 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
 }
 
 function projectRow(page: Page, name: string) {
-  return page.getByRole("row").filter({
+  return page.locator('tr, ul[aria-label="Project cards"] > li').filter({
     has: page.getByText(name, { exact: true }),
   });
 }
@@ -423,6 +653,11 @@ async function verifyImportAndTags(page: Page) {
     .getByRole("button", { name: "Create project", exact: true })
     .click();
   await page.getByRole("heading", { name: "Imported Solid project" }).waitFor();
+  await page
+    .getByRole("button", { name: "Imported Solid project", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Renamed Solid project" }).waitFor();
+  await page.keyboard.press("Escape");
   await page
     .getByLabel("Source for imported.tex")
     .getByText("% Imported project contents", { exact: true })
@@ -468,16 +703,78 @@ async function verifyProjectActions(page: Page) {
   console.log("Project rename, trash, and restore passed.");
 }
 
+async function verifyProjectsSidebar(page: Page) {
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  const nav = page.getByRole("navigation", { name: "Projects", exact: true });
+  const menu = page.getByRole("button", { name: "Open projects navigation" });
+  const drawer = page.getByRole("dialog", { name: "Projects navigation" });
+  await nav.waitFor();
+  await page.setViewportSize({ width: 360, height: 740 });
+  await menu.press("Enter");
+  await drawer.waitFor();
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  assert.ok(await menu.evaluate((button) => button.matches(":focus")));
+
+  for (const [current, next, heading] of [
+    ["All projects", "Trash", "Trash"],
+    ["Trash", "All projects", "Projects"],
+  ] as const) {
+    await menu.click();
+    const selected = drawer.getByRole("link", { name: current, exact: true });
+    assert.equal(await selected.getAttribute("aria-current"), "page");
+    await drawer.getByRole("link", { name: next, exact: true }).click();
+    await drawer.waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+  }
+
+  await menu.click();
+  await drawer.waitFor();
+  await page.setViewportSize(desktop);
+  await drawer.waitFor({ state: "hidden" });
+  await nav.waitFor();
+  assert.equal(await nav.count(), 1);
+  console.log("Projects sidebar navigation, focus and resizing passed.");
+}
+
 async function verifySettings(page: Page) {
   await page.goto(new URL("/settings/preferences", origin).href);
   const size = page.getByLabel("Source editor font size");
+  const wrap = page.getByRole("switch", { name: "Wrap long lines" });
+  const label = page.getByText("Wrap long lines", { exact: true });
+  const enabled = await wrap.isChecked();
+  const text = await label.boundingBox();
+  const box = await wrap.boundingBox();
+  assert.ok(text && box && box.x > text.x + text.width);
+  assert.ok(Math.abs(box.y + box.height / 2 - text.y - text.height / 2) < 2);
+  await label.click();
+  assert.equal(await wrap.isChecked(), !enabled);
   await size.fill("17");
   await page.getByRole("button", { name: "Save preferences" }).click();
   await page.getByText("Preferences saved.").waitFor();
   await page.reload();
   await size.waitFor();
   assert.equal(await size.inputValue(), "17");
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  assert.equal(await wrap.isChecked(), !enabled);
+
+  const desktop = page.viewportSize();
+  assert.ok(desktop);
+  await page.setViewportSize({ width: 360, height: 740 });
+  const menu = page.getByRole("button", { name: "Open settings navigation" });
+  const drawer = page.getByRole("dialog", { name: "Settings navigation" });
+  await menu.press("Enter");
+  await drawer.waitFor();
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  assert.ok(await menu.evaluate((button) => button.matches(":focus")));
+  await menu.click();
+  const current = drawer.getByRole("link", { name: "Preferences" });
+  assert.equal(await current.getAttribute("aria-current"), "page");
+  await drawer.getByRole("link", { name: "Account", exact: true }).click();
+  await drawer.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Account", exact: true }).waitFor();
+  await page.setViewportSize(desktop);
   await page.getByLabel("Display name").fill("Solid settings smoke");
   await page.getByRole("button", { name: "Save profile" }).click();
   await page.getByText("Profile saved.").waitFor();
@@ -570,9 +867,19 @@ try {
   const page = await context.newPage();
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
+  await verifySiteNavigation(page);
   await signIn(page);
+  await page.goto(origin.href, { waitUntil: "networkidle" });
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Projects" })
+    .click();
+  await page.waitForURL(new URL("/projects", origin).href);
+  await createCustomTheme(page);
+  await verifyThemeBoundary(page);
   await verifyWorkspace(page, browser);
   await verifyProjectActions(page);
+  await verifyProjectsSidebar(page);
   await verifyImportAndTags(page);
   await verifySettings(page);
   await page.getByRole("button", { name: /@example\.com$/ }).click();

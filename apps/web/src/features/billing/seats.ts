@@ -1,8 +1,8 @@
 import { count, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import type { Db } from "#/db";
-import { member, subscription as subscriptionTable } from "#/db/schema";
+import type { Db } from "~/db";
+import { member, subscription as subscriptionTable } from "~/db/schema";
 
 import { entitledStatuses } from "./subscription-status";
 

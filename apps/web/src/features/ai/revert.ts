@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { applyTextEdits } from "#/features/projects/search";
+import { applyTextEdits } from "~/features/projects/search";
 
 /** How much text around an edit its result keeps, to find the edit again. */
 const contextLength = 80;

@@ -1,7 +1,7 @@
 import type {
   CompilePassMode,
   PreviewTiming,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 // The File identity keeps renders of older PDFs attached to their own job.
 const previews = new WeakMap<

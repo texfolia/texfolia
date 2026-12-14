@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 
 import { eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { projectNode, user } from "#/db/schema";
-import { duplicateProject } from "#/features/projects/duplicate.server";
-import { createProjectNode } from "#/features/projects/nodes.server";
+import type { Db } from "~/db";
+import { projectNode, user } from "~/db/schema";
+import { duplicateProject } from "~/features/projects/duplicate.server";
+import { createProjectNode } from "~/features/projects/nodes.server";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
-} from "#/features/projects/path-policy";
-import { createProject } from "#/features/projects/projects.server";
-import type { SourceBucket } from "#/lib/storage/server";
+} from "~/features/projects/path-policy";
+import { createProject } from "~/features/projects/projects.server";
+import type { SourceBucket } from "~/lib/storage/server";
 
 const unused: SourceBucket = {
   async get() {

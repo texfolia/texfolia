@@ -2,16 +2,19 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 
-import { usagePeriods } from "#/features/billing/usage-analytics";
+import { usagePeriods } from "~/features/billing/usage-analytics";
 import {
   formatCompactNumber,
   formatHitRate,
   formatUsd,
-} from "#/features/billing/usage-format";
-import { SettingsFrame } from "#/features/settings/settings-frame";
-import { loadUsage } from "#/features/settings/usage";
-import { UsageControls } from "#/features/settings/usage-controls";
-import { UsageTable, usageUrl } from "#/features/settings/usage-table";
+} from "~/features/billing/usage-format";
+import { SettingsFrame } from "~/features/settings/settings-frame";
+import { loadUsage } from "~/features/settings/usage";
+import { UsageControls } from "~/features/settings/usage-controls";
+import { UsageTable, usageUrl } from "~/features/settings/usage-table";
+
+import dashboard from "~/styles/dashboard.module.css";
+import styles from "~/styles/settings.module.css";
 
 const periodNames = [
   "This month",
@@ -33,13 +36,12 @@ export default function Usage() {
   useHead({ tag: "title", props: { children: "Usage | Texfolia" } });
 
   return (
-    <SettingsFrame>
-      <div class="grid gap-6">
-        <header class="grid gap-3">
-          <h1 class="text-2xl font-semibold">Usage</h1>
+    <SettingsFrame title="Usage">
+      <div class={styles.stack}>
+        <header class={styles.panel}>
           <nav class="flex flex-wrap gap-2" aria-label="Usage account">
             <a
-              class="secondary"
+              class={dashboard.filter}
               href={link({ organizationId: null, provider: null })}
               aria-current={data().scope === "personal" ? "page" : undefined}
             >
@@ -48,7 +50,7 @@ export default function Usage() {
             <For each={data().organizations}>
               {(org) => (
                 <a
-                  class="secondary"
+                  class={dashboard.filter}
                   href={link({ organizationId: org.id, provider: null })}
                   aria-current={
                     data().organization?.id === org.id ? "page" : undefined
@@ -63,7 +65,7 @@ export default function Usage() {
             <For each={usagePeriods}>
               {(period, index) => (
                 <a
-                  class="secondary"
+                  class={dashboard.filter}
                   href={link({ period })}
                   aria-current={
                     data().period.id === period ? "page" : undefined
@@ -86,7 +88,7 @@ export default function Usage() {
             </a>
           </div>
         </header>
-        <dl class="border-border grid gap-4 rounded border p-4 sm:grid-cols-3">
+        <dl class={[styles.panel, "sm:grid-cols-3"]}>
           <div>
             <dt>AI spend</dt>
             <dd class="text-xl font-semibold">
@@ -109,7 +111,7 @@ export default function Usage() {
             <dd class="text-sm">{data().storage.projectCount} projects</dd>
           </div>
         </dl>
-        <p class="text-sm">
+        <p class="text-muted-foreground text-sm">
           AI requests used {formatCompactNumber(data().ai.totalInputTokens)}{" "}
           input tokens and {formatCompactNumber(data().ai.totalOutputTokens)}{" "}
           output tokens. Prompt-cache hit rate {formatHitRate(data().ai.cache)}.

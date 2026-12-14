@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 // Drops a database made by test-database.ts. It runs as its own process from
 // an exit handler, where async work can't run. Usage:
 //   bun test/drop-test-database.ts <server url> <texfolia_test_auto_* name>
-import { createDb } from "#/db";
+import { createDb } from "~/db";
 
 const [server, name] = process.argv.slice(2);
 if (!server || !name?.match(/^texfolia_test_auto_[a-z0-9_]+$/)) {

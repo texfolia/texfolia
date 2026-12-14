@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
+import styles from "~/styles/settings.module.css";
+
 export function usageUrl(
   path: string,
   search: string,
@@ -21,16 +23,18 @@ export function UsageTable(props: {
   empty?: string;
 }) {
   return (
-    <section class="grid gap-2">
-      <h2 class="text-lg font-semibold">{props.title}</h2>
+    <section class={styles.group}>
+      <h2>{props.title}</h2>
       <Show
         when={props.rows.length}
         fallback={
-          <p class="text-sm">{props.empty ?? "No activity in this period."}</p>
+          <p class={[styles.panel, "text-muted-foreground"]}>
+            {props.empty ?? "No activity in this period."}
+          </p>
         }
       >
-        <div class="border-border overflow-auto rounded border">
-          <table class="w-full text-left text-sm" aria-label={props.title}>
+        <div class={[styles.items, "overflow-auto"]}>
+          <table class="w-full text-start text-sm" aria-label={props.title}>
             <thead class="bg-muted">
               <tr>
                 <For each={props.columns}>

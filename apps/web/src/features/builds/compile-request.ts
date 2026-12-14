@@ -1,6 +1,6 @@
 import type * as v from "valibot";
 
-import { hashSource } from "#/lib/storage";
+import { hashSource } from "~/lib/storage";
 
 import type { editorVersionSchema } from "./coordinator";
 import type { SavedSource } from "./source-tree";

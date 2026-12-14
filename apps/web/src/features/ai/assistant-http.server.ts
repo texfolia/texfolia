@@ -1,10 +1,10 @@
-import { assistantRequest } from "#/features/ai/assistant.server";
+import { assistantRequest } from "~/features/ai/assistant.server";
 import {
   cancelAssistantRun,
   runAssistant,
   streamAssistantRun,
-} from "#/features/ai/chat.server";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+} from "~/features/ai/chat.server";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 export const handlers: Record<
   "GET" | "POST" | "DELETE",

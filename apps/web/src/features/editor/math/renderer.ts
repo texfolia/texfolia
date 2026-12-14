@@ -1,6 +1,6 @@
 import type katexModule from "katex";
 
-import type { LatexMacroMap, MathRange } from "#/features/editor/math/math";
+import type { LatexMacroMap, MathRange } from "~/features/editor/math/math";
 
 type Katex = typeof katexModule;
 

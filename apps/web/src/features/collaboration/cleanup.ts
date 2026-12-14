@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { project, projectCollaboration } from "#/db/schema";
+import type { Db } from "~/db";
+import { project, projectCollaboration } from "~/db/schema";
 
 import type { ProjectCollaboration } from "./room";
 

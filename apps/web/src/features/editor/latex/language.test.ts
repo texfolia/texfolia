@@ -8,7 +8,7 @@ import { createLintDocument } from "@texfolia/lint";
 import {
   analyzeProject,
   scanFile,
-} from "#/features/editor/latex/analysis/analysis";
+} from "~/features/editor/latex/analysis/analysis";
 
 import {
   editorLintDiagnostics,

@@ -1,4 +1,4 @@
-import googleSvg from "#/assets/brands/google.svg?raw";
+import googleSvg from "~/assets/brands/google.svg?raw";
 
 export function GoogleIcon(props: { class?: string }) {
   return (

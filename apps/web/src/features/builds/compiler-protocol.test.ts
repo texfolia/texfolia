@@ -6,7 +6,7 @@ import {
   collectArchive,
   readArchive,
   writeArchive,
-} from "#/features/builds/compiler-archive";
+} from "~/features/builds/compiler-archive";
 import {
   compileHeaders,
   compileJobSchema,
@@ -16,9 +16,9 @@ import {
   readCompilePlacement,
   readCompileRejection,
   readCompileResponse,
-} from "#/features/builds/compiler-protocol";
-import { compileEngines } from "#/features/compile/engines";
-import { maxProjectFiles } from "#/features/projects/path-policy";
+} from "~/features/builds/compiler-protocol";
+import { compileEngines } from "~/features/compile/engines";
+import { maxProjectFiles } from "~/features/projects/path-policy";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const collect = async (stream: ReadableStream<Uint8Array>) =>

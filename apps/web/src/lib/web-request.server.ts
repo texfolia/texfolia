@@ -1,6 +1,6 @@
 import { env, waitUntil } from "cloudflare:workers";
 
-import { createDb, type Db } from "#/db";
+import { createDb, type Db } from "~/db";
 
 import { sharedAuth, withAuthRequest, type Auth } from "./auth/auth";
 

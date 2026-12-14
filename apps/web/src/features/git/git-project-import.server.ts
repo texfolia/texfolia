@@ -1,9 +1,9 @@
-import type { Db } from "#/db";
-import { createProject } from "#/features/projects/projects.server";
+import type { Db } from "~/db";
+import { createProject } from "~/features/projects/projects.server";
 import {
   deleteTrashedProject,
   trashProject,
-} from "#/features/projects/trash.server";
+} from "~/features/projects/trash.server";
 
 import { runGitAction, type GitIdentity } from "./git-action.server";
 import type { GitAction } from "./schema";

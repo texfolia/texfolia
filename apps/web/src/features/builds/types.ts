@@ -1,16 +1,16 @@
 import type * as v from "valibot";
 
-import type { SavedOutput } from "#/features/builds/compiler-protocol";
+import type { SavedOutput } from "~/features/builds/compiler-protocol";
 import type {
   Diagnostic,
   OmittedDiagnostics,
-} from "#/features/compile/diagnostics-schema";
+} from "~/features/compile/diagnostics-schema";
 import {
   type CompilePassMode,
   type EngineTiming,
   type planSchema,
   unknownEngineTiming,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 import type { BuildInput } from "./build-input";
 import type { LivePdf } from "./live-pdf";

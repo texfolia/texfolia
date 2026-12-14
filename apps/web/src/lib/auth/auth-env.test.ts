@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { createDb } from "#/db";
+import { createDb } from "~/db";
 
 import { createAuth } from "./auth";
 import { localAuthSecret, readAuthEnv } from "./auth-env";

@@ -19,13 +19,13 @@ import {
   session,
   subscription,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
   type MultiplexServerMessage,
-} from "#/features/collaboration/protocol";
-import { hashSource, sourceHashFromKey } from "#/lib/storage";
+} from "~/features/collaboration/protocol";
+import { hashSource, sourceHashFromKey } from "~/lib/storage";
 
 import { createProject } from "../src/features/projects/projects.server";
 import type { BrowserApi } from "./collaboration/browser";

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 
 import {
   pdfLinkSeconds,

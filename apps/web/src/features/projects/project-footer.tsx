@@ -21,7 +21,9 @@ import { For, Show } from "solid-js";
 import {
   useProject,
   type RightPanel,
-} from "#/features/projects/project-provider";
+} from "~/features/projects/project-provider";
+
+import workspace from "~/styles/workspace.module.css";
 
 const rightPanels = [
   {
@@ -80,7 +82,10 @@ export function ProjectFooter() {
   return (
     <footer
       aria-label="Project status"
-      class="project-footer border-border text-muted-foreground grid shrink-0 grid-cols-2 items-center gap-x-1 border-t px-1.5 py-1 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-3 sm:px-3"
+      class={[
+        workspace.footer,
+        "border-border text-muted-foreground grid shrink-0 grid-cols-2 items-center gap-x-1 border-t px-1.5 py-1 text-xs sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-3 sm:px-3",
+      ]}
     >
       <Toolbar
         aria-label="Project tools"

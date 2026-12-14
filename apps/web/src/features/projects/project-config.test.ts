@@ -6,8 +6,8 @@ import {
 } from "@texfolia/latex";
 import { parseConfig } from "@texfolia/lint";
 
-import { compileEngines } from "#/features/compile/engines";
-import { spellingLanguages } from "#/features/editor/spelling/languages";
+import { compileEngines } from "~/features/compile/engines";
+import { spellingLanguages } from "~/features/editor/spelling/languages";
 
 import { configValueProblem, projectSettings } from "./project-config";
 

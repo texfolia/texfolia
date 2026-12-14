@@ -18,7 +18,7 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import { Button } from "#/components/ui/button";
+import { Button } from "~/components/ui/button";
 
 import {
   dock,
@@ -170,7 +170,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
         <div class="border-border bg-muted @container/dock flex shrink-0 flex-wrap items-center border-b select-none">
           <div
             class={[
-              "flex h-10 min-w-0 flex-1 items-stretch",
+              "flex h-10 min-w-0 flex-1 items-stretch sm:h-9",
               canSplit() ? "basis-56" : "basis-32",
             ]}
           >
@@ -242,7 +242,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                     variant="ghost"
                     aria-label={`Close ${panel().title}`}
                     title={`Close ${panel().title}`}
-                    class="text-muted-foreground hover:bg-accent hover:text-foreground size-6 rounded-sm p-0"
+                    class="text-muted-foreground hover:bg-accent hover:text-foreground size-6 rounded-sm bg-transparent p-0"
                     onClick={() => close(panel().id)}
                   >
                     <X class="size-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -258,7 +258,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                       variant="ghost"
                       aria-label={`Split ${panel().title} right`}
                       title="Split right"
-                      class="text-muted-foreground hover:bg-accent hover:text-foreground size-7 rounded-sm p-0"
+                      class="text-muted-foreground hover:bg-accent hover:text-foreground size-7 rounded-sm bg-transparent p-0"
                       onClick={() =>
                         props.update((layout) =>
                           splitDockPanel(layout, panel().id, "right"),
@@ -276,7 +276,7 @@ function DockGroupView(props: ViewProps & { group: () => DockGroupNode }) {
                     variant="ghost"
                     aria-label={`Split ${panel().title} down`}
                     title="Split down"
-                    class="text-muted-foreground hover:bg-accent hover:text-foreground size-7 rounded-sm p-0"
+                    class="text-muted-foreground hover:bg-accent hover:text-foreground size-7 rounded-sm bg-transparent p-0"
                     onClick={() =>
                       props.update((layout) =>
                         splitDockPanel(layout, panel().id, "bottom"),

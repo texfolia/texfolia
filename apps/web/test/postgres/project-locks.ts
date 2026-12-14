@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 
 import { and, eq, inArray } from "drizzle-orm";
 
-import { createDb, type Db } from "#/db";
+import { createDb, type Db } from "~/db";
 import {
   member,
   organization,
   project,
   projectCollaborator,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 
 import { lockProject } from "../../src/features/projects/access";
 import { getProjectMetadata } from "../../src/features/projects/metadata.server";

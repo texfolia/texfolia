@@ -2,13 +2,13 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
-import { SelectField } from "#/components/select-field";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { authorizeGit, GitRemoteForm } from "#/features/git/git-remote-form";
-import type { GitResult } from "#/features/git/schema";
-import { suggestCommitMessage } from "#/features/projects/assistant";
-import { changeRepository, type GitRequest } from "#/features/projects/git";
+import { SelectField } from "~/components/select-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { authorizeGit, GitRemoteForm } from "~/features/git/git-remote-form";
+import type { GitResult } from "~/features/git/schema";
+import { suggestCommitMessage } from "~/features/projects/assistant";
+import { changeRepository, type GitRequest } from "~/features/projects/git";
 
 export function GitPanel(props: {
   projectId: string;

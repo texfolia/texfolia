@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { plans } from "#/features/billing/plans";
+import { plans } from "~/features/billing/plans";
 
 import { BillingError, markedUpNanos, nanoDollars } from "./usage";
 

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import type { BuildSnapshot } from "#/features/builds/build-schema";
+import type { BuildSnapshot } from "~/features/builds/build-schema";
 import {
   buildFileUrl,
   initialSharedPdf,
@@ -9,7 +9,7 @@ import {
   sharedPdfStep,
   shownPdfBuildId,
   type SharedPdfAction,
-} from "#/features/compile/shared-pdf";
+} from "~/features/compile/shared-pdf";
 
 export function createProjectPdf(
   projectId: string,

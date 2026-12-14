@@ -1,5 +1,5 @@
-import { compileHandlers } from "#/features/compile/route";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+import { compileHandlers } from "~/features/compile/route";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 export const handlers: Record<
   "POST" | "GET" | "PATCH",

@@ -5,8 +5,8 @@ import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 
-import { serializeMarkdown } from "#/features/rich-text/markdown/convert";
-import { markdownSchema } from "#/features/rich-text/markdown/schema";
+import { serializeMarkdown } from "~/features/rich-text/markdown/convert";
+import { markdownSchema } from "~/features/rich-text/markdown/schema";
 
 import {
   applyTextChanges,

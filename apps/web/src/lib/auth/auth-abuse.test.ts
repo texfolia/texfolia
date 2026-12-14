@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 
-import { createDb } from "#/db";
-import type { EmailMessage } from "#/lib/email/delivery";
-import { verifyEmailEmail } from "#/lib/email/messages";
+import { createDb } from "~/db";
+import type { EmailMessage } from "~/lib/email/delivery";
+import { verifyEmailEmail } from "~/lib/email/messages";
 
 import { createAuth } from "./auth";
 

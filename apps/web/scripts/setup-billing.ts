@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 
-import { type PaidPlan, plans } from "#/features/billing/plans";
+import { type PaidPlan, plans } from "~/features/billing/plans";
 import {
   aiMeterSettings,
   defaultAiMeterEventName,
@@ -9,7 +9,7 @@ import {
   stripeTaxCodes,
   validateAiPrice,
   validatePlanPrice,
-} from "#/features/billing/stripe";
+} from "~/features/billing/stripe";
 
 const key = process.env.STRIPE_SECRET_KEY;
 if (!key) throw new Error("Set STRIPE_SECRET_KEY before configuring billing");

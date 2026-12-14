@@ -1,12 +1,53 @@
-import type { ParentProps } from "solid-js";
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
+import { Show, type ParentProps } from "solid-js";
 
-import { AppShell } from "#/components/app-shell";
-import { SettingsSidebar } from "#/features/settings/settings-sidebar";
+import {
+  SidebarProvider,
+  SidebarInset,
+  SidebarTrigger,
+} from "~/components/ui/sidebar";
+import { SettingsSidebar } from "~/features/settings/settings-sidebar";
 
-export function SettingsFrame(props: ParentProps) {
+import styles from "~/styles/settings.module.css";
+
+export function SettingsFrame(props: ParentProps<{ title: string }>) {
   return (
-    <AppShell sidebar={<SettingsSidebar />} class="overflow-y-auto">
-      <div class="mx-auto w-full max-w-3xl px-6 py-12">{props.children}</div>
-    </AppShell>
+    <SidebarProvider label="Settings">
+      <SettingsSidebar />
+      <SidebarInset class="scroll-pt-16 overflow-y-auto md:scroll-pt-0">
+        <div class={styles.page}>
+          <header class={styles.header}>
+            <SidebarTrigger />
+            <h1>{props.title}</h1>
+          </header>
+          {props.children}
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+export function SettingsGroup(props: ParentProps<{ title: string }>) {
+  return (
+    <section class={styles.group}>
+      <h2>{props.title}</h2>
+      <div class={styles.items}>{props.children}</div>
+    </section>
+  );
+}
+
+export function SettingsItem(
+  props: ParentProps<{ label: string; description?: string }>,
+) {
+  return (
+    <Field class={styles.item}>
+      <div class="min-w-0">
+        <FieldLabel>{props.label}</FieldLabel>
+        <Show when={props.description}>
+          <FieldDescription>{props.description}</FieldDescription>
+        </Show>
+      </div>
+      {props.children}
+    </Field>
   );
 }

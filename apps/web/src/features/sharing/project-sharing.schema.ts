@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { projectRoles } from "#/features/projects/roles";
+import { projectRoles } from "~/features/projects/roles";
 
 import { shareTokenPattern } from "./share-token";
 

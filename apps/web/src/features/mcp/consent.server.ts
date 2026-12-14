@@ -1,4 +1,4 @@
-import type { Auth } from "#/lib/auth/auth";
+import type { Auth } from "~/lib/auth/auth";
 
 import { consentRequest } from "./consent";
 

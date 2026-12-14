@@ -9,16 +9,16 @@ import {
   queuedJobSchema,
   runningJobSchema,
   succeededJobSchema,
-} from "#/features/builds/build-schema";
+} from "~/features/builds/build-schema";
 import {
   maxPushedPdfBytes,
   type PushedPdf,
-} from "#/features/compile/pdf-frame";
+} from "~/features/compile/pdf-frame";
 import {
   engineSchema,
   planSchema,
   unknownEngineTiming,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 import { logPath, pdfPath } from "./artifacts";
 import { buildDigest, type BuildInput, buildInputSchema } from "./build-input";

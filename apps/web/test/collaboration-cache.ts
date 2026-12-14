@@ -7,7 +7,7 @@ import * as Y from "yjs";
 import {
   decodeMultiplexClientMessage,
   encodeMultiplexServerMessage,
-} from "#/features/collaboration/protocol";
+} from "~/features/collaboration/protocol";
 
 import type { CacheTestApi } from "./collaboration-cache/browser";
 

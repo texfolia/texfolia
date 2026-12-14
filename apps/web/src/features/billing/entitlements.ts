@@ -1,8 +1,8 @@
 import { and, eq, inArray, or } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { member, subscription } from "#/db/schema";
-import type { ProductPlan } from "#/features/billing/plans";
+import type { Db } from "~/db";
+import { member, subscription } from "~/db/schema";
+import type { ProductPlan } from "~/features/billing/plans";
 
 import type { BillingScope } from "./prepaid.server";
 import { entitledStatuses } from "./subscription-status";

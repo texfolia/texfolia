@@ -1,18 +1,18 @@
 import * as v from "valibot";
 
-import { pdfPath } from "#/features/builds/artifacts";
+import { pdfPath } from "~/features/builds/artifacts";
 import type {
   CompileMessage,
   CompileReply,
-} from "#/features/collaboration/protocol";
+} from "~/features/collaboration/protocol";
 import {
   type Diagnostic,
   diagnosticSchema,
-} from "#/features/compile/diagnostics-schema";
+} from "~/features/compile/diagnostics-schema";
 import {
   type CompilePassMode,
   compilePassModeSchema,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 import { trackCompilePreview } from "./compile-telemetry";
 import type { ProjectBuildEvents } from "./project-build-events";

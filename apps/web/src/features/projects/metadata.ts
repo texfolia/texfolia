@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { hashSource } from "#/lib/storage";
+import { hashSource } from "~/lib/storage";
 
 export const projectMetadataSchema = v.object({
   nodes: v.array(
@@ -24,6 +24,7 @@ export const projectMetadataSchema = v.object({
   // Changes whenever the project's linked Git repository changes. Absent for
   // share-link guests.
   gitVersion: v.optional(v.string()),
+  gitBranch: v.optional(v.nullable(v.string())),
 });
 export type ProjectMetadata = v.InferOutput<typeof projectMetadataSchema>;
 
@@ -38,6 +39,7 @@ export function projectMetadataHash({
   canComment,
   commentsVersion,
   gitVersion,
+  gitBranch,
 }: ProjectMetadata) {
   const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return hashSource(
@@ -60,6 +62,7 @@ export function projectMetadataHash({
           canComment ?? null,
           commentsVersion ?? null,
           gitVersion ?? null,
+          gitBranch ?? null,
         ],
       ]),
     ),

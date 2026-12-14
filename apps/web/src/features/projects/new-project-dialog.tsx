@@ -32,20 +32,20 @@ import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/solid/radio";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import * as v from "valibot";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { mebibyte } from "#/features/billing/plans";
-import { GitRemoteForm } from "#/features/git/git-remote-form";
-import { importGitProject } from "#/features/projects/git";
-import { addProject, importProject } from "#/features/projects/load";
-import { sourcePathSchema } from "#/features/projects/path-policy";
-import { projectUploadPaths } from "#/features/projects/upload-paths";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { mebibyte } from "~/features/billing/plans";
+import { GitRemoteForm } from "~/features/git/git-remote-form";
+import { importGitProject } from "~/features/projects/git";
+import { addProject, importProject } from "~/features/projects/load";
+import { sourcePathSchema } from "~/features/projects/path-policy";
+import { projectUploadPaths } from "~/features/projects/upload-paths";
 import {
   encodeSource,
   maxSourceFileBytes,
   maxSourceProjectBytes,
   sourceFileKind,
-} from "#/lib/storage";
+} from "~/lib/storage";
 
 const maxUploadFiles = 400;
 
@@ -198,7 +198,7 @@ export function NewProjectDialog() {
         >
           <For each={modes}>
             {(option) => (
-              <label class="border-border hover:bg-muted/50 has-[[data-checked]]:border-primary has-[[data-checked]]:bg-muted/60 has-[[data-focus-visible]]:ring-ring/30 relative flex cursor-pointer flex-col gap-2 rounded-xl border p-3 transition-colors has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-60 has-[[data-focus-visible]]:ring-3">
+              <label class="border-border hover:bg-muted/50 has-[[data-checked]]:border-primary has-[[data-checked]]:bg-muted/60 has-[[data-focus-visible]]:ring-ring/30 relative flex cursor-pointer flex-col gap-2 rounded-lg border p-3 transition-colors has-[[data-disabled]]:cursor-not-allowed has-[[data-disabled]]:opacity-60 has-[[data-focus-visible]]:ring-3">
                 <option.icon aria-hidden="true" class="size-5" />
                 <span class="grid gap-0.5">
                   <span class="text-sm font-medium">{option.label}</span>
@@ -276,7 +276,7 @@ export function NewProjectDialog() {
                 }}
                 class="grid max-w-none gap-3"
               >
-                <FileInputDropzone class="data-dragging:border-primary gap-1 rounded-xl py-8">
+                <FileInputDropzone class="data-dragging:border-primary gap-1 rounded-lg py-8">
                   <FolderUp aria-hidden="true" />
                   <p>Drop a project folder or files here</p>
                   <p class="text-muted-foreground text-xs">
@@ -305,7 +305,7 @@ export function NewProjectDialog() {
                 <Show when={files().length > 0}>
                   <FileInputList
                     aria-label="Files to upload"
-                    class="border-border max-h-40 overflow-y-auto rounded-xl border p-1"
+                    class="border-border max-h-40 overflow-y-auto rounded-lg border p-1"
                   >
                     <FileInputItem class="flex items-center gap-2 rounded-lg px-2 py-1 text-sm">
                       {({ file }) => (

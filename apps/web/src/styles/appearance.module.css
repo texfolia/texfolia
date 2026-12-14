@@ -1,0 +1,37 @@
+@import "./layers.module.css";
+
+@layer components {
+  .root {
+    @apply grid min-w-0 gap-3 p-4 text-[length:var(--ui-font-size)];
+    container-type: inline-size;
+  }
+
+  .columns {
+    @apply grid min-w-0 items-start gap-4;
+    @container (width >= 32rem) {
+      grid-template-columns: minmax(15rem, 0.9fr) minmax(0, 1.1fr);
+    }
+  }
+
+  .list {
+    @apply border-border bg-background grid max-h-52 min-w-0 gap-0.5 overflow-y-auto rounded-lg border p-1;
+    @container (width >= 32rem) {
+      @apply max-h-53;
+    }
+  }
+
+  .option {
+    @apply hover:bg-muted data-checked:bg-accent data-previewing:bg-muted focus-visible:outline-ring flex min-h-9 min-w-0 items-center gap-2.5 rounded-md px-2 text-start outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 data-checked:font-medium md:min-h-8;
+  }
+
+  .sample,
+  .swatch {
+    @apply border-control overflow-hidden rounded-lg border bg-(--sample-bg) text-(--sample-fg);
+  }
+  .swatch {
+    @apply grid size-6 shrink-0 place-items-center rounded-md font-mono text-xs;
+  }
+  .root .channel {
+    @apply aria-pressed:border-ring aria-pressed:bg-accent min-w-0 justify-start gap-1.5 px-2 text-xs;
+  }
+}

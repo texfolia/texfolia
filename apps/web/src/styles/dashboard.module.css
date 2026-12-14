@@ -1,0 +1,7 @@
+@import "./layers.module.css";
+
+@layer components {
+  .filter {
+    @apply border-control hover:bg-accent aria-[current=page]:bg-accent rounded-lg border px-3 py-1.5 text-sm font-medium no-underline;
+  }
+}

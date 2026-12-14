@@ -1,0 +1,28 @@
+@import "./layers.module.css";
+
+@layer components {
+  .cards {
+    @apply grid gap-3 px-3 pb-4 text-[length:var(--ui-font-size)] md:px-4;
+    grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+
+    & > li {
+      @apply border-border bg-background hover:border-muted-foreground/60 relative flex min-w-0 flex-col overflow-hidden rounded-lg border transition-colors;
+      &:has(a:focus-visible) {
+        @apply ring-ring ring-2;
+      }
+    }
+  }
+
+  .cover {
+    @apply bg-muted/60 border-border grid place-items-center border-b p-4;
+    aspect-ratio: 5 / 6;
+    width: 100%;
+    flex: none;
+    contain: size;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+
+    & canvas {
+      @apply max-h-full max-w-full shadow-md;
+    }
+  }
+}

@@ -1,0 +1,101 @@
+@import "./layers.module.css";
+
+@layer components {
+  .button,
+  .input {
+    border-radius: var(--control-radius);
+    font-size: var(--ui-font-size);
+  }
+
+  .button,
+  .input,
+  .checkbox,
+  .switch {
+    @apply transition-colors motion-reduce:transition-none;
+    &:focus-visible {
+      @apply outline-ring outline-2 outline-offset-2;
+    }
+    &[aria-invalid="true"] {
+      @apply border-destructive;
+    }
+  }
+
+  .button {
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 border border-transparent px-3 font-medium whitespace-nowrap no-underline select-none;
+    height: calc(var(--ui-spacing) * 8);
+
+    & svg {
+      @apply pointer-events-none shrink-0;
+    }
+    & svg:not([class*="size-"]) {
+      @apply size-4;
+    }
+    &[data-variant="default"] {
+      @apply bg-primary text-primary-foreground;
+      &:hover:not([data-disabled]) {
+        @apply bg-primary/85;
+      }
+    }
+    &[data-variant="outline"] {
+      @apply border-control text-foreground bg-transparent;
+    }
+    &[data-variant="ghost"] {
+      @apply text-foreground bg-transparent;
+    }
+    &:is([data-variant="outline"], [data-variant="ghost"]):is(
+        :hover,
+        [data-open]
+      ):not([data-disabled]) {
+      @apply bg-accent text-accent-foreground;
+    }
+    &[data-variant="secondary"] {
+      @apply bg-muted text-foreground hover:bg-accent;
+    }
+    &[data-variant="destructive"] {
+      @apply text-destructive bg-destructive/10 hover:bg-destructive/20;
+    }
+    &[data-variant="link"] {
+      @apply text-primary bg-transparent underline-offset-4 hover:underline;
+    }
+    &[data-size="lg"] {
+      @apply h-9 px-4;
+    }
+    &[data-size="sm"] {
+      @apply h-7 gap-1;
+    }
+    &[data-size="xs"] {
+      @apply h-6 gap-1 px-2 text-xs;
+    }
+    &[data-size^="icon"] {
+      @apply aspect-square p-0;
+    }
+    &[data-size="icon-xs"] {
+      @apply size-6;
+    }
+    &[data-size="icon-sm"] {
+      @apply size-7;
+    }
+    &[data-size="icon-lg"] {
+      @apply size-9;
+    }
+  }
+
+  .input {
+    @apply w-full min-w-0 max-md:text-base;
+  }
+  .checkbox {
+    @apply size-4;
+  }
+  .switch {
+    @apply h-5 w-8;
+    & [data-slot="switch-thumb"] {
+      @apply size-3.5;
+    }
+    &[data-size="sm"] {
+      @apply h-4 w-6;
+      & [data-slot="switch-thumb"] {
+        @apply size-2.5;
+      }
+    }
+  }
+}
