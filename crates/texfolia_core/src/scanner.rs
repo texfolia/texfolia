@@ -1105,14 +1105,34 @@ enum Token {
     Text,
 }
 
-#[inline]
+/// `token_class` for ASCII. A table: the scanner classifies every character of
+/// every word, and a `match` compiled to an out-of-line call and an indirect
+/// jump per character.
+const ASCII_TOKENS: [Token; 128] = {
+    let mut table = [Token::Text; 128];
+    let mut character = 0;
+    while character < 128 {
+        table[character] = match character as u8 {
+            48..=57 => Token::Number,
+            33 | 38 | 42 | 43 | 45 | 47 | 60..=62 | 94 | 95 | 124 => Token::Operator,
+            34 | 39..=41 | 44 | 46 | 58 | 59 | 63 | 96 | 126 => Token::Punctuation,
+            9 | 10 | 13 | 32 | 36 | 37 | 91..=93 | 123 | 125 => Token::Boundary,
+            _ => Token::Text,
+        };
+        character += 1;
+    }
+    table
+};
+
+#[inline(always)]
 fn token_class(character: u32) -> Token {
-    match character {
-        48..=57 => Token::Number,
-        33 | 38 | 42 | 43 | 45 | 47 | 60..=62 | 94 | 95 | 124 => Token::Operator,
-        34 | 39..=41 | 44 | 46 | 58 | 59 | 63 | 96 | 126 => Token::Punctuation,
-        9 | 10 | 13 | 32 | 36 | 37 | 91..=93 | 123 | 125 | u32::MAX => Token::Boundary,
-        _ => Token::Text,
+    if character < 128 {
+        ASCII_TOKENS[character as usize]
+    } else if character == u32::MAX {
+        // `at` past the end of the text.
+        Token::Boundary
+    } else {
+        Token::Text
     }
 }
 
