@@ -23,7 +23,7 @@ import { s3Bucket } from "#/lib/storage/s3-bucket";
 export type Files = Record<string, string | Uint8Array<ArrayBuffer>>;
 
 const env = process.env;
-const databaseUrl =
+export const databaseUrl =
   env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
 export const compilerUrl = env.COMPILER_URL ?? "http://127.0.0.1:8080";
 export const compilerToken = env.COMPILER_TOKEN ?? "local_compiler_token";

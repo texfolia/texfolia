@@ -27,6 +27,7 @@ import {
   compilerHealthy,
   compilerToken,
   compilerUrl,
+  databaseUrl,
   removeProject,
   saveFiles,
   savedSources,
@@ -105,6 +106,8 @@ const mf = new Miniflare({
     },
     // The S3 settings swap the R2 bindings for the compiler's MinIO buckets.
     bindings: { ...served.bindings, ...storageSettings },
+    // Builds read the owner's compile plan from Postgres.
+    hyperdrives: { HYPERDRIVE: databaseUrl },
   }),
   resourcePersistencePath: directory,
 });
