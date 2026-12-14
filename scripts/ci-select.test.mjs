@@ -133,7 +133,9 @@ test("the path-policy fixture reaches the compiler, the app, and its own tests",
   assert.equal(result.compiler, true);
   assert.deepEqual(selectedSuites(result), Object.keys(suites));
   assert.ok(
-    unitFiles(result).includes("apps/web/src/features/projects/path-policy.test.ts"),
+    unitFiles(result).includes(
+      "apps/web/src/features/projects/path-policy.test.ts",
+    ),
   );
 });
 
@@ -181,10 +183,8 @@ test("data files reach every test in their workspace, manifests reach dependents
 });
 
 test("web unit test changes skip integration suites", () => {
-  const result = plan(["apps/web/src/lib/shortcuts/shortcuts.test.ts"]);
-  assert.deepEqual(unitFiles(result), [
-    "apps/web/src/lib/shortcuts/shortcuts.test.ts",
-  ]);
+  const result = plan(["apps/web/src/lib/etag.test.ts"]);
+  assert.deepEqual(unitFiles(result), ["apps/web/src/lib/etag.test.ts"]);
   assert.equal(result["has-suites"], false);
   assert.equal(result.engine, false);
 });
@@ -435,7 +435,7 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
     for (const path of [
       "apps/compiler/testdata/path-policy.json",
       "apps/compiler/compile.go",
-      "apps/web/src/lib/shortcuts/shortcuts.test.ts",
+      "apps/web/src/lib/etag.test.ts",
       "apps/web/src/db/index.ts",
     ])
       write(path, "base input");
@@ -459,7 +459,7 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
         );
     for (const { path, invalidated, unchanged } of [
       {
-        path: "apps/web/src/lib/shortcuts/shortcuts.test.ts",
+        path: "apps/web/src/lib/etag.test.ts",
         invalidated: ["web#test"],
         unchanged: ["compiler#test"],
       },
