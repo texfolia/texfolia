@@ -204,16 +204,14 @@ export const settingEntries: readonly SettingEntry[] = [
     description: "Line up the columns of tables when formatting.",
     keywords: ["tex-fmt", "format", "tabular"],
   },
-  ...rules.map(
-    (rule): SettingEntry => ({
-      id: `lint.rules.${rule.code}`,
-      scope: "project",
-      section: "linting",
-      title: rule.code,
-      description: rule.description,
-      keywords: [rule.category, "lint", "rule"],
-    }),
-  ),
+  ...rules.map((rule): SettingEntry => ({
+    id: `lint.rules.${rule.code}`,
+    scope: "project",
+    section: "linting",
+    title: rule.code,
+    description: rule.description,
+    keywords: [rule.category, "lint", "rule"],
+  })),
 ];
 
 function haystack(entry: SettingEntry) {

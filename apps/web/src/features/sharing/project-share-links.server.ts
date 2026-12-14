@@ -12,11 +12,6 @@ import {
   user,
 } from "#/db/schema";
 import { projectPlan } from "#/features/billing/entitlements";
-import type {
-  EmailDelivery,
-  EmailNotificationStatus,
-} from "#/lib/email/delivery";
-import { projectShareLinkEmail } from "#/lib/email/messages";
 import {
   lockManagedProject as lockManaged,
   readProjectAccess,
@@ -29,6 +24,11 @@ import {
 } from "#/features/projects/live";
 import { projectPaths } from "#/features/projects/paths";
 import type { ProjectRole } from "#/features/projects/roles";
+import type {
+  EmailDelivery,
+  EmailNotificationStatus,
+} from "#/lib/email/delivery";
+import { projectShareLinkEmail } from "#/lib/email/messages";
 import { encodeSource } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
 

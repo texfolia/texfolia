@@ -15,7 +15,10 @@ import {
   teamMember,
   user,
 } from "#/db/schema";
-import { deletionNotice, invalidateProjectAccess } from "#/features/projects/live";
+import {
+  deletionNotice,
+  invalidateProjectAccess,
+} from "#/features/projects/live";
 import type { ProjectRole } from "#/features/projects/roles";
 
 import {

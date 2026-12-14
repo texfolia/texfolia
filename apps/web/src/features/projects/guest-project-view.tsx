@@ -1,6 +1,6 @@
-import { Button } from "#/components/ui/button";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
 import { usePageTheme } from "#/features/editor/themes/use-page-theme";
 import type { GuestProject } from "#/features/projects/load";
 
@@ -56,7 +56,11 @@ export function GuestProjectView(props: { project: GuestProject }) {
         <nav class="grid content-start gap-2" aria-label="Project files">
           <For each={project.documents}>
             {(document) => (
-              <Button variant="outline" class="secondary" onClick={() => select(document)}>
+              <Button
+                variant="outline"
+                class="secondary"
+                onClick={() => select(document)}
+              >
                 {document.path}
               </Button>
             )}

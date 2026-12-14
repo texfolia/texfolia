@@ -1,9 +1,12 @@
 import { createDb } from "#/db";
 
-import { createAuth } from "../../src/lib/auth/auth";
-import { servePdfLink, serveSynctexLink } from "../../src/features/compile/pdf-link";
+import {
+  servePdfLink,
+  serveSynctexLink,
+} from "../../src/features/compile/pdf-link";
 import { handleMcpRequest } from "../../src/features/mcp/handler.server";
 import { serveOAuthMetadata } from "../../src/features/mcp/metadata.server";
+import { createAuth } from "../../src/lib/auth/auth";
 
 export { ProjectCollaboration } from "../../src/features/collaboration/room";
 

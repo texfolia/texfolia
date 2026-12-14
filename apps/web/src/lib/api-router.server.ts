@@ -1,5 +1,4 @@
 import { handlers as assistantHandlers } from "#/features/ai/assistant-http.server";
-import { handlers as authHandlers } from "#/lib/auth/auth-http.server";
 import { handlers as usageHandlers } from "#/features/billing/usage-http.server";
 import { handlers as usageRunsHandlers } from "#/features/billing/usage-runs-http.server";
 import { handlers as collaborationHandlers } from "#/features/collaboration/socket-http.server";
@@ -7,11 +6,12 @@ import { handlers as pdfHandlers } from "#/features/compile/pdf-http.server";
 import { handlers as projectCompileHandlers } from "#/features/compile/project-compile-http.server";
 import { handlers as publicCompileHandlers } from "#/features/compile/public-http.server";
 import { handlers as synctexHandlers } from "#/features/compile/synctex-http.server";
-import { handlers as healthHandlers } from "#/lib/health-http.server";
 import { handlers as mcpHandlers } from "#/features/mcp/mcp-http.server";
 import { handlers as metadataHandlers } from "#/features/projects/metadata-http.server";
 import { handlers as sourceHandlers } from "#/features/projects/source-http.server";
 import { handlers as accountSettingsHandlers } from "#/features/settings/account-settings-http.server";
+import { handlers as authHandlers } from "#/lib/auth/auth-http.server";
+import { handlers as healthHandlers } from "#/lib/health-http.server";
 import type {
   WebHttpHandler,
   WebRequestContext,

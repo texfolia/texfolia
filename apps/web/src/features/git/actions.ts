@@ -11,8 +11,10 @@ import {
 } from "#/db/schema";
 import { projectPlan } from "#/features/billing/entitlements";
 import type { ProductPlan } from "#/features/billing/plans";
-import { ownerScope, trackStorageChange } from "#/features/billing/prepaid.server";
-import { ByteBudget } from "#/lib/map-limit";
+import {
+  ownerScope,
+  trackStorageChange,
+} from "#/features/billing/prepaid.server";
 import {
   isProjectManager,
   lockProject,
@@ -20,6 +22,7 @@ import {
   type ProjectTransaction,
 } from "#/features/projects/access";
 import { projectPaths } from "#/features/projects/paths";
+import { ByteBudget } from "#/lib/map-limit";
 import { sourceHashFromKey } from "#/lib/storage";
 import {
   checkProjectFileCount,

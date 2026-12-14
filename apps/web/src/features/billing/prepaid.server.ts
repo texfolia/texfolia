@@ -10,6 +10,7 @@ import {
 } from "#/db/schema";
 import type { ProductPlan } from "#/features/billing/plans";
 
+import { plans, usagePrices } from "./plans";
 import {
   billingCurrency,
   bytesPerGb,
@@ -21,7 +22,6 @@ import {
   scaleCost,
   unitRate,
 } from "./prepaid-pricing";
-import { plans, usagePrices } from "./plans";
 import { entitledStatuses } from "./subscription-status";
 import { BillingError, nanoDollars } from "./usage";
 
@@ -333,10 +333,7 @@ export async function settlePrepaidUsage(
   return charged;
 }
 
-export async function checkpointStorage(
-  tx: Transaction,
-  scope: BillingScope,
-) {
+export async function checkpointStorage(tx: Transaction, scope: BillingScope) {
   const account = await lockPrepaidAccount(tx, scope);
   const now = new Date(
     Math.max(Date.now(), account.storageThrough?.getTime() ?? 0),
@@ -501,13 +498,9 @@ export async function getPrepaidOverview(
       available: Number(balance) / nanoDollars,
       usage,
       storageRate:
-        Number(
-          unitRate(usagePrices.storagePerGbMonthUsd),
-        ) / nanoDollars,
+        Number(unitRate(usagePrices.storagePerGbMonthUsd)) / nanoDollars,
       compileRate:
-        Number(
-          unitRate(usagePrices.compilePerHourUsd),
-        ) / nanoDollars,
+        Number(unitRate(usagePrices.compilePerHourUsd)) / nanoDollars,
       refillThresholdCents: account.refillThresholdCents,
       refillAmountCents: account.refillAmountCents,
       canRefill: account.refillPaymentMethod !== null,

@@ -2,7 +2,6 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import {
   commentsSchema,
   createCommentThreadSchema,
@@ -21,6 +20,7 @@ import {
   resolveCommentThread,
   updateComment,
 } from "#/features/collaboration/comments/project-comments.server";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import { createEmailDelivery } from "#/lib/email/delivery";
 
 async function commentSession(projectId: string) {

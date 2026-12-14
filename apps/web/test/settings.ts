@@ -20,7 +20,10 @@ import {
 import { saveOrganizationAiCap } from "../src/features/billing/overview";
 import { formatUsageCsv } from "../src/features/billing/usage-analytics";
 import { getUsageDashboard } from "../src/features/billing/usage-analytics.server";
-import { createProject, getProject } from "../src/features/projects/projects.server";
+import {
+  createProject,
+  getProject,
+} from "../src/features/projects/projects.server";
 import {
   getAccountUsage,
   saveAccountAiSettings,

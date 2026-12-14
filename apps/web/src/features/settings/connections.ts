@@ -1,12 +1,12 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import {
   disconnectApp,
   listConnectedApps,
 } from "#/features/mcp/connected-apps.server";
 import { listConnections } from "#/features/settings/connections.server";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 
 async function connectionSettingsSession() {
   const event = requestEvent();

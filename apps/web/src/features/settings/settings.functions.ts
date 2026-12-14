@@ -61,7 +61,10 @@ export function createSettingsStore(): AccountSettingsStore {
   return {
     get: () =>
       preview
-        ? { ...current, appearance: { ...current.appearance, selection: preview } }
+        ? {
+            ...current,
+            appearance: { ...current.appearance, selection: preview },
+          }
         : current,
     saved: () => current,
     previewTheme(selection) {

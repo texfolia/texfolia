@@ -5,7 +5,10 @@ import { EditorState, type TransactionSpec } from "@codemirror/state";
 import { latex } from "@texfolia/codemirror-lang-latex";
 import { createLintDocument } from "@texfolia/lint";
 
-import { analyzeProject, scanFile } from "#/features/editor/latex/analysis/analysis";
+import {
+  analyzeProject,
+  scanFile,
+} from "#/features/editor/latex/analysis/analysis";
 
 import {
   editorLintDiagnostics,

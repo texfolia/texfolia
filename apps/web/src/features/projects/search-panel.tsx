@@ -1,9 +1,9 @@
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import { Input } from "#/components/ui/input";
 import { createSearchWorker } from "#/features/editor/latex/workers";
 import type { ProjectSearchResult } from "#/features/projects/search";
 import { createProjectSearchClient } from "#/features/projects/search-client";
@@ -100,7 +100,8 @@ export function SearchPanel(props: {
                       <p>{group.path}</p>
                       <For each={group.matches}>
                         {(match) => (
-                          <Button variant="outline"
+                          <Button
+                            variant="outline"
                             class="h-auto w-full justify-start text-left break-all whitespace-normal"
                             onClick={() => props.reveal(match.path, match.line)}
                           >

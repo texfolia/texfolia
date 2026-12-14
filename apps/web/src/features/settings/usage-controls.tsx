@@ -1,10 +1,10 @@
 import { revalidate } from "@solidjs/router";
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { createSignal, For, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import { Input } from "#/components/ui/input";
 import type { OrganizationAiControls } from "#/features/billing/usage-analytics";
 import { formatUsd } from "#/features/billing/usage-format";
 import {
@@ -71,7 +71,12 @@ export function UsageControls(props: {
             required
           />
         </Field>
-        <Button variant="outline" class="primary" type="submit" disabled={pending()}>
+        <Button
+          variant="outline"
+          class="primary"
+          type="submit"
+          disabled={pending()}
+        >
           Save cap
         </Button>
       </form>
@@ -98,12 +103,13 @@ export function UsageControls(props: {
                 <Checkbox
                   name="visible"
                   defaultChecked={team().controls.privateChatTitlesVisible}
-/>
+                />
                 <FieldLabel>
                   Show private chat titles to owners and admins
                 </FieldLabel>
               </Field>
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 class="secondary justify-self-start"
                 type="submit"
                 disabled={pending()}
@@ -136,7 +142,7 @@ export function UsageControls(props: {
                       <Checkbox
                         name="all"
                         defaultChecked={team().controls.allowedModels === null}
-/>
+                      />
                       <FieldLabel>Allow every model</FieldLabel>
                     </Field>
                     <div class="grid max-h-48 gap-2 overflow-auto">
@@ -152,14 +158,15 @@ export function UsageControls(props: {
                                 ) ?? false
                               }
                               class="border-control-strong grid size-6 shrink-0 place-items-center rounded border"
-/>
+                            />
                             <FieldLabel>{model.name}</FieldLabel>
                           </Field>
                         )}
                       </For>
                     </div>
                   </fieldset>
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="secondary justify-self-start"
                     type="submit"
                     disabled={pending()}
@@ -209,10 +216,11 @@ export function UsageControls(props: {
                         <Checkbox
                           name="enabled"
                           defaultChecked={member.assistantEnabled}
-/>
+                        />
                         <FieldLabel>Assistant enabled</FieldLabel>
                       </Field>
-                      <Button variant="outline"
+                      <Button
+                        variant="outline"
                         class="secondary"
                         type="submit"
                         disabled={pending()}

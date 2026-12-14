@@ -1,8 +1,5 @@
 import { useHead } from "@solidjs/web";
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -13,6 +10,9 @@ import {
 } from "@ui-sdk/solid/select";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import { Input } from "#/components/ui/input";
 import {
   editorKeymapLabels,
   editorKeymaps,
@@ -215,14 +215,14 @@ function PreferencesForm(props: { userId: string }) {
             <Checkbox
               name="onSave"
               defaultChecked={settings().compile.onSave}
-/>
+            />
             <FieldLabel>Compile on save</FieldLabel>
           </Field>
           <Field class="flex items-center gap-3">
             <Checkbox
               name="fastPreview"
               defaultChecked={settings().compile.fastPreview}
-/>
+            />
             <FieldLabel>Fast PDF preview</FieldLabel>
           </Field>
           <div class="grid gap-2">
@@ -237,17 +237,22 @@ function PreferencesForm(props: { userId: string }) {
             <Checkbox
               name="wrapLines"
               defaultChecked={settings().editor.wrapLines}
-/>
+            />
             <FieldLabel>Wrap long lines</FieldLabel>
           </Field>
           <Field class="flex items-center gap-3">
             <Checkbox
               name="equationPreview"
               defaultChecked={settings().editor.equationPreview}
-/>
+            />
             <FieldLabel>Inline equation preview</FieldLabel>
           </Field>
-          <Button variant="outline" class="primary" type="submit" disabled={saving()}>
+          <Button
+            variant="outline"
+            class="primary"
+            type="submit"
+            disabled={saving()}
+          >
             Save preferences
           </Button>
           <p class="text-sm" role="status">

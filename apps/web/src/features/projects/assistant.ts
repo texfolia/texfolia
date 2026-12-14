@@ -12,7 +12,10 @@ import {
   updateAiPreferences,
 } from "#/features/ai/chat.server";
 import { aiConfig } from "#/features/ai/gateway.server";
-import { aiConfigurationSchema, aiPreferencesSchema } from "#/features/ai/schema";
+import {
+  aiConfigurationSchema,
+  aiPreferencesSchema,
+} from "#/features/ai/schema";
 import {
   threadActionSchema,
   threadHistorySchema,
@@ -23,8 +26,8 @@ import {
   manageAssistantThread,
   readAssistantThread,
 } from "#/features/ai/threads.server";
-import { requestEvent } from "#/lib/auth/session";
 import { projectIdSchema } from "#/features/projects/project.schema";
+import { requestEvent } from "#/lib/auth/session";
 
 function assistantContext(input: string) {
   const { projectId } = v.parse(projectIdSchema, { projectId: input });

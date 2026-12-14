@@ -39,7 +39,8 @@ export const handlers: Record<"GET" | "PUT", WebHttpHandler> = {
       return new Response("Invalid JSON", { status: 400 });
     }
     const parsed = v.safeParse(settingsSchema, body);
-    if (!parsed.success) return new Response("Invalid settings", { status: 400 });
+    if (!parsed.success)
+      return new Response("Invalid settings", { status: 400 });
     await context.db
       .insert(userSettings)
       .values({

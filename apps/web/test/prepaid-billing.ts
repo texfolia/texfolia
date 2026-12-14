@@ -15,6 +15,7 @@ import {
   reconcileAiUsage,
   reserveAiRequest,
 } from "#/features/billing/metering";
+import { aiMarkup, plans, usagePrices } from "#/features/billing/plans";
 import { withPrepaidCompile } from "#/features/billing/prepaid-compile.server";
 import {
   prepaidStripeEvent,
@@ -22,11 +23,6 @@ import {
   saveAutoRefill,
   startTopUp,
 } from "#/features/billing/prepaid-payments.server";
-import {
-  aiMarkup,
-  plans,
-  usagePrices,
-} from "#/features/billing/plans";
 import {
   aiPrice,
   bytesPerGb,
@@ -470,7 +466,8 @@ try {
   const periodMs = BigInt(periodEnd.getTime() - periodStart.getTime());
   const teamIncluded =
     BigInt(Math.round(teamGbMonths * Number(bytesPerGb))) * periodMs;
-  const halfPeriod = 6n * bytesPerGb * BigInt(midpoint.getTime() - periodStart.getTime());
+  const halfPeriod =
+    6n * bytesPerGb * BigInt(midpoint.getTime() - periodStart.getTime());
   const storageDebit = (used: bigint, next: bigint) =>
     scaleCost(
       storageRate,

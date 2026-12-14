@@ -3,8 +3,6 @@ import * as v from "valibot";
 
 import type { Db } from "#/db";
 import { projectJob } from "#/db/schema";
-import type { Auth } from "#/lib/auth/auth";
-import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import {
   buildsFor,
   immutableArtifact,
@@ -12,7 +10,10 @@ import {
 } from "#/features/builds/client";
 import { editorVersionSchema } from "#/features/builds/coordinator";
 import { recordPreviewTiming } from "#/features/builds/job-persistence.server";
-import { buildFileResponse, readBuildFileObject } from "#/features/builds/storage";
+import {
+  buildFileResponse,
+  readBuildFileObject,
+} from "#/features/builds/storage";
 import {
   type CompileEngine,
   compileEngineSchema,
@@ -21,6 +22,8 @@ import {
 import { previewTimingSchema } from "#/features/compile/telemetry-schema";
 import { lockProject } from "#/features/projects/access";
 import { sourcePathSchema } from "#/features/projects/path-policy";
+import type { Auth } from "#/lib/auth/auth";
+import { requestPrincipal } from "#/lib/auth/request-principal.server";
 
 import {
   compileHistoryLimit,

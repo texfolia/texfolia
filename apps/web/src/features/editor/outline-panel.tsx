@@ -1,4 +1,3 @@
-import { Button } from "#/components/ui/button";
 import {
   Tree,
   TreeGroup,
@@ -8,6 +7,7 @@ import {
 } from "@ui-sdk/solid/tree";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
 import {
   projectOutline,
   type OutlineEntry,
@@ -95,7 +95,11 @@ export function OutlinePanel() {
     <section aria-label="Document outline" class="grid gap-2">
       <div class="flex items-center justify-between gap-2">
         <span>Outline</span>
-        <Button variant="outline" disabled={loading()} onClick={() => void refresh()}>
+        <Button
+          variant="outline"
+          disabled={loading()}
+          onClick={() => void refresh()}
+        >
           Refresh
         </Button>
       </div>

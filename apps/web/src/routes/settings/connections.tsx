@@ -8,9 +8,9 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "#/components/ui/button";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
 import {
   gitProvider,
   hasRepositoryAccess,
@@ -176,7 +176,8 @@ export default function Connections() {
                   </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="secondary"
                     disabled={pending()}
                     aria-label={`${label()} ${provider.name}`}
@@ -185,7 +186,8 @@ export default function Connections() {
                     {label()}
                   </Button>
                   <Show when={accounts().length > 0}>
-                    <Button variant="outline"
+                    <Button
+                      variant="outline"
                       class="secondary"
                       disabled={pending()}
                       aria-label={`Disconnect ${provider.name}`}
@@ -225,7 +227,8 @@ export default function Connections() {
                   <p class="text-sm">From {app.publisher}</p>
                 </Show>
               </div>
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 class="secondary"
                 disabled={pending()}
                 aria-label={`Disconnect ${app.name ?? "Unnamed app"}`}
@@ -279,7 +282,8 @@ export default function Connections() {
                 <AlertDialogClose class="secondary" disabled={pending()}>
                   Keep connected
                 </AlertDialogClose>
-                <Button variant="outline"
+                <Button
+                  variant="outline"
                   class="primary"
                   disabled={pending()}
                   onClick={() => remove(target)}

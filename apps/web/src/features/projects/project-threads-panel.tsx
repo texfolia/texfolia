@@ -206,26 +206,26 @@ export function ProjectThreadsPanel() {
         <h2 class="text-sm font-medium">Chats</h2>
         <Toolbar aria-label="Chat actions">
           <Tooltip>
-              <TooltipTrigger
-                render={(triggerProps) => (
-                  <ToolbarButton
-                    {...triggerProps}
-                    aria-label="New chat"
-                    disabled={!canCreate()}
-                    onClick={() => {
-                      project.setLeftOpen(true);
-                      void agent.manage({
-                        kind: "create",
-                        mode: project.state.canWrite ? "edit" : "research",
-                      });
-                    }}
-                  >
-                    <SquarePen aria-hidden="true" />
-                  </ToolbarButton>
-                )}
-              />
-              <TooltipContent side="bottom">New chat</TooltipContent>
-            </Tooltip>
+            <TooltipTrigger
+              render={(triggerProps) => (
+                <ToolbarButton
+                  {...triggerProps}
+                  aria-label="New chat"
+                  disabled={!canCreate()}
+                  onClick={() => {
+                    project.setLeftOpen(true);
+                    void agent.manage({
+                      kind: "create",
+                      mode: project.state.canWrite ? "edit" : "research",
+                    });
+                  }}
+                >
+                  <SquarePen aria-hidden="true" />
+                </ToolbarButton>
+              )}
+            />
+            <TooltipContent side="bottom">New chat</TooltipContent>
+          </Tooltip>
           <Tooltip shortcut="mod+shift+h">
             <TooltipTrigger
               render={(triggerProps) => (
@@ -246,20 +246,20 @@ export function ProjectThreadsPanel() {
         </Toolbar>
       </div>
       <Show when={agent.error()}>
-          <p role="alert" class="text-destructive px-3 py-2 text-sm">
-            {agent.error()}
+        <p role="alert" class="text-destructive px-3 py-2 text-sm">
+          {agent.error()}
+        </p>
+      </Show>
+      <Show
+        when={agent.threads().length > 0}
+        fallback={
+          <p class="text-muted-foreground p-3 text-sm">
+            {agent.pending() ? "Loading chats…" : "No chats yet."}
           </p>
-        </Show>
-        <Show
-          when={agent.threads().length > 0}
-          fallback={
-            <p class="text-muted-foreground p-3 text-sm">
-              {agent.pending() ? "Loading chats…" : "No chats yet."}
-            </p>
-          }
-        >
-          <ThreadList />
-        </Show>
+        }
+      >
+        <ThreadList />
+      </Show>
     </aside>
   );
 }

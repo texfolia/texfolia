@@ -1,7 +1,6 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 
-import { authClient } from "#/lib/auth/client";
 import {
   clearCollaborationCaches,
   stopDocumentCaching,
@@ -9,6 +8,7 @@ import {
 import { CollaborationConnection } from "#/features/collaboration/connection";
 import { CollaborativeDocuments } from "#/features/collaboration/documents";
 import { CollaborativeFile } from "#/features/collaboration/file";
+import { authClient } from "#/lib/auth/client";
 
 let file: CollaborativeFile | undefined;
 let documents: CollaborativeDocuments | undefined;

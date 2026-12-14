@@ -4,8 +4,12 @@ import * as v from "valibot";
 
 import type { Db } from "#/db";
 import { forgetCompilePlans } from "#/features/builds/plans.server";
-import type { DeliverEmail } from "#/lib/email/delivery";
-import { invitationEmail } from "#/lib/email/messages";
+import {
+  type deletionNotice,
+  invalidateOrganizationAccess,
+  type LiveProjects,
+  type teamAccessNotice,
+} from "#/features/projects/live";
 import {
   assertAccountDeletable,
   assertOrganizationPolicy,
@@ -13,12 +17,8 @@ import {
   organizationRoles,
   syncSeats,
 } from "#/lib/auth/organization-policy";
-import {
-  type deletionNotice,
-  invalidateOrganizationAccess,
-  type LiveProjects,
-  type teamAccessNotice,
-} from "#/features/projects/live";
+import type { DeliverEmail } from "#/lib/email/delivery";
+import { invitationEmail } from "#/lib/email/messages";
 
 // Better Auth hooks for organizations: their roles and teams,
 // and revoking access when someone leaves. createAuth installs them.

@@ -11,7 +11,10 @@ import {
   user,
 } from "#/db/schema";
 import { projectPlan } from "#/features/billing/entitlements";
-import { ownerScope, trackStorageChange } from "#/features/billing/prepaid.server";
+import {
+  ownerScope,
+  trackStorageChange,
+} from "#/features/billing/prepaid.server";
 import {
   availableProjectName,
   lockProject,

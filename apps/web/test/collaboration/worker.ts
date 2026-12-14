@@ -14,7 +14,6 @@ import { requestCollaborationCleanup } from "#/features/collaboration/cleanup";
 import type { ProjectEventDelivery } from "#/features/collaboration/protocol";
 import { invalidateOrganizationAccess } from "#/features/projects/live";
 
-import { createAuth } from "../../src/lib/auth/auth";
 import { ProjectCollaboration as Room } from "../../src/features/collaboration/room";
 import { handlers as collaborationHandlers } from "../../src/features/collaboration/socket-http.server";
 import { handlers as compileHandlers } from "../../src/features/compile/project-compile-http.server";
@@ -36,6 +35,7 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../../src/features/sharing/project-sharing.server";
+import { createAuth } from "../../src/lib/auth/auth";
 import { collectProjectSources } from "../collection";
 
 // Count Postgres use and alarms so tests can assert edits stay off the database.

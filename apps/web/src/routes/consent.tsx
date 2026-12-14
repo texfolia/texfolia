@@ -1,13 +1,13 @@
 import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import { grantedScopes } from "#/features/mcp/consent";
 import { authClient } from "#/lib/auth/client";
 import { loadConsent } from "#/lib/auth/flows";
-import { grantedScopes } from "#/features/mcp/consent";
 
 export default function Consent() {
   useHead({ tag: "title", props: { children: "Connect an app | Texfolia" } });
@@ -84,20 +84,23 @@ export default function Consent() {
             >
               <Show when={request().write}>
                 <Field class="flex items-center gap-3">
-                  <Checkbox
-                    name="write"
-                    defaultChecked
-/>
+                  <Checkbox name="write" defaultChecked />
                   <FieldLabel>
                     Allow edits, comments, and compilation
                   </FieldLabel>
                 </Field>
               </Show>
               <div class="flex gap-3">
-                <Button variant="outline" class="primary" type="submit" disabled={pending()}>
+                <Button
+                  variant="outline"
+                  class="primary"
+                  type="submit"
+                  disabled={pending()}
+                >
                   Allow
                 </Button>
-                <Button variant="outline"
+                <Button
+                  variant="outline"
                   class="secondary"
                   disabled={pending()}
                   onClick={() => answer(false)}

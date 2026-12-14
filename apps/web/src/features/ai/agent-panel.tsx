@@ -1,8 +1,8 @@
-import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { lazy, Loading, onSettled, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { useAgentThreads } from "#/features/ai/agent-threads";
 import {
   changeAssistantPreferences,
@@ -29,7 +29,11 @@ export function AgentPanel(props: {
     >
       <Show when={error()}>
         <p role="alert">{error()}</p>
-        <Button variant="outline" disabled={pending()} onClick={() => void agent.reload()}>
+        <Button
+          variant="outline"
+          disabled={pending()}
+          onClick={() => void agent.reload()}
+        >
           Reload agent
         </Button>
       </Show>
@@ -82,7 +86,11 @@ export function AgentPanel(props: {
                         required
                       />
                     </Field>
-                    <Button variant="outline" type="submit" disabled={pending()}>
+                    <Button
+                      variant="outline"
+                      type="submit"
+                      disabled={pending()}
+                    >
                       Save cap
                     </Button>
                   </form>
@@ -91,7 +99,8 @@ export function AgentPanel(props: {
                 {(org) => <p class="mt-2">Billed to {org().name}.</p>}
               </Show>
               <Show when={settings().pendingRequests > 0}>
-                <Button variant="outline"
+                <Button
+                  variant="outline"
                   class="mt-2"
                   disabled={pending()}
                   onClick={() =>
@@ -105,7 +114,8 @@ export function AgentPanel(props: {
               </Show>
             </details>
             <div class="flex flex-wrap gap-1.5">
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 disabled={pending() || !settings().enabled}
                 onClick={() =>
                   manage({

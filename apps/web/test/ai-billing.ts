@@ -50,7 +50,11 @@ import {
   type BillingScope,
 } from "#/features/billing/prepaid.server";
 import { reconcileTeamSeats } from "#/features/billing/seats";
-import { BillingError, markedUpNanos, nanoDollars } from "#/features/billing/usage";
+import {
+  BillingError,
+  markedUpNanos,
+  nanoDollars,
+} from "#/features/billing/usage";
 import { formatUsageRunsCsv } from "#/features/billing/usage-analytics";
 import { getUsageDashboard } from "#/features/billing/usage-analytics.server";
 import {
@@ -174,7 +178,10 @@ try {
     organizationId: null,
     prepaid: { scope: { referenceId: id, organization: false } },
   });
-  assert.deepEqual(await aiEntitlement(db, freeId, null), personalPayer(freeId));
+  assert.deepEqual(
+    await aiEntitlement(db, freeId, null),
+    personalPayer(freeId),
+  );
   const subId = crypto.randomUUID();
   subscriptionIds.push(subId);
   await db.insert(subscription).values({
@@ -218,7 +225,10 @@ try {
     prepaid: { scope: { referenceId: orgId, organization: true } },
   });
   // The organization pays only in its own projects, never as a fallback.
-  assert.deepEqual(await aiEntitlement(db, teamId, null), personalPayer(teamId));
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, null),
+    personalPayer(teamId),
+  );
   assert.deepEqual(
     await aiEntitlement(db, teamId, crypto.randomUUID()),
     personalPayer(teamId),
@@ -233,7 +243,10 @@ try {
     .update(subscription)
     .set({ periodEnd: new Date(Date.now() - 60_000) })
     .where(eq(subscription.id, teamSub));
-  assert.deepEqual(await aiEntitlement(db, teamId, orgId), personalPayer(teamId));
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, orgId),
+    personalPayer(teamId),
+  );
   await db
     .update(subscription)
     .set({ periodEnd: null })
@@ -271,7 +284,10 @@ try {
     .set({ status: "active" })
     .where(eq(subscription.id, teamSub));
   await db.delete(member).where(eq(member.userId, teamId));
-  assert.deepEqual(await aiEntitlement(db, teamId, orgId), personalPayer(teamId));
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, orgId),
+    personalPayer(teamId),
+  );
   assert.equal(
     (await getAiSettings(db, userId)).monthlyCapNanos,
     20 * nanoDollars,

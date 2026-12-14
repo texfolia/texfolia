@@ -5,11 +5,11 @@ import { projectNode, sourceGarbage } from "#/db/schema";
 import { projectPlan } from "#/features/billing/entitlements";
 import { sourceLimitMessage } from "#/features/billing/plan-limit-messages";
 import { plans, type ProductPlan } from "#/features/billing/plans";
-import { mapLimit } from "#/lib/map-limit";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
 } from "#/features/projects/path-policy";
+import { mapLimit } from "#/lib/map-limit";
 
 import { decodeSource, hashSource, sourceHashFromKey } from "./index";
 

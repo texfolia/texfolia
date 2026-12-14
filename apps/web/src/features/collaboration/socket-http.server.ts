@@ -1,12 +1,12 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import {
   maxNameLength,
   multiplexCollaborationProtocol,
   protocolSearchParam,
 } from "#/features/collaboration/protocol";
+import { requestPrincipal } from "#/lib/auth/request-principal.server";
 import type { WebHttpHandler } from "#/lib/web-request.server";
 
 export const handlers: Record<"GET", WebHttpHandler<"projectId">> = {

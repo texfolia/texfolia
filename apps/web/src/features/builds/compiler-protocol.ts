@@ -15,7 +15,10 @@ import {
   compilePassModeSchema,
   engineTimingSchema,
 } from "#/features/compile/telemetry-schema";
-import { maxProjectFiles, sourcePathSchema } from "#/features/projects/path-policy";
+import {
+  maxProjectFiles,
+  sourcePathSchema,
+} from "#/features/projects/path-policy";
 
 export const maxCompileTimeoutMs = 300_000;
 export const compileArchiveType = "application/x-tar";

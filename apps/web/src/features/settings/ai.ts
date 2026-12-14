@@ -1,11 +1,11 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import {
   getAccountAiSettings,
   saveAccountAiSettings,
 } from "#/features/settings/account-settings.server";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 
 async function settingsSession() {
   const event = requestEvent();

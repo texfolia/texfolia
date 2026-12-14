@@ -11,9 +11,6 @@ import {
   user,
 } from "#/db/schema";
 import { projectPlan } from "#/features/billing/entitlements";
-import type { EmailDelivery } from "#/lib/email/delivery";
-import { projectCollaboratorEmail } from "#/lib/email/messages";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
 import {
   isProjectManager,
   lockManagedProject as lockManaged,
@@ -24,6 +21,9 @@ import {
   invalidateProjectAccess,
   type LiveProjects,
 } from "#/features/projects/live";
+import { isOrgAdmin } from "#/lib/auth/organization-roles";
+import type { EmailDelivery } from "#/lib/email/delivery";
+import { projectCollaboratorEmail } from "#/lib/email/messages";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type {

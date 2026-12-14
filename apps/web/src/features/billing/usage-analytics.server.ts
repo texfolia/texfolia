@@ -24,8 +24,8 @@ import {
 } from "#/db/schema";
 import type { AiModel } from "#/features/ai/schema";
 import { plans } from "#/features/billing/plans";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
 import { accessibleProjects } from "#/features/projects/projects.server";
+import { isOrgAdmin } from "#/lib/auth/organization-roles";
 
 import { organizationAiControls } from "./ai-controls";
 import {

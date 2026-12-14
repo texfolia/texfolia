@@ -2,7 +2,10 @@ import { and, eq, isNull } from "drizzle-orm";
 
 import type { Db } from "#/db";
 import { project, projectNode } from "#/db/schema";
-import { ownerScope, trackStorageChange } from "#/features/billing/prepaid.server";
+import {
+  ownerScope,
+  trackStorageChange,
+} from "#/features/billing/prepaid.server";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,

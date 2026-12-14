@@ -47,10 +47,7 @@ class FakeEditor {
     });
   }
 
-  on(
-    event: string,
-    listener: (event: { transaction: Transaction }) => void,
-  ) {
+  on(event: string, listener: (event: { transaction: Transaction }) => void) {
     let set = this.listeners.get(event);
     if (!set) {
       set = new Set();
@@ -59,10 +56,7 @@ class FakeEditor {
     set.add(listener);
   }
 
-  off(
-    event: string,
-    listener: (event: { transaction: Transaction }) => void,
-  ) {
+  off(event: string, listener: (event: { transaction: Transaction }) => void) {
     this.listeners.get(event)?.delete(listener);
   }
 

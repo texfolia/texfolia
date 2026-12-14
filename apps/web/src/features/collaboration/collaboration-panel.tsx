@@ -1,9 +1,9 @@
 import { revalidate } from "@solidjs/router";
-import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
 import type { CommentAnchor } from "#/features/collaboration/comments/anchor";
 import { maxCommentLength } from "#/features/collaboration/comments/project-comments.schema";
 import { renderPlainTextMentions } from "#/features/collaboration/mentions/tokens";
@@ -40,11 +40,7 @@ function CommentForm(props: {
           required
         />
       </Field>
-      <Button
-        type="submit"
-        disabled={props.pending}
-        class="justify-self-start"
-      >
+      <Button type="submit" disabled={props.pending} class="justify-self-start">
         {props.button}
       </Button>
     </form>
@@ -123,7 +119,8 @@ export function CollaborationPanel(props: {
                   {(thread) => (
                     <article class="border-border grid gap-2 border p-3">
                       <div class="flex flex-wrap items-center gap-2">
-                        <Button variant="outline"
+                        <Button
+                          variant="outline"
                           onClick={() =>
                             props.onOpenFile(thread.nodeId, {
                               anchorStart: thread.anchorStart,
@@ -182,7 +179,8 @@ export function CollaborationPanel(props: {
                             >
                               <div class="flex flex-wrap gap-2">
                                 <Show when={comment.authorId === data().userId}>
-                                  <Button variant="outline"
+                                  <Button
+                                    variant="outline"
                                     onClick={() =>
                                       setEditing(
                                         editing() === comment.id
@@ -196,7 +194,8 @@ export function CollaborationPanel(props: {
                                       : "Edit comment"}
                                   </Button>
                                 </Show>
-                                <Button variant="outline"
+                                <Button
+                                  variant="outline"
                                   onClick={() =>
                                     setConfirm({
                                       type: "remove-comment",
@@ -227,7 +226,8 @@ export function CollaborationPanel(props: {
                           }
                         />
                         <div class="flex flex-wrap gap-2">
-                          <Button variant="outline"
+                          <Button
+                            variant="outline"
                             disabled={pending()}
                             onClick={() =>
                               submit({
@@ -248,7 +248,8 @@ export function CollaborationPanel(props: {
                               thread.createdBy === data().userId
                             }
                           >
-                            <Button variant="outline"
+                            <Button
+                              variant="outline"
                               onClick={() =>
                                 setConfirm({
                                   type: "remove-thread",
@@ -285,7 +286,8 @@ export function CollaborationPanel(props: {
               ?
             </p>
             <div class="flex gap-2">
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 disabled={pending()}
                 onClick={() => setConfirm(undefined)}
               >

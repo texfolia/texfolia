@@ -2,8 +2,6 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
-import { createEmailDelivery } from "#/lib/email/delivery";
 import {
   createShareLink,
   listShareLinks,
@@ -30,6 +28,8 @@ import {
 } from "#/features/sharing/project-sharing.server";
 import { transferProject } from "#/features/sharing/project-transfer.server";
 import { sharePath } from "#/features/sharing/share-token";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import { createEmailDelivery } from "#/lib/email/delivery";
 
 async function shareContext(projectId: string) {
   const event = requestEvent();

@@ -5,7 +5,6 @@ import { eq, inArray } from "drizzle-orm";
 import type { Db } from "#/db";
 import { member, organization, project, sharingLimit, user } from "#/db/schema";
 
-import type { EmailMessage } from "../../src/lib/email/delivery";
 import { createProject } from "../../src/features/projects/projects.server";
 import {
   createShareLink,
@@ -17,6 +16,7 @@ import {
   revokeProjectAccess,
 } from "../../src/features/sharing/project-sharing.server";
 import { sharingEmailLimits } from "../../src/features/sharing/sharing-limit.server";
+import type { EmailMessage } from "../../src/lib/email/delivery";
 
 const baseURL = "https://app.texfolia.com";
 

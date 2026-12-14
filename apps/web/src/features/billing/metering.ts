@@ -318,10 +318,7 @@ export async function reserveAiRequest({
       })
       .from(aiRun)
       .where(and(eq(aiRun.id, runId), eq(aiRun.userId, userId)));
-    if (
-      !run ||
-      run.billingReferenceId !== payer.prepaid.scope.referenceId
-    )
+    if (!run || run.billingReferenceId !== payer.prepaid.scope.referenceId)
       throw new BillingError("Your access changed. Refresh the project.", 409);
     // The monthly totals rely on this window.
     if (!run.current)

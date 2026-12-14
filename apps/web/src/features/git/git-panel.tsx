@@ -1,10 +1,10 @@
-import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { authorizeGit, GitRemoteForm } from "#/features/git/git-remote-form";
 import type { GitResult } from "#/features/git/schema";
 import { suggestCommitMessage } from "#/features/projects/assistant";
@@ -125,25 +125,29 @@ export function GitPanel(props: {
                   </a>
                   <Show when={props.canWrite}>
                     <div class="flex flex-wrap gap-2">
-                      <Button variant="outline"
+                      <Button
+                        variant="outline"
                         disabled={pending()}
                         onClick={() => run({ kind: "fetch" })}
                       >
                         Fetch branches
                       </Button>
-                      <Button variant="outline"
+                      <Button
+                        variant="outline"
                         disabled={pending()}
                         onClick={() => run({ kind: "pull" })}
                       >
                         Pull
                       </Button>
-                      <Button variant="outline"
+                      <Button
+                        variant="outline"
                         disabled={pending()}
                         onClick={() => run({ kind: "push" })}
                       >
                         Push
                       </Button>
-                      <Button variant="outline"
+                      <Button
+                        variant="outline"
                         disabled={pending()}
                         onClick={async () => {
                           setError("");
@@ -166,14 +170,16 @@ export function GitPanel(props: {
               )}
             </Show>
             <div class="flex flex-wrap gap-2">
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 disabled={pending()}
                 onClick={() => run({ kind: "status" })}
               >
                 Refresh status
               </Button>
               <Show when={state().branch}>
-                <Button variant="outline"
+                <Button
+                  variant="outline"
                   disabled={pending()}
                   onClick={() => run({ kind: "diff" })}
                 >
@@ -260,7 +266,8 @@ export function GitPanel(props: {
                       required
                     />
                   </Field>
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="justify-self-start"
                     disabled={pending()}
                     onClick={suggest}
@@ -294,7 +301,8 @@ export function GitPanel(props: {
               <Show
                 when={unlink()}
                 fallback={
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="justify-self-start"
                     disabled={pending()}
                     onClick={() => setUnlink(true)}
@@ -309,7 +317,11 @@ export function GitPanel(props: {
                   Remove the local Git history? Project files stay in Texfolia.
                 </p>
                 <div class="flex gap-2">
-                  <Button variant="outline" disabled={pending()} onClick={() => setUnlink(false)}>
+                  <Button
+                    variant="outline"
+                    disabled={pending()}
+                    onClick={() => setUnlink(false)}
+                  >
                     Cancel
                   </Button>
                   <Button

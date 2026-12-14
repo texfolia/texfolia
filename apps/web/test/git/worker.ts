@@ -6,8 +6,8 @@ import { user as userTable } from "#/db/schema";
 import { collectGitObjects } from "#/features/git/actions";
 import { gitActionSchema } from "#/features/git/schema";
 
-import { createAuth } from "../../src/lib/auth/auth";
 import { handlers as collaborationHandlers } from "../../src/features/collaboration/socket-http.server";
+import { createAuth } from "../../src/lib/auth/auth";
 import { afterNow, collectProjectSources } from "../collection";
 
 export { ProjectCollaboration } from "../../src/features/collaboration/room";

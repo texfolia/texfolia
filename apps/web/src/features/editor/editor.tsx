@@ -1,7 +1,7 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
-import { Button } from "#/components/ui/button";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
 import type { CollaborativeFile } from "#/features/collaboration/file";
 import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
 import {
@@ -46,13 +46,15 @@ export function Editor(props: {
     <div class="flex min-h-0 flex-1 flex-col gap-2">
       <Show when={supportsVisualEditing()}>
         <div class="flex gap-1.5">
-          <Button variant="outline"
+          <Button
+            variant="outline"
             aria-pressed={!visual() ? "true" : "false"}
             onClick={() => setVisual(false)}
           >
             Source
           </Button>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             aria-pressed={visual() ? "true" : "false"}
             onClick={() => setVisual(true)}
           >

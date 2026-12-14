@@ -10,9 +10,12 @@ import {
   teamMember,
   user,
 } from "#/db/schema";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
-import type { ProjectRow, ProjectTransaction } from "#/features/projects/access";
+import type {
+  ProjectRow,
+  ProjectTransaction,
+} from "#/features/projects/access";
 import { lockProject, shareLinkIdOf } from "#/features/projects/access";
+import { isOrgAdmin } from "#/lib/auth/organization-roles";
 
 import type { MentionCandidate, ResolvedMention } from "./tokens";
 

@@ -3,7 +3,6 @@ import * as v from "valibot";
 
 import { aiConfig, gatewayModels } from "#/features/ai/gateway.server";
 import { dollarCapSchema } from "#/features/ai/schema";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import {
   saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
@@ -21,6 +20,7 @@ import {
   getUsageRuns,
 } from "#/features/billing/usage-runs.server";
 import { saveAccountAiSettings } from "#/features/settings/account-settings.server";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 
 const boundedText = v.pipe(v.string(), v.minLength(1), v.maxLength(200));
 const organizationIdSchema = v.pipe(v.string(), v.minLength(1));

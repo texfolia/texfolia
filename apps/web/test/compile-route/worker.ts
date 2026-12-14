@@ -8,7 +8,6 @@ import type { BuildSubmission } from "#/features/builds/submission";
 import { publicCompile } from "#/features/compile/public.server";
 import { lockProject } from "#/features/projects/access";
 
-import { createAuth } from "../../src/lib/auth/auth";
 import {
   CompileUsage,
   handleBuildQueue,
@@ -16,6 +15,7 @@ import {
 } from "../../src/features/builds/project-builds.server";
 import { handlers as compileHandlers } from "../../src/features/compile/project-compile-http.server";
 import { handlers as sourceHandlers } from "../../src/features/projects/source-http.server";
+import { createAuth } from "../../src/lib/auth/auth";
 
 type TestEnv = Env & { SUBMISSIONS: Fetcher };
 

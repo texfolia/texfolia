@@ -11,7 +11,6 @@ import {
   user,
 } from "#/db/schema";
 import { notifyProjectCommentChanged } from "#/features/builds/client";
-import type { EmailDelivery } from "#/lib/email/delivery";
 import {
   type AccessibleProjectPerson,
   listProjectAccessiblePeople,
@@ -29,6 +28,7 @@ import {
   shareLinkIdOf,
 } from "#/features/projects/access";
 import { projectPaths } from "#/features/projects/paths";
+import type { EmailDelivery } from "#/lib/email/delivery";
 
 import { decodeCommentPosition } from "./anchor";
 import {

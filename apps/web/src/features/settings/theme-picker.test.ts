@@ -48,9 +48,9 @@ test("the chosen theme previews as nothing", () => {
   try {
     expect(instance.api.preview.show("nord")).toBe(false);
     expect(instance.get().preview).toBe(null);
-    expect(
-      partAttrs(instance.part("option", { value: "nord" })),
-    ).toMatchObject({ role: "radio", "aria-checked": "true", tabindex: "0" });
+    expect(partAttrs(instance.part("option", { value: "nord" }))).toMatchObject(
+      { role: "radio", "aria-checked": "true", tabindex: "0" },
+    );
   } finally {
     instance.destroy();
   }

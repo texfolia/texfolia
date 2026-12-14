@@ -8,11 +8,11 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/solid/alert-dialog";
-import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import {
   handleOrgResult,
   type OrganizationActions,
@@ -137,7 +137,12 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
                 required
               />
             </Field>
-            <Button variant="outline" class="secondary" type="submit" disabled={pending()}>
+            <Button
+              variant="outline"
+              class="secondary"
+              type="submit"
+              disabled={pending()}
+            >
               Save name
             </Button>
           </form>
@@ -154,7 +159,8 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
       />
       <OrganizationTeams org={props.org} actions={actions} />
       <div class="border-border flex flex-wrap gap-2 border-t pt-4">
-        <Button variant="outline"
+        <Button
+          variant="outline"
           class="secondary"
           disabled={pending()}
           onClick={() => exitOrganization("leave")}
@@ -162,7 +168,8 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
           Leave organization
         </Button>
         <Show when={owner()}>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             class="secondary"
             disabled={pending()}
             onClick={() => exitOrganization("delete")}
@@ -222,7 +229,12 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
                   <AlertDialogClose class="secondary" disabled={pending()}>
                     Cancel
                   </AlertDialogClose>
-                  <Button variant="outline" class="primary" type="submit" disabled={pending()}>
+                  <Button
+                    variant="outline"
+                    class="primary"
+                    type="submit"
+                    disabled={pending()}
+                  >
                     {prompt.label}
                   </Button>
                 </div>

@@ -1,9 +1,9 @@
-import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { For, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import {
   handleOrgResult,
   type OrganizationActions,
@@ -40,7 +40,8 @@ export function OrganizationTeams(props: {
               <div class="flex items-center justify-between gap-2">
                 <h3 class="font-medium">{team.name}</h3>
                 <Show when={manager()}>
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="secondary"
                     disabled={props.actions.pending}
                     aria-label={`Delete team ${team.name}`}
@@ -71,7 +72,8 @@ export function OrganizationTeams(props: {
                     <li class="flex items-center justify-between gap-2 py-1">
                       <span>{member.name || member.email}</span>
                       <Show when={manager()}>
-                        <Button variant="outline"
+                        <Button
+                          variant="outline"
                           class="secondary"
                           disabled={props.actions.pending}
                           aria-label={`Remove ${member.name} from ${team.name}`}
@@ -119,7 +121,8 @@ export function OrganizationTeams(props: {
                     label={`Add a member to ${team.name}`}
                     choices={otherMembers()}
                   />
-                  <Button variant="outline"
+                  <Button
+                    variant="outline"
                     class="secondary"
                     type="submit"
                     disabled={props.actions.pending}
@@ -155,7 +158,8 @@ export function OrganizationTeams(props: {
             <FieldLabel>Team name</FieldLabel>
             <Input class="input" name="name" required />
           </Field>
-          <Button variant="outline"
+          <Button
+            variant="outline"
             class="primary"
             type="submit"
             disabled={props.actions.pending}

@@ -4,13 +4,13 @@ import {
   type UIMessage,
 } from "@tanstack/ai-client";
 import { renderHtml } from "@tanstack/markdown/html";
-import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import { Input } from "#/components/ui/input";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import { SelectField } from "#/components/select-field";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { responseError } from "#/features/ai/assistant-client";
 import type { AiConfiguration } from "#/features/ai/schema";
 import {
@@ -237,7 +237,8 @@ export default function AgentChat(props: {
               })),
             ]}
           />
-          <Button variant="outline"
+          <Button
+            variant="outline"
             class="secondary justify-self-start"
             type="submit"
             disabled={active() || pending()}
@@ -253,7 +254,8 @@ export default function AgentChat(props: {
           <Show
             when={remove()}
             fallback={
-              <Button variant="outline"
+              <Button
+                variant="outline"
                 class="secondary mt-3"
                 disabled={active()}
                 onClick={() => setRemove(true)}
@@ -265,10 +267,15 @@ export default function AgentChat(props: {
             <div class="mt-3 grid gap-2">
               <p>Delete this chat and its messages?</p>
               <div class="flex gap-2">
-                <Button variant="outline" class="secondary" onClick={() => setRemove(false)}>
+                <Button
+                  variant="outline"
+                  class="secondary"
+                  onClick={() => setRemove(false)}
+                >
                   Cancel
                 </Button>
-                <Button variant="outline"
+                <Button
+                  variant="outline"
                   class="primary"
                   disabled={active()}
                   onClick={() => props.onChange({ kind: "delete", id })}
@@ -363,7 +370,8 @@ export default function AgentChat(props: {
           <Textarea class="input" name="message" maxlength={32768} required />
         </Field>
         <div class="flex gap-2">
-          <Button variant="outline"
+          <Button
+            variant="outline"
             class="primary"
             type="submit"
             disabled={!props.config.enabled || active() || pending()}

@@ -11,7 +11,6 @@ import * as v from "valibot";
 
 import { createDb, type Db } from "#/db";
 import { aiMessage, aiRun, aiSettings, aiThread } from "#/db/schema";
-import type { Auth } from "#/lib/auth/auth";
 import { type AiPayer, aiEntitlement } from "#/features/billing/entitlements";
 import {
   aiSpend,
@@ -26,6 +25,7 @@ import {
 import { BillingError, nanoDollars } from "#/features/billing/usage";
 import { gitIdentity, runGitAction } from "#/features/git/git-action.server";
 import { lockProject } from "#/features/projects/access";
+import type { Auth } from "#/lib/auth/auth";
 import { readBoundedText } from "#/lib/read-bounded-text";
 
 import { type AgentRunPayload, meteredGatewayFetch } from "./agent-room.server";

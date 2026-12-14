@@ -1,8 +1,8 @@
 import { useLocation, useParams } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
-import { Button } from "#/components/ui/button";
 import { createMemo, createSignal, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
 import { authClient } from "#/lib/auth/client";
 import { loadInvitation } from "#/lib/auth/flows";
 
@@ -66,7 +66,12 @@ export default function Invitation() {
               {details().inviterEmail} invited {details().email} to join with
               the {details().role} role.
             </p>
-            <Button variant="outline" class="primary mt-5" onClick={accept} disabled={pending()}>
+            <Button
+              variant="outline"
+              class="primary mt-5"
+              onClick={accept}
+              disabled={pending()}
+            >
               Accept invitation
             </Button>
             <Show when={error()}>

@@ -100,16 +100,16 @@ export function createWebWorker(
           const { reconcileStorage } =
             await import("#/features/billing/prepaid.server");
           await reconcileStorage(db);
-            if (stripeKey) {
-              const [{ reconcileAutoRefills }, { getStripeClient }] =
-                await Promise.all([
-                  import("#/features/billing/prepaid-payments.server"),
-                  import("#/features/billing/stripe"),
-                ]);
-              await reconcileAutoRefills(db, await getStripeClient(stripeKey));
-            }
-          }),
-        );
+          if (stripeKey) {
+            const [{ reconcileAutoRefills }, { getStripeClient }] =
+              await Promise.all([
+                import("#/features/billing/prepaid-payments.server"),
+                import("#/features/billing/stripe"),
+              ]);
+            await reconcileAutoRefills(db, await getStripeClient(stripeKey));
+          }
+        }),
+      );
       // Repairs Team seat quantities after a seat sync failed or never ran.
       if (stripeKey && teamPriceId)
         jobs.push(() =>

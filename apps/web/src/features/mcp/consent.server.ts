@@ -1,4 +1,5 @@
 import type { Auth } from "#/lib/auth/auth";
+
 import { consentRequest } from "./consent";
 
 export async function readConsentRequest(

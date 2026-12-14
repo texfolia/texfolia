@@ -27,9 +27,7 @@ import type { SourceBucket } from "#/lib/storage/server";
 import { sharePrincipal } from "../../src/features/projects/access";
 import { duplicateProject } from "../../src/features/projects/duplicate.server";
 import { createProjectNode } from "../../src/features/projects/nodes.server";
-import {
-  importProjectFiles,
-} from "../../src/features/projects/project-import.server";
+import { importProjectFiles } from "../../src/features/projects/project-import.server";
 import { readProjectSource } from "../../src/features/projects/project-source.server";
 import {
   createProject,

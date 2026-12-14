@@ -2,7 +2,6 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 import { gitAccounts } from "#/features/git/actions";
 import { runGitAction } from "#/features/git/git-action.server";
 import { importRepository } from "#/features/git/git-project-import.server";
@@ -11,6 +10,7 @@ import {
   projectIdSchema,
   projectNameSchema,
 } from "#/features/projects/project.schema";
+import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
 
 async function gitSession(path: string) {
   const event = requestEvent();

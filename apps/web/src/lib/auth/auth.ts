@@ -20,6 +20,22 @@ import {
   isStripeAutomaticTaxEnabled,
 } from "#/features/billing/stripe";
 import { forgetCompilePlans } from "#/features/builds/plans.server";
+import {
+  createClientMetadataFetch,
+  mcpResource,
+  mcpScopes,
+} from "#/features/mcp/oauth";
+import {
+  deletionNotice,
+  type LiveProjects,
+  teamAccessNotice,
+} from "#/features/projects/live";
+import {
+  afterOrganizationAuth,
+  beforeOrganizationAuth,
+  createOrganizationPlugin,
+} from "#/lib/auth/organization-auth";
+import { memberOrganizations, syncSeats } from "#/lib/auth/organization-policy";
 import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
@@ -27,25 +43,6 @@ import {
   signInCodeEmail,
   verifyEmailEmail,
 } from "#/lib/email/messages";
-import {
-  createClientMetadataFetch,
-  mcpResource,
-  mcpScopes,
-} from "#/features/mcp/oauth";
-import {
-  afterOrganizationAuth,
-  beforeOrganizationAuth,
-  createOrganizationPlugin,
-} from "#/lib/auth/organization-auth";
-import {
-  memberOrganizations,
-  syncSeats,
-} from "#/lib/auth/organization-policy";
-import {
-  deletionNotice,
-  type LiveProjects,
-  teamAccessNotice,
-} from "#/features/projects/live";
 
 import { readAuthEnv } from "./auth-env";
 

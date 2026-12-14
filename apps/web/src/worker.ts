@@ -1,12 +1,12 @@
 import { handleRequest } from "virtual:solid-ssr-handler";
 
+import { serveOAuthMetadata } from "#/features/mcp/metadata.server";
+import { openShareLink } from "#/features/sharing/open-share-http.server";
+import { readShareCookie } from "#/features/sharing/share-cookie.server";
 import { dispatchApiRoute } from "#/lib/api-router.server";
 import type { readSession } from "#/lib/auth/session";
 import { hasSessionCookie } from "#/lib/auth/session-cookie";
 import { authSearch } from "#/lib/auth/sign-in-search";
-import { serveOAuthMetadata } from "#/features/mcp/metadata.server";
-import { openShareLink } from "#/features/sharing/open-share-http.server";
-import { readShareCookie } from "#/features/sharing/share-cookie.server";
 import {
   withWebRequest,
   type WebRequestContext,
