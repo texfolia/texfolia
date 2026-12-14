@@ -192,18 +192,37 @@ impl LineIndex {
     }
 
     fn scan<U: Unit>(text: &[U], mut from: usize, to: usize, breaks: &mut Vec<usize>) {
-        while from < to {
-            match at(text, from) {
-                13 if at(text, from + 1) == 10 => {
-                    from += 2;
-                    breaks.push(from);
-                }
-                10 | 13 => {
-                    from += 1;
-                    breaks.push(from);
-                }
-                _ => from += 1,
+        const BLOCK: usize = 16;
+        let to = to.min(text.len());
+        let step = |from: &mut usize, breaks: &mut Vec<usize>| {
+            let code = text[*from].code();
+            *from += 1;
+            if code > 13 {
+                return;
             }
+            if code == 13 && at(text, *from) == 10 {
+                *from += 1;
+                breaks.push(*from);
+            } else if matches!(code, 10 | 13) {
+                breaks.push(*from);
+            }
+        };
+        while from + BLOCK <= to {
+            let end = from + BLOCK;
+            // Most blocks have no CR or LF. No short circuit, so it vectorizes.
+            let control = text[from..end]
+                .iter()
+                .fold(false, |any, unit| any | (unit.code() <= 13));
+            if !control {
+                from = end;
+                continue;
+            }
+            while from < end {
+                step(&mut from, breaks);
+            }
+        }
+        while from < to {
+            step(&mut from, breaks);
         }
     }
 
