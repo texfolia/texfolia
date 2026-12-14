@@ -19,7 +19,7 @@ pub struct IncludeDirective {
 /// Finds all statically resolvable `\input` and `\include` directives in `text`,
 /// ignoring comments and verbatim environments.
 pub fn find_includes(text: &str) -> Vec<IncludeDirective> {
-    if !text.contains("\\input") && !text.contains("\\include") {
+    if !may_include(text) {
         return Vec::new();
     }
     let bytes = text.as_bytes();
@@ -91,6 +91,29 @@ pub fn find_includes(text: &str) -> Vec<IncludeDirective> {
         }
     }
     found
+}
+
+/// Whether `text` may have an `\input` or `\include` command, before parsing
+/// it to know: a command name ends at the first character that isn't a letter
+/// or `@`, so `\includegraphics` and `\inputencoding` don't count. Most files
+/// with figures have `\includegraphics` and no include.
+fn may_include(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut from = 0;
+    while let Some(found) = text[from..].find("\\in") {
+        let rest = &bytes[from + found + 3..];
+        let command = |name: &[u8]| {
+            rest.starts_with(name)
+                && !rest
+                    .get(name.len())
+                    .is_some_and(|&next| next.is_ascii_alphabetic() || next == b'@')
+        };
+        if command(b"put") || command(b"clude") {
+            return true;
+        }
+        from += found + 3;
+    }
+    false
 }
 
 fn is_static_target(target: &str) -> bool {
@@ -229,4 +252,34 @@ fn remap_span(combined: &str, segments: &[SplicedSegment], span: Span) -> Option
         seg.file_index,
         Span::new(local_from, local_from + (to - from)),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::{string::String, vec::Vec};
+
+    use super::find_includes;
+
+    fn targets(text: &str) -> Vec<String> {
+        find_includes(text)
+            .into_iter()
+            .map(|include| include.target)
+            .collect()
+    }
+
+    #[test]
+    fn finds_input_and_include_but_not_longer_commands() {
+        assert!(targets(r"\includegraphics{fig}\inputencoding{utf8}\includeonly{a}").is_empty());
+        assert!(targets(r"\input@path{x}\include@x{y}").is_empty());
+        assert_eq!(targets(r"\input{a}\include{b}"), ["a", "b"]);
+        assert_eq!(targets("\\includegraphics{f}\n\\input{c}"), ["c"]);
+        assert_eq!(targets(r"\input d.tex"), ["d.tex"]);
+        assert!(targets(r"\input").is_empty());
+    }
+
+    #[test]
+    fn skips_comments_and_verbatim() {
+        assert!(targets("% \\input{a}\n").is_empty());
+        assert!(targets("\\begin{verbatim}\n\\input{a}\n\\end{verbatim}\n").is_empty());
+    }
 }
