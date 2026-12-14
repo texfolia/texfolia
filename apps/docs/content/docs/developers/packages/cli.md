@@ -136,40 +136,28 @@ no rule has are warned about on standard error.
 
 ## Start a project
 
-`texfolia init` writes one of Texfolia's starters into a folder, so you can
-start a LaTeX project locally and open it in VS Code or any other editor. It
-needs no Texfolia account or network connection: the starters are built into
-the command, and they are the same ones the web app offers.
+`texfolia init` writes a basic `main.tex` and a `texfolia.toml` into a folder,
+so you can start a LaTeX project locally and open it in VS Code or any other
+editor. It needs no Texfolia account or network connection.
 
 ```sh
-texfolia init paper                    # asks which starter to use
-texfolia init paper --template thesis  # in scripts and CI
-texfolia init --list                   # the starters' ids
+texfolia init paper  # into ./paper, creating it if needed
+texfolia init        # into the current directory
 ```
 
-| Starter      | What it has                                                             |
-| ------------ | ----------------------------------------------------------------------- |
-| `article`    | A title, abstract, sections, and a bibliography                         |
-| `two-column` | A generic two-column layout for drafting a manuscript                   |
-| `thesis`     | A report with a title page, contents, chapter files, and a bibliography |
-| `slides`     | A Beamer presentation with a title slide, sections, and a diagram       |
-
-It copies the starter's files, including its `texfolia.toml`, into the folder
-(the current directory when you leave it out), creating the folder if needed.
-It also adds a `.gitignore` for LaTeX's build output and a
-`.vscode/extensions.json` that recommends the Texfolia extension, unless the
-folder already has them. `texfolia fmt` and `texfolia lint` read the new
+The `texfolia.toml` names `main.tex` as the main file and compiles it with
+`pdflatex`. `texfolia init` also adds a `.gitignore` for LaTeX's build output
+and a `.vscode/extensions.json` that recommends the Texfolia extension, unless
+the folder already has them. `texfolia fmt` and `texfolia lint` read the new
 `texfolia.toml` straight away.
 
-`texfolia init` never overwrites anything. If any of the starter's files
+`texfolia init` never overwrites anything. If `main.tex` or `texfolia.toml`
 already exists in the folder, it lists them and writes nothing. Other files in
 the folder are left alone.
 
-| Option                  | Meaning                                                         |
-| ----------------------- | --------------------------------------------------------------- |
-| `-t`, `--template <id>` | Use this starter. Required when standard input isn't a terminal |
-| `--list`                | List the starters                                               |
-| `-h`, `--help`          | Show help                                                       |
+| Option         | Meaning   |
+| -------------- | --------- |
+| `-h`, `--help` | Show help |
 
 It exits with status 0 when the project is written and 2 otherwise.
 

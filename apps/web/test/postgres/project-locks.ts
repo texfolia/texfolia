@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 
 import { and, eq, inArray } from "drizzle-orm";
 
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 import {
   member,
   organization,
   project,
   projectCollaborator,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 
-import { lockProject } from "../../src/lib/projects/access";
-import { getProjectMetadata } from "../../src/lib/projects/metadata.server";
-import { getProjects } from "../../src/lib/projects/projects.server";
+import { lockProject } from "../../src/features/projects/access";
+import { getProjectMetadata } from "../../src/features/projects/metadata.server";
+import { getProjects } from "../../src/features/projects/projects.server";
 
 // Settles with "waiting" if `promise` is still pending after `ms`.
 function within<T>(promise: Promise<T>, ms: number) {

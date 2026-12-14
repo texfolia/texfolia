@@ -80,11 +80,19 @@ type bucket struct {
 	name   string
 }
 
+func r2Endpoint(accountID string) string {
+	if strings.HasPrefix(accountID, "http://") || strings.HasPrefix(accountID, "https://") {
+		return accountID
+	}
+	return fmt.Sprintf("https://%s.r2.cloudflarestorage.com", accountID)
+}
+
 // newBuckets connects to R2, or to any S3 API such as MinIO in development.
-func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) ([]objects, error) {
+func newBuckets(accountID, accessKey, secretKey string, names ...string) ([]objects, error) {
+	endpoint := r2Endpoint(accountID)
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Host == "" {
-		return nil, fmt.Errorf("S3_ENDPOINT_URL_S3 must be a URL, not %q", endpoint)
+		return nil, fmt.Errorf("R2_ACCOUNT_ID must be a Cloudflare account ID or URL, not %q", accountID)
 	}
 	secure := parsed.Scheme == "https"
 	transport, err := minio.DefaultTransport(secure)
@@ -97,7 +105,7 @@ func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) 
 	client, err := minio.New(parsed.Host, &minio.Options{
 		Creds:        credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure:       secure,
-		Region:       region,
+		Region:       "auto",
 		BucketLookup: minio.BucketLookupPath,
 		Transport:    transport,
 	})
@@ -109,6 +117,28 @@ func newBuckets(endpoint, accessKey, secretKey, region string, names ...string) 
 		buckets[index] = bucket{client: client, name: name}
 	}
 	return buckets, nil
+}
+
+// createLocalBuckets creates missing buckets when R2_ACCOUNT_ID is a URL, as
+// for MinIO in local development, so a fresh volume needs no setup step. Real
+// R2 buckets are provisioned with the account and never created here.
+func createLocalBuckets(ctx context.Context, accountID string, buckets []objects) error {
+	if !strings.HasPrefix(accountID, "http://") && !strings.HasPrefix(accountID, "https://") {
+		return nil
+	}
+	for _, store := range buckets {
+		b, ok := store.(bucket)
+		if !ok {
+			continue
+		}
+		err := b.client.MakeBucket(ctx, b.name, minio.MakeBucketOptions{Region: "auto"})
+		if err != nil {
+			if code := minio.ToErrorResponse(err).Code; code != "BucketAlreadyOwnedByYou" && code != "BucketAlreadyExists" {
+				return fmt.Errorf("creating bucket %s: %w", b.name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // get reads an object with one GET. The Client's GetObject would send a HEAD

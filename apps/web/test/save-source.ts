@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import type * as v from "valibot";
 
+import type { Db } from "#/db";
+import { project, projectNode } from "#/db/schema";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
-} from "#/lib/builds/client";
-import type { Db } from "#/lib/db";
-import { project, projectNode } from "#/lib/db/schema";
-import { lockProject } from "#/lib/projects/access";
+} from "#/features/builds/client";
+import { lockProject } from "#/features/projects/access";
 import { decodeSource, type saveSourceSchema } from "#/lib/storage";
 import {
   checkProjectQuota,

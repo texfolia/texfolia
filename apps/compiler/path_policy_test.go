@@ -9,7 +9,7 @@ import (
 )
 
 func TestSharedPathPolicy(t *testing.T) {
-	raw, err := os.ReadFile("../../fixtures/compiler/path-policy.json")
+	raw, err := os.ReadFile("testdata/path-policy.json")
 	if err != nil {
 		t.Fatal(err)
 	}

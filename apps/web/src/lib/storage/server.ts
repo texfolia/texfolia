@@ -1,15 +1,15 @@
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
-import { projectPlan } from "#/lib/billing/entitlements";
-import { sourceLimitMessage } from "#/lib/billing/plan-limit-messages";
-import { planLimits, type ProductPlan } from "#/lib/billing/plans";
-import type { Db } from "#/lib/db";
-import { projectNode, sourceGarbage } from "#/lib/db/schema";
-import { mapLimit } from "#/lib/map-limit";
+import type { Db } from "#/db";
+import { projectNode, sourceGarbage } from "#/db/schema";
+import { projectPlan } from "#/features/billing/entitlements";
+import { sourceLimitMessage } from "#/features/billing/plan-limit-messages";
+import { plans, type ProductPlan } from "#/features/billing/plans";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
-} from "#/lib/projects/path-policy";
+} from "#/features/projects/path-policy";
+import { mapLimit } from "#/lib/map-limit";
 
 import { decodeSource, hashSource, sourceHashFromKey } from "./index";
 
@@ -109,7 +109,7 @@ export function checkSourceFileSize(
   bytes: bigint,
   previous = 0n,
 ) {
-  if (bytes > previous && bytes > BigInt(planLimits[plan].sourceFileBytes))
+  if (bytes > previous && bytes > BigInt(plans[plan].limits.sourceFileBytes))
     throw new Error(sourceLimitMessage(plan, "file"));
 }
 
@@ -118,7 +118,7 @@ export function checkSourceProjectSize(
   bytes: bigint,
   previous = 0n,
 ) {
-  if (bytes > previous && bytes > BigInt(planLimits[plan].sourceProjectBytes))
+  if (bytes > previous && bytes > BigInt(plans[plan].limits.sourceProjectBytes))
     throw new Error(sourceLimitMessage(plan, "project"));
 }
 
@@ -157,8 +157,8 @@ export async function checkProjectQuota(
   const total =
     BigInt(usage?.bytes ?? 0) - change.previousSize + change.sizeBytes;
   if (
-    change.sizeBytes <= BigInt(planLimits.free.sourceFileBytes) &&
-    total <= BigInt(planLimits.free.sourceProjectBytes)
+    change.sizeBytes <= BigInt(plans.free.limits.sourceFileBytes) &&
+    total <= BigInt(plans.free.limits.sourceProjectBytes)
   )
     return;
   const plan = await projectPlan(tx, owner);

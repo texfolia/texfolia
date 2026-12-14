@@ -55,8 +55,11 @@ func main() {
 			log.Fatalf("%s is not installed: %v", program, err)
 		}
 	}
-	buckets, err := newBuckets(settings.s3Endpoint, settings.s3AccessKey, settings.s3SecretKey, settings.s3Region, settings.sourcesBucket, settings.artifactsBucket)
+	buckets, err := newBuckets(settings.r2AccountID, settings.r2AccessKey, settings.r2SecretKey, settings.sourcesBucket, settings.artifactsBucket)
 	if err != nil {
+		log.Fatal(err)
+	}
+	if err := createLocalBuckets(context.Background(), settings.r2AccountID, buckets); err != nil {
 		log.Fatal(err)
 	}
 	service, err := newService(settings, storage{sources: buckets[0], artifacts: buckets[1]})

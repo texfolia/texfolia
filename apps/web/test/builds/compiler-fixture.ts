@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import * as v from "valibot";
 
-import { logPath, pdfPath } from "#/lib/builds/artifacts";
+import { logPath, pdfPath } from "#/features/builds/artifacts";
 import {
   compileHeaders,
   type CompileJob,
@@ -13,7 +13,7 @@ import {
   prewarmJobSchema,
   type SavedOutput,
   writeArchive,
-} from "#/lib/builds/compiler-protocol";
+} from "#/features/builds/compiler-protocol";
 
 const encode = (value: string | Uint8Array) =>
   typeof value === "string" ? new TextEncoder().encode(value) : value;

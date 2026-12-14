@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { sql } from "drizzle-orm";
 
-import { createDb } from "#/lib/db";
+import { createDb } from "#/db";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
 

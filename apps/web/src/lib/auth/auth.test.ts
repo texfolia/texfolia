@@ -5,9 +5,9 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import Stripe from "stripe";
 
-import { createBillingPlugin } from "#/lib/billing/stripe";
+import { createBillingPlugin } from "#/features/billing/stripe";
+import { createOrganizationPlugin } from "#/lib/auth/organization-auth";
 import type { EmailMessage } from "#/lib/email/delivery";
-import { createOrganizationPlugin } from "#/lib/organizations/organization-auth";
 
 import { beforeAuth, createAfterAuth, sessionOptions } from "./auth";
 import { requestPrincipal } from "./request-principal.server";

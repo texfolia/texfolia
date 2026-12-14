@@ -2,27 +2,21 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
-import {
-  member,
-  organization,
-  project,
-  sharingLimit,
-  user,
-} from "#/lib/db/schema";
+import type { Db } from "#/db";
+import { member, organization, project, sharingLimit, user } from "#/db/schema";
 
-import type { EmailMessage } from "../../src/lib/email/delivery";
-import { createProject } from "../../src/lib/projects/projects.server";
+import { createProject } from "../../src/features/projects/projects.server";
 import {
   createShareLink,
   listShareLinks,
-} from "../../src/lib/sharing/project-share-links.server";
+} from "../../src/features/sharing/project-share-links.server";
 import {
   getProjectAccess,
   grantProjectAccess,
   revokeProjectAccess,
-} from "../../src/lib/sharing/project-sharing.server";
-import { sharingEmailLimits } from "../../src/lib/sharing/sharing-limit.server";
+} from "../../src/features/sharing/project-sharing.server";
+import { sharingEmailLimits } from "../../src/features/sharing/sharing-limit.server";
+import type { EmailMessage } from "../../src/lib/email/delivery";
 
 const baseURL = "https://app.texfolia.com";
 

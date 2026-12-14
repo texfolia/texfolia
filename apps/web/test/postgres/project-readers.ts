@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   organization,
@@ -14,15 +14,18 @@ import {
   team,
   teamMember,
   user,
-} from "#/lib/db/schema";
-import { deletionNotice, invalidateProjectAccess } from "#/lib/projects/live";
-import type { ProjectRole } from "#/lib/projects/roles";
+} from "#/db/schema";
+import {
+  deletionNotice,
+  invalidateProjectAccess,
+} from "#/features/projects/live";
+import type { ProjectRole } from "#/features/projects/roles";
 
 import {
   lockProject,
   lockProjectReaders,
   sharePrincipal,
-} from "../../src/lib/projects/access";
+} from "../../src/features/projects/access";
 
 async function roleOf(db: Db, projectId: string, userId: string) {
   return db

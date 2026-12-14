@@ -1,46 +1,8 @@
 import { setSystemTime, spyOn } from "bun:test";
 import assert from "node:assert/strict";
 
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
-import {
-  type AiConfig,
-  type AiFetch,
-  gatewayRequestCost,
-} from "#/lib/ai/gateway.server";
-import {
-  saveOrganizationAiChatTitles,
-  saveOrganizationAiMember,
-  saveOrganizationAiModels,
-} from "#/lib/billing/ai-controls";
-import { aiEntitlement, compilePlan } from "#/lib/billing/entitlements";
-import {
-  aiSpend,
-  deleteOldAiUsage,
-  ensureAiSubscription,
-  forgetAiSubscription,
-  getAiSettings,
-  getOrganizationAiSettings,
-  type MeterReporter,
-  organizationAllowsModel,
-  reconcileAiUsage,
-  recordRunUsage,
-  reserveAiRequest,
-} from "#/lib/billing/metering";
-import {
-  billingOverview,
-  paymentIssues,
-  saveOrganizationAiCap,
-} from "#/lib/billing/overview";
-import { reconcileTeamSeats } from "#/lib/billing/seats";
-import { BillingError, markedUpNanos, nanoDollars } from "#/lib/billing/usage";
-import { formatUsageRunsCsv } from "#/lib/billing/usage-analytics";
-import { getUsageDashboard } from "#/lib/billing/usage-analytics.server";
-import {
-  exportUsageRuns,
-  getUsageRunRequests,
-  getUsageRuns,
-} from "#/lib/billing/usage-runs.server";
 import {
   aiOrganizationSettings,
   aiRequest,
@@ -49,11 +11,57 @@ import {
   aiThread,
   member,
   organization,
-  organizationAuditEvent,
+  prepaidAccount,
+  prepaidUsage,
   project,
   subscription,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
+import {
+  type AiConfig,
+  type AiFetch,
+  gatewayRequestCost,
+} from "#/features/ai/gateway.server";
+import {
+  saveOrganizationAiChatTitles,
+  saveOrganizationAiMember,
+  saveOrganizationAiModels,
+} from "#/features/billing/ai-controls";
+import { aiEntitlement, compilePlan } from "#/features/billing/entitlements";
+import {
+  aiSpend,
+  deleteOldAiUsage,
+  getAiSettings,
+  getOrganizationAiSettings,
+  type MeterReporter,
+  organizationAllowsModel,
+  reconcileAiUsage,
+  recordRunUsage,
+  reserveAiRequest,
+} from "#/features/billing/metering";
+import {
+  billingOverview,
+  paymentIssues,
+  saveOrganizationAiCap,
+} from "#/features/billing/overview";
+import { plans } from "#/features/billing/plans";
+import {
+  billingPeriod,
+  type BillingScope,
+} from "#/features/billing/prepaid.server";
+import { reconcileTeamSeats } from "#/features/billing/seats";
+import {
+  BillingError,
+  markedUpNanos,
+  nanoDollars,
+} from "#/features/billing/usage";
+import { formatUsageRunsCsv } from "#/features/billing/usage-analytics";
+import { getUsageDashboard } from "#/features/billing/usage-analytics.server";
+import {
+  exportUsageRuns,
+  getUsageRunRequests,
+  getUsageRuns,
+} from "#/features/billing/usage-runs.server";
 
 import { testDatabase } from "./test-database";
 
@@ -163,9 +171,16 @@ try {
       updatedAt: new Date(),
     })),
   );
-  await assert.rejects(
-    aiEntitlement(db, freeId, null),
-    (e) => e instanceof BillingError && e.status === 403,
+  // Everyone may use AI; without a paid plan it draws on their own prepaid credit.
+  const personalPayer = (id: string) => ({
+    customerId: null,
+    subscriptionId: null,
+    organizationId: null,
+    prepaid: { scope: { referenceId: id, organization: false } },
+  });
+  assert.deepEqual(
+    await aiEntitlement(db, freeId, null),
+    personalPayer(freeId),
   );
   const subId = crypto.randomUUID();
   subscriptionIds.push(subId);
@@ -181,6 +196,7 @@ try {
     customerId: "cus_pro",
     subscriptionId: "sub_pro",
     organizationId: null,
+    prepaid: { scope: { referenceId: userId, organization: false } },
   });
   await db
     .insert(organization)
@@ -206,15 +222,16 @@ try {
     customerId: "cus_team",
     subscriptionId: "sub_team",
     organizationId: orgId,
+    prepaid: { scope: { referenceId: orgId, organization: true } },
   });
   // The organization pays only in its own projects, never as a fallback.
-  await assert.rejects(
-    aiEntitlement(db, teamId, null),
-    (e) => e instanceof BillingError && e.status === 403,
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, null),
+    personalPayer(teamId),
   );
-  await assert.rejects(
-    aiEntitlement(db, teamId, crypto.randomUUID()),
-    (e) => e instanceof BillingError && e.status === 403,
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, crypto.randomUUID()),
+    personalPayer(teamId),
   );
   // Outside its organization, a Pro member pays for themselves.
   assert.equal(
@@ -226,7 +243,10 @@ try {
     .update(subscription)
     .set({ periodEnd: new Date(Date.now() - 60_000) })
     .where(eq(subscription.id, teamSub));
-  await assert.rejects(aiEntitlement(db, teamId, orgId));
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, orgId),
+    personalPayer(teamId),
+  );
   await db
     .update(subscription)
     .set({ periodEnd: null })
@@ -251,10 +271,10 @@ try {
       );
       assert.equal(await compilePlan(db, teamId), "team", `${status} compiles`);
     } else {
-      await assert.rejects(
-        aiEntitlement(db, teamId, orgId),
-        (e) => e instanceof BillingError && e.status === 403,
-        `${status} has no AI`,
+      assert.deepEqual(
+        await aiEntitlement(db, teamId, orgId),
+        personalPayer(teamId),
+        `${status} does not bill the organization`,
       );
       assert.equal(await compilePlan(db, teamId), "free", `${status} is free`);
     }
@@ -264,7 +284,10 @@ try {
     .set({ status: "active" })
     .where(eq(subscription.id, teamSub));
   await db.delete(member).where(eq(member.userId, teamId));
-  await assert.rejects(aiEntitlement(db, teamId, orgId));
+  assert.deepEqual(
+    await aiEntitlement(db, teamId, orgId),
+    personalPayer(teamId),
+  );
   assert.equal(
     (await getAiSettings(db, userId)).monthlyCapNanos,
     20 * nanoDollars,
@@ -296,154 +319,6 @@ try {
       "already reported requests are not reported again",
     );
   }
-  const stripeCalls: string[] = [];
-  const attachedItems: unknown[] = [];
-  let itemPrice = "price_other";
-  const call =
-    <T>(name: string, result: (...args: unknown[]) => T) =>
-    async (...args: unknown[]) => {
-      stripeCalls.push(name);
-      return result(...args);
-    };
-  let stripeStatus = "active";
-  const stripe = {
-    prices: {
-      retrieve: call("price", () => ({
-        id: "price_ai",
-        currency: "usd",
-        unit_amount_decimal: "0.0000001",
-        tax_behavior: "exclusive",
-        recurring: {
-          interval: "month",
-          interval_count: 1,
-          usage_type: "metered",
-          meter: "mtr_ai",
-        },
-      })),
-    },
-    subscriptions: {
-      retrieve: call("subscription", () => ({
-        id: "sub_pro",
-        customer: "cus_pro",
-        status: stripeStatus,
-        automatic_tax: { enabled: true },
-        items: { data: [{ price: { id: itemPrice } }] },
-      })),
-    },
-    billing: {
-      meters: {
-        retrieve: call("meter", () => ({
-          event_name: "ai_nanos",
-          status: "active",
-          default_aggregation: { formula: "sum" },
-          customer_mapping: {
-            type: "by_id",
-            event_payload_key: "stripe_customer_id",
-          },
-          value_settings: { event_payload_key: "value" },
-          event_time_window: null,
-        })),
-      },
-    },
-    subscriptionItems: {
-      create: call("attach", (params) => {
-        attachedItems.push(params);
-        itemPrice = "price_ai";
-      }),
-    },
-  } as unknown as NonNullable<
-    Parameters<typeof ensureAiSubscription>[0]["stripe"]
-  >;
-  const ensure = async (
-    changes: Partial<Parameters<typeof ensureAiSubscription>[0]> = {},
-  ) => {
-    stripeCalls.length = 0;
-    await ensureAiSubscription({
-      db,
-      config,
-      payer: {
-        customerId: "cus_pro",
-        subscriptionId: "sub_pro",
-        organizationId: null,
-      },
-      stripe,
-      ...changes,
-    });
-    return [...stripeCalls];
-  };
-  await forgetAiSubscription(db, "sub_pro");
-  assert.deepEqual(await ensure(), [
-    "price",
-    "subscription",
-    "meter",
-    "attach",
-  ]);
-  assert.deepEqual(
-    attachedItems,
-    [
-      {
-        subscription: "sub_pro",
-        price: "price_ai",
-        proration_behavior: "none",
-      },
-    ],
-    "metered AI item attaches cleanly to a tax-enabled subscription without overriding automatic_tax",
-  );
-  assert.deepEqual(
-    await ensure(),
-    [],
-    "an attached price needs no Stripe call",
-  );
-  assert.deepEqual(
-    await ensure({ config: { ...config, meterEventName: "ai_nanos" } }),
-    [],
-  );
-  await assert.rejects(
-    ensure({ config: { ...config, meterEventName: "changed" } }),
-    (e) => e instanceof BillingError && e.status === 503,
-    "a changed meter is checked",
-  );
-  await assert.rejects(
-    ensure({
-      payer: {
-        customerId: "cus_other",
-        subscriptionId: "sub_pro",
-        organizationId: null,
-      },
-    }),
-    (e) => e instanceof BillingError && e.status === 409,
-    "another customer's attachment does not count",
-  );
-  await forgetAiSubscription(db, "sub_pro");
-  assert.deepEqual(
-    await ensure(),
-    ["price", "subscription", "meter"],
-    "a changed subscription is checked again, and not attached twice",
-  );
-  stripeStatus = "past_due";
-  await forgetAiSubscription(db, "sub_pro");
-  assert.equal(
-    (await ensure()).length,
-    3,
-    "a past_due subscription still meters AI while Stripe retries",
-  );
-  stripeStatus = "unpaid";
-  await forgetAiSubscription(db, "sub_pro");
-  await assert.rejects(
-    ensure(),
-    (e) => e instanceof BillingError && e.status === 409,
-    "an unpaid subscription is not metered",
-  );
-  stripeStatus = "active";
-  await forgetAiSubscription(db, "sub_pro");
-  await ensure();
-  setSystemTime(Date.now() + 25 * 60 * 60_000);
-  try {
-    assert.equal((await ensure()).length, 3, "attachments last a day");
-  } finally {
-    setSystemTime();
-  }
-  await forgetAiSubscription(db, "sub_pro");
   const active = await run("running");
   const activeRequest = await request(active);
   await reconcileAiUsage({ db, config, runId: active, requestCost, report });
@@ -624,12 +499,42 @@ try {
     beforeUncertain,
     "genuine zero-cost usage is recorded without a Stripe event",
   );
+  const userScope = { referenceId: userId, organization: false };
+  const orgScope = { referenceId: orgId, organization: true };
+  // Give each payer credit and use up its AI allowance, so every reservation
+  // below is overage priced at its full cost.
+  async function prepay(scope: BillingScope) {
+    await db
+      .insert(prepaidAccount)
+      .values({ ...scope, balanceNanos: BigInt(100_000 * nanoDollars) });
+    const period = await billingPeriod(db, scope, new Date());
+    const tokens = BigInt(plans[period.plan].limits.included.aiTokens);
+    await db.insert(prepaidUsage).values({
+      id: `ai:${crypto.randomUUID()}`,
+      referenceId: scope.referenceId,
+      sourceId: "allowance",
+      meter: "ai",
+      periodStart: period.start,
+      includedUnits: tokens,
+      reservedUnits: 0n,
+      heldNanos: 0n,
+      usedUnits: tokens,
+      overageUnits: 0n,
+      debitedNanos: 0n,
+    });
+  }
+  await prepay(userScope);
+  await prepay(orgScope);
+  await prepay({ referenceId: teamId, organization: false });
   const proPayer = {
     customerId: "cus_pro",
     subscriptionId: "sub_pro",
     organizationId: null,
+    prepaid: { scope: userScope },
   };
-  const budget = await run("running");
+  const budget = await run("running", undefined, {
+    billingReferenceId: userId,
+  });
   await db
     .update(aiSettings)
     .set({
@@ -643,6 +548,7 @@ try {
     [1, 2].map(() =>
       reserveAiRequest({
         db,
+        reservedTokens: 1,
         runId: budget,
         userId,
         payer: proPayer,
@@ -660,9 +566,13 @@ try {
   await assert.rejects(
     reserveAiRequest({
       db,
+      reservedTokens: 1,
       runId: budget,
       userId,
-      payer: { ...proPayer, customerId: "cus_other" },
+      payer: {
+        ...proPayer,
+        prepaid: { scope: { referenceId: teamId, organization: false } },
+      },
       model: "@cf/test/model",
       reservedNanos: 1,
     }),
@@ -671,7 +581,9 @@ try {
   );
   // Monthly totals skip runs that started more than a day before the month,
   // which only holds while no run reserves for longer than that.
-  const stale = await run("running");
+  const stale = await run("running", undefined, {
+    billingReferenceId: userId,
+  });
   await db
     .update(aiRun)
     .set({ createdAt: new Date(Date.now() - 25 * 60 * 60_000) })
@@ -679,6 +591,7 @@ try {
   await assert.rejects(
     reserveAiRequest({
       db,
+      reservedTokens: 1,
       runId: stale,
       userId,
       payer: proPayer,
@@ -694,6 +607,7 @@ try {
     customerId: "cus_team",
     subscriptionId: "sub_team",
     organizationId: orgId,
+    prepaid: { scope: orgScope },
   };
   assert.equal(
     (await getOrganizationAiSettings(db, orgId)).monthlyCapNanos,
@@ -707,9 +621,10 @@ try {
     .update(aiSettings)
     .set({ monthlyCapNanos: 10_000 * nanoDollars })
     .where(eq(aiSettings.userId, userId));
-  const orgRun = await run("running", orgPayer);
+  const orgRun = await run("running", orgPayer, { billingReferenceId: orgId });
   await reserveAiRequest({
     db,
+    reservedTokens: 1,
     runId: orgRun,
     userId,
     payer: orgPayer,
@@ -719,6 +634,7 @@ try {
   await assert.rejects(
     reserveAiRequest({
       db,
+      reservedTokens: 1,
       runId: orgRun,
       userId,
       payer: orgPayer,
@@ -756,6 +672,7 @@ try {
   });
   await reserveAiRequest({
     db,
+    reservedTokens: 1,
     runId: orgRun,
     userId,
     payer: orgPayer,
@@ -829,6 +746,7 @@ try {
     .returning();
   assert(privateChat && sharedChat);
   const teamRun = await run("running", orgPayer, {
+    billingReferenceId: orgId,
     userId: teamId,
     projectId: orgProject,
     threadId: privateChat.id,
@@ -836,6 +754,7 @@ try {
   const reserveFor = (nanos: number, model = "@cf/test/model") =>
     reserveAiRequest({
       db,
+      reservedTokens: 1,
       runId: teamRun,
       userId: teamId,
       payer: orgPayer,
@@ -884,6 +803,7 @@ try {
   await controlsFor(userId, teamId, false, 0);
   await reserveAiRequest({
     db,
+    reservedTokens: 1,
     runId: budget,
     userId,
     payer: proPayer,
@@ -891,16 +811,6 @@ try {
     reservedNanos: 1,
   });
   await controlsFor(userId, teamId, true, null);
-  const auditActions = new Set(
-    (
-      await db
-        .select({ action: organizationAuditEvent.action })
-        .from(organizationAuditEvent)
-        .where(eq(organizationAuditEvent.organizationId, orgId))
-    ).map((event) => event.action),
-  );
-  assert(auditActions.has("billing.ai_member_updated"));
-  assert(auditActions.has("billing.ai_models_updated"));
 
   // Pricing records the provider; the stream records the cache counts the
   // provider reported. Nothing derived is stored.
@@ -1028,17 +938,6 @@ try {
     "Secret plans",
   );
   await chatTitles(userId, false);
-  const [titlesEvent] = await db
-    .select({ metadata: organizationAuditEvent.metadata })
-    .from(organizationAuditEvent)
-    .where(
-      and(
-        eq(organizationAuditEvent.organizationId, orgId),
-        eq(organizationAuditEvent.action, "billing.ai_chat_titles_updated"),
-      ),
-    )
-    .limit(1);
-  assert(titlesEvent);
   assert.equal(
     (await runsPage(undefined, { provider: "workers-ai" })).runs.length,
     1,
@@ -1270,7 +1169,7 @@ try {
     "all external calls use injected fixtures",
   );
   console.info(
-    "AI billing passed: Pro/Team access, Free denial, successful/failed/aborted runs, log delays, Stripe retries, missing cost review, crash recovery, concurrent leases, spend caps, past_due access, payment banners, Team seat reconciliation, organization AI controls and the usage detail view.",
+    "AI billing passed: Pro/Team and Free access, successful/failed/aborted runs, log delays, Stripe retries, missing cost review, crash recovery, concurrent leases, spend caps, past_due access, payment banners, Team seat reconciliation, organization AI controls and the usage detail view.",
   );
 } finally {
   setSystemTime();

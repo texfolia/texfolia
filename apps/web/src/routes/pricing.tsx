@@ -1,296 +1,150 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useHead } from "@solidjs/web";
+import { For } from "solid-js";
 
-import { Page } from "#/components/page";
+import { SiteLayout } from "#/components/site/site-layout";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "#/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "#/components/ui/table";
-import {
-  freePlan,
   mebibyte,
-  paidPlans,
-  type ProductPlan,
-  publicPlanLimits,
-} from "#/lib/billing/plans";
-import { pageHead } from "#/lib/head";
-import { linkButton } from "#/lib/link-button";
+  plans,
+  usagePrices,
+  type PlanLimits,
+} from "#/features/billing/plans";
+import { aiMarkupPercent } from "#/features/billing/usage";
 
-function storagePolicy(plan: ProductPlan) {
-  const limits = publicPlanLimits[plan];
-  return [
-    limits.sourceFileBytes / mebibyte,
-    limits.sourceProjectBytes / mebibyte,
-  ];
-}
-
-function collaboratorPolicy(plan: ProductPlan) {
-  const limit = publicPlanLimits[plan].collaborators;
-  return limit === null ? "No count limit" : String(limit);
-}
-
-function compileTimeout(plan: ProductPlan) {
-  const seconds = publicPlanLimits[plan].compileTimeoutMs / 1000;
-  return seconds >= 60 && seconds % 60 === 0
-    ? `${seconds / 60} minutes`
-    : `${seconds} seconds`;
-}
-
-function limitFeatures(plan: ProductPlan) {
-  const [file, project] = storagePolicy(plan);
-  const limit = publicPlanLimits[plan].collaborators;
-  return [
-    "Unlimited projects",
-    limit === null
-      ? "Unlimited collaborators"
-      : `Up to ${limit} collaborators per project`,
-    `${file} MiB per source file, ${project} MiB per project`,
-    `Compile timeout of ${compileTimeout(plan)}`,
-  ];
-}
-
-const plans = [
+const offers = [
   {
-    name: freePlan.name,
-    description: "For learning LaTeX and writing together.",
-    price: freePlan.monthlyUsd,
-    priceUnit: "",
-    primary: false,
-    buttonText: "Get started for free",
-    link: { to: "/projects" as const },
-    features: [
-      ...limitFeatures("free"),
-      "GitHub and GitLab integration",
-      "No AI agent",
-    ],
+    plan: plans.free,
+    unit: "per month",
+    summary: "Short, rate-limited builds at lower priority.",
+    action: { label: "Open editor", href: "/projects", primary: false },
   },
   {
-    name: paidPlans.pro.name,
-    description:
-      "For longer compiles and an AI agent that edits LaTeX, checks builds, and looks up citations.",
-    price: paidPlans.pro.monthlyUsd,
-    priceUnit: "/month",
-    primary: true,
-    buttonText: "Upgrade to Pro",
-    link: {
-      to: "/settings/billing" as const,
-      search: { plan: "pro" as const },
+    plan: plans.pro,
+    unit: "per month",
+    summary: "Longer builds, larger projects, and the AI agent.",
+    action: {
+      label: `Choose ${plans.pro.title}`,
+      href: `/settings/billing?plan=${plans.pro.name}`,
+      primary: true,
     },
-    features: [
-      ...limitFeatures("pro"),
-      "GitHub and GitLab integration",
-      "AI agent, billed separately at model cost + 20%",
-      "Monthly metered AI billing with a per-user spend cap",
-    ],
   },
   {
-    name: paidPlans.team.name,
-    description: "Pro for your organization's projects, on one shared bill.",
-    price: paidPlans.team.monthlyUsd,
-    priceUnit: "/user/month",
-    primary: false,
-    buttonText: "Upgrade to Team",
-    link: {
-      to: "/settings/billing" as const,
-      search: { plan: "team" as const },
+    plan: plans.team,
+    unit: "per seat per month",
+    summary: "Shared billing and usage for an organization.",
+    action: {
+      label: `Choose ${plans.team.title}`,
+      href: `/settings/billing?plan=${plans.team.name}`,
+      primary: false,
     },
-    features: [
-      "Pro compiles for every member, in any project",
-      ...limitFeatures("team"),
-      "GitHub and GitLab integration",
-      "AI agent in organization projects, billed separately at model cost + 20%",
-      "Monthly metered AI billing with per-user and organization spend caps",
-      "Shared billing; seats follow membership",
-    ],
+  },
+] as const;
+
+const tokens = new Intl.NumberFormat("en", { notation: "compact" });
+const usd = new Intl.NumberFormat("en", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 3,
+});
+const mib = (bytes: number) => `${bytes / mebibyte} MiB`;
+
+const rows: readonly { label: string; value: (l: PlanLimits) => string }[] = [
+  {
+    label: "Compile time",
+    value: (l) =>
+      `${l.included.compileHours} ${l.included.compileHours === 1 ? "hour" : "hours"}/mo`,
+  },
+  { label: "Storage", value: (l) => `${l.included.storageGbMonths} GB` },
+  {
+    label: "AI tokens",
+    value: (l) =>
+      l.included.aiTokens
+        ? `${tokens.format(l.included.aiTokens)}/mo`
+        : "Not included",
+  },
+  { label: "File size", value: (l) => mib(l.sourceFileBytes) },
+  { label: "Project size", value: (l) => mib(l.sourceProjectBytes) },
+  {
+    label: "Collaborators",
+    value: (l) => l.collaborators?.toString() ?? "No limit",
+  },
+  {
+    label: "Time per build",
+    value: (l) =>
+      l.compile.timeoutMs % 60_000 === 0
+        ? `${l.compile.timeoutMs / 60_000} min`
+        : `${l.compile.timeoutMs / 1000} sec`,
   },
 ];
 
-const comparison = [
-  ["Projects", "No count limit", "No count limit", "No count limit"],
-  [
-    "Collaborators per project",
-    ...(["free", "pro", "team"] as const).map(collaboratorPolicy),
-  ],
-  [
-    "Source storage",
-    ...(["free", "pro", "team"] as const).map((plan) => {
-      const [file, project] = storagePolicy(plan);
-      return `${file} MiB per source file, ${project} MiB per project`;
-    }),
-  ],
-  [
-    "Git version history",
-    "GitHub and GitLab integration",
-    "GitHub and GitLab integration",
-    "GitHub and GitLab integration",
-  ],
-  [
-    "Compile timeout",
-    ...(["free", "pro", "team"] as const).map(compileTimeout),
-  ],
-  [
-    "AI agent",
-    "Not included",
-    "Model cost + 20%",
-    "Organization projects; model cost + 20%",
-  ],
-  [
-    "AI billing",
-    "Not available",
-    "Metered; invoiced monthly",
-    "Metered; shared monthly invoice",
-  ],
-  [
-    "AI spend cap",
-    "Not available",
-    "Per user; default $20/month (pre-tax)",
-    "Per user, default $20/month; organization, default $100/month (pre-tax)",
-  ],
-  [
-    "Subscription billing",
-    "Free",
-    "Personal",
-    "$20/user/month; shared organization bill",
-  ],
-] as const;
+export default function Pricing() {
+  useHead({
+    tag: "title",
+    props: { children: "Plans and pricing | Texfolia" },
+  });
 
-function Pricing() {
   return (
-    <Page>
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-7xl scroll-mt-(--site-header-height) px-6 py-16 sm:px-8 sm:py-24"
-      >
-        <h1 className="font-heading text-5xl font-semibold tracking-tight sm:text-6xl">
-          Space to do your best work.
+    <SiteLayout>
+      <main id="main" class="site-width py-12 md:py-18">
+        <h1 class="text-4xl font-medium tracking-[-0.045em] md:text-5xl">
+          Plans and pricing
         </h1>
-        <p className="text-muted-foreground mt-6 max-w-xl text-lg leading-relaxed">
-          Choose the plan that's right for you and your team.
+        <p class="text-muted-foreground mt-4 text-base text-pretty md:text-lg">
+          Monthly prices in USD. Team members share one usage allowance.
         </p>
-        <div className="mt-14 grid gap-5 md:grid-cols-3">
-          {plans.map((plan) => (
-            <article key={plan.name}>
-              <Card className="h-full [--card-spacing:--spacing(6)]">
-                <CardHeader className="gap-4">
-                  <CardTitle className="text-xl font-semibold">
-                    <h2>{plan.name}</h2>
-                  </CardTitle>
-                  <CardDescription className="min-h-12 text-base leading-6">
-                    <p>{plan.description}</p>
-                  </CardDescription>
-                  <p className="text-5xl font-medium tracking-tight tabular-nums">
-                    ${plan.price}
-                    {plan.priceUnit && (
-                      <span className="text-muted-foreground ml-1 text-sm font-normal tracking-normal">
-                        {plan.priceUnit}
+        <ul class="divide-border border-border mt-10 grid divide-y border-y md:grid-cols-3 md:gap-y-5 md:divide-x md:divide-y-0">
+          <For each={offers}>
+            {(offer) => (
+              <li class="grid py-8 md:row-span-4 md:grid-rows-subgrid md:px-4 md:first:pl-0 md:last:pr-0 lg:px-7">
+                <article class="grid gap-5 md:row-span-4 md:grid-rows-subgrid">
+                  <header>
+                    <h2 class="text-lg font-medium">{offer.plan.title}</h2>
+                    <p class="mt-2">
+                      <span class="text-3xl font-medium tracking-tight">
+                        ${offer.plan.monthlyUsd}
+                      </span>{" "}
+                      <span class="text-muted-foreground text-sm">
+                        {offer.unit}
                       </span>
-                    )}
+                    </p>
+                  </header>
+                  <p class="text-muted-foreground text-sm text-pretty">
+                    {offer.summary}
                   </p>
-                </CardHeader>
-                <CardContent>
-                  <Link
-                    {...plan.link}
-                    className={linkButton({
-                      variant: plan.primary ? "default" : "outline",
-                      size: "lg",
-                      className: "w-full",
-                    })}
+                  <a
+                    class={
+                      offer.action.primary
+                        ? "site-button justify-self-start"
+                        : "site-button site-button-secondary justify-self-start"
+                    }
+                    href={offer.action.href}
                   >
-                    {plan.buttonText}
-                  </Link>
-                </CardContent>
-                <CardContent className="mt-auto">
-                  <ul className="flex flex-col gap-4">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-3">
-                        <span
-                          className="text-muted-foreground mt-0.5"
-                          aria-hidden="true"
-                        >
-                          ✓
-                        </span>
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-              </Card>
-            </article>
-          ))}
-        </div>
-        <p className="text-muted-foreground mt-5 text-sm">
-          Prices are in USD, excluding applicable tax. AI usage is extra,
-          reported to Stripe after each run and invoiced monthly. The launch
-          markup is 20%; each user can adjust their monthly AI spend cap
-          (pre-tax), including setting it to $0 to pause AI. Applicable tax is
-          calculated at checkout and on invoices.
-        </p>
-        <section className="mt-12">
-          <Card className="[--card-spacing:--spacing(6)]">
-            <CardContent>
-              <h2 className="mb-4 text-xl font-semibold">Compare plans</h2>
-              <p className="text-muted-foreground mb-4 text-sm md:hidden">
-                Scroll horizontally to compare all plans.
-              </p>
-              <Table className="min-w-3xl" aria-label="Plan comparison">
-                <TableCaption className="text-left">
-                  Plan limits apply equally to personal and organization
-                  projects. Compilation is subject to fair use.
-                </TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Feature</TableHead>
-                    <TableHead>Free</TableHead>
-                    <TableHead>Pro</TableHead>
-                    <TableHead>Team</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {comparison.map(([feature, ...values]) => (
-                    <TableRow key={feature}>
-                      <TableHead scope="row" className="py-3 whitespace-normal">
-                        {feature}
-                      </TableHead>
-                      {values.map((value, index) => (
-                        <TableCell
-                          key={index}
-                          className="py-3 whitespace-normal"
-                        >
-                          {value}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </section>
-        <p className="text-muted-foreground mt-8 text-sm">
-          Compilation on every plan is subject to{" "}
-          <Link to="/terms" className="underline underline-offset-4">
-            fair use
-          </Link>
-          .
+                    {offer.action.label}
+                  </a>
+                  <dl class="divide-border grid divide-y text-sm tabular-nums">
+                    <For each={rows}>
+                      {(row) => (
+                        <div class="flex justify-between gap-2 py-2.5">
+                          <dt class="text-muted-foreground">{row.label}</dt>
+                          <dd class="text-right">
+                            {row.value(offer.plan.limits)}
+                          </dd>
+                        </div>
+                      )}
+                    </For>
+                  </dl>
+                </article>
+              </li>
+            )}
+          </For>
+        </ul>
+        <p class="text-muted-foreground mt-7 max-w-3xl text-sm leading-relaxed text-pretty">
+          Extra usage draws on prepaid credit. Additional storage costs{" "}
+          {usd.format(usagePrices.storagePerGbMonthUsd)} per GB-month and extra
+          compile time costs {usd.format(usagePrices.compilePerHourUsd)} per
+          hour. Additional AI usage costs the model price plus {aiMarkupPercent}
+          %.
         </p>
       </main>
-    </Page>
+    </SiteLayout>
   );
 }
-
-export const Route = createFileRoute("/pricing")({
-  head: () => pageHead({ title: "Pricing | Texfolia" }),
-  component: Pricing,
-});

@@ -1,86 +1,277 @@
+import { useHead } from "@solidjs/web";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import {
-  createFileRoute,
-  useBlocker,
-  useNavigate,
-} from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/solid/select";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import { Button } from "#/components/ui/button";
+import { Checkbox } from "#/components/ui/checkbox";
+import { Input } from "#/components/ui/input";
 import {
-  SettingsCloseGuard,
-  SettingsFooter,
-} from "#/lib/settings/settings-footer";
+  editorKeymapLabels,
+  editorKeymaps,
+} from "#/features/editor/keymaps/keymaps";
+import { isThemeId, themeCatalog } from "#/features/editor/themes/themes";
+import { holdAccountSettings } from "#/features/settings/account-settings.browser";
+import { loadSettingsUser } from "#/features/settings/session";
+import { SettingsFrame } from "#/features/settings/settings-frame";
+import type { AccountSettingsStore } from "#/features/settings/settings.functions";
 import {
-  useSettings,
-  useSettingsDirty,
-} from "#/lib/settings/settings-provider";
-import { UserSettings } from "#/lib/settings/user-settings";
+  autoCompileDelays,
+  defaultSettings,
+  editorFontSizes,
+  editorLintDelays,
+  type Settings,
+} from "#/features/settings/settings.schema";
 
-function PreferencesPage() {
-  const { saving, begin, discard, setSection } = useSettings(
-    ({ saving, begin, discard, setSection }) => ({
-      saving,
-      begin,
-      discard,
-      setSection,
-    }),
-  );
-  const dirty = useSettingsDirty();
-  const { section } = Route.useSearch();
-  const navigate = useNavigate();
-  const leaving = useRef(false);
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) =>
-      !leaving.current && dirty && current.routeId !== next.routeId,
-    enableBeforeUnload: () => dirty && !leaving.current,
-    withResolver: true,
-  });
-  useEffect(() => {
-    begin();
-  }, [begin]);
-  useEffect(() => {
-    if (section === "shortcuts") setSection("Keyboard shortcuts");
-  }, [section, setSection]);
-  useEffect(
-    () => () => {
-      discard();
-    },
-    [discard],
-  );
-  const exit = () => {
-    leaving.current = true;
-    void navigate({ to: "/projects" });
-  };
+const keymapOptions = editorKeymaps.map((value) => ({
+  value,
+  label: editorKeymapLabels[value],
+}));
+const themeOptions = [
+  { value: "system", label: "System" },
+  ...themeCatalog.map((theme) => ({ value: theme.id, label: theme.name })),
+];
+const lintOptions = editorLintDelays.map((value) => ({
+  value: String(value),
+  label: value === 0 ? "Immediately" : `${value} ms`,
+}));
+const idleOptions = autoCompileDelays.map((value) => ({
+  value: String(value),
+  label: value === 0 ? "Off" : `${value} s`,
+}));
+
+function PreferenceSelect(props: {
+  name: string;
+  label: string;
+  current: string;
+  options: { value: string; label: string }[];
+}) {
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="text-xl font-semibold">Preferences</h2>
-        <p className="text-muted-foreground mt-2 text-sm">
-          Make Texfolia yours. These preferences are saved to your account and
-          follow you to every device.
-        </p>
-      </div>
-      <fieldset disabled={saving}>
-        <UserSettings />
-      </fieldset>
-      <SettingsFooter onSave={exit} onCancel={exit} />
-      <SettingsCloseGuard
-        open={blocker.status === "blocked"}
-        onKeepEditing={() => blocker.reset?.()}
-        onApply={() => blocker.reset?.()}
-        onDiscard={() => {
-          leaving.current = true;
-          blocker.proceed?.();
-        }}
-      />
-    </div>
+    <Select
+      name={props.name}
+      defaultValue={props.current}
+      items={props.options}
+    >
+      <SelectLabel>{props.label}</SelectLabel>
+      <SelectTrigger class="secondary">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent class="border-border bg-background text-foreground z-50 rounded border p-2 shadow">
+        <For each={props.options}>
+          {(entry) => (
+            <SelectItem
+              class="data-highlighted:bg-muted cursor-default px-2 py-1"
+              value={entry.value}
+            >
+              {entry.label}
+            </SelectItem>
+          )}
+        </For>
+      </SelectContent>
+    </Select>
   );
 }
 
-export const Route = createFileRoute("/settings/preferences")({
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { section?: "shortcuts" } => ({
-    section: search.section === "shortcuts" ? "shortcuts" : undefined,
-  }),
-  component: PreferencesPage,
-});
+function PreferencesForm(props: { userId: string }) {
+  const [settings, setSettings] = createSignal<Settings>(defaultSettings);
+  const [ready, setReady] = createSignal(false);
+  const [saving, setSaving] = createSignal(false);
+  const [status, setStatus] = createSignal("");
+  let store: AccountSettingsStore | undefined;
+
+  onSettled(() => {
+    const hold = holdAccountSettings(props.userId);
+    store = hold.account.store;
+    const sync = () => {
+      if (!store) return;
+      setSettings(store.get());
+      setReady(store.isLoaded());
+    };
+    const unsubscribe = store.subscribe(sync);
+    sync();
+    return () => {
+      unsubscribe();
+      hold.release();
+    };
+  });
+
+  async function save(form: FormData) {
+    if (!store || !ready() || saving()) return;
+    setSaving(true);
+    setStatus("");
+    try {
+      const current = store.get();
+      const rawTheme = form.get("theme");
+      const selection =
+        rawTheme === "system"
+          ? ({ kind: "system" } as const)
+          : isThemeId(rawTheme)
+            ? ({ kind: "theme", id: rawTheme } as const)
+            : current.appearance.selection;
+      await store.save({
+        ...current,
+        appearance: {
+          ...current.appearance,
+          selection,
+        },
+        editor: {
+          ...current.editor,
+          fontSize: Number(form.get("fontSize")),
+          wrapLines: form.has("wrapLines"),
+          equationPreview: form.has("equationPreview"),
+          keymap:
+            editorKeymaps.find((key) => key === form.get("keymap")) ??
+            current.editor.keymap,
+          lintDelay:
+            editorLintDelays.find(
+              (value) => String(value) === form.get("lintDelay"),
+            ) ?? current.editor.lintDelay,
+        },
+        compile: {
+          ...current.compile,
+          onSave: form.has("onSave"),
+          fastPreview: form.has("fastPreview"),
+          afterIdle:
+            autoCompileDelays.find(
+              (value) => String(value) === form.get("afterIdle"),
+            ) ?? current.compile.afterIdle,
+        },
+      });
+      setStatus("Preferences saved.");
+    } catch {
+      setStatus(
+        "Could not save preferences. Check your connection and try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <h1 class="text-3xl font-semibold">Preferences</h1>
+      <Show
+        when={ready()}
+        fallback={
+          <p class="mt-4" role="status">
+            Loading preferences…
+          </p>
+        }
+      >
+        <form
+          class="mt-5 grid max-w-sm gap-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(new FormData(event.currentTarget));
+          }}
+        >
+          <Field class="grid gap-2">
+            <FieldLabel>Source editor font size</FieldLabel>
+            <Input
+              name="fontSize"
+              class="input"
+              type="number"
+              min={editorFontSizes.min}
+              max={editorFontSizes.max}
+              defaultValue={String(settings().editor.fontSize)}
+              required
+            />
+          </Field>
+          <div class="grid gap-2">
+            <PreferenceSelect
+              name="theme"
+              label="Editor theme"
+              current={(() => {
+                const selection = settings().appearance.selection;
+                return selection.kind === "system" ? "system" : selection.id;
+              })()}
+              options={themeOptions}
+            />
+          </div>
+          <div class="grid gap-2">
+            <PreferenceSelect
+              name="keymap"
+              label="Editor keymap"
+              current={settings().editor.keymap}
+              options={keymapOptions}
+            />
+          </div>
+          <div class="grid gap-2">
+            <PreferenceSelect
+              name="lintDelay"
+              label="Lint delay"
+              current={String(settings().editor.lintDelay)}
+              options={lintOptions}
+            />
+          </div>
+          <Field class="flex items-center gap-3">
+            <Checkbox
+              name="onSave"
+              defaultChecked={settings().compile.onSave}
+            />
+            <FieldLabel>Compile on save</FieldLabel>
+          </Field>
+          <Field class="flex items-center gap-3">
+            <Checkbox
+              name="fastPreview"
+              defaultChecked={settings().compile.fastPreview}
+            />
+            <FieldLabel>Fast PDF preview</FieldLabel>
+          </Field>
+          <div class="grid gap-2">
+            <PreferenceSelect
+              name="afterIdle"
+              label="Compile after inactivity"
+              current={String(settings().compile.afterIdle)}
+              options={idleOptions}
+            />
+          </div>
+          <Field class="flex items-center gap-3">
+            <Checkbox
+              name="wrapLines"
+              defaultChecked={settings().editor.wrapLines}
+            />
+            <FieldLabel>Wrap long lines</FieldLabel>
+          </Field>
+          <Field class="flex items-center gap-3">
+            <Checkbox
+              name="equationPreview"
+              defaultChecked={settings().editor.equationPreview}
+            />
+            <FieldLabel>Inline equation preview</FieldLabel>
+          </Field>
+          <Button
+            variant="outline"
+            class="primary"
+            type="submit"
+            disabled={saving()}
+          >
+            Save preferences
+          </Button>
+          <p class="text-sm" role="status">
+            {status()}
+          </p>
+        </form>
+      </Show>
+    </>
+  );
+}
+
+export default function Preferences() {
+  useHead({ tag: "title", props: { children: "Preferences | Texfolia" } });
+  const account = createMemo(() => loadSettingsUser("/settings/preferences"));
+  return (
+    <SettingsFrame>
+      <Show when={account()?.id} keyed>
+        {(id) => <PreferencesForm userId={id} />}
+      </Show>
+    </SettingsFrame>
+  );
+}

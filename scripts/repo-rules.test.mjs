@@ -22,7 +22,7 @@ test("checkWebUiSource flags forbidden UI patterns", () => {
 
   expect(errors.map((e) => /\[([^\]]+)\]/.exec(e)?.[1])).toEqual([
     "no-sonner",
-    "tabler-icons-only",
+    "lucide-icons-only",
     "no-space-utilities",
     "no-tailwind-palette-colors",
     "no-manual-dark-colors",
@@ -34,7 +34,7 @@ test("checkWebUiSource flags forbidden UI patterns", () => {
 
 test("checkWebUiSource permits semantic tokens, negative space-x overlap, shiki dark var, and dark PDF page", () => {
   const sample = [
-    `import { IconFile } from "@tabler/icons-react";`,
+    `import { File } from "@lucide/solid";`,
     `import { toast } from "#/components/ui/toast";`,
     `export function Good() {`,
     `  return (`,

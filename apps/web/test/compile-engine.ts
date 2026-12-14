@@ -11,15 +11,14 @@ import {
   buildSnapshotSchema,
   type CompileJob,
   compileJobSchema,
-} from "#/lib/builds/build-schema";
+} from "#/features/builds/build-schema";
 import {
   compileHeaders,
   type CompileJob as CompilerJob,
   compileJobSchema as compilerJobSchema,
-} from "#/lib/builds/compiler-protocol";
-import type { CompileEngine } from "#/lib/compile/engines";
-import { decodePdfFrame, type PushedPdf } from "#/lib/compile/pdf-frame";
-import { starters } from "#/lib/templates";
+} from "#/features/builds/compiler-protocol";
+import type { CompileEngine } from "#/features/compile/engines";
+import { decodePdfFrame, type PushedPdf } from "#/features/compile/pdf-frame";
 
 import { serveCompiler } from "./builds/compiler-fixture";
 import { buildsBindings } from "./builds/miniflare";
@@ -28,6 +27,7 @@ import {
   compilerHealthy,
   compilerToken,
   compilerUrl,
+  databaseUrl,
   removeProject,
   saveFiles,
   savedSources,
@@ -106,6 +106,8 @@ const mf = new Miniflare({
     },
     // The S3 settings swap the R2 bindings for the compiler's MinIO buckets.
     bindings: { ...served.bindings, ...storageSettings },
+    // Builds read the owner's compile plan from Postgres.
+    hyperdrives: { HYPERDRIVE: databaseUrl },
   }),
   resourcePersistencePath: directory,
 });
@@ -349,57 +351,6 @@ try {
       `${engine} reused another engine's cache`,
     );
     assert.equal(compiles.at(-1)?.job.engine, engine);
-  }
-
-  // Every built-in starter compiles as a new project.
-  for (const starter of starters) {
-    const starterProject = await saveProject({
-      files: Object.fromEntries(
-        starter.files.map((file) => [
-          file.path,
-          file.kind === "text"
-            ? file.content
-            : Uint8Array.from(Buffer.from(file.content, "base64")),
-        ]),
-      ),
-    });
-    try {
-      const starterRequest = (path: string, init?: RequestInit) =>
-        fetch(`${origin}/projects/${starterProject}${path}`, init);
-      const id = crypto.randomUUID();
-      const response = await starterRequest("/compile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id,
-          engine: "pdflatex",
-          mainFile: "main.tex",
-          version: "v1",
-          sources: await savedSources(starterProject),
-        }),
-      });
-      assert.equal(response.status, 202, await response.text());
-      const deadline = Date.now() + 120_000;
-      let job: CompileJob;
-      while (true) {
-        job = v.parse(
-          compileJobSchema,
-          await (await starterRequest(`/jobs/${id}`)).json(),
-        );
-        if (job.status === "succeeded" || job.status === "failed") break;
-        assert(Date.now() < deadline, `${starter.id} never settled`);
-        await Bun.sleep(25);
-      }
-      assert.equal(
-        job.status,
-        "succeeded",
-        `${starter.id}: ${JSON.stringify(job)}`,
-      );
-      const pdf = await starterRequest(`/compilations/${id}.pdf`);
-      assert.equal(pdf.status, 200, `${starter.id} has no PDF`);
-    } finally {
-      await removeProject(starterProject);
-    }
   }
 
   socket.close();

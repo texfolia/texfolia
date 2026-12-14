@@ -7,51 +7,50 @@ import { organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 import Stripe from "stripe";
 
-import { aiEntitlement } from "#/lib/billing/entitlements";
+import { createDb } from "#/db";
+import * as schema from "#/db/schema";
+import { aiEntitlement } from "#/features/billing/entitlements";
 import {
   getAiSettings,
   reconcileAiUsage,
   reserveAiRequest,
-} from "#/lib/billing/metering";
-import { withPrepaidCompile } from "#/lib/billing/prepaid-compile.server";
+} from "#/features/billing/metering";
+import { aiMarkup, plans, usagePrices } from "#/features/billing/plans";
+import { withPrepaidCompile } from "#/features/billing/prepaid-compile.server";
 import {
   prepaidStripeEvent,
   reconcileAutoRefills,
   saveAutoRefill,
   startTopUp,
-} from "#/lib/billing/prepaid-payments.server";
+} from "#/features/billing/prepaid-payments.server";
 import {
+  aiPrice,
   bytesPerGb,
   msPerHour,
   nanosPerCent,
-  type PrepaidPricing,
-} from "#/lib/billing/prepaid-pricing";
+  overageUnits,
+  scaleCost,
+  unitRate,
+} from "#/features/billing/prepaid-pricing";
 import {
   getPrepaidOverview,
   type BillingScope,
   reservePrepaidUsage,
   settlePrepaidUsage,
   trackStorageChange,
-} from "#/lib/billing/prepaid.server";
-import { createBillingPlugin } from "#/lib/billing/stripe";
-import { BillingError } from "#/lib/billing/usage";
-import { createDb } from "#/lib/db";
-import * as schema from "#/lib/db/schema";
+} from "#/features/billing/prepaid.server";
+import { createBillingPlugin } from "#/features/billing/stripe";
+import { BillingError } from "#/features/billing/usage";
 
 import { testDatabase } from "./test-database";
 
 const { db, connectionString } = await testDatabase();
-const pricing: PrepaidPricing = {
-  plans: {
-    free: { storageGbMonths: 0.5, compileHours: 1 / 3600, aiTokens: 100 },
-    pro: { storageGbMonths: 1, compileHours: 1, aiTokens: 1000 },
-    team: { storageGbMonths: 2, compileHours: 2, aiTokens: 10000 },
-  },
-  storage: { costPerGbMonthUsd: 0.2, markupBps: 50_000 },
-  compile: { costPerHourUsd: 0.72, markupBps: 50_000 },
-  ai: { routingFeeBps: 500, markupBps: 12_000 },
-};
-process.env.PREPAID_USAGE_PRICING = JSON.stringify(pricing);
+// Expectations follow the real allowances and prices in plans.ts.
+const free = plans.free.limits.included;
+const freeCompileMs = BigInt(Math.round(free.compileHours * Number(msPerHour)));
+const freeAiTokens = BigInt(free.aiTokens);
+const compileRate = unitRate(usagePrices.compilePerHourUsd);
+const storageRate = unitRate(usagePrices.storagePerGbMonthUsd);
 process.env.BETTER_AUTH_URL = "http://localhost:3000";
 
 async function personal(customer?: string): Promise<BillingScope> {
@@ -233,7 +232,7 @@ try {
   // same wrapper serves both API and saved-project compilation.
   const compile = withPrepaidCompile<string>(
     async () => {
-      throw new (await import("#/lib/builds/types")).HttpError(
+      throw new (await import("#/features/builds/types")).HttpError(
         422,
         "LaTeX failed",
         "",
@@ -247,7 +246,6 @@ try {
       );
     },
     (operation) => operation(db),
-    pricing,
   );
   await assert.rejects(
     () =>
@@ -259,7 +257,12 @@ try {
       }),
     /LaTeX failed/,
   );
-  assert.equal(await balance(scope), 130n * nanosPerCent - 500_000n);
+  const compileDebit = scaleCost(
+    compileRate,
+    overageUnits(freeCompileMs, 0n, 1500n),
+    msPerHour,
+  );
+  assert.equal(await balance(scope), 130n * nanosPerCent - compileDebit);
 
   const aiConfig = {
     stripeKey: "sk_test_fixture",
@@ -277,8 +280,6 @@ try {
       projectId: crypto.randomUUID(),
       model: "provider/model",
       billingReferenceId: scope.referenceId,
-      prepaidMarkupBps: 12_000,
-      routingFeeBps: 500,
       accountId: "fixture",
       gatewayId: "fixture",
       meterEventName: "fixture",
@@ -317,39 +318,46 @@ try {
         assert.fail("Prepaid requests must settle through the prepaid ledger"),
     });
   await Promise.all([settle(), settle()]);
+  // The gateway logged $0.01 for 150 tokens; overage pays its share of that times the markup.
+  assert.equal(aiPrice(10_000_000n), BigInt(Math.round(10_000_000 * aiMarkup)));
+  const aiDebit = scaleCost(
+    aiPrice(10_000_000n),
+    overageUnits(freeAiTokens, 0n, 150n),
+    150n,
+  );
   assert.equal(
     await balance(scope),
-    130n * nanosPerCent - 500_000n - 4_200_000n,
+    130n * nanosPerCent - compileDebit - aiDebit,
   );
-  const summary = await getPrepaidOverview(db, scope, pricing);
+  const summary = await getPrepaidOverview(db, scope);
   assert.equal(
     summary.usage.find((row) => row.meter === "compile")?.remaining,
-    0,
+    Number(freeCompileMs > 1500n ? freeCompileMs - 1500n : 0n) /
+      Number(msPerHour),
   );
   assert.equal(summary.usage.find((row) => row.meter === "ai")?.used, 150);
   assert.equal(
     summary.usage.find((row) => row.meter === "storage")?.remaining,
-    0.5,
+    free.storageGbMonths,
   );
 
   const exhausted = await personal();
+  // With no credit, a compile gets only the plan's included time.
   const compileQuote = {
     id: crypto.randomUUID(),
     sourceId: "test-build",
     meter: "compile" as const,
-    units: msPerHour,
+    units: freeCompileMs + msPerHour,
     cost: 1_000_000n,
     holdMs: 5000,
   };
   const reserve = () =>
-    db.transaction((tx) =>
-      reservePrepaidUsage(tx, exhausted, pricing, compileQuote),
-    );
-  assert.equal((await reserve()).units, 1000n);
+    db.transaction((tx) => reservePrepaidUsage(tx, exhausted, compileQuote));
+  assert.equal((await reserve()).units, freeCompileMs);
   await Promise.all(
     [1, 2].map(() =>
       db.transaction((tx) =>
-        settlePrepaidUsage(tx, compileQuote.id, 1000n, 1000n),
+        settlePrepaidUsage(tx, compileQuote.id, freeCompileMs, 1000n),
       ),
     ),
   );
@@ -361,17 +369,17 @@ try {
     ...compileQuote,
     id: crypto.randomUUID(),
     meter: "ai" as const,
-    units: 100n,
+    units: freeAiTokens,
   };
-  await db.transaction((tx) =>
-    reservePrepaidUsage(tx, exhausted, pricing, aiQuote),
-  );
+  if (freeAiTokens > 0n)
+    await db.transaction((tx) => reservePrepaidUsage(tx, exhausted, aiQuote));
   await assert.rejects(
     () =>
       db.transaction((tx) =>
-        reservePrepaidUsage(tx, exhausted, pricing, {
+        reservePrepaidUsage(tx, exhausted, {
           ...aiQuote,
           id: crypto.randomUUID(),
+          units: 1n,
         }),
       ),
     (error) => error instanceof BillingError && error.status === 402,
@@ -386,8 +394,9 @@ try {
     id: crypto.randomUUID(),
     sourceId: "concurrent-ai",
     meter: "ai" as const,
-    units: 101n,
-    cost: 101n * oneCent,
+    // One token past the allowance costs the one cent there is.
+    units: freeAiTokens + 1n,
+    cost: (freeAiTokens + 1n) * oneCent,
     holdMs: 60_000,
   };
   const concurrentDb = createDb(connectionString);
@@ -395,7 +404,7 @@ try {
     const admitted = await Promise.allSettled(
       [db, concurrentDb].map((client) =>
         client.transaction((tx) =>
-          reservePrepaidUsage(tx, shared, pricing, {
+          reservePrepaidUsage(tx, shared, {
             ...quote,
             id: crypto.randomUUID(),
           }),
@@ -452,18 +461,32 @@ try {
   });
   const midpoint = new Date((periodStart.getTime() + periodEnd.getTime()) / 2);
   setSystemTime(midpoint);
-  const usage = await getPrepaidOverview(db, team, pricing);
+  // 6 GB held for half the period is 3 GB-months.
+  const teamGbMonths = plans.team.limits.included.storageGbMonths;
+  const periodMs = BigInt(periodEnd.getTime() - periodStart.getTime());
+  const teamIncluded =
+    BigInt(Math.round(teamGbMonths * Number(bytesPerGb))) * periodMs;
+  const halfPeriod =
+    6n * bytesPerGb * BigInt(midpoint.getTime() - periodStart.getTime());
+  const storageDebit = (used: bigint, next: bigint) =>
+    scaleCost(
+      storageRate,
+      overageUnits(teamIncluded, used, next),
+      bytesPerGb * periodMs,
+    );
+  const firstHalf = storageDebit(0n, halfPeriod);
+  const usage = await getPrepaidOverview(db, team);
   assert.equal(usage.plan, "team");
   assert.deepEqual(
     usage.usage.find((row) => row.meter === "storage"),
     {
       meter: "storage",
-      included: 2,
+      included: teamGbMonths,
       used: 3,
-      remaining: 0,
+      remaining: Math.max(0, teamGbMonths - 3),
     },
   );
-  assert.equal(await balance(team), -1_000_000_000n);
+  assert.equal(await balance(team), -firstHalf);
   setSystemTime(periodEnd);
   await db
     .update(schema.subscription)
@@ -472,12 +495,15 @@ try {
       periodEnd: new Date("2026-03-10T00:00:00Z"),
     })
     .where(eq(schema.subscription.referenceId, teamId));
-  const reset = await getPrepaidOverview(db, team, pricing);
+  const reset = await getPrepaidOverview(db, team);
   assert.equal(
     reset.usage.find((row) => row.meter === "storage")?.remaining,
-    2,
+    teamGbMonths,
   );
-  assert.equal(await balance(team), -4_000_000_000n);
+  assert.equal(
+    await balance(team),
+    -(firstHalf + storageDebit(halfPeriod, halfPeriod)),
+  );
   console.info("Prepaid billing integration passed");
 } finally {
   setSystemTime();

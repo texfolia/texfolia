@@ -10,8 +10,7 @@ Follow the [quick start](../README.md#quick-start) to start the local services a
 
 Each app and package has a README with its own commands:
 [web](../apps/web/README.md), [docs](../apps/docs/README.md),
-[compiler](../apps/compiler/README.md),
-[web database](../apps/web/src/lib/db/README.md),
+[compiler](../apps/compiler/README.md), and
 [tsconfig](../packages/tsconfig/README.md).
 
 ## Before you push
@@ -26,7 +25,7 @@ bun run typecheck
 bun run test
 ```
 
-`bun run format` formats every workspace: Oxfmt for TypeScript, JSON,
+`bun run format` formats every workspace: Bun for TypeScript, JSON,
 Markdown, YAML and TOML, `go fmt` for Go, and `cargo fmt` for Rust.
 `bun run lint:fix` applies Oxlint's and clippy's automatic fixes.
 

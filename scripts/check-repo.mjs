@@ -85,21 +85,17 @@ for (const file of files) {
   }
 }
 
-const scopedStylesheets = new Set([
-  "apps/web/src/components/project/workspace.css",
-  "apps/web/src/motion.css",
-]);
-
 for (const file of files.filter(
   (file) =>
     file.startsWith("apps/web/src/") &&
     file.endsWith(".css") &&
+    // Solid UI's theme, which solidui-cli generates and owns.
+    file !== "apps/web/src/solid-ui.css" &&
     existsSync(resolve(root, file)),
 )) {
-  if (scopedStylesheets.has(file)) continue;
-  if (file !== "apps/web/src/styles.css") {
+  if (file !== "apps/web/src/App.css") {
     errors.push(
-      `${file}: put styles in Tailwind classes, theme tokens, or @utility in styles.css`,
+      `${file}: put styles in Tailwind classes, theme tokens, or @utility in App.css`,
     );
     continue;
   }

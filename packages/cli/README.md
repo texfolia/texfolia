@@ -44,7 +44,7 @@ cat main.tex | texfolia fmt --stdin
 texfolia lint                 # every .tex and .ltx file here
 texfolia lint --fix           # apply safe fixes; --unsafe-fixes for all
 texfolia lsp                  # start the language server over stdio
-texfolia init paper           # start a project from a starter (--list shows them)
+texfolia init paper           # start a project with main.tex and texfolia.toml
 ```
 
 With the npm package, set `TEXFOLIA_COMPILE_KEY` in your environment and run

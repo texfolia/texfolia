@@ -5,7 +5,7 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
-import type { Db } from "#/lib/db";
+import type { Db } from "#/db";
 import {
   member,
   organization,
@@ -14,10 +14,10 @@ import {
   projectCollaborator,
   projectNode,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 import { hashSource } from "#/lib/storage";
 
-import { createProject } from "../../src/lib/projects/projects.server";
+import { createProject } from "../../src/features/projects/projects.server";
 import { connectDocument, eventually } from "./client";
 
 export async function checkDeletion({

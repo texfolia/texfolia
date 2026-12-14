@@ -1,9 +1,14 @@
 {
-  "extends": "@texfolia/tsconfig/tanstack-start.json",
+  "extends": "@texfolia/tsconfig/base.json",
   "include": ["**/*.ts", "**/*.tsx"],
   "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client", "node", "bun"],
     "paths": {
       "#/*": ["./src/*"]
     }
-  }
+  },
+  "exclude": ["dist", "node_modules"]
 }

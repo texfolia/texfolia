@@ -1,106 +1,139 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { Search, X } from "@lucide/solid";
+import { revalidate, useLocation, type RouteDefinition } from "@solidjs/router";
+import { useHead } from "@solidjs/web";
+import { Field, FieldLabel } from "@ui-sdk/solid/field";
+import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
+import { createMemo, createSignal, Loading, Show } from "solid-js";
 
-import { ProjectList } from "#/components/projects/project-list";
-import { ProjectsProvider } from "#/components/projects/projects-provider";
-import { SidebarProvider, useSidebar } from "#/components/ui/sidebar";
-import { getPaymentIssues } from "#/lib/billing/billing.functions";
-import { getProjects } from "#/lib/projects/project.functions";
-import { SettingsProvider } from "#/lib/settings/settings-provider";
+import { AppShell } from "#/components/app-shell";
 import {
-  ShortcutScope,
-  useAppShortcut,
-} from "#/lib/shortcuts/shortcuts-provider";
-import { ThemeProvider } from "#/lib/theme/theme-provider";
+  changeProject,
+  loadProjects,
+  loadRecentProjects,
+  type ProjectAction,
+} from "#/features/projects/load";
+import { NewProjectDialog } from "#/features/projects/new-project-dialog";
+import { trashRetentionDays } from "#/features/projects/project.schema";
+import { ProjectsSidebar } from "#/features/projects/projects-sidebar";
+import { ProjectsTable } from "#/features/projects/projects-table";
 
-function ProjectsPage() {
-  const { store, paymentIssues: paymentIssuesPromise } = Route.useLoaderData();
-  const { user } = Route.useRouteContext();
-  const { view, template } = Route.useSearch();
-  const [paymentIssues, setPaymentIssues] = useState<
-    Awaited<typeof paymentIssuesPromise>
-  >([]);
-  useEffect(() => {
-    let active = true;
-    void paymentIssuesPromise.then((issues) => {
-      if (active) setPaymentIssues(issues);
-    });
-    return () => {
-      active = false;
-    };
-  }, [paymentIssuesPromise]);
+export const route = {
+  preload: ({ location }) =>
+    void loadProjects(
+      location.pathname + location.search,
+      new URLSearchParams(location.search).get("cursor"),
+    ),
+} satisfies RouteDefinition;
+
+export default function Projects() {
+  const location = useLocation();
+  const trashed = () =>
+    new URLSearchParams(location.search).get("view") === "trash";
+  const cursor = () => new URLSearchParams(location.search).get("cursor");
+  const data = createMemo(() =>
+    loadProjects(location.pathname + location.search, cursor()),
+  );
+  useHead({
+    tag: "title",
+    props: {
+      get children() {
+        return `${trashed() ? "Trash" : "Projects"} | Texfolia`;
+      },
+    },
+  });
+
+  const [search, setSearch] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal("");
+
+  // Resolves true once the action is done and the list is fresh.
+  async function runAction(action: ProjectAction) {
+    if (busy()) return false;
+    setBusy(true);
+    setError("");
+    try {
+      const id = await changeProject(action);
+      if (id) {
+        window.location.assign(`/project/${id}`);
+        return true;
+      }
+      await revalidate([loadProjects.key, loadRecentProjects.key]);
+      return true;
+    } catch {
+      setError("Could not update the project. Try again.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <ThemeProvider userId={user.id}>
-      <ProjectsProvider store={store}>
-        <SettingsProvider userId={user.id}>
-          <ShortcutScope scope="projects">
-            <SidebarProvider>
-              <SidebarShortcut />
-              <ProjectList
-                user={user}
-                view={view}
-                template={template}
-                paymentIssues={paymentIssues}
-              />
-            </SidebarProvider>
-          </ShortcutScope>
-        </SettingsProvider>
-      </ProjectsProvider>
-    </ThemeProvider>
+    <AppShell sidebar={<ProjectsSidebar />}>
+      <header class="flex flex-wrap items-center gap-3 px-6 pt-6 pb-4">
+        <h1 class="me-auto text-xl font-semibold tracking-tight">
+          {trashed() ? "Trash" : "Projects"}
+        </h1>
+        <Field class="w-full sm:w-72">
+          <FieldLabel class="sr-only">Search projects</FieldLabel>
+          <InputGroup>
+            <Search aria-hidden="true" class="text-muted-foreground size-4" />
+            <Input
+              type="search"
+              placeholder="Search projects"
+              value={search()}
+              onValueChange={(value) => setSearch(value)}
+            />
+            <InputClear aria-label="Clear search">
+              <X aria-hidden="true" />
+            </InputClear>
+          </InputGroup>
+        </Field>
+        <Show when={!trashed()}>
+          <NewProjectDialog />
+        </Show>
+      </header>
+      <Show when={trashed()}>
+        <p class="text-muted-foreground px-6 pb-4 text-sm">
+          Projects in the trash are deleted for good after {trashRetentionDays}{" "}
+          days.
+        </p>
+      </Show>
+      <Show when={error()}>
+        {(message) => (
+          <p role="alert" class="text-destructive px-6 pb-4 text-sm">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <Loading
+          fallback={
+            <p class="text-muted-foreground px-6 py-16 text-center text-sm">
+              Loading projects…
+            </p>
+          }
+        >
+          <ProjectsTable
+            projects={data().projects}
+            trashed={trashed()}
+            search={search()}
+            busy={busy()}
+            onAction={runAction}
+          />
+          <Show when={data().nextCursor}>
+            {(next) => (
+              <div class="flex justify-center px-6 py-4">
+                <a
+                  class="text-muted-foreground hover:text-foreground text-sm underline-offset-4 hover:underline"
+                  href={`/projects?${new URLSearchParams({ cursor: next() })}`}
+                >
+                  Older projects
+                </a>
+              </div>
+            )}
+          </Show>
+        </Loading>
+      </div>
+    </AppShell>
   );
 }
-
-function SidebarShortcut() {
-  const { toggleSidebar } = useSidebar();
-  useAppShortcut("sidebar", toggleSidebar);
-  return null;
-}
-
-export const Route = createFileRoute("/projects")({
-  ssr: false,
-  // Always return the key: the router keeps raw search values a validator omits.
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { view?: "trash"; template?: string } => ({
-    view: search.view === "trash" ? "trash" : undefined,
-    // A starter id from a /templates page; the dialog opens on it.
-    template:
-      typeof search.template === "string" &&
-      /^[a-z0-9-]{1,64}$/.test(search.template)
-        ? search.template
-        : undefined,
-  }),
-  head: () => ({
-    meta: [
-      {
-        title: "Projects | Texfolia",
-      },
-    ],
-  }),
-  beforeLoad: ({ location, context }) => {
-    const user = context.appUser;
-    if (!user) {
-      throw redirect({
-        to: "/login",
-        // Keep the search, so a template chosen signed out survives sign-in.
-        search: { redirectTo: location.href },
-      });
-    }
-
-    return { user };
-  },
-  loader: async ({ context }) => {
-    if (import.meta.env.SSR) throw new Error("Client-only route");
-    // A billing outage or slow check must not block people from their projects.
-    const paymentIssues = getPaymentIssues().catch(() => []);
-    // Loaders are part of every page's first bundle; the store is not.
-    const [initial, { createProjectsStore }] = await Promise.all([
-      getProjects(),
-      import("#/components/projects/projects-provider"),
-    ]);
-    const store = createProjectsStore({ initial, ownerId: context.user.id });
-    await store.projects.preload();
-    return { store, paymentIssues };
-  },
-  component: ProjectsPage,
-});

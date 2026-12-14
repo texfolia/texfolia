@@ -4,15 +4,15 @@ import {
   Response as RuntimeResponse,
 } from "miniflare";
 
+import { createDb } from "#/db";
 import {
   type CompileRequest,
   compileRequestDigest,
   type CompileResult,
-} from "#/lib/builds/compile-request";
-import { reserveProjectJob } from "#/lib/builds/job-persistence.server";
-import { readSourceTree } from "#/lib/builds/source-tree";
-import { defaultCompileEngine } from "#/lib/compile/engines";
-import { createDb } from "#/lib/db";
+} from "#/features/builds/compile-request";
+import { reserveProjectJob } from "#/features/builds/job-persistence.server";
+import { readSourceTree } from "#/features/builds/source-tree";
+import { defaultCompileEngine } from "#/features/compile/engines";
 
 type Options = Parameters<typeof convertV4MiniflareOptions>[0];
 type WorkerOptions = Exclude<Options, { workers: unknown }>;

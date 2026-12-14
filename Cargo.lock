@@ -677,7 +677,6 @@ dependencies = [
  "tempfile",
  "texfolia_core",
  "texfolia_lsp",
- "toml",
 ]
 
 [[package]]

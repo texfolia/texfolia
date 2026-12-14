@@ -7,10 +7,10 @@
     "apps/*",
     "packages/*"
   ],
+  "type": "module",
   "scripts": {
     "auth:schema": "bun run --cwd apps/web auth:schema",
     "build": "turbo run build",
-    "cf:typegen": "bun run cloudflare:types",
     "changeset": "changeset",
     "check:repo": "bun run scripts/check-repo.mjs",
     "cloudflare:types": "turbo run cloudflare:types",
@@ -19,7 +19,6 @@
     "db:push": "bun run --cwd apps/web db:push",
     "deploy": "turbo run deploy",
     "dev": "bun run dev:setup && turbo run dev --filter=!rust-workspace --filter=!./crates/*",
-    "dev:compiler": "bun run infra:start",
     "dev:docs": "turbo run dev --filter=docs",
     "dev:setup": "bun scripts/copy-env-examples.ts && bun run infra:start && bun run db:push",
     "dev:web": "bun run dev:setup && turbo run dev --filter=web",
@@ -33,6 +32,7 @@
     "release": "bun scripts/release.mjs",
     "release:check": "bun scripts/release.mjs --check",
     "test": "turbo run test",
+    "test:e2e": "bun e2e/web.ts",
     "test:unit": "bun test --conditions=@texfolia/source --parallel",
     "typecheck": "turbo run typecheck",
     "version-packages": "changeset version"
@@ -41,8 +41,8 @@
     "@changesets/cli": "^2.29.4",
     "@tanstack/intent": "^0.5.7",
     "@types/bun": "^1.4.4",
-    "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
+    "playwright": "^1.61.0",
     "postcss": "8.5.33",
     "tsrs": "7.1.0-rc.1",
     "turbo": "^2.11.13"

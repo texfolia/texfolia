@@ -24,10 +24,9 @@ type config struct {
 	// Each slot's TeX runs as uidBase+slot. Zero runs TeX as the service user.
 	uidBase int
 
-	s3Endpoint      string
-	s3AccessKey     string
-	s3SecretKey     string
-	s3Region        string
+	r2AccountID     string
+	r2AccessKey     string
+	r2SecretKey     string
 	sourcesBucket   string
 	artifactsBucket string
 }
@@ -48,14 +47,13 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return c, fmt.Errorf("COMPILER_TOKEN must have at least %d characters", minTokenLength)
 	}
 	// The app's buckets, which the compiler reads sources from.
-	c.s3Endpoint = cmp.Or(getenv("S3_ENDPOINT_URL_S3"), getenv("S3_ENDPOINT"))
-	c.s3AccessKey, c.s3SecretKey = getenv("S3_ACCESS_KEY_ID"), getenv("S3_SECRET_ACCESS_KEY")
-	for name, value := range map[string]string{"S3_ENDPOINT_URL_S3": c.s3Endpoint, "S3_ACCESS_KEY_ID": c.s3AccessKey, "S3_SECRET_ACCESS_KEY": c.s3SecretKey} {
+	c.r2AccountID = getenv("R2_ACCOUNT_ID")
+	c.r2AccessKey, c.r2SecretKey = getenv("R2_ACCESS_KEY_ID"), getenv("R2_SECRET_ACCESS_KEY")
+	for name, value := range map[string]string{"R2_ACCOUNT_ID": c.r2AccountID, "R2_ACCESS_KEY_ID": c.r2AccessKey, "R2_SECRET_ACCESS_KEY": c.r2SecretKey} {
 		if value == "" {
 			return c, fmt.Errorf("set %s", name)
 		}
 	}
-	c.s3Region = cmp.Or(getenv("S3_REGION"), "auto")
 	c.sourcesBucket = cmp.Or(getenv("SOURCES_BUCKET"), "texfolia-sources")
 	c.artifactsBucket = cmp.Or(getenv("ARTIFACTS_BUCKET"), "texfolia-compilations")
 	if c.workDir == "" {

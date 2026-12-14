@@ -1,0 +1,585 @@
+/// <reference lib="dom" />
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
+
+import { chromium, type Browser, type Page } from "playwright";
+
+const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
+// Miniflare writes each sent email's text part under
+// miniflare-<id>/email-text/. The body doesn't name the recipient, so the
+// suite reads the newest one sent after it asked for a code.
+const emailDir =
+  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.wrangler/tmp/email";
+
+async function newestEmailSince(since: number) {
+  const files = await readdir(emailDir, { recursive: true }).catch(
+    () => [] as string[],
+  );
+  let newest: { path: string; time: number } | undefined;
+  for (const file of files) {
+    if (!file.includes("email-text") || !file.endsWith(".txt")) continue;
+    const path = join(emailDir, file);
+    const time = (await stat(path).catch(() => undefined))?.mtimeMs ?? 0;
+    if (time >= since && (!newest || time > newest.time))
+      newest = { path, time };
+  }
+  return newest && readFile(newest.path, "utf8");
+}
+
+assert.ok(
+  origin.protocol === "http:" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname),
+  `The browser suite requires a local HTTP endpoint, got ${origin.origin}.`,
+);
+
+async function signIn(page: Page) {
+  const redirectURL = new URL("/projects?view=trash", origin);
+  const response = await fetch(redirectURL, { redirect: "manual" });
+  assert.equal(response.status, 302);
+  assert.equal(
+    new URL(response.headers.get("location") ?? "", origin).searchParams.get(
+      "redirectTo",
+    ),
+    "/projects?view=trash",
+  );
+  assert.equal(
+    await (await fetch(new URL("/api/auth/get-session", origin))).json(),
+    null,
+  );
+
+  const email = `e2e-${randomUUID()}@example.com`;
+  await page.goto(new URL("/login?redirectTo=%2Fprojects", origin).href);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  const requestedAt = Date.now() - 1000;
+  await page
+    .getByRole("button", { name: "Send sign-in code" })
+    .click({ timeout: 12000 });
+  await page.getByLabel("Verification code").waitFor({ timeout: 15000 });
+  let code: string | undefined;
+  for (let attempt = 0; attempt < 30 && !code; attempt++) {
+    const content = await newestEmailSince(requestedAt);
+    code = content && /\b\d{6}\b/.exec(content)?.[0];
+    if (!code) await Bun.sleep(250);
+  }
+  assert.ok(code, "Local email delivery wrote the sign-in code");
+  await page.getByLabel("Verification code").fill(code);
+  await page.getByRole("button", { name: "Verify code" }).click();
+  await page.waitForURL(new URL("/projects", origin).href, { timeout: 15000 });
+  await page.getByRole("heading", { name: "Projects" }).waitFor();
+  console.log("Protected redirect and email sign-in passed.");
+}
+
+async function verifyWorkspace(page: Page, browser: Browser) {
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog
+    .getByLabel("Project name")
+    .fill("Solid Worker smoke test", { timeout: 7000 });
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await page.waitForURL(/\/project\/[0-9a-f-]+$/, { timeout: 15000 });
+  await page
+    .getByRole("heading", { name: "Solid Worker smoke test" })
+    .waitFor();
+  const editor = page.getByLabel("Source for main.tex");
+  await editor.waitFor({ timeout: 15000 });
+
+  const peer = await page.context().newPage();
+  await peer.goto(page.url());
+  const peerEditor = peer.getByLabel("Source for main.tex");
+  await peerEditor.waitFor({ timeout: 15000 });
+
+  await editor.fill(String.raw`\documentclass{article}
+  \begin{document}
+  Solid Worker says hello.
+  \end{document}`);
+  await peerEditor
+    .getByText("Solid Worker says hello.", { exact: true })
+    .waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Compile" }).click();
+  await page.getByLabel("PDF page 1").waitFor({ timeout: 60000 });
+  await page
+    .getByText("Compilation complete.", { exact: true })
+    .waitFor({ timeout: 60000 });
+  await page.waitForFunction(
+    () =>
+      (document.querySelector<HTMLCanvasElement>(
+        'canvas[aria-label="PDF page 1"]',
+      )?.width ?? 0) > 300,
+  );
+  try {
+    await page.getByRole("button", { name: "Git", exact: true }).click();
+    const git = page.getByRole("region", { name: "Git repository" });
+    await git.getByText("No repository is linked.", { exact: true }).waitFor();
+    await git
+      .getByRole("button", { name: "Connect GitHub", exact: true })
+      .waitFor();
+    await page
+      .getByRole("button", { name: "Search in project", exact: true })
+      .click();
+    const search = page.getByRole("region", { name: "Search project files" });
+    await search
+      .getByLabel("Search query", { exact: true })
+      .fill("Solid Worker says hello.");
+    await search.getByRole("button", { name: "Search", exact: true }).click();
+    await search
+      .getByRole("list", { name: "Search results" })
+      .getByRole("button", { name: "3: Solid Worker says hello." })
+      .click();
+    await page
+      .getByRole("tab", { name: "main.tex", exact: true, selected: true })
+      .waitFor();
+    await page.getByRole("tab", { name: "Search", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Close Search", exact: true })
+      .click();
+    await verifyPdfNavigation(page, peer);
+    const tools = page.getByRole("toolbar", { name: "Source tools" });
+    await tools.getByRole("button", { name: "Find", exact: true }).click();
+    const mainRegion = page.getByRole("region", { name: "File main.tex" });
+    await mainRegion.locator(".cm-search").waitFor();
+    await mainRegion.locator('.cm-search button[name="close"]').click();
+    await editor.click();
+    await tools.getByRole("button", { name: "Symbols", exact: true }).click();
+    const symbols = page.getByRole("dialog", { name: "Insert LaTeX symbol" });
+    await symbols.getByLabel("Search symbols", { exact: true }).fill("alpha");
+    await symbols
+      .getByRole("button", { name: /\\alpha/ })
+      .first()
+      .click();
+    await symbols.waitFor({ state: "hidden" });
+    await editor.getByText(/\\alpha/).waitFor();
+    await editor.press("ControlOrMeta+z");
+    await editor
+      .getByText("Solid Worker says hello.", { exact: true })
+      .waitFor();
+    await verifyComments(page, peer);
+    await verifyFiles(page, peer);
+    await verifyDock(page);
+    await verifyGuestSharing(page, browser);
+  } finally {
+    await peer.close();
+  }
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await page.waitForURL(new URL("/projects", origin).href);
+  console.log(
+    "Project creation, collaborative edits, compilation, and PDF preview passed.",
+  );
+}
+
+async function verifyPdfNavigation(page: Page, peer: Page) {
+  const peerPdf = peer
+    .getByRole("tree", { name: "Project files" })
+    .getByRole("treeitem", { name: /^main\.pdf\b/ });
+  await peerPdf.click();
+  await peer.getByLabel("PDF page 1", { exact: true }).waitFor();
+  await peer.reload();
+  await peerPdf.click();
+  await peer.getByLabel("PDF page 1", { exact: true }).waitFor();
+
+  await page.getByRole("tab", { name: "main.tex", exact: true }).click();
+  const editor = page.getByLabel("Source for main.tex");
+  const line = editor.getByText("Solid Worker says hello.", { exact: true });
+  await line.click();
+  await page.getByRole("button", { name: "Show in PDF", exact: true }).click();
+  const highlight = page.getByLabel("Source location in PDF", { exact: true });
+  try {
+    await highlight.waitFor({ timeout: 8000 });
+  } catch (cause) {
+    throw new Error(await page.getByRole("status").first().innerText(), {
+      cause,
+    });
+  }
+  const box = await highlight.boundingBox();
+  const canvas = page.getByLabel("PDF page 1", { exact: true });
+  const bounds = await canvas.boundingBox();
+  assert.ok(box && bounds);
+  await canvas.click({
+    modifiers: ["ControlOrMeta"],
+    position: {
+      x: box.x - bounds.x + box.width / 2,
+      y: box.y - bounds.y + box.height / 2,
+    },
+  });
+  await page.waitForFunction(() =>
+    getSelection()?.toString().includes("Solid Worker says hello."),
+  );
+  console.log(
+    "Shared PDF reload and SyncTeX navigation in both directions passed.",
+  );
+}
+
+async function verifyComments(page: Page, peer: Page) {
+  await peer
+    .getByRole("button", { name: "Collaboration", exact: true })
+    .click();
+  const remote = peer.getByRole("region", { name: "Comments" });
+  await remote.getByText("No comments yet.", { exact: true }).waitFor();
+  await page.getByLabel("Source for main.tex").press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Comment on selection" }).click();
+  const local = page.getByRole("region", { name: "Comments" });
+  await local
+    .getByLabel("New comment", { exact: true })
+    .fill("Consider revising this passage.");
+  await local.getByRole("button", { name: "Post comment" }).click();
+  await remote
+    .getByText("Consider revising this passage.", { exact: true })
+    .waitFor();
+  await local.getByLabel("Reply", { exact: true }).fill("I will update it.");
+  await local.getByRole("button", { name: "Post reply" }).click();
+  await remote.getByText("I will update it.", { exact: true }).waitFor();
+  await local.getByRole("button", { name: "Resolve thread" }).click();
+  await remote.getByText("Resolved", { exact: true }).waitFor();
+  await remote.getByRole("button", { name: "main.tex", exact: true }).click();
+  await peer.locator(".cm-selectionBackground").first().waitFor();
+  await local.getByRole("button", { name: "Reopen thread" }).click();
+  await local.getByRole("button", { name: "Resolve thread" }).waitFor();
+  await local.getByRole("button", { name: "Delete thread" }).click();
+  await local.getByRole("button", { name: "Confirm deletion" }).click();
+  await local.getByText("No comments yet.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
+  await peer.getByRole("button", { name: "Project", exact: true }).click();
+  console.log(
+    "Anchored comments, replies, resolution, navigation and deletion passed across two tabs.",
+  );
+}
+
+async function treeMenu(page: Page, item: string, action: string) {
+  await page
+    .getByRole("tree", { name: "Project files" })
+    .getByRole("treeitem", { name: item, exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+async function verifyFiles(page: Page, peer: Page) {
+  const peerTree = peer.getByRole("tree", { name: "Project files" });
+  await treeMenu(page, "main.tex", "New folder…");
+  await page.getByLabel("New folder name", { exact: true }).fill("notes");
+  await page.getByLabel("New folder name", { exact: true }).press("Enter");
+  await peerTree
+    .getByRole("treeitem", { name: "notes", exact: true })
+    .waitFor();
+  await treeMenu(page, "main.tex", "New file…");
+  await page.getByLabel("New file name", { exact: true }).fill("draft.tex");
+  await page.getByLabel("New file name", { exact: true }).press("Enter");
+  const draft = page.getByLabel("Source for draft.tex");
+  await draft.waitFor();
+  const tools = page.getByRole("toolbar", { name: "Source tools" });
+  await draft.fill("$10^10 + x_12$");
+  await tools.getByRole("button", { name: "Problems", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Bottom panel" })
+    .getByText(/write \^\{10\}/)
+    .first()
+    .waitFor();
+  await page.getByRole("button", { name: "Close panel", exact: true }).click();
+  await draft.fill(String.raw`\begin{itemize}
+\item Hello
+\end{itemize}`);
+  await tools
+    .getByRole("button", { name: "Format document", exact: true })
+    .click();
+  await page.waitForFunction(() =>
+    [
+      ...document.querySelectorAll(
+        '[aria-label="Source for draft.tex"] .cm-line',
+      ),
+    ].some((line) => line.textContent === "  \\item Hello"),
+  );
+  await draft.fill("This project file follows the move.");
+  await peerTree
+    .getByRole("treeitem", { name: "draft.tex", exact: true })
+    .waitFor();
+  await treeMenu(page, "draft.tex", "Rename…");
+  await page
+    .getByLabel("Rename draft.tex", { exact: true })
+    .fill("chapter.tex");
+  await page.getByLabel("Rename draft.tex", { exact: true }).press("Enter");
+  await treeMenu(page, "chapter.tex", "Cut");
+  await treeMenu(page, "notes", "Paste");
+  const moveConfirm = page.getByRole("alertdialog", {
+    name: "Move chapter.tex?",
+  });
+  if (await moveConfirm.isVisible().catch(() => false))
+    await moveConfirm.getByRole("button", { name: "Move" }).click();
+  await page
+    .getByLabel("Source for notes/chapter.tex")
+    .getByText("This project file follows the move.", { exact: true })
+    .waitFor();
+  await peerTree
+    .getByRole("treeitem", { name: "notes", exact: true })
+    .getByRole("treeitem", { name: "chapter.tex", exact: true })
+    .waitFor();
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "sources.bib",
+      mimeType: "text/plain",
+      buffer: Buffer.from("% Uploaded bibliography"),
+    });
+  await treeMenu(page, "sources.bib", "Open");
+  await page
+    .getByLabel("Source for sources.bib")
+    .getByText("% Uploaded bibliography", { exact: true })
+    .waitFor();
+  await treeMenu(page, "chapter.tex", "Delete");
+  await page
+    .getByRole("alertdialog", { name: "Delete notes/chapter.tex?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await peerTree
+    .getByRole("treeitem", { name: "chapter.tex", exact: true })
+    .waitFor({ state: "hidden" });
+  console.log(
+    "File and folder creation, rename and move, upload, and deletion passed across two tabs.",
+  );
+}
+
+async function verifyDock(page: Page) {
+  await page
+    .getByRole("button", { name: "Search in project", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Split Search right", exact: true })
+    .click();
+  const split = () =>
+    document.querySelectorAll('[data-slot="dock"] [data-slot="dock-group"]')
+      .length === 2;
+  await page.waitForFunction(split, undefined, { timeout: 7000 });
+  await page.getByRole("button", { name: "Close Search", exact: true }).click();
+  await page
+    .getByLabel("Source for main.tex")
+    .getByText("Solid Worker says hello.", { exact: true })
+    .waitFor();
+  console.log("Dock split and close passed.");
+}
+
+async function verifyGuestSharing(page: Page, browser: Browser) {
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share this project" });
+  await dialog.getByRole("heading", { name: "People with access" }).waitFor();
+  await dialog.getByRole("button", { name: "Create view link" }).click();
+  const output = dialog.getByLabel("New share link");
+  await output.waitFor();
+  const url = await output.innerText();
+  const guest = await browser.newContext();
+  try {
+    const guestPage = await guest.newPage();
+    await guestPage.goto(url);
+    await guestPage.getByText("View-only access").waitFor();
+    assert.equal(
+      new URL(guestPage.url()).pathname,
+      new URL(page.url()).pathname,
+    );
+    await guestPage
+      .getByLabel("File preview")
+      .getByText(/Solid Worker says hello/)
+      .waitFor();
+    await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+    await output.waitFor({ state: "detached" });
+    await guestPage.goto(url);
+    await guestPage
+      .getByRole("heading", { name: "This link no longer works" })
+      .waitFor();
+    console.log(
+      "An anonymous guest opened a shared source and lost access after revocation.",
+    );
+  } finally {
+    await guest.close();
+  }
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+}
+
+function projectRow(page: Page, name: string) {
+  return page.getByRole("row").filter({
+    has: page.getByText(name, { exact: true }),
+  });
+}
+
+async function projectAction(page: Page, name: string, action: string) {
+  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+async function verifyImportAndTags(page: Page) {
+  await page.goto(new URL("/projects", origin).href);
+  await page.getByRole("button", { name: "New project" }).click();
+  const dialog = page.getByRole("dialog", { name: "New project" });
+  await dialog.getByRole("radio", { name: /Upload/ }).click();
+  await dialog
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "imported.tex",
+      mimeType: "text/plain",
+      buffer: Buffer.from("% Imported project contents"),
+    });
+  await dialog.getByLabel("Project name").fill("Imported Solid project");
+  await dialog
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page.getByRole("heading", { name: "Imported Solid project" }).waitFor();
+  await page
+    .getByLabel("Source for imported.tex")
+    .getByText("% Imported project contents", { exact: true })
+    .waitFor();
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await projectAction(page, "Imported Solid project", "Edit tags…");
+  const tagsDialog = page.getByRole("dialog", { name: "Edit tags" });
+  await tagsDialog.getByLabel("Tags").fill("Research, latex, research");
+  await tagsDialog.getByRole("button", { name: "Save", exact: true }).click();
+  const project = projectRow(page, "Imported Solid project");
+  await project
+    .getByRole("list", { name: "Tags" })
+    .getByText("research", { exact: true })
+    .waitFor();
+  await page.reload();
+  const tags = await project
+    .getByRole("list", { name: "Tags" })
+    .getByRole("listitem")
+    .allTextContents();
+  assert.deepEqual(
+    tags.map((tag) => tag.trim()),
+    ["latex", "research"],
+  );
+  console.log(
+    "Project upload opened the uploaded file and private tags persisted after reload.",
+  );
+}
+
+async function verifyProjectActions(page: Page) {
+  await projectAction(page, "Solid Worker smoke test", "Rename…");
+  const rename = page.getByRole("dialog", { name: "Rename project" });
+  await rename.getByLabel("Name").fill("Renamed Solid project");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await projectAction(page, "Renamed Solid project", "Move to trash");
+  await page.getByRole("link", { name: "Trash", exact: true }).click();
+  await projectRow(page, "Renamed Solid project")
+    .getByRole("button", { name: "Restore" })
+    .click();
+  await page.getByRole("link", { name: "All projects" }).click();
+  await projectRow(page, "Renamed Solid project")
+    .getByRole("link", { name: "Renamed Solid project", exact: true })
+    .waitFor();
+  console.log("Project rename, trash, and restore passed.");
+}
+
+async function verifySettings(page: Page) {
+  await page.goto(new URL("/settings/preferences", origin).href);
+  const size = page.getByLabel("Source editor font size");
+  await size.fill("17");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await page.getByText("Preferences saved.").waitFor();
+  await page.reload();
+  await size.waitFor();
+  assert.equal(await size.inputValue(), "17");
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByLabel("Display name").fill("Solid settings smoke");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByText("Profile saved.").waitFor();
+  await page.reload();
+  await page.getByLabel("Display name").waitFor();
+  assert.equal(
+    await page.getByLabel("Display name").inputValue(),
+    "Solid settings smoke",
+  );
+  await page.getByRole("link", { name: "Compile keys", exact: true }).click();
+  await page.getByLabel("Key name", { exact: true }).fill("Browser workflow");
+  await page.getByRole("button", { name: "Create key", exact: true }).click();
+  const secret = page.getByLabel(
+    "Copy this key now. Texfolia shows it only once.",
+  );
+  await secret.waitFor();
+  assert.ok(
+    (await secret.inputValue()).startsWith("tf_compile_"),
+    "A compile key is shown once.",
+  );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Revoke Browser workflow", exact: true })
+    .click();
+  assert.equal(await secret.count(), 0);
+  await page
+    .getByRole("alertdialog", { name: "Revoke Browser workflow?" })
+    .getByRole("button", { name: "Revoke key", exact: true })
+    .click();
+  await page.getByText("Compile key revoked.", { exact: true }).waitFor();
+  await page.getByText("No compile keys.", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Connections", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Connect GitHub", exact: true })
+    .waitFor();
+  await page.getByText("No apps connected.", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Usage", exact: true }).click();
+  await page.getByRole("heading", { name: "Usage", exact: true }).waitFor();
+  const cap = page.getByLabel("Monthly cap (USD)", { exact: true });
+  await cap.fill("15.25");
+  await page.getByRole("button", { name: "Save cap", exact: true }).click();
+  await page.getByText("Usage settings saved.", { exact: true }).waitFor();
+  await page.reload();
+  assert.equal(await cap.inputValue(), "15.25");
+  await page.getByRole("link", { name: "AI runs", exact: true }).click();
+  await page.getByText("No AI runs in this period.", { exact: true }).waitFor();
+  await verifyOrganization(page);
+  await page.goto(new URL("/projects", origin).href);
+  console.log(
+    "Editor preferences, account profile, and compile key lifecycle passed.",
+  );
+}
+
+async function verifyOrganization(page: Page) {
+  await page.getByRole("link", { name: "Organizations", exact: true }).click();
+  await page
+    .getByRole("link", { name: "New organization", exact: true })
+    .click();
+  await page
+    .getByLabel("Organization name", { exact: true })
+    .fill("Browser organization");
+  await page
+    .getByRole("button", { name: "Create organization", exact: true })
+    .click();
+  await page.waitForURL(/\/settings\/billing\?organizationId=/);
+  await page
+    .getByRole("heading", { name: "Browser organization", exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Choose Team", exact: true })
+    .waitFor();
+  await page
+    .getByRole("link", { name: "Compare plans", exact: true })
+    .waitFor();
+  await page.getByRole("link", { name: "Organizations", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Browser organization", exact: true })
+    .waitFor();
+  await page.getByLabel("Team name", { exact: true }).fill("Proofreading");
+  await page.getByRole("button", { name: "Create team", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Proofreading", exact: true })
+    .waitFor();
+  console.log("Organization creation and team management passed.");
+}
+
+const browser = await chromium.launch();
+try {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  await signIn(page);
+  await verifyWorkspace(page, browser);
+  await verifyProjectActions(page);
+  await verifyImportAndTags(page);
+  await verifySettings(page);
+  await page.getByRole("button", { name: /@example\.com$/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.waitForURL(new URL("/login", origin).href, { timeout: 15000 });
+  assert.deepEqual(errors, []);
+  console.log("Browser workflows and sign-out passed.");
+} finally {
+  await browser.close();
+}

@@ -5,14 +5,7 @@
  * and only fail when someone tries to sign in, so the dev server and createAuth
  * refuse to start instead. apps/web/.env.example describes each one.
  */
-const authEnvNames = [
-  "BETTER_AUTH_SECRET",
-  "BETTER_AUTH_URL",
-  "TURNSTILE_SECRET",
-] as const;
-
-/** Built into the browser bundle, so only the dev server can check it. */
-export const browserAuthEnvNames = ["VITE_TURNSTILE_SITE_KEY"] as const;
+const authEnvNames = ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL"] as const;
 
 const oauthProviders = ["github", "google", "gitlab", "microsoft"] as const;
 export type OAuthProvider = (typeof oauthProviders)[number];
@@ -71,7 +64,6 @@ export function readAuthEnv(
   return {
     BETTER_AUTH_SECRET: value("BETTER_AUTH_SECRET")!,
     BETTER_AUTH_URL: url!,
-    TURNSTILE_SECRET: value("TURNSTILE_SECRET")!,
     socialProviders,
   };
 }

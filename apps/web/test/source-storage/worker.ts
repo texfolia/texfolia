@@ -4,16 +4,16 @@ import { createHash } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { publicPlanLimits } from "#/lib/billing/plans";
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 import {
   projectCollaboration,
   projectCollaborator,
   projectNode,
   sourceGarbage,
   user,
-} from "#/lib/db/schema";
-import { projectMetadataVersion } from "#/lib/projects/metadata";
+} from "#/db/schema";
+import { plans } from "#/features/billing/plans";
+import { projectMetadataVersion } from "#/features/projects/metadata";
 import {
   encodeSource,
   sourceContentSchema,
@@ -21,35 +21,35 @@ import {
 } from "#/lib/storage";
 import { collectSourceGarbage, type SourceBucket } from "#/lib/storage/server";
 
-import { readSourceTree } from "../../src/lib/builds/source-tree";
-import { lockProject } from "../../src/lib/projects/access";
-import { getProjectMetadata } from "../../src/lib/projects/metadata.server";
+import { readSourceTree } from "../../src/features/builds/source-tree";
+import { lockProject } from "../../src/features/projects/access";
+import { getProjectMetadata } from "../../src/features/projects/metadata.server";
 import {
   createProjectNode,
   renameProjectNode,
-} from "../../src/lib/projects/nodes.server";
+} from "../../src/features/projects/nodes.server";
 import {
   deleteProjectNode,
   readProjectSource,
-} from "../../src/lib/projects/project-source.server";
+} from "../../src/features/projects/project-source.server";
 import {
   createProject,
   getProject,
-} from "../../src/lib/projects/projects.server";
+} from "../../src/features/projects/projects.server";
 import {
   deleteTrashedProject,
   trashProject,
-} from "../../src/lib/projects/trash.server";
+} from "../../src/features/projects/trash.server";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/room";
+export { ProjectCollaboration } from "../../src/features/collaboration/room";
 
 // Test projects belong to a Free personal workspace.
 const {
   sourceFileBytes: maxSourceFileBytes,
   sourceProjectBytes: maxSourceProjectBytes,
-} = publicPlanLimits.free;
+} = plans.free.limits;
 
 async function deleteForever(db: Db, userId: string, projectId: string) {
   await trashProject({ db, userId, projectId });

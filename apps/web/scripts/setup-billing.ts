@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 
-import { paidPlans } from "#/lib/billing/plans";
+import { type PaidPlan, plans } from "#/features/billing/plans";
 import {
   aiMeterSettings,
   defaultAiMeterEventName,
@@ -9,17 +9,15 @@ import {
   stripeTaxCodes,
   validateAiPrice,
   validatePlanPrice,
-} from "#/lib/billing/stripe";
+} from "#/features/billing/stripe";
 
 const key = process.env.STRIPE_SECRET_KEY;
 if (!key) throw new Error("Set STRIPE_SECRET_KEY before configuring billing");
 const stripe = new Stripe(key, { apiVersion: "2026-10-28.endive" });
 const automaticTax = isStripeAutomaticTaxEnabled();
 
-for (const [plan, config] of Object.entries(paidPlans) as [
-  keyof typeof paidPlans,
-  (typeof paidPlans)[keyof typeof paidPlans],
-][]) {
+for (const plan of ["pro", "team"] as const satisfies PaidPlan[]) {
+  const config = plans[plan];
   const lookup = `texfolia_${plan}_monthly`;
   let price = (
     await stripe.prices.list({
@@ -31,7 +29,7 @@ for (const [plan, config] of Object.entries(paidPlans) as [
   if (!price) {
     const product = await stripe.products.create(
       {
-        name: `Texfolia ${config.name}`,
+        name: `Texfolia ${config.title}`,
         tax_code: stripeTaxCodes[plan],
         metadata: { plan },
       },

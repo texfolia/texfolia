@@ -4,8 +4,7 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { CollaborationCleanup } from "#/lib/collaboration/cleanup";
-import { createDb, type Db } from "#/lib/db";
+import { createDb, type Db } from "#/db";
 import {
   member,
   organization,
@@ -15,47 +14,44 @@ import {
   projectShareLink,
   tag,
   user,
-} from "#/lib/db/schema";
-import { projectPaths } from "#/lib/projects/paths";
+} from "#/db/schema";
+import type { CollaborationCleanup } from "#/features/collaboration/cleanup";
+import { projectPaths } from "#/features/projects/paths";
 import {
   projectTagsSchema,
   trashRetentionDays,
-} from "#/lib/projects/project.schema";
+} from "#/features/projects/project.schema";
 import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
 import type { SourceBucket } from "#/lib/storage/server";
-import { findStarter } from "#/lib/templates";
 
-import { sharePrincipal } from "../../src/lib/projects/access";
-import { duplicateProject } from "../../src/lib/projects/duplicate.server";
-import { createProjectNode } from "../../src/lib/projects/nodes.server";
-import {
-  createProjectFromTemplate,
-  importProjectFiles,
-} from "../../src/lib/projects/project-import.server";
-import { readProjectSource } from "../../src/lib/projects/project-source.server";
+import { sharePrincipal } from "../../src/features/projects/access";
+import { duplicateProject } from "../../src/features/projects/duplicate.server";
+import { createProjectNode } from "../../src/features/projects/nodes.server";
+import { importProjectFiles } from "../../src/features/projects/project-import.server";
+import { readProjectSource } from "../../src/features/projects/project-source.server";
 import {
   createProject,
   getProject,
   getProjects,
   renameProject,
   setProjectTags,
-} from "../../src/lib/projects/projects.server";
+} from "../../src/features/projects/projects.server";
 import {
   deleteExpiredProjects,
   deleteTrashedProject,
   getTrashedProjects,
   restoreProject,
   trashProject,
-} from "../../src/lib/projects/trash.server";
+} from "../../src/features/projects/trash.server";
 import {
   createShareLink,
   getSharedProject,
-} from "../../src/lib/sharing/project-share-links.server";
-import { transferProject } from "../../src/lib/sharing/project-transfer.server";
+} from "../../src/features/sharing/project-share-links.server";
+import { transferProject } from "../../src/features/sharing/project-transfer.server";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 
-export { ProjectCollaboration } from "../../src/lib/collaboration/room";
+export { ProjectCollaboration } from "../../src/features/collaboration/room";
 
 /**
  * The main document texfolia.toml names opens with the project, for members
@@ -801,95 +797,6 @@ export default {
           nodeId: binary.id,
         }),
         new Uint8Array([0, 255, 1, 128]),
-      );
-      // A project made from a template gets its own copy of the starter.
-      const thesis = findStarter("thesis");
-      assert(thesis);
-      const fromTemplate = [];
-      for (const name of ["Thesis one", "Thesis two"])
-        fromTemplate.push(
-          await createProjectFromTemplate({
-            db,
-            bucket,
-            ownerId,
-            data: { name, templateId: "thesis" },
-          }),
-        );
-      const [first, second] = fromTemplate;
-      assert(first && second && first.id !== second.id);
-      const templateNodes = async (projectId: string) => {
-        const found = await db.query.projectNode.findMany({
-          where: { projectId },
-        });
-        const paths = projectPaths(found);
-        return new Map(
-          found
-            .filter((node) => node.kind !== "folder")
-            .map((node) => [paths.get(node.id)!, node]),
-        );
-      };
-      const firstNodes = await templateNodes(first.id);
-      assert.deepEqual(
-        [...firstNodes.keys()].sort(),
-        thesis.files.map((file) => file.path).sort(),
-      );
-      const readTemplateFile = async (projectId: string, path: string) => {
-        const node = (await templateNodes(projectId)).get(path);
-        assert(node);
-        return new TextDecoder().decode(
-          await readProjectSource({
-            db,
-            bucket,
-            userId: ownerId,
-            projectId,
-            nodeId: node.id,
-          }),
-        );
-      };
-      const starterMain = thesis.files.find((file) => file.path === "main.tex");
-      assert(starterMain);
-      assert.equal(
-        await readTemplateFile(first.id, "main.tex"),
-        starterMain.content,
-      );
-      assert.equal(
-        await readTemplateFile(first.id, "texfolia.toml"),
-        thesis.files.find((file) => file.path === "texfolia.toml")?.content,
-      );
-      const firstMain = firstNodes.get("main.tex");
-      assert(firstMain);
-      await saveProjectSource({
-        db,
-        bucket,
-        userId: ownerId,
-        data: {
-          projectId: first.id,
-          nodeId: firstMain.id,
-          expectedObjectKey: firstMain.objectKey,
-          content: source("Edited from the template."),
-        },
-      });
-      assert.equal(
-        await readTemplateFile(first.id, "main.tex"),
-        "Edited from the template.",
-      );
-      assert.equal(
-        await readTemplateFile(second.id, "main.tex"),
-        starterMain.content,
-      );
-      assert.equal(
-        findStarter("thesis")?.files.find((file) => file.path === "main.tex")
-          ?.content,
-        starterMain.content,
-      );
-      await assert.rejects(
-        createProjectFromTemplate({
-          db,
-          bucket,
-          ownerId,
-          data: { name: "Missing template", templateId: "missing" },
-        }),
-        /no longer exists/,
       );
 
       for (const files of [

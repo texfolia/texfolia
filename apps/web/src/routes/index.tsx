@@ -1,94 +1,122 @@
-import { IconArrowRight } from "@tabler/icons-react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight, ArrowUpRight } from "@lucide/solid";
+import { useHead } from "@solidjs/web";
 
-import socialImage from "#/assets/social.png";
-import { Chapters } from "#/components/home/chapters";
-import { Hero } from "#/components/home/hero";
-import { Plans } from "#/components/home/plans";
-import { Page } from "#/components/page";
-import { pageHead } from "#/lib/head";
-import { linkButton } from "#/lib/link-button";
+import { SiteLayout } from "#/components/site/site-layout";
 
-import notoSerifCss from "@fontsource-variable/noto-serif/wght.css?url";
+export default function Home() {
+  useHead([
+    {
+      tag: "title",
+      props: { children: "Texfolia | A shared workspace for LaTeX" },
+    },
+    {
+      tag: "meta",
+      props: {
+        name: "description",
+        content:
+          "Write LaTeX with coauthors, review the PDF alongside your source, and build from the command line with Texfolia’s language tools and cloud compiler.",
+      },
+    },
+  ]);
 
-function Home() {
   return (
-    <Page>
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="scroll-mt-(--site-header-height)"
-      >
-        <Hero />
-        <section aria-label="About Texfolia">
-          <p className="mx-auto w-full max-w-7xl px-5 py-20 text-[clamp(1.5rem,3vw,2.25rem)] leading-[1.2] font-medium tracking-[-0.022em] text-balance sm:px-8 sm:py-28 lg:py-32 [&>span]:block lg:[&>span]:max-w-[22em]">
-            <span>
-              Papers are team projects now.{" "}
-              <span className="text-muted-foreground">
-                Coauthors, reviewers, and AI agents all touch the source.
-                Texfolia gives them one LaTeX project to work in, with every
-                change visible and the history in your own Git repository.
-              </span>
-            </span>
-          </p>
-        </section>
-        <Chapters />
-        <Plans />
-        <section aria-labelledby="start-heading" className="border-t">
-          <div className="mx-auto flex w-full max-w-7xl flex-col items-start gap-8 px-5 py-24 sm:px-8 sm:py-32 lg:py-40">
-            <h2
-              id="start-heading"
-              className="text-[clamp(2.25rem,5vw,3.75rem)] leading-[1.02] font-medium tracking-[-0.032em]"
-            >
-              Write your next paper
-              <br />
-              <span className="text-muted-foreground">in Texfolia</span>
-            </h2>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <Link to="/login" className={linkButton()}>
-                Start for free
-              </Link>
-              <Link
-                to="/templates"
-                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-sm text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
+    <SiteLayout>
+      <main id="main" class="site-width">
+        <header id="editor" class="site-intro">
+          <h1>
+            A shared workspace
+            <br /> for LaTeX.
+          </h1>
+          <div>
+            <p>
+              Edit papers with coauthors in your browser. Lint and compile LaTeX
+              from your terminal.
+            </p>
+            <a class="site-button mt-5 md:mt-6" href="/projects">
+              Open editor
+              <ArrowRight class="size-4" strokeWidth={1.8} aria-hidden="true" />
+            </a>
+          </div>
+        </header>
+
+        <img
+          class="border-border mb-14 aspect-3/2 w-full rounded-lg border object-cover sm:mb-20 sm:aspect-2/1"
+          src="/editor-placeholder.svg"
+          alt=""
+          width="1440"
+          height="720"
+        />
+
+        <section id="language-tools" class="site-feature">
+          <div>
+            <h2>Language tools</h2>
+            <p>
+              Catch a missing brace as you type. Run the same linter and
+              formatter in Texfolia, VS Code, Zed, and CI.
+            </p>
+            <div class="flex flex-wrap gap-x-6 gap-y-3">
+              <a
+                href="https://docs.texfolia.com/developers/lsp/"
+                class="site-text-link"
               >
-                Browse templates
-                <IconArrowRight aria-hidden="true" className="size-4" />
-              </Link>
+                Language server <ArrowUpRight aria-hidden="true" />
+              </a>
+              <a
+                href="https://docs.texfolia.com/developers/packages/cli/"
+                class="site-text-link"
+              >
+                CLI reference <ArrowUpRight aria-hidden="true" />
+              </a>
             </div>
+          </div>
+          <div class="site-example" translate="no">
+            <code>
+              <span
+                class="text-muted-foreground select-none"
+                aria-hidden="true"
+              >
+                ${" "}
+              </span>
+              texfolia lint main.tex
+            </code>
+            <samp>
+              main.tex:3:16:{" "}
+              <span class="text-destructive">error[unmatched-brace]</span>:
+              Unclosed brace “{"{"}”
+            </samp>
+          </div>
+        </section>
+        <section id="compile-api" class="site-feature">
+          <div>
+            <h2>Compile API</h2>
+            <p>
+              Send your files over HTTP and get a PDF or the compiler log in the
+              response. Choose pdfLaTeX, XeLaTeX, or LuaLaTeX.
+            </p>
+            <a
+              href="https://docs.texfolia.com/developers/compile-api/"
+              class="site-text-link"
+            >
+              API reference <ArrowUpRight aria-hidden="true" />
+            </a>
+          </div>
+          <div class="site-example" translate="no">
+            <code>
+              <span class="text-info">POST</span> /api/v1/compile
+            </code>
+            <dl class="grid gap-1">
+              <div class="flex gap-6">
+                <dt>200</dt>
+                <dd>application/pdf</dd>
+              </div>
+              <div class="flex gap-6">
+                <dt>422</dt>
+                <dd>text/plain</dd>
+              </div>
+            </dl>
           </div>
         </section>
       </main>
-    </Page>
+    </SiteLayout>
   );
 }
-
-const title = "Texfolia: the LaTeX workspace for teams and agents";
-const description =
-  "Edit LaTeX with coauthors in real time. Ask the built-in agent to fix errors, check builds, and revise passages, then review its edits as diffs.";
-
-export const Route = createFileRoute("/")({
-  // Noto Serif sets the PDF preview in the hero scene. It loads here, without
-  // a preload, so the editor never downloads it.
-  head: () => ({
-    meta: [
-      ...pageHead({ title, description }).meta,
-      { property: "og:title", content: title },
-      { property: "og:description", content: description },
-      { property: "og:type", content: "website" },
-      {
-        property: "og:image",
-        content: new URL(socialImage, "https://texfolia.com").href,
-      },
-      { name: "twitter:card", content: "summary_large_image" },
-      { property: "og:image:width", content: "1200" },
-      { property: "og:image:height", content: "630" },
-      {
-        property: "og:image:alt",
-        content: "The LaTeX workspace for teams and agents",
-      },
-    ],
-    links: [{ rel: "stylesheet", href: notoSerifCss }],
-  }),
-  component: Home,
-});

@@ -8,15 +8,15 @@ import {
   project,
   projectCollaborator,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 
-import { createProjectNode } from "../src/lib/projects/nodes.server";
+import { createProjectNode } from "../src/features/projects/nodes.server";
 import {
   createProject,
   getProject,
   getProjects,
-} from "../src/lib/projects/projects.server";
-import { trashProject } from "../src/lib/projects/trash.server";
+} from "../src/features/projects/projects.server";
+import { trashProject } from "../src/features/projects/trash.server";
 import { checkAuthRateLimit } from "./postgres/auth-rate-limit";
 import { checkComments } from "./postgres/comments";
 import { checkFileLimit } from "./postgres/file-limit";

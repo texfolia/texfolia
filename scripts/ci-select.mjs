@@ -8,8 +8,17 @@ import { Repository } from "./ci-graph.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const web = "apps/web/";
+const e2e = "e2e/";
 const test = `${web}test/`;
 const docsApp = "apps/docs/";
+const webUiFiles = new Set([
+  "apps/web/src/App.tsx",
+  "apps/web/src/Document.tsx",
+  "apps/web/src/router.ts",
+  "apps/web/src/App.css",
+]);
+const isWebUi = (path) =>
+  webUiFiles.has(path) || path.startsWith("apps/web/src/components/");
 
 // Integration suites. Each loads the whole app, so any runtime web change
 // selects all of them; a change confined to a suite's inputs selects only that
@@ -23,74 +32,10 @@ export const suites = {
     db: true,
     run: ["bun run --cwd apps/web test:settings"],
   },
-  pricing: {
-    inputs: ["pricing.ts"],
-    db: true,
-    build: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test:pricing:prebuilt"],
-  },
-  "sign-in": {
-    inputs: ["sign-in.ts"],
-    db: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test:sign-in"],
-  },
-  login: {
-    inputs: ["login.ts"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:login"],
-  },
-  "editor-keymaps": {
-    inputs: ["editor-keymaps.ts", "editor-keymaps/"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:editor-keymaps"],
-  },
-  spelling: {
-    inputs: ["spelling.ts", "spelling/"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:spelling"],
-  },
-  synctex: {
-    inputs: ["synctex.ts", "fixtures/synctex/", "editor-runtime/"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:synctex"],
-  },
-  themes: {
-    inputs: ["theme-preview.ts", "editor-runtime/"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:themes"],
-  },
-  "editor-runtime": {
-    inputs: ["editor-runtime.ts", "editor-runtime/", "pdf-fixture.ts"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:editor-runtime"],
-  },
-  "editor-features": {
-    inputs: ["editor-features.ts", "editor-runtime/", "pdf-fixture.ts"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:editor-features"],
-  },
-  "workspace-accessibility": {
-    inputs: ["workspace-accessibility.ts", "editor-runtime/", "pdf-fixture.ts"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:workspace-accessibility"],
-  },
-  "visual-editor": {
-    inputs: ["visual-editor.ts", "editor-runtime/", "pdf-fixture.ts"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:visual-editor"],
-  },
   "compile-engine": {
     job: "engine",
     inputs: ["compile-engine.ts"],
     run: ["bun run --cwd apps/web test:compile-engine"],
-  },
-  "workspace-upload": {
-    job: "engine",
-    inputs: ["workspace-upload.ts", "editor-runtime/"],
-    browser: true,
-    run: ["bun run --cwd apps/web test:workspace-upload"],
   },
   database: {
     inputs: ["postgres.ts", "postgres/"],
@@ -115,13 +60,6 @@ export const suites = {
       "bun run --cwd apps/web test:prepaid-billing",
     ],
   },
-  assistant: {
-    inputs: ["ai-assistant.ts"],
-    db: true,
-    build: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test:ai-assistant"],
-  },
   collaboration: {
     inputs: [
       "collaboration.ts",
@@ -135,27 +73,6 @@ export const suites = {
       "bun run --cwd apps/web test:collaboration",
       "bun run --cwd apps/web test:collaboration-cache",
     ],
-  },
-  "organization-templates": {
-    inputs: ["organization-templates.ts"],
-    db: true,
-    build: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test:organization-templates"],
-  },
-  "workspace-metadata": {
-    inputs: ["workspace-metadata.ts"],
-    db: true,
-    build: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test:workspace-metadata:prebuilt"],
-  },
-  "ui-overhaul": {
-    inputs: ["ui-overhaul.ts", "pdf-fixture.ts"],
-    db: true,
-    build: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test/ui-overhaul.ts"],
   },
   git: {
     inputs: ["git-integration.ts", "git/"],
@@ -181,12 +98,6 @@ export const suites = {
     ],
     db: true,
     run: ["bun run --cwd apps/web test:projects"],
-  },
-  "production-assets": {
-    inputs: ["production-assets.ts", "login.ts", "pdf-fixture.ts"],
-    build: true,
-    browser: true,
-    run: ["bun run --cwd apps/web test:production-assets"],
   },
 };
 
@@ -231,13 +142,12 @@ function requiresFullRun(path) {
     )
   )
     return true;
-  if (
-    documentation(path) ||
-    rust(path) ||
-    path.startsWith("fixtures/compiler/")
-  )
-    return false;
-  return !path.startsWith("apps/") && !path.startsWith("packages/");
+  if (documentation(path) || rust(path)) return false;
+  return (
+    !path.startsWith("apps/") &&
+    !path.startsWith("packages/") &&
+    !path.startsWith(e2e)
+  );
 }
 
 // Paths in a package that can't change what the package does at runtime.
@@ -317,12 +227,7 @@ export function selectChecks(
   const full = fallback || paths.some(requiresFullRun);
   const code = paths.filter((path) => !documentation(path) && !rust(path));
   const compiler =
-    full ||
-    code.some(
-      (path) =>
-        path.startsWith("apps/compiler/") ||
-        path.startsWith("fixtures/compiler/"),
-    );
+    full || code.some((path) => path.startsWith("apps/compiler/"));
   const webDependencies = new Set();
   const webWorkspace = repo.byName.get("web");
   if (webWorkspace) {
@@ -337,7 +242,8 @@ export function selectChecks(
     }
   }
   const runtime = code.some((path) => {
-    if (path.startsWith("fixtures/compiler/")) return true;
+    if (path === "apps/compiler/testdata/path-policy.json") return true;
+    if (isWebUi(path)) return false;
     if (path.startsWith(web))
       return (
         !path.startsWith(test) && !/[._](test|spec)\.[cm]?[jt]sx?$/.test(path)
@@ -412,6 +318,11 @@ export function selectChecks(
     (name) => selected[name] && suites[name].job === "engine",
   );
   const docs = full || code.some((path) => path.startsWith(docsApp));
+  const webE2e =
+    full ||
+    runtime ||
+    compiler ||
+    code.some((path) => isWebUi(path) || path.startsWith(e2e));
   const workspaces = code.some(
     (path) =>
       path.startsWith(web) ||
@@ -433,9 +344,11 @@ export function selectChecks(
     "has-unit": unit.length > 0,
     "suite-shards": suiteShards,
     "has-suites": suiteShards.length > 0,
-    engine: compiler || engineSuites.length > 0,
+    engine: webE2e || engineSuites.length > 0,
     "engine-suites": engineSuites.join(" "),
-    "engine-browser": engineSuites.some((name) => suites[name].browser),
+    "engine-browser":
+      webE2e || engineSuites.some((name) => suites[name].browser),
+    "web-e2e": webE2e,
     ...selected,
   };
 }

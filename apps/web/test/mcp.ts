@@ -27,13 +27,13 @@ import {
   rateLimit,
   session,
   user,
-} from "#/lib/db/schema";
+} from "#/db/schema";
 
 import {
   disconnectApp,
   listConnectedApps,
-} from "../src/lib/mcp/connected-apps.server";
-import { createProject } from "../src/lib/projects/projects.server";
+} from "../src/features/mcp/connected-apps.server";
+import { createProject } from "../src/features/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   authFixtureBindings,
@@ -248,7 +248,7 @@ async function connect(
   });
   assert.equal(authorized.status, 302, await authorized.clone().text());
   const consentUrl = new URL(authorized.headers.get("Location") ?? "", base);
-  assert.equal(consentUrl.pathname, "/oauth/consent");
+  assert.equal(consentUrl.pathname, "/consent");
   const consented = await fetchFn(`${base}/api/auth/oauth2/consent`, {
     method: "POST",
     headers: {
@@ -476,7 +476,6 @@ try {
     "read_compile_logs",
     "read_file",
     "read_finding",
-    "read_scratchpad",
     "rename_file",
     "reply_review_comment",
     "resolve_review_comment",
@@ -956,13 +955,10 @@ try {
     /Too many compiles/,
   );
 
-  // Templates, starting files and repeated names.
-  const fromTemplate = await ok(agent, "create_project", {
-    name: "Agent paper",
-    template: "article",
-  });
-  assert.equal(fromTemplate.name, "Agent paper (2)");
-  assert((fromTemplate.files as string[]).includes("main.tex"));
+  // Repeated names and starting files.
+  const repeated = await ok(agent, "create_project", { name: "Agent paper" });
+  assert.equal(repeated.name, "Agent paper (2)");
+  assert.deepEqual(repeated.files, ["main.tex"]);
   const fromFiles = await ok(agent, "create_project", {
     name: "From files",
     files: [
@@ -971,16 +967,6 @@ try {
     ],
   });
   assert.deepEqual(fromFiles.files, ["paper.tex", "img/a.png"]);
-  await denied(
-    agent,
-    "create_project",
-    {
-      name: "Both",
-      template: "article",
-      files: [{ path: "a.tex", content: "" }],
-    },
-    /either a template or files/,
-  );
   await denied(
     agent,
     "create_project",

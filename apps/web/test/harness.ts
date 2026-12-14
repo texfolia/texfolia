@@ -8,16 +8,12 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 /** Sign-in settings createAuth requires (see src/lib/auth/auth-env.ts). */
-export const authFixtureBindings: Record<string, string> = {
-  // Cloudflare's always-passing Turnstile test secret, allowed on localhost.
-  TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
-  ...Object.fromEntries(
-    ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
-      [`${provider}_CLIENT_ID`, "fixture"],
-      [`${provider}_CLIENT_SECRET`, "fixture"],
-    ]),
-  ),
-};
+export const authFixtureBindings: Record<string, string> = Object.fromEntries(
+  ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
+    [`${provider}_CLIENT_ID`, "fixture"],
+    [`${provider}_CLIENT_SECRET`, "fixture"],
+  ]),
+);
 
 export async function reserveLocalPort() {
   const reservation = Bun.serve({
@@ -44,8 +40,8 @@ export async function builtServerWorkerOptions({
   name,
   connectionString,
   bindings,
-  serverRoot = new URL("../dist/server/", import.meta.url).pathname,
-  clientDirectory = new URL("../dist/client/", import.meta.url).pathname,
+  serverRoot = new URL("../dist-legacy/server/", import.meta.url).pathname,
+  clientDirectory = new URL("../dist-legacy/client/", import.meta.url).pathname,
 }: {
   name: string;
   connectionString: string;
@@ -83,7 +79,6 @@ export async function builtServerWorkerOptions({
     },
     durableObjects: {
       COLLABORATION: { className: "ProjectCollaboration", useSQLite: true },
-      ACCOUNT_SETTINGS: { className: "AccountSettings", useSQLite: true },
       AGENTS: { className: "ProjectAgents", useSQLite: true },
     },
     r2Buckets: ["SOURCES", "BUILD_ARTIFACTS"],

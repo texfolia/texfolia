@@ -6,12 +6,18 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { chromium } from "playwright";
 
-import { createDb } from "#/lib/db";
-import { compileKey, session, subscription, user } from "#/lib/db/schema";
+import { createDb } from "#/db";
+import { compileKey, session, subscription, user } from "#/db/schema";
 
 import { assertLocalUrl } from "../../../scripts/local-environment.mts";
-import { revokeCompileKey } from "../src/lib/compile/keys.server";
+import { revokeCompileKey } from "../src/features/compile/keys.server";
 import { signSessionCookieValue } from "./harness";
+
+// A 1x1 PNG for `\includegraphics`.
+const figurePng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 const databaseUrl = process.env.DATABASE_URL;
 const secret = process.env.BETTER_AUTH_SECRET;
@@ -97,13 +103,7 @@ try {
 
   await mkdir(join(directory, "chapters"));
   await mkdir(join(directory, "images"));
-  await copyFile(
-    new URL(
-      "../src/lib/templates/starters/article/preview.png",
-      import.meta.url,
-    ),
-    join(directory, "images", "figure.png"),
-  );
+  await writeFile(join(directory, "images", "figure.png"), figurePng);
   await writeFile(
     join(directory, "main.tex"),
     String.raw`\documentclass{article}

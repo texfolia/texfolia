@@ -7,8 +7,6 @@
     "build": "next build",
     "deploy": "wrangler deploy --env production",
     "dev": "next dev --port 4322",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "preview": "wrangler dev --port 4322",

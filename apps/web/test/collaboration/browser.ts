@@ -1,15 +1,16 @@
-import { EditorState, EditorView, keymap } from "@uiw/react-codemirror";
+import { EditorState } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
-import { CollaborationConnection } from "#/lib/collaboration/connection";
-import { CollaborativeFile } from "#/lib/collaboration/file";
+import { CollaborationConnection } from "#/features/collaboration/connection";
+import { CollaborativeFile } from "#/features/collaboration/file";
 import {
   encodeMultiplexClientMessage,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/lib/collaboration/protocol";
-import { formatChanges } from "#/lib/editor/latex/format-changes";
+} from "#/features/collaboration/protocol";
+import { formatChanges } from "#/features/editor/latex/format-changes";
 
 const parameters = new URLSearchParams(location.search);
 const projectId = parameters.get("projectId") ?? "";

@@ -76,7 +76,7 @@ The tools are:
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `list_projects`      | Lists your projects and your role on each.                                                                                               |
 | `list_organizations` | Lists the organizations you belong to.                                                                                                   |
-| `create_project`     | Creates a project from a template, from files, or with a blank `main.tex`.                                                               |
+| `create_project`     | Creates a project from files, or with a blank `main.tex`.                                                                                |
 | `list_files`         | Lists a project's files and folders, and marks the main document.                                                                        |
 | `read_file`          | Reads a text file, up to 64 KiB.                                                                                                         |
 | `search_project`     | Finds text across a project's files.                                                                                                     |
@@ -96,8 +96,7 @@ The tools are:
 An agent doesn't need a project to exist first. It can turn a `.tex` file into
 a PDF in four calls:
 
-1. `create_project` with a name and the starting files, or a built-in template
-   (`article`, `two-column`, `thesis`, `slides`). Text files are sent as
+1. `create_project` with a name and the starting files. Text files are sent as
    text; images and other binary files as base64 with `"encoding": "base64"`.
    The project is yours, or your organization's if you pass an
    `organizationId` from `list_organizations`. It shows on your dashboard like

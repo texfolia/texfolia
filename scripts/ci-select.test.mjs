@@ -38,7 +38,7 @@ const workflow = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
 test("documentation runs only lint", () => {
   const result = plan([
     "docs/features/projects.md",
-    "apps/web/src/lib/builds/README.md",
+    "apps/web/src/features/builds/README.md",
     "packages/latex/README.md",
   ]);
   for (const key of [
@@ -91,6 +91,22 @@ test("VS Code changes select workspace checks and the extension tests", () => {
   assert.equal(result.zed, false);
 });
 
+test("Solid UI and root browser changes select the compiler-backed browser job", () => {
+  for (const path of [
+    "e2e/web.ts",
+    "apps/web/src/App.tsx",
+    "apps/web/src/components/select-field.tsx",
+  ]) {
+    const result = plan([path]);
+    assert.equal(result["web-e2e"], true);
+    assert.equal(result.engine, true);
+    assert.equal(result["engine-browser"], true);
+    assert.deepEqual(selectedSuites(result), []);
+  }
+  assert.equal(plan(["apps/web/src/App.tsx"]).typecheck, true);
+  assert.equal(plan(["apps/web/src/lib/auth/auth.ts"])["web-e2e"], true);
+});
+
 test("Zed changes select the Zed build", () => {
   const result = plan(["apps/zed/src/lib.rs"]);
   assert.equal(result.zed, true);
@@ -100,13 +116,10 @@ test("Zed changes select the Zed build", () => {
 
 test("Go changes run Go tests and the engine without other suites", () => {
   const result = plan(["apps/compiler/compile.go"]);
-  assert.deepEqual(selectedSuites(result), [
-    "compile-engine",
-    "workspace-upload",
-  ]);
+  assert.deepEqual(selectedSuites(result), ["compile-engine"]);
   assert.equal(result.compiler, true);
   assert.equal(result.engine, true);
-  assert.equal(result["engine-suites"], "compile-engine workspace-upload");
+  assert.equal(result["engine-suites"], "compile-engine");
   assert.equal(result["has-suites"], false);
   assert.deepEqual(
     result.unit.map(({ name }) => name),
@@ -115,12 +128,14 @@ test("Go changes run Go tests and the engine without other suites", () => {
 });
 
 test("the path-policy fixture reaches the compiler, the app, and its own tests", () => {
-  const result = plan(["fixtures/compiler/path-policy.json"]);
+  const result = plan(["apps/compiler/testdata/path-policy.json"]);
   assert.equal(result.full, false);
   assert.equal(result.compiler, true);
   assert.deepEqual(selectedSuites(result), Object.keys(suites));
   assert.ok(
-    unitFiles(result).includes("apps/web/src/lib/projects/path-policy.test.ts"),
+    unitFiles(result).includes(
+      "apps/web/src/features/projects/path-policy.test.ts",
+    ),
   );
 });
 
@@ -128,7 +143,7 @@ test("unit tests follow imports across workspace packages", () => {
   const files = unitFiles(plan(["packages/latex/src/diagnostics.ts"]));
   assert.ok(files.includes("packages/latex/src/diagnostics.test.ts"));
   assert.ok(
-    files.includes("apps/web/src/lib/compile/diagnostics.test.ts"),
+    files.includes("apps/web/src/features/compile/diagnostics.test.ts"),
     "web test importing @texfolia/latex",
   );
   assert.ok(!files.includes("packages/synctex/test/read.test.ts"));
@@ -168,10 +183,8 @@ test("data files reach every test in their workspace, manifests reach dependents
 });
 
 test("web unit test changes skip integration suites", () => {
-  const result = plan(["apps/web/src/lib/shortcuts/shortcuts.test.ts"]);
-  assert.deepEqual(unitFiles(result), [
-    "apps/web/src/lib/shortcuts/shortcuts.test.ts",
-  ]);
+  const result = plan(["apps/web/src/lib/etag.test.ts"]);
+  assert.deepEqual(unitFiles(result), ["apps/web/src/lib/etag.test.ts"]);
   assert.equal(result["has-suites"], false);
   assert.equal(result.engine, false);
 });
@@ -205,19 +218,19 @@ test("every mapped test input selects its owners and their setup", () => {
 });
 
 test("shards cover every suite outside the engine once", () => {
-  const result = plan(["apps/web/src/routes/index.tsx"]);
+  const result = plan(["apps/web/src/lib/auth/auth.ts"]);
   assert.deepEqual(
     sharded(result).sort(),
     Object.keys(suites)
       .filter((name) => !suites[name].job)
       .sort(),
   );
-  assert.ok(result["suite-shards"].length > 1);
+  assert.ok(result["suite-shards"].length >= 1);
   assert.deepEqual(
-    plan(["apps/web/test/synctex.ts"])["suite-shards"].map(
+    plan(["apps/web/test/git-integration.ts"])["suite-shards"].map(
       ({ suites: names }) => names,
     ),
-    ["synctex"],
+    ["git"],
   );
 });
 
@@ -247,7 +260,7 @@ test("suite commands name scripts and files that exist", () => {
 
 test("runtime web changes keep every integration suite", () => {
   for (const path of [
-    "apps/web/src/components/editor.tsx",
+    "apps/web/src/lib/auth/auth.ts",
     "apps/web/public/logo.svg",
     "apps/web/vite.config.ts",
   ])
@@ -270,7 +283,7 @@ test("lockfile, CI, environment, schema, and unknown root changes select everyth
     "apps/web/src/env.ts",
     "apps/web/src/vite-env.d.ts",
     "apps/web/src/env/config.ts",
-    "apps/web/src/lib/projects/project.schema.ts",
+    "apps/web/src/features/projects/project.schema.ts",
     "go.work",
     "apps/web/worker-configuration.d.ts",
     "new-build-config.json",
@@ -296,10 +309,10 @@ test("multiple changes select the union", () => {
     selectedSuites(
       plan([
         "apps/web/test/collaboration/browser.ts",
-        "apps/web/test/ai-assistant.ts",
+        "apps/web/test/git-integration.ts",
       ]),
     ),
-    ["assistant", "collaboration"],
+    ["collaboration", "git"],
   );
 });
 
@@ -420,10 +433,10 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
     }
     write("apps/compiler/main.go", "package main\n\nfunc main() {}\n");
     for (const path of [
-      "fixtures/compiler/path-policy.json",
+      "apps/compiler/testdata/path-policy.json",
       "apps/compiler/compile.go",
-      "apps/web/src/lib/shortcuts/shortcuts.test.ts",
-      "apps/web/src/lib/db/index.ts",
+      "apps/web/src/lib/etag.test.ts",
+      "apps/web/src/db/index.ts",
     ])
       write(path, "base input");
     git("init", "-b", "main");
@@ -446,18 +459,18 @@ test("Turbo hashes follow workspace sources without waiting on builds", () => {
         );
     for (const { path, invalidated, unchanged } of [
       {
-        path: "apps/web/src/lib/shortcuts/shortcuts.test.ts",
+        path: "apps/web/src/lib/etag.test.ts",
         invalidated: ["web#test"],
         unchanged: ["compiler#test"],
       },
       // The web app owns DB source and checks it directly.
       {
-        path: "apps/web/src/lib/db/index.ts",
+        path: "apps/web/src/db/index.ts",
         invalidated: ["web#test", "web#typecheck"],
         unchanged: ["compiler#test"],
       },
       {
-        path: "fixtures/compiler/path-policy.json",
+        path: "apps/compiler/testdata/path-policy.json",
         invalidated: ["web#test", "compiler#test"],
         unchanged: [],
       },
@@ -564,7 +577,7 @@ test("ci-timings creates missing output directories and merges shard files", () 
       JSON.stringify({
         version: 1,
         files: { "scripts/ci-select.test.mjs": 1234 },
-        suites: { login: 4567 },
+        suites: { git: 4567 },
       }),
     );
     execFileSync(
@@ -574,7 +587,7 @@ test("ci-timings creates missing output directories and merges shard files", () 
     );
     const merged = JSON.parse(readFileSync(output, "utf8"));
     assert.equal(merged.files["scripts/ci-select.test.mjs"], 1234);
-    assert.equal(merged.suites.login, 4567);
+    assert.equal(merged.suites.git, 4567);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

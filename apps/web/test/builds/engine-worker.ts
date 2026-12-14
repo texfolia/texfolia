@@ -1,14 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { buildDigest, buildInputSchema } from "#/lib/builds/build-input";
-import { handleBuildQueue } from "#/lib/builds/project-builds.server";
-import type { ProjectEventDelivery } from "#/lib/collaboration/protocol";
+import { buildDigest, buildInputSchema } from "#/features/builds/build-input";
+import { handleBuildQueue } from "#/features/builds/project-builds.server";
+import type { ProjectEventDelivery } from "#/features/collaboration/protocol";
 
 export {
   CompileUsage,
   ProjectBuilds,
-} from "#/lib/builds/project-builds.server";
+} from "#/features/builds/project-builds.server";
 
 /**
  * Stands in for the project's collaboration room: it passes the builds'

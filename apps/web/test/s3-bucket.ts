@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 
+import { r2Endpoint } from "#/lib/storage/buckets";
 import { s3Bucket } from "#/lib/storage/s3-bucket";
 
 // The S3 adapter against the MinIO that `bun run infra:start` runs, configured by
 // the web app's .env.
 const env = process.env;
-assert(env.S3_ENDPOINT_URL_S3, "Run bun run test:s3-bucket");
+assert(env.R2_ACCOUNT_ID, "Run bun run test:s3-bucket");
+const endpoint = r2Endpoint(env.R2_ACCOUNT_ID);
 const bucket = s3Bucket({
-  endpoint: env.S3_ENDPOINT_URL_S3,
-  accessKeyId: env.S3_ACCESS_KEY_ID!,
-  secretAccessKey: env.S3_SECRET_ACCESS_KEY!,
-  region: env.S3_REGION!,
+  endpoint,
+  accessKeyId: env.R2_ACCESS_KEY_ID!,
+  secretAccessKey: env.R2_SECRET_ACCESS_KEY!,
+  region: "auto",
   bucket: env.ARTIFACTS_BUCKET ?? "texfolia-compilations",
 });
 const prefix = `s3-bucket-test/${crypto.randomUUID()}/`;
@@ -67,7 +69,7 @@ try {
   assert.equal(await bucket.get(keys[0]!), null);
   await bucket.delete(keys);
   assert.deepEqual((await bucket.list({ prefix })).objects, []);
-  console.info("S3 bucket passed against", env.S3_ENDPOINT_URL_S3);
+  console.info("S3 bucket passed against", endpoint);
 } finally {
   await bucket.delete(keys);
 }
