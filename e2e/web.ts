@@ -2,14 +2,32 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { chromium, type Browser, type Page } from "playwright";
 
 const origin = new URL(process.env.TEXFOLIA_E2E_URL ?? "http://localhost:3000");
+// Miniflare writes each sent email's text part under
+// miniflare-<id>/email-text/. The body doesn't name the recipient, so the
+// suite reads the newest one sent after it asked for a code.
 const emailDir =
-  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.wrangler/state/v3/email";
+  process.env.TEXFOLIA_E2E_EMAIL_DIR ?? "apps/web/.wrangler/tmp/email";
+
+async function newestEmailSince(since: number) {
+  const files = await readdir(emailDir, { recursive: true }).catch(
+    () => [] as string[],
+  );
+  let newest: { path: string; time: number } | undefined;
+  for (const file of files) {
+    if (!file.includes("email-text") || !file.endsWith(".txt")) continue;
+    const path = join(emailDir, file);
+    const time = (await stat(path).catch(() => undefined))?.mtimeMs ?? 0;
+    if (time >= since && (!newest || time > newest.time))
+      newest = { path, time };
+  }
+  return newest && readFile(newest.path, "utf8");
+}
 
 assert.ok(
   origin.protocol === "http:" &&
@@ -35,21 +53,15 @@ async function signIn(page: Page) {
   const email = `e2e-${randomUUID()}@example.com`;
   await page.goto(new URL("/login?redirectTo=%2Fprojects", origin).href);
   await page.getByLabel("Email", { exact: true }).fill(email);
+  const requestedAt = Date.now() - 1000;
   await page
     .getByRole("button", { name: "Send sign-in code" })
     .click({ timeout: 12000 });
   await page.getByLabel("Verification code").waitFor({ timeout: 15000 });
   let code: string | undefined;
   for (let attempt = 0; attempt < 30 && !code; attempt++) {
-    const files = await readdir(emailDir).catch(() => [] as string[]);
-    for (const file of files) {
-      const content = await readFile(join(emailDir, file), "utf8").catch(
-        () => "",
-      );
-      if (!content.includes(email)) continue;
-      code = /\b\d{6}\b/.exec(content)?.[0];
-      if (code) break;
-    }
+    const content = await newestEmailSince(requestedAt);
+    code = content && /\b\d{6}\b/.exec(content)?.[0];
     if (!code) await Bun.sleep(250);
   }
   assert.ok(code, "Local email delivery wrote the sign-in code");
