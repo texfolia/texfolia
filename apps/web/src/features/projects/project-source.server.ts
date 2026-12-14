@@ -1,27 +1,27 @@
 import { and, eq, inArray } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { project, projectNode } from "#/db/schema";
+import type { Db } from "~/db";
+import { project, projectNode } from "~/db/schema";
 import {
   ownerScope,
   trackStorageChange,
-} from "#/features/billing/prepaid.server";
+} from "~/features/billing/prepaid.server";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
-} from "#/features/builds/client";
+} from "~/features/builds/client";
 import {
   cleanupDeletedCollaboration,
   type CollaborationCleanup,
   collectCollaborationSources,
   requestCollaborationCleanup,
-} from "#/features/collaboration/cleanup";
-import { lockProject } from "#/features/projects/access";
+} from "~/features/collaboration/cleanup";
+import { lockProject } from "~/features/projects/access";
 import {
   collectSourceGarbage,
   retireSources,
   type SourceBucket,
-} from "#/lib/storage/server";
+} from "~/lib/storage/server";
 
 export async function deleteProjectNode({
   db,

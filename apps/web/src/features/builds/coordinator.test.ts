@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { PushedPdf } from "#/features/compile/pdf-frame";
-import { unknownEngineTiming } from "#/features/compile/telemetry-schema";
+import type { PushedPdf } from "~/features/compile/pdf-frame";
+import { unknownEngineTiming } from "~/features/compile/telemetry-schema";
 
 import {
   compactWireSnapshot,

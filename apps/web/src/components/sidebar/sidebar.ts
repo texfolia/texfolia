@@ -15,6 +15,7 @@ export type SidebarExpandedChangeReason =
   | "imperative";
 
 export type SidebarOptions = {
+  onNavigate?: () => void;
   collapsible?: boolean;
   expanded?: boolean;
   defaultExpanded?: boolean;
@@ -43,6 +44,7 @@ function groupLabelId(id: string, key: string) {
 export const sidebar = definePrimitive({
   name: "sidebar",
   options: {
+    onNavigate: "callback",
     collapsible: "boolean",
     expanded: "boolean",
     defaultExpanded: "boolean",
@@ -81,6 +83,7 @@ export const sidebar = definePrimitive({
     });
 
     return {
+      navigate: () => context.options().onNavigate?.(),
       enter: (event: Event) =>
         update({ pointer: true }, "pointer-enter", event),
       leave: (event: Event) =>
@@ -118,6 +121,7 @@ export const sidebar = definePrimitive({
         },
       },
     }),
+    header: slot({ attrs: collapsedAttrs }),
     content: slot({ attrs: collapsedAttrs }),
     footer: slot({ attrs: collapsedAttrs }),
     group: slot<{ value: string }>({
@@ -139,6 +143,17 @@ export const sidebar = definePrimitive({
     link: slot<{ current?: boolean }, { current: boolean; collapsed: boolean }>(
       {
         props: { current: "boolean" },
+        on: {
+          click: (event, { api }) => {
+            if (
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey
+            )
+              api.navigate();
+          },
+        },
         state: (state, part) => ({
           current: part.props.current ?? false,
           collapsed: !state.expanded,

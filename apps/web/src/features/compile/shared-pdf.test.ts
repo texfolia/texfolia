@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import type { BuildSnapshot } from "#/features/builds/build-schema";
+import type { BuildSnapshot } from "~/features/builds/build-schema";
 
 import {
   type BuildRef,

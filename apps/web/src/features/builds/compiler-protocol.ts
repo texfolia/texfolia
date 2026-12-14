@@ -1,24 +1,24 @@
 import * as v from "valibot";
 
-import { maxPdfBytes } from "#/features/builds/build-schema";
+import { maxPdfBytes } from "~/features/builds/build-schema";
 import {
   type ArchiveSink,
   collectEntry,
   readArchive,
-} from "#/features/builds/compiler-archive";
+} from "~/features/builds/compiler-archive";
 import {
   diagnosticSchema,
   omittedDiagnosticsSchema,
-} from "#/features/compile/diagnostics-schema";
-import { compileEngineSchema } from "#/features/compile/engines";
+} from "~/features/compile/diagnostics-schema";
+import { compileEngineSchema } from "~/features/compile/engines";
 import {
   compilePassModeSchema,
   engineTimingSchema,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 import {
   maxProjectFiles,
   sourcePathSchema,
-} from "#/features/projects/path-policy";
+} from "~/features/projects/path-policy";
 
 export const maxCompileTimeoutMs = 300_000;
 export const compileArchiveType = "application/x-tar";
@@ -282,4 +282,4 @@ export {
   readArchive,
   writeArchive,
   type ArchiveSink,
-} from "#/features/builds/compiler-archive";
+} from "~/features/builds/compiler-archive";

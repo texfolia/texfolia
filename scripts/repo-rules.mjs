@@ -33,12 +33,12 @@ const WEB_UI_RULES = [
   {
     id: "no-as-child",
     pattern: /\basChild\b/,
-    message: "Base UI primitives use the render prop instead of asChild",
+    message: "ui-sdk primitives use the render prop instead of asChild",
   },
   {
     id: "no-sonner",
     pattern: /from\s+["']sonner["']/,
-    message: "use toast from #/components/ui/toast instead of sonner",
+    message: "use toast from @ui-sdk/solid/toast instead of sonner",
   },
   {
     id: "lucide-icons-only",
@@ -58,7 +58,6 @@ const PEER_ONLY_PREFIXES = ["@codemirror/", "@tiptap/"];
 
 /** Check a single `apps/web/src` TypeScript/TSX file for UI rule violations. */
 export function checkWebUiSource(file, content) {
-  if (file.startsWith("apps/web/src/components/ui/")) return [];
   const errors = [];
   const lines = content.split("\n");
   for (let index = 0; index < lines.length; index++) {

@@ -1,5 +1,5 @@
-import { createDb } from "#/db";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+import { createDb } from "~/db";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 const timeoutMs = 5_000;
 

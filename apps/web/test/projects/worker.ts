@@ -4,7 +4,7 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createDb, type Db } from "#/db";
+import { createDb, type Db } from "~/db";
 import {
   member,
   organization,
@@ -14,15 +14,15 @@ import {
   projectShareLink,
   tag,
   user,
-} from "#/db/schema";
-import type { CollaborationCleanup } from "#/features/collaboration/cleanup";
-import { projectPaths } from "#/features/projects/paths";
+} from "~/db/schema";
+import type { CollaborationCleanup } from "~/features/collaboration/cleanup";
+import { projectPaths } from "~/features/projects/paths";
 import {
   projectTagsSchema,
   trashRetentionDays,
-} from "#/features/projects/project.schema";
-import { encodeSource, maxSourceFileBytes } from "#/lib/storage";
-import type { SourceBucket } from "#/lib/storage/server";
+} from "~/features/projects/project.schema";
+import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
+import type { SourceBucket } from "~/lib/storage/server";
 
 import { sharePrincipal } from "../../src/features/projects/access";
 import { duplicateProject } from "../../src/features/projects/duplicate.server";

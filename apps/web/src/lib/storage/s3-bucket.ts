@@ -1,6 +1,6 @@
 import { AwsClient } from "aws4fetch";
 
-import { mapLimit } from "#/lib/map-limit";
+import { mapLimit } from "~/lib/map-limit";
 
 export type S3BucketConfig = {
   endpoint: string;

@@ -1,6 +1,6 @@
 import { readSyncTex, type SyncTex, type SyncTexBox } from "@texfolia/synctex";
 
-import type { BuildSnapshot } from "#/features/builds/build-schema";
+import type { BuildSnapshot } from "~/features/builds/build-schema";
 
 export type { SyncTex, SyncTexBox };
 

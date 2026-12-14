@@ -3,8 +3,8 @@ import * as v from "valibot";
 import {
   type BuildSnapshot,
   buildSnapshotSchema,
-} from "#/features/builds/build-schema";
-import type { CollaborationConnection } from "#/features/collaboration/connection";
+} from "~/features/builds/build-schema";
+import type { CollaborationConnection } from "~/features/collaboration/connection";
 
 import { decodePdfFrame, type PushedPdf } from "./pdf-frame";
 

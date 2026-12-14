@@ -3,11 +3,11 @@ import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
-import { grantedScopes } from "#/features/mcp/consent";
-import { authClient } from "#/lib/auth/client";
-import { loadConsent } from "#/lib/auth/flows";
+import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
+import { grantedScopes } from "~/features/mcp/consent";
+import { authClient } from "~/lib/auth/client";
+import { loadConsent } from "~/lib/auth/flows";
 
 export default function Consent() {
   useHead({ tag: "title", props: { children: "Connect an app | Texfolia" } });
@@ -91,17 +91,11 @@ export default function Consent() {
                 </Field>
               </Show>
               <div class="flex gap-3">
-                <Button
-                  variant="outline"
-                  class="primary"
-                  type="submit"
-                  disabled={pending()}
-                >
+                <Button type="submit" disabled={pending()}>
                   Allow
                 </Button>
                 <Button
                   variant="outline"
-                  class="secondary"
                   disabled={pending()}
                   onClick={() => answer(false)}
                 >

@@ -5,19 +5,19 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import type { AiConfiguration } from "#/features/ai/schema";
+import type { AiConfiguration } from "~/features/ai/schema";
 import {
   threadPageSize,
   type AssistantThread,
   type StoredMessage,
-} from "#/features/ai/threads";
+} from "~/features/ai/threads";
 import {
   changeAssistantThread,
   readAssistantConfiguration,
   readAssistantHistory,
   readAssistantThreads,
   type ThreadAction,
-} from "#/features/projects/assistant";
+} from "~/features/projects/assistant";
 
 export type ThreadHistory = {
   thread: AssistantThread;

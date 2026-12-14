@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { unknownEngineTiming } from "#/features/compile/telemetry-schema";
+import { unknownEngineTiming } from "~/features/compile/telemetry-schema";
 
 import type { Plan } from "./limits";
 import { createBuildsRuntime } from "./runtime.testing";

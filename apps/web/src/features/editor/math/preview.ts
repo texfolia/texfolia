@@ -19,7 +19,7 @@ import {
   type LatexMacroMap,
   type MathRange,
   mathRangeAt,
-} from "#/features/editor/math/math";
+} from "~/features/editor/math/math";
 
 import {
   getLoadedMathRenderer,

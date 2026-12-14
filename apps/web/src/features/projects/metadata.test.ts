@@ -145,10 +145,12 @@ test("the metadata hash ignores key order, so a parsed copy hashes like the serv
     canComment: true,
     commentsVersion: "c",
     gitVersion: "g",
+    gitBranch: "main",
   } satisfies ProjectMetadata;
   // The browser's copy: parsed, with keys in another order.
   const parsed = v.parse(projectMetadataSchema, {
     gitVersion: "g",
+    gitBranch: "main",
     commentsVersion: "c",
     canComment: true,
     canWrite: true,
@@ -159,6 +161,11 @@ test("the metadata hash ignores key order, so a parsed copy hashes like the serv
   expect(await projectMetadataHash(parsed)).toBe(
     await projectMetadataHash(server),
   );
+
+  expect(parsed.gitBranch).toBe("main");
+  expect(
+    await projectMetadataHash({ ...parsed, gitBranch: "review" }),
+  ).not.toBe(await projectMetadataHash(server));
 
   // A pushed save changes it as the server's metadata would change.
   const saved = { objectKey: "k2", updatedAt: 2 };

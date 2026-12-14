@@ -1,11 +1,11 @@
 import * as v from "valibot";
 
-import { nodeNameSchema } from "#/features/projects/path-policy";
+import { nodeNameSchema } from "~/features/projects/path-policy";
 import {
   assertSourcePath,
   InvalidSourcePathError,
   sourcePathError,
-} from "#/lib/storage";
+} from "~/lib/storage";
 
 export type ProjectNode = {
   id: string;

@@ -11,7 +11,7 @@ import {
   markdownExtensions,
   MarkdownInline,
   MarkdownRawBlock,
-} from "#/features/rich-text/markdown/schema";
+} from "~/features/rich-text/markdown/schema";
 
 import {
   openSelectedSource,

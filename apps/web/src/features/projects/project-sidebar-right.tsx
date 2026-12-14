@@ -1,10 +1,10 @@
 import { Match, Switch } from "solid-js";
 
-import { CollaborationPanel } from "#/features/collaboration/collaboration-panel";
-import { OutlinePanel } from "#/features/editor/outline-panel";
-import { GitPanel } from "#/features/git/git-panel";
-import { ProjectFilesPanel } from "#/features/projects/project-files-panel";
-import { useProject } from "#/features/projects/project-provider";
+import { CollaborationPanel } from "~/features/collaboration/collaboration-panel";
+import { OutlinePanel } from "~/features/editor/outline-panel";
+import { GitPanel } from "~/features/git/git-panel";
+import { ProjectFilesPanel } from "~/features/projects/project-files-panel";
+import { useProject } from "~/features/projects/project-provider";
 
 export function ProjectSidebarRight() {
   const project = useProject();

@@ -1,5 +1,5 @@
-import { hasSessionCookie } from "#/lib/auth/session-cookie";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+import { hasSessionCookie } from "~/lib/auth/session-cookie";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 function isGetSessionPath(url: string) {
   const { pathname } = new URL(url);

@@ -1,10 +1,10 @@
 import * as v from "valibot";
 
-import { buildStatusSchema } from "#/features/builds/build-schema";
+import { buildStatusSchema } from "~/features/builds/build-schema";
 import {
   jobTimingSchema,
   previewTimingSchema,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 // "Recent compiles" in the Logs tab lists this many compiles.
 export const compileHistoryLimit = 10;

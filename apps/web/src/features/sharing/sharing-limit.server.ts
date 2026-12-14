@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 
-import { sharingLimit } from "#/db/schema";
-import type { ProjectTransaction } from "#/features/projects/access";
+import { sharingLimit } from "~/db/schema";
+import type { ProjectTransaction } from "~/features/projects/access";
 
 export const sharingEmailLimits = { minute: 10, day: 50 } as const;
 

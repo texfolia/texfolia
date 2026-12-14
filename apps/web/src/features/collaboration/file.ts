@@ -523,7 +523,7 @@ export class CollaborativeFile {
     if (!this.status.ready || !this.status.canWrite)
       throw new Error("Wait for this file to synchronize before editing.");
     const { formatChanges } =
-      await import("#/features/editor/latex/format-changes");
+      await import("~/features/editor/latex/format-changes");
     if (this.destroyed || !this.status.ready || !this.status.canWrite) return;
     this.doc.transact(() => {
       for (const change of formatChanges(

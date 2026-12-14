@@ -3,35 +3,35 @@ import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 import * as Y from "yjs";
 
-import { createDb, type Db } from "#/db";
-import { project, projectCollaboration, projectNode } from "#/db/schema";
+import { createDb, type Db } from "~/db";
+import { project, projectCollaboration, projectNode } from "~/db/schema";
 import {
   buildsFor,
   invalidateSourceBuild,
   type MetadataSourceUpdate,
   notifyProjectMetadataChanged,
-} from "#/features/builds/client";
-import type { CompileResult } from "#/features/builds/compile-request";
-import type { SavedSource } from "#/features/builds/source-tree";
-import { createCommentAnchor } from "#/features/collaboration/comments/anchor";
-import { formatChanges } from "#/features/editor/latex/format-changes";
-import type { GitAction } from "#/features/git/schema";
+} from "~/features/builds/client";
+import type { CompileResult } from "~/features/builds/compile-request";
+import type { SavedSource } from "~/features/builds/source-tree";
+import { createCommentAnchor } from "~/features/collaboration/comments/anchor";
+import { formatChanges } from "~/features/editor/latex/format-changes";
+import type { GitAction } from "~/features/git/schema";
 import {
   lockProject,
   lockProjectReaders,
   shareLinkIdOf,
-} from "#/features/projects/access";
-import { liveAccessMs } from "#/features/projects/roles";
-import { DutyAlarm } from "#/lib/duty-alarm";
-import { mapLimit } from "#/lib/map-limit";
+} from "~/features/projects/access";
+import { liveAccessMs } from "~/features/projects/roles";
+import { DutyAlarm } from "~/lib/duty-alarm";
+import { mapLimit } from "~/lib/map-limit";
 import {
   decodeSource,
   hashSource,
   type saveSourceSchema,
   sourceHashFromKey,
-} from "#/lib/storage";
-import { withBuckets } from "#/lib/storage/buckets";
-import { deletePrefix, prepareSourceBytes } from "#/lib/storage/server";
+} from "~/lib/storage";
+import { withBuckets } from "~/lib/storage/buckets";
+import { deletePrefix, prepareSourceBytes } from "~/lib/storage/server";
 
 import {
   awarenessFrame,
@@ -1968,7 +1968,7 @@ export class ProjectCollaboration extends DurableObject<Env> {
       userId: options.user.id,
       access: readOnly ? "read" : "write",
       run: async (db, exclusively) => {
-        const { runGit } = await import("#/features/git/actions");
+        const { runGit } = await import("~/features/git/actions");
         return runGit({
           db,
           bucket: this.env.SOURCES,

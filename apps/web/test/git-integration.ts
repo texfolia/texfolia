@@ -16,14 +16,14 @@ import {
   projectNode,
   session,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 import {
   decodeMultiplexServerMessage,
   encodeMultiplexClientMessage,
-} from "#/features/collaboration/protocol";
-import { type GitProvider, gitProvider } from "#/features/git/providers";
-import { gitHttp, GitRepository } from "#/features/git/repository";
-import { gitCommand, gitServer, memoryFiles } from "#/features/git/testing";
+} from "~/features/collaboration/protocol";
+import { type GitProvider, gitProvider } from "~/features/git/providers";
+import { gitHttp, GitRepository } from "~/features/git/repository";
+import { gitCommand, gitServer, memoryFiles } from "~/features/git/testing";
 
 import { createProject } from "../src/features/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";

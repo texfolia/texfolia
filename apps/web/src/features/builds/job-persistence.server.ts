@@ -11,15 +11,15 @@ import {
 } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
-import type { Db } from "#/db";
-import { projectJob } from "#/db/schema";
-import type { CompileJob } from "#/features/builds/build-schema";
+import type { Db } from "~/db";
+import { projectJob } from "~/db/schema";
+import type { CompileJob } from "~/features/builds/build-schema";
 import {
   compileHistoryLimit,
   sessionHistoryLimit,
   timelineRetentionMs,
-} from "#/features/compile/compile-history";
-import type { PreviewTiming } from "#/features/compile/telemetry-schema";
+} from "~/features/compile/compile-history";
+import type { PreviewTiming } from "~/features/compile/telemetry-schema";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 

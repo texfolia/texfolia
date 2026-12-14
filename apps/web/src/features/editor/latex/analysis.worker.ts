@@ -1,10 +1,10 @@
 import { initLint } from "@texfolia/lint";
 
-import type { AnalyzeRequest } from "#/features/editor/latex/analysis/analysis";
+import type { AnalyzeRequest } from "~/features/editor/latex/analysis/analysis";
 import {
   createProjectAnalysisWorker,
   type PackageCommands,
-} from "#/features/editor/latex/analysis/worker";
+} from "~/features/editor/latex/analysis/worker";
 
 type AnalysisWorkerMessage =
   | { type: "init"; wasmModule?: WebAssembly.Module }

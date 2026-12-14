@@ -3,7 +3,7 @@ import { parseConfig } from "@texfolia/lint";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   project,
   projectNode,
@@ -11,12 +11,12 @@ import {
   tag,
   teamMember,
   user,
-} from "#/db/schema";
-import type { BuildSnapshot } from "#/features/builds/build-schema";
-import { commentsVersion } from "#/features/collaboration/comments/project-comments.server";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
-import { weakEtag } from "#/lib/etag";
-import type { SourceBucket } from "#/lib/storage/server";
+} from "~/db/schema";
+import type { BuildSnapshot } from "~/features/builds/build-schema";
+import { commentsVersion } from "~/features/collaboration/comments/project-comments.server";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
+import { weakEtag } from "~/lib/etag";
+import type { SourceBucket } from "~/lib/storage/server";
 
 import { accessibleProjectIds, lockProject } from "./access";
 import { projectMainFile } from "./main-file";
@@ -407,7 +407,7 @@ export async function getProject({
   const metadata = {
     ...metadataOf(rows, { canWrite, canComment }),
     commentsVersion: comments,
-    gitVersion: git.gitVersion,
+    ...git,
   };
   // Preload texfolia.toml, which says which file is the main one, and the main
   // file, at the same time: the main file is the one the project row cached

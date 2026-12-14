@@ -1,4 +1,4 @@
-import { withBuckets } from "#/lib/storage/buckets";
+import { withBuckets } from "~/lib/storage/buckets";
 
 import type { ObjectStore } from "./types";
 

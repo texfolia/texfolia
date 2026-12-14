@@ -1,7 +1,7 @@
 import type { SpellingConfig } from "@texfolia/latex";
 import { rules } from "@texfolia/lint";
 
-import type { SpellingSettings } from "#/features/editor/spelling/languages";
+import type { SpellingSettings } from "~/features/editor/spelling/languages";
 
 import type { Settings } from "./settings.schema";
 
@@ -53,10 +53,9 @@ export const settingEntries: readonly SettingEntry[] = [
     id: "appearance.theme",
     scope: "user",
     section: "appearance",
-    title: "Editor theme",
-    description:
-      "The colors of the source editor. Point at a theme to try it, and choose it to keep it.",
-    keywords: ["color", "dark", "light", "scheme"],
+    title: "Theme",
+    description: "Colors for the app and source editor.",
+    keywords: ["color", "dark", "light", "scheme", "custom", "palette"],
   },
   {
     id: "editor.fontSize",

@@ -2,19 +2,19 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { and, eq, isNull } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { project, projectNode } from "#/db/schema";
-import type { CompileSource } from "#/features/builds/compiler-protocol";
+import type { Db } from "~/db";
+import { project, projectNode } from "~/db/schema";
+import type { CompileSource } from "~/features/builds/compiler-protocol";
 import {
   type CompileEngine,
   compileEngineSchema,
   defaultCompileEngine,
-} from "#/features/compile/engines";
-import { projectMetadataVersion } from "#/features/projects/metadata";
+} from "~/features/compile/engines";
+import { projectMetadataVersion } from "~/features/projects/metadata";
 import {
   assertProjectSourcePaths,
   projectNodePaths,
-} from "#/features/projects/paths";
+} from "~/features/projects/paths";
 
 export type TreeNode = {
   id: string;

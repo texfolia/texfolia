@@ -1,15 +1,32 @@
 import { LucideProvider } from "@lucide/solid";
-import { Loading } from "solid-js";
+import { useLocation } from "@solidjs/router";
+import { Loading, Show, type ParentProps } from "solid-js";
 
-import { Router } from "#/router";
+import { ThemeProvider } from "~/features/editor/themes/theme-provider";
+import { Router } from "~/router";
 
 import "./App.css";
+
+function PageSurface(props: ParentProps) {
+  const location = useLocation();
+  const inApp = () =>
+    /^\/(?:projects|project|settings)(?:\/|$)/.test(location.pathname);
+  return (
+    <Show when={inApp()} fallback={props.children}>
+      <ThemeProvider>{props.children}</ThemeProvider>
+    </Show>
+  );
+}
 
 export default function App() {
   return (
     <LucideProvider strokeWidth={1}>
       <Router>
-        {(props) => <Loading fallback="Loading…">{props.children}</Loading>}
+        {(props) => (
+          <Loading fallback="Loading…">
+            <PageSurface>{props.children}</PageSurface>
+          </Loading>
+        )}
       </Router>
     </LucideProvider>
   );

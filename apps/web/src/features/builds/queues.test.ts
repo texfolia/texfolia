@@ -10,7 +10,7 @@ import * as v from "valibot";
 import {
   planSchema,
   unknownEngineTiming,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 import { type BuildInput, buildInputSchema } from "./build-input";
 import {

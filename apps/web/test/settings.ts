@@ -15,7 +15,7 @@ import {
   projectJob,
   projectNode,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 
 import { saveOrganizationAiCap } from "../src/features/billing/overview";
 import { formatUsageCsv } from "../src/features/billing/usage-analytics";

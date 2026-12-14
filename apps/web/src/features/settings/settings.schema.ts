@@ -1,11 +1,11 @@
 import * as v from "valibot";
 
-import { editorKeymaps } from "#/features/editor/keymaps/keymaps";
-import { spellingLanguages } from "#/features/editor/spelling/languages";
+import { editorKeymaps } from "~/features/editor/keymaps/keymaps";
+import { spellingLanguages } from "~/features/editor/spelling/languages";
 import {
   appearanceSchema,
   defaultAppearance,
-} from "#/features/editor/themes/appearance";
+} from "~/features/editor/themes/appearance";
 
 export const editorFontSizes = { min: 10, max: 24 } as const;
 export const editorLintDelays = [0, 150, 300, 600, 1000] as const;

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 
-import type { WebHttpHandler } from "#/lib/web-request.server";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 const notAllowed = () =>
   new Response(null, { status: 405, headers: { Allow: "POST" } });
@@ -10,7 +10,7 @@ const notAllowed = () =>
 
 export const handlers: Record<"POST" | "GET" | "DELETE", WebHttpHandler> = {
   POST: async ({ request, context }) => {
-    const { handleMcpRequest } = await import("#/features/mcp/handler.server");
+    const { handleMcpRequest } = await import("~/features/mcp/handler.server");
     return handleMcpRequest({
       request,
       db: context.db,

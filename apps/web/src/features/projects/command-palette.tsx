@@ -20,7 +20,7 @@ import {
 } from "@ui-sdk/solid/dialog";
 import { createSignal, For } from "solid-js";
 
-import { useProject } from "#/features/projects/project-provider";
+import { useProject } from "~/features/projects/project-provider";
 
 export function CommandPalette() {
   const project = useProject();

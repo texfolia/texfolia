@@ -1,16 +1,18 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { For, Show } from "solid-js";
 
-import { SelectField } from "#/components/select-field";
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { SelectField } from "~/components/select-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
   handleOrgResult,
   type OrganizationActions,
-} from "#/features/settings/organization-fields";
-import type { Organization } from "#/features/settings/organizations";
-import { authClient } from "#/lib/auth/client";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+} from "~/features/settings/organization-fields";
+import type { Organization } from "~/features/settings/organizations";
+import { authClient } from "~/lib/auth/client";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
+
+import styles from "~/styles/settings.module.css";
 
 export function OrganizationTeams(props: {
   org: Organization;
@@ -20,8 +22,8 @@ export function OrganizationTeams(props: {
   const manager = () => isOrgAdmin(props.org.role);
 
   return (
-    <section class="border-border grid gap-3 border-t pt-4">
-      <h2 class="text-lg font-semibold">Teams</h2>
+    <section class={styles.panel}>
+      <h2>Teams</h2>
       <For each={props.org.teams} fallback={<p>No teams yet.</p>}>
         {(team) => {
           const members = () =>
@@ -42,7 +44,6 @@ export function OrganizationTeams(props: {
                 <Show when={manager()}>
                   <Button
                     variant="outline"
-                    class="secondary"
                     disabled={props.actions.pending}
                     aria-label={`Delete team ${team.name}`}
                     onClick={() =>
@@ -74,7 +75,6 @@ export function OrganizationTeams(props: {
                       <Show when={manager()}>
                         <Button
                           variant="outline"
-                          class="secondary"
                           disabled={props.actions.pending}
                           aria-label={`Remove ${member.name} from ${team.name}`}
                           onClick={() =>
@@ -123,7 +123,6 @@ export function OrganizationTeams(props: {
                   />
                   <Button
                     variant="outline"
-                    class="secondary"
                     type="submit"
                     disabled={props.actions.pending}
                   >
@@ -156,14 +155,9 @@ export function OrganizationTeams(props: {
         >
           <Field class="grid gap-1">
             <FieldLabel>Team name</FieldLabel>
-            <Input class="input" name="name" required />
+            <Input name="name" required />
           </Field>
-          <Button
-            variant="outline"
-            class="primary"
-            type="submit"
-            disabled={props.actions.pending}
-          >
+          <Button type="submit" disabled={props.actions.pending}>
             Create team
           </Button>
         </form>

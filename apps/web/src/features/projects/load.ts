@@ -2,11 +2,11 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { projectOpenState } from "#/features/builds/client";
-import { duplicateProject } from "#/features/projects/duplicate.server";
-import { projectMainFile } from "#/features/projects/main-file";
-import { projectPaths } from "#/features/projects/paths";
-import { importProjectFiles } from "#/features/projects/project-import.server";
+import { projectOpenState } from "~/features/builds/client";
+import { duplicateProject } from "~/features/projects/duplicate.server";
+import { projectMainFile } from "~/features/projects/main-file";
+import { projectPaths } from "~/features/projects/paths";
+import { importProjectFiles } from "~/features/projects/project-import.server";
 import {
   createProjectSchema,
   importProjectFilesSchema,
@@ -14,7 +14,7 @@ import {
   projectTagsSchema,
   projectsPageSchema,
   renameProjectSchema,
-} from "#/features/projects/project.schema";
+} from "~/features/projects/project.schema";
 import {
   createProject,
   getProject,
@@ -22,24 +22,24 @@ import {
   getRecentProjects,
   renameProject,
   setProjectTags,
-} from "#/features/projects/projects.server";
+} from "~/features/projects/projects.server";
 import {
   getTrashedProjects,
   restoreProject,
   trashProject,
-} from "#/features/projects/trash.server";
-import { CollaboratorLimitError } from "#/features/sharing/collaborator-limits.server";
+} from "~/features/projects/trash.server";
+import { CollaboratorLimitError } from "~/features/sharing/collaborator-limits.server";
 import {
   getSharedProject,
   redeemShareLink,
   resolveShareToken,
-} from "#/features/sharing/project-share-links.server";
+} from "~/features/sharing/project-share-links.server";
 import {
   clearShareCookie,
   readShareCookie,
-} from "#/features/sharing/share-cookie.server";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
-import { withBuckets } from "#/lib/storage/buckets";
+} from "~/features/sharing/share-cookie.server";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+import { withBuckets } from "~/lib/storage/buckets";
 
 async function requireSession(redirectTo: string) {
   const event = requestEvent();
@@ -222,6 +222,7 @@ export async function readProject(projectId: string) {
       id,
       userId,
       name: project.name,
+      gitBranch: project.gitBranch,
       canWrite: project.canWrite,
       canComment: project.canComment,
       nodes: project.nodes,

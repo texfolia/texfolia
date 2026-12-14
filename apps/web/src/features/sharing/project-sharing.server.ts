@@ -1,7 +1,7 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type * as v from "valibot";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   member,
   project,
@@ -9,21 +9,21 @@ import {
   projectTeam,
   team,
   user,
-} from "#/db/schema";
-import { projectPlan } from "#/features/billing/entitlements";
+} from "~/db/schema";
+import { projectPlan } from "~/features/billing/entitlements";
 import {
   isProjectManager,
   lockManagedProject as lockManaged,
   lockProject,
   type ProjectTransaction,
-} from "#/features/projects/access";
+} from "~/features/projects/access";
 import {
   invalidateProjectAccess,
   type LiveProjects,
-} from "#/features/projects/live";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
-import type { EmailDelivery } from "#/lib/email/delivery";
-import { projectCollaboratorEmail } from "#/lib/email/messages";
+} from "~/features/projects/live";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
+import type { EmailDelivery } from "~/lib/email/delivery";
+import { projectCollaboratorEmail } from "~/lib/email/messages";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type {

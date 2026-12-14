@@ -3,12 +3,12 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 
-import type { LatexMacroMap } from "#/features/editor/math/math";
+import type { LatexMacroMap } from "~/features/editor/math/math";
 import {
   getLoadedMathRenderer,
   renderLatexMath,
   renderMathWithKatex,
-} from "#/features/editor/math/renderer";
+} from "~/features/editor/math/renderer";
 
 function mathParts(raw: string): { tex: string; displayMode: boolean } {
   const trimmed = raw.trim();

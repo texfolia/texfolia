@@ -11,22 +11,25 @@ import {
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
   handleOrgResult,
   type OrganizationActions,
   type OrganizationConfirmation,
-} from "#/features/settings/organization-fields";
-import { OrganizationMembers } from "#/features/settings/organization-members";
-import { OrganizationTeams } from "#/features/settings/organization-teams";
+} from "~/features/settings/organization-fields";
+import { OrganizationMembers } from "~/features/settings/organization-members";
+import { OrganizationTeams } from "~/features/settings/organization-teams";
 import {
   loadOrganizations,
   type Organization,
-} from "#/features/settings/organizations";
-import { SettingsFrame } from "#/features/settings/settings-frame";
-import { authClient } from "#/lib/auth/client";
-import { isOrgAdmin, mainOrgRole } from "#/lib/auth/organization-roles";
+} from "~/features/settings/organizations";
+import { SettingsFrame } from "~/features/settings/settings-frame";
+import { authClient } from "~/lib/auth/client";
+import { isOrgAdmin, mainOrgRole } from "~/lib/auth/organization-roles";
+
+import dashboard from "~/styles/dashboard.module.css";
+import styles from "~/styles/settings.module.css";
 
 const path = "/settings/organizations";
 
@@ -89,9 +92,9 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
   }
 
   return (
-    <div class="grid gap-5">
-      <section class="border-border grid gap-3 border-t pt-4">
-        <h2 class="text-lg font-semibold">{props.org.name}</h2>
+    <div class={styles.stack}>
+      <section class={styles.panel}>
+        <h2>{props.org.name}</h2>
         <div class="flex flex-wrap gap-3 text-sm">
           <a
             class="underline"
@@ -130,19 +133,13 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
             <Field class="grid gap-1">
               <FieldLabel>Organization name</FieldLabel>
               <Input
-                class="input"
                 name="name"
                 defaultValue={props.org.name}
                 maxlength={100}
                 required
               />
             </Field>
-            <Button
-              variant="outline"
-              class="secondary"
-              type="submit"
-              disabled={pending()}
-            >
+            <Button variant="outline" type="submit" disabled={pending()}>
               Save name
             </Button>
           </form>
@@ -158,10 +155,9 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
         actions={actions}
       />
       <OrganizationTeams org={props.org} actions={actions} />
-      <div class="border-border flex flex-wrap gap-2 border-t pt-4">
+      <div class={[styles.items, "flex flex-wrap gap-3 p-4 sm:p-5"]}>
         <Button
           variant="outline"
-          class="secondary"
           disabled={pending()}
           onClick={() => exitOrganization("leave")}
         >
@@ -170,7 +166,6 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
         <Show when={owner()}>
           <Button
             variant="outline"
-            class="secondary"
             disabled={pending()}
             onClick={() => exitOrganization("delete")}
           >
@@ -187,7 +182,7 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
         <AlertDialogBackdrop />
         <Show when={confirmation()} keyed>
           {(prompt) => (
-            <AlertDialogContent class="border-control bg-background text-foreground rounded-xl border p-5 shadow-xl">
+            <AlertDialogContent class="border-control bg-background text-foreground rounded-lg border p-5 shadow-xl">
               <AlertDialogTitle class="text-lg font-semibold">
                 {prompt.title}
               </AlertDialogTitle>
@@ -213,12 +208,7 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
                   {(name) => (
                     <Field class="grid gap-1">
                       <FieldLabel>Type {name()} to confirm</FieldLabel>
-                      <Input
-                        name="confirmName"
-                        class="input"
-                        autocomplete="off"
-                        required
-                      />
+                      <Input name="confirmName" autocomplete="off" required />
                     </Field>
                   )}
                 </Show>
@@ -226,15 +216,10 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
                   <p role="alert">{error()}</p>
                 </Show>
                 <div class="flex gap-2">
-                  <AlertDialogClose class="secondary" disabled={pending()}>
+                  <AlertDialogClose disabled={pending()}>
                     Cancel
                   </AlertDialogClose>
-                  <Button
-                    variant="outline"
-                    class="primary"
-                    type="submit"
-                    disabled={pending()}
-                  >
+                  <Button type="submit" disabled={pending()}>
                     {prompt.label}
                   </Button>
                 </div>
@@ -256,13 +241,12 @@ export default function Organizations() {
   );
   useHead({ tag: "title", props: { children: "Organizations | Texfolia" } });
   return (
-    <SettingsFrame>
-      <h1 class="mb-4 text-2xl font-semibold">Organizations</h1>
-      <nav class="mb-5 flex flex-wrap gap-2" aria-label="Choose organization">
+    <SettingsFrame title="Organizations">
+      <nav class="flex flex-wrap gap-2" aria-label="Choose organization">
         <For each={data().organizations}>
           {(org) => (
             <a
-              class="secondary"
+              class={dashboard.filter}
               href={`${path}?${new URLSearchParams({ organizationId: org.id })}`}
               aria-current={data().selected?.id === org.id ? "page" : undefined}
             >
@@ -270,13 +254,13 @@ export default function Organizations() {
             </a>
           )}
         </For>
-        <a class="secondary" href="/settings/billing?plan=team">
+        <a class={dashboard.filter} href="/settings/billing?plan=team">
           New organization
         </a>
       </nav>
       <Show
         when={data().selected}
-        fallback={<p>You aren’t in an organization.</p>}
+        fallback={<p class={styles.panel}>You aren’t in an organization.</p>}
       >
         {(org) => <ManageOrganization org={org()} userId={data().userId} />}
       </Show>

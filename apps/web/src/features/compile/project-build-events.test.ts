@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { CollaborationConnection } from "#/features/collaboration/connection";
+import { CollaborationConnection } from "~/features/collaboration/connection";
 import {
   encodeMultiplexServerMessage,
   projectEventsRequest,
-} from "#/features/collaboration/protocol";
+} from "~/features/collaboration/protocol";
 
 import { decodePdfFrame, encodePdfFrame } from "./pdf-frame";
 import { type BuildEvent, ProjectBuildEvents } from "./project-build-events";

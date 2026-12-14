@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 
-import { projectCollaborator, projectShareGrant } from "#/db/schema";
-import { collaboratorLimitMessage } from "#/features/billing/plan-limit-messages";
-import { plans, type ProductPlan } from "#/features/billing/plans";
-import type { ProjectTransaction } from "#/features/projects/access";
+import { projectCollaborator, projectShareGrant } from "~/db/schema";
+import { collaboratorLimitMessage } from "~/features/billing/plan-limit-messages";
+import { plans, type ProductPlan } from "~/features/billing/plans";
+import type { ProjectTransaction } from "~/features/projects/access";
 
 export class CollaboratorLimitError extends Error {
   constructor(limit: number, plan: ProductPlan) {

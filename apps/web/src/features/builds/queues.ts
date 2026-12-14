@@ -1,8 +1,8 @@
 import * as v from "valibot";
 
-import { jobIdSchema } from "#/features/builds/build-schema";
-import type { planSchema } from "#/features/compile/telemetry-schema";
-import { type DeliverEmail, emailJobSchema } from "#/lib/email/delivery";
+import { jobIdSchema } from "~/features/builds/build-schema";
+import type { planSchema } from "~/features/compile/telemetry-schema";
+import { type DeliverEmail, emailJobSchema } from "~/lib/email/delivery";
 
 import type { ProjectCoordinatorCore } from "./coordinator";
 import { isPaid } from "./limits";

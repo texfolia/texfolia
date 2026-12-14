@@ -1,7 +1,11 @@
 import { ArrowRight, ArrowUpRight } from "@lucide/solid";
 import { useHead } from "@solidjs/web";
 
-import { SiteLayout } from "#/components/site/site-layout";
+import { EditorDemo } from "~/components/site/editor-demo";
+import { SiteLayout } from "~/components/site/site-layout";
+import { Button } from "~/components/ui/button";
+
+import marketing from "~/styles/marketing.module.css";
 
 export default function Home() {
   useHead([
@@ -21,55 +25,68 @@ export default function Home() {
 
   return (
     <SiteLayout>
-      <main id="main" class="site-width">
-        <header id="editor" class="site-intro">
-          <h1>
-            A shared workspace
-            <br /> for LaTeX.
-          </h1>
+      <main id="main" class={marketing.width}>
+        <header id="editor" class={marketing.intro}>
           <div>
+            <h1>Write LaTeX with your team.</h1>
             <p>
-              Edit papers with coauthors in your browser. Lint and compile LaTeX
-              from your terminal.
+              Edit the same paper in real time. Ask the AI agent for a revision,
+              then review the source and PDF side by side.
             </p>
-            <a class="site-button mt-5 md:mt-6" href="/projects">
-              Open editor
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <Button
+              size="lg"
+              class="h-11 gap-2 px-5"
+              render={(props) => (
+                <a {...props} href="/projects">
+                  {props.children}
+                </a>
+              )}
+            >
+              Start writing
               <ArrowRight class="size-4" strokeWidth={1.8} aria-hidden="true" />
-            </a>
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              class="h-11 px-5"
+              render={(props) => (
+                <a {...props} href="/pricing">
+                  {props.children}
+                </a>
+              )}
+            >
+              View pricing
+            </Button>
           </div>
         </header>
 
-        <img
-          class="border-border mb-14 aspect-3/2 w-full rounded-lg border object-cover sm:mb-20 sm:aspect-2/1"
-          src="/editor-placeholder.svg"
-          alt=""
-          width="1440"
-          height="720"
-        />
+        <EditorDemo />
 
-        <section id="language-tools" class="site-feature">
+        <section id="language-tools" class={marketing.feature}>
           <div>
-            <h2>Language tools</h2>
+            <h2>Catch errors as you write.</h2>
             <p>
-              Catch a missing brace as you type. Run the same linter and
-              formatter in Texfolia, VS Code, Zed, and CI.
+              Find the missing brace before you compile. Texfolia’s LaTeX linter
+              and formatter also run in Zed, VS Code, and CI.
             </p>
             <div class="flex flex-wrap gap-x-6 gap-y-3">
               <a
                 href="https://docs.texfolia.com/developers/lsp/"
-                class="site-text-link"
+                class={marketing.textLink}
               >
                 Language server <ArrowUpRight aria-hidden="true" />
               </a>
               <a
                 href="https://docs.texfolia.com/developers/packages/cli/"
-                class="site-text-link"
+                class={marketing.textLink}
               >
                 CLI reference <ArrowUpRight aria-hidden="true" />
               </a>
             </div>
           </div>
-          <div class="site-example" translate="no">
+          <div class={marketing.example} translate="no">
             <code>
               <span
                 class="text-muted-foreground select-none"
@@ -86,21 +103,21 @@ export default function Home() {
             </samp>
           </div>
         </section>
-        <section id="compile-api" class="site-feature">
+        <section id="compile-api" class={marketing.feature}>
           <div>
-            <h2>Compile API</h2>
+            <h2>Build a PDF on every push.</h2>
             <p>
-              Send your files over HTTP and get a PDF or the compiler log in the
-              response. Choose pdfLaTeX, XeLaTeX, or LuaLaTeX.
+              Send your project to the compile API from your build script. Get a
+              PDF when it succeeds and the compiler log when it fails.
             </p>
             <a
               href="https://docs.texfolia.com/developers/compile-api/"
-              class="site-text-link"
+              class={marketing.textLink}
             >
               API reference <ArrowUpRight aria-hidden="true" />
             </a>
           </div>
-          <div class="site-example" translate="no">
+          <div class={marketing.example} translate="no">
             <code>
               <span class="text-info">POST</span> /api/v1/compile
             </code>

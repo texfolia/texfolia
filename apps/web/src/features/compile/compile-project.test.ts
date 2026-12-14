@@ -2,13 +2,13 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 
 import * as v from "valibot";
 
-import type { BuildSnapshot } from "#/features/builds/build-schema";
-import type { ProjectEventHandlers } from "#/features/collaboration/connection";
+import type { BuildSnapshot } from "~/features/builds/build-schema";
+import type { ProjectEventHandlers } from "~/features/collaboration/connection";
 import type {
   CompileMessage,
   CompileReply,
-} from "#/features/collaboration/protocol";
-import { previewTimingSchema } from "#/features/compile/telemetry-schema";
+} from "~/features/collaboration/protocol";
+import { previewTimingSchema } from "~/features/compile/telemetry-schema";
 
 import { requestCompilation } from "./compile-project";
 import { reportCompilePreview, trackCompilePreview } from "./compile-telemetry";

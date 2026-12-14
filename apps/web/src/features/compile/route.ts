@@ -1,29 +1,29 @@
 import { and, desc, eq, gte } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { projectJob } from "#/db/schema";
+import type { Db } from "~/db";
+import { projectJob } from "~/db/schema";
 import {
   buildsFor,
   immutableArtifact,
   previewBuild,
-} from "#/features/builds/client";
-import { editorVersionSchema } from "#/features/builds/coordinator";
-import { recordPreviewTiming } from "#/features/builds/job-persistence.server";
+} from "~/features/builds/client";
+import { editorVersionSchema } from "~/features/builds/coordinator";
+import { recordPreviewTiming } from "~/features/builds/job-persistence.server";
 import {
   buildFileResponse,
   readBuildFileObject,
-} from "#/features/builds/storage";
+} from "~/features/builds/storage";
 import {
   type CompileEngine,
   compileEngineSchema,
   defaultCompileEngine,
-} from "#/features/compile/engines";
-import { previewTimingSchema } from "#/features/compile/telemetry-schema";
-import { lockProject } from "#/features/projects/access";
-import { sourcePathSchema } from "#/features/projects/path-policy";
-import type { Auth } from "#/lib/auth/auth";
-import { requestPrincipal } from "#/lib/auth/request-principal.server";
+} from "~/features/compile/engines";
+import { previewTimingSchema } from "~/features/compile/telemetry-schema";
+import { lockProject } from "~/features/projects/access";
+import { sourcePathSchema } from "~/features/projects/path-policy";
+import type { Auth } from "~/lib/auth/auth";
+import { requestPrincipal } from "~/lib/auth/request-principal.server";
 
 import {
   compileHistoryLimit,
@@ -34,6 +34,7 @@ import {
 } from "./compile-history";
 import { readCompileJob } from "./jobs.server";
 import { readJsonBody } from "./json-body";
+import { buildFileUrl, sharedPdfFile } from "./shared-pdf";
 
 type CompileArgs = {
   request: Request;
@@ -280,7 +281,16 @@ async function readProjectBuild(request: Request, projectId: string, url: URL) {
         ? new Response(body, { headers: baseHeaders })
         : json({ error: "Build file not found" }, 404);
     }
-    return json(await (await buildsFor(projectId)).snapshot(projectId));
+    const snapshot = await (await buildsFor(projectId)).snapshot(projectId);
+    if (url.searchParams.get("cover") === "1") {
+      const pdf = sharedPdfFile(snapshot);
+      return json(
+        pdf
+          ? { url: buildFileUrl(projectId, pdf), sizeBytes: pdf.sizeBytes }
+          : null,
+      );
+    }
+    return json(snapshot);
   } catch {
     return json({ error: "Project coordinator unavailable" }, 502);
   }

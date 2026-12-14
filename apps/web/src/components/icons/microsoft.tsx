@@ -1,4 +1,4 @@
-import microsoftSvg from "#/assets/brands/microsoft.svg?raw";
+import microsoftSvg from "~/assets/brands/microsoft.svg?raw";
 
 export function MicrosoftIcon(props: { class?: string }) {
   return (

@@ -1,4 +1,4 @@
-import gitlabSvg from "#/assets/brands/gitlab.svg?raw";
+import gitlabSvg from "~/assets/brands/gitlab.svg?raw";
 
 export function GitLabIcon(props: { class?: string }) {
   return (

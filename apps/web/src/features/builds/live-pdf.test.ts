@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { maxPdfBytes } from "#/features/builds/build-schema";
+import { maxPdfBytes } from "~/features/builds/build-schema";
 
 import { LivePdf } from "./live-pdf";
 

@@ -1,7 +1,7 @@
 import { getRequestEvent, redirect } from "@solidjs/web";
 
-import { hasSessionCookie } from "#/lib/auth/session-cookie";
-import { authSearch } from "#/lib/auth/sign-in-search";
+import { hasSessionCookie } from "~/lib/auth/session-cookie";
+import { authSearch } from "~/lib/auth/sign-in-search";
 
 export function requestEvent() {
   const event = getRequestEvent();

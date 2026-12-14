@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm";
 import type Stripe from "stripe";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   aiRequest,
   aiRun,
@@ -21,11 +21,11 @@ import {
   projectJob,
   projectNode,
   user,
-} from "#/db/schema";
-import type { AiModel } from "#/features/ai/schema";
-import { plans } from "#/features/billing/plans";
-import { accessibleProjects } from "#/features/projects/projects.server";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+} from "~/db/schema";
+import type { AiModel } from "~/features/ai/schema";
+import { plans } from "~/features/billing/plans";
+import { accessibleProjects } from "~/features/projects/projects.server";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import { organizationAiControls } from "./ai-controls";
 import {

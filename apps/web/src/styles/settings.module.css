@@ -1,0 +1,92 @@
+@import "./layers.module.css";
+
+@layer components {
+  .page {
+    @apply mx-auto flex w-full max-w-[52rem] flex-col gap-5 px-4 pb-10 sm:px-8 md:pt-7 lg:px-10;
+    overflow-wrap: anywhere;
+    & h2 {
+      @apply text-sm leading-5 font-semibold tracking-tight;
+    }
+    & [role="status"]:empty {
+      display: none;
+    }
+    & [role="alert"] {
+      @apply text-destructive;
+    }
+    & table {
+      overflow-wrap: normal;
+    }
+  }
+
+  .header {
+    @apply bg-background border-border sticky top-0 z-10 -mx-4 flex min-h-15 items-center gap-2 border-b px-2 sm:-mx-8 sm:px-6 md:static md:mx-0 md:min-h-0 md:border-0 md:p-0;
+    & h1 {
+      @apply text-xl font-semibold tracking-tight;
+    }
+  }
+
+  .stack {
+    @apply grid min-w-0 grid-cols-1 gap-5;
+  }
+
+  .group {
+    @apply grid min-w-0 grid-cols-1 gap-2;
+  }
+
+  .items,
+  .panel {
+    @apply border-border bg-muted/25 min-w-0 rounded-lg border;
+  }
+
+  .items {
+    @apply divide-border divide-y;
+    & > li {
+      @apply flex flex-wrap items-center justify-between gap-3 px-4 py-2.5;
+    }
+  }
+
+  .panel {
+    @apply grid grid-cols-1 gap-3 p-4;
+  }
+
+  .item {
+    @apply flex min-h-12 flex-row items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5;
+    & [data-slot="field-label"] {
+      @apply text-[length:var(--ui-font-size)] font-medium;
+    }
+    & [data-slot="field-description"] {
+      @apply text-muted-foreground mt-0.5 max-w-md text-[0.8125rem] leading-5;
+    }
+    & [data-slot="select-trigger"] {
+      @apply max-w-full min-w-0 shrink-0 sm:w-48;
+    }
+    & [data-slot="select-value"] {
+      @apply truncate;
+    }
+    & > [data-slot="input"] {
+      @apply sm:w-1/2;
+    }
+    &:has(> [role="switch"]) {
+      @apply relative;
+      & [data-slot="field-label"]::after {
+        @apply absolute inset-0 cursor-pointer;
+        content: "";
+      }
+      & > [role="switch"] {
+        @apply relative;
+      }
+    }
+    @media (width < 40rem) {
+      &:has([data-slot="select-trigger"], > [data-slot="input"]) {
+        @apply flex-col items-stretch;
+      }
+    }
+  }
+
+  .actions {
+    @apply flex items-center justify-end gap-4;
+    & [role="status"] {
+      @apply text-muted-foreground me-auto;
+    }
+  }
+}

@@ -6,6 +6,9 @@ type ThemeSettings = {
   background: string;
   foreground: string;
   caret?: string;
+  syntax: string;
+  string?: string;
+  number?: string;
   selection?: string;
   selectionMatch?: string;
   lineHighlight?: string;
@@ -15,16 +18,14 @@ type ThemeSettings = {
   gutterBorder?: string;
 };
 export type ThemeDefinition = {
-  id: ThemeId;
+  id: ThemeId | `custom-${string}`;
   name: string;
   mode: "light" | "dark";
   settings: ThemeSettings;
 };
 
-// Static metadata for curated themes. The root route applies these colors, so
-// this module must not import CodeMirror or Zod; see theme-extensions.ts and
-// appearance.ts.
-export const themeCatalog: readonly ThemeDefinition[] = catalog;
+export const themeCatalog: readonly (ThemeDefinition & { id: ThemeId })[] =
+  catalog;
 
 const themesById = new Map<string, ThemeDefinition>(
   themeCatalog.map((theme) => [theme.id, theme]),
@@ -82,17 +83,23 @@ function computeTheme(definition: ThemeDefinition) {
   const bg = settings.background;
   const fg = settings.foreground;
   const mix = (amount: number) => `color-mix(in srgb, ${fg} ${amount}%, ${bg})`;
-  const surface = mix(4);
+  const ratio = contrast(fg, bg);
+  const surface = ratio < 5.5 ? bg : mix(4);
   // UIW gutterBorder can be a border shorthand or transparent. Keep workspace boundaries visible.
   const gutterBorder = settings.gutterBorder?.match(/#[\da-f]{3,8}\b/i)?.[0];
   const border = gutterBorder ?? mix(18);
   const accent = mix(12);
-  const primary = fg;
-  const ring = settings.caret ?? fg;
+  const mutedText = ratio >= 10 ? mix(76) : ratio >= 7 ? mix(90) : fg;
+  const ring =
+    settings.caret && contrast(settings.caret, bg) >= 3 ? settings.caret : fg;
   // The brand accent is text-sized, so it must read on bg (WCAG AA). Some
   // carets (Solarized) are too faint for that, and those themes use fg.
   const brand =
     settings.caret && contrast(settings.caret, bg) >= 4.5 ? settings.caret : fg;
+  const status = (light: string, dark: string) => {
+    const color = mode === "dark" ? dark : light;
+    return contrast(color, bg) >= 4.5 ? color : fg;
+  };
   const variables = {
     "--background": bg,
     "--foreground": fg,
@@ -100,31 +107,32 @@ function computeTheme(definition: ThemeDefinition) {
     "--card-foreground": fg,
     "--popover": surface,
     "--popover-foreground": fg,
-    "--primary": primary,
+    "--primary": brand,
     "--primary-foreground": bg,
+    "--syntax": settings.syntax,
     "--brand": brand,
     "--brand-foreground": bg,
     "--secondary": surface,
     "--secondary-foreground": fg,
     "--muted": surface,
-    "--muted-foreground": mix(72),
+    "--muted-foreground": mutedText,
     "--accent": accent,
     "--accent-foreground": fg,
-    "--destructive": mode === "dark" ? "#f48771" : "#b42318",
-    "--success": mode === "dark" ? "#3fb950" : "#1a7f37",
-    "--warning": mode === "dark" ? "#d29922" : "#9a6700",
-    "--info": mode === "dark" ? "#58a6ff" : "#0969da",
+    "--destructive": status("#b42318", "#f48771"),
+    "--success": status("#1a7f37", "#3fb950"),
+    "--warning": status("#875900", "#d29922"),
+    "--info": status("#0961cc", "#58a6ff"),
     // Marks text that has comments, behind the text itself.
     "--highlight": "#f59e0b",
     "--border": border,
-    "--input": surface,
+    "--input": ratio >= 10 ? mix(60) : mix(85),
     "--input-foreground": fg,
-    "--input-placeholder": mix(65),
+    "--input-placeholder": mutedText,
     "--panel-background": bg,
     "--ring": ring,
     "--sidebar": surface,
     "--sidebar-foreground": fg,
-    "--sidebar-primary": primary,
+    "--sidebar-primary": brand,
     "--sidebar-primary-foreground": bg,
     "--sidebar-accent": accent,
     "--sidebar-accent-foreground": fg,
@@ -137,10 +145,11 @@ function computeTheme(definition: ThemeDefinition) {
     "--tab-active-background": bg,
     "--tab-active-foreground": fg,
     "--tab-inactive-background": surface,
-    "--tab-inactive-foreground": mix(72),
+    "--tab-inactive-foreground": mutedText,
     "--tab-border": border,
     "--tab-header": surface,
-    "--selection": settings.selection ?? accent,
+    "--selection":
+      settings.selection ?? `color-mix(in srgb, ${brand} 25%, ${bg})`,
     "--selection-foreground": fg,
     "--overlay": "rgba(0, 0, 0, 0.1)",
     "--pdf-surround": mix(9),

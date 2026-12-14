@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type * as v from "valibot";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   member,
   project,
@@ -9,21 +9,21 @@ import {
   projectShareLink,
   projectTeam,
   user,
-} from "#/db/schema";
-import { projectPlan } from "#/features/billing/entitlements";
+} from "~/db/schema";
+import { projectPlan } from "~/features/billing/entitlements";
 import {
   ownerScope,
   trackStorageChange,
-} from "#/features/billing/prepaid.server";
+} from "~/features/billing/prepaid.server";
 import {
   availableProjectName,
   lockProject,
   requireProjectManager,
-} from "#/features/projects/access";
+} from "~/features/projects/access";
 import {
   invalidateProjectAccess,
   type LiveProjects,
-} from "#/features/projects/live";
+} from "~/features/projects/live";
 
 import { checkCollaboratorLimit } from "./collaborator-limits.server";
 import type { transferProjectSchema } from "./project-sharing.schema";

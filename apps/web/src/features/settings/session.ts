@@ -1,6 +1,6 @@
 import { query } from "@solidjs/router";
 
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
 
 export async function getSettingsUser(path: string) {
   "use server";

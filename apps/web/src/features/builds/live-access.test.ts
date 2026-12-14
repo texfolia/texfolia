@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { liveAccessMs } from "#/features/projects/roles";
+import { liveAccessMs } from "~/features/projects/roles";
 
 import { LiveAccess } from "./live-access";
 

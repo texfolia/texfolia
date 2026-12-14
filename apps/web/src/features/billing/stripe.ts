@@ -5,8 +5,8 @@ import type Stripe from "stripe";
 
 // Checkout, the customer portal and Stripe webhooks are Better Auth Stripe
 // plugin endpoints. createAuth installs the plugin and its policy.
-import { type PaidPlan, plans } from "#/features/billing/plans";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+import { type PaidPlan, plans } from "~/features/billing/plans";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 /** Stripe Tax product codes for Texfolia's SaaS plans and metered AI add-on. */
 export const stripeTaxCodes = {

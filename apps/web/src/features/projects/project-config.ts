@@ -12,12 +12,12 @@ import {
   type CompileEngine,
   compileEngineSchema,
   defaultCompileEngine,
-} from "#/features/compile/engines";
+} from "~/features/compile/engines";
 import {
   defaultFormatSettings,
   type FormatSettings,
-} from "#/features/editor/latex/format";
-import type { SpellingSettings } from "#/features/editor/spelling/languages";
+} from "~/features/editor/latex/format";
+import type { SpellingSettings } from "~/features/editor/spelling/languages";
 
 /** A project's settings in effect, shared by everyone in it. */
 export type ProjectSettings = {

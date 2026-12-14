@@ -1,5 +1,5 @@
-import { AgentPanel } from "#/features/ai/agent-panel";
-import { useProject } from "#/features/projects/project-provider";
+import { AgentPanel } from "~/features/ai/agent-panel";
+import { useProject } from "~/features/projects/project-provider";
 
 export function ProjectSidebarLeft() {
   const project = useProject();

@@ -3,33 +3,33 @@ import { CONFIG_FILENAME } from "@texfolia/latex";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { maxCommentLength } from "#/features/collaboration/comments/project-comments.schema";
+import type { Db } from "~/db";
+import { maxCommentLength } from "~/features/collaboration/comments/project-comments.schema";
 import {
   commentOnPassage,
   listCommentsWithPaths,
   replyToCommentThread,
   resolveCommentThread,
-} from "#/features/collaboration/comments/project-comments.server";
-import { readCompileJob } from "#/features/compile/jobs.server";
-import { submitCompile } from "#/features/compile/submit.server";
-import { gitIdentity, runGitAction } from "#/features/git/git-action.server";
-import type { GitAction } from "#/features/git/schema";
-import { requireProjectAccess } from "#/features/projects/access";
-import { projectMainFile } from "#/features/projects/main-file";
+} from "~/features/collaboration/comments/project-comments.server";
+import { readCompileJob } from "~/features/compile/jobs.server";
+import { submitCompile } from "~/features/compile/submit.server";
+import { gitIdentity, runGitAction } from "~/features/git/git-action.server";
+import type { GitAction } from "~/features/git/schema";
+import { requireProjectAccess } from "~/features/projects/access";
+import { projectMainFile } from "~/features/projects/main-file";
 import {
   createProjectNode,
   ensureProjectFileParent,
   indexProjectFileTree,
   renameProjectNode,
-} from "#/features/projects/nodes.server";
-import { projectNodePaths, projectPaths } from "#/features/projects/paths";
-import { savedProjectSettings } from "#/features/projects/project-config.server";
-import { deleteProjectNode } from "#/features/projects/project-source.server";
-import type { ProjectAccessLevel } from "#/features/projects/roles";
-import type { EmailDelivery } from "#/lib/email/delivery";
-import { mapLimit } from "#/lib/map-limit";
-import { encodeSource } from "#/lib/storage";
+} from "~/features/projects/nodes.server";
+import { projectNodePaths, projectPaths } from "~/features/projects/paths";
+import { savedProjectSettings } from "~/features/projects/project-config.server";
+import { deleteProjectNode } from "~/features/projects/project-source.server";
+import type { ProjectAccessLevel } from "~/features/projects/roles";
+import type { EmailDelivery } from "~/lib/email/delivery";
+import { mapLimit } from "~/lib/map-limit";
+import { encodeSource } from "~/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
 import {

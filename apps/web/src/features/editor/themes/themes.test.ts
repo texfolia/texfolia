@@ -13,6 +13,8 @@ import * as v from "valibot";
 
 import {
   appearanceSchema,
+  copyPalette,
+  customThemeSchema,
   defaultAppearance,
   parseSavedAppearance,
   selectedTheme,
@@ -27,7 +29,7 @@ import {
 } from "./themes";
 
 test("catalog has unique themes with matching CodeMirror extensions and modes", () => {
-  expect(themeCatalog.length).toBeGreaterThanOrEqual(8);
+  expect(themeCatalog.length).toBeGreaterThanOrEqual(18);
   expect(new Set(themeCatalog.map((theme) => theme.id)).size).toBe(
     themeCatalog.length,
   );
@@ -83,6 +85,25 @@ test("catalog has unique themes with matching CodeMirror extensions and modes", 
       },
     }).variables["--border"],
   ).not.toBe("none");
+});
+
+test("Catppuccin flavors distinguish LaTeX commands, arguments and numbers", () => {
+  for (const id of [
+    "catppuccinLatte",
+    "catppuccinFrappe",
+    "catppuccinMacchiato",
+    "catppuccinMocha",
+  ] as const) {
+    const theme = catalogTheme(id);
+    const state = EditorState.create({ extensions: themeExtension(id) });
+    const tokens = [latexTags.command, latexTags.argument, tags.number].map(
+      (tag) => highlightingFor(state, [tag]),
+    );
+
+    expect(theme.mode).toBe(id === "catppuccinLatte" ? "light" : "dark");
+    expect(tokens).not.toContain(null);
+    expect(new Set(tokens).size).toBe(3);
+  }
 });
 
 test("theme highlighting handles the inherited LaTeX tags", () => {
@@ -229,11 +250,9 @@ test("the brand color reads as text on every theme's background", () => {
   for (const definition of themeCatalog) {
     const { variables } = resolveTheme(definition);
 
-    // Solarized Light's own text is 4.1:1, so a theme may fall back to fg.
     expect({
       theme: definition.id,
       readable:
-        variables["--brand"] === definition.settings.foreground ||
         contrast(variables["--brand"], definition.settings.background) >= 4.5,
     }).toEqual({ theme: definition.id, readable: true });
   }
@@ -250,4 +269,63 @@ test("status colors stand out from every theme's background", () => {
         visible: contrast(variables[name], definition.settings.background) >= 3,
       }).toEqual({ theme: definition.id, name, visible: true });
   }
+});
+
+test("all presets can seed a readable custom palette", () => {
+  for (const theme of themeCatalog) {
+    const palette = copyPalette(theme);
+
+    expect(
+      contrast(theme.settings.syntax, theme.settings.background),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(v.parse(customThemeSchema, palette)).toEqual(palette);
+    expect(palette.syntax).toEqual(theme.settings.syntax);
+  }
+});
+
+test("custom colors survive a round trip and drive the app and CodeMirror", () => {
+  const palette = {
+    ...copyPalette(catalogTheme("midnight")),
+    accent: "#ffcc88",
+    syntax: "#aaddff",
+  };
+  const appearance = {
+    selection: { kind: "custom", id: palette.id },
+    customThemes: [palette],
+    pdfMode: "match",
+  } satisfies import("./appearance").Appearance;
+  const saved = parseSavedAppearance(JSON.parse(JSON.stringify(appearance)));
+
+  expect(saved).toEqual(appearance);
+
+  const resolved = resolveTheme(
+    selectedTheme(saved.selection, false, saved.customThemes),
+  );
+
+  expect(resolved.variables["--primary"]).toBe(palette.accent);
+  expect(resolved.variables["--syntax"]).toBe(palette.syntax);
+
+  const state = EditorState.create({ extensions: editorTheme(resolved) });
+
+  expect(state.facet(EditorView.darkTheme)).toBe(true);
+  expect(highlightingFor(state, [latexTags.command])).not.toBeNull();
+  expect(selectedTheme({ kind: "system" }, false, saved.customThemes).id).toBe(
+    "githubLight",
+  );
+});
+
+test("rejects missing or duplicate custom palettes, CSS values and unreadable text", () => {
+  const item = copyPalette(catalogTheme("githubLight"));
+  const selection = { kind: "custom", id: item.id };
+  for (const customThemes of [
+    [],
+    [item, item],
+    [{ ...item, name: "   " }],
+    [{ ...item, accent: "var(--accent)" }],
+    [{ ...item, syntax: "#ffffffe0" }],
+    [{ ...item, foreground: item.background }],
+  ])
+    expect(
+      v.safeParse(appearanceSchema, { selection, customThemes }).success,
+    ).toBe(false);
 });

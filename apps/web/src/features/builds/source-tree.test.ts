@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { projectMetadataVersion } from "#/features/projects/metadata";
-import { InvalidSourcePathError } from "#/lib/storage";
+import { projectMetadataVersion } from "~/features/projects/metadata";
+import { InvalidSourcePathError } from "~/lib/storage";
 
 import { SourceTree, type TreeNode } from "./source-tree";
 

@@ -1,14 +1,16 @@
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createSignal, For, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
-import { Input } from "#/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
 import {
   createPrepaidCheckout,
   setPrepaidAutoRefill,
   type PrepaidOverview,
-} from "#/features/settings/billing";
+} from "~/features/settings/billing";
+
+import styles from "~/styles/settings.module.css";
 
 const meterNames = { storage: "Storage", compile: "Compilation", ai: "AI" };
 
@@ -63,14 +65,9 @@ export function PrepaidBilling(props: {
   }
 
   return (
-    <section
-      class="border-border bg-background text-foreground mt-6 grid gap-5 rounded-lg border p-5"
-      aria-labelledby="prepaid-heading"
-    >
+    <section class={styles.panel} aria-labelledby="prepaid-heading">
       <div>
-        <h2 id="prepaid-heading" class="text-lg font-semibold">
-          Usage and prepaid credit
-        </h2>
+        <h2 id="prepaid-heading">Usage and prepaid credit</h2>
         <p class="mt-2 text-sm">
           {money().format(props.billing.available)} available for overages
           across all three meters. Allowances reset{" "}
@@ -86,7 +83,6 @@ export function PrepaidBilling(props: {
           <p role="status">Waiting for Stripe to confirm your top-up.</p>
           <Button
             variant="outline"
-            class="secondary"
             type="button"
             disabled={pending()}
             onClick={() => void props.refresh()}
@@ -101,7 +97,7 @@ export function PrepaidBilling(props: {
         </p>
       </Show>
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-sm">
+        <table class="w-full min-w-[34rem] text-start text-sm">
           <thead class="border-border border-b">
             <tr>
               <th scope="col" class="py-2 pr-3 font-medium">
@@ -167,7 +163,7 @@ export function PrepaidBilling(props: {
           </p>
         )}
       </Show>
-      <div class="grid gap-6 md:grid-cols-2">
+      <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <form
           class="grid items-start gap-3"
           onSubmit={(event) => {
@@ -207,7 +203,6 @@ export function PrepaidBilling(props: {
               Amount ({props.billing.currency.toUpperCase()})
             </FieldLabel>
             <Input
-              class="input"
               name="amount"
               type="number"
               min="0.50"
@@ -216,18 +211,13 @@ export function PrepaidBilling(props: {
               required
             />
           </Field>
-          <Field class="flex items-center gap-2 text-sm">
-            <Checkbox name="saveCard" />
+          <Field class="flex flex-row items-center gap-2 text-sm">
+            <Switch name="saveCard" />
             <FieldLabel>
               Save this card for optional automatic top-ups
             </FieldLabel>
           </Field>
-          <Button
-            variant="outline"
-            class="primary justify-self-start"
-            type="submit"
-            disabled={pending()}
-          >
+          <Button class="justify-self-start" type="submit" disabled={pending()}>
             Continue to Stripe
           </Button>
         </form>
@@ -272,7 +262,6 @@ export function PrepaidBilling(props: {
                 Balance threshold ({props.billing.currency.toUpperCase()})
               </FieldLabel>
               <Input
-                class="input"
                 name="threshold"
                 type="number"
                 min="0"
@@ -291,7 +280,6 @@ export function PrepaidBilling(props: {
                 Refill amount ({props.billing.currency.toUpperCase()})
               </FieldLabel>
               <Input
-                class="input"
                 name="refill"
                 type="number"
                 min="0.50"
@@ -310,18 +298,12 @@ export function PrepaidBilling(props: {
               reaches the threshold.
             </p>
             <div class="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                class="primary"
-                type="submit"
-                disabled={pending()}
-              >
+              <Button type="submit" disabled={pending()}>
                 {enabled() ? "Save auto-refill" : "Enable auto-refill"}
               </Button>
               <Show when={enabled()}>
                 <Button
                   variant="outline"
-                  class="secondary"
                   type="button"
                   disabled={pending()}
                   onClick={() => {

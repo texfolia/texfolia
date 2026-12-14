@@ -2,19 +2,21 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
+import { Button } from "~/components/ui/button";
 import {
   usageRunFilterKeys,
   type UsageRunRequest,
-} from "#/features/billing/usage-analytics";
-import { formatUsd } from "#/features/billing/usage-format";
-import { SettingsFrame } from "#/features/settings/settings-frame";
+} from "~/features/billing/usage-analytics";
+import { formatUsd } from "~/features/billing/usage-format";
+import { SettingsFrame } from "~/features/settings/settings-frame";
 import {
   loadUsageRuns,
   readRunRequests,
   usageSearch,
-} from "#/features/settings/usage";
-import { UsageTable, usageUrl } from "#/features/settings/usage-table";
+} from "~/features/settings/usage";
+import { UsageTable, usageUrl } from "~/features/settings/usage-table";
+
+import styles from "~/styles/settings.module.css";
 
 const path = "/settings/usage/runs";
 const filterLabels = {
@@ -69,28 +71,29 @@ export default function UsageRuns() {
     threadId: null,
   };
   return (
-    <SettingsFrame>
-      <div class="grid gap-4">
-        <h1 class="text-2xl font-semibold">AI runs</h1>
-        <p class="text-sm">
-          {data().payerLabel} · {data().period.label}
-        </p>
-        <nav class="flex gap-3 text-sm" aria-label="AI runs">
-          <a
-            class="underline"
-            href={usageUrl("/settings/usage", location.search, reset)}
-          >
-            Usage overview
-          </a>
-          <a
-            class="underline"
-            href={usageUrl("/api/usage/runs/export", location.search, {
-              cursor: null,
-            })}
-          >
-            Download AI runs CSV
-          </a>
-        </nav>
+    <SettingsFrame title="AI runs">
+      <div class={styles.stack}>
+        <header class={styles.panel}>
+          <p class="text-sm">
+            {data().payerLabel} · {data().period.label}
+          </p>
+          <nav class="flex gap-3 text-sm" aria-label="AI runs">
+            <a
+              class="underline"
+              href={usageUrl("/settings/usage", location.search, reset)}
+            >
+              Usage overview
+            </a>
+            <a
+              class="underline"
+              href={usageUrl("/api/usage/runs/export", location.search, {
+                cursor: null,
+              })}
+            >
+              Download AI runs CSV
+            </a>
+          </nav>
+        </header>
         <Show when={Object.values(filters()).some(Boolean)}>
           <p class="text-sm">
             {usageRunFilterKeys
@@ -128,7 +131,6 @@ export default function UsageRuns() {
             formatUsd(run.chargedDollars),
             <Button
               variant="outline"
-              class="secondary"
               aria-label={`View requests for ${run.chatTitle || run.id}`}
               disabled={loading()}
               onClick={() => open(run.id, run.chatTitle || run.projectName)}
@@ -156,7 +158,7 @@ export default function UsageRuns() {
             <div class="grid gap-3">
               <Button
                 variant="outline"
-                class="secondary justify-self-start"
+                class="justify-self-start"
                 onClick={() => setDetails(undefined)}
               >
                 Close requests

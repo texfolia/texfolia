@@ -3,8 +3,8 @@ import * as v from "valibot";
 import {
   nodeNameSchema,
   sourcePathSchema,
-} from "#/features/projects/path-policy";
-import { sourceContentSchema } from "#/lib/storage";
+} from "~/features/projects/path-policy";
+import { sourceContentSchema } from "~/lib/storage";
 
 export { nodeNameSchema };
 

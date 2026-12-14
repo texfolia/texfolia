@@ -1,6 +1,6 @@
 import { and, eq, getColumns, inArray, isNull, sql } from "drizzle-orm";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   member,
   project,
@@ -9,8 +9,8 @@ import {
   projectShareLink,
   projectTeam,
   teamMember,
-} from "#/db/schema";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+} from "~/db/schema";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import {
   type ProjectAccessLevel,

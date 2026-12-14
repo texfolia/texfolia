@@ -1,13 +1,10 @@
-// Static metadata for curated workspace & editor themes. The root route
-// applies these colors before hydration, so this module must stay free of
-// CodeMirror, Zod, and other node_modules imports.
-
-export const themeCatalog = [
+const classicThemes = [
   {
     id: "dracula",
     name: "Dracula",
     mode: "dark",
     settings: {
+      syntax: "#ff79c6",
       background: "#282a36",
       foreground: "#f8f8f2",
       caret: "#f8f8f0",
@@ -24,6 +21,7 @@ export const themeCatalog = [
     name: "GitHub Dark",
     mode: "dark",
     settings: {
+      syntax: "#ff7b72",
       background: "#0d1117",
       foreground: "#c9d1d9",
       caret: "#c9d1d9",
@@ -37,6 +35,7 @@ export const themeCatalog = [
     name: "GitHub Light",
     mode: "light",
     settings: {
+      syntax: "#cf222e",
       background: "#fff",
       foreground: "#24292e",
       selection: "#BBDFFF",
@@ -50,6 +49,7 @@ export const themeCatalog = [
     name: "Gruvbox Dark",
     mode: "dark",
     settings: {
+      syntax: "#ff6452",
       background: "#282828",
       foreground: "#ebdbb2",
       caret: "#ebdbb2",
@@ -65,6 +65,7 @@ export const themeCatalog = [
     name: "Gruvbox Light",
     mode: "light",
     settings: {
+      syntax: "#9d0006",
       background: "#fbf1c7",
       foreground: "#3c3836",
       caret: "#af3a03",
@@ -81,6 +82,7 @@ export const themeCatalog = [
     name: "Nord",
     mode: "dark",
     settings: {
+      syntax: "#90b5de",
       background: "#2e3440",
       foreground: "#FFFFFF",
       caret: "#FFFFFF",
@@ -97,8 +99,9 @@ export const themeCatalog = [
     name: "Solarized Dark",
     mode: "dark",
     settings: {
+      syntax: "#b0c56b",
       background: "#002B36",
-      foreground: "#839496",
+      foreground: "#a7b6b9",
       caret: "#D30102",
       selection: "#004454AA",
       selectionMatch: "#004454AA",
@@ -113,8 +116,9 @@ export const themeCatalog = [
     name: "Solarized Light",
     mode: "light",
     settings: {
+      syntax: "#5e7100",
       background: "#FDF6E3",
-      foreground: "#657B83",
+      foreground: "#4b6169",
       caret: "#657B83",
       selection: "#EEE8D5",
       selectionMatch: "#EEE8D5",
@@ -129,8 +133,9 @@ export const themeCatalog = [
     name: "Tokyo Night",
     mode: "dark",
     settings: {
+      syntax: "#bb9af7",
       background: "#1a1b26",
-      foreground: "#787c99",
+      foreground: "#b0b9de",
       caret: "#c0caf5",
       selection: "#515c7e40",
       selectionMatch: "#16161e",
@@ -145,8 +150,9 @@ export const themeCatalog = [
     name: "Tokyo Night Day",
     mode: "light",
     settings: {
+      syntax: "#00628a",
       background: "#e1e2e7",
-      foreground: "#3760bf",
+      foreground: "#274992",
       caret: "#3760bf",
       selection: "#99a7df",
       selectionMatch: "#99a7df",
@@ -161,6 +167,7 @@ export const themeCatalog = [
     name: "VS Code Dark",
     mode: "dark",
     settings: {
+      syntax: "#71b9ef",
       background: "#1e1e1e",
       foreground: "#9cdcfe",
       caret: "#c6c6c6",
@@ -177,6 +184,7 @@ export const themeCatalog = [
     name: "VS Code Light",
     mode: "light",
     settings: {
+      syntax: "#0000ff",
       background: "#ffffff",
       foreground: "#383a42",
       caret: "#000",
@@ -186,6 +194,131 @@ export const themeCatalog = [
       gutterBackground: "#fff",
       gutterForeground: "#237893",
       gutterActiveForeground: "#0b216f",
+    },
+  },
+] as const;
+
+export type ClassicThemeId = (typeof classicThemes)[number]["id"];
+
+export const themeCatalog = [
+  ...classicThemes,
+  // https://catppuccin.com/palette/
+  {
+    id: "catppuccinLatte",
+    name: "Catppuccin Latte",
+    mode: "light",
+    settings: {
+      background: "#eff1f5",
+      foreground: "#4c4f69",
+      caret: "#8839ef",
+      syntax: "#8839ef",
+      string: "#1e66f5",
+      number: "#d20f39",
+    },
+  },
+  {
+    id: "catppuccinFrappe",
+    name: "Catppuccin Frappé",
+    mode: "dark",
+    settings: {
+      background: "#303446",
+      foreground: "#c6d0f5",
+      caret: "#8caaee",
+      syntax: "#ca9ee6",
+      string: "#a6d189",
+      number: "#ef9f76",
+    },
+  },
+  {
+    id: "catppuccinMacchiato",
+    name: "Catppuccin Macchiato",
+    mode: "dark",
+    settings: {
+      background: "#24273a",
+      foreground: "#cad3f5",
+      caret: "#8aadf4",
+      syntax: "#c6a0f6",
+      string: "#a6da95",
+      number: "#f5a97f",
+    },
+  },
+  {
+    id: "catppuccinMocha",
+    name: "Catppuccin Mocha",
+    mode: "dark",
+    settings: {
+      background: "#1e1e2e",
+      foreground: "#cdd6f4",
+      caret: "#89b4fa",
+      syntax: "#cba6f7",
+      string: "#a6e3a1",
+      number: "#fab387",
+    },
+  },
+  {
+    id: "midnight",
+    name: "Midnight",
+    mode: "dark",
+    settings: {
+      background: "#101523",
+      foreground: "#dce4fa",
+      caret: "#99b5ff",
+      syntax: "#d5aaff",
+    },
+  },
+  {
+    id: "evergreen",
+    name: "Evergreen",
+    mode: "dark",
+    settings: {
+      background: "#10231f",
+      foreground: "#d9ebe1",
+      caret: "#68dab0",
+      syntax: "#f4c48b",
+    },
+  },
+  {
+    id: "plum",
+    name: "Plum",
+    mode: "dark",
+    settings: {
+      background: "#231926",
+      foreground: "#f2dfef",
+      caret: "#f3a8cf",
+      syntax: "#c4b3ff",
+    },
+  },
+  {
+    id: "parchment",
+    name: "Parchment",
+    mode: "light",
+    settings: {
+      background: "#faf5e9",
+      foreground: "#393128",
+      caret: "#985225",
+      syntax: "#695292",
+    },
+  },
+  {
+    id: "glacier",
+    name: "Glacier",
+    mode: "light",
+    settings: {
+      background: "#f0f6fc",
+      foreground: "#1f3246",
+      caret: "#1b5eaa",
+      syntax: "#79509b",
+    },
+  },
+  {
+    id: "sage",
+    name: "Sage",
+    mode: "light",
+    settings: {
+      background: "#f1f6ef",
+      foreground: "#243c32",
+      caret: "#24674a",
+      syntax: "#914454",
     },
   },
 ] as const;

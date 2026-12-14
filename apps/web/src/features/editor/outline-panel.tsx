@@ -7,12 +7,12 @@ import {
 } from "@ui-sdk/solid/tree";
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
+import { Button } from "~/components/ui/button";
 import {
   projectOutline,
   type OutlineEntry,
-} from "#/features/editor/latex/analysis/outline";
-import { useProject } from "#/features/projects/project-provider";
+} from "~/features/editor/latex/analysis/outline";
+import { useProject } from "~/features/projects/project-provider";
 
 function entryKey(entry: OutlineEntry, index: number) {
   return `${entry.path}:${entry.line}:${index}`;

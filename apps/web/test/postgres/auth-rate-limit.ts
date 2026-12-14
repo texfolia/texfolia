@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 import { like } from "drizzle-orm";
 
-import { createDb } from "#/db";
-import { rateLimit } from "#/db/schema";
+import { createDb } from "~/db";
+import { rateLimit } from "~/db/schema";
 
 import { createAuth } from "../../src/lib/auth/auth";
 import { authFixtureBindings } from "../harness";

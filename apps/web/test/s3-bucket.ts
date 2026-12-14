@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
-import { r2Endpoint } from "#/lib/storage/buckets";
-import { s3Bucket } from "#/lib/storage/s3-bucket";
+import { r2Endpoint } from "~/lib/storage/buckets";
+import { s3Bucket } from "~/lib/storage/s3-bucket";
 
 // The S3 adapter against the MinIO that `bun run infra:start` runs, configured by
 // the web app's .env.

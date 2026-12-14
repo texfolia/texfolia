@@ -6,7 +6,7 @@ import {
   createShareLink,
   listShareLinks,
   revokeShareLink,
-} from "#/features/sharing/project-share-links.server";
+} from "~/features/sharing/project-share-links.server";
 import {
   createShareLinkSchema,
   grantProjectAccessSchema,
@@ -17,7 +17,7 @@ import {
   revokeTeamAccessSchema,
   setOrganizationRoleSchema,
   transferProjectSchema,
-} from "#/features/sharing/project-sharing.schema";
+} from "~/features/sharing/project-sharing.schema";
 import {
   getProjectAccess,
   grantProjectAccess,
@@ -25,11 +25,11 @@ import {
   revokeProjectAccess,
   revokeTeamAccess,
   setOrganizationRole,
-} from "#/features/sharing/project-sharing.server";
-import { transferProject } from "#/features/sharing/project-transfer.server";
-import { sharePath } from "#/features/sharing/share-token";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
-import { createEmailDelivery } from "#/lib/email/delivery";
+} from "~/features/sharing/project-sharing.server";
+import { transferProject } from "~/features/sharing/project-transfer.server";
+import { sharePath } from "~/features/sharing/share-token";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+import { createEmailDelivery } from "~/lib/email/delivery";
 
 async function shareContext(projectId: string) {
   const event = requestEvent();

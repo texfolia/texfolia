@@ -1,7 +1,7 @@
 import { renderHtml } from "@tanstack/markdown/html";
 import { createEffect, createSignal, Show } from "solid-js";
 
-import type { CollaborativeFile } from "#/features/collaboration/file";
+import type { CollaborativeFile } from "~/features/collaboration/file";
 
 import type { FileProfile } from "./file-profile";
 import type { SyncTexBox } from "./latex/synctex";

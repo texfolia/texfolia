@@ -3,10 +3,10 @@ import * as v from "valibot";
 import {
   compileSourcesSchema,
   type InlineCompileJob,
-} from "#/features/builds/compiler-protocol";
-import { compileEngineSchema } from "#/features/compile/engines";
-import { sourcePathSchema } from "#/features/projects/path-policy";
-import { hashSource } from "#/lib/storage";
+} from "~/features/builds/compiler-protocol";
+import { compileEngineSchema } from "~/features/compile/engines";
+import { sourcePathSchema } from "~/features/projects/path-policy";
+import { hashSource } from "~/lib/storage";
 
 // What a build compiles: the project as it is saved.
 export const buildInputSchema = v.object({

@@ -3,7 +3,7 @@ import {
   parseMarkdown,
   serializeMarkdown,
   serializeMarkdownBlock,
-} from "#/features/rich-text/markdown/convert";
+} from "~/features/rich-text/markdown/convert";
 
 import type { SourceFormat } from "./binding";
 

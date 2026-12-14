@@ -1,7 +1,21 @@
-import { ArrowUpRight, Menu, X } from "@lucide/solid";
-import type { ParentProps } from "solid-js";
+import { ArrowUpRight, ChevronDown, Menu } from "@lucide/solid";
+import { useLocation, useNavigate } from "@solidjs/router";
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+  NavigationMenuViewport,
+} from "@ui-sdk/solid/navigation-menu";
+import { createMemo, For, type ParentProps } from "solid-js";
 
-import { LogoMark } from "#/components/logo";
+import { LogoMark } from "~/components/logo";
+import { Button } from "~/components/ui/button";
+import { loadAccountId } from "~/lib/auth/flows";
+
+import marketing from "~/styles/marketing.module.css";
 
 export function Wordmark() {
   return (
@@ -15,91 +29,136 @@ export function Wordmark() {
   );
 }
 
-function ProductLinks(props: { onNavigate?: () => void }) {
+const products = [
+  {
+    href: "/#editor",
+    title: "Editor",
+    detail: "Write together and preview the PDF.",
+  },
+  {
+    href: "/#language-tools",
+    title: "Language tools",
+    detail: "Lint and format LaTeX as you type.",
+  },
+  {
+    href: "/#compile-api",
+    title: "Compile API",
+    detail: "Build PDFs from your application.",
+  },
+];
+
+function SiteNavigation() {
+  const location = useLocation();
+  const pricing = () => location.pathname === "/pricing";
   return (
-    <>
-      <a href="/#editor" target="_self" onClick={props.onNavigate}>
-        Editor
-      </a>
-      <a href="/#language-tools" target="_self" onClick={props.onNavigate}>
-        Language tools
-      </a>
-      <a href="/#compile-api" target="_self" onClick={props.onNavigate}>
-        Compile API
-      </a>
-      <a href="/pricing" onClick={props.onNavigate}>
-        Pricing
-      </a>
-      <a
-        href="https://docs.texfolia.com/"
-        onClick={props.onNavigate}
-        class="inline-flex items-center gap-1"
-      >
-        Docs{" "}
-        <ArrowUpRight class="size-3.5" strokeWidth={1.75} aria-hidden="true" />
-      </a>
-    </>
+    <NavigationMenu aria-label="Main" class={marketing.navigation}>
+      <NavigationMenuList>
+        <NavigationMenuItem value="product">
+          <NavigationMenuTrigger>
+            <span class="hidden sm:inline">Product</span>
+            <ChevronDown
+              class="hidden size-3.5 sm:block"
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+            <span class="sr-only sm:hidden">Navigation menu</span>
+            <Menu
+              class="size-5 sm:hidden"
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
+          </NavigationMenuTrigger>
+          <NavigationMenuContent keepMounted>
+            <ul>
+              <For each={products}>
+                {(product) => (
+                  <li>
+                    <NavigationMenuLink href={product.href} target="_self">
+                      <span>{product.title}</span>
+                      <span>{product.detail}</span>
+                    </NavigationMenuLink>
+                  </li>
+                )}
+              </For>
+              <li class="border-border mt-1 border-t pt-1 sm:hidden">
+                <NavigationMenuLink href="/pricing" current={pricing()}>
+                  Pricing
+                </NavigationMenuLink>
+              </li>
+              <li class="sm:hidden">
+                <NavigationMenuLink href="https://docs.texfolia.com/">
+                  Docs
+                </NavigationMenuLink>
+              </li>
+            </ul>
+          </NavigationMenuContent>
+        </NavigationMenuItem>
+        <NavigationMenuItem class="hidden sm:block">
+          <NavigationMenuLink href="/pricing" current={pricing()}>
+            Pricing
+          </NavigationMenuLink>
+        </NavigationMenuItem>
+        <NavigationMenuItem class="hidden sm:block">
+          <NavigationMenuLink href="https://docs.texfolia.com/">
+            Docs
+            <ArrowUpRight
+              class="size-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </NavigationMenuLink>
+        </NavigationMenuItem>
+      </NavigationMenuList>
+      <NavigationMenuViewport sideOffset={10} collisionPadding={12} />
+    </NavigationMenu>
   );
 }
 
 export function SiteLayout(props: ParentProps) {
-  let menu: HTMLDivElement | undefined;
+  const signedIn = createMemo(() => loadAccountId());
+  const navigate = useNavigate();
   return (
-    <div class="site dark flex min-h-dvh flex-col">
-      <a
-        href="#main"
-        target="_self"
-        class="site-button absolute -top-20 left-4 z-10 focus:top-3"
+    <div class={[marketing.site, "flex min-h-dvh flex-col"]}>
+      <Button
+        class="absolute -top-20 left-4 z-10 focus:top-3"
+        render={(props) => (
+          <a {...props} href="#main" target="_self">
+            {props.children}
+          </a>
+        )}
       >
         Skip to content
-      </a>
-      <header class="site-width border-border flex h-16 items-center justify-between border-b md:h-[4.5rem]">
+      </Button>
+      <header
+        class={[
+          marketing.width,
+          "border-border flex h-16 items-center gap-2 border-b sm:h-18 sm:gap-8",
+        ]}
+      >
         <Wordmark />
-        <nav
-          aria-label="Main"
-          class="site-links flex items-center gap-4 text-sm md:gap-7 lg:gap-9 lg:text-[0.9375rem]"
+        <SiteNavigation />
+        <Button
+          size="lg"
+          class="sm:ms-auto"
+          onClick={() => navigate(signedIn() ? "/projects" : "/login")}
         >
-          <div class="hidden items-center gap-6 md:flex lg:gap-9">
-            <ProductLinks />
-          </div>
-          <a href="/login" class="border-border md:border-l md:pl-7 lg:pl-9">
-            Sign in
-          </a>
-          <button
-            type="button"
-            popovertarget="site-menu"
-            aria-label="Navigation menu"
-            class="group hover:bg-muted -mr-2 grid size-10 place-items-center rounded-md md:hidden"
-          >
-            <Menu
-              class="size-5 group-has-[+_:popover-open]:hidden"
-              aria-hidden="true"
-            />
-            <X
-              class="hidden size-5 group-has-[+_:popover-open]:block"
-              aria-hidden="true"
-            />
-          </button>
-          <div
-            id="site-menu"
-            popover="auto"
-            ref={(element) => {
-              menu = element;
-            }}
-            class="border-border bg-background inset-x-0 top-16 m-0 max-h-[calc(100dvh-4rem)] w-full overflow-auto overscroll-contain border-b text-base text-inherit md:hidden"
-          >
-            <div class="site-width grid py-3 [&>a]:py-3">
-              <ProductLinks onNavigate={() => menu?.hidePopover()} />
-            </div>
-          </div>
-        </nav>
+          {signedIn() ? "Projects" : "Sign in"}
+        </Button>
       </header>
       {props.children}
-      <footer class="site-width border-border mt-auto flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-t py-9">
+      <footer
+        class={[
+          marketing.width,
+          "border-border mt-auto flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-t py-9",
+        ]}
+      >
         <Wordmark />
         <nav
           aria-label="Footer"
-          class="site-links flex flex-wrap gap-x-6 gap-y-4 text-sm sm:gap-x-8"
+          class={[
+            marketing.links,
+            "flex flex-wrap gap-x-6 gap-y-4 text-sm sm:gap-x-8",
+          ]}
         >
           <a href="https://docs.texfolia.com/">Docs</a>
           <a href="/pricing">Pricing</a>

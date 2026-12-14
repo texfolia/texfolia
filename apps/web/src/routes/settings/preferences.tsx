@@ -1,43 +1,35 @@
 import { useHead } from "@solidjs/web";
-import { Field, FieldLabel } from "@ui-sdk/solid/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/solid/select";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Checkbox } from "#/components/ui/checkbox";
-import { Input } from "#/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
 import {
   editorKeymapLabels,
   editorKeymaps,
-} from "#/features/editor/keymaps/keymaps";
-import { isThemeId, themeCatalog } from "#/features/editor/themes/themes";
-import { holdAccountSettings } from "#/features/settings/account-settings.browser";
-import { loadSettingsUser } from "#/features/settings/session";
-import { SettingsFrame } from "#/features/settings/settings-frame";
-import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+} from "~/features/editor/keymaps/keymaps";
+import { useTheme } from "~/features/editor/themes/theme-provider";
+import { loadSettingsUser } from "~/features/settings/session";
+import {
+  SettingsFrame,
+  SettingsGroup,
+  SettingsItem,
+} from "~/features/settings/settings-frame";
+import { SettingsSelect } from "~/features/settings/settings-select";
+import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 import {
   autoCompileDelays,
-  defaultSettings,
   editorFontSizes,
   editorLintDelays,
-  type Settings,
-} from "#/features/settings/settings.schema";
+} from "~/features/settings/settings.schema";
+import { ThemeSetting } from "~/features/settings/theme-setting";
+
+import styles from "~/styles/settings.module.css";
 
 const keymapOptions = editorKeymaps.map((value) => ({
   value,
   label: editorKeymapLabels[value],
 }));
-const themeOptions = [
-  { value: "system", label: "System" },
-  ...themeCatalog.map((theme) => ({ value: theme.id, label: theme.name })),
-];
 const lintOptions = editorLintDelays.map((value) => ({
   value: String(value),
   label: value === 0 ? "Immediately" : `${value} ms`,
@@ -47,80 +39,18 @@ const idleOptions = autoCompileDelays.map((value) => ({
   label: value === 0 ? "Off" : `${value} s`,
 }));
 
-function PreferenceSelect(props: {
-  name: string;
-  label: string;
-  current: string;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <Select
-      name={props.name}
-      defaultValue={props.current}
-      items={props.options}
-    >
-      <SelectLabel>{props.label}</SelectLabel>
-      <SelectTrigger class="secondary">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent class="border-border bg-background text-foreground z-50 rounded border p-2 shadow">
-        <For each={props.options}>
-          {(entry) => (
-            <SelectItem
-              class="data-highlighted:bg-muted cursor-default px-2 py-1"
-              value={entry.value}
-            >
-              {entry.label}
-            </SelectItem>
-          )}
-        </For>
-      </SelectContent>
-    </Select>
-  );
-}
-
-function PreferencesForm(props: { userId: string }) {
-  const [settings, setSettings] = createSignal<Settings>(defaultSettings);
-  const [ready, setReady] = createSignal(false);
+function PreferencesForm(props: { store: AccountSettingsStore }) {
+  const settings = () => props.store.get();
   const [saving, setSaving] = createSignal(false);
   const [status, setStatus] = createSignal("");
-  let store: AccountSettingsStore | undefined;
-
-  onSettled(() => {
-    const hold = holdAccountSettings(props.userId);
-    store = hold.account.store;
-    const sync = () => {
-      if (!store) return;
-      setSettings(store.get());
-      setReady(store.isLoaded());
-    };
-    const unsubscribe = store.subscribe(sync);
-    sync();
-    return () => {
-      unsubscribe();
-      hold.release();
-    };
-  });
-
   async function save(form: FormData) {
-    if (!store || !ready() || saving()) return;
+    if (saving()) return;
     setSaving(true);
     setStatus("");
     try {
-      const current = store.get();
-      const rawTheme = form.get("theme");
-      const selection =
-        rawTheme === "system"
-          ? ({ kind: "system" } as const)
-          : isThemeId(rawTheme)
-            ? ({ kind: "theme", id: rawTheme } as const)
-            : current.appearance.selection;
-      await store.save({
+      const current = settings();
+      await props.store.save({
         ...current,
-        appearance: {
-          ...current.appearance,
-          selection,
-        },
         editor: {
           ...current.editor,
           fontSize: Number(form.get("fontSize")),
@@ -155,122 +85,111 @@ function PreferencesForm(props: { userId: string }) {
   }
 
   return (
-    <>
-      <h1 class="text-3xl font-semibold">Preferences</h1>
-      <Show
-        when={ready()}
-        fallback={
-          <p class="mt-4" role="status">
-            Loading preferences…
-          </p>
-        }
-      >
-        <form
-          class="mt-5 grid max-w-sm gap-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save(new FormData(event.currentTarget));
-          }}
-        >
-          <Field class="grid gap-2">
-            <FieldLabel>Source editor font size</FieldLabel>
+    <form
+      class={styles.stack}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save(new FormData(event.currentTarget));
+      }}
+    >
+      <SettingsGroup title="Editor">
+        <SettingsItem label="Source editor font size">
+          <div class="relative w-24 shrink-0">
             <Input
+              class="pe-9 tabular-nums"
               name="fontSize"
-              class="input"
               type="number"
               min={editorFontSizes.min}
               max={editorFontSizes.max}
               defaultValue={String(settings().editor.fontSize)}
               required
             />
-          </Field>
-          <div class="grid gap-2">
-            <PreferenceSelect
-              name="theme"
-              label="Editor theme"
-              current={(() => {
-                const selection = settings().appearance.selection;
-                return selection.kind === "system" ? "system" : selection.id;
-              })()}
-              options={themeOptions}
-            />
+            <span
+              class="text-muted-foreground pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs"
+              aria-hidden="true"
+            >
+              px
+            </span>
           </div>
-          <div class="grid gap-2">
-            <PreferenceSelect
-              name="keymap"
-              label="Editor keymap"
-              current={settings().editor.keymap}
-              options={keymapOptions}
-            />
-          </div>
-          <div class="grid gap-2">
-            <PreferenceSelect
-              name="lintDelay"
-              label="Lint delay"
-              current={String(settings().editor.lintDelay)}
-              options={lintOptions}
-            />
-          </div>
-          <Field class="flex items-center gap-3">
-            <Checkbox
-              name="onSave"
-              defaultChecked={settings().compile.onSave}
-            />
-            <FieldLabel>Compile on save</FieldLabel>
-          </Field>
-          <Field class="flex items-center gap-3">
-            <Checkbox
-              name="fastPreview"
-              defaultChecked={settings().compile.fastPreview}
-            />
-            <FieldLabel>Fast PDF preview</FieldLabel>
-          </Field>
-          <div class="grid gap-2">
-            <PreferenceSelect
-              name="afterIdle"
-              label="Compile after inactivity"
-              current={String(settings().compile.afterIdle)}
-              options={idleOptions}
-            />
-          </div>
-          <Field class="flex items-center gap-3">
-            <Checkbox
-              name="wrapLines"
-              defaultChecked={settings().editor.wrapLines}
-            />
-            <FieldLabel>Wrap long lines</FieldLabel>
-          </Field>
-          <Field class="flex items-center gap-3">
-            <Checkbox
-              name="equationPreview"
-              defaultChecked={settings().editor.equationPreview}
-            />
-            <FieldLabel>Inline equation preview</FieldLabel>
-          </Field>
-          <Button
-            variant="outline"
-            class="primary"
-            type="submit"
-            disabled={saving()}
-          >
-            Save preferences
-          </Button>
-          <p class="text-sm" role="status">
-            {status()}
-          </p>
-        </form>
-      </Show>
-    </>
+        </SettingsItem>
+        <SettingsSelect
+          name="keymap"
+          label="Editor keymap"
+          current={settings().editor.keymap}
+          options={keymapOptions}
+        />
+        <SettingsSelect
+          name="lintDelay"
+          label="Lint delay"
+          description="How long to wait after typing before checking for problems."
+          current={String(settings().editor.lintDelay)}
+          options={lintOptions}
+        />
+        <SettingsItem label="Wrap long lines">
+          <Switch
+            name="wrapLines"
+            defaultChecked={settings().editor.wrapLines}
+          />
+        </SettingsItem>
+        <SettingsItem
+          label="Inline equation preview"
+          description="Show rendered math next to the equation under your cursor."
+        >
+          <Switch
+            name="equationPreview"
+            defaultChecked={settings().editor.equationPreview}
+          />
+        </SettingsItem>
+      </SettingsGroup>
+      <SettingsGroup title="Compilation">
+        <SettingsItem label="Compile on save">
+          <Switch name="onSave" defaultChecked={settings().compile.onSave} />
+        </SettingsItem>
+        <SettingsSelect
+          name="afterIdle"
+          label="Compile after inactivity"
+          current={String(settings().compile.afterIdle)}
+          options={idleOptions}
+        />
+        <SettingsItem
+          label="Fast PDF preview"
+          description="Show the first PDF while references finish compiling."
+        >
+          <Switch
+            name="fastPreview"
+            defaultChecked={settings().compile.fastPreview}
+          />
+        </SettingsItem>
+      </SettingsGroup>
+      <div class={styles.actions}>
+        <p role="status">{status()}</p>
+        <Button type="submit" disabled={saving()}>
+          Save preferences
+        </Button>
+      </div>
+    </form>
   );
 }
 
 export default function Preferences() {
   useHead({ tag: "title", props: { children: "Preferences | Texfolia" } });
-  const account = createMemo(() => loadSettingsUser("/settings/preferences"));
+  const { store } = useTheme();
+  const user = createMemo(() => loadSettingsUser("/settings/preferences"));
   return (
-    <SettingsFrame>
-      <Show when={account()?.id} keyed>
-        {(id) => <PreferencesForm userId={id} />}
+    <SettingsFrame title="Preferences">
+      <Show
+        when={user() && store()}
+        keyed
+        fallback={<p role="status">Loading preferences…</p>}
+      >
+        {(account) => (
+          <>
+            <SettingsGroup title="Appearance">
+              <ThemeSetting />
+            </SettingsGroup>
+            <PreferencesForm store={account} />
+          </>
+        )}
       </Show>
     </SettingsFrame>
   );

@@ -20,9 +20,9 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import { useAgentThreads } from "#/features/ai/agent-threads";
-import type { AssistantThread } from "#/features/ai/threads";
-import { useProject } from "#/features/projects/project-provider";
+import { useAgentThreads } from "~/features/ai/agent-threads";
+import type { AssistantThread } from "~/features/ai/threads";
+import { useProject } from "~/features/projects/project-provider";
 
 // A row's height before it's measured: a title line and a detail line.
 const rowEstimate = 48;

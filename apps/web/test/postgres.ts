@@ -8,7 +8,7 @@ import {
   project,
   projectCollaborator,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 
 import { createProjectNode } from "../src/features/projects/nodes.server";
 import {

@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { compileLimitMessage } from "#/features/billing/plan-limit-messages";
+import { compileLimitMessage } from "~/features/billing/plan-limit-messages";
 import {
   compileArchiveType,
   compileHeaders,
@@ -12,13 +12,13 @@ import {
   readCompilePlacement,
   readCompileRejection,
   readCompileResponse,
-} from "#/features/builds/compiler-protocol";
-import type { CompileEngine } from "#/features/compile/engines";
+} from "~/features/builds/compiler-protocol";
+import type { CompileEngine } from "~/features/compile/engines";
 import {
   type EngineTiming,
   engineTimingSchema,
   unknownEngineTiming,
-} from "#/features/compile/telemetry-schema";
+} from "~/features/compile/telemetry-schema";
 
 import { pdfPath } from "./artifacts";
 import type { BuildInput, InlineBuildInput } from "./build-input";

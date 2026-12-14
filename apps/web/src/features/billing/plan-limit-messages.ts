@@ -1,4 +1,4 @@
-import { mebibyte, plans, type ProductPlan } from "#/features/billing/plans";
+import { mebibyte, plans, type ProductPlan } from "~/features/billing/plans";
 
 export const planUpgradePrompt = "Compare plans to upgrade.";
 

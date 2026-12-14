@@ -5,15 +5,15 @@ import { betterAuth } from "better-auth";
 import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
-import * as schema from "#/db/schema";
-import { aiEntitlement, compilePlan } from "#/features/billing/entitlements";
-import { reconcileTeamSeats } from "#/features/billing/seats";
+import * as schema from "~/db/schema";
+import { aiEntitlement, compilePlan } from "~/features/billing/entitlements";
+import { reconcileTeamSeats } from "~/features/billing/seats";
 import {
   createBillingPlugin,
   enforceBillingScope,
   isStripeAutomaticTaxEnabled,
-} from "#/features/billing/stripe";
-import { createOrganizationPlugin } from "#/lib/auth/organization-auth";
+} from "~/features/billing/stripe";
+import { createOrganizationPlugin } from "~/lib/auth/organization-auth";
 
 import { testDatabase } from "./test-database";
 

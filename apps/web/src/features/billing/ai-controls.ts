@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   aiOrganizationMember,
   aiOrganizationSettings,
@@ -8,12 +8,12 @@ import {
   aiRun,
   member,
   user,
-} from "#/db/schema";
+} from "~/db/schema";
 import {
   hasOrgRole,
   isOrgAdmin,
   mainOrgRole,
-} from "#/lib/auth/organization-roles";
+} from "~/lib/auth/organization-roles";
 
 import {
   aiPayerFilter,

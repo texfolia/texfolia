@@ -1,20 +1,20 @@
 import type { CompletionSource } from "@codemirror/autocomplete";
 import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import type { CollaborativeFile } from "#/features/collaboration/file";
-import type { FileDiagnostic } from "#/features/editor/latex/analysis/analysis";
+import { Button } from "~/components/ui/button";
+import type { CollaborativeFile } from "~/features/collaboration/file";
+import type { FileDiagnostic } from "~/features/editor/latex/analysis/analysis";
 import {
   SourceEditor,
   type SourceReveal,
-} from "#/features/editor/source-editor";
-import type { CommentSelection } from "#/features/projects/comments";
-import type { MemberProject } from "#/features/projects/load";
-import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+} from "~/features/editor/source-editor";
+import type { CommentSelection } from "~/features/projects/comments";
+import type { MemberProject } from "~/features/projects/load";
+import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 
 import type { FileProfile } from "./file-profile";
 
-const VisualEditor = lazy(() => import("#/features/editor/visual-editor"));
+const VisualEditor = lazy(() => import("~/features/editor/visual-editor"));
 
 export function Editor(props: {
   file: CollaborativeFile;

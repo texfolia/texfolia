@@ -2,12 +2,14 @@ import { ChevronLeft, ChevronRight, Download } from "@lucide/solid";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
-import { DockPanelTools } from "#/components/dock/dock";
+import { DockPanelTools } from "~/components/dock/dock";
 import {
   rotatePdfPoint,
   type SyncTexBox,
-} from "#/features/editor/latex/synctex";
-import { downloadFile } from "#/lib/storage/browser";
+} from "~/features/editor/latex/synctex";
+import { downloadFile } from "~/lib/storage/browser";
+
+import workspace from "~/styles/workspace.module.css";
 
 export function PdfViewer(props: {
   pdf: File;
@@ -117,7 +119,7 @@ export function PdfViewer(props: {
       aria-label="PDF preview"
     >
       <DockPanelTools>
-        <Toolbar class="file-tools" aria-label="PDF tools">
+        <Toolbar class={workspace.fileTools} aria-label="PDF tools">
           <ToolbarButton
             aria-label="Previous"
             title="Previous page"

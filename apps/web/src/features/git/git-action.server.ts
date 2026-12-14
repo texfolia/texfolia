@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { user as userTable } from "#/db/schema";
+import type { Db } from "~/db";
+import { user as userTable } from "~/db/schema";
 
 import { type GitAction, gitActionSchema, type GitResult } from "./schema";
 

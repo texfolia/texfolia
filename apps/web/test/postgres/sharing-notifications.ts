@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 
 import { eq, inArray } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { member, organization, project, sharingLimit, user } from "#/db/schema";
+import type { Db } from "~/db";
+import { member, organization, project, sharingLimit, user } from "~/db/schema";
 
 import { createProject } from "../../src/features/projects/projects.server";
 import {

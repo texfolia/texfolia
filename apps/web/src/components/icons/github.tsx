@@ -1,4 +1,4 @@
-import githubSvg from "#/assets/brands/github.svg?raw";
+import githubSvg from "~/assets/brands/github.svg?raw";
 
 export function GitHubIcon(props: { class?: string }) {
   return (

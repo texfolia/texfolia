@@ -2,23 +2,23 @@ import type { createAuthMiddleware } from "better-auth/api";
 import { organization } from "better-auth/plugins/organization";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { forgetCompilePlans } from "#/features/builds/plans.server";
+import type { Db } from "~/db";
+import { forgetCompilePlans } from "~/features/builds/plans.server";
 import {
   type deletionNotice,
   invalidateOrganizationAccess,
   type LiveProjects,
   type teamAccessNotice,
-} from "#/features/projects/live";
+} from "~/features/projects/live";
 import {
   assertAccountDeletable,
   assertOrganizationPolicy,
   maxTeamsPerOrganization,
   organizationRoles,
   syncSeats,
-} from "#/lib/auth/organization-policy";
-import type { DeliverEmail } from "#/lib/email/delivery";
-import { invitationEmail } from "#/lib/email/messages";
+} from "~/lib/auth/organization-policy";
+import type { DeliverEmail } from "~/lib/email/delivery";
+import { invitationEmail } from "~/lib/email/messages";
 
 // Better Auth hooks for organizations: their roles and teams,
 // and revoking access when someone leaves. createAuth installs them.

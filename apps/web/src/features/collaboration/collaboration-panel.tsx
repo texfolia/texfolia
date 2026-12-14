@@ -3,16 +3,16 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import type { CommentAnchor } from "#/features/collaboration/comments/anchor";
-import { maxCommentLength } from "#/features/collaboration/comments/project-comments.schema";
-import { renderPlainTextMentions } from "#/features/collaboration/mentions/tokens";
+import { Button } from "~/components/ui/button";
+import type { CommentAnchor } from "~/features/collaboration/comments/anchor";
+import { maxCommentLength } from "~/features/collaboration/comments/project-comments.schema";
+import { renderPlainTextMentions } from "~/features/collaboration/mentions/tokens";
 import {
   changeComment,
   loadComments,
   type CommentAction,
   type CommentSelection,
-} from "#/features/projects/comments";
+} from "~/features/projects/comments";
 
 function CommentForm(props: {
   label: string;

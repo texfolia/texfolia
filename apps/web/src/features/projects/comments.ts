@@ -10,7 +10,7 @@ import {
   replyToCommentThreadSchema,
   resolveCommentThreadSchema,
   updateCommentSchema,
-} from "#/features/collaboration/comments/project-comments.schema";
+} from "~/features/collaboration/comments/project-comments.schema";
 import {
   createCommentThread,
   deleteComment,
@@ -19,9 +19,9 @@ import {
   replyToCommentThread,
   resolveCommentThread,
   updateComment,
-} from "#/features/collaboration/comments/project-comments.server";
-import { loginRedirect, readSession, requestEvent } from "#/lib/auth/session";
-import { createEmailDelivery } from "#/lib/email/delivery";
+} from "~/features/collaboration/comments/project-comments.server";
+import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+import { createEmailDelivery } from "~/lib/email/delivery";
 
 async function commentSession(projectId: string) {
   const event = requestEvent();

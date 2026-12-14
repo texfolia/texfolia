@@ -2,8 +2,8 @@ import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { aiMessage, aiThread, user } from "#/db/schema";
+import type { Db } from "~/db";
+import { aiMessage, aiThread, user } from "~/db/schema";
 
 import { AiError } from "./schema";
 import {

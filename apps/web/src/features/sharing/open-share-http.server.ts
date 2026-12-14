@@ -1,4 +1,4 @@
-import type { WebRequestContext } from "#/lib/web-request.server";
+import type { WebRequestContext } from "~/lib/web-request.server";
 
 import { shareTokenPattern } from "./share-token";
 
@@ -21,9 +21,9 @@ export async function openShareLink({
     { CollaboratorLimitError },
   ] = await Promise.all([
     import("cloudflare:workers"),
-    import("#/features/sharing/project-share-links.server"),
-    import("#/features/sharing/share-cookie.server"),
-    import("#/features/sharing/collaborator-limits.server"),
+    import("~/features/sharing/project-share-links.server"),
+    import("~/features/sharing/share-cookie.server"),
+    import("~/features/sharing/collaborator-limits.server"),
   ]);
   const session = await context.auth.api.getSession({
     headers: request.headers,

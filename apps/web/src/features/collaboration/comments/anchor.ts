@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 
-import { decodeSource, encodeSource } from "#/lib/storage";
+import { decodeSource, encodeSource } from "~/lib/storage";
 
 export type CommentAnchor = { anchorStart: string; anchorEnd: string };
 

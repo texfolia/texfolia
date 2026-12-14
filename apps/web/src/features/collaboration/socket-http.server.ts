@@ -5,9 +5,9 @@ import {
   maxNameLength,
   multiplexCollaborationProtocol,
   protocolSearchParam,
-} from "#/features/collaboration/protocol";
-import { requestPrincipal } from "#/lib/auth/request-principal.server";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+} from "~/features/collaboration/protocol";
+import { requestPrincipal } from "~/lib/auth/request-principal.server";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 export const handlers: Record<"GET", WebHttpHandler<"projectId">> = {
   GET: async ({ request, context, params }) => {

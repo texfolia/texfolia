@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { createDb } from "#/db";
-import { project, projectNode, user } from "#/db/schema";
+import { createDb } from "~/db";
+import { project, projectNode, user } from "~/db/schema";
 import {
   compileArchiveType,
   compileHeaders,
@@ -10,13 +10,13 @@ import {
   encodeCompileHeaders,
   readCompilePlacement,
   readCompileResponse,
-} from "#/features/builds/compiler-protocol";
-import { readSourceTree } from "#/features/builds/source-tree";
-import type { CompileEngine } from "#/features/compile/engines";
-import { engineTimingSchema } from "#/features/compile/telemetry-schema";
-import { hashSource } from "#/lib/storage";
-import { r2Endpoint } from "#/lib/storage/buckets";
-import { s3Bucket } from "#/lib/storage/s3-bucket";
+} from "~/features/builds/compiler-protocol";
+import { readSourceTree } from "~/features/builds/source-tree";
+import type { CompileEngine } from "~/features/compile/engines";
+import { engineTimingSchema } from "~/features/compile/telemetry-schema";
+import { hashSource } from "~/lib/storage";
+import { r2Endpoint } from "~/lib/storage/buckets";
+import { s3Bucket } from "~/lib/storage/s3-bucket";
 
 // Saves projects to Postgres and MinIO and compiles them through the Go
 // service, listing their sources as the app does.

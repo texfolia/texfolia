@@ -1,12 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   oauthAccessToken,
   oauthClient,
   oauthConsent,
   oauthRefreshToken,
-} from "#/db/schema";
+} from "~/db/schema";
 
 import { writeScope } from "./oauth";
 

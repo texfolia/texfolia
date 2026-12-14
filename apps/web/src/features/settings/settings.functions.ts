@@ -1,26 +1,44 @@
-import type { Appearance } from "#/features/editor/themes/appearance";
+import * as v from "valibot";
+
+import { parseSavedAppearance } from "~/features/editor/themes/appearance";
+import { appearanceStorageKey } from "~/features/editor/themes/themes";
 
 import {
   defaultSettings,
   parseSettings,
+  settingsSchema,
   type Settings,
 } from "./settings.schema";
 
 export type AccountSettingsStore = {
-  /** The settings in effect, with any theme being previewed. */
   get(): Settings;
-  saved(): Settings;
-  previewTheme(selection: Appearance["selection"] | null): void;
   isLoaded(): boolean;
   subscribe(listener: () => void): () => void;
   save(next: Settings): Promise<void>;
   refresh(): Promise<void>;
 };
 
-export function createSettingsStore(): AccountSettingsStore {
+export function createSettingsStore(userId: string): AccountSettingsStore {
   let current: Settings = defaultSettings;
+  const key = appearanceStorageKey(userId);
+  try {
+    const cached = localStorage.getItem(key);
+    if (cached)
+      current = {
+        ...defaultSettings,
+        appearance: parseSavedAppearance(JSON.parse(cached)),
+      };
+  } catch {
+    // Storage can be disabled.
+  }
+  function remember(settings: Settings) {
+    try {
+      localStorage.setItem(key, JSON.stringify(settings.appearance));
+    } catch {
+      // Account settings still work without local storage.
+    }
+  }
   let loaded = false;
-  let preview: Appearance["selection"] | null = null;
   const listeners = new Set<() => void>();
 
   const notify = () => {
@@ -35,6 +53,7 @@ export function createSettingsStore(): AccountSettingsStore {
       });
       if (response.ok) {
         current = parseSettings(await response.json());
+        remember(current);
       }
     } catch {
       // Keep defaults or last known value offline.
@@ -45,33 +64,31 @@ export function createSettingsStore(): AccountSettingsStore {
   }
 
   async function save(next: Settings) {
-    const parsed = parseSettings(next);
+    const parsed = v.parse(settingsSchema, next);
+    const previous = current;
     current = parsed;
     loaded = true;
     notify();
-    const response = await fetch("/api/account/settings", {
-      method: "PUT",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parsed),
-    });
-    if (!response.ok) throw new Error("Could not save settings");
+    try {
+      const response = await fetch("/api/account/settings", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      if (!response.ok) throw new Error("Could not save settings");
+      if (current === parsed) remember(parsed);
+    } catch (error) {
+      if (current === parsed) {
+        current = previous;
+        notify();
+      }
+      throw error;
+    }
   }
 
   return {
-    get: () =>
-      preview
-        ? {
-            ...current,
-            appearance: { ...current.appearance, selection: preview },
-          }
-        : current,
-    saved: () => current,
-    previewTheme(selection) {
-      if (selection === preview) return;
-      preview = selection;
-      notify();
-    },
+    get: () => current,
     isLoaded: () => loaded,
     subscribe(listener) {
       listeners.add(listener);

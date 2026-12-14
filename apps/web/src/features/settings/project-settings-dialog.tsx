@@ -18,13 +18,12 @@ import {
   DialogTrigger,
 } from "@ui-sdk/solid/dialog";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/solid/field";
-import { Input, InputClear, InputGroup } from "@ui-sdk/solid/input";
+import { InputClear, InputGroup } from "@ui-sdk/solid/input";
 import {
   NumberInput,
   NumberInputControl,
   NumberInputGroup,
 } from "@ui-sdk/solid/number-input";
-import { createParts } from "@ui-sdk/solid/primitive";
 import {
   Select,
   SelectContent,
@@ -43,26 +42,21 @@ import {
   Switch as Choose,
 } from "solid-js";
 
-import { Button } from "#/components/ui/button";
-import { Switch } from "#/components/ui/switch";
-import { defaultCompileEngine } from "#/features/compile/engines";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
+import { defaultCompileEngine } from "~/features/compile/engines";
 import {
   editorKeymapLabels,
   editorKeymaps,
-} from "#/features/editor/keymaps/keymaps";
-import { defaultFormatSettings } from "#/features/editor/latex/format";
-import { spellingLanguageLabels } from "#/features/editor/spelling/languages";
-import type { Appearance } from "#/features/editor/themes/appearance";
-import {
-  catalogTheme,
-  isThemeId,
-  themeCatalog,
-} from "#/features/editor/themes/themes";
+} from "~/features/editor/keymaps/keymaps";
+import { defaultFormatSettings } from "~/features/editor/latex/format";
+import { spellingLanguageLabels } from "~/features/editor/spelling/languages";
 import {
   isMainFileCandidate,
   projectMainFile,
-} from "#/features/projects/main-file";
-import { useProject } from "#/features/projects/project-provider";
+} from "~/features/projects/main-file";
+import { useProject } from "~/features/projects/project-provider";
 
 import {
   searchSettings,
@@ -76,18 +70,13 @@ import {
   editorLintDelays,
   type Settings,
 } from "./settings.schema";
-import { themePicker } from "./theme-picker";
+import { ThemeSetting } from "./theme-setting";
 
 export const createSettingsDialogController = () =>
   createDialogController<undefined>();
 export type SettingsDialogController = ReturnType<
   typeof createSettingsDialogController
 >;
-
-const { Root: ThemePickerRoot, Option: ThemePickerOption } = createParts(
-  themePicker,
-  { root: "div", option: "button" },
-);
 
 type Option = { value: string; label: string };
 
@@ -123,28 +112,6 @@ const tabcharOptions: Option[] = [
   { value: "tab", label: "Tabs" },
 ];
 
-const themeLabels: Record<string, string> = {
-  system: "System",
-  ...Object.fromEntries(themeCatalog.map((theme) => [theme.id, theme.name])),
-};
-const themeKey = (selection: Appearance["selection"]) =>
-  selection.kind === "system" ? "system" : selection.id;
-function themeSelection(key: string): Appearance["selection"] | null {
-  if (key === "system") return { kind: "system" };
-  return isThemeId(key) ? { kind: "theme", id: key } : null;
-}
-function themeColors(key: string) {
-  const selection = themeSelection(key);
-  const theme = catalogTheme(
-    selection?.kind === "theme" ? selection.id : "githubLight",
-  );
-  return {
-    "--theme-background": theme.settings.background,
-    "--theme-foreground": theme.settings.foreground,
-    "--theme-accent": theme.settings.caret ?? theme.settings.foreground,
-  };
-}
-
 export function ProjectSettingsTrigger(props: {
   controller: SettingsDialogController;
 }) {
@@ -163,17 +130,11 @@ export function ProjectSettingsTrigger(props: {
 export function ProjectSettingsDialog(props: {
   controller: SettingsDialogController;
 }) {
-  const project = useProject();
   const [scope, setScope] = createSignal<SettingScope>("project");
   const [query, setQuery] = createSignal("");
 
   return (
-    <Dialog
-      controller={props.controller}
-      onOpenChange={(open) => {
-        if (!open) project.session()?.preferences.previewTheme(null);
-      }}
-    >
+    <Dialog controller={props.controller}>
       <DialogBackdrop />
       <DialogContent class="h-[min(42rem,calc(100dvh-2rem))] w-[min(60rem,calc(100%-2rem))] gap-0 overflow-hidden p-0">
         <SettingsBody
@@ -445,7 +406,7 @@ function useAccountSettings(onError: (message: string) => void) {
   onSettled(() => {
     const store = project.session()?.preferences;
     if (!store) return;
-    const sync = () => setSettings(store.saved());
+    const sync = () => setSettings(store.get());
     sync();
     return store.subscribe(sync);
   });
@@ -456,7 +417,7 @@ function useAccountSettings(onError: (message: string) => void) {
       if (!store) return;
       onError("");
       store
-        .save(update(store.saved()))
+        .save(update(store.get()))
         .catch(() =>
           onError("Could not save your settings. Check your connection."),
         );
@@ -496,23 +457,7 @@ function UserSetting(props: {
   return (
     <Choose>
       <Match when={props.entry.id === "appearance.theme"}>
-        <ThemeSetting
-          entry={props.entry}
-          value={themeKey(settings().appearance.selection)}
-          onPreview={(key) =>
-            project
-              .session()
-              ?.preferences.previewTheme(key ? themeSelection(key) : null)
-          }
-          onChange={(key) => {
-            const selection = themeSelection(key);
-            if (selection)
-              account.save((current) => ({
-                ...current,
-                appearance: { ...current.appearance, selection },
-              }));
-          }}
-        />
+        <ThemeSetting />
       </Match>
       <Match when={props.entry.id === "editor.fontSize"}>
         <SettingNumber
@@ -628,77 +573,6 @@ function UserSetting(props: {
         />
       </Match>
     </Choose>
-  );
-}
-
-function ThemeSetting(props: {
-  entry: SettingEntry;
-  value: string;
-  onPreview: (key: string | null) => void;
-  onChange: (key: string) => void;
-}) {
-  const [preview, setPreview] = createSignal<string | null>(null);
-  const shown = () => preview() ?? props.value;
-  const titleId = "settings-theme-title";
-
-  return (
-    <div class="grid gap-3">
-      <div class="grid gap-1.5">
-        <h4 id={titleId} class="font-medium">
-          {props.entry.title}
-        </h4>
-        <p class="text-muted-foreground text-sm">{props.entry.description}</p>
-      </div>
-      <div class="grid min-w-0 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <ThemePickerRoot
-          aria-labelledby={titleId}
-          value={props.value}
-          labels={themeLabels}
-          onValueChange={(key) => props.onChange(key)}
-          onPreviewChange={(key) => {
-            setPreview(key);
-            props.onPreview(key);
-          }}
-          class="border-border grid max-h-72 gap-0.5 overflow-y-auto rounded-md border p-1"
-        >
-          <For each={Object.keys(themeLabels)}>
-            {(key) => (
-              <ThemePickerOption
-                value={key}
-                class="hover:bg-muted data-checked:bg-muted data-previewing:ring-ring flex h-8 items-center gap-2 rounded px-2 text-start text-sm outline-none focus-visible:ring-2 data-checked:font-medium data-previewing:ring-1"
-              >
-                <span
-                  aria-hidden="true"
-                  style={themeColors(key)}
-                  class="border-border flex size-5 shrink-0 items-center justify-center rounded-sm border bg-(--theme-background) text-[10px] font-semibold text-(--theme-foreground)"
-                >
-                  Aa
-                </span>
-                {themeLabels[key]}
-              </ThemePickerOption>
-            )}
-          </For>
-        </ThemePickerRoot>
-        <figure class="grid min-w-0 content-start gap-2">
-          <pre
-            style={themeColors(shown())}
-            class="border-border overflow-x-auto rounded-md border bg-(--theme-background) p-3 font-mono text-xs leading-5 text-(--theme-foreground)"
-          >
-            <span class="text-(--theme-accent)">\section</span>
-            {"{Introduction}\nLaTeX keeps "}
-            <span class="text-(--theme-accent)">\emph</span>
-            {"{content} apart from\n"}
-            <span class="text-(--theme-accent)">\textbf</span>
-            {"{presentation}. % a comment"}
-          </pre>
-          <figcaption class="text-muted-foreground text-sm" aria-live="polite">
-            {preview()
-              ? `Previewing ${themeLabels[shown()]}`
-              : themeLabels[shown()]}
-          </figcaption>
-        </figure>
-      </div>
-    </div>
   );
 }
 

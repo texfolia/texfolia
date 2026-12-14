@@ -5,13 +5,13 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
-import type { Db } from "#/db";
-import { project, projectCollaborator, projectNode } from "#/db/schema";
+import type { Db } from "~/db";
+import { project, projectCollaborator, projectNode } from "~/db/schema";
 import {
   awarenessFrame,
   type MultiplexServerMessage,
-} from "#/features/collaboration/protocol";
-import { shareCookieName } from "#/features/sharing/share-token";
+} from "~/features/collaboration/protocol";
+import { shareCookieName } from "~/features/sharing/share-token";
 
 import {
   connectDocument,

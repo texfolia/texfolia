@@ -91,10 +91,11 @@ test("VS Code changes select workspace checks and the extension tests", () => {
   assert.equal(result.zed, false);
 });
 
-test("Solid UI and root browser changes select the compiler-backed browser job", () => {
+test("Web UI and root browser changes select the compiler-backed browser job", () => {
   for (const path of [
     "e2e/web.ts",
     "apps/web/src/App.tsx",
+    "apps/web/src/styles/workspace.module.css",
     "apps/web/src/components/select-field.tsx",
   ]) {
     const result = plan([path]);

@@ -1,12 +1,7 @@
 import { File, Folder, FolderOpen } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { CONFIG_FILENAME } from "@texfolia/latex";
-import {
-  bindDrag,
-  bindDragPreview,
-  createUndoStack,
-  dragThreshold,
-} from "@ui-sdk/core";
+import { createUndoStack } from "@ui-sdk/core";
 import { shortcuts } from "@ui-sdk/core/shortcuts";
 import {
   AlertDialog,
@@ -38,32 +33,34 @@ import {
   createMemo,
   createSignal,
   For,
-  onCleanup,
   Show,
   useContext,
 } from "solid-js";
 import * as v from "valibot";
 
-import { InlineName, InlineNameInput } from "#/components/inline-name";
-import { changeFile } from "#/features/projects/files";
-import { nodeNameSchema } from "#/features/projects/path-policy";
-import { projectNodePaths, type ProjectNode } from "#/features/projects/paths";
+import { InlineName, InlineNameInput } from "~/components/inline-name";
+import { changeFile } from "~/features/projects/files";
+import { nodeNameSchema } from "~/features/projects/path-policy";
+import { projectNodePaths, type ProjectNode } from "~/features/projects/paths";
 import {
   type ProjectContextAction,
   ProjectContextMenu,
   type ProjectMenuController,
   projectShortcuts,
-} from "#/features/projects/project-context-menu";
+} from "~/features/projects/project-context-menu";
 import {
+  type ProjectFilesDrag,
   ProjectFilesSelection,
   ProjectFilesSelectionItem,
   ProjectFilesSelectionLasso,
-} from "#/features/projects/project-files-selection";
-import { useProject } from "#/features/projects/project-provider";
-import { copyName, isWithin } from "#/features/projects/tree-actions";
-import { uploadProjectFiles } from "#/features/projects/upload";
-import { encodeSource, hasSourcePreview } from "#/lib/storage";
-import { downloadFile, fetchSource } from "#/lib/storage/browser";
+} from "~/features/projects/project-files-selection";
+import { useProject } from "~/features/projects/project-provider";
+import { copyName, isWithin } from "~/features/projects/tree-actions";
+import { uploadProjectFiles } from "~/features/projects/upload";
+import { encodeSource, hasSourcePreview } from "~/lib/storage";
+import { downloadFile, fetchSource } from "~/lib/storage/browser";
+
+import workspace from "~/styles/workspace.module.css";
 
 // Tree values of compile outputs, which sit beside the sources.
 const outputPrefix = "out:";
@@ -72,8 +69,6 @@ const previewPrefix = "drop-preview:";
 const draftId = "draft";
 const treeScope = "project-tree";
 
-const rowClass =
-  "rounded-none data-cut:opacity-50 data-moving:opacity-50 data-selected:bg-accent has-[[data-lassoed]]:bg-accent";
 // The part of a row the lasso measures, filling the row past its indent.
 const rowBoxClass =
   "flex min-w-0 flex-1 items-center gap-2 self-stretch [&>svg]:text-muted-foreground";
@@ -135,7 +130,6 @@ type TreeContextValue = {
   isMoving: (id: string) => boolean;
   dropTarget: () => string | undefined;
   focus: (node: ProjectNode) => void;
-  drag: (node: ProjectNode, event: PointerEvent, el: HTMLElement) => void;
 };
 
 const TreeContext = createContext<TreeContextValue>();
@@ -150,7 +144,7 @@ function DraftTreeItem(props: { draft: Draft }) {
   const tree = useTree();
   return (
     <TreeItem value={draftId}>
-      <TreeItemLabel class={rowClass}>
+      <TreeItemLabel>
         <Show
           when={props.draft.kind === "folder"}
           fallback={<File class={iconClass} aria-hidden="true" />}
@@ -194,12 +188,9 @@ function ProjectTreeItem(props: {
           onFocus={() => tree.focus(props.node)}
         >
           <TreeItemLabel
-            class={rowClass}
             data-cut={tree.isCut(props.node.id) ? "" : undefined}
             data-moving={tree.isMoving(props.node.id) ? "" : undefined}
-            onPointerDown={(event) =>
-              tree.drag(props.node, event, event.currentTarget)
-            }
+            data-node-id={props.node.id}
           >
             {(state) => (
               <ProjectFilesSelectionItem
@@ -249,9 +240,7 @@ function ProjectTreeItem(props: {
 function DropPreviewTreeItem(props: { node: ProjectNode }) {
   return (
     <TreeItem value={props.node.id} disabled aria-hidden="true">
-      <TreeItemLabel
-        class={`${rowClass} border-ring bg-accent/60 border border-dashed`}
-      >
+      <TreeItemLabel class="border-ring bg-accent/60 border border-dashed">
         <span class={rowBoxClass}>
           <Show
             when={props.node.kind === "folder"}
@@ -300,11 +289,9 @@ export function ProjectFilesPanel() {
   const [editError, setEditError] = createSignal("");
   const [clipboard, setClipboard] = createSignal<Clipboard>();
   const { fileSelection: picked, setFileSelection: setPicked } = project;
-  const [moving, setMoving] = createSignal<ReadonlySet<string>>(new Set());
-  const [dropTarget, setDropTarget] = createSignal<string>();
+  const [drag, setDrag] = createSignal<ProjectFilesDrag>();
+  const dropTarget = () => drag()?.target;
   let surface: HTMLElement | undefined;
-  let stopMove: (() => void) | undefined;
-  onCleanup(() => stopMove?.());
   const [focused, setFocused] = createSignal<ProjectNode>();
   const [error, setError] = createSignal("");
   const [uploading, setUploading] = createSignal(false);
@@ -350,7 +337,7 @@ export function ProjectFilesPanel() {
     const parentId = dropTarget();
     const byId = nodesById();
     const previews = parentId
-      ? [...moving()].flatMap((movingId) => {
+      ? (drag()?.ids ?? []).flatMap((movingId) => {
           const node = byId.get(movingId);
           return node && node.parentId !== parentId
             ? [{ ...node, id: `${previewPrefix}${node.id}`, parentId }]
@@ -546,52 +533,25 @@ export function ProjectFilesPanel() {
     }
   }
 
-  // Dragging rows onto a folder moves them there, with the rest of the
-  // selection when the row is selected. A file row also drags into the dock,
-  // which ignores a drop over the tree.
-  function startMove(node: ProjectNode, event: PointerEvent, el: HTMLElement) {
+  function dragSource(id: string, event: PointerEvent, label: HTMLElement) {
+    const node = nodesById().get(id);
+    if (!node || editing() === id) return;
+    // Read-only files can still be dragged into the dock, which supplies their preview.
+    if (node.kind !== "folder") project.dragFile(id, event, label);
     if (!node.parentId || !project.state.canWrite) return;
     const ids = targets(node)
       .filter((target) => target.parentId)
       .map((target) => target.id);
-    let target: string | undefined;
-    // A file's copy follows the pointer through the dock's drag; a folder
-    // brings its own.
-    let copy: ReturnType<typeof bindDragPreview> | undefined;
-    stopMove?.();
-    const release = bindDrag(el, event, {
-      threshold: dragThreshold,
-      cancelOnEscape: true,
-      onStart: () => {
-        setMoving(new Set(ids));
-        if (node.kind === "folder")
-          copy = bindDragPreview(el, { x: event.clientX, y: event.clientY });
-      },
-      onMove: ({ x, y }) => {
-        copy?.move(x, y);
-        target = dropFolderAt(x, y, ids);
-        setDropTarget(target);
-      },
-      onEnd: (_event, canceled) => {
-        copy?.remove();
-        copy = undefined;
-        stopMove = undefined;
-        setMoving(new Set<string>());
-        setDropTarget(undefined);
-        const parentId = target;
-        if (canceled || !parentId) return;
-        setCollapsed((current) => {
-          const next = new Set(current);
-          next.delete(parentId);
-          return next;
-        });
-        void run(() => moveInto(ids, parentId));
-      },
+    return { ids, preview: node.kind === "folder" };
+  }
+
+  function dropFiles(ids: string[], parentId: string) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      next.delete(parentId);
+      return next;
     });
-    stopMove = () => {
-      release();
-      copy?.remove();
-    };
+    void run(() => moveInto(ids, parentId));
   }
 
   function setExpanded(open: string[]) {
@@ -955,14 +915,9 @@ export function ProjectFilesPanel() {
         editing,
         editError,
         isCut: (id) => cutIds().has(id),
-        isMoving: (id) => moving().has(id),
+        isMoving: (id) => drag()?.ids.includes(id) ?? false,
         dropTarget,
         focus: setFocused,
-        drag: (node, event, el) => {
-          if (event.button !== 0 || editing() === node.id) return;
-          startMove(node, event, el);
-          if (node.kind !== "folder") project.dragFile(node.id, event, el);
-        },
       }}
     >
       <MenuContextTrigger
@@ -991,7 +946,13 @@ export function ProjectFilesPanel() {
           <FileInputDropzone class="data-dragging:bg-muted flex min-h-0 flex-1 flex-col items-stretch gap-0 overflow-y-auto rounded-none border-0 p-0 text-start">
             <ProjectFilesSelection
               ref={(el: HTMLElement) => (surface = el)}
-              class="shrink-0 grow overflow-hidden"
+              class="relative shrink-0 grow overflow-hidden"
+              role="group"
+              aria-label="Project file selection"
+              dragSource={dragSource}
+              dropFolderAt={dropFolderAt}
+              onDragChange={setDrag}
+              onMove={dropFiles}
               value={selected()}
               onValueChange={(value) => setPicked(value)}
               selectable={isSelectable}
@@ -1006,7 +967,7 @@ export function ProjectFilesPanel() {
               >
                 <Tree
                   aria-label="Project files"
-                  class="max-w-none gap-0 [&_[data-slot=tree-group]]:mt-0 [&_[data-slot=tree-group]]:gap-0"
+                  class={workspace.fileTree}
                   mode="multiple"
                   value={picked().filter(
                     (id) => id.startsWith(outputPrefix) || isSelectable(id),
@@ -1069,7 +1030,6 @@ export function ProjectFilesPanel() {
                           {(output) => (
                             <TreeItem value={`${outputPrefix}${output().path}`}>
                               <TreeItemLabel
-                                class={rowClass}
                                 onPointerDown={(event) =>
                                   project.dragOutput(
                                     output().path,

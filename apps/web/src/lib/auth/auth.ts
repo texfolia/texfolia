@@ -10,39 +10,39 @@ import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 import type { tanstackStartCookies } from "better-auth/tanstack-start";
 
-import type { Db } from "#/db";
-import * as schema from "#/db/schema";
-import { forgetAiSubscription } from "#/features/billing/metering";
+import type { Db } from "~/db";
+import * as schema from "~/db/schema";
+import { forgetAiSubscription } from "~/features/billing/metering";
 import {
   assertBillingScope,
   createBillingPlugin,
   getLazyStripeClient,
   isStripeAutomaticTaxEnabled,
-} from "#/features/billing/stripe";
-import { forgetCompilePlans } from "#/features/builds/plans.server";
+} from "~/features/billing/stripe";
+import { forgetCompilePlans } from "~/features/builds/plans.server";
 import {
   createClientMetadataFetch,
   mcpResource,
   mcpScopes,
-} from "#/features/mcp/oauth";
+} from "~/features/mcp/oauth";
 import {
   deletionNotice,
   type LiveProjects,
   teamAccessNotice,
-} from "#/features/projects/live";
+} from "~/features/projects/live";
 import {
   afterOrganizationAuth,
   beforeOrganizationAuth,
   createOrganizationPlugin,
-} from "#/lib/auth/organization-auth";
-import { memberOrganizations, syncSeats } from "#/lib/auth/organization-policy";
-import { type EmailMessage, sendEmail } from "#/lib/email/delivery";
+} from "~/lib/auth/organization-auth";
+import { memberOrganizations, syncSeats } from "~/lib/auth/organization-policy";
+import { type EmailMessage, sendEmail } from "~/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
   deleteAccountEmail,
   signInCodeEmail,
   verifyEmailEmail,
-} from "#/lib/email/messages";
+} from "~/lib/email/messages";
 
 import { readAuthEnv } from "./auth-env";
 
@@ -360,7 +360,7 @@ function configureAuth(
             event.type === "charge.refunded"
           ) {
             const { prepaidStripeEvent } =
-              await import("#/features/billing/prepaid-payments.server");
+              await import("~/features/billing/prepaid-payments.server");
             await prepaidStripeEvent(db, event);
           }
         },

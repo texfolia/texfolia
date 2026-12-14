@@ -5,7 +5,7 @@ import type { Miniflare } from "miniflare";
 import * as v from "valibot";
 import * as Y from "yjs";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   member,
   organization,
@@ -13,8 +13,8 @@ import {
   projectCollaborator,
   projectJob,
   projectNode,
-} from "#/db/schema";
-import { awarenessFrame } from "#/features/collaboration/protocol";
+} from "~/db/schema";
+import { awarenessFrame } from "~/features/collaboration/protocol";
 
 import {
   connectDocument,

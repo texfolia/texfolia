@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { userSettings } from "#/db/schema";
-import { hasSessionCookie } from "#/lib/auth/session-cookie";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+import { userSettings } from "~/db/schema";
+import { hasSessionCookie } from "~/lib/auth/session-cookie";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 import { parseSettings, settingsSchema } from "./settings.schema";
 

@@ -1,4 +1,4 @@
-import type { AiModel } from "#/features/ai/schema";
+import type { AiModel } from "~/features/ai/schema";
 
 import { aiMarkupPercent, nanoDollars } from "./usage";
 

@@ -1,0 +1,143 @@
+@import "./layers.module.css";
+
+:root:has(.site) {
+  color-scheme: dark;
+  --ui-font-size: 0.875rem;
+  --ui-spacing: 0.25rem;
+  --ui-radius: 0.75rem;
+  --control-radius: 9999px;
+  --ui-background: #0c0d0f;
+  --ui-foreground: #fafafa;
+  --ui-muted: #222429;
+  --ui-muted-foreground: #a7aab3;
+  --ui-border: color-mix(in srgb, var(--ui-foreground) 14%, transparent);
+  --ui-input: #666a73;
+  --ui-primary: #f4f5f7;
+  --ui-primary-foreground: #141519;
+  --ui-destructive: #ff8b85;
+  --ui-ring: var(--ui-foreground);
+  --popover: #181a1e;
+  --info: #70b7ff;
+}
+
+@layer components {
+  .site {
+    @apply font-sans antialiased;
+    background: var(--ui-background);
+    color: var(--ui-foreground);
+
+    & :where(a) {
+      @apply no-underline;
+    }
+    & :focus-visible {
+      outline: 2px solid var(--ui-foreground);
+      outline-offset: 3px;
+    }
+    & [data-slot="navigation-menu-content"] a:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  .width {
+    width: min(76rem, 100% - clamp(2.5rem, 11vw, 12rem));
+    margin-inline: auto;
+  }
+
+  .links {
+    & a {
+      @apply text-muted-foreground hover:text-foreground;
+    }
+  }
+
+  .navigation {
+    @apply ms-auto sm:ms-0;
+    & [data-slot="navigation-menu-list"] {
+      @apply flex-nowrap gap-1;
+    }
+    & [data-slot="navigation-menu-trigger"],
+    & [data-slot="navigation-menu-item"] > [data-slot="navigation-menu-link"] {
+      @apply text-foreground h-9 rounded-full px-3.5;
+      &:is(:hover, [data-open], [data-current]) {
+        @apply bg-muted text-foreground shadow-none;
+      }
+    }
+    & [data-slot="navigation-menu-trigger"] {
+      @apply max-sm:size-10 max-sm:justify-center max-sm:p-0;
+    }
+    & [data-slot="navigation-menu-viewport"] {
+      @apply bg-popover rounded-2xl shadow-xl;
+    }
+    & [data-slot="navigation-menu-content"] {
+      @apply p-1.5;
+      & ul {
+        @apply w-72 max-w-full;
+      }
+      & [data-slot="navigation-menu-link"] {
+        @apply rounded-full px-5 py-2.5;
+      }
+    }
+  }
+
+  .intro {
+    @apply flex flex-col items-center gap-7 text-center;
+    padding-block: clamp(3.25rem, 5vw, 5rem) clamp(2.5rem, 3.75vw, 4rem);
+    & h1 {
+      font-size: clamp(2.5rem, 5.2vw, 4.625rem);
+      font-weight: 555;
+      line-height: 1.08;
+      letter-spacing: -0.055em;
+      text-wrap: balance;
+    }
+    & p {
+      @apply text-muted-foreground mx-auto mt-5 max-w-xl text-balance;
+      font-size: clamp(1rem, 1.4vw, 1.125rem);
+      line-height: 1.55;
+      letter-spacing: -0.018em;
+    }
+  }
+
+  .feature {
+    @apply border-border grid items-center gap-6 border-t;
+    padding-block: clamp(3rem, 5vw, 5rem);
+    @media (width > 48rem) {
+      grid-template-columns: 46% minmax(0, 1fr);
+      gap: 2rem;
+    }
+    & h2 {
+      font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+      font-weight: 525;
+      line-height: 1.15;
+      letter-spacing: -0.04em;
+    }
+    & p {
+      @apply text-muted-foreground mt-4 mb-6 max-w-[26rem] leading-relaxed text-pretty;
+    }
+  }
+
+  .example {
+    @apply border-border bg-foreground/4 text-muted-foreground grid min-h-36 content-center gap-3.5 rounded-2xl border wrap-anywhere md:min-h-44;
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    font-family: var(--ui-font-mono);
+    font-size: clamp(0.8125rem, 1.05vw, 0.9375rem);
+    line-height: 1.7;
+    & :is(code, samp) {
+      padding: 0;
+      background: none;
+      font: inherit;
+    }
+    & code {
+      color: var(--ui-foreground);
+    }
+  }
+
+  .textLink {
+    @apply text-foreground inline-flex items-center gap-1.5 text-sm font-medium;
+    & svg {
+      @apply size-4;
+      stroke-width: 1.6;
+    }
+    &:hover {
+      @apply underline underline-offset-4;
+    }
+  }
+}

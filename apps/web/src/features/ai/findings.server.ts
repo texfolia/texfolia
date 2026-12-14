@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { aiFinding, type AiFindingSource, user } from "#/db/schema";
+import type { Db } from "~/db";
+import { aiFinding, type AiFindingSource, user } from "~/db/schema";
 
 import type { FindingKind } from "./threads";
 

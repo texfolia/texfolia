@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 
-import type { Db } from "#/db";
-import { member } from "#/db/schema";
-import { mapLimit } from "#/lib/map-limit";
+import type { Db } from "~/db";
+import { member } from "~/db/schema";
+import { mapLimit } from "~/lib/map-limit";
 
 /**
  * Makes compiles read the plan again after it may have changed: for a user,

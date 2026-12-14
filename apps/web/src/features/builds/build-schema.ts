@@ -3,12 +3,12 @@ import * as v from "valibot";
 import {
   diagnosticSchema,
   omittedDiagnosticsSchema,
-} from "#/features/compile/diagnostics-schema";
+} from "~/features/compile/diagnostics-schema";
 import {
   compilePassModeSchema,
   jobTimingSchema,
-} from "#/features/compile/telemetry-schema";
-import { artifactPathSchema } from "#/features/projects/path-policy";
+} from "~/features/compile/telemetry-schema";
+import { artifactPathSchema } from "~/features/projects/path-policy";
 
 export const maxPdfBytes = 20 * 1024 * 1024;
 export const jobIdSchema = v.pipe(

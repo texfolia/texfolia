@@ -2,16 +2,16 @@ import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
 import * as v from "valibot";
 
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import {
   gitProvider,
   gitProviders,
   type GitProvider,
-} from "#/features/git/providers";
-import { gitRemoteSchema } from "#/features/git/schema";
-import { loadGitConnections } from "#/features/projects/git";
-import { authClient } from "#/lib/auth/client";
+} from "~/features/git/providers";
+import { gitRemoteSchema } from "~/features/git/schema";
+import { loadGitConnections } from "~/features/projects/git";
+import { authClient } from "~/lib/auth/client";
 
 export async function authorizeGit(provider: GitProvider, path: string) {
   const { error } = await authClient.linkSocial({
@@ -60,7 +60,6 @@ export function GitRemoteForm(props: {
               <Show when={!connections()[provider.id]}>
                 <Button
                   variant="outline"
-                  class="secondary"
                   disabled={props.pending || authorizing()}
                   onClick={async () => {
                     setAuthorizing(true);
@@ -95,7 +94,6 @@ export function GitRemoteForm(props: {
         <Field class="grid gap-1">
           <FieldLabel>Repository URL</FieldLabel>
           <Input
-            class="input"
             name="remote"
             type="url"
             placeholder="https://github.com/owner/repository"
@@ -105,15 +103,14 @@ export function GitRemoteForm(props: {
         <Show when={props.mode === "import"}>
           <Field class="grid gap-1">
             <FieldLabel>Project name</FieldLabel>
-            <Input class="input" name="name" required />
+            <Input name="name" required />
           </Field>
         </Show>
         <Show when={error()}>
           <p role="alert">{error()}</p>
         </Show>
         <Button
-          variant="outline"
-          class="primary justify-self-start"
+          class="justify-self-start"
           type="submit"
           disabled={props.pending || authorizing()}
         >

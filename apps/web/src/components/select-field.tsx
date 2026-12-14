@@ -24,7 +24,7 @@ export function SelectField(props: {
         disabled={props.disabled}
       >
         <SelectLabel>{props.label}</SelectLabel>
-        <SelectTrigger class="secondary">
+        <SelectTrigger>
           <SelectValue placeholder="Choose one" />
         </SelectTrigger>
         <SelectContent class="border-control bg-background text-foreground z-50 max-h-64 overflow-auto rounded border p-2 shadow">

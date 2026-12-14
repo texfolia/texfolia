@@ -1,8 +1,8 @@
 import { withEnv } from "cloudflare:workers";
 
-import { createDb, type Db } from "#/db";
-import { handleBuildQueue } from "#/features/builds/project-builds.server";
-import { withBuckets } from "#/lib/storage/buckets";
+import { createDb, type Db } from "~/db";
+import { handleBuildQueue } from "~/features/builds/project-builds.server";
+import { withBuckets } from "~/lib/storage/buckets";
 
 import {
   createCspNonce,
@@ -83,13 +83,13 @@ export function createWebWorker(
         () =>
           withDb(env, async (db) => {
             const { collectGitObjects } =
-              await import("#/features/git/actions");
+              await import("~/features/git/actions");
             await collectGitObjects({ db, bucket });
           }),
         () =>
           withDb(env, async (db) => {
             const { deleteOldAiUsage } =
-              await import("#/features/billing/metering");
+              await import("~/features/billing/metering");
             await deleteOldAiUsage(db);
           }),
       ];
@@ -98,13 +98,13 @@ export function createWebWorker(
       jobs.push(() =>
         withDb(env, async (db) => {
           const { reconcileStorage } =
-            await import("#/features/billing/prepaid.server");
+            await import("~/features/billing/prepaid.server");
           await reconcileStorage(db);
           if (stripeKey) {
             const [{ reconcileAutoRefills }, { getStripeClient }] =
               await Promise.all([
-                import("#/features/billing/prepaid-payments.server"),
-                import("#/features/billing/stripe"),
+                import("~/features/billing/prepaid-payments.server"),
+                import("~/features/billing/stripe"),
               ]);
             await reconcileAutoRefills(db, await getStripeClient(stripeKey));
           }
@@ -116,8 +116,8 @@ export function createWebWorker(
           withDb(env, async (db) => {
             const [{ reconcileTeamSeats }, { getStripeClient }] =
               await Promise.all([
-                import("#/features/billing/seats"),
-                import("#/features/billing/stripe"),
+                import("~/features/billing/seats"),
+                import("~/features/billing/stripe"),
               ]);
             await reconcileTeamSeats({
               db,
@@ -131,8 +131,8 @@ export function createWebWorker(
           withDb(env, async (db) => {
             const [{ aiConfig, gatewayRequestCost }, { reconcileAiUsage }] =
               await Promise.all([
-                import("#/features/ai/gateway.server"),
-                import("#/features/billing/metering"),
+                import("~/features/ai/gateway.server"),
+                import("~/features/billing/metering"),
               ]);
             const config = aiConfig();
             const { retryAfterSeconds } = await reconcileAiUsage({

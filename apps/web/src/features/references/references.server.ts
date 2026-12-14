@@ -3,8 +3,8 @@ import * as v from "valibot";
 import {
   parseReferenceId,
   type ReferenceId,
-} from "#/features/editor/latex/analysis/bibtex";
-import { readBoundedText } from "#/lib/read-bounded-text";
+} from "~/features/editor/latex/analysis/bibtex";
+import { readBoundedText } from "~/lib/read-bounded-text";
 
 // Looks up citation metadata and formats it as one BibTeX entry.
 //

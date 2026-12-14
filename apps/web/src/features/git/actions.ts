@@ -2,28 +2,28 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
+import type { Db } from "~/db";
 import {
   account,
   projectCollaboration,
   projectGit,
   projectNode,
-} from "#/db/schema";
-import { projectPlan } from "#/features/billing/entitlements";
-import type { ProductPlan } from "#/features/billing/plans";
+} from "~/db/schema";
+import { projectPlan } from "~/features/billing/entitlements";
+import type { ProductPlan } from "~/features/billing/plans";
 import {
   ownerScope,
   trackStorageChange,
-} from "#/features/billing/prepaid.server";
+} from "~/features/billing/prepaid.server";
 import {
   isProjectManager,
   lockProject,
   type ProjectAccessRequest,
   type ProjectTransaction,
-} from "#/features/projects/access";
-import { projectPaths } from "#/features/projects/paths";
-import { ByteBudget } from "#/lib/map-limit";
-import { sourceHashFromKey } from "#/lib/storage";
+} from "~/features/projects/access";
+import { projectPaths } from "~/features/projects/paths";
+import { ByteBudget } from "~/lib/map-limit";
+import { sourceHashFromKey } from "~/lib/storage";
 import {
   checkProjectFileCount,
   checkSourceFileSize,
@@ -35,7 +35,7 @@ import {
   sourceConcurrency,
   type SourceUpload,
   storeSource,
-} from "#/lib/storage/server";
+} from "~/lib/storage/server";
 
 import { saveArchive } from "./archive";
 import { gitProvider, gitProviders, hasRepositoryAccess } from "./providers";
@@ -97,7 +97,7 @@ type GitAccessToken = (request: {
 
 const defaultAccessToken: GitAccessToken = async ({ db, userId, provider }) => {
   const [{ createAuth }, linked] = await Promise.all([
-    import("#/lib/auth/auth"),
+    import("~/lib/auth/auth"),
     gitAccount({ db, userId, provider }),
   ]);
   const token = await createAuth(db).api.getAccessToken({
@@ -307,7 +307,7 @@ export async function gitBranch({
   });
 }
 
-export { gitVersion } from "#/features/projects/metadata.server";
+export { gitVersion } from "~/features/projects/metadata.server";
 
 const changedMessage =
   "The project changed while Git was syncing. Nothing was applied; try again.";

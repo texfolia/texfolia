@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
-import type { Db } from "#/db";
-import { projectGit, projectNode } from "#/db/schema";
-import type { lockProject } from "#/features/projects/access";
-import type { SourceBucket } from "#/lib/storage/server";
+import type { Db } from "~/db";
+import { projectGit, projectNode } from "~/db/schema";
+import type { lockProject } from "~/features/projects/access";
+import type { SourceBucket } from "~/lib/storage/server";
 
 import { gitVersion, runGit } from "./actions";
 import { GitRepository } from "./repository";

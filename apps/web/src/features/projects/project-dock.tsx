@@ -1,16 +1,16 @@
 import { lazy, Loading, onSettled, Show, untrack } from "solid-js";
 
-import { Dock, type DockPanel } from "#/components/dock/dock";
-import { Button } from "#/components/ui/button";
-import type { CollaborativeDocuments } from "#/features/collaboration/documents";
-import { Editor } from "#/features/editor/editor";
-import { fileProfile } from "#/features/editor/file-profile";
-import { useProject } from "#/features/projects/project-provider";
-import { SearchPanel } from "#/features/projects/search-panel";
-import type { AccountSettingsStore } from "#/features/settings/settings.functions";
+import { Dock, type DockPanel } from "~/components/dock/dock";
+import { Button } from "~/components/ui/button";
+import type { CollaborativeDocuments } from "~/features/collaboration/documents";
+import { Editor } from "~/features/editor/editor";
+import { fileProfile } from "~/features/editor/file-profile";
+import { useProject } from "~/features/projects/project-provider";
+import { SearchPanel } from "~/features/projects/search-panel";
+import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 
 const FilePreview = lazy(() =>
-  import("#/features/editor/file-preview").then(({ FilePreview }) => ({
+  import("~/features/editor/file-preview").then(({ FilePreview }) => ({
     default: FilePreview,
   })),
 );

@@ -1,4 +1,4 @@
-import { pdfFrameType } from "#/features/collaboration/protocol";
+import { pdfFrameType } from "~/features/collaboration/protocol";
 
 /**
  * A finished PDF pushed over the project's collaboration socket, so other tabs

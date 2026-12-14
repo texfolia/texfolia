@@ -2,9 +2,9 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import * as v from "valibot";
 
-import type { Db } from "#/db";
-import { organization, prepaidAccount, prepaidTopUp, user } from "#/db/schema";
-import { isOrgAdmin } from "#/lib/auth/organization-roles";
+import type { Db } from "~/db";
+import { organization, prepaidAccount, prepaidTopUp, user } from "~/db/schema";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 
 import { billingCurrency, nanosPerCent } from "./prepaid-pricing";
 import { type BillingScope, lockPrepaidAccount } from "./prepaid.server";

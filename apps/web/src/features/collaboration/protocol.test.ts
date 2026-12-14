@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { encodePdfFrame } from "#/features/compile/pdf-frame";
+import { encodePdfFrame } from "~/features/compile/pdf-frame";
 
 import {
   awarenessFrame,

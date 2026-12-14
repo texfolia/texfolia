@@ -1,10 +1,10 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { projectSourceKey } from "#/features/projects/project-source.server";
-import { requestPrincipal } from "#/lib/auth/request-principal.server";
-import { withBuckets } from "#/lib/storage/buckets";
-import type { WebHttpHandler } from "#/lib/web-request.server";
+import { projectSourceKey } from "~/features/projects/project-source.server";
+import { requestPrincipal } from "~/lib/auth/request-principal.server";
+import { withBuckets } from "~/lib/storage/buckets";
+import type { WebHttpHandler } from "~/lib/web-request.server";
 
 const uuid = v.pipe(v.string(), v.uuid());
 
