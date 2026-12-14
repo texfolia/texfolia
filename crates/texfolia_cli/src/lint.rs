@@ -8,7 +8,8 @@ use texfolia_core::diagnostics::{
     Diagnostic, RuleLevel, apply_fixes, format_diagnostic, sort_diagnostics,
 };
 use texfolia_core::{
-    FixRun, LintOptions, SplicedFile, SplicedSegment, find_includes, fix, lint, lint_spliced,
+    FixRun, IncludeDirective, LintOptions, SplicedFile, SplicedSegment, find_includes, fix, lint,
+    lint_spliced,
 };
 
 use crate::cache::{CachedDiagnostic, DepStamp, FileCache, FileStamp, LintCacheEntry};
@@ -102,6 +103,19 @@ struct LoadedFile {
     stamp: Option<FileStamp>,
     content_hash: [u8; 32],
     config: Arc<LoadedConfig>,
+    /// `find_includes` of `text`, when already known: taken by the first
+    /// splice, so a changed text is searched again.
+    includes: Option<Vec<IncludeDirective>>,
+}
+
+/// An include tree, spliced into one buffer for a single parse.
+struct SplicedTree {
+    root_path: PathBuf,
+    root_dir: PathBuf,
+    files: Vec<LoadedFile>,
+    path_to_idx: HashMap<PathBuf, usize>,
+    combined: String,
+    segments: Vec<SplicedSegment>,
 }
 
 struct SpliceBuilder<'a> {
@@ -122,7 +136,10 @@ impl SpliceBuilder<'_> {
         let cur_path = self.files[file_idx].path.clone();
         let cur_dir = cur_path.parent().unwrap_or(self.root_dir).to_path_buf();
         let cur_text = self.files[file_idx].text.clone();
-        let includes = find_includes(&cur_text);
+        let includes = self.files[file_idx]
+            .includes
+            .take()
+            .unwrap_or_else(|| find_includes(&cur_text));
 
         if includes.is_empty() {
             let combined_from = self.combined.len();
@@ -237,6 +254,7 @@ fn ensure_loaded(
         stamp,
         content_hash,
         config,
+        includes: None,
     });
     path_to_idx.insert(path.to_path_buf(), idx);
     Some(idx)
@@ -399,7 +417,7 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
             text: String,
             stamp: Option<FileStamp>,
             content_hash: [u8; 32],
-            has_includes: bool,
+            includes: Vec<IncludeDirective>,
         },
         Err {
             shown: String,
@@ -418,13 +436,13 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
             Ok(text) => {
                 let stamp = FileStamp::from_path(file);
                 let content_hash = *blake3::hash(text.as_bytes()).as_bytes();
-                let has_includes = !find_includes(&text).is_empty();
+                let includes = find_includes(&text);
                 ReadResult::Loaded {
                     idx,
                     text,
                     stamp,
                     content_hash,
-                    has_includes,
+                    includes,
                 }
             }
             Err(err) => ReadResult::Err {
@@ -435,8 +453,11 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
     });
 
     let mut failed = errors.len();
-    let mut miss_texts: HashMap<usize, (String, Option<FileStamp>, [u8; 32], bool)> =
-        HashMap::new();
+    #[allow(clippy::type_complexity)]
+    let mut miss_texts: HashMap<
+        usize,
+        (String, Option<FileStamp>, [u8; 32], Vec<IncludeDirective>),
+    > = HashMap::new();
     let mut has_any_includes = false;
 
     for r in reads {
@@ -447,12 +468,12 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
                 text,
                 stamp,
                 content_hash,
-                has_includes,
+                includes,
             } => {
-                if has_includes {
+                if !includes.is_empty() {
                     has_any_includes = true;
                 }
-                miss_texts.insert(idx, (text, stamp, content_hash, has_includes));
+                miss_texts.insert(idx, (text, stamp, content_hash, includes));
             }
             ReadResult::Err { shown, error } => {
                 failed += 1;
@@ -471,7 +492,7 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
         // Identify every file that is included by another file so we start from roots.
         let mut include_roots: Vec<usize> = miss_texts
             .iter()
-            .filter_map(|(&idx, (_, _, _, has_inc))| has_inc.then_some(idx))
+            .filter_map(|(&idx, (_, _, _, includes))| (!includes.is_empty()).then_some(idx))
             .collect();
         include_roots.sort_unstable();
 
@@ -480,8 +501,8 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
         for &idx in &include_roots {
             let root_path = &files[idx];
             let root_dir = root_path.parent().unwrap_or_else(|| Path::new("."));
-            if let Some((text, _, _, _)) = miss_texts.get(&idx) {
-                for inc in find_includes(text) {
+            if let Some((_, _, _, includes)) = miss_texts.get(&idx) {
+                for inc in includes {
                     if let Some(target) = resolve_include_target(root_dir, root_dir, &inc.target) {
                         child_paths.insert(target);
                     }
@@ -501,147 +522,184 @@ pub fn run_lint(io: &mut CliIO<'_>, paths: &[String], options: &LintCommandOptio
             top_roots
         };
 
-        for root_idx in roots_to_process {
-            let root_path = files[root_idx].clone();
-            let root_dir = root_path
-                .parent()
-                .unwrap_or_else(|| Path::new("."))
-                .to_path_buf();
-            let Some((text, stamp, content_hash, _)) = miss_texts.get(&root_idx) else {
-                continue;
-            };
+        let mut roots = roots_to_process.into_iter().peekable();
+        let mut invalid_config = false;
+        while roots.peek().is_some() && !invalid_config {
+            // Without fixes, build every tree, then run their spliced passes
+            // (most of the work in a project) on all cores. With fixes, one
+            // tree at a time: two roots can include the same file, and a
+            // tree's fixes are written before the next tree reads it.
+            let batch = if apply { 1 } else { usize::MAX };
+            let mut trees = Vec::new();
+            for root_idx in roots.by_ref().take(batch) {
+                let root_path = files[root_idx].clone();
+                let root_dir = root_path
+                    .parent()
+                    .unwrap_or_else(|| Path::new("."))
+                    .to_path_buf();
+                let Some((text, stamp, content_hash, includes)) = miss_texts.get(&root_idx) else {
+                    continue;
+                };
 
-            let mut tree_files = vec![LoadedFile {
-                path: root_path.clone(),
-                shown: relative_display(&io.cwd, &root_path),
-                text: text.clone(),
-                stamp: *stamp,
-                content_hash: *content_hash,
-                config: Arc::clone(&configs[root_idx]),
-            }];
-            let mut path_to_idx = HashMap::new();
-            path_to_idx.insert(root_path.clone(), 0);
+                let mut tree_files = vec![LoadedFile {
+                    path: root_path.clone(),
+                    shown: relative_display(&io.cwd, &root_path),
+                    text: text.clone(),
+                    stamp: *stamp,
+                    content_hash: *content_hash,
+                    config: Arc::clone(&configs[root_idx]),
+                    includes: Some(includes.clone()),
+                }];
+                let mut path_to_idx = HashMap::new();
+                path_to_idx.insert(root_path.clone(), 0);
 
-            let mut builder = SpliceBuilder {
-                root_dir: &root_dir,
-                cwd: &io.cwd,
-                explicit: &explicit,
-                finder: &mut finder,
-                files: &mut tree_files,
-                path_to_idx: &mut path_to_idx,
-                stack: vec![root_path.clone()],
-                combined: String::new(),
-                segments: Vec::new(),
-            };
-            builder.push_file(0);
-            let mut combined = builder.combined;
-            let mut segments = builder.segments;
+                let mut builder = SpliceBuilder {
+                    root_dir: &root_dir,
+                    cwd: &io.cwd,
+                    explicit: &explicit,
+                    finder: &mut finder,
+                    files: &mut tree_files,
+                    path_to_idx: &mut path_to_idx,
+                    stack: vec![root_path.clone()],
+                    combined: String::new(),
+                    segments: Vec::new(),
+                };
+                builder.push_file(0);
+                let combined = builder.combined;
+                let segments = builder.segments;
 
-            // Validate configs of any newly discovered included files.
-            let extra_configs: Vec<Arc<LoadedConfig>> = tree_files
-                .iter()
-                .skip(1)
-                .map(|f| Arc::clone(&f.config))
-                .collect();
-            if report_invalid_configs(io, &extra_configs) {
-                return LINT_EXIT_ERROR;
-            }
-            for loaded in &extra_configs {
-                warn_unknown_rules(io, &mut warned, loaded);
-            }
-
-            // Mark all files in this tree as covered.
-            for f in &tree_files {
-                covered_by_include_tree.insert(f.path.clone());
-            }
-
-            // Run lint_spliced (and fix rounds if `--fix` / `--unsafe-fixes`).
-            let mut modified_flags = vec![false; tree_files.len()];
-            let mut diags = run_spliced_pass(&combined, &segments, &tree_files);
-
-            if apply {
-                for _ in 0..10 {
-                    let mut any_changed = false;
-                    for (fi, tf) in tree_files.iter_mut().enumerate() {
-                        let file_diags: Vec<Diagnostic> = diags
-                            .iter()
-                            .filter(|d| d.path.as_deref() == Some(tf.shown.as_str()))
-                            .cloned()
-                            .collect();
-                        if file_diags.is_empty() {
-                            continue;
-                        }
-                        let (next, applied) =
-                            apply_fixes(&tf.text, &file_diags, options.unsafe_fixes);
-                        if applied > 0 && next != tf.text {
-                            tf.text = next;
-                            fixed += applied;
-                            modified_flags[fi] = true;
-                            any_changed = true;
-                        }
-                    }
-                    if !any_changed {
-                        break;
-                    }
-                    // Rebuild spliced buffer with updated texts.
-                    let mut builder = SpliceBuilder {
-                        root_dir: &root_dir,
-                        cwd: &io.cwd,
-                        explicit: &explicit,
-                        finder: &mut finder,
-                        files: &mut tree_files,
-                        path_to_idx: &mut path_to_idx,
-                        stack: vec![root_path.clone()],
-                        combined: String::new(),
-                        segments: Vec::new(),
-                    };
-                    builder.push_file(0);
-                    combined = builder.combined;
-                    segments = builder.segments;
-                    diags = run_spliced_pass(&combined, &segments, &tree_files);
-                }
-
-                for (fi, tf) in tree_files.iter_mut().enumerate() {
-                    if modified_flags[fi] {
-                        if let Err(err) = fs::write(&tf.path, &tf.text) {
-                            failed += 1;
-                            io.write_stderr(&format!("{}: {err}\n", tf.shown));
-                        } else {
-                            fixed_files += 1;
-                            tf.stamp = FileStamp::from_path(&tf.path);
-                            tf.content_hash = *blake3::hash(tf.text.as_bytes()).as_bytes();
-                        }
-                    }
-                }
-            }
-
-            // Update cache for the root file with all its dependency stamps.
-            if let Some(root_stamp) = tree_files[0].stamp {
-                let deps: Vec<DepStamp> = tree_files
+                // Validate configs of any newly discovered included files.
+                let extra_configs: Vec<Arc<LoadedConfig>> = tree_files
                     .iter()
                     .skip(1)
-                    .filter_map(|dep| {
-                        Some(DepStamp {
-                            path: dep.path.to_string_lossy().into_owned(),
-                            stamp: dep.stamp?,
-                            content_hash: dep.content_hash,
-                            config_hash: dep.config.lint_hash,
-                        })
-                    })
+                    .map(|f| Arc::clone(&f.config))
                     .collect();
-                cache.put_lint(
-                    root_path.to_string_lossy().into_owned(),
-                    LintCacheEntry {
-                        stamp: root_stamp,
-                        content_hash: tree_files[0].content_hash,
-                        config_hash: tree_files[0].config.lint_hash,
-                        deps,
-                        diagnostics: diags.iter().map(CachedDiagnostic::from_core).collect(),
-                    },
-                );
+                if report_invalid_configs(io, &extra_configs) {
+                    // The trees before this one are still finished below, as
+                    // when each tree was linted as soon as it was built.
+                    invalid_config = true;
+                    break;
+                }
+                for loaded in &extra_configs {
+                    warn_unknown_rules(io, &mut warned, loaded);
+                }
+
+                // Mark all files in this tree as covered.
+                for f in &tree_files {
+                    covered_by_include_tree.insert(f.path.clone());
+                }
+
+                trees.push(SplicedTree {
+                    root_path,
+                    root_dir,
+                    files: tree_files,
+                    path_to_idx,
+                    combined,
+                    segments,
+                });
             }
 
-            tree_diagnostics.extend(diags);
+            let passes = crate::parallel::map(&trees, |tree| {
+                run_spliced_pass(&tree.combined, &tree.segments, &tree.files)
+            });
+            for (tree, mut diags) in trees.into_iter().zip(passes) {
+                let SplicedTree {
+                    root_path,
+                    root_dir,
+                    files: mut tree_files,
+                    mut path_to_idx,
+                    ..
+                } = tree;
+
+                // Fix rounds if `--fix` / `--unsafe-fixes`.
+                let mut modified_flags = vec![false; tree_files.len()];
+
+                if apply {
+                    for _ in 0..10 {
+                        let mut any_changed = false;
+                        for (fi, tf) in tree_files.iter_mut().enumerate() {
+                            let file_diags: Vec<Diagnostic> = diags
+                                .iter()
+                                .filter(|d| d.path.as_deref() == Some(tf.shown.as_str()))
+                                .cloned()
+                                .collect();
+                            if file_diags.is_empty() {
+                                continue;
+                            }
+                            let (next, applied) =
+                                apply_fixes(&tf.text, &file_diags, options.unsafe_fixes);
+                            if applied > 0 && next != tf.text {
+                                tf.text = next;
+                                fixed += applied;
+                                modified_flags[fi] = true;
+                                any_changed = true;
+                            }
+                        }
+                        if !any_changed {
+                            break;
+                        }
+                        // Rebuild spliced buffer with updated texts.
+                        let mut builder = SpliceBuilder {
+                            root_dir: &root_dir,
+                            cwd: &io.cwd,
+                            explicit: &explicit,
+                            finder: &mut finder,
+                            files: &mut tree_files,
+                            path_to_idx: &mut path_to_idx,
+                            stack: vec![root_path.clone()],
+                            combined: String::new(),
+                            segments: Vec::new(),
+                        };
+                        builder.push_file(0);
+                        let (combined, segments) = (builder.combined, builder.segments);
+                        diags = run_spliced_pass(&combined, &segments, &tree_files);
+                    }
+
+                    for (fi, tf) in tree_files.iter_mut().enumerate() {
+                        if modified_flags[fi] {
+                            if let Err(err) = fs::write(&tf.path, &tf.text) {
+                                failed += 1;
+                                io.write_stderr(&format!("{}: {err}\n", tf.shown));
+                            } else {
+                                fixed_files += 1;
+                                tf.stamp = FileStamp::from_path(&tf.path);
+                                tf.content_hash = *blake3::hash(tf.text.as_bytes()).as_bytes();
+                            }
+                        }
+                    }
+                }
+
+                // Update cache for the root file with all its dependency stamps.
+                if let Some(root_stamp) = tree_files[0].stamp {
+                    let deps: Vec<DepStamp> = tree_files
+                        .iter()
+                        .skip(1)
+                        .filter_map(|dep| {
+                            Some(DepStamp {
+                                path: dep.path.to_string_lossy().into_owned(),
+                                stamp: dep.stamp?,
+                                content_hash: dep.content_hash,
+                                config_hash: dep.config.lint_hash,
+                            })
+                        })
+                        .collect();
+                    cache.put_lint(
+                        root_path.to_string_lossy().into_owned(),
+                        LintCacheEntry {
+                            stamp: root_stamp,
+                            content_hash: tree_files[0].content_hash,
+                            config_hash: tree_files[0].config.lint_hash,
+                            deps,
+                            diagnostics: diags.iter().map(CachedDiagnostic::from_core).collect(),
+                        },
+                    );
+                }
+
+                tree_diagnostics.extend(diags);
+            }
+        }
+        if invalid_config {
+            return LINT_EXIT_ERROR;
         }
     }
 
