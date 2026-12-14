@@ -462,7 +462,9 @@ async function verifyProjectActions(page: Page) {
     .getByRole("button", { name: "Restore" })
     .click();
   await page.getByRole("link", { name: "All projects" }).click();
-  await page.getByRole("link", { name: "Renamed Solid project" }).waitFor();
+  await projectRow(page, "Renamed Solid project")
+    .getByRole("link", { name: "Renamed Solid project", exact: true })
+    .waitFor();
   console.log("Project rename, trash, and restore passed.");
 }
 
