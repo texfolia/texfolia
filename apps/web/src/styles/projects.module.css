@@ -1,0 +1,101 @@
+@import "./layers.module.css";
+
+@layer components {
+  .scroll {
+    @apply min-h-0 flex-1 overflow-y-auto;
+  }
+
+  .page {
+    @apply mx-auto w-full max-w-[76rem] px-4 pb-16 md:px-8;
+    font-size: 13px;
+  }
+
+  .header {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-3 pt-5 pb-4 md:pt-8;
+  }
+
+  .title {
+    @apply me-auto text-[22px] leading-tight font-semibold tracking-[-0.01em];
+  }
+
+  .search {
+    @apply w-full max-md:order-last md:w-72;
+    & [data-slot="input-group"] {
+      @apply h-8;
+    }
+  }
+
+  .note,
+  .alert {
+    @apply -mt-1 mb-4 text-[13px];
+  }
+  .note {
+    @apply text-muted-foreground;
+  }
+  .alert {
+    color: var(--destructive);
+  }
+
+  .toolbar {
+    @apply sticky top-0 z-20 -mx-4 mb-5 flex flex-wrap items-center gap-2 px-4 py-2.5 md:-mx-8 md:px-8;
+    background: var(--ui-background);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .segmented {
+    @apply h-8 p-0.5 text-xs;
+    & [data-slot="segmented-control-item"] {
+      @apply h-7 px-2.5 text-xs font-medium;
+    }
+  }
+
+  .filter {
+    @apply h-8 w-auto min-w-0 gap-1.5 px-2.5 text-xs font-medium;
+    & > svg {
+      @apply text-muted-foreground size-3.5 shrink-0;
+      stroke-width: 1.75;
+    }
+    &[data-active] {
+      border-color: var(--ui-primary);
+      & > svg {
+        color: var(--ui-primary);
+      }
+    }
+  }
+
+  .menu {
+    @apply min-w-44;
+  }
+
+  .swatch {
+    @apply size-2.5 shrink-0 rounded-full;
+  }
+
+  .clear {
+    @apply text-muted-foreground h-8 px-2 text-xs;
+  }
+
+  .count {
+    @apply text-muted-foreground ms-auto text-xs tabular-nums;
+  }
+
+  .layout {
+    @apply flex h-8 gap-0 rounded-md p-0.5;
+    border: 1px solid var(--ui-input);
+    & [data-slot="toggle"] {
+      @apply text-muted-foreground grid size-7 place-items-center rounded border-0 bg-transparent p-0;
+      &[data-pressed] {
+        background: var(--pressed);
+        @apply text-foreground;
+      }
+      & svg {
+        @apply size-3.5;
+        stroke-width: 1.75;
+      }
+    }
+  }
+
+  .empty {
+    @apply text-muted-foreground py-16 text-center text-[13px];
+  }
+}

@@ -11,20 +11,20 @@ import {
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { OrganizationMembers } from "~/components/settings/organization-members";
+import { OrganizationTeams } from "~/components/settings/organization-teams";
+import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import {
+  loadOrganizations,
+  type Organization,
+} from "~/data/settings/organizations";
 import {
   handleOrgResult,
   type OrganizationActions,
   type OrganizationConfirmation,
 } from "~/features/settings/organization-fields";
-import { OrganizationMembers } from "~/features/settings/organization-members";
-import { OrganizationTeams } from "~/features/settings/organization-teams";
-import {
-  loadOrganizations,
-  type Organization,
-} from "~/features/settings/organizations";
-import { SettingsFrame } from "~/features/settings/settings-frame";
 import { authClient } from "~/lib/auth/client";
 import { isOrgAdmin, mainOrgRole } from "~/lib/auth/organization-roles";
 
@@ -219,7 +219,11 @@ function ManageOrganization(props: { org: Organization; userId: string }) {
                   <AlertDialogClose disabled={pending()}>
                     Cancel
                   </AlertDialogClose>
-                  <Button type="submit" disabled={pending()}>
+                  <Button
+                    data-agent-confirm={prompt.description}
+                    type="submit"
+                    disabled={pending()}
+                  >
                     {prompt.label}
                   </Button>
                 </div>

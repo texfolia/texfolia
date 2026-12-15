@@ -5,7 +5,7 @@
 
 :root {
   --ui-font-sans: var(--font-sans);
-  --ui-radius: 0.375rem;
+  --ui-radius: 0.25rem;
   --ui-spacing: var(--app-spacing, 0.25rem);
   --ui-font-size: 0.8125rem;
   --control-radius: var(--ui-radius);
@@ -13,6 +13,26 @@
   --accent-foreground: var(--ui-foreground);
   --popover: var(--ui-background);
   --popover-foreground: var(--ui-foreground);
+
+  /* Workspace chrome sits a plane below the document, as in a native editor. */
+  /* Mixed from the background, since many themes give their surface its exact color. */
+  --chrome: color-mix(
+    in oklab,
+    var(--ui-background) 92.5%,
+    var(--ui-foreground)
+  );
+  --chrome-panel: color-mix(
+    in oklab,
+    var(--ui-background) 95.5%,
+    var(--ui-foreground)
+  );
+  --chrome-status: var(--chrome);
+  --hairline: var(--ui-border);
+  --hover: color-mix(in oklab, var(--ui-foreground) 7%, transparent);
+  --pressed: color-mix(in oklab, var(--ui-foreground) 12%, transparent);
+  --ui-shadow:
+    0 0 0 1px color-mix(in oklab, black 6%, transparent),
+    0 6px 20px -6px color-mix(in oklab, black 35%, transparent);
 }
 
 @layer base {
@@ -28,6 +48,16 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    /* Inter's single-storey a and open digits read as a tool, not a template. */
+    font-feature-settings:
+      "cv11" 1,
+      "ss01" 1,
+      "calt" 1;
+  }
+
+  :where(kbd) {
+    font-family: inherit;
+    font-feature-settings: "tnum" 1;
   }
 }
 
@@ -53,4 +83,9 @@
   --color-warning: var(--warning);
   --color-info: var(--info);
   --color-highlight: var(--highlight);
+  --color-chrome: var(--chrome);
+  --color-chrome-panel: var(--chrome-panel);
+  --color-chrome-status: var(--chrome-status);
+  --color-hover: var(--hover);
+  --color-pressed: var(--pressed);
 }

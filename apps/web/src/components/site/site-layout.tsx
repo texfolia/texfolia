@@ -11,9 +11,9 @@ import {
 } from "@ui-sdk/solid/navigation-menu";
 import { createMemo, For, type ParentProps } from "solid-js";
 
-import { LogoMark } from "~/components/logo";
 import { Button } from "~/components/ui/button";
-import { loadAccountId } from "~/lib/auth/flows";
+import { LogoMark } from "~/components/ui/logo";
+import { loadAccountId } from "~/data/auth/flows";
 
 import marketing from "~/styles/marketing.module.css";
 

@@ -1,6 +1,8 @@
 import { HydrationScript } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 
+import surface from "~/styles/surface.module.css";
+
 export default function Document(props: ParentProps) {
   return (
     <html lang="en">
@@ -10,7 +12,7 @@ export default function Document(props: ParentProps) {
         <title>Texfolia</title>
         <HydrationScript />
       </head>
-      <body class="web-page bg-background text-foreground">
+      <body class={["web-page bg-background text-foreground", surface.surface]}>
         {props.children}
       </body>
     </html>

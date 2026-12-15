@@ -1,10 +1,10 @@
 import { useHead } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
 
-import { useTheme } from "~/features/editor/themes/theme-provider";
-import { AppearancePage } from "~/features/settings/appearance-page";
-import { loadSettingsUser } from "~/features/settings/session";
-import { SettingsFrame } from "~/features/settings/settings-frame";
+import { AppearancePage } from "~/components/settings/appearance-page";
+import { SettingsFrame } from "~/components/settings/settings-frame";
+import { loadSettingsUser } from "~/data/settings/session";
+import { useTheme } from "~/providers/theme-provider";
 
 export default function AppearanceRoute() {
   useHead({ tag: "title", props: { children: "Appearance | Texfolia" } });

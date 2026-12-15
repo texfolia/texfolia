@@ -1,0 +1,58 @@
+@import "./layers.module.css";
+
+@layer components {
+  :where(.surface) {
+    &
+      :where(
+        [data-slot="menu-content"],
+        [data-slot="select-content"],
+        [data-slot="combobox-content"],
+        [data-slot="autocomplete-content"],
+        [data-slot="popover-content"],
+        [data-slot="hover-card-content"],
+        [data-slot="command"]
+      ) {
+      background: var(--popover);
+      color: var(--popover-foreground);
+    }
+
+    &
+      :where(
+        [data-slot="menu-item"],
+        [data-slot="menu-checkbox-item"],
+        [data-slot="menu-radio-item"],
+        [data-slot="select-item"],
+        [data-slot="combobox-item"],
+        [data-slot="command-item"]
+      ) {
+      min-height: calc(var(--ui-spacing) * 7);
+      &[data-highlighted] {
+        background: var(--pressed);
+      }
+    }
+
+    & :where([data-slot="menu-group-label"], [data-slot="select-group-label"]) {
+      @apply text-muted-foreground px-2 pt-1.5 pb-1 text-[11px] font-medium;
+    }
+
+    & :where([data-slot="tooltip-content"]) {
+      @apply border-border flex items-center gap-2 border px-2 py-1 text-xs;
+      background: var(--popover);
+      color: var(--popover-foreground);
+      box-shadow: var(--ui-shadow);
+    }
+
+    &
+      :where(
+        [data-slot="tooltip-shortcut"],
+        [data-slot="menu-shortcut"],
+        [data-slot="command-shortcut"]
+      ) {
+      @apply text-muted-foreground ms-auto text-[11px] tracking-wide tabular-nums;
+    }
+
+    & :where([data-slot="resizable-handle"]) {
+      background: var(--hairline);
+    }
+  }
+}

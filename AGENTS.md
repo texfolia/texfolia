@@ -1,8 +1,7 @@
 # Texfolia
 
 - Verify with `bun run lint`, `bun run typecheck`, and `bun run test:unit`.
-- Never share a `pg.Pool` across Worker requests or Durable Objects, and never hold a Postgres transaction open across R2, Durable Object, or network calls.
-- Never hand-edit `apps/web/src/components/ui/*`.
+- In `apps/web/src`, UI lives in `components/<feature>/`, with reusable pieces in `components/ui/`; `"use server"` queries and mutations live in `data/<feature>/`; app-wide state providers live in `providers/`; request middleware is the array in `middleware.ts` (`start.middleware`, `(event, next)`), and HTTP endpoints are `GET`/`POST`… exports under `routes/api/` served by `createAPIHandler`; everything else (state, domain logic, `*.server.ts`) stays in `features/` and `lib/`.
 
 <!-- intent-skills:start -->
 

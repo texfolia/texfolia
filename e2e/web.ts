@@ -557,10 +557,17 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Share this project" });
   await dialog.getByRole("heading", { name: "People with access" }).waitFor();
-  await dialog.getByRole("button", { name: "Create view link" }).click();
+  assert.equal(
+    await page.evaluate(() =>
+      document.activeElement?.getAttribute("data-slot"),
+    ),
+    "combobox-input",
+    "The share dialog starts in the invite field",
+  );
+  await dialog.getByRole("button", { name: "Copy link" }).click();
   const output = dialog.getByLabel("New share link");
   await output.waitFor();
-  const url = await output.innerText();
+  const url = await output.inputValue();
   const guest = await browser.newContext();
   try {
     const guestPage = await guest.newPage();
@@ -574,7 +581,9 @@ async function verifyGuestSharing(page: Page, browser: Browser) {
       .getByLabel("File preview")
       .getByText(/Solid Worker says hello/)
       .waitFor();
-    await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+    await dialog
+      .getByRole("button", { name: "Revoke View link 1", exact: true })
+      .click();
     await output.waitFor({ state: "detached" });
     await guestPage.goto(url);
     await guestPage

@@ -2,27 +2,189 @@
 
 @layer components {
   .cards {
-    @apply grid gap-3 px-3 pb-4 text-[length:var(--ui-font-size)] md:px-4;
-    grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
-
-    & > li {
-      @apply border-border bg-background hover:border-muted-foreground/60 relative flex min-w-0 flex-col overflow-hidden rounded-lg border transition-colors;
-      &:has(a:focus-visible) {
-        @apply ring-ring ring-2;
+    @apply m-0 grid list-none gap-x-5 gap-y-7 p-0;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    @media (width < 40rem) {
+      @apply gap-x-3 gap-y-5;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      & .cover {
+        @apply px-3 pt-3;
       }
     }
   }
 
+  .card {
+    @apply relative flex min-w-0 flex-col;
+
+    &:has(.nameLink:focus-visible) .cover {
+      @apply outline-ring outline-2 outline-offset-2;
+    }
+    &:hover .cover {
+      border-color: color-mix(in oklab, var(--ui-foreground) 22%, transparent);
+    }
+  }
+
   .cover {
-    @apply bg-muted/60 border-border grid place-items-center border-b p-4;
-    aspect-ratio: 5 / 6;
+    @apply relative grid place-items-start justify-items-center overflow-hidden rounded-lg px-6 pt-6;
+    aspect-ratio: 4 / 3;
     width: 100%;
     flex: none;
     contain: size;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    background: var(--chrome-panel);
+    border: 1px solid var(--hairline);
+    transition: border-color 150ms cubic-bezier(0.23, 1, 0.32, 1);
 
+    /* The page's top: its title block is what tells documents apart. */
     & canvas {
-      @apply max-h-full max-w-full shadow-md;
+      @apply h-auto w-full max-w-[19rem] rounded-t-[2px];
+      box-shadow:
+        0 0 0 1px color-mix(in oklab, black 8%, transparent),
+        0 6px 16px -6px color-mix(in oklab, black 30%, transparent);
     }
+    & > span {
+      @apply self-center;
+    }
+  }
+
+  .cardBody {
+    @apply grid gap-1.5 pt-3;
+  }
+
+  .cardTitle {
+    @apply flex items-start justify-between gap-2;
+  }
+
+  .cardMeta {
+    @apply flex min-h-6 items-center justify-between gap-2;
+  }
+
+  .name {
+    @apply flex min-w-0 flex-col gap-1.5;
+  }
+
+  .nameText,
+  .nameLink {
+    @apply truncate text-sm leading-snug font-semibold;
+  }
+
+  .nameLink {
+    @apply text-foreground no-underline;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    &:hover {
+      @apply underline underline-offset-2;
+    }
+    &:focus-visible {
+      outline: none;
+    }
+  }
+
+  .tags {
+    @apply m-0 flex list-none flex-wrap gap-1 p-0;
+  }
+
+  .tag {
+    @apply rounded px-1.5 py-px text-[11px] leading-4 font-medium;
+  }
+
+  .changed {
+    @apply text-muted-foreground text-xs whitespace-nowrap;
+  }
+
+  .people {
+    @apply flex items-center;
+    & > * {
+      @apply -ms-1.5 first:ms-0;
+      box-shadow: 0 0 0 2px var(--ui-background);
+    }
+  }
+
+  .morePeople {
+    @apply text-muted-foreground grid size-6 place-items-center rounded-full text-[10px] font-medium;
+    background: var(--pressed);
+  }
+
+  .actions {
+    @apply relative z-10 -me-1.5 -mt-0.5 size-7;
+  }
+
+  .table {
+    @apply w-full border-separate border-spacing-0;
+
+    & thead th {
+      @apply text-muted-foreground h-9 px-3 text-start text-xs font-medium whitespace-nowrap first:ps-2 last:pe-2;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    & td {
+      @apply px-3 py-2.5 align-middle first:ps-2 last:pe-2;
+      border-bottom: 1px solid var(--hairline);
+    }
+  }
+
+  .groupRow th {
+    @apply text-muted-foreground px-2 pt-6 pb-2 text-start text-xs font-medium;
+  }
+
+  .row {
+    @apply relative;
+    &:hover td {
+      background: var(--hover);
+    }
+    &:has(.nameLink:focus-visible) td {
+      @apply outline-ring outline-2 -outline-offset-2;
+    }
+  }
+
+  .nameRow {
+    @apply flex min-w-0 items-center gap-3;
+  }
+
+  .fileIcon {
+    @apply text-muted-foreground grid size-8 shrink-0 place-items-center rounded-md;
+    background: var(--chrome-panel);
+    border: 1px solid var(--hairline);
+    & svg {
+      @apply size-4;
+      stroke-width: 1.5;
+    }
+  }
+
+  .nameColumn {
+    @apply w-full max-w-0;
+  }
+  .peopleColumn {
+    @apply hidden sm:table-cell;
+  }
+  .changedColumn {
+    @apply hidden w-40 md:table-cell;
+  }
+  .actionsColumn {
+    @apply w-12 text-end;
+  }
+
+  .emptyState {
+    @apply mx-auto flex max-w-sm flex-col items-center gap-2 py-20 text-center;
+  }
+
+  .emptyIcon {
+    @apply text-muted-foreground mb-2 grid size-11 place-items-center rounded-xl;
+    background: var(--chrome-panel);
+    border: 1px solid var(--hairline);
+    & svg {
+      @apply size-5;
+      stroke-width: 1.5;
+    }
+  }
+
+  .emptyTitle {
+    @apply m-0 text-sm font-semibold;
+  }
+
+  .emptyHint {
+    @apply text-muted-foreground m-0 mb-2 text-[13px] leading-relaxed;
   }
 }

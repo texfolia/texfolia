@@ -25,7 +25,10 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import { sidebar, type SidebarOptions } from "~/components/sidebar/sidebar";
+import {
+  sidebar,
+  type SidebarOptions,
+} from "~/components/ui/sidebar-primitive";
 
 import styles from "~/styles/sidebar.module.css";
 
