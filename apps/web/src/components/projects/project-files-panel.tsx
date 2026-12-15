@@ -51,10 +51,10 @@ import {
 } from "~/components/projects/project-files-selection";
 import { InlineName, InlineNameInput } from "~/components/ui/inline-name";
 import { changeFile } from "~/data/projects/files";
-import { nodeNameSchema } from "~/features/projects/path-policy";
-import { projectNodePaths, type ProjectNode } from "~/features/projects/paths";
-import { copyName, isWithin } from "~/features/projects/tree-actions";
-import { uploadProjectFiles } from "~/features/projects/upload";
+import { nodeNameSchema } from "~/lib/projects/path-policy";
+import { projectNodePaths, type ProjectNode } from "~/lib/projects/paths";
+import { copyName, isWithin } from "~/lib/projects/tree-actions";
+import { uploadProjectFiles } from "~/lib/projects/upload";
 import { encodeSource, hasSourcePreview } from "~/lib/storage";
 import { downloadFile, fetchSource } from "~/lib/storage/browser";
 import { useProject } from "~/providers/project-provider";

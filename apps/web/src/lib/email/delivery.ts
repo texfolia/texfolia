@@ -25,10 +25,10 @@ export type EmailDelivery = {
 export type EmailNotificationStatus = "queued" | "failed" | "none";
 
 export async function sendEmail(
-  { EMAIL, EMAIL_FROM }: { EMAIL: SendEmail; EMAIL_FROM: string },
+  { EMAIL }: { EMAIL: SendEmail },
   message: EmailMessage,
 ) {
-  await EMAIL.send({ from: EMAIL_FROM, ...message });
+  await EMAIL.send({ ...message, from: "noreply@texfolia.com" });
 }
 
 export function createEmailDelivery(

@@ -1,8 +1,9 @@
 import { withEnv } from "cloudflare:workers";
 
 import { createDb, type Db } from "~/db";
-import { handleBuildQueue } from "~/features/builds/project-builds.server";
+import { handleBuildQueue } from "~/lib/builds/project-builds.server";
 import { withBuckets } from "~/lib/storage/buckets";
+import { env as serverEnv } from "~/server-env";
 
 import {
   createCspNonce,
@@ -11,12 +12,12 @@ import {
   withSecurityHeaders,
 } from "./lib/security-headers";
 
-export { ProjectAgents } from "./features/ai/agent-room.server";
+export { ProjectAgents } from "./lib/ai/agent-room.server";
 export {
   CompileUsage,
   ProjectBuilds,
-} from "./features/builds/project-builds.server";
-export { ProjectCollaboration } from "./features/collaboration/room";
+} from "./lib/builds/project-builds.server";
+export { ProjectCollaboration } from "./lib/collaboration/room";
 
 // Runs a job on its own Postgres connection so concurrent jobs do not contend
 // on a single-connection pool. Jobs that do not need Postgres never open one.
@@ -71,34 +72,33 @@ export function createWebWorker(
         () =>
           withDb(env, async (db) => {
             const { deleteExpiredProjects } =
-              await import("./features/projects/trash.server");
+              await import("./lib/projects/trash.server");
             await deleteExpiredProjects({ db, collaboration });
           }),
         () =>
           withDb(env, async (db) => {
             const { collectProjectSources } =
-              await import("./features/projects/project-source.server");
+              await import("./lib/projects/project-source.server");
             await collectProjectSources({ db, bucket, collaboration });
           }),
         () =>
           withDb(env, async (db) => {
-            const { collectGitObjects } =
-              await import("~/features/git/actions");
+            const { collectGitObjects } = await import("~/lib/git/actions");
             await collectGitObjects({ db, bucket });
           }),
       ];
-      const stripeKey = process.env.STRIPE_SECRET_KEY;
-      const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
+      const stripeKey = serverEnv.STRIPE_SECRET_KEY;
+      const teamPriceId = serverEnv.STRIPE_TEAM_PRICE_ID;
       jobs.push(() =>
         withDb(env, async (db) => {
           const { reconcileStorage } =
-            await import("~/features/billing/prepaid.server");
+            await import("~/lib/billing/prepaid.server");
           await reconcileStorage(db);
           if (stripeKey) {
             const [{ reconcileAutoRefills }, { getStripeClient }] =
               await Promise.all([
-                import("~/features/billing/prepaid-payments.server"),
-                import("~/features/billing/stripe"),
+                import("~/lib/billing/prepaid-payments.server"),
+                import("~/lib/billing/stripe"),
               ]);
             await reconcileAutoRefills(db, await getStripeClient(stripeKey));
           }
@@ -110,8 +110,8 @@ export function createWebWorker(
           withDb(env, async (db) => {
             const [{ reconcileTeamSeats }, { getStripeClient }] =
               await Promise.all([
-                import("~/features/billing/seats"),
-                import("~/features/billing/stripe"),
+                import("~/lib/billing/seats"),
+                import("~/lib/billing/stripe"),
               ]);
             await reconcileTeamSeats({
               db,
@@ -120,13 +120,13 @@ export function createWebWorker(
             });
           }),
         );
-      if (process.env.CLOUDFLARE_AI_API_TOKEN)
+      if (serverEnv.CLOUDFLARE_AI_API_TOKEN)
         jobs.push(() =>
           withDb(env, async (db) => {
             const [{ aiConfig, gatewayRequestCost }, { reconcileAiUsage }] =
               await Promise.all([
-                import("~/features/ai/gateway.server"),
-                import("~/features/billing/metering"),
+                import("~/lib/ai/gateway.server"),
+                import("~/lib/billing/metering"),
               ]);
             const config = aiConfig();
             const { retryAfterSeconds } = await reconcileAiUsage({

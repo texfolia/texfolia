@@ -5,10 +5,6 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SelectField } from "~/components/ui/select-field";
 import type { Organization } from "~/data/settings/organizations";
-import {
-  handleOrgResult,
-  type OrganizationActions,
-} from "~/features/settings/organization-fields";
 import { authClient } from "~/lib/auth/client";
 import {
   isOrgAdmin,
@@ -16,6 +12,10 @@ import {
   organizationRoleLabels,
   organizationRoleNames,
 } from "~/lib/auth/organization-roles";
+import {
+  handleOrgResult,
+  type OrganizationActions,
+} from "~/lib/settings/organization-fields";
 
 import styles from "~/styles/settings.module.css";
 
@@ -26,6 +26,8 @@ export function OrganizationMembers(props: {
 }) {
   const owner = () => mainOrgRole(props.org.role) === "owner";
   const manager = () => isOrgAdmin(props.org.role);
+  const canManage = (role: string) =>
+    owner() || (manager() && mainOrgRole(role) !== "owner");
   const owners = () =>
     props.org.members.filter((member) => mainOrgRole(member.role) === "owner")
       .length;
@@ -33,6 +35,8 @@ export function OrganizationMembers(props: {
     value,
     label: organizationRoleLabels[value],
   }));
+  const choices = () =>
+    owner() ? roles : roles.filter(({ value }) => value !== "owner");
   const organizationId = props.org.id;
 
   return (
@@ -47,7 +51,7 @@ export function OrganizationMembers(props: {
               </p>
               <p class="text-sm">{member.email}</p>
               <Show
-                when={owner()}
+                when={canManage(member.role)}
                 fallback={
                   <span>
                     {organizationRoleLabels[mainOrgRole(member.role)]}
@@ -77,7 +81,7 @@ export function OrganizationMembers(props: {
                   <SelectField
                     name="role"
                     label={`Role of ${member.name}`}
-                    choices={roles}
+                    choices={choices()}
                     initial={mainOrgRole(member.role)}
                     disabled={
                       mainOrgRole(member.role) === "owner" && owners() === 1
@@ -96,11 +100,7 @@ export function OrganizationMembers(props: {
                 </form>
               </Show>
               <Show
-                when={
-                  member.userId !== props.userId &&
-                  (owner() ||
-                    (manager() && mainOrgRole(member.role) === "member"))
-                }
+                when={member.userId !== props.userId && canManage(member.role)}
               >
                 <Button
                   variant="outline"
@@ -162,9 +162,7 @@ export function OrganizationMembers(props: {
           <SelectField
             name="role"
             label="Invitation role"
-            choices={
-              owner() ? roles : roles.filter((role) => role.value === "member")
-            }
+            choices={choices()}
             initial="member"
           />
           <Button type="submit" disabled={props.actions.pending}>

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Miniflare } from "miniflare";
 import * as Y from "yjs";
 
-import { projectEventsRequest } from "~/features/collaboration/protocol";
+import { projectEventsRequest } from "~/lib/collaboration/protocol";
 
 import {
   type DocumentMessage,

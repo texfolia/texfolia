@@ -4,9 +4,9 @@ import { createSignal, For, onCleanup, Show } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { createSearchWorker } from "~/features/editor/latex/workers";
-import type { ProjectSearchResult } from "~/features/projects/search";
-import { createProjectSearchClient } from "~/features/projects/search-client";
+import { createSearchWorker } from "~/lib/editor/latex/workers";
+import type { ProjectSearchResult } from "~/lib/projects/search";
+import { createProjectSearchClient } from "~/lib/projects/search-client";
 
 export function SearchPanel(props: {
   sources: (signal: AbortSignal) => Promise<{ path: string; text: string }[]>;

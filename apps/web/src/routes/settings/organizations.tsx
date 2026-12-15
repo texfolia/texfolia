@@ -20,13 +20,13 @@ import {
   loadOrganizations,
   type Organization,
 } from "~/data/settings/organizations";
+import { authClient } from "~/lib/auth/client";
+import { isOrgAdmin, mainOrgRole } from "~/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
   type OrganizationConfirmation,
-} from "~/features/settings/organization-fields";
-import { authClient } from "~/lib/auth/client";
-import { isOrgAdmin, mainOrgRole } from "~/lib/auth/organization-roles";
+} from "~/lib/settings/organization-fields";
 
 import dashboard from "~/styles/dashboard.module.css";
 import styles from "~/styles/settings.module.css";

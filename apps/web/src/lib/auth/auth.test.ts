@@ -5,16 +5,17 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import Stripe from "stripe";
 
-import { createBillingPlugin } from "~/features/billing/stripe";
 import { createOrganizationPlugin } from "~/lib/auth/organization-auth";
+import { createBillingPlugin } from "~/lib/billing/stripe";
 import type { EmailMessage } from "~/lib/email/delivery";
 
-import { beforeAuth, createAfterAuth, sessionOptions } from "./auth";
+import { beforeAuth, afterAuth, sessionOptions } from "./auth";
 import { requestPrincipal } from "./request-principal.server";
-import { authSearch } from "./sign-in-search";
+import { authSearch, loginPath } from "./sign-in-search";
 
 function createTestAuth() {
   const emails: EmailMessage[] = [];
+  const removed: string[] = [];
   const stripeClient = new Stripe("sk_test_organization_integration");
   const auth = betterAuth({
     baseURL: "http://localhost:3000",
@@ -41,8 +42,7 @@ function createTestAuth() {
     session: sessionOptions,
     hooks: {
       before: beforeAuth,
-      // Without live channels, the database is not read.
-      after: createAfterAuth({ db: undefined as never, live: undefined }),
+      after: afterAuth,
     },
     user: {
       deleteUser: {
@@ -53,6 +53,9 @@ function createTestAuth() {
     plugins: [
       createOrganizationPlugin({
         baseURL: "http://localhost:3000",
+        removed: async ({ userId }) => {
+          removed.push(userId);
+        },
         sendInvitationEmail: async (email) => {
           emails.push(email);
         },
@@ -66,7 +69,7 @@ function createTestAuth() {
       }),
     ],
   });
-  return { auth, emails, stripeClient };
+  return { auth, emails, stripeClient, removed };
 }
 
 async function createUser(
@@ -323,6 +326,9 @@ test("login returns to invitation paths and rejects external redirect targets", 
   const redirectTo = "/accept-invitation/invitation-id";
 
   expect(authSearch({ redirectTo }).redirectTo).toBe(redirectTo);
+  expect(loginPath("/settings/billing?organizationId=a&tab=b")).toBe(
+    "/login?redirectTo=%2Fsettings%2Fbilling%3ForganizationId%3Da%26tab%3Db",
+  );
   expect(authSearch({}).redirectTo).toBeUndefined();
 
   for (const target of [
@@ -333,6 +339,7 @@ test("login returns to invitation paths and rejects external redirect targets", 
     // oxlint-disable-next-line no-script-url -- The redirect check must reject it.
     "javascript:alert(1)",
   ]) {
+    expect(loginPath(target)).toBe("/login?redirectTo=%2Fprojects");
     expect(authSearch({ redirectTo: target }).redirectTo).toBe("/projects");
   }
 });
@@ -395,7 +402,13 @@ test("a revoked session keeps working only where the cached cookie is trusted", 
   expect(await principal(request())).toMatchObject({ userId: owner.user.id });
   expect(await principal(request({ Upgrade: "websocket" }))).toBeNull();
 
-  for (const path of ["/organization/create", "/subscription/upgrade"]) {
+  for (const path of [
+    "/organization/create",
+    "/subscription/upgrade",
+    "/revoke-sessions",
+    "/revoke-other-sessions",
+    "/revoke-session",
+  ]) {
     const response = await auth.handler(
       new Request(`http://localhost:3000/api/auth${path}`, {
         method: "POST",
@@ -406,7 +419,9 @@ test("a revoked session keeps working only where the cached cookie is trusted", 
         body: JSON.stringify(
           path === "/organization/create"
             ? { name: "Revoked", slug: "revoked" }
-            : { plan: "pro", successUrl: "/", cancelUrl: "/" },
+            : path === "/subscription/upgrade"
+              ? { plan: "pro", successUrl: "/", cancelUrl: "/" }
+              : { token: "unused" },
         ),
       }),
     );
@@ -465,7 +480,7 @@ async function createTeam() {
 
 const forbidden = { statusCode: 403 };
 
-test("only owners change roles, and promote other owners", async () => {
+test("admins can change non-owner roles while only owners can grant or revoke ownership", async () => {
   const { auth, owner, organizationId, join } = await createTeam();
   const admin = await join("admin@example.com", "admin");
   const member = await join("member@example.com", "member");
@@ -475,18 +490,25 @@ test("only owners change roles, and promote other owners", async () => {
       body: { organizationId, memberId, role },
     });
   for (const [headers, memberId, role] of [
-    [admin.headers, member.memberId, "admin"],
     [admin.headers, admin.memberId, "owner"],
-    [admin.headers, admin.memberId, "member"],
     [member.headers, member.memberId, "admin"],
   ] as const)
     await expect(setRole(headers, memberId, role)).rejects.toMatchObject(
       forbidden,
     );
 
+  expect(await setRole(admin.headers, member.memberId, "admin")).toMatchObject({
+    role: "admin",
+  });
+  expect(await setRole(admin.headers, member.memberId, "member")).toMatchObject(
+    { role: "member" },
+  );
   expect(await setRole(owner.headers, member.memberId, "owner")).toMatchObject({
     role: "owner",
   });
+  await expect(
+    setRole(admin.headers, member.memberId, "admin"),
+  ).rejects.toMatchObject(forbidden);
   expect(await setRole(member.headers, admin.memberId, "member")).toMatchObject(
     { role: "member" },
   );
@@ -538,8 +560,8 @@ test("owners and admins manage teams; members cannot", async () => {
   });
 });
 
-test("admins invite and remove members, and only owners invite and remove admins", async () => {
-  const { auth, owner, organizationId, join } = await createTeam();
+test("admins can invite and remove admins and members while owners remain protected", async () => {
+  const { auth, owner, organizationId, join, removed } = await createTeam();
   const admin = await join("admin@example.com", "admin");
   const other = await join("other@example.com", "admin");
   const member = await join("member@example.com", "member");
@@ -552,15 +574,11 @@ test("admins invite and remove members, and only owners invite and remove admins
       body: { organizationId, email: `${crypto.randomUUID()}@e.com`, role },
     });
   await invite(admin.headers, "member");
-  for (const role of ["admin", "owner", ["member", "admin"]] as const)
-    await expect(
-      invite(
-        admin.headers,
-        role === "admin" || role === "owner" ? role : [...role],
-      ),
-    ).rejects.toMatchObject(forbidden);
+  await invite(admin.headers, ["member", "admin"]);
 
-  expect(await invite(owner.headers, "admin")).toMatchObject({ role: "admin" });
+  expect(await invite(admin.headers, "admin")).toMatchObject({ role: "admin" });
+  await expect(invite(admin.headers, "owner")).rejects.toMatchObject(forbidden);
+  await expect(invite(member.headers, "admin")).rejects.toThrow();
 
   await invite(owner.headers, "owner");
 
@@ -569,17 +587,15 @@ test("admins invite and remove members, and only owners invite and remove admins
       headers,
       body: { organizationId, memberIdOrEmail },
     });
-  for (const target of [other.memberId, other.user.email, "OTHER@example.com"])
-    await expect(remove(admin.headers, target)).rejects.toThrow();
 
-  await expect(remove(admin.headers, owner.user.email)).rejects.toMatchObject(
-    forbidden,
-  );
+  await expect(remove(admin.headers, owner.user.email)).rejects.toThrow();
   await expect(remove(member.headers, other.memberId)).rejects.toThrow();
 
   await remove(admin.headers, member.memberId);
-  await remove(owner.headers, other.memberId);
+  await remove(admin.headers, other.user.email);
   await remove(admin.headers, admin.memberId);
+
+  expect(removed).toEqual([member.user.id, other.user.id, admin.user.id]);
 });
 
 test("owners and admins rename an organization, and only owners delete it", async () => {
@@ -606,8 +622,15 @@ test("owners and admins rename an organization, and only owners delete it", asyn
 });
 
 test("leaving updates the paid seats, and the last owner cannot leave", async () => {
-  const { auth, stripeClient, owner, organization, organizationId, join } =
-    await createTeam();
+  const {
+    auth,
+    stripeClient,
+    owner,
+    organization,
+    organizationId,
+    join,
+    removed,
+  } = await createTeam();
   const member = await join("member@example.com", "member");
   const ctx = await auth.$context;
   await ctx.adapter.update({
@@ -639,6 +662,7 @@ test("leaving updates the paid seats, and the last owner cannot leave", async ()
     body: { organizationId },
   });
 
+  expect(removed).toEqual([member.user.id]);
   expect(update).toHaveBeenCalledTimes(1);
   expect(update.mock.calls[0]?.slice(0, 2)).toMatchObject([
     "sub_team",

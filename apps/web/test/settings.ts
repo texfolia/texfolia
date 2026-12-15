@@ -15,21 +15,15 @@ import {
   user,
 } from "~/db/schema";
 
-import {
-  getAiSettings,
-  saveAiPreferences,
-} from "../src/features/billing/metering";
-import { saveOrganizationAiCap } from "../src/features/billing/overview";
-import { formatUsageCsv } from "../src/features/billing/usage-analytics";
-import { getUsageDashboard } from "../src/features/billing/usage-analytics.server";
-import {
-  createProject,
-  getProject,
-} from "../src/features/projects/projects.server";
+import { getAiSettings, saveAiPreferences } from "../src/lib/billing/metering";
+import { saveOrganizationAiCap } from "../src/lib/billing/overview";
+import { formatUsageCsv } from "../src/lib/billing/usage-analytics";
+import { getUsageDashboard } from "../src/lib/billing/usage-analytics.server";
+import { createProject, getProject } from "../src/lib/projects/projects.server";
 import {
   getAccountUsage,
   saveAccountAiSettings,
-} from "../src/features/settings/account-settings.server";
+} from "../src/lib/settings/account-settings.server";
 import { testDatabase } from "./test-database";
 
 const { db } = await testDatabase();

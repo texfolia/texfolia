@@ -2,7 +2,7 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { Wordmark } from "~/components/site/site-layout";
 import { Button } from "~/components/ui/button";
@@ -12,7 +12,7 @@ import { GoogleIcon } from "~/components/ui/icons/google";
 import { MicrosoftIcon } from "~/components/ui/icons/microsoft";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth/client";
-import { authSearch } from "~/lib/auth/sign-in-search";
+import { authSearch, loginPath } from "~/lib/auth/sign-in-search";
 
 import marketing from "~/styles/marketing.module.css";
 
@@ -56,12 +56,7 @@ export default function Login() {
   const [step, setStep] = createSignal<SignInStep>({ step: "email" });
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [lastMethod, setLastMethod] = createSignal<string | null>(null);
   let sending = false;
-
-  onSettled(() => {
-    setLastMethod(authClient.getLastUsedLoginMethod() ?? null);
-  });
 
   async function perform(operation: () => Promise<void>) {
     if (sending) return;
@@ -122,7 +117,7 @@ export default function Login() {
       const { error: failure } = await authClient.signIn.social({
         provider,
         callbackURL: target,
-        errorCallbackURL: `/login?${new URLSearchParams({ redirectTo: target })}`,
+        errorCallbackURL: loginPath(target),
         fetchOptions: { timeout: 15_000 },
       });
       if (failure) {
@@ -174,9 +169,6 @@ export default function Login() {
                 >
                   <provider.Icon class="size-4" />
                   {provider.label}
-                  <Show when={lastMethod() === provider.id}>
-                    <span class="sr-only"> (last used)</span>
-                  </Show>
                 </Button>
               )}
             </For>

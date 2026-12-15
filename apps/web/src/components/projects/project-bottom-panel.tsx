@@ -17,8 +17,8 @@ import {
   Switch,
 } from "solid-js";
 
-import { logPath } from "~/features/builds/artifacts";
-import type { FileDiagnostic } from "~/features/editor/latex/analysis/analysis";
+import { logPath } from "~/lib/builds/artifacts";
+import type { FileDiagnostic } from "~/lib/editor/latex/analysis/analysis";
 import { type BottomPanel, useProject } from "~/providers/project-provider";
 
 // Each tab, in order. Add a tab here and a panel in ProjectBottomPanel.

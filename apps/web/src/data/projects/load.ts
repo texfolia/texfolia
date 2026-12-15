@@ -2,11 +2,17 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { projectOpenState } from "~/features/builds/client";
-import { duplicateProject } from "~/features/projects/duplicate.server";
-import { projectMainFile } from "~/features/projects/main-file";
-import { projectPaths } from "~/features/projects/paths";
-import { importProjectFiles } from "~/features/projects/project-import.server";
+import {
+  loginRedirect,
+  readSession,
+  requestEvent,
+  requireSession,
+} from "~/lib/auth/session";
+import { projectOpenState } from "~/lib/builds/client";
+import { duplicateProject } from "~/lib/projects/duplicate.server";
+import { projectMainFile } from "~/lib/projects/main-file";
+import { projectPaths } from "~/lib/projects/paths";
+import { importProjectFiles } from "~/lib/projects/project-import.server";
 import {
   createProjectSchema,
   importProjectFilesSchema,
@@ -14,7 +20,7 @@ import {
   projectTagsSchema,
   projectsPageSchema,
   renameProjectSchema,
-} from "~/features/projects/project.schema";
+} from "~/lib/projects/project.schema";
 import {
   createProject,
   getProject,
@@ -22,32 +28,23 @@ import {
   getRecentProjects,
   renameProject,
   setProjectTags,
-} from "~/features/projects/projects.server";
+} from "~/lib/projects/projects.server";
 import {
   getTrashedProjects,
   restoreProject,
   trashProject,
-} from "~/features/projects/trash.server";
-import { CollaboratorLimitError } from "~/features/sharing/collaborator-limits.server";
+} from "~/lib/projects/trash.server";
+import { CollaboratorLimitError } from "~/lib/sharing/collaborator-limits.server";
 import {
   getSharedProject,
   redeemShareLink,
   resolveShareToken,
-} from "~/features/sharing/project-share-links.server";
+} from "~/lib/sharing/project-share-links.server";
 import {
   clearShareCookie,
   readShareCookie,
-} from "~/features/sharing/share-cookie.server";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+} from "~/lib/sharing/share-cookie.server";
 import { withBuckets } from "~/lib/storage/buckets";
-
-async function requireSession(redirectTo: string) {
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect(redirectTo);
-
-  return { db: event.locals.web.db, userId: session.user.id };
-}
 
 export type ProjectPerson = {
   id: string;
@@ -146,7 +143,7 @@ export async function readProject(projectId: string) {
   const id = v.parse(projectIdSchema, { projectId }).projectId;
   const event = requestEvent();
   const { db } = event.locals.web;
-  const session = await (event.locals.session ??= readSession(event));
+  const session = await readSession(event);
   const token = readShareCookie(event.request.headers.get("cookie"), id);
   const clearCookie = () => {
     event.response?.headers.append(

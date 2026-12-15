@@ -8,12 +8,12 @@ import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { loadBilling, saveOrganizationCap } from "~/data/settings/billing";
-import { plans } from "~/features/billing/plans";
+import { authClient } from "~/lib/auth/client";
+import { plans } from "~/lib/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,
-} from "~/features/billing/subscription-status";
-import { authClient } from "~/lib/auth/client";
+} from "~/lib/billing/subscription-status";
 
 import styles from "~/styles/settings.module.css";
 

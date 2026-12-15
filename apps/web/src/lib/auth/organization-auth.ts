@@ -1,31 +1,18 @@
-import type { createAuthMiddleware } from "better-auth/api";
 import { organization } from "better-auth/plugins/organization";
 import * as v from "valibot";
 
-import type { Db } from "~/db";
-import { forgetCompilePlans } from "~/features/builds/plans.server";
 import {
-  type deletionNotice,
-  invalidateOrganizationAccess,
-  type LiveProjects,
-  type teamAccessNotice,
-} from "~/features/projects/live";
-import {
-  assertAccountDeletable,
-  assertOrganizationPolicy,
-  maxTeamsPerOrganization,
-  organizationRoles,
-  syncSeats,
+  type AuthContext,
+  notifyMemberRemoval,
 } from "~/lib/auth/organization-policy";
 import type { DeliverEmail } from "~/lib/email/delivery";
 import { invitationEmail } from "~/lib/email/messages";
+import type { deletionNotice, teamAccessNotice } from "~/lib/projects/live";
 
 import { accountSettingsField } from "./account-settings";
 
 // Better Auth hooks for organizations: their roles and teams,
 // and revoking access when someone leaves. createAuth installs them.
-
-type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 export function createOrganizationPlugin({
   baseURL,
@@ -33,6 +20,7 @@ export function createOrganizationPlugin({
   deleting,
   teams,
   joined,
+  removed,
 }: {
   baseURL: string;
   sendInvitationEmail: DeliverEmail;
@@ -40,9 +28,12 @@ export function createOrganizationPlugin({
   teams?: ReturnType<typeof teamAccessNotice>;
   /** Called after a user joins an organization, whose plan they now share. */
   joined?: (userId: string) => Promise<void>;
+  removed?: (member: {
+    organizationId: string;
+    userId: string;
+  }) => Promise<void>;
 }) {
   return organization({
-    roles: organizationRoles,
     // Billing and AI controls the server owns; see `accountSettingsField`.
     schema: {
       organization: { additionalFields: { settings: accountSettingsField } },
@@ -53,7 +44,7 @@ export function createOrganizationPlugin({
       enabled: true,
       defaultTeam: { enabled: false },
       allowRemovingAllTeams: true,
-      maximumTeams: maxTeamsPerOrganization,
+      maximumTeams: 100,
     },
     organizationHooks: {
       async afterAcceptInvitation({ member }) {
@@ -61,6 +52,10 @@ export function createOrganizationPlugin({
       },
       async afterAddMember({ member }) {
         await joined?.(member.userId);
+      },
+      async afterRemoveMember({ member }) {
+        // Account deletion sends only IDs for Stripe. deletionNotice handles its live access.
+        if (member.id) await removed?.(member);
       },
       // Teams can be granted project access, so changes reach live channels.
       async afterAddTeamMember({ team, teamMember }) {
@@ -100,40 +95,16 @@ export function createOrganizationPlugin({
   });
 }
 
-/** Runs before every auth endpoint. */
-export async function beforeOrganizationAuth(ctx: AuthContext) {
-  await assertOrganizationPolicy(ctx);
-  await assertAccountDeletable(ctx);
-}
-
-const memberSchema = v.object({
+const departedMember = v.object({
   id: v.string(),
   organizationId: v.string(),
   userId: v.string(),
-  role: v.optional(v.string()),
 });
-// Both endpoints return the removed member; failures return an APIError.
-const memberResponseSchema = v.union([
-  v.pipe(
-    v.object({ member: memberSchema }),
-    v.transform(({ member }) => member),
-  ),
-  memberSchema,
-]);
 
-/** Runs after every auth endpoint. */
-export async function afterOrganizationAuth(
-  ctx: AuthContext,
-  { db, live }: { db: Db; live: LiveProjects | undefined },
-) {
-  const leaving = ctx.path === "/organization/leave";
-  if (!leaving && ctx.path !== "/organization/remove-member") return;
-  const removed = v.safeParse(memberResponseSchema, ctx.context.returned);
-  if (!removed.success) return;
-  await invalidateOrganizationAccess({ db, live, ...removed.output });
-  await forgetCompilePlans(db, removed.output.userId);
-  if (leaving)
-    await syncSeats(ctx, { id: removed.output.userId }, [
-      removed.output.organizationId,
-    ]);
+// Better Auth skips afterRemoveMember when a member leaves voluntarily.
+export async function afterOrganizationAuth(ctx: AuthContext) {
+  if (ctx.path !== "/organization/leave") return;
+  const result = v.safeParse(departedMember, ctx.context.returned);
+  if (!result.success) return;
+  await notifyMemberRemoval(ctx, result.output);
 }

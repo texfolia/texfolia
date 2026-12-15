@@ -6,8 +6,8 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { loadConsent } from "~/data/auth/flows";
-import { grantedScopes } from "~/features/mcp/consent";
 import { authClient } from "~/lib/auth/client";
+import { grantedScopes } from "~/lib/mcp/consent";
 
 export default function Consent() {
   useHead({ tag: "title", props: { children: "Connect an app | Texfolia" } });

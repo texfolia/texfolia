@@ -9,7 +9,7 @@ import {
 } from "@ui-sdk/solid/menu";
 import { Show } from "solid-js";
 
-import type { ProjectNode } from "~/features/projects/paths";
+import type { ProjectNode } from "~/lib/projects/paths";
 
 export type ProjectContextAction =
   | "open"

@@ -1,26 +1,26 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import { aiConfig, gatewayModels } from "~/features/ai/gateway.server";
-import { dollarCapSchema } from "~/features/ai/schema";
+import { aiConfig, gatewayModels } from "~/lib/ai/gateway.server";
+import { dollarCapSchema } from "~/lib/ai/schema";
+import { requireSession } from "~/lib/auth/session";
 import {
   saveOrganizationAiChatTitles,
   saveOrganizationAiMember,
   saveOrganizationAiModels,
-} from "~/features/billing/ai-controls";
-import { saveOrganizationAiCap } from "~/features/billing/overview";
+} from "~/lib/billing/ai-controls";
+import { saveOrganizationAiCap } from "~/lib/billing/overview";
 import {
   usagePeriods,
   usageRunFilterKeys,
-} from "~/features/billing/usage-analytics";
-import { getUsageDashboard } from "~/features/billing/usage-analytics.server";
-import { usageRunFiltersSchema } from "~/features/billing/usage-run-filters";
+} from "~/lib/billing/usage-analytics";
+import { getUsageDashboard } from "~/lib/billing/usage-analytics.server";
+import { usageRunFiltersSchema } from "~/lib/billing/usage-run-filters";
 import {
   getUsageRunRequests,
   getUsageRuns,
-} from "~/features/billing/usage-runs.server";
-import { saveAccountAiSettings } from "~/features/settings/account-settings.server";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+} from "~/lib/billing/usage-runs.server";
+import { saveAccountAiSettings } from "~/lib/settings/account-settings.server";
 
 const boundedText = v.pipe(v.string(), v.minLength(1), v.maxLength(200));
 const organizationIdSchema = v.pipe(v.string(), v.minLength(1));
@@ -48,13 +48,6 @@ export function usageSearch(search: string) {
   return { ...scope, filters };
 }
 
-async function usageSession(path: string) {
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect(path);
-  return { db: event.locals.web.db, userId: session.user.id };
-}
-
 async function catalog() {
   return gatewayModels(aiConfig());
 }
@@ -62,7 +55,7 @@ async function catalog() {
 export async function readUsage(search: string) {
   "use server";
   const { organizationId, period, filters } = usageSearch(search);
-  const { db, userId } = await usageSession(`/settings/usage${search}`);
+  const { db, userId } = await requireSession(`/settings/usage${search}`);
   return getUsageDashboard(db, {
     userId,
     organizationId,
@@ -77,7 +70,7 @@ export const loadUsage = query(readUsage, "account-usage");
 export async function readUsageRuns(search: string) {
   "use server";
   const options = usageSearch(search);
-  const { db, userId } = await usageSession(`/settings/usage/runs${search}`);
+  const { db, userId } = await requireSession(`/settings/usage/runs${search}`);
   return getUsageRuns(db, { userId, ...options });
 }
 
@@ -95,7 +88,7 @@ export async function readRunRequests(input: {
     }),
     input,
   );
-  const { db, userId } = await usageSession("/settings/usage/runs");
+  const { db, userId } = await requireSession("/settings/usage/runs");
   return getUsageRunRequests(db, { userId, ...args });
 }
 
@@ -132,7 +125,7 @@ export type UsageControl = v.InferInput<typeof controlsSchema>;
 export async function changeUsageControls(input: UsageControl) {
   "use server";
   const data = v.parse(controlsSchema, input);
-  const { db, userId } = await usageSession("/settings/usage");
+  const { db, userId } = await requireSession("/settings/usage");
   const options = { ...data, userId };
   switch (options.type) {
     case "personal-cap":

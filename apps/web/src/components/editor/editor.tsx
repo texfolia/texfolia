@@ -7,10 +7,10 @@ import {
 } from "~/components/editor/source-editor";
 import { Button } from "~/components/ui/button";
 import type { MemberProject } from "~/data/projects/load";
-import type { CollaborativeFile } from "~/features/collaboration/file";
-import type { FileProfile } from "~/features/editor/file-profile";
-import type { FileDiagnostic } from "~/features/editor/latex/analysis/analysis";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+import type { CollaborativeFile } from "~/lib/collaboration/file";
+import type { FileProfile } from "~/lib/editor/file-profile";
+import type { FileDiagnostic } from "~/lib/editor/latex/analysis/analysis";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 
 const VisualEditor = lazy(() => import("~/components/editor/visual-editor"));
 

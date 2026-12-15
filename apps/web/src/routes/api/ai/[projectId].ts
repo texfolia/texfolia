@@ -1,4 +1,4 @@
-import { handlers } from "~/features/ai/assistant-http.server";
+import { handlers } from "~/lib/ai/assistant-http.server";
 import { apiRoute } from "~/lib/api-route.server";
 
 export const GET = apiRoute(handlers.GET);

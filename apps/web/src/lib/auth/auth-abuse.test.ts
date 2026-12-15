@@ -15,7 +15,6 @@ let outbox: EmailMessage[] = [];
 
 void mock.module("cloudflare:workers", () => ({
   env: {
-    EMAIL_FROM: "noreply@texfolia.com",
     EMAIL: {
       async send({ from: _from, ...message }: EmailMessage & { from: string }) {
         outbox.push(message);
@@ -54,6 +53,37 @@ function productionOptions(overrides: Record<string, string> = {}) {
     }
   }
 }
+
+test("local sign-in skips omitted providers but rejects incomplete credentials", () => {
+  const options = productionOptions({
+    GITHUB_CLIENT_ID: "",
+    GITHUB_CLIENT_SECRET: "",
+  });
+
+  expect(options.socialProviders.github).toBeUndefined();
+  expect(options.socialProviders.google).toBeDefined();
+  expect(() => productionOptions({ GITLAB_CLIENT_SECRET: "" })).toThrow(
+    "GITLAB_CLIENT_SECRET",
+  );
+});
+
+test("deployed sign-in requires provider credentials and a private secret", async () => {
+  const BETTER_AUTH_URL = "https://app.texfolia.com";
+  const example = await Bun.file(
+    new URL("../../../.env.example", import.meta.url),
+  ).text();
+  const BETTER_AUTH_SECRET = /^BETTER_AUTH_SECRET=(.+)$/m.exec(example)![1]!;
+
+  expect(() =>
+    productionOptions({ BETTER_AUTH_URL, MICROSOFT_CLIENT_ID: "" }),
+  ).toThrow("MICROSOFT_CLIENT_ID");
+  expect(() =>
+    productionOptions({ BETTER_AUTH_URL, BETTER_AUTH_SECRET }),
+  ).toThrow("public local default");
+  expect(() => productionOptions({ BETTER_AUTH_SECRET: "" })).toThrow(
+    "BETTER_AUTH_SECRET",
+  );
+});
 
 function createTestAuth(overrides?: Record<string, string>) {
   const options = productionOptions(overrides);
@@ -241,9 +271,11 @@ test("an email code signs in once and creates a verified user", async () => {
     },
   ]);
   expect(database.session).toHaveLength(1);
-  expect(signIn.headers.getSetCookie().join("\n")).toContain(
-    "better-auth.last_used_login_method=email-otp",
-  );
+
+  const cookies = signIn.headers.getSetCookie().join("\n");
+
+  expect(cookies).toContain("better-auth.session_token=");
+  expect(cookies).not.toContain("better-auth.last_used_login_method=");
   expect(customerSearch).not.toHaveBeenCalled();
   expect(customerCreate).not.toHaveBeenCalled();
 
@@ -353,11 +385,16 @@ test("rate limits are counted in the database, except for session reads and Stri
 
   expect(database.rateLimit).toMatchObject([{ count: 1 }]);
 
-  await auth.handler(
+  const anonymous = await auth.handler(
     new Request("http://localhost:3000/api/auth/get-session", {
       headers: { "cf-connecting-ip": "192.0.2.250" },
     }),
   );
+
+  expect(anonymous.status).toBe(200);
+  expect(anonymous.headers.get("cache-control")).toContain("no-store");
+  expect(await anonymous.json()).toBeNull();
+
   await post("/stripe/webhook", {});
 
   expect(database.rateLimit).toHaveLength(1);

@@ -45,29 +45,26 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Switch } from "~/components/ui/switch";
-import { defaultCompileEngine } from "~/features/compile/engines";
+import { defaultCompileEngine } from "~/lib/compile/engines";
 import {
   editorKeymapLabels,
   editorKeymaps,
-} from "~/features/editor/keymaps/keymaps";
-import { defaultFormatSettings } from "~/features/editor/latex/format";
-import { spellingLanguageLabels } from "~/features/editor/spelling/languages";
-import {
-  isMainFileCandidate,
-  projectMainFile,
-} from "~/features/projects/main-file";
+} from "~/lib/editor/keymaps/keymaps";
+import { defaultFormatSettings } from "~/lib/editor/latex/format";
+import { spellingLanguageLabels } from "~/lib/editor/spelling/languages";
+import { isMainFileCandidate, projectMainFile } from "~/lib/projects/main-file";
 import {
   searchSettings,
   type SettingEntry,
   type SettingScope,
-} from "~/features/settings/settings-catalog";
+} from "~/lib/settings/settings-catalog";
 import {
   autoCompileDelays,
   defaultSettings,
   editorFontSizes,
   editorLintDelays,
   type Settings,
-} from "~/features/settings/settings.schema";
+} from "~/lib/settings/settings.schema";
 import { useProject } from "~/providers/project-provider";
 
 export const createSettingsDialogController = () =>

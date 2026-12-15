@@ -3,8 +3,8 @@ import { EditorView, keymap } from "@codemirror/view";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
-import { CollaborativeFile } from "~/features/collaboration/file";
-import { formatChanges } from "~/features/editor/latex/format-changes";
+import { CollaborativeFile } from "~/lib/collaboration/file";
+import { formatChanges } from "~/lib/editor/latex/format-changes";
 
 import { encodeRequest } from "./frames";
 

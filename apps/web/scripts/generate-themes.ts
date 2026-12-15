@@ -1,4 +1,4 @@
-// Writes src/features/editor/themes/catalog.generated.ts from the CodeMirror
+// Writes src/lib/editor/themes/catalog.generated.ts from the CodeMirror
 // theme packages. Run with `bun run themes:generate`; reruns are no-ops.
 import { HighlightStyle, type TagStyle } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
@@ -6,13 +6,13 @@ import { tagHighlighter, tags, type Tag } from "@lezer/highlight";
 import { latexTags } from "@texfolia/codemirror-lang-latex";
 import { bundledThemes } from "shiki/themes";
 
-import { contrast, hex, type Hex } from "../src/features/editor/themes/color";
+import { contrast, hex, type Hex } from "../src/lib/editor/themes/color";
 import {
   roleList,
   type Mode,
   type RoleKey,
   type TagName,
-} from "../src/features/editor/themes/roles";
+} from "../src/lib/editor/themes/roles";
 
 type Colors = Partial<Record<RoleKey, Hex>> &
   Record<"background" | "foreground", Hex>;
@@ -20,7 +20,7 @@ type Variant = { id: string; label: string; mode: Mode; colors: Colors };
 type Family = { id: string; name: string; variants: Variant[] };
 
 const output = new URL(
-  "../src/features/editor/themes/catalog.generated.ts",
+  "../src/lib/editor/themes/catalog.generated.ts",
   import.meta.url,
 ).pathname;
 

@@ -4,7 +4,7 @@ import { getRequestEvent, useHead } from "@solidjs/web";
 import type { APIEvent } from "filesystem-routing/api";
 import { Show } from "solid-js";
 
-import { openShareLink } from "~/features/sharing/open-share-http.server";
+import { openShareLink } from "~/lib/sharing/open-share-http.server";
 
 export async function GET(event: APIEvent) {
   const context = getRequestEvent()?.locals.web;

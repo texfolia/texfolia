@@ -14,15 +14,15 @@ import {
   readAssistantHistory,
   type ThreadAction,
 } from "~/data/projects/assistant";
-import { responseError } from "~/features/ai/assistant-client";
-import type { AiConfiguration } from "~/features/ai/schema";
+import { responseError } from "~/lib/ai/assistant-client";
+import type { AiConfiguration } from "~/lib/ai/schema";
 import {
   sendLatestMessage,
   threadModeSchema,
   threadVisibilitySchema,
   type AssistantThread,
   type StoredMessage,
-} from "~/features/ai/threads";
+} from "~/lib/ai/threads";
 import { renderMarkdown } from "~/lib/markdown";
 
 import markdownStyles from "~/styles/markdown.module.css";

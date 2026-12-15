@@ -10,13 +10,13 @@ import {
   user,
 } from "~/db/schema";
 
-import { createProjectNode } from "../src/features/projects/nodes.server";
+import { createProjectNode } from "../src/lib/projects/nodes.server";
 import {
   createProject,
   getProject,
   getProjects,
-} from "../src/features/projects/projects.server";
-import { trashProject } from "../src/features/projects/trash.server";
+} from "../src/lib/projects/projects.server";
+import { trashProject } from "../src/lib/projects/trash.server";
 import { checkAuthRateLimit } from "./postgres/auth-rate-limit";
 import { checkFileLimit } from "./postgres/file-limit";
 import { checkPlanLimits } from "./postgres/plan-limits";

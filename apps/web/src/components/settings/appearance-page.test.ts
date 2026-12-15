@@ -4,12 +4,9 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { transform } from "@solidjs/compiler";
 import { createAgent } from "@ui-sdk/solid/agent";
 
-import type { VariantId } from "~/features/editor/themes/catalog";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
-import {
-  defaultSettings,
-  type Settings,
-} from "~/features/settings/settings.schema";
+import type { VariantId } from "~/lib/editor/themes/catalog";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
+import { defaultSettings, type Settings } from "~/lib/settings/settings.schema";
 
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined;

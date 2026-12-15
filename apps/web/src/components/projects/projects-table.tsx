@@ -47,8 +47,8 @@ import type {
 import {
   groupByRecency,
   type ProjectSort,
-} from "~/features/projects/project-filters";
-import { tagChipStyle } from "~/features/projects/tag-colors";
+} from "~/lib/projects/project-filters";
+import { tagChipStyle } from "~/lib/projects/tag-colors";
 
 import styles from "~/styles/project-cards.module.css";
 

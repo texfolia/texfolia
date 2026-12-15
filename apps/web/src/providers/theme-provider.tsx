@@ -14,18 +14,15 @@ import {
   defaultAppearance,
   slotSource,
   type Appearance,
-} from "~/features/editor/themes/appearance";
+} from "~/lib/editor/themes/appearance";
 import {
   applyPageTheme,
   pageThemeProperties,
-} from "~/features/editor/themes/page-theme";
-import type { Mode } from "~/features/editor/themes/roles";
-import {
-  resolveVariant,
-  type ResolvedTheme,
-} from "~/features/editor/themes/themes";
-import { holdAccountSettings } from "~/features/settings/account-settings.browser";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+} from "~/lib/editor/themes/page-theme";
+import type { Mode } from "~/lib/editor/themes/roles";
+import { resolveVariant, type ResolvedTheme } from "~/lib/editor/themes/themes";
+import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 
 function initialColors(mode: Mode) {
   const properties = pageThemeProperties(

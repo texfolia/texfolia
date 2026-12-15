@@ -21,12 +21,12 @@ See [Sharing](/sharing/#organization-projects).
 | Manage who can access a project           | Yes   | Yes   | No                     |
 | Trash, transfer, and link projects to Git | Yes   | Yes   | No                     |
 | Rename the organization                   | Yes   | Yes   | No                     |
-| Invite and remove members                 | Yes   | Yes   | No                     |
+| Invite and remove members and admins      | Yes   | Yes   | No                     |
 | Manage billing and the shared AI cap      | Yes   | Yes   | No                     |
 | Manage members' AI caps, access, models   | Yes   | Yes   | No                     |
 | View the audit log                        | Yes   | Yes   | No                     |
-| Invite and remove owners and admins       | Yes   | No    | No                     |
-| Change roles                              | Yes   | No    | No                     |
+| Change roles between member and admin     | Yes   | Yes   | No                     |
+| Invite, promote, demote, or remove owners | Yes   | No    | No                     |
 | Delete the organization                   | Yes   | No    | No                     |
 
 Anyone can leave an organization, except its only owner. That owner first makes

@@ -152,11 +152,10 @@ test("project share-link emails describe the role and whether to sign in", () =>
   }
 });
 
-test("messages go out from the configured address and delivery errors reject", async () => {
+test("messages go out from the Texfolia address and delivery errors reject", async () => {
   const sent: unknown[] = [];
   const env = (send: SendEmail["send"]) => ({
     EMAIL: { send },
-    EMAIL_FROM: "mail@example.com",
   });
   await sendEmail(
     env(async (email: unknown) => {
@@ -166,7 +165,7 @@ test("messages go out from the configured address and delivery errors reject", a
     message,
   );
 
-  expect(sent).toEqual([{ from: "mail@example.com", ...message }]);
+  expect(sent).toEqual([{ from: "noreply@texfolia.com", ...message }]);
   await expect(
     sendEmail(
       env(() => Promise.reject(new Error("unavailable"))),

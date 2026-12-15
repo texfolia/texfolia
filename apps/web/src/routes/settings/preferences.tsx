@@ -13,12 +13,12 @@ import { loadSettingsUser } from "~/data/settings/session";
 import {
   editorKeymapLabels,
   editorKeymaps,
-} from "~/features/editor/keymaps/keymaps";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+} from "~/lib/editor/keymaps/keymaps";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import {
   autoCompileDelays,
   editorLintDelays,
-} from "~/features/settings/settings.schema";
+} from "~/lib/settings/settings.schema";
 import { useTheme } from "~/providers/theme-provider";
 
 import styles from "~/styles/settings.module.css";

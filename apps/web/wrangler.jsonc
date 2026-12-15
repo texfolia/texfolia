@@ -103,7 +103,7 @@
       "namespace_id": "1001",
       "simple": { "limit": 30, "period": 60 },
     },
-    // Sharing emails per user (src/features/sharing/sharing-limit.server.ts).
+    // Sharing emails per user (src/lib/sharing/sharing-limit.server.ts).
     {
       "name": "SHARING_EMAILS",
       "namespace_id": "1003",
@@ -144,9 +144,6 @@
       "name": "EMAIL",
     },
   ],
-  "vars": {
-    "EMAIL_FROM": "noreply@texfolia.com",
-  },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
@@ -247,7 +244,6 @@
       ],
       "send_email": [{ "name": "EMAIL" }],
       "vars": {
-        "EMAIL_FROM": "noreply@texfolia.com",
         // The Go compiler service. Its token is the COMPILER_TOKEN secret.
         "COMPILER_URL": "<https URL of the compiler service>",
       },

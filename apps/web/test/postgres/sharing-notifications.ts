@@ -5,17 +5,17 @@ import { eq, inArray } from "drizzle-orm";
 import type { Db } from "~/db";
 import { member, organization, project, user } from "~/db/schema";
 
-import { createProject } from "../../src/features/projects/projects.server";
+import type { EmailMessage } from "../../src/lib/email/delivery";
+import { createProject } from "../../src/lib/projects/projects.server";
 import {
   createShareLink,
   listShareLinks,
-} from "../../src/features/sharing/project-share-links.server";
+} from "../../src/lib/sharing/project-share-links.server";
 import {
   getProjectAccess,
   grantProjectAccess,
   revokeProjectAccess,
-} from "../../src/features/sharing/project-sharing.server";
-import type { EmailMessage } from "../../src/lib/email/delivery";
+} from "../../src/lib/sharing/project-sharing.server";
 
 const baseURL = "https://app.texfolia.com";
 

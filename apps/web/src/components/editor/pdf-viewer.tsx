@@ -3,10 +3,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 import { DockPanelTools } from "~/components/ui/dock/dock";
-import {
-  rotatePdfPoint,
-  type SyncTexBox,
-} from "~/features/editor/latex/synctex";
+import { rotatePdfPoint, type SyncTexBox } from "~/lib/editor/latex/synctex";
 import { downloadFile } from "~/lib/storage/browser";
 
 import workspace from "~/styles/workspace.module.css";

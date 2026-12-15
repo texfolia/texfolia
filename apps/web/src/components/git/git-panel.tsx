@@ -8,7 +8,7 @@ import { Input } from "~/components/ui/input";
 import { SelectField } from "~/components/ui/select-field";
 import { suggestCommitMessage } from "~/data/projects/assistant";
 import { changeRepository, type GitRequest } from "~/data/projects/git";
-import type { GitResult } from "~/features/git/schema";
+import type { GitResult } from "~/lib/git/schema";
 
 export function GitPanel(props: {
   projectId: string;

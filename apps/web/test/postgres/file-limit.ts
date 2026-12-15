@@ -4,13 +4,13 @@ import { eq } from "drizzle-orm";
 
 import type { Db } from "~/db";
 import { projectNode, user } from "~/db/schema";
-import { duplicateProject } from "~/features/projects/duplicate.server";
-import { createProjectNode } from "~/features/projects/nodes.server";
+import { duplicateProject } from "~/lib/projects/duplicate.server";
+import { createProjectNode } from "~/lib/projects/nodes.server";
 import {
   maxProjectFiles,
   projectFileLimitMessage,
-} from "~/features/projects/path-policy";
-import { createProject } from "~/features/projects/projects.server";
+} from "~/lib/projects/path-policy";
+import { createProject } from "~/lib/projects/projects.server";
 import type { SourceBucket } from "~/lib/storage/server";
 
 const unused: SourceBucket = {

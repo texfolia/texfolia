@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { cloudflare } from "@cloudflare/vite-plugin";
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -7,6 +9,11 @@ import { defineConfig } from "vite";
 export default defineConfig({
   resolve: {
     tsconfigPaths: true,
+    alias: {
+      "~/server-env": fileURLToPath(
+        new URL("./src/solid-env.server.ts", import.meta.url),
+      ),
+    },
     dedupe: ["yjs"],
   },
   plugins: [
@@ -21,6 +28,7 @@ export default defineConfig({
     }),
     solid({
       start: { middleware: "./src/middleware.ts", renderMode: "async" },
+      env: true,
       ssr: true,
       serverFunctions: true,
     }),
