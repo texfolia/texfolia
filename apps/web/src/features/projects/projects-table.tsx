@@ -64,6 +64,8 @@ import type {
 import { ProjectCover } from "~/features/projects/project-cover";
 import { createTable, renderTemplate } from "~/lib/table";
 
+import { tagChipStyle } from "./tag-colors";
+
 import styles from "~/styles/project-cards.module.css";
 
 const features = tableFeatures({
@@ -191,8 +193,11 @@ function NameCell(props: { project: ProjectRow }) {
         <ul class="flex flex-wrap gap-1" aria-label="Tags">
           <For each={props.project.tags}>
             {(tag) => (
-              <li class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-xs">
-                {tag}
+              <li
+                class="text-foreground rounded-md px-1.5 py-0.5 text-xs"
+                style={tagChipStyle(tag.color)}
+              >
+                {tag.name}
               </li>
             )}
           </For>
@@ -324,7 +329,7 @@ export function ProjectsTable(props: {
       const project = row.original;
       return (
         project.name.toLowerCase().includes(query) ||
-        project.tags.some((tag) => tag.toLowerCase().includes(query))
+        project.tags.some((tag) => tag.name.toLowerCase().includes(query))
       );
     },
   }));
@@ -606,7 +611,9 @@ export function ProjectsTable(props: {
                 <FieldLabel>Tags</FieldLabel>
                 <Input
                   name="tags"
-                  defaultValue={state.payload?.tags.join(", ")}
+                  defaultValue={state.payload?.tags
+                    .map((tag) => tag.name)
+                    .join(", ")}
                   autofocus
                 />
                 <FieldDescription class="text-muted-foreground text-xs">

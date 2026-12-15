@@ -48,9 +48,6 @@ export function CommandPalette() {
       case "panel-outline":
         project.setRightPanel("outline");
         break;
-      case "panel-collaboration":
-        project.setRightPanel("collaboration");
-        break;
       case "panel-git":
         project.setRightPanel("git");
         break;
@@ -129,10 +126,6 @@ export function CommandPalette() {
               </CommandItem>
               <CommandItem value="panel-outline" shortcut="mod+shift+o">
                 Show Outline panel
-                <CommandShortcut />
-              </CommandItem>
-              <CommandItem value="panel-collaboration" shortcut="mod+shift+u">
-                Show Collaboration panel
                 <CommandShortcut />
               </CommandItem>
               <CommandItem value="panel-git" shortcut="mod+shift+g">

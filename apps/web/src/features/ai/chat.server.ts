@@ -6,11 +6,11 @@ import {
 } from "@tanstack/ai";
 import { createCloudflareText } from "@tanstack/ai-cloudflare";
 import { env, waitUntil } from "cloudflare:workers";
-import { and, eq, getColumns, gt, sql } from "drizzle-orm";
+import { and, asc, eq, getColumns, gte, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { createDb, type Db } from "~/db";
-import { aiMessage, aiRun, aiSettings, aiThread } from "~/db/schema";
+import { aiThread, aiTurn } from "~/db/schema";
 import { type AiPayer, aiEntitlement } from "~/features/billing/entitlements";
 import {
   aiSpend,
@@ -20,7 +20,8 @@ import {
   getOrganizationAiSettings,
   organizationAllowsModel,
   reconcileAiUsage,
-  recordRunUsage,
+  recordRequestUsage,
+  saveAiPreferences,
 } from "~/features/billing/metering";
 import { BillingError, nanoDollars } from "~/features/billing/usage";
 import { gitIdentity, runGitAction } from "~/features/git/git-action.server";
@@ -48,7 +49,7 @@ import {
   storedMessageSchema,
   type ThreadMode,
 } from "./threads";
-import { activeRunLeaseMs, threadVisible } from "./threads.server";
+import { runningTurn, threadVisible, turnMessages } from "./threads.server";
 
 const maxThreadMessages = 1000;
 // Opening a chat, and each reply in it, loads all of it.
@@ -107,7 +108,6 @@ export async function aiAccess({
     userId: session.user.id,
     userName: session.user.name,
     canWrite: project.canWrite,
-    canComment: project.canComment,
     organizationId: project.organizationId,
     payer,
   };
@@ -230,16 +230,10 @@ export async function updateAiPreferences({
     )
   )
     throw new AiError("This model is no longer available.", 400);
-  await getAiSettings(db, userId);
-  await db
-    .update(aiSettings)
-    .set({
-      defaultModel: parsed.output.defaultModel,
-      monthlyCapNanos: Math.round(
-        parsed.output.monthlyCapDollars * nanoDollars,
-      ),
-    })
-    .where(eq(aiSettings.userId, userId));
+  await saveAiPreferences(db, userId, {
+    defaultModel: parsed.output.defaultModel ?? null,
+    monthlyCapNanos: Math.round(parsed.output.monthlyCapDollars * nanoDollars),
+  });
   return assistantConfiguration({ db, userId, payer, config });
 }
 
@@ -291,7 +285,9 @@ export async function cancelAssistantRun({
     .select({
       id: aiThread.id,
       userId: aiThread.userId,
-      activeRunBy: aiThread.activeRunBy,
+      activeRunBy: sql<
+        string | null
+      >`(select ${aiTurn.userId} from ${aiTurn} where ${runningTurn} order by ${aiTurn.position} desc limit 1)`,
     })
     .from(aiThread)
     .where(threadVisible(projectId, userId, threadId));
@@ -312,7 +308,7 @@ export async function runAssistant({
   db,
   request,
   projectId,
-  access: { userId, userName, canWrite, canComment, payer },
+  access: { userId, userName, canWrite, payer },
   purpose,
 }: {
   /**
@@ -334,18 +330,13 @@ export async function runAssistant({
       { delaySeconds },
     );
   let claimedThread: string | undefined;
-  let claimedRunId: string | undefined;
-  const releaseClaim = (client: Db, threadId: string, activeRunId: string) =>
+  let claimedTurn: string | undefined;
+  // Ends a turn that never reached the agent runtime, releasing the chat.
+  const releaseClaim = (client: Db, turnId: string) =>
     client
-      .update(aiThread)
-      .set({ activeRunId: null, activeRunAt: null, activeRunBy: null })
-      .where(
-        and(
-          eq(aiThread.projectId, projectId),
-          eq(aiThread.id, threadId),
-          eq(aiThread.activeRunId, activeRunId),
-        ),
-      );
+      .update(aiTurn)
+      .set({ status: "aborted", finishedAt: new Date() })
+      .where(and(eq(aiTurn.id, turnId), eq(aiTurn.status, "running")));
   let history: StoredMessage[] = [];
   let threadMode: ThreadMode = canWrite ? "edit" : "research";
   try {
@@ -457,37 +448,8 @@ export async function runAssistant({
         400,
       );
     };
-    const insertRun = async (
-      client: Pick<Db, "insert">,
-      chosen: AiModel,
-      threadId?: string,
-    ) => {
-      const [inserted] = await client
-        .insert(aiRun)
-        .values({
-          clientRunId: clientRunId.output,
-          userId,
-          projectId,
-          threadId,
-          model: chosen.id,
-          stripeCustomerId: payer.customerId,
-          stripeSubscriptionId: payer.subscriptionId,
-          billingReferenceId: payer.prepaid.scope.referenceId,
-          accountId: config.accountId,
-          gatewayId: config.gatewayId,
-          meterEventName: config.meterEventName,
-        })
-        .onConflictDoNothing()
-        .returning();
-      if (!inserted)
-        throw new AiError(
-          "This request already ran. Start a new message to continue.",
-          409,
-        );
-      return inserted;
-    };
-
-    let run: typeof aiRun.$inferSelect;
+    // The turn, or a one-shot run that has no turn, its requests bill under.
+    let run: { id: string };
     let model: AiModel;
     if (!purpose) {
       if (!threadIdentifier.success)
@@ -512,62 +474,70 @@ export async function runAssistant({
       )
         throw new AiError("Only text messages are supported.", 400);
       ({ run, model } = await db.transaction(async (tx) => {
-        // Locks the chat and reads its messages in one statement.
+        // Locks the chat, and reads whether a reply holds it, in one statement.
         const [thread] = await tx
           .select({
             ...getColumns(aiThread),
-            messages: sql<unknown[]>`(
-              select coalesce(json_agg(${aiMessage.message} order by ${aiMessage.position}), '[]'::json)
-              from ${aiMessage} where ${aiMessage.threadId} = ${aiThread.id}
-            )`,
+            running: sql<boolean>`exists (select 1 from ${aiTurn} where ${runningTurn})`,
+            replayed: sql<boolean>`exists (select 1 from ${aiTurn} where ${aiTurn.threadId} = ${aiThread.id} and ${aiTurn.clientRunId} = ${clientRunId.output})`,
+            bytes: sql<number>`(select coalesce(sum(octet_length(${aiTurn.prompt}::text) + coalesce(octet_length(${aiTurn.reply}::text), 0)), 0)::float8 from ${aiTurn} where ${aiTurn.threadId} = ${aiThread.id})`,
           })
           .from(aiThread)
           .where(threadVisible(projectId, userId, threadId))
           .for("update", { of: aiThread });
         if (!thread) throw new AiError("Chat not found.", 404);
-        if (
-          thread.activeRunId &&
-          thread.activeRunAt &&
-          Date.now() - thread.activeRunAt.getTime() < activeRunLeaseMs
-        )
+        // Before the chat changes, so a replayed request cannot rewrite it.
+        if (thread.replayed)
+          throw new AiError(
+            "This request already ran. Start a new message to continue.",
+            409,
+          );
+        if (thread.running)
           throw new AiError("This chat already has a reply in progress.", 409);
-        const encoder = new TextEncoder();
-        let bytes = 0;
-        for (const message of thread.messages)
-          bytes += encoder.encode(JSON.stringify(message)).byteLength;
-        if (bytes > maxThreadBytes)
+        if (thread.bytes > maxThreadBytes)
           throw new AiError("This chat is full. Start a new chat.", 413);
-        history = thread.messages.map((message) =>
-          v.parse(storedMessageSchema, message),
-        );
+        const turns = await tx
+          .select({
+            position: aiTurn.position,
+            prompt: aiTurn.prompt,
+            reply: aiTurn.reply,
+          })
+          .from(aiTurn)
+          .where(eq(aiTurn.threadId, thread.id))
+          .orderBy(asc(aiTurn.position));
         const chosen = chooseModel(thread.model);
-        // Before any message changes, so a replayed request cannot rewrite the chat.
-        const inserted = await insertRun(tx, chosen, thread.id);
-        const retryAt = history.findIndex(
-          (message) =>
-            message.id === userMessage.output.id && message.role === "user",
+        // Retrying a message replaces its turn and every later one.
+        const retried = turns.findIndex(
+          (turn) =>
+            (turn.prompt as { id?: string } | null)?.id ===
+            userMessage.output.id,
         );
-        if (retryAt !== -1) {
-          history = history.slice(0, retryAt + 1);
+        const kept = retried === -1 ? turns : turns.slice(0, retried);
+        history = [...turnMessages(kept), userMessage.output];
+        if (history.length > maxThreadMessages)
+          throw new AiError("This chat is full. Start a new chat.", 413);
+        const position = kept.length ? kept.at(-1)!.position + 1 : 0;
+        if (retried !== -1)
           await tx
-            .delete(aiMessage)
+            .delete(aiTurn)
             .where(
               and(
-                eq(aiMessage.threadId, thread.id),
-                gt(aiMessage.position, retryAt),
+                eq(aiTurn.threadId, thread.id),
+                gte(aiTurn.position, position),
               ),
             );
-        } else {
-          history.push(userMessage.output);
-          if (history.length > maxThreadMessages)
-            throw new AiError("This chat is full. Start a new chat.", 413);
-          await tx.insert(aiMessage).values({
+        const [inserted] = await tx
+          .insert(aiTurn)
+          .values({
             threadId: thread.id,
-            id: userMessage.output.id,
-            position: history.length - 1,
-            message: userMessage.output,
-          });
-        }
+            position,
+            userId,
+            clientRunId: clientRunId.output,
+            model: chosen.id,
+            prompt: userMessage.output,
+          })
+          .returning({ id: aiTurn.id });
+        if (!inserted) throw new Error("Could not start the reply");
         const title =
           thread.title === "New chat"
             ? userMessage.output.parts
@@ -580,9 +550,6 @@ export async function runAssistant({
         await tx
           .update(aiThread)
           .set({
-            activeRunId: params.runId,
-            activeRunAt: new Date(),
-            activeRunBy: userId,
             updatedAt: new Date(),
             title,
             model: override.model ?? thread.model,
@@ -591,10 +558,10 @@ export async function runAssistant({
         return { run: inserted, model: chosen };
       }));
       claimedThread = threadId;
-      claimedRunId = params.runId;
+      claimedTurn = run.id;
     } else {
       model = chooseModel(null);
-      run = await insertRun(db, model);
+      run = { id: crypto.randomUUID() };
     }
 
     if (!purpose) {
@@ -606,7 +573,6 @@ export async function runAssistant({
         userId,
         userName,
         canWrite,
-        canComment,
         mode: threadMode,
         payer,
         model,
@@ -621,12 +587,7 @@ export async function runAssistant({
         }),
       );
       if (!doResponse.ok) {
-        if (claimedThread && claimedRunId)
-          await releaseClaim(db, claimedThread, claimedRunId);
-        await db
-          .update(aiRun)
-          .set({ status: "aborted", finishedAt: new Date() })
-          .where(eq(aiRun.id, run.id));
+        if (claimedTurn) await releaseClaim(db, claimedTurn);
         return doResponse;
       }
       const headers = new Headers(doResponse.headers);
@@ -643,7 +604,6 @@ export async function runAssistant({
     request.signal.addEventListener("abort", disconnect, { once: true });
     if (request.signal.aborted) abort.abort();
     const timeout = setTimeout(() => abort.abort(), 60_000);
-    let outcome: typeof run.status = "aborted";
     let currentRequest: string | undefined;
     const middleware: ChatMiddleware = {
       name: "texfolia-usage",
@@ -651,20 +611,7 @@ export async function runAssistant({
         providerMessages: compactHistory(cfg.messages),
       }),
       onUsage: (_ctx, usage) =>
-        recordRunUsage(db, {
-          runId: run.id,
-          requestId: currentRequest,
-          usage,
-        }),
-      onFinish: () => {
-        outcome = "succeeded";
-      },
-      onError: () => {
-        outcome = "failed";
-      },
-      onAbort: () => {
-        outcome = "aborted";
-      },
+        recordRequestUsage(db, { requestId: currentRequest, usage }),
     };
     const adapter = createCloudflareText(model.id, {
       accountId: config.accountId,
@@ -678,7 +625,8 @@ export async function runAssistant({
       },
       fetch: meteredGatewayFetch({
         db,
-        runId: run.id,
+        turnId: run.id,
+        projectId,
         userId,
         payer,
         model,
@@ -716,15 +664,10 @@ export async function runAssistant({
       const settle = async () => {
         const db = createDb(env.HYPERDRIVE.connectionString);
         try {
-          await db
-            .update(aiRun)
-            .set({ status: outcome, finishedAt: new Date() })
-            .where(and(eq(aiRun.id, run.id), eq(aiRun.status, "running")));
           const { retryAfterSeconds } = await reconcileAiUsage({
             db,
-            config,
             requestCost: gatewayRequestCost(config),
-            runId: run.id,
+            turnId: run.id,
           });
           if (retryAfterSeconds !== null)
             await scheduleReconcile(run.id, retryAfterSeconds + 5);
@@ -744,8 +687,7 @@ export async function runAssistant({
       { headers: noStore },
     );
   } catch (error) {
-    if (claimedThread && claimedRunId)
-      await releaseClaim(db, claimedThread, claimedRunId).catch(() => {});
+    if (claimedTurn) await releaseClaim(db, claimedTurn).catch(() => {});
     throw error;
   }
 }

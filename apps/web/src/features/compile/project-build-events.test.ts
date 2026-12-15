@@ -250,26 +250,6 @@ describe("ProjectBuildEvents", () => {
     connection.destroy();
   });
 
-  test("delivers single-thread comment push events without triggering metadata refresh", () => {
-    const { connection, events, received, socket } = listen();
-    socket.receive(JSON.stringify({ type: "comment", threadId: "thread-1" }));
-    socket.receive(JSON.stringify({ type: "comment", threadId: "thread-2" }));
-
-    expect(received).toEqual([
-      { kind: "comment", threadId: "thread-1" },
-      { kind: "comment", threadId: "thread-2" },
-    ]);
-
-    // Comment events are not replayed to late subscribers.
-    const late: BuildEvent[] = [];
-    events.subscribe((event) => late.push(event));
-
-    expect(late).toEqual([]);
-
-    events.close();
-    connection.destroy();
-  });
-
   test("preserves single-file source metadata updates on metadata events", () => {
     const { connection, events, received, socket } = listen();
     const source = {

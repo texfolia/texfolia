@@ -26,7 +26,7 @@ const createdLink = v.object({
 });
 
 // Share links. Anonymous guests present a view link's token in the share
-// cookie: read-only, no presence, and revocable live. Comment and edit links
+// cookie: read-only, no presence, and revocable live. Edit links
 // do nothing without an account; redeemed by one, they grant its role until
 // the link is revoked.
 export async function checkShareLinks({
@@ -86,7 +86,6 @@ export async function checkShareLinks({
       );
     const link = await create("viewer");
     const otherLink = await create("viewer");
-    const commentLink = await create("commenter");
     const editLink = await create("editor");
     const shareCookie = (token: string) =>
       `${shareCookieName(projectId)}=${token}`;
@@ -186,10 +185,9 @@ export async function checkShareLinks({
       "Guest edit reached the room",
     );
 
-    // Without an account, comment and edit links open nothing, and a token in
-    // the URL is not a credential.
+    // Without an account, edit links open nothing, and a token in the URL is
+    // not a credential.
     for (const [headers, label] of [
-      [{ Cookie: shareCookie(commentLink.token) }, "comment link"],
       [{ Cookie: shareCookie(editLink.token) }, "edit link"],
       [{}, "token in the URL"],
     ] as const)
@@ -210,8 +208,7 @@ export async function checkShareLinks({
     assert(linkedSync?.type === "sync");
     assert.equal(linkedSync.canWrite, true, "Edit link did not grant editing");
 
-    // Guests follow the live build stream on the same socket, but comments
-    // reach only signed-in people.
+    // Guests follow the live build stream on the same socket.
     const other = await connect(6, { token: otherLink.token });
     // A tab that never asks for events gets none.
     const quiet = await connectDocument({
@@ -223,11 +220,6 @@ export async function checkShareLinks({
       headers: { Origin: origin, Cookie: cookies.get(editorId) ?? "" },
     });
     clients.push(quiet);
-    const comment = `comment-${crypto.randomUUID()}`;
-    await fetch(`${origin}/fixture/comment/${projectId}`, {
-      method: "POST",
-      body: comment,
-    });
     const build = `build-${crypto.randomUUID()}`;
     await fetch(`${origin}/fixture/emit/${projectId}`, {
       method: "POST",
@@ -237,12 +229,8 @@ export async function checkShareLinks({
       () =>
         [owner, editor, guest, other].every((client) =>
           includes(client, build),
-        ) && [owner, editor].every((client) => includes(client, comment)),
+        ),
       "Tabs missed project events",
-    );
-    assert(
-      ![guest, other].some((client) => includes(client, comment)),
-      "Guests received a comment event",
     );
     assert.deepEqual(quiet.events, [], "A tab that never listened got events");
 

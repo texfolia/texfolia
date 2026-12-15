@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import { eq, inArray } from "drizzle-orm";
 
 import {
-  aiMessage,
-  aiRequest,
-  aiRun,
-  aiSettings,
   aiThread,
+  aiTurn,
+  creditEntry,
   member,
   organization,
   project,
@@ -17,6 +15,10 @@ import {
   user,
 } from "~/db/schema";
 
+import {
+  getAiSettings,
+  saveAiPreferences,
+} from "../src/features/billing/metering";
 import { saveOrganizationAiCap } from "../src/features/billing/overview";
 import { formatUsageCsv } from "../src/features/billing/usage-analytics";
 import { getUsageDashboard } from "../src/features/billing/usage-analytics.server";
@@ -112,16 +114,9 @@ try {
   assert.equal(usage.compiles.succeeded, 1);
   assert.equal(usage.compiles.failed, 1);
   assert.equal(usage.monthlyCapDollars, 12.34);
-  await db
-    .update(aiSettings)
-    .set({ defaultModel: "existing-model" })
-    .where(eq(aiSettings.userId, owner));
+  await saveAiPreferences(db, owner, { defaultModel: "existing-model" });
   await saveAccountAiSettings(db, owner, { kind: "cap", dollars: 0 });
-  assert.equal(
-    (await db.select().from(aiSettings).where(eq(aiSettings.userId, owner)))[0]
-      ?.defaultModel,
-    "existing-model",
-  );
+  assert.equal((await getAiSettings(db, owner)).defaultModel, "existing-model");
   // The export: the owner's files, all their chats, and nothing of others'.
   await db.insert(projectNode).values([
     {
@@ -150,56 +145,61 @@ try {
       { userId: editor, projectId: orgProjectId, title: "Team" },
     ])
     .returning({ id: aiThread.id });
-  await db.insert(aiMessage).values(
+  await db.insert(aiTurn).values(
     chats.map(({ id: threadId }) => ({
       threadId,
-      id: "reply",
       position: 0,
-      message: {
-        id: "reply",
-        role: "assistant",
-        parts: [
-          { type: "text", content: "said" },
-          { type: "thinking", content: "quoted-source" },
-          {
-            type: "tool-result",
-            toolCallId: "call",
-            content: "quoted-source",
-            state: "complete",
-          },
-        ],
-      },
-    })),
-  );
-  const runId = crypto.randomUUID();
-  await db.insert(aiRun).values({
-    id: runId,
-    userId: owner,
-    clientRunId: runId,
-    projectId: personalId,
-    model: "model",
-    stripeCustomerId: "cus",
-    stripeSubscriptionId: "sub",
-    accountId: "account",
-    gatewayId: "gateway",
-    meterEventName: "meter",
-  });
-  await db.insert(aiRequest).values(
-    [250_000_000, 500_000_000].map((chargedNanos) => ({
-      runId,
+      clientRunId: "fixture",
       model: "model",
-      reservedNanos: 0,
-      chargedNanos,
+      status: "succeeded" as const,
+      prompt: {
+        id: "prompt",
+        role: "user",
+        parts: [{ type: "text", content: "asked" }],
+      },
+      reply: [
+        {
+          id: "reply",
+          role: "assistant",
+          parts: [
+            { type: "text", content: "said" },
+            { type: "thinking", content: "quoted-source" },
+            {
+              type: "tool-result",
+              toolCallId: "call",
+              content: "quoted-source",
+              state: "complete",
+            },
+          ],
+        },
+      ],
     })),
   );
-  // Usage & cost dashboard: personal aggregation, reserved vs charged, org auth, and CSV.
-  await db.insert(aiRequest).values({
-    runId,
-    model: "model",
-    status: "pending",
-    reservedNanos: 250_000_000,
-    chargedNanos: null,
-  });
+  // Two priced requests and one still pending, billed to the owner.
+  const runId = crypto.randomUUID();
+  const now = new Date();
+  await db.insert(creditEntry).values(
+    [
+      { state: "settled" as const, nanos: 250_000_000n },
+      { state: "settled" as const, nanos: 500_000_000n },
+      { state: "pending" as const, nanos: 250_000_000n },
+    ].map(({ state, nanos }) => ({
+      id: `ai:${crypto.randomUUID()}`,
+      accountId: owner,
+      kind: "usage" as const,
+      state,
+      amountNanos: -nanos,
+      meter: "ai" as const,
+      units: 0n,
+      includedUnits: 0n,
+      quotedNanos: nanos,
+      periodStart: now,
+      userId: owner,
+      projectId: personalId,
+      turnId: runId,
+      details: { model: "model" },
+    })),
+  );
   const personalDash = await getUsageDashboard(db, {
     userId: owner,
     period: "current_month",
@@ -213,7 +213,7 @@ try {
   assert.equal(personalDash.compiles.total, 2);
   assert.equal(personalDash.compiles.totalMinutes, 0.75);
   assert.equal(personalDash.ai.byMember.length, 0);
-  assert.equal(personalDash.ai.pendingRequests, 3);
+  assert.equal(personalDash.ai.pendingRequests, 1);
   assert.equal(personalDash.ai.totalInputTokens, 0);
   assert.equal(
     personalDash.ai.daily.reduce((sum, day) => sum + day.requests, 0),
@@ -270,11 +270,11 @@ try {
   assert.equal(orgDash.ai.spentDollars, 0);
   assert.equal(orgDash.seats?.memberCount, 2);
   assert.equal(orgDash.ai.byMember.length, 0);
-  // Runs billed to the organization's customer count for it, per member.
+  // Usage billed to the organization counts for it, per member.
   await db
-    .update(organization)
-    .set({ stripeCustomerId: "cus" })
-    .where(eq(organization.id, orgId));
+    .update(creditEntry)
+    .set({ accountId: orgId })
+    .where(eq(creditEntry.turnId, runId));
   const billedDash = await getUsageDashboard(db, {
     userId: viewer,
     organizationId: orgId,
@@ -291,8 +291,7 @@ try {
   );
   assert.equal(billedDash.ai.byProject[0]?.projectName, "Settings access");
   assert.equal(billedDash.ai.byModel[0]?.chargedDollars, 0.75);
-  await db.delete(aiRequest).where(eq(aiRequest.runId, runId));
-  await db.delete(aiRun).where(eq(aiRun.id, runId));
+  await db.delete(creditEntry).where(eq(creditEntry.turnId, runId));
   console.info(
     "Settings integration passed: account export, project defaults, owner/editor/viewer/outsider and organization access, shared reads, validation, source/compile totals, and independent AI cap updates",
   );

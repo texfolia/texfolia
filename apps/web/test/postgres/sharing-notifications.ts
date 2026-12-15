@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { eq, inArray } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { member, organization, project, sharingLimit, user } from "~/db/schema";
+import { member, organization, project, user } from "~/db/schema";
 
 import { createProject } from "../../src/features/projects/projects.server";
 import {
@@ -15,7 +15,6 @@ import {
   grantProjectAccess,
   revokeProjectAccess,
 } from "../../src/features/sharing/project-sharing.server";
-import { sharingEmailLimits } from "../../src/features/sharing/sharing-limit.server";
 import type { EmailMessage } from "../../src/lib/email/delivery";
 
 const baseURL = "https://app.texfolia.com";
@@ -51,8 +50,19 @@ export async function checkSharingNotifications(db: Db) {
     });
     const projectId = created.id;
     const sent: EmailMessage[] = [];
+    // Stands in for the SHARING_EMAILS binding: 10 a minute per user.
+    const perMinute = 10;
+    const taken = new Map<string, number>();
+    const limiter = {
+      limit: async ({ key }: { key: string }) => {
+        const count = (taken.get(key) ?? 0) + 1;
+        taken.set(key, count);
+        return { success: count <= perMinute };
+      },
+    };
     const email = {
       baseURL,
+      limiter,
       send: async (message: EmailMessage) => {
         sent.push(message);
       },
@@ -81,12 +91,9 @@ export async function checkSharingNotifications(db: Db) {
       email,
     });
     assert.equal(sent.length, 1);
-    assert.deepEqual(
-      await db
-        .select({ count: sharingLimit.count })
-        .from(sharingLimit)
-        .where(eq(sharingLimit.userId, ownerId)),
-      [{ count: 1 }, { count: 1 }],
+    assert.equal(
+      taken.get(ownerId),
+      1,
       "role changes don't use the sharing budget",
     );
 
@@ -161,14 +168,14 @@ export async function checkSharingNotifications(db: Db) {
     const emailed = await createShareLink({
       db,
       userId: ownerId,
-      data: { projectId, role: "commenter", recipientEmail: externalEmail },
+      data: { projectId, role: "editor", recipientEmail: externalEmail },
       email,
     });
     assert.equal(emailed.notification, "queued");
     assert.equal(sent.length, 2);
     assert.equal(sent[1]?.to, externalEmail);
     assert(sent[1]?.text.includes(`${baseURL}/share/${emailed.token}`));
-    assert(sent[1]?.text.includes("comment on it after signing in"));
+    assert(sent[1]?.text.includes("edit it after signing in"));
 
     // Owner and existing collaborators are rejected before creating a share link.
     const linksBefore = (
@@ -225,9 +232,9 @@ export async function checkSharingNotifications(db: Db) {
 
     // Parallel and repeated sharing stays within one budget, and a refused
     // share link is not created.
-    await db.delete(sharingLimit).where(eq(sharingLimit.userId, ownerId));
+    taken.clear();
     const attempts = await Promise.allSettled(
-      Array.from({ length: sharingEmailLimits.minute + 2 }, (_, i) =>
+      Array.from({ length: perMinute + 2 }, (_, i) =>
         grantProjectAccess({
           db,
           userId: ownerId,
@@ -236,18 +243,19 @@ export async function checkSharingNotifications(db: Db) {
             email: `missing-${i}@example.com`,
             role: "viewer",
           },
+          email,
         }),
       ),
     );
     assert.equal(
       attempts.filter((attempt) => attempt.status === "fulfilled").length,
-      sharingEmailLimits.minute,
+      perMinute,
     );
     const shareByEmail = () =>
       createShareLink({
         db,
         userId: ownerId,
-        data: { projectId, role: "commenter", recipientEmail: externalEmail },
+        data: { projectId, role: "editor", recipientEmail: externalEmail },
         email,
       });
     const limitedBefore = sent.length;
@@ -260,21 +268,11 @@ export async function checkSharingNotifications(db: Db) {
     await createShareLink({
       db,
       userId: ownerId,
-      data: { projectId, role: "commenter" },
+      data: { projectId, role: "editor" },
     });
-    // A new minute allows sharing until the daily budget runs out.
-    const aMinuteAgo = new Date(Date.now() - 61_000);
-    await db
-      .update(sharingLimit)
-      .set({ startedAt: aMinuteAgo })
-      .where(eq(sharingLimit.userId, ownerId));
+    // A new minute allows sharing again.
+    taken.clear();
     await shareByEmail();
-    assert.equal(sent.length, limitedBefore + 1);
-    await db
-      .update(sharingLimit)
-      .set({ startedAt: aMinuteAgo, count: sharingEmailLimits.day })
-      .where(eq(sharingLimit.userId, ownerId));
-    await assert.rejects(shareByEmail(), /today's sharing limit/);
     assert.equal(sent.length, limitedBefore + 1);
 
     // In an organization, only owners and admins see members' emails.

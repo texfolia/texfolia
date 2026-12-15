@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { Db } from "~/db";
-import { projectGit, projectNode } from "~/db/schema";
+import { project, projectNode } from "~/db/schema";
 import type { lockProject } from "~/features/projects/access";
 import type { SourceBucket } from "~/lib/storage/server";
 
@@ -23,7 +23,11 @@ const user = { id: "user-1", name: "Author", email: "author@example.com" };
 const remoteUrl = "https://github.com/owner/paper.git";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
-type LinkedRow = typeof projectGit.$inferSelect;
+type LinkedRow = {
+  url: string | null;
+  objectKey: string;
+  branch: string | null;
+};
 type NodeRow = typeof projectNode.$inferSelect;
 
 function makeNode(
@@ -63,37 +67,30 @@ function createHarness({
       select: () => ({
         from: (table: unknown) => ({
           where: async () => {
-            if (table === projectGit) return linked ? [linked] : [];
+            if (table === project) return linked ? [linked] : [];
             if (table === projectNode) return nodes;
             return [];
           },
         }),
       }),
-      delete: (table: unknown) => ({
-        where: async () => {
-          if (table === projectGit) linked = undefined;
-        },
-      }),
-      insert: (table: unknown) => ({
-        values: () => ({
-          onConflictDoUpdate: async ({ set }: { set: Partial<LinkedRow> }) => {
-            if (table === projectGit)
-              linked = {
-                projectId,
-                provider: set.provider ?? null,
-                url: set.url ?? null,
-                objectKey: set.objectKey ?? "",
-                branch: set.branch ?? null,
-              };
-          },
-          onConflictDoNothing: async () => {},
-        }),
+      insert: () => ({
+        values: () => ({ onConflictDoNothing: async () => {} }),
       }),
       update: (table: unknown) => ({
-        set: (values: Partial<LinkedRow>) => ({
+        set: (values: {
+          gitUrl?: string | null;
+          gitObjectKey?: string | null;
+          gitBranch?: string | null;
+        }) => ({
           where: async () => {
-            if (table === projectGit && linked && "branch" in values)
-              linked = { ...linked, branch: values.branch ?? null };
+            if (table !== project || !("gitObjectKey" in values)) return;
+            linked = values.gitObjectKey
+              ? {
+                  url: values.gitUrl ?? null,
+                  objectKey: values.gitObjectKey,
+                  branch: values.gitBranch ?? null,
+                }
+              : undefined;
           },
         }),
       }),
@@ -109,14 +106,6 @@ function createHarness({
         lockHeld = false;
       }
     },
-    update: (table: unknown) => ({
-      set: (values: Partial<LinkedRow>) => ({
-        where: async () => {
-          if (table === projectGit && linked && "branch" in values)
-            linked = { ...linked, branch: values.branch ?? null };
-        },
-      }),
-    }),
   } as unknown as Db;
 
   const lock: typeof lockProject = async () => ({
@@ -124,16 +113,18 @@ function createHarness({
     ownerId: user.id,
     organizationId: null,
     name: "Paper",
-    organizationRole: null,
-    engine: null,
-    mainFile: null,
-    engineConfigKey: null,
+    memberRole: null,
+    configEngine: null,
+    configMainFile: null,
+    configObjectKey: null,
+    gitUrl: null,
+    gitObjectKey: null,
+    gitBranch: null,
     createdAt: new Date(1),
     updatedAt: new Date(1),
     deletedAt: null,
     role: "editor",
     canWrite: true,
-    canComment: true,
     guest: false,
     organizationMember: false,
   });
@@ -199,8 +190,6 @@ test("runGit releases the project database lock before R2 reads for status, diff
   ]);
   const harness = createHarness({
     initialLinked: {
-      projectId,
-      provider: "github",
       url: remoteUrl,
       objectKey: repoKey,
       branch: "main",
@@ -290,8 +279,6 @@ test("runGit status retries once when an object is retired and collected between
   ]);
   const harness = createHarness({
     initialLinked: {
-      projectId,
-      provider: "github",
       url: remoteUrl,
       objectKey: repoKey,
       branch: "main",
@@ -345,8 +332,6 @@ test("runGit reports missing R2 objects when DB pointers have not changed", asyn
   const repoKey = `git/${projectId}/missing.bin`;
   const harness = createHarness({
     initialLinked: {
-      projectId,
-      provider: "github",
       url: remoteUrl,
       objectKey: repoKey,
       branch: "main",
@@ -378,8 +363,6 @@ test("runGit mutating actions report concurrent change instead of missing object
   ]);
   const harness = createHarness({
     initialLinked: {
-      projectId,
-      provider: "github",
       url: remoteUrl,
       objectKey: repoKey,
       branch: "main",
@@ -436,8 +419,6 @@ test("gitVersion returns empty string when unlinked and the repository objectKey
   expect(await gitVersion(harness.tx() as never, projectId)).toBe("");
 
   harness.setLinked({
-    projectId,
-    provider: "github",
     url: remoteUrl,
     objectKey: `git/${projectId}/abc.json`,
     branch: "main",

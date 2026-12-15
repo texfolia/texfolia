@@ -13,7 +13,6 @@ import {
   user,
 } from "~/db/schema";
 import type { BuildSnapshot } from "~/features/builds/build-schema";
-import { commentsVersion } from "~/features/collaboration/comments/project-comments.server";
 import { isOrgAdmin } from "~/lib/auth/organization-roles";
 import { weakEtag } from "~/lib/etag";
 import type { SourceBucket } from "~/lib/storage/server";
@@ -30,6 +29,7 @@ import type {
   renameProjectSchema,
 } from "./project.schema";
 import { projectPermissions, type ProjectRole, strongerRole } from "./roles";
+import { defaultTagColor } from "./tag-colors";
 
 type ProjectOwner = { db: Db; ownerId: string };
 
@@ -113,28 +113,33 @@ function viewerRole(
   row: {
     ownerId: string | null;
     organizationId: string | null;
-    organizationRole: ProjectRole | null;
-    collaborators: { userId: string; role: ProjectRole }[];
-    shareGrants: { link: { role: ProjectRole } | null }[];
+    memberRole: ProjectRole | null;
+    collaborators: {
+      userId: string;
+      role: ProjectRole;
+      shareLinkId: string | null;
+    }[];
     teams: { role: ProjectRole }[];
   },
   organization: { viewerRole: string | undefined } | undefined,
   userId: string,
 ): ProjectRole {
   let role: ProjectRole | null = null;
-  for (const grant of row.shareGrants)
-    role = strongerRole(role, grant.link?.role ?? null);
+  for (const person of row.collaborators)
+    if (
+      person.userId === userId &&
+      (person.shareLinkId || !row.organizationId || organization?.viewerRole)
+    )
+      role = strongerRole(role, person.role);
   if (!row.organizationId) {
     if (row.ownerId === userId) return "editor";
   } else {
     const membership = organization?.viewerRole;
     if (!membership) return role ?? "viewer";
     if (isOrgAdmin(membership)) return "editor";
-    role = strongerRole(role, row.organizationRole);
+    role = strongerRole(role, row.memberRole);
     for (const team of row.teams) role = strongerRole(role, team.role);
   }
-  for (const person of row.collaborators)
-    if (person.userId === userId) role = strongerRole(role, person.role);
   return role ?? "viewer";
 }
 
@@ -213,17 +218,17 @@ export async function getProjects({
       // grant matters.
       collaborators: {
         where: {
-          OR: [{ userId }, { project: { organizationId: { isNull: true } } }],
+          OR: [
+            { userId },
+            {
+              shareLinkId: { isNull: true },
+              project: { organizationId: { isNull: true } },
+            },
+          ],
         },
         with: {
           user: { columns: { id: true, name: true, image: true } },
         },
-      },
-      // Only the viewer's own grants decide their role.
-      shareGrants: {
-        columns: { userId: true },
-        where: { userId },
-        with: { link: { columns: { role: true } } },
       },
       teams: {
         columns: { role: true },
@@ -233,7 +238,7 @@ export async function getProjects({
         },
       },
       // Tags are private to each user, so only the viewer's catalog applies.
-      tags: { columns: { name: true }, where: { userId } },
+      tags: { columns: { name: true, color: true }, where: { userId } },
     },
     where: {
       AND: [
@@ -260,36 +265,32 @@ export async function getProjects({
     userId,
   );
   return {
-    projects: page.map(
-      ({ tags, shareGrants, teams, collaborators, ...row }) => {
-        const organization = row.organizationId
-          ? organizations.get(row.organizationId)
-          : undefined;
-        return {
-          ...row,
-          tags: tags.map((item) => item.name).sort(),
-          people:
-            organization?.people ??
-            ([
-              ...(row.owner ? [{ ...row.owner, role: "owner" }] : []),
-              ...collaborators.flatMap((person) =>
-                person.user ? [{ ...person.user, role: person.role }] : [],
-              ),
-            ] satisfies Person[]),
-          ...projectPermissions(
-            viewerRole(
-              { ...row, collaborators, shareGrants, teams },
-              organization,
-              userId,
+    projects: page.map(({ tags, teams, collaborators, ...row }) => {
+      const organization = row.organizationId
+        ? organizations.get(row.organizationId)
+        : undefined;
+      return {
+        ...row,
+        tags: tags.toSorted((a, b) => a.name.localeCompare(b.name)),
+        people:
+          organization?.people ??
+          ([
+            ...(row.owner ? [{ ...row.owner, role: "owner" }] : []),
+            ...collaborators.flatMap((person) =>
+              person.user && !person.shareLinkId
+                ? [{ ...person.user, role: person.role }]
+                : [],
             ),
-          ),
-          canManage:
-            row.ownerId === userId ||
-            (organization?.viewerRole !== undefined &&
-              isOrgAdmin(organization.viewerRole)),
-        };
-      },
-    ),
+          ] satisfies Person[]),
+        ...projectPermissions(
+          viewerRole({ ...row, collaborators, teams }, organization, userId),
+        ),
+        canManage:
+          row.ownerId === userId ||
+          (organization?.viewerRole !== undefined &&
+            isOrgAdmin(organization.viewerRole)),
+      };
+    }),
     nextCursor: rows.length > take ? (page.at(-1)?.id ?? null) : null,
   };
 }
@@ -343,7 +344,13 @@ export async function setProjectTags({
     if (!data.tags.length) return;
     await tx
       .insert(tag)
-      .values(data.tags.map((name) => ({ userId: ownerId, name })))
+      .values(
+        data.tags.map((name) => ({
+          userId: ownerId,
+          name,
+          color: defaultTagColor(name),
+        })),
+      )
       .onConflictDoNothing();
     const selected = await tx
       .select({ id: tag.id })
@@ -385,7 +392,6 @@ export async function getProject({
   const {
     role,
     canWrite,
-    canComment,
     // Signed-in readers are never share-link guests, and org membership is
     // only needed by server-side billing checks.
     guest: _guest,
@@ -399,16 +405,11 @@ export async function getProject({
     lock: "none",
   });
   const openedState = await openStatePromise;
-  const [rows, comments, git] = await Promise.all([
+  const [rows, git] = await Promise.all([
     liveNodes(db, projectId),
-    commentsVersion(db, projectId, canComment),
     gitState(db, projectId),
   ]);
-  const metadata = {
-    ...metadataOf(rows, { canWrite, canComment }),
-    commentsVersion: comments,
-    ...git,
-  };
+  const metadata = { ...metadataOf(rows, { canWrite }), ...git };
   // Preload texfolia.toml, which says which file is the main one, and the main
   // file, at the same time: the main file is the one the project row cached
   // for this version of the config, else the default one. Only a stale cache
@@ -441,9 +442,9 @@ export async function getProject({
     if (text !== undefined) sourceContents[node.id] = text;
   };
   const configKey = configNode?.objectKey ?? null;
-  const cached = configKey !== null && found.engineConfigKey === configKey;
+  const cached = configKey !== null && found.configObjectKey === configKey;
   const guessedMain = textNode(
-    projectMainFile(paths, cached ? found.mainFile : null)?.id,
+    projectMainFile(paths, cached ? found.configMainFile : null)?.id,
   );
   await Promise.all([preload(configNode), preload(guessedMain)]);
   const configText = configNode ? sourceContents[configNode.id] : undefined;
@@ -457,14 +458,14 @@ export async function getProject({
     configKey !== null &&
     configText !== undefined &&
     (!cached ||
-      found.mainFile !== settings.mainFile ||
-      found.engine !== settings.engine)
+      found.configMainFile !== settings.mainFile ||
+      found.configEngine !== settings.engine)
       ? db
           .update(project)
           .set({
-            engine: settings.engine,
-            mainFile: settings.mainFile,
-            engineConfigKey: configKey,
+            configEngine: settings.engine,
+            configMainFile: settings.mainFile,
+            configObjectKey: configKey,
             // A cache fill is not activity: keep the dashboard order.
             updatedAt: sql`${project.updatedAt}`,
           })
@@ -482,10 +483,8 @@ export async function getProject({
     nodes: metadata.nodes,
     role,
     canWrite,
-    canComment,
     sourceVersions: metadata.sourceVersions,
     sourceContents,
-    commentsVersion: comments,
     gitVersion: git.gitVersion,
     gitBranch: git.gitBranch,
     initialBuild: openedState?.build ?? null,

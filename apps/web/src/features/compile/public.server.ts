@@ -24,6 +24,7 @@ import {
   maxProjectFiles,
   sourcePathSchema,
 } from "~/features/projects/path-policy";
+import type { Auth } from "~/lib/auth/auth";
 
 import { readJsonBody } from "./json-body";
 import { compileKeyOwner } from "./keys.server";
@@ -56,13 +57,13 @@ function failure(
 
 export async function publicCompile(
   request: Request,
-  db: Db,
+  { db, auth }: { db: Db; auth: Auth },
   bindings: Pick<Env, "COMPILE_LIMIT" | "COMPILE_USAGE">,
 ) {
   let jobId: string | undefined;
   try {
     const userId = await compileKeyOwner(
-      db,
+      auth,
       request.headers.get("Authorization"),
     );
     if (!userId) {

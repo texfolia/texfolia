@@ -50,7 +50,6 @@ export async function reconcileAssistant({
   const config = aiConfig();
   const { retryAfterSeconds } = await reconcileAiUsage({
     db,
-    config,
     requestCost: gatewayRequestCost(config),
     userId,
   });

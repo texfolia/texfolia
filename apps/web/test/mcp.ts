@@ -363,7 +363,6 @@ try {
   await db.delete(rateLimit);
   await db.delete(jwks);
   const owner = await account("Owner");
-  const commenter = await account("Commenter");
   const viewer = await account("Viewer");
   const outsider = await account("Outsider");
   const created = await createProject({
@@ -372,10 +371,9 @@ try {
     data: { id: crypto.randomUUID(), name: "MCP project" },
   });
   const projectId = created.id;
-  await db.insert(projectCollaborator).values([
-    { projectId, userId: commenter.id, role: "commenter" },
-    { projectId, userId: viewer.id, role: "viewer" },
-  ]);
+  await db
+    .insert(projectCollaborator)
+    .values([{ projectId, userId: viewer.id, role: "viewer" }]);
 
   // Discovery documents.
   const resourceMetadata = await fetchFn(
@@ -453,7 +451,6 @@ try {
   );
   // The assistant's project tools, less its web research, plus MCP's own.
   assert.deepEqual([...tools].sort(), [
-    "add_review_comment",
     "compile",
     "create_file",
     "create_project",
@@ -467,19 +464,13 @@ try {
     "git_pull",
     "git_push",
     "git_status",
-    "list_comments",
     "list_files",
-    "list_findings",
     "list_organizations",
     "list_projects",
     "list_skills",
     "read_compile_logs",
     "read_file",
-    "read_finding",
     "rename_file",
-    "reply_review_comment",
-    "resolve_review_comment",
-    "save_finding",
     "search_project",
     "write_files",
   ]);
@@ -555,80 +546,11 @@ try {
   assert(Date.parse(synctexFromGetPdf.expiresAt) > Date.now());
   await assertSynctex(synctexFromGetPdf.url);
 
-  // The commenter can comment but not edit.
-  const commenting = await mcp((await connect(commenter)).access_token);
-  const thread = await ok(commenting, "add_review_comment", {
-    projectId,
-    path: "chapters/intro.tex",
-    quote: "Quote me here.",
-    body: "Is this anchored?",
-  });
-  await ok(commenting, "reply_review_comment", {
-    projectId,
-    commentThreadId: thread.commentThreadId,
-    body: "A reply.",
-  });
-  await denied(
-    commenting,
-    "add_review_comment",
-    { projectId, path: "chapters/intro.tex", quote: "e", body: "Ambiguous" },
-    /exactly once/,
-  );
-  await denied(
-    commenting,
-    "edit_file",
-    {
-      projectId,
-      path: "chapters/intro.tex",
-      version: null,
-      edits: [{ oldText: "Quote", newText: "Cite" }],
-    },
-    /role is commenter/,
-  );
-  for (let attempt = 0; attempt < 4; attempt++)
-    await denied(commenting, "compile", { projectId }, /role is commenter/);
-
-  // The viewer reads files and comments but writes neither.
+  // The viewer reads files but writes nothing.
   const viewing = await mcp((await connect(viewer)).access_token);
-  const comments = await ok(viewing, "list_comments", { projectId });
-  const threads = comments.threads as {
-    path: string;
-    quote: string;
-    comments: { body: string }[];
-  }[];
-  assert.equal(threads.length, 1);
-  assert.equal(threads[0]?.path, "chapters/intro.tex");
-  assert.equal(threads[0]?.quote, "Quote me here.");
-  assert.deepEqual(
-    threads[0]?.comments.map((comment) => comment.body),
-    ["Is this anchored?", "A reply."],
-  );
   await ok(viewing, "read_file", { projectId, path: "chapters/intro.tex" });
-  await denied(
-    viewing,
-    "reply_review_comment",
-    { projectId, commentThreadId: thread.commentThreadId, body: "No" },
-    /role is viewer/,
-  );
-  await denied(
-    viewing,
-    "resolve_review_comment",
-    { projectId, commentThreadId: thread.commentThreadId },
-    /role is viewer/,
-  );
-  // Viewers keep findings beside the project, as in the assistant.
-  const finding = await ok(viewing, "save_finding", {
-    projectId,
-    kind: "research",
-    title: "From MCP",
-    summary: "Saved by a viewer's app.",
-  });
-  const findings = await ok(viewing, "list_findings", { projectId });
-  assert(
-    (findings.findings as { id: string }[]).some(
-      (row) => row.id === finding.id,
-    ),
-  );
+  for (let attempt = 0; attempt < 4; attempt++)
+    await denied(viewing, "compile", { projectId }, /role is viewer/);
   await denied(
     viewing,
     "git_commit",
@@ -657,8 +579,6 @@ try {
     "rename_file",
     "delete_file",
     "compile",
-    "add_review_comment",
-    "save_finding",
     "git_commit",
   ])
     assert(!readOnlyTools.has(name), `${name} offered without write`);
@@ -713,7 +633,7 @@ try {
   });
   await db
     .update(project)
-    .set({ ownerId: null, organizationId, organizationRole: "viewer" })
+    .set({ ownerId: null, organizationId, memberRole: "viewer" })
     .where(eq(project.id, orgProject.id));
   const orgViewing = await mcp((await connect(orgMember)).access_token);
   await ok(orgViewing, "list_files", { projectId: orgProject.id });
@@ -1075,7 +995,6 @@ try {
 
   for (const client of [
     editor,
-    commenting,
     viewing,
     readOnly,
     stranger,

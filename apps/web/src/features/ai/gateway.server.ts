@@ -13,9 +13,6 @@ const aiConfigSchema = v.object({
   accountId: v.pipe(v.string(), v.regex(/^[a-f0-9]{32}$/)),
   gatewayId: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9_-]{1,64}$/)),
   apiToken: v.pipe(v.string(), v.minLength(1)),
-  stripeKey: v.pipe(v.string(), v.minLength(1)),
-  meterEventName: v.pipe(v.string(), v.minLength(1)),
-  priceId: v.pipe(v.string(), v.startsWith("price_")),
 });
 export type AiConfig = v.InferOutput<typeof aiConfigSchema>;
 
@@ -33,9 +30,6 @@ export function aiConfig() {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
     gatewayId: process.env.CLOUDFLARE_AI_GATEWAY_ID,
     apiToken: process.env.CLOUDFLARE_AI_API_TOKEN,
-    stripeKey: process.env.STRIPE_SECRET_KEY,
-    meterEventName: process.env.STRIPE_AI_METER_EVENT_NAME,
-    priceId: process.env.STRIPE_AI_PRICE_ID,
   });
 }
 
@@ -213,15 +207,15 @@ const gatewayLogSchema = v.object({
 
 /** Prices metered requests from their AI Gateway logs for `reconcileAiUsage`. */
 export function gatewayRequestCost(
-  config: Pick<AiConfig, "apiToken">,
+  config: Pick<AiConfig, "accountId" | "gatewayId" | "apiToken">,
   fetcher: AiFetch = fetch,
 ): RequestCost {
-  return async ({ logId, accountId, gatewayId }) => {
+  return async ({ logId }) => {
     const log = v.parse(
       gatewayLogSchema,
       await cloudflareJson(
-        { accountId, apiToken: config.apiToken },
-        `ai-gateway/gateways/${encodeURIComponent(gatewayId)}/logs/${encodeURIComponent(logId)}`,
+        config,
+        `ai-gateway/gateways/${encodeURIComponent(config.gatewayId)}/logs/${encodeURIComponent(logId)}`,
         fetcher,
       ),
     ).result;

@@ -86,12 +86,6 @@ export function createWebWorker(
               await import("~/features/git/actions");
             await collectGitObjects({ db, bucket });
           }),
-        () =>
-          withDb(env, async (db) => {
-            const { deleteOldAiUsage } =
-              await import("~/features/billing/metering");
-            await deleteOldAiUsage(db);
-          }),
       ];
       const stripeKey = process.env.STRIPE_SECRET_KEY;
       const teamPriceId = process.env.STRIPE_TEAM_PRICE_ID;
@@ -137,7 +131,6 @@ export function createWebWorker(
             const config = aiConfig();
             const { retryAfterSeconds } = await reconcileAiUsage({
               db,
-              config,
               requestCost: gatewayRequestCost(config),
             });
             if (retryAfterSeconds !== null)

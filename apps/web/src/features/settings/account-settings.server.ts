@@ -1,10 +1,14 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, inArray, isNull, sql } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { aiSettings, projectJob, projectNode } from "~/db/schema";
+import { projectJob, projectNode } from "~/db/schema";
 import { aiConfig, gatewayModels } from "~/features/ai/gateway.server";
 import type { AiModel } from "~/features/ai/schema";
-import { aiSpend, getAiSettings } from "~/features/billing/metering";
+import {
+  aiSpend,
+  getAiSettings,
+  saveAiPreferences,
+} from "~/features/billing/metering";
 import { nanoDollars } from "~/features/billing/usage";
 import { accessibleProjects } from "~/features/projects/projects.server";
 
@@ -40,15 +44,13 @@ export async function saveAccountAiSettings(
     throw new Error(
       "This model is no longer available. Reload the model catalog.",
     );
-  await getAiSettings(db, userId);
-  await db
-    .update(aiSettings)
-    .set(
-      data.kind === "model"
-        ? { defaultModel: data.model }
-        : { monthlyCapNanos: Math.round(data.dollars * nanoDollars) },
-    )
-    .where(eq(aiSettings.userId, userId));
+  await saveAiPreferences(
+    db,
+    userId,
+    data.kind === "model"
+      ? { defaultModel: data.model }
+      : { monthlyCapNanos: Math.round(data.dollars * nanoDollars) },
+  );
   return { saved: true };
 }
 export async function getAccountUsage(db: Db, userId: string) {

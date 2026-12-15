@@ -48,7 +48,7 @@ export async function readLinks(projectId: string) {
 
 export async function addShareLink(input: {
   projectId: string;
-  role: "viewer" | "commenter" | "editor";
+  role: "viewer" | "editor";
   recipientEmail?: string;
 }) {
   "use server";
@@ -57,7 +57,11 @@ export async function addShareLink(input: {
   const link = await createShareLink({
     ...context,
     data,
-    email: createEmailDelivery(env.BACKGROUND, process.env.BETTER_AUTH_URL),
+    email: createEmailDelivery(
+      env.BACKGROUND,
+      process.env.BETTER_AUTH_URL,
+      env.SHARING_EMAILS,
+    ),
   });
   return { id: link.id, path: sharePath(link.token) };
 }
@@ -112,7 +116,11 @@ export async function changeAccess(input: AccessAction) {
       await grantProjectAccess({
         ...options,
         data,
-        email: createEmailDelivery(env.BACKGROUND, process.env.BETTER_AUTH_URL),
+        email: createEmailDelivery(
+          env.BACKGROUND,
+          process.env.BETTER_AUTH_URL,
+          env.SHARING_EMAILS,
+        ),
       });
       break;
     case "revoke":

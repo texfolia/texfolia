@@ -18,6 +18,8 @@ export type EmailJob = v.InferOutput<typeof emailJobSchema>;
 export type EmailDelivery = {
   baseURL: string;
   send: DeliverEmail;
+  /** Limits how fast one user sends sharing emails. */
+  limiter?: Pick<RateLimit, "limit">;
 };
 
 export type EmailNotificationStatus = "queued" | "failed" | "none";
@@ -32,10 +34,12 @@ export async function sendEmail(
 export function createEmailDelivery(
   queue: Pick<Queue<EmailJob>, "send"> | undefined,
   baseURL: string | undefined,
+  limiter?: Pick<RateLimit, "limit">,
 ): EmailDelivery | undefined {
   if (!queue || !baseURL) return undefined;
   return {
     baseURL,
+    limiter,
     async send(message) {
       await queue.send({ kind: "email", message });
     },

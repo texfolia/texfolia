@@ -6,10 +6,10 @@ import * as v from "valibot";
 
 import { createDb, type Db } from "~/db";
 import {
-  projectCollaboration,
+  collaborationRoom,
   projectCollaborator,
   projectNode,
-  sourceGarbage,
+  sourceCleanupQueue,
   user,
 } from "~/db/schema";
 import { plans } from "~/features/billing/plans";
@@ -271,9 +271,7 @@ export default {
         /subtree/,
       );
       await deleteForever(db, ownerId, pathProject.id);
-      await db
-        .insert(projectCollaboration)
-        .values({ projectId: pathProject.id });
+      await db.insert(collaborationRoom).values({ projectId: pathProject.id });
       await collectProjectSources({
         db,
         bucket,
@@ -283,8 +281,8 @@ export default {
         (
           await db
             .select()
-            .from(projectCollaboration)
-            .where(eq(projectCollaboration.projectId, pathProject.id))
+            .from(collaborationRoom)
+            .where(eq(collaborationRoom.projectId, pathProject.id))
         ).length,
         0,
       );
@@ -817,8 +815,8 @@ export default {
         (
           await db
             .select()
-            .from(sourceGarbage)
-            .where(eq(sourceGarbage.projectId, projectId))
+            .from(sourceCleanupQueue)
+            .where(eq(sourceCleanupQueue.projectId, projectId))
         ).length,
         0,
       );

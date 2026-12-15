@@ -1,19 +1,18 @@
 import { eq } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { projectGit, type projectNode } from "~/db/schema";
-import { commentsVersion } from "~/features/collaboration/comments/project-comments.server";
+import { project, type projectNode } from "~/db/schema";
 
 import { lockProject, type ProjectTransaction, shareLinkIdOf } from "./access";
 
 export async function gitState(tx: ProjectTransaction | Db, projectId: string) {
   const [linked] = await tx
     .select({
-      objectKey: projectGit.objectKey,
-      branch: projectGit.branch,
+      objectKey: project.gitObjectKey,
+      branch: project.gitBranch,
     })
-    .from(projectGit)
-    .where(eq(projectGit.projectId, projectId));
+    .from(project)
+    .where(eq(project.id, projectId));
   return {
     gitVersion: linked?.objectKey ?? "",
     gitBranch: linked?.branch ?? null,
@@ -35,7 +34,7 @@ export function liveNodes(tx: ProjectTransaction | Db, projectId: string) {
 
 export function metadataOf(
   rows: (typeof projectNode.$inferSelect)[],
-  { canWrite, canComment }: { canWrite: boolean; canComment: boolean },
+  { canWrite }: { canWrite: boolean },
 ) {
   return {
     nodes: rows.map(({ id, projectId, parentId, name, kind }) => ({
@@ -54,7 +53,6 @@ export function metadataOf(
         ]),
     ),
     canWrite,
-    canComment,
   };
 }
 
@@ -81,14 +79,9 @@ export async function getProjectMetadata({
     lock: "none",
   });
   const signedIn = shareLinkIdOf(userId) === null;
-  const [rows, comments, git] = await Promise.all([
+  const [rows, git] = await Promise.all([
     liveNodes(db, projectId),
-    signedIn ? commentsVersion(db, projectId, access.canComment) : undefined,
     signedIn ? gitState(db, projectId) : undefined,
   ]);
-  return {
-    ...metadataOf(rows, access),
-    commentsVersion: comments,
-    ...git,
-  };
+  return { ...metadataOf(rows, access), ...git };
 }

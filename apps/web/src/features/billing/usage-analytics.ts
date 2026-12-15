@@ -1,6 +1,7 @@
 import type { AiModel } from "~/features/ai/schema";
 
-import { aiMarkupPercent, nanoDollars } from "./usage";
+import { aiMarkup } from "./plans";
+import { nanoDollars } from "./usage";
 
 export const usagePeriods = [
   "current_month",
@@ -193,13 +194,6 @@ export type SeatHistoryPoint = {
   source: "audit" | "membership" | "current";
 };
 
-export type StripeMeterSummary = {
-  status: "ok" | "unavailable";
-  totalDollars: number | null;
-  daily: { date: string; dollars: number }[];
-  note?: string;
-};
-
 type EstimatedInvoiceLine = {
   description: string;
   amountDollars: number;
@@ -262,7 +256,6 @@ export type UsageDashboard = {
     byProvider: AiProviderBreakdown[];
     byProject: AiProjectBreakdown[];
     byMember: AiMemberBreakdown[];
-    stripeMeterSummary: StripeMeterSummary;
   };
   compiles: {
     total: number;
@@ -399,9 +392,7 @@ export function cacheSavingsNanos(
   const write =
     cacheWriteTokens *
     (prices.inputPrice - (prices.cacheWritePrice ?? prices.inputPrice));
-  return Math.round(
-    ((read + write) * nanoDollars * (100 + aiMarkupPercent)) / 100,
-  );
+  return Math.round((read + write) * nanoDollars * aiMarkup);
 }
 
 export function promptCacheMetrics(row: {

@@ -9,7 +9,8 @@ async function compileKeySession() {
   const session = await (event.locals.session ??= readSession(event));
   if (!session) throw loginRedirect("/settings/compile-keys");
   event.response?.headers.set("Cache-Control", "private, no-store");
-  return { event, db: event.locals.web.db, userId: session.user.id };
+  const { db, auth } = event.locals.web;
+  return { event, db, auth, userId: session.user.id };
 }
 
 function requireSameOrigin(request: Request) {
@@ -36,14 +37,17 @@ export async function addCompileKey(input: string) {
     v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
     input,
   );
-  const { event, db, userId } = await compileKeySession();
+  const { event, auth, userId } = await compileKeySession();
   requireSameOrigin(event.request);
-  return keys.createCompileKey(db, userId, label);
+  return keys.createCompileKey(auth, userId, label);
 }
 
 export async function removeCompileKey(input: string) {
   "use server";
-  const id = v.parse(v.pipe(v.string(), v.uuid()), input);
+  const id = v.parse(
+    v.pipe(v.string(), v.minLength(1), v.maxLength(100)),
+    input,
+  );
   const { event, db, userId } = await compileKeySession();
   requireSameOrigin(event.request);
   await keys.revokeCompileKey(db, userId, id);

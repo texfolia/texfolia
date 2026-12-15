@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 
-import { projectCollaborator, projectShareGrant } from "~/db/schema";
+import { projectCollaborator } from "~/db/schema";
 import { collaboratorLimitMessage } from "~/features/billing/plan-limit-messages";
 import { plans, type ProductPlan } from "~/features/billing/plans";
 import type { ProjectTransaction } from "~/features/projects/access";
@@ -29,15 +29,9 @@ export async function checkCollaboratorLimit(
   const limit = plans[plan].limits.collaborators;
   if (limit === null || userId === ownerId) return;
   const people = await tx
-    .select({ userId: projectCollaborator.userId })
+    .selectDistinct({ userId: projectCollaborator.userId })
     .from(projectCollaborator)
-    .where(eq(projectCollaborator.projectId, projectId))
-    .union(
-      tx
-        .select({ userId: projectShareGrant.userId })
-        .from(projectShareGrant)
-        .where(eq(projectShareGrant.projectId, projectId)),
-    );
+    .where(eq(projectCollaborator.projectId, projectId));
   if (people.some((person) => person.userId === userId)) return;
   if (people.filter((person) => person.userId !== ownerId).length >= limit)
     throw new CollaboratorLimitError(limit, plan);

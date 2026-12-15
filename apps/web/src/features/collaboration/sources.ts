@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { project, projectCollaboration, projectNode } from "~/db/schema";
+import { project, collaborationRoom, projectNode } from "~/db/schema";
 import {
   ownerScope,
   trackStorageChange,
@@ -33,7 +33,7 @@ async function withCollaborationAccess<T>(
     const result = await resolve(tx, access);
     if (options?.register)
       await tx
-        .insert(projectCollaboration)
+        .insert(collaborationRoom)
         .values({ projectId })
         .onConflictDoNothing();
     return result;
@@ -123,74 +123,60 @@ export async function persistMergedSource(options: {
   const { withDb, bucket, projectId, nodeId, expectedObjectKeys, upload } =
     options;
   const { objectKey, sizeBytes } = upload;
-  const cleanupUpload = () =>
-    bucket.delete([objectKey]).catch((deleteError: unknown) => {
-      console.error("Failed to clean up uncommitted source uploads", {
-        projectId,
-        count: 1,
-        error: deleteError,
+  return withDb(async (db) => {
+    if (!upload.stored) {
+      const bytes =
+        typeof upload.bytes === "function"
+          ? await upload.bytes()
+          : upload.bytes;
+      await storeSource({ db, bucket }, { projectId, objectKey, bytes });
+    }
+    return db.transaction(async (tx) => {
+      const [live] = await tx
+        .select({
+          id: project.id,
+          ownerId: project.ownerId,
+          organizationId: project.organizationId,
+        })
+        .from(project)
+        .where(eq(project.id, projectId))
+        .for("update");
+      const node =
+        live &&
+        (await tx.query.projectNode.findFirst({
+          where: {
+            id: nodeId,
+            projectId,
+            kind: "text",
+            deletedAt: { isNull: true },
+          },
+        }));
+      if (!node) return null;
+      await checkProjectQuota(tx, live, {
+        previousSize: node.sizeBytes,
+        sizeBytes,
       });
+      if (
+        node.objectKey !== objectKey &&
+        !expectedObjectKeys.includes(node.objectKey)
+      )
+        throw new Error(
+          "Source changed outside collaboration. Reopen the project before saving.",
+        );
+      if (node.objectKey !== objectKey)
+        await retireSources(tx, projectId, [node.objectKey]);
+      if (node.sizeBytes !== sizeBytes)
+        await trackStorageChange(tx, ownerScope(live));
+      const updatedAt = new Date();
+      await tx
+        .update(projectNode)
+        .set({ objectKey, sizeBytes, updatedAt })
+        .where(eq(projectNode.id, nodeId));
+      await tx
+        .update(project)
+        .set({ updatedAt })
+        .where(eq(project.id, projectId));
+      return { objectKey, updatedAt: updatedAt.getTime() };
     });
-  if (!upload.stored) {
-    const bytes =
-      typeof upload.bytes === "function" ? await upload.bytes() : upload.bytes;
-    await storeSource(bucket, { objectKey, bytes });
-  }
-  let committed: { objectKey: string; updatedAt: number } | null;
-  try {
-    committed = await withDb((db) =>
-      db.transaction(async (tx) => {
-        const [live] = await tx
-          .select({
-            id: project.id,
-            ownerId: project.ownerId,
-            organizationId: project.organizationId,
-          })
-          .from(project)
-          .where(eq(project.id, projectId))
-          .for("update");
-        const node =
-          live &&
-          (await tx.query.projectNode.findFirst({
-            where: {
-              id: nodeId,
-              projectId,
-              kind: "text",
-              deletedAt: { isNull: true },
-            },
-          }));
-        if (!node) return null;
-        await checkProjectQuota(tx, live, {
-          previousSize: node.sizeBytes,
-          sizeBytes,
-        });
-        if (
-          node.objectKey !== objectKey &&
-          !expectedObjectKeys.includes(node.objectKey)
-        )
-          throw new Error(
-            "Source changed outside collaboration. Reopen the project before saving.",
-          );
-        if (node.objectKey !== objectKey)
-          await retireSources(tx, projectId, [node.objectKey]);
-        if (node.sizeBytes !== sizeBytes)
-          await trackStorageChange(tx, ownerScope(live));
-        const updatedAt = new Date();
-        await tx
-          .update(projectNode)
-          .set({ objectKey, sizeBytes, updatedAt })
-          .where(eq(projectNode.id, nodeId));
-        await tx
-          .update(project)
-          .set({ updatedAt })
-          .where(eq(project.id, projectId));
-        return { objectKey, updatedAt: updatedAt.getTime() };
-      }),
-    );
-  } catch (error) {
-    await cleanupUpload();
-    throw error;
-  }
-  if (!committed) await cleanupUpload();
-  return committed;
+  });
 }

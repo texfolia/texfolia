@@ -32,7 +32,7 @@ choose another file. See [Compiling](/compiling/).
 
 ## Invite someone
 
-Open **Collaboration** in the right sidebar, enter a person's account email, and
-choose **Can view**, **Can comment**, or **Can edit**. Everyone sees each
+Select **Share** in the project header, enter a person's account email, and
+choose **Can view** or **Can edit**. Everyone sees each
 other's edits and cursors as they type. For someone without an account, create
 a **Can view** share link. See [Sharing](/sharing/).

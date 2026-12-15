@@ -60,7 +60,7 @@ settings into a new personal project named "… copy". Copying an organization's
 project also creates a personal project, owned by you.
 
 The copy starts with none of the original's collaborators, share links,
-comments, chats, tags, Git link, builds, or scratchpad. Changes to one project
+chats, tags, Git link, builds, or scratchpad. Changes to one project
 never affect the other.
 
 ### Transfer ownership
@@ -83,7 +83,7 @@ lists, and its share links stop working. Open **Trash** in the Projects sidebar
 to see your trashed projects.
 
 - **Restore** brings back the project's files, collaborators, share links,
-  comments, chats, tags, Git link, and scratchpad. Builds are not kept, so
+  chats, tags, Git link, and scratchpad. Builds are not kept, so
   compile again. If you've reused the name meanwhile, a number is added to it.
 - **Delete permanently** removes the project and everything stored with it. This
   can't be undone. It never touches the Git repository or any duplicates.

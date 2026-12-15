@@ -6,14 +6,18 @@ import type { Db } from "~/db";
 import { projectNode, subscription, user } from "~/db/schema";
 import { mebibyte } from "~/features/billing/plans";
 import { createProjectNode } from "~/features/projects/nodes.server";
-import { createProject } from "~/features/projects/projects.server";
+import {
+  createProject,
+  getProjects,
+} from "~/features/projects/projects.server";
 import {
   createShareLink,
   redeemShareLink,
+  revokeShareLink,
 } from "~/features/sharing/project-share-links.server";
 import { grantProjectAccess } from "~/features/sharing/project-sharing.server";
 import { encodeSource } from "~/lib/storage";
-import type { SourceBucket } from "~/lib/storage/server";
+import { collectSourceGarbage, type SourceBucket } from "~/lib/storage/server";
 
 export async function checkPlanLimits(db: Db) {
   const ownerId = crypto.randomUUID();
@@ -68,6 +72,13 @@ export async function checkPlanLimits(db: Db) {
           objects.delete(key);
       },
     };
+    // Rejected uploads are queued, and collection deletes them.
+    const collect = () =>
+      collectSourceGarbage({
+        db,
+        bucket,
+        retiredBefore: new Date(Date.now() + 60_000),
+      });
     const upload = (size: number) =>
       createProjectNode({
         db,
@@ -86,6 +97,7 @@ export async function checkPlanLimits(db: Db) {
       upload(5 * mebibyte + 1),
       /File exceeds 5 MiB.*Compare plans to upgrade/,
     );
+    await collect();
     assert.equal(objects.size, 0);
     await db.insert(projectNode).values(
       Array.from({ length: 4 }, (_, i) => ({
@@ -110,6 +122,7 @@ export async function checkPlanLimits(db: Db) {
       String(rejected?.reason),
       /Project exceeds 25 MiB.*Compare plans to upgrade/,
     );
+    await collect();
     assert.equal(
       objects.size,
       1,
@@ -123,7 +136,7 @@ export async function checkPlanLimits(db: Db) {
         data: { projectId, role: "editor", email: `${id}@example.com` },
       });
     await grant(first);
-    const { token } = await createShareLink({
+    const { token, id: editLinkId } = await createShareLink({
       db,
       userId: ownerId,
       data: { projectId, role: "editor" },
@@ -140,6 +153,32 @@ export async function checkPlanLimits(db: Db) {
       /limit of 2 collaborators.*Compare plans to upgrade/,
     );
     assert.equal((await redeem(second))?.projectId, projectId);
+
+    await grantProjectAccess({
+      db,
+      userId: ownerId,
+      data: { projectId, role: "viewer", email: `${first}@example.com` },
+    });
+    const viewLink = await createShareLink({
+      db,
+      userId: ownerId,
+      data: { projectId, role: "viewer" },
+    });
+    await redeemShareLink({ db, token: viewLink.token, userId: second });
+    const role = async (userId: string) =>
+      (await getProjects({ db, userId })).projects.find(
+        (row) => row.id === projectId,
+      )?.role;
+    const revoke = (linkId: string) =>
+      revokeShareLink({ db, userId: ownerId, data: { projectId, linkId } });
+    assert.equal(await role(first), "editor");
+    assert.equal(await role(second), "editor");
+    await revoke(editLinkId);
+    assert.equal(await role(first), "viewer");
+    assert.equal(await role(second), "viewer");
+    await revoke(viewLink.id);
+    assert.equal(await role(first), "viewer");
+    assert.equal(await role(second), undefined);
 
     await db.insert(subscription).values({
       id: subscriptionId,

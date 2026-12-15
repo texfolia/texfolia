@@ -27,7 +27,6 @@ import {
 
 const linkTypes = [
   { role: "viewer", label: "Create view link" },
-  { role: "commenter", label: "Create comment link" },
   { role: "editor", label: "Create edit link" },
 ] as const;
 

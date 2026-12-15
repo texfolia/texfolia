@@ -5,7 +5,6 @@ import {
   member,
   project,
   projectCollaborator,
-  projectShareGrant,
   projectShareLink,
   projectTeam,
   teamMember,
@@ -124,6 +123,7 @@ async function projectGrants(
     .select({
       principal: projectCollaborator.userId,
       role: projectCollaborator.role,
+      shareLinkId: projectCollaborator.shareLinkId,
     })
     .from(projectCollaborator)
     .where(
@@ -142,23 +142,6 @@ async function projectGrants(
         inArray(teamMember.userId, accounts),
       ),
     );
-  const shares = tx
-    .select({
-      principal: projectShareGrant.userId,
-      role: projectShareLink.role,
-    })
-    .from(projectShareGrant)
-    .innerJoin(
-      projectShareLink,
-      eq(projectShareLink.id, projectShareGrant.linkId),
-    )
-    .where(
-      and(
-        eq(projectShareGrant.projectId, projectIdOfP),
-        eq(projectShareLink.projectId, projectIdOfP),
-        inArray(projectShareGrant.userId, accounts),
-      ),
-    );
   // A guest opens view links only.
   const guestLinks = tx
     .select({ principal: projectShareLink.id, role: projectShareLink.role })
@@ -174,26 +157,23 @@ async function projectGrants(
     members.$dynamic().for("share");
     collaborators.$dynamic().for("share", { of: projectCollaborator });
     teams.$dynamic().for("share", { of: [projectTeam, teamMember] });
-    shares.$dynamic().for("share", { of: projectShareLink });
     guestLinks.$dynamic().for("share");
   }
   const m = tx.$with("m").as(members);
   const c = tx.$with("c").as(collaborators);
   const t = tx.$with("t").as(teams);
-  const s = tx.$with("s").as(shares);
   const k = tx.$with("k").as(guestLinks);
 
   // The grants run only for a found project: the subquery reads `p`'s row.
   const [row] = await tx
-    .with(p, m, c, t, s, k)
+    .with(p, m, c, t, k)
     .select({
       ...getColumns(p),
       grants: sql<Grant[]>`(
         select coalesce(json_agg(g), '[]'::json) from (
           select 'member' as kind, ${m.principal} as principal, ${m.role} as role from ${m}
-          union all select 'collaborator', ${c.principal}, ${c.role}::text from ${c}
+          union all select case when ${c.shareLinkId} is null then 'collaborator' else 'share' end, ${c.principal}, ${c.role}::text from ${c}
           union all select 'team', ${t.principal}, ${t.role}::text from ${t}
-          union all select 'share', ${s.principal}, ${s.role}::text from ${s}
           union all select 'link', ${k.principal}::text, ${k.role}::text from ${k}
         ) g
       )`,
@@ -210,7 +190,7 @@ async function projectGrants(
     recordGrant(
       granted,
       grant.principal,
-      isOrgAdmin(grant.role) ? "editor" : found.organizationRole,
+      isOrgAdmin(grant.role) ? "editor" : found.memberRole,
     );
   }
   if (
@@ -318,14 +298,14 @@ export function accessibleProjectIds(userId: string) {
     select ${projectCollaborator.projectId} from ${projectCollaborator}
     inner join ${project} on ${project.id} = ${projectCollaborator.projectId}
     where ${projectCollaborator.userId} = ${userId} and (
-      ${project.organizationId} is null
+      ${projectCollaborator.shareLinkId} is not null or ${project.organizationId} is null
       or exists (select 1 from ${member} where ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId})
     )
     union all
     select ${project.id} from ${member}
     inner join ${project} on ${project.organizationId} = ${member.organizationId}
     where ${member.userId} = ${userId} and (
-      ${project.organizationRole} is not null
+      ${project.memberRole} is not null
       -- Better Auth stores roles comma-separated, e.g. "admin,member".
       or string_to_array(replace(${member.role}, ' ', ''), ',') && array['owner', 'admin']
     )
@@ -335,9 +315,6 @@ export function accessibleProjectIds(userId: string) {
     inner join ${project} on ${project.id} = ${projectTeam.projectId}
     inner join ${member} on ${member.organizationId} = ${project.organizationId} and ${member.userId} = ${userId}
     where ${teamMember.userId} = ${userId}
-    union all
-    select ${projectShareGrant.projectId} from ${projectShareGrant}
-    where ${projectShareGrant.userId} = ${userId}
   `;
 }
 
@@ -443,7 +420,6 @@ export async function availableProjectName(
 
 const accessVerbs: Record<ProjectAccessLevel, string> = {
   read: "view",
-  comment: "comment on",
   write: "edit",
 };
 
@@ -457,10 +433,7 @@ export async function requireProjectAccess({
   access: ProjectAccessLevel;
 }) {
   const project = await readProjectAccess({ ...request, access: "read" });
-  if (
-    (access === "write" && !project.canWrite) ||
-    (access === "comment" && !project.canComment)
-  )
+  if (access === "write" && !project.canWrite)
     throw new Error(
       `You can't ${accessVerbs[access]} this project: your role is ${project.role}.`,
     );

@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import type { Db } from "~/db";
-import { projectNode, sourceGarbage } from "~/db/schema";
+import { projectNode, sourceCleanupQueue } from "~/db/schema";
 import { projectPlan } from "~/features/billing/entitlements";
 import { sourceLimitMessage } from "~/features/billing/plan-limit-messages";
 import { plans, type ProductPlan } from "~/features/billing/plans";
@@ -21,22 +21,22 @@ function sourcePrefix(projectId: string) {
   return `projects/${projectId}/sources/`;
 }
 
-// Copies a stored source under another prefix, checking that it is intact. A
+// Copies a stored source into another project, checking that it is intact. A
 // null `from` stands for an empty file.
 export async function copySource({
+  db,
   bucket,
   from,
-  to,
+  projectId,
   sizeBytes,
-}: {
-  bucket: SourceBucket;
+}: SourceStore & {
   from: string | null;
-  to: string;
+  projectId: string;
   sizeBytes: number;
 }) {
   const { bytes, hash } = await readSavedSource(bucket, from, sizeBytes);
-  const objectKey = `${to}/${crypto.randomUUID()}-${hash}`;
-  await bucket.put(objectKey, bytes, sourceOptions);
+  const objectKey = `${sourcePrefix(projectId)}${crypto.randomUUID()}-${hash}`;
+  await storeSource({ db, bucket }, { projectId, objectKey, bytes });
   return objectKey;
 }
 
@@ -83,12 +83,24 @@ export async function prepareSourceBytes(
   };
 }
 
-// Stores one source ahead of `commitSources`, so that many of them need not be in
-// memory together.
+export type SourceStore = {
+  db: Pick<Db, "insert">;
+  bucket: Pick<SourceBucket, "get" | "put">;
+};
+
+// Stores one source ahead of the transaction that points a node at it. The key
+// is queued for collection first, so an object whose transaction rolls back or
+// never runs, even when the Worker dies, is deleted once it has aged; one a live
+// node references by then is kept.
 export async function storeSource(
-  bucket: Pick<SourceBucket, "put">,
-  { objectKey, bytes }: { objectKey: string; bytes: Uint8Array<ArrayBuffer> },
+  { db, bucket }: SourceStore,
+  {
+    projectId,
+    objectKey,
+    bytes,
+  }: { projectId: string; objectKey: string; bytes: Uint8Array<ArrayBuffer> },
 ) {
+  await retireSources(db, projectId, [objectKey]);
   await bucket.put(objectKey, bytes, sourceOptions);
 }
 
@@ -173,8 +185,8 @@ export const sourceBytesInFlight = 16 * 1024 * 1024;
 
 // Uploads sources to unique per-upload keys, then runs `run` in a transaction
 // that points nodes at them. Because keys are unique, collection can never race
-// with an upload, and a rolled-back transaction deletes its uploaded objects
-// immediately.
+// with an upload; `storeSource` queues each one, so uploads the transaction does
+// not keep are collected.
 export async function commitSources<T>({
   db,
   bucket,
@@ -188,43 +200,34 @@ export async function commitSources<T>({
   uploads: readonly SourceUpload[];
   run: (tx: SourceTransaction) => Promise<T>;
 }): Promise<T> {
-  const byKey = new Map(uploads.map((upload) => [upload.objectKey, upload]));
-  const uploadedKeys: string[] = [];
-  for (const upload of byKey.values())
-    if (upload.stored) uploadedKeys.push(upload.objectKey);
-  const pending = [...byKey.values()].filter((upload) => !upload.stored);
-  try {
-    await mapLimit(
-      pending,
-      sourceConcurrency,
-      async ({ objectKey, bytes }) => {
-        await storeSource(bucket, {
+  const pending = new Map(
+    uploads
+      .filter((upload) => !upload.stored)
+      .map((upload) => [upload.objectKey, upload]),
+  );
+  await mapLimit(
+    [...pending.values()],
+    sourceConcurrency,
+    async ({ objectKey, bytes }) =>
+      storeSource(
+        { db, bucket },
+        {
+          projectId,
           objectKey,
           bytes: typeof bytes === "function" ? await bytes() : bytes,
-        });
-        uploadedKeys.push(objectKey);
-      },
-      {
-        maxBytes: sourceBytesInFlight,
-        size: ({ sizeBytes }) => Number(sizeBytes),
-      },
-    );
-    return await db.transaction(run);
-  } catch (error) {
-    if (uploadedKeys.length)
-      await bucket.delete(uploadedKeys).catch((deleteError: unknown) => {
-        console.error("Failed to clean up uncommitted source uploads", {
-          projectId,
-          count: uploadedKeys.length,
-          error: deleteError,
-        });
-      });
-    throw error;
-  }
+        },
+      ),
+    {
+      maxBytes: sourceBytesInFlight,
+      size: ({ sizeBytes }) => Number(sizeBytes),
+    },
+  );
+  return db.transaction(run);
 }
 
 // Queues keys that nodes stop referencing. Call it in the same transaction as
-// the node change, so a rollback also discards the queue entry.
+// the node change, so a rollback also discards the queue entry. `storeSource`
+// also queues every new key, before the upload.
 export async function retireSources(
   tx: Pick<SourceTransaction, "insert">,
   projectId: string,
@@ -234,7 +237,7 @@ export async function retireSources(
   for (const key of objectKeys) if (key) keys.add(key);
   if (keys.size)
     await tx
-      .insert(sourceGarbage)
+      .insert(sourceCleanupQueue)
       .values([...keys].map((objectKey) => ({ projectId, objectKey })));
 }
 
@@ -295,14 +298,14 @@ export async function collectSourceGarbage({
   for (;;) {
     const queued = await db
       .select()
-      .from(sourceGarbage)
+      .from(sourceCleanupQueue)
       .where(
         and(
-          gt(sourceGarbage.id, lastId),
-          lte(sourceGarbage.createdAt, retiredBefore),
+          gt(sourceCleanupQueue.id, lastId),
+          lte(sourceCleanupQueue.createdAt, retiredBefore),
         ),
       )
-      .orderBy(sourceGarbage.id)
+      .orderBy(sourceCleanupQueue.id)
       .limit(garbageBatchSize);
     if (!queued.length) break;
     lastId = queued.at(-1)!.id;
@@ -321,9 +324,9 @@ export async function collectSourceGarbage({
         if (key.startsWith(prefix) && !kept.has(key)) toDelete.add(key);
     }
     if (toDelete.size) await bucket.delete([...toDelete]);
-    await db.delete(sourceGarbage).where(
+    await db.delete(sourceCleanupQueue).where(
       inArray(
-        sourceGarbage.id,
+        sourceCleanupQueue.id,
         queued.map((row) => row.id),
       ),
     );

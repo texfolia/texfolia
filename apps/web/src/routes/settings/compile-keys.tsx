@@ -125,7 +125,7 @@ export default function CompileKeys() {
                 <div>
                   <p class="font-medium">{key.label}</p>
                   <p class="text-muted-foreground text-sm">
-                    Ends in <code>{key.suffix}</code>
+                    Starts <code>{key.start}…</code>
                   </p>
                 </div>
                 <Button

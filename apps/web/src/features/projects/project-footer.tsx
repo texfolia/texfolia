@@ -6,7 +6,6 @@ import {
   MessagesSquare,
   PanelBottom,
   Search,
-  Users,
 } from "@lucide/solid";
 import { Toggle, ToggleGroup, ToggleIcon } from "@ui-sdk/solid/toggle";
 import { Toolbar, ToolbarButton } from "@ui-sdk/solid/toolbar";
@@ -33,12 +32,6 @@ const rightPanels = [
     icon: ListTree,
   },
   {
-    panel: "collaboration",
-    label: "Collaboration",
-    shortcut: "mod+shift+u",
-    icon: Users,
-  },
-  {
     panel: "git",
     label: "Git",
     shortcut: "mod+shift+g",
@@ -58,12 +51,7 @@ const rightPanels = [
 }[];
 
 function isRightPanel(value: string): value is RightPanel {
-  return (
-    value === "outline" ||
-    value === "collaboration" ||
-    value === "git" ||
-    value === "project"
-  );
+  return value === "outline" || value === "git" || value === "project";
 }
 
 export function ProjectFooter() {

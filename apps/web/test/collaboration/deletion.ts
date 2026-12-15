@@ -10,7 +10,7 @@ import {
   member,
   organization,
   project,
-  projectCollaboration,
+  collaborationRoom,
   projectCollaborator,
   projectNode,
   user,
@@ -52,8 +52,8 @@ export async function checkDeletion({
       (
         await db
           .select()
-          .from(projectCollaboration)
-          .where(eq(projectCollaboration.projectId, projectId))
+          .from(collaborationRoom)
+          .where(eq(collaborationRoom.projectId, projectId))
       ).length === 1
     );
   }
@@ -416,7 +416,7 @@ export async function checkDeletion({
     "CREATE FUNCTION fail_collaboration_ack() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Injected SQL cleanup failure'; END $$",
   );
   await db.$client.query(
-    "CREATE TRIGGER fail_collaboration_ack BEFORE DELETE ON project_collaboration FOR EACH ROW EXECUTE FUNCTION fail_collaboration_ack()",
+    "CREATE TRIGGER fail_collaboration_ack BEFORE DELETE ON collaboration_room FOR EACH ROW EXECUTE FUNCTION fail_collaboration_ack()",
   );
   try {
     await cleanup("collect", 500);
@@ -427,7 +427,7 @@ export async function checkDeletion({
     );
   } finally {
     await db.$client.query(
-      "DROP TRIGGER fail_collaboration_ack ON project_collaboration",
+      "DROP TRIGGER fail_collaboration_ack ON collaboration_room",
     );
     await db.$client.query("DROP FUNCTION fail_collaboration_ack()");
   }

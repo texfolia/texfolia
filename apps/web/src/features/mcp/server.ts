@@ -24,7 +24,6 @@ import {
   writeProjectFiles,
 } from "~/features/projects/write-files.server";
 import { listUserOrganizations } from "~/lib/auth/organization.server";
-import type { EmailDelivery } from "~/lib/email/delivery";
 import { decodeSource, encodeSource, sourceFileKind } from "~/lib/storage";
 
 import { writeScope } from "./oauth";
@@ -39,7 +38,6 @@ const maxStartingFiles = 400;
 
 const roleNotes: Record<ProjectAccessLevel, string> = {
   read: "",
-  comment: " Needs the commenter or editor role.",
   write: " Needs the editor role.",
 };
 
@@ -106,7 +104,6 @@ export function createMcpServer({
   clientId,
   scopes,
   links,
-  email,
   signal,
 }: {
   db: Db;
@@ -117,7 +114,6 @@ export function createMcpServer({
   scopes: ReadonlySet<string>;
   /** Where signed PDF links point, and the key that signs them. */
   links: { baseURL: string; secret: string };
-  email?: EmailDelivery;
   signal: AbortSignal;
 }) {
   const tools: AnyServerTool[] = [];
@@ -151,7 +147,6 @@ export function createMcpServer({
       userId,
       userName: user.name,
       agentName,
-      email,
       signal,
     };
   }
@@ -252,7 +247,7 @@ export function createMcpServer({
     {
       title: "List projects",
       description:
-        "List the Texfolia projects you can open, most recently updated first, with your role on each (editor, commenter or viewer). Pass the returned cursor to get the next page.",
+        "List the Texfolia projects you can open, most recently updated first, with your role on each (editor or viewer). Pass the returned cursor to get the next page.",
       input: { cursor: v.optional(projectId) },
       readOnly: true,
     },

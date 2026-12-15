@@ -4,10 +4,9 @@ import type { Db } from "~/db";
 import {
   member,
   project,
-  projectCollaboration,
+  collaborationRoom,
   projectCollaborator,
   projectNode,
-  projectShareGrant,
   projectTeam,
 } from "~/db/schema";
 import { trackStorageChange } from "~/features/billing/prepaid.server";
@@ -85,12 +84,9 @@ export async function invalidateOrganizationAccess({
   try {
     // Only registered rooms can hold document sockets. Builds have no registry.
     const projects = await db
-      .select({ id: project.id, room: projectCollaboration.projectId })
+      .select({ id: project.id, room: collaborationRoom.projectId })
       .from(project)
-      .leftJoin(
-        projectCollaboration,
-        eq(projectCollaboration.projectId, project.id),
-      )
+      .leftJoin(collaborationRoom, eq(collaborationRoom.projectId, project.id))
       .where(
         and(
           eq(project.organizationId, organizationId),
@@ -152,11 +148,6 @@ export function deletionNotice({
               .select({ id: projectCollaborator.projectId })
               .from(projectCollaborator)
               .where(eq(projectCollaborator.userId, userId)))
-              affected.set(id, [userId]);
-            for (const { id } of await db
-              .select({ id: projectShareGrant.projectId })
-              .from(projectShareGrant)
-              .where(eq(projectShareGrant.userId, userId)))
               affected.set(id, [userId]);
             for (const { id } of await db
               .select({ id: project.id })

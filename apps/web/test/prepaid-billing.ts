@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import Stripe from "stripe";
 
 import { createDb } from "~/db";
 import * as schema from "~/db/schema";
 import { aiEntitlement } from "~/features/billing/entitlements";
 import {
-  getAiSettings,
+  recordRequestLog,
   reconcileAiUsage,
   reserveAiRequest,
 } from "~/features/billing/metering";
@@ -66,11 +66,30 @@ async function personal(customer?: string): Promise<BillingScope> {
   return { referenceId, organization: false };
 }
 
+/** The settled balance: every settled ledger amount of the account. */
 async function balance(scope: BillingScope) {
-  const row = await db.query.prepaidAccount.findFirst({
-    where: { referenceId: scope.referenceId },
+  const [row] = await db
+    .select({
+      nanos: sql<string>`coalesce(sum(${schema.creditEntry.amountNanos}), 0)`,
+    })
+    .from(schema.creditEntry)
+    .where(
+      and(
+        eq(schema.creditEntry.accountId, scope.referenceId),
+        eq(schema.creditEntry.state, "settled"),
+      ),
+    );
+  return BigInt(row?.nanos ?? 0);
+}
+
+/** Credits an account directly, as a settled top-up. */
+async function credit(scope: BillingScope, nanos: bigint) {
+  await db.insert(schema.creditEntry).values({
+    id: `top_up:${crypto.randomUUID()}`,
+    accountId: scope.referenceId,
+    kind: "top_up",
+    amountNanos: nanos,
   });
-  return row?.balanceNanos ?? 0n;
 }
 
 const calls: string[] = [];
@@ -264,58 +283,31 @@ try {
   );
   assert.equal(await balance(scope), 130n * nanosPerCent - compileDebit);
 
-  const aiConfig = {
-    stripeKey: "sk_test_fixture",
-    priceId: "price_fixture",
-    meterEventName: "usage",
-  };
   const payer = await aiEntitlement(db, scope.referenceId, null);
   assert(payer.prepaid);
-  await getAiSettings(db, scope.referenceId);
-  const [run] = await db
-    .insert(schema.aiRun)
-    .values({
-      userId: scope.referenceId,
-      clientRunId: crypto.randomUUID(),
-      projectId: crypto.randomUUID(),
-      model: "provider/model",
-      billingReferenceId: scope.referenceId,
-      accountId: "fixture",
-      gatewayId: "fixture",
-      meterEventName: "fixture",
-    })
-    .returning();
-  assert(run);
+  // A one-shot run: its requests name a run that keeps no turn.
+  const runId = crypto.randomUUID();
   const ai = await reserveAiRequest({
     db,
-    runId: run.id,
+    turnId: runId,
+    projectId: crypto.randomUUID(),
     userId: scope.referenceId,
     payer,
     model: "provider/model",
     reservedTokens: 200,
     reservedNanos: 25_200_000,
   });
-  await db
-    .update(schema.aiRequest)
-    .set({ logId: "log_fixture" })
-    .where(eq(schema.aiRequest.id, ai.id));
-  await db
-    .update(schema.aiRun)
-    .set({ status: "succeeded" })
-    .where(eq(schema.aiRun.id, run.id));
+  await recordRequestLog(db, ai.id, "log_fixture");
   const settle = () =>
     reconcileAiUsage({
       db,
-      config: aiConfig,
-      runId: run.id,
+      turnId: runId,
       requestCost: async () => ({
         model: "provider/model",
         cost: 0.01,
         tokensIn: 100,
         tokensOut: 50,
       }),
-      report: async () =>
-        assert.fail("Prepaid requests must settle through the prepaid ledger"),
     });
   await Promise.all([settle(), settle()]);
   // The gateway logged $0.01 for 150 tokens; overage pays its share of that times the markup.
@@ -345,7 +337,6 @@ try {
   // With no credit, a compile gets only the plan's included time.
   const compileQuote = {
     id: crypto.randomUUID(),
-    sourceId: "test-build",
     meter: "compile" as const,
     units: freeCompileMs + msPerHour,
     cost: 1_000_000n,
@@ -387,12 +378,9 @@ try {
 
   const shared = await personal();
   const oneCent = nanosPerCent;
-  await db
-    .insert(schema.prepaidAccount)
-    .values({ ...shared, balanceNanos: oneCent });
+  await credit(shared, oneCent);
   const quote = {
     id: crypto.randomUUID(),
-    sourceId: "concurrent-ai",
     meter: "ai" as const,
     // One token past the allowance costs the one cent there is.
     units: freeAiTokens + 1n,

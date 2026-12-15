@@ -51,11 +51,11 @@ Choose a chat mode for the agentic workflow you want to run.
   diagnostics, find and edit the source, then compile again to check the fix.
   With edit access, it can also create, rename, move, and delete files.
 - **Research.** Ask the agent to search Crossref, arXiv, or Semantic Scholar,
-  or look up a DOI, arXiv ID, or ISBN for citation metadata and BibTeX. It can
-  save findings with source references for collaborators to reuse across chats.
+  or look up a DOI, arXiv ID, or ISBN for citation metadata and BibTeX. It cites
+  every source it finds.
 - **Review.** Ask the agent to check a manuscript and point out specific
-  passages. If you can comment, it can leave feedback anchored to the source.
-  Review mode leaves the manuscript unchanged.
+  passages. It reports each finding with its file and the quoted text. Review
+  mode leaves the manuscript unchanged.
 
 The agent has read-only access to the [scratchpad](/collaboration/#scratchpad).
 It can also check Git status and diffs. In **Edit** mode, you can explicitly ask

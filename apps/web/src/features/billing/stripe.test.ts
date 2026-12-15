@@ -12,7 +12,6 @@ import {
   getLazyStripeClient,
   isStripeAutomaticTaxEnabled,
   stripeTaxCodes,
-  validateAiPrice,
   validatePlanPrice,
 } from "./stripe";
 
@@ -232,28 +231,6 @@ function planPriceFixture(overrides: Partial<Stripe.Price> = {}): Stripe.Price {
   } as unknown as Stripe.Price;
 }
 
-function aiPriceFixture(overrides: Partial<Stripe.Price> = {}): Stripe.Price {
-  return {
-    id: "price_ai",
-    active: true,
-    currency: "usd",
-    unit_amount_decimal: "0.0000001",
-    tax_behavior: "exclusive",
-    recurring: {
-      interval: "month",
-      interval_count: 1,
-      usage_type: "metered",
-      meter: "mtr_ai",
-    },
-    product: {
-      id: "prod_ai",
-      deleted: false,
-      tax_code: stripeTaxCodes.ai,
-    },
-    ...overrides,
-  } as unknown as Stripe.Price;
-}
-
 test("validatePlanPrice skips tax checks when automaticTax is off and enforces exclusive + SaaS tax_code when on", () => {
   const untaxedPro = planPriceFixture({
     tax_behavior: "unspecified",
@@ -312,48 +289,6 @@ test("validatePlanPrice skips tax checks when automaticTax is off and enforces e
   expect(() =>
     validatePlanPrice("team", swappedTeam, { automaticTax: true }),
   ).toThrow(stripeTaxCodes.team);
-});
-
-test("validateAiPrice enforces exclusive tax_behavior and SaaS tax_code when automaticTax is on", () => {
-  const untaxedAi = aiPriceFixture({
-    tax_behavior: "unspecified",
-    product: { id: "prod_ai", deleted: false, tax_code: null } as never,
-  });
-
-  expect(() =>
-    validateAiPrice(untaxedAi, { automaticTax: false }),
-  ).not.toThrow();
-  expect(() => validateAiPrice(untaxedAi, { automaticTax: true })).toThrow(
-    /tax_behavior "exclusive"/,
-  );
-
-  expect(() =>
-    validateAiPrice(aiPriceFixture(), { automaticTax: true }),
-  ).not.toThrow();
-  expect(() =>
-    validateAiPrice(
-      aiPriceFixture({
-        product: {
-          id: "prod_ai",
-          deleted: false,
-          tax_code: stripeTaxCodes.pro,
-        } as never,
-      }),
-      { automaticTax: true },
-    ),
-  ).not.toThrow();
-  expect(() =>
-    validateAiPrice(
-      aiPriceFixture({
-        product: {
-          id: "prod_ai",
-          deleted: false,
-          tax_code: "txcd_10000000",
-        } as never,
-      }),
-      { automaticTax: true },
-    ),
-  ).toThrow(/SaaS tax_code/);
 });
 
 test("getLazyStripeClient exposes callable async methods and is not thenable", async () => {

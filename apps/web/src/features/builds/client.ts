@@ -68,21 +68,6 @@ export async function notifyProjectMetadataChanged(
   }
 }
 
-export async function notifyProjectCommentChanged(
-  projectId: string,
-  threadId: string,
-) {
-  try {
-    await (await optionalBuilds(projectId))?.notifyComment(projectId, threadId);
-  } catch (error) {
-    console.error("Comment change committed but notification failed", {
-      projectId,
-      threadId,
-      error,
-    });
-  }
-}
-
 /** The version of the project's metadata events its sockets would be sent. */
 export async function metadataEventsVersion(projectId: string) {
   return (await buildsFor(projectId)).metadataEventsVersion();

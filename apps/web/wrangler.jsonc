@@ -103,6 +103,12 @@
       "namespace_id": "1001",
       "simple": { "limit": 30, "period": 60 },
     },
+    // Sharing emails per user (src/features/sharing/sharing-limit.server.ts).
+    {
+      "name": "SHARING_EMAILS",
+      "namespace_id": "1003",
+      "simple": { "limit": 10, "period": 60 },
+    },
     // Free compile submissions per user.
     {
       "name": "COMPILE_LIMIT",
@@ -212,6 +218,11 @@
           "name": "REFERENCE_LOOKUPS",
           "namespace_id": "1001",
           "simple": { "limit": 30, "period": 60 },
+        },
+        {
+          "name": "SHARING_EMAILS",
+          "namespace_id": "1002",
+          "simple": { "limit": 10, "period": 60 },
         },
         {
           "name": "COMPILE_LIMIT",

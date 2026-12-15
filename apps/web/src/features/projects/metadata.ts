@@ -17,10 +17,6 @@ export const projectMetadataSchema = v.object({
     v.object({ objectKey: v.nullable(v.string()), updatedAt: v.number() }),
   ),
   canWrite: v.boolean(),
-  canComment: v.optional(v.boolean()),
-  // Changes whenever the project's review comments change. Absent for
-  // share-link guests.
-  commentsVersion: v.optional(v.string()),
   // Changes whenever the project's linked Git repository changes. Absent for
   // share-link guests.
   gitVersion: v.optional(v.string()),
@@ -36,8 +32,6 @@ export function projectMetadataHash({
   nodes,
   sourceVersions,
   canWrite,
-  canComment,
-  commentsVersion,
   gitVersion,
   gitBranch,
 }: ProjectMetadata) {
@@ -57,13 +51,7 @@ export function projectMetadataHash({
         Object.entries(sourceVersions)
           .sort(([a], [b]) => byId(a, b))
           .map(([id, { objectKey, updatedAt }]) => [id, objectKey, updatedAt]),
-        [
-          canWrite,
-          canComment ?? null,
-          commentsVersion ?? null,
-          gitVersion ?? null,
-          gitBranch ?? null,
-        ],
+        [canWrite, gitVersion ?? null, gitBranch ?? null],
       ]),
     ),
   );

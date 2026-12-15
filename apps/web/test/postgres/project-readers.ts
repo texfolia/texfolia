@@ -8,7 +8,6 @@ import {
   organization,
   project,
   projectCollaborator,
-  projectShareGrant,
   projectShareLink,
   projectTeam,
   team,
@@ -42,7 +41,7 @@ export async function checkProjectReaders(db: Db) {
   const names = [
     "owner",
     "editor",
-    "commenter",
+    "collaborator",
     "viewer",
     "member",
     "admin",
@@ -79,7 +78,7 @@ export async function checkProjectReaders(db: Db) {
     await db.insert(member).values(
       (
         [
-          ["commenter", "member"],
+          ["collaborator", "member"],
           ["member", "member"],
           ["admin", "admin"],
           ["teammate", "member"],
@@ -109,10 +108,10 @@ export async function checkProjectReaders(db: Db) {
       {
         id: openId,
         organizationId,
-        organizationRole: "viewer",
+        memberRole: "viewer",
         name: openId,
       },
-      { id: closedId, organizationId, organizationRole: null, name: closedId },
+      { id: closedId, organizationId, memberRole: null, name: closedId },
       {
         id: trashedId,
         ownerId: people.owner,
@@ -122,25 +121,25 @@ export async function checkProjectReaders(db: Db) {
     ]);
     await db.insert(projectCollaborator).values([
       ...[personalId, trashedId].flatMap((projectId) =>
-        (["editor", "commenter", "viewer"] as const).map((role) => ({
+        (["editor", "viewer"] as const).map((role) => ({
           projectId,
           userId: people[role],
           role,
         })),
       ),
       // On organization projects, grants count only for members.
-      { projectId: openId, userId: people.commenter, role: "commenter" },
+      { projectId: openId, userId: people.collaborator, role: "editor" },
       { projectId: closedId, userId: people.outsider, role: "editor" },
     ]);
     await db.insert(projectTeam).values([
       { projectId: openId, teamId, role: "editor" },
-      { projectId: closedId, teamId, role: "commenter" },
+      { projectId: closedId, teamId, role: "viewer" },
     ]);
     const links = await db
       .insert(projectShareLink)
       .values(
         [personalId, closedId].flatMap((projectId) =>
-          (["viewer", "commenter", "editor"] as const).map((role) => ({
+          (["viewer", "editor"] as const).map((role) => ({
             projectId,
             role,
             tokenHash: crypto.randomUUID(),
@@ -162,19 +161,22 @@ export async function checkProjectReaders(db: Db) {
     };
     // Redeeming a link gives an account its role, even outside the
     // organization, and a weaker link never lowers a stronger grant.
-    await db.insert(projectShareGrant).values([
+    await db.insert(projectCollaborator).values([
       {
-        linkId: link(personalId, "commenter"),
+        role: "viewer",
+        shareLinkId: link(personalId, "viewer"),
         projectId: personalId,
         userId: people.linked,
       },
       {
-        linkId: link(closedId, "editor"),
+        role: "editor",
+        shareLinkId: link(closedId, "editor"),
         projectId: closedId,
         userId: people.linked,
       },
       {
-        linkId: link(personalId, "viewer"),
+        role: "viewer",
+        shareLinkId: link(personalId, "viewer"),
         projectId: personalId,
         userId: people.editor,
       },
@@ -186,21 +188,20 @@ export async function checkProjectReaders(db: Db) {
       [personalId]: {
         [people.owner]: "editor",
         [people.editor]: "editor",
-        [people.commenter]: "commenter",
         [people.viewer]: "viewer",
-        [people.linked]: "commenter",
+        [people.linked]: "viewer",
         // Anonymous guests can only use view links.
         [sharePrincipal(link(personalId, "viewer"))]: "guest viewer",
       },
       [openId]: {
-        [people.commenter]: "commenter",
+        [people.collaborator]: "editor",
         [people.member]: "viewer",
         [people.admin]: "editor",
         [people.teammate]: "editor",
       },
       [closedId]: {
         [people.admin]: "editor",
-        [people.teammate]: "commenter",
+        [people.teammate]: "viewer",
         [people.linked]: "editor",
         [sharePrincipal(link(closedId, "viewer"))]: "guest viewer",
       },
@@ -226,24 +227,21 @@ export async function checkProjectReaders(db: Db) {
     }
 
     // Requests that need more than the role allows are refused.
-    const denied = (
-      projectId: string,
-      userId: string,
-      access: "comment" | "write",
-    ) =>
+    const denied = (projectId: string, userId: string) =>
       assert.rejects(
-        db.transaction((tx) => lockProject({ tx, projectId, userId, access })),
+        db.transaction((tx) =>
+          lockProject({ tx, projectId, userId, access: "write" }),
+        ),
         /Project not found/,
       );
-    await denied(personalId, people.viewer, "comment");
-    await denied(personalId, people.commenter, "write");
-    await denied(openId, people.member, "comment");
+    await denied(personalId, people.viewer);
+    await denied(openId, people.member);
     await db.transaction((tx) =>
       lockProject({
         tx,
-        projectId: personalId,
-        userId: people.commenter,
-        access: "comment",
+        projectId: openId,
+        userId: people.collaborator,
+        access: "write",
       }),
     );
 

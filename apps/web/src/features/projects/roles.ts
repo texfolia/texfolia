@@ -3,25 +3,22 @@
 
 export const liveAccessMs = 60_000;
 
-export const projectRoles = ["viewer", "commenter", "editor"] as const;
+export const projectRoles = ["viewer", "editor"] as const;
 export type ProjectRole = (typeof projectRoles)[number];
 
 export const projectRoleLabels: Record<ProjectRole, string> = {
   viewer: "Can view",
-  commenter: "Can comment",
   editor: "Can edit",
 };
 
 /**
  * What a request needs. Reading covers sources, the PDF, and existing
- * comments; commenting adds, replies to, and resolves comments; writing edits
- * sources and runs compiles and Git.
+ * comments; writing edits sources, comments, and runs compiles and Git.
  */
-export type ProjectAccessLevel = "read" | "comment" | "write";
+export type ProjectAccessLevel = "read" | "write";
 
 const levelRoles: Record<ProjectAccessLevel, ProjectRole> = {
   read: "viewer",
-  comment: "commenter",
   write: "editor",
 };
 
@@ -46,9 +43,8 @@ export function strongerRole<Role extends ProjectRole | null | undefined>(
 export type ProjectPermissions = {
   role: ProjectRole;
   canWrite: boolean;
-  canComment: boolean;
-  // An anonymous share-link guest: no account, so no comments, scratchpad, or
-  // assistant, and never more than view access.
+  // An anonymous share-link guest: no account, so no scratchpad or assistant,
+  // and never more than view access.
   guest: boolean;
 };
 
@@ -59,7 +55,6 @@ export function projectPermissions(
   return {
     role,
     canWrite: roleAllows(role, "write"),
-    canComment: !guest && roleAllows(role, "comment"),
     guest,
   };
 }

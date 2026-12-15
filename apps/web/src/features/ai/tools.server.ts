@@ -4,13 +4,6 @@ import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
-import { maxCommentLength } from "~/features/collaboration/comments/project-comments.schema";
-import {
-  commentOnPassage,
-  listCommentsWithPaths,
-  replyToCommentThread,
-  resolveCommentThread,
-} from "~/features/collaboration/comments/project-comments.server";
 import { readCompileJob } from "~/features/compile/jobs.server";
 import { submitCompile } from "~/features/compile/submit.server";
 import { gitIdentity, runGitAction } from "~/features/git/git-action.server";
@@ -27,38 +20,22 @@ import { projectNodePaths, projectPaths } from "~/features/projects/paths";
 import { savedProjectSettings } from "~/features/projects/project-config.server";
 import { deleteProjectNode } from "~/features/projects/project-source.server";
 import type { ProjectAccessLevel } from "~/features/projects/roles";
-import type { EmailDelivery } from "~/lib/email/delivery";
 import { mapLimit } from "~/lib/map-limit";
 import { encodeSource } from "~/lib/storage";
 
 import { chooseDiagnostics } from "./compile-diagnostics";
-import {
-  listProjectFindings,
-  readProjectFinding,
-  saveProjectFinding,
-} from "./findings.server";
 import { resolveReference, searchScholarly } from "./research.server";
 import { editContext } from "./revert";
 import { isAgentsFile, skillFolderName } from "./skills";
 import { parseSkill } from "./skills.server";
 import { readConcurrency, searchSources } from "./source-search";
-import {
-  findingKindSchema,
-  findingSourceSchema,
-  type ThreadMode,
-} from "./threads";
+import type { ThreadMode } from "./threads";
 
 export type AssistantEnv = Pick<Env, "SOURCES" | "COLLABORATION"> &
   Partial<Pick<Env, "REFERENCE_LOOKUPS">>;
 
 const maxEditBytes = 64 * 1024;
 const pathSchema = v.pipe(v.string(), v.minLength(1), v.maxLength(1024));
-const threadIdSchema = v.pipe(v.string(), v.uuid());
-const commentBodySchema = v.pipe(
-  v.string(),
-  v.minLength(1),
-  v.maxLength(maxCommentLength),
-);
 const maxSkills = 100;
 const maxAgentsFiles = 100;
 
@@ -72,12 +49,8 @@ export type ProjectToolContext = {
   signal: AbortSignal;
   /** The name collaborators see on edits the tool saves. */
   agentName: string;
-  /** The assistant thread a saved finding belongs to. */
-  threadId?: string;
   /** Replaces fetch for scholarly lookups in tests. */
   researchFetch?: typeof fetch;
-  /** Emails comment notifications; without it none are sent. */
-  email?: EmailDelivery;
 };
 
 function workspaceFiles({ db, env, projectId, signal }: ProjectToolContext) {
@@ -245,12 +218,6 @@ async function limitReferenceLookups(
   const { success } = await env.REFERENCE_LOOKUPS.limit({ key: userId });
   if (!success)
     throw new Error(`${what} rate limit reached. Wait a minute and try again.`);
-}
-
-function trimmedBody(body: string, empty: string) {
-  const trimmed = body.trim();
-  if (!trimmed) throw new Error(empty);
-  return trimmed;
 }
 
 /** Every project tool, in the order the assistant is offered them. */
@@ -704,166 +671,6 @@ export const projectToolDefinitions = [
       });
     },
   }),
-  defineProjectTool({
-    name: "save_finding",
-    title: "Save finding",
-    description:
-      "Save a structured research or review finding for this project with source links, DOIs/arXiv IDs, or BibTeX so collaborators and future threads can verify and reuse it.",
-    // Findings sit beside the project, not in it: viewers may keep them.
-    access: "read",
-    readOnly: false,
-    input: {
-      kind: findingKindSchema,
-      title: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
-      summary: v.pipe(v.string(), v.minLength(1), v.maxLength(16_000)),
-      sources: v.optional(
-        v.pipe(v.array(findingSourceSchema), v.maxLength(20)),
-        [],
-      ),
-      commentThreadId: v.optional(threadIdSchema),
-    },
-    execute: (
-      { db, projectId, threadId, userId },
-      { kind, title, summary, sources, commentThreadId },
-    ) =>
-      saveProjectFinding({
-        db,
-        projectId,
-        threadId,
-        userId,
-        kind,
-        title,
-        summary,
-        sources: sources ?? [],
-        commentThreadId,
-      }),
-  }),
-  defineProjectTool({
-    name: "list_findings",
-    title: "List findings",
-    description:
-      "List saved research and review findings for this project so you can reuse prior work across threads without starting over.",
-    access: "read",
-    input: {
-      kind: v.optional(findingKindSchema),
-      limit: v.optional(
-        v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50)),
-        25,
-      ),
-    },
-    execute: async ({ db, projectId }, { kind, limit }) => ({
-      findings: await listProjectFindings({ db, projectId, kind, limit }),
-    }),
-  }),
-  defineProjectTool({
-    name: "read_finding",
-    title: "Read finding",
-    description:
-      "Read the full summary, citations, URLs, and BibTeX of a saved project finding by ID.",
-    access: "read",
-    input: { findingId: v.pipe(v.string(), v.uuid()) },
-    execute: ({ db, projectId }, { findingId }) =>
-      readProjectFinding({ db, projectId, findingId }),
-  }),
-  defineProjectTool({
-    name: "list_comments",
-    title: "List comments",
-    description:
-      "List review comment threads on the project with file paths, quoted manuscript passages, replies, and resolved status. Resolved threads are left out unless includeResolved is true.",
-    access: "read",
-    input: { includeResolved: v.optional(v.boolean(), false) },
-    async execute({ db, userId, projectId }, { includeResolved }) {
-      const result = await listCommentsWithPaths({
-        db,
-        userId,
-        projectId,
-        includeResolved,
-      });
-      return {
-        canComment: result.canComment,
-        threads: result.threads.map((thread) => ({
-          id: thread.id,
-          path: thread.path,
-          quote: thread.quote,
-          resolved: thread.resolvedAt !== null,
-          resolvedByName: thread.resolvedByName,
-          comments: thread.comments.map((comment) => ({
-            id: comment.id,
-            authorName: comment.authorName,
-            body: comment.body,
-            createdAt: comment.createdAt,
-            editedAt: comment.editedAt,
-          })),
-        })),
-      };
-    },
-  }),
-  defineProjectTool({
-    name: "add_review_comment",
-    title: "Add review comment",
-    description:
-      "Add a review comment thread anchored to an exact quoted passage in a project file. Does not modify the manuscript. The quote must appear once in the file.",
-    access: "comment",
-    input: {
-      path: pathSchema,
-      quote: v.pipe(v.string(), v.minLength(1), v.maxLength(10_000)),
-      body: commentBodySchema,
-    },
-    async execute(context, { path, quote, body }) {
-      const { db, env, userId, projectId, email } = context;
-      const { threadId: commentThreadId } = await commentOnPassage({
-        db,
-        collaboration: env.COLLABORATION,
-        userId,
-        projectId,
-        path,
-        quote,
-        body: trimmedBody(body, "Comment body cannot be empty."),
-        email,
-      });
-      return { commentThreadId, path, quote, created: true };
-    },
-  }),
-  defineProjectTool({
-    name: "reply_review_comment",
-    title: "Reply to review comment",
-    description: "Reply to an existing anchored review comment thread.",
-    access: "comment",
-    input: { commentThreadId: threadIdSchema, body: commentBodySchema },
-    async execute({ db, userId, projectId, email }, { commentThreadId, body }) {
-      const { commentId } = await replyToCommentThread({
-        db,
-        userId,
-        data: {
-          projectId,
-          threadId: commentThreadId,
-          body: trimmedBody(body, "Reply body cannot be empty."),
-        },
-        email,
-      });
-      return { commentThreadId, commentId, replied: true };
-    },
-  }),
-  defineProjectTool({
-    name: "resolve_review_comment",
-    title: "Resolve review comment",
-    description:
-      "Mark an anchored review comment thread resolved or reopen it.",
-    access: "comment",
-    input: {
-      commentThreadId: threadIdSchema,
-      resolved: v.optional(v.boolean(), true),
-    },
-    async execute({ db, userId, projectId }, { commentThreadId, resolved }) {
-      const nextResolved = resolved ?? true;
-      await resolveCommentThread({
-        db,
-        userId,
-        data: { projectId, threadId: commentThreadId, resolved: nextResolved },
-      });
-      return { commentThreadId, resolved: nextResolved };
-    },
-  }),
 ];
 
 export type ProjectToolDefinition = (typeof projectToolDefinitions)[number];
@@ -882,31 +689,22 @@ export const projectToolsByName = Object.fromEntries(
  */
 function assistantMayUse(
   access: ProjectAccessLevel,
-  {
-    canWrite,
-    canComment,
-    mode,
-  }: { canWrite: boolean; canComment: boolean; mode: ThreadMode },
+  { canWrite, mode }: { canWrite: boolean; mode: ThreadMode },
 ) {
   if (access === "read") return true;
-  if (access === "comment") return canComment;
   return canWrite && mode !== "review";
 }
 
 /** The in-app assistant's tools for one run. */
 export function projectTools({
   canWrite,
-  canComment = canWrite,
   mode = "edit",
   ...context
 }: ProjectToolContext & {
   canWrite: boolean;
-  canComment?: boolean;
   mode?: ThreadMode;
 }) {
   return projectToolDefinitions
-    .filter((tool) =>
-      assistantMayUse(tool.access, { canWrite, canComment, mode }),
-    )
+    .filter((tool) => assistantMayUse(tool.access, { canWrite, mode }))
     .map((tool) => tool.assistant(context));
 }

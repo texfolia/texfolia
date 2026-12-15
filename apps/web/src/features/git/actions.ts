@@ -1,14 +1,9 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as git from "isomorphic-git";
 import * as v from "valibot";
 
 import type { Db } from "~/db";
-import {
-  account,
-  projectCollaboration,
-  projectGit,
-  projectNode,
-} from "~/db/schema";
+import { account, project, collaborationRoom, projectNode } from "~/db/schema";
 import { projectPlan } from "~/features/billing/entitlements";
 import type { ProductPlan } from "~/features/billing/plans";
 import {
@@ -181,6 +176,7 @@ function sourceKind(bytes: Uint8Array) {
 // that the project already has are not read, and objects that live nodes use are
 // not stored again; `live` holds their keys.
 async function storeFiles({
+  db,
   bucket,
   projectId,
   repo,
@@ -188,6 +184,7 @@ async function storeFiles({
   current,
   live,
 }: {
+  db: Db;
   bucket: SourceBucket;
   projectId: string;
   repo: GitRepository;
@@ -241,7 +238,7 @@ async function storeFiles({
           });
           const release = await budget.acquire(bytes.byteLength);
           writes.push(
-            storeSource(bucket, { objectKey, bytes })
+            storeSource({ db, bucket }, { projectId, objectKey, bytes })
               .catch((error: unknown) => {
                 failure ??= { error };
               })
@@ -260,16 +257,48 @@ async function storeFiles({
     if (failure) throw failure.error;
     return { files, uploads: [...uploads.values()] };
   } catch (error) {
+    // Uploads nothing commits are collected; see `storeSource`.
     await Promise.all(writes);
-    if (uploads.size)
-      await bucket.delete([...uploads.keys()]).catch((deleteError: unknown) => {
-        console.error("Failed to clean up uncommitted Git source uploads", {
-          projectId,
-          error: deleteError,
-        });
-      });
     throw error;
   }
+}
+
+type GitLink = { url: string; objectKey: string; branch: string | null };
+
+/** The project's linked remote, or null when it has none. */
+async function readLink(
+  tx: Pick<Db, "select">,
+  projectId: string,
+): Promise<GitLink | null> {
+  const [row] = await tx
+    .select({
+      url: project.gitUrl,
+      objectKey: project.gitObjectKey,
+      branch: project.gitBranch,
+    })
+    .from(project)
+    .where(eq(project.id, projectId));
+  return row?.url && row.objectKey
+    ? { url: row.url, objectKey: row.objectKey, branch: row.branch }
+    : null;
+}
+
+/** Links, updates, or (with null) unlinks the project's remote. */
+async function saveLink(
+  tx: Pick<Db, "update">,
+  projectId: string,
+  link: GitLink | null,
+) {
+  await tx
+    .update(project)
+    .set({
+      gitUrl: link?.url ?? null,
+      gitObjectKey: link?.objectKey ?? null,
+      gitBranch: link?.branch ?? null,
+      // A Git change is not an edit; the project list keeps its order.
+      updatedAt: sql`${project.updatedAt}`,
+    })
+    .where(eq(project.id, projectId));
 }
 
 async function requireRemoteManager(
@@ -300,9 +329,9 @@ export async function gitBranch({
   return db.transaction(async (tx) => {
     await lock({ tx, projectId, userId, access: "read" });
     const [linked] = await tx
-      .select({ branch: projectGit.branch })
-      .from(projectGit)
-      .where(eq(projectGit.projectId, projectId));
+      .select({ branch: project.gitBranch })
+      .from(project)
+      .where(eq(project.id, projectId));
     return linked?.branch ?? null;
   });
 }
@@ -365,13 +394,10 @@ export async function runGit({
       if (action.kind === "link" || action.kind === "unlink")
         await requireRemoteManager(tx, found, user.id);
       if (action.kind === "unlink") {
-        await tx.delete(projectGit).where(eq(projectGit.projectId, projectId));
+        await saveLink(tx, projectId, null);
         return null;
       }
-      const [linked] = await tx
-        .select()
-        .from(projectGit)
-        .where(eq(projectGit.projectId, projectId));
+      const linked = await readLink(tx, projectId);
       if (!linked && readOnly) return null;
       const nodes = await readNodes(tx, projectId);
       return { linked, nodes, found };
@@ -426,6 +452,7 @@ export async function runGit({
       const stored =
         replacement &&
         (await storeFiles({
+          db,
           bucket,
           projectId,
           repo,
@@ -449,8 +476,7 @@ export async function runGit({
       const objectKey = `git/${projectId}/${crypto.randomUUID()}.bin`;
       await saveArchive(bucket, objectKey, repo.metadata());
       const values = {
-        provider: remote?.provider ?? null,
-        url: remote?.url ?? null,
+        url: remote.url,
         objectKey,
         branch: await repo.currentBranch(),
       };
@@ -463,10 +489,7 @@ export async function runGit({
         });
         if (action.kind === "link")
           await requireRemoteManager(tx, found, user.id);
-        const [current] = await tx
-          .select()
-          .from(projectGit)
-          .where(eq(projectGit.projectId, projectId));
+        const current = await readLink(tx, projectId);
         if (current?.objectKey !== linked?.objectKey)
           throw new Error(changedMessage);
         if (replaced && stored) {
@@ -493,12 +516,9 @@ export async function runGit({
           await trackStorageChange(tx, ownerScope(found));
           await replaceFiles(tx, projectId, latest, stored.files);
         }
+        await saveLink(tx, projectId, values);
         await tx
-          .insert(projectGit)
-          .values({ projectId, ...values })
-          .onConflictDoUpdate({ target: projectGit.projectId, set: values });
-        await tx
-          .insert(projectCollaboration)
+          .insert(collaborationRoom)
           .values({ projectId })
           .onConflictDoNothing();
       };
@@ -635,12 +655,10 @@ export async function collectGitObjects({
       objects.length
         ? (
             await db
-              .select({ objectKey: projectGit.objectKey })
-              .from(projectGit)
+              .select({ objectKey: project.gitObjectKey })
+              .from(project)
               .where(
-                inArray(projectGit.projectId, [
-                  ...new Set(objects.map(({ id }) => id)),
-                ]),
+                inArray(project.id, [...new Set(objects.map(({ id }) => id))]),
               )
           ).map((linked) => linked.objectKey)
         : [],
