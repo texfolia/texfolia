@@ -1,8 +1,8 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
 
 import { userSettings } from "~/db/schema";
-import { hasSessionCookie } from "~/lib/auth/session-cookie";
 import type { WebHttpHandler } from "~/lib/web-request.server";
 
 import { parseSettings, settingsSchema } from "./settings.schema";
@@ -11,7 +11,7 @@ async function requireUserId(
   request: Request,
   auth: Parameters<WebHttpHandler>[0]["context"]["auth"],
 ) {
-  if (!hasSessionCookie(request.headers)) return null;
+  if (!getSessionCookie(request.headers)) return null;
   const session = await auth.api.getSession({ headers: request.headers });
   return session?.user.id ?? null;
 }

@@ -1,8 +1,8 @@
 import { File, Folder, FolderOpen } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
+import { createHotkeys } from "@tanstack/solid-hotkeys";
 import { CONFIG_FILENAME } from "@texfolia/latex";
 import { createUndoStack } from "@ui-sdk/core";
-import { shortcuts } from "@ui-sdk/core/shortcuts";
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -19,7 +19,6 @@ import {
   relativePath,
 } from "@ui-sdk/solid/file-input";
 import { createMenuController, MenuContextTrigger } from "@ui-sdk/solid/menu";
-import { useShortcut } from "@ui-sdk/solid/shortcuts";
 import {
   Tree,
   TreeGroup,
@@ -42,7 +41,7 @@ import {
   type ProjectContextAction,
   ProjectContextMenu,
   type ProjectMenuController,
-  projectShortcuts,
+  type projectShortcuts,
 } from "~/components/projects/project-context-menu";
 import {
   type ProjectFilesDrag,
@@ -67,7 +66,6 @@ const outputPrefix = "out:";
 // Tree values of the rows that show where a drag will drop.
 const previewPrefix = "drop-preview:";
 const draftId = "draft";
-const treeScope = "project-tree";
 
 // The part of a row the lasso measures, filling the row past its indent.
 const rowBoxClass =
@@ -862,49 +860,47 @@ export function ProjectFilesPanel() {
     }
   }
 
-  const shortcutOptions = {
-    scope: treeScope,
-    allowInInput: false,
-    when: () => Boolean(focused()) && editing() === null,
-  } as const;
+  const [treeFocused, setTreeFocused] = createSignal(false);
   const onFocused = (action: keyof typeof projectShortcuts) => () => {
     const node = focused();
     if (node) void handleAction(action, node);
   };
-  useShortcut(projectShortcuts.cut, onFocused("cut"), shortcutOptions);
-  useShortcut(projectShortcuts.copy, onFocused("copy"), shortcutOptions);
-  useShortcut(projectShortcuts.paste, onFocused("paste"), shortcutOptions);
-  useShortcut(
-    projectShortcuts.duplicate,
-    onFocused("duplicate"),
-    shortcutOptions,
+  createHotkeys(
+    [
+      { hotkey: "Mod+X", callback: onFocused("cut") },
+      { hotkey: "Mod+C", callback: onFocused("copy") },
+      { hotkey: "Mod+V", callback: onFocused("paste") },
+      { hotkey: "Mod+D", callback: onFocused("duplicate") },
+      { hotkey: "Mod+Alt+C", callback: onFocused("copy-path") },
+      { hotkey: "F2", callback: onFocused("rename") },
+      { hotkey: "Delete", callback: onFocused("delete") },
+      { hotkey: "Mod+Backspace", callback: onFocused("delete") },
+    ],
+    () => ({
+      enabled: treeFocused() && Boolean(focused()) && editing() === null,
+      ignoreInputs: true,
+    }),
   );
-  useShortcut(
-    projectShortcuts["copy-path"],
-    onFocused("copy-path"),
-    shortcutOptions,
-  );
-  useShortcut(projectShortcuts.rename, onFocused("rename"), shortcutOptions);
-  useShortcut(projectShortcuts.delete, onFocused("delete"), shortcutOptions);
   // Undo and redo don't need a focused row, only focus in the tree.
-  const historyShortcut = {
-    scope: treeScope,
-    allowInInput: false,
-    when: () => editing() === null && project.state.canWrite,
-  } as const;
-  useShortcut(
-    projectShortcuts.undo,
-    () => {
-      if (canUndo()) void run(undoMove);
-    },
-    historyShortcut,
-  );
-  useShortcut(
-    projectShortcuts.redo,
-    () => {
-      if (canRedo()) void run(redoMove);
-    },
-    historyShortcut,
+  createHotkeys(
+    [
+      {
+        hotkey: "Mod+Z",
+        callback: () => {
+          if (canUndo()) void run(undoMove);
+        },
+      },
+      {
+        hotkey: "Mod+Shift+Z",
+        callback: () => {
+          if (canRedo()) void run(redoMove);
+        },
+      },
+    ],
+    () => ({
+      enabled: treeFocused() && editing() === null && project.state.canWrite,
+      ignoreInputs: true,
+    }),
   );
 
   return (
@@ -987,12 +983,12 @@ export function ProjectFilesPanel() {
                   }}
                   expanded={expanded()}
                   onExpandedChange={setExpanded}
-                  onFocusIn={() => shortcuts.setScope(treeScope, true)}
+                  onFocusIn={() => setTreeFocused(true)}
                   onFocusOut={(event) => {
                     if (
                       !event.currentTarget.contains(event.relatedTarget as Node)
                     )
-                      shortcuts.setScope(treeScope, false);
+                      setTreeFocused(false);
                   }}
                   onAction={(value, { event }) => {
                     // Shift and Ctrl or Command clicks select, without opening.

@@ -1,3 +1,4 @@
+import { createHotkeys } from "@tanstack/solid-hotkeys";
 import {
   applyConfigEdit,
   type Config,
@@ -6,7 +7,6 @@ import {
   editConfig as editConfigText,
 } from "@texfolia/latex";
 import { initLint, parseConfig } from "@texfolia/lint";
-import { registerShortcut } from "@ui-sdk/core/shortcuts";
 import {
   createContext,
   createEffect,
@@ -847,19 +847,6 @@ function createProjectValue(data: MemberProject) {
       if (pendingAutoCompile) scheduleAutoCompile();
     });
 
-    const shortcuts = [
-      registerShortcut("mod+s", () => void save()),
-      registerShortcut("mod+shift+b", () => void compile()),
-      registerShortcut("mod+shift+a", () => setLeftOpen(!state.leftOpen)),
-      registerShortcut("mod+shift+h", () => setThreadsOpen(!state.threadsOpen)),
-      registerShortcut("mod+shift+f", () => openSearch()),
-      registerShortcut("mod+shift+o", () => toggleRightPanel("outline")),
-      registerShortcut("mod+shift+g", () => toggleRightPanel("git")),
-      registerShortcut("mod+shift+e", () => toggleRightPanel("project")),
-      registerShortcut("mod+j", () => toggleBottomPanel()),
-      registerShortcut("mod+shift+m", () => toggleBottomPanel("problems")),
-    ];
-
     analyzer.open(setResult);
     setSession({ documents, preferences: account.account.store });
 
@@ -888,7 +875,6 @@ function createProjectValue(data: MemberProject) {
     return () => {
       narrow.removeEventListener("change", resize);
       clearTimeout(pendingAutoCompile);
-      for (const unregister of shortcuts) unregister();
       unsubscribePreferences();
       metadata?.abort();
       unsubscribe();
@@ -903,6 +889,25 @@ function createProjectValue(data: MemberProject) {
       connection?.destroy();
     };
   });
+
+  createHotkeys(
+    [
+      { hotkey: "Mod+S", callback: () => void save() },
+      { hotkey: "Mod+Shift+B", callback: () => void compile() },
+      { hotkey: "Mod+Shift+A", callback: () => setLeftOpen(!state.leftOpen) },
+      {
+        hotkey: "Mod+Shift+H",
+        callback: () => setThreadsOpen(!state.threadsOpen),
+      },
+      { hotkey: "Mod+Shift+F", callback: () => openSearch() },
+      { hotkey: "Mod+Shift+O", callback: () => toggleRightPanel("outline") },
+      { hotkey: "Mod+Shift+G", callback: () => toggleRightPanel("git") },
+      { hotkey: "Mod+Shift+E", callback: () => toggleRightPanel("project") },
+      { hotkey: "Mod+J", callback: () => toggleBottomPanel() },
+      { hotkey: "Mod+Shift+M", callback: () => toggleBottomPanel("problems") },
+    ],
+    { ignoreInputs: false },
+  );
 
   return {
     id: data.id,

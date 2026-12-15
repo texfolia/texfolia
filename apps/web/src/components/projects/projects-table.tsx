@@ -9,19 +9,6 @@ import {
   Trash2,
 } from "@lucide/solid";
 import {
-  columnFilteringFeature,
-  createColumnHelper,
-  createFilteredRowModel,
-  createSortedRowModel,
-  globalFilteringFeature,
-  rowSortingFeature,
-  sortFn_datetime,
-  sortFn_text,
-  tableFeatures,
-  type SortingState,
-} from "@tanstack/table-core";
-import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
-import {
   createDialogController,
   Dialog,
   DialogBackdrop,
@@ -62,21 +49,8 @@ import {
   type ProjectSort,
 } from "~/features/projects/project-filters";
 import { tagChipStyle } from "~/features/projects/tag-colors";
-import { createTable, renderTemplate } from "~/lib/table";
 
 import styles from "~/styles/project-cards.module.css";
-
-const features = tableFeatures({
-  coreReactivityFeature: storeReactivityBindings(),
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  sortFns: { text: sortFn_text, datetime: sortFn_datetime },
-  columnFilteringFeature,
-  globalFilteringFeature,
-  filteredRowModel: createFilteredRowModel(),
-});
-
-const helper = createColumnHelper<typeof features, ProjectRow>();
 
 const shownPeople = 4;
 
@@ -266,33 +240,7 @@ function ActionsCell(props: { project: ProjectRow }) {
   );
 }
 
-const columns = helper.columns([
-  helper.accessor("name", {
-    header: "Name",
-    sortFn: "text",
-    cell: (context) => <NameCell project={context.row.original} />,
-  }),
-  helper.display({
-    id: "people",
-    header: "People",
-    enableSorting: false,
-    cell: (context) => <People people={context.row.original.people} />,
-  }),
-  helper.accessor("changedAt", {
-    header: "Last modified",
-    sortFn: "datetime",
-    sortDescFirst: true,
-    cell: (context) => <ChangedCell date={context.getValue()} />,
-  }),
-  helper.display({
-    id: "actions",
-    header: () => <span class="sr-only">Actions</span>,
-    enableSorting: false,
-    cell: (context) => <ActionsCell project={context.row.original} />,
-  }),
-]);
-
-const columnClass: Record<string, string> = {
+const columnClass = {
   name: styles.nameColumn!,
   people: styles.peopleColumn!,
   changedAt: styles.changedColumn!,
@@ -311,10 +259,6 @@ export function ProjectsTable(props: {
   onClearFilters: () => void;
   userId: string | null;
 }) {
-  const sorting = (): SortingState =>
-    props.sort === "name"
-      ? [{ id: "name", desc: false }]
-      : [{ id: "changedAt", desc: true }];
   // Relative times depend on the viewer's clock and zone, so they render
   // after hydration rather than on the server.
   const [now, setNow] = createSignal<number>();
@@ -327,30 +271,27 @@ export function ProjectsTable(props: {
   const rename = createDialogController<ProjectRow>();
   const tags = createDialogController<ProjectRow>();
 
-  const table = createTable(() => ({
-    features,
-    columns,
-    data: props.projects,
-    getRowId: (row) => row.id,
-    state: { sorting: sorting(), globalFilter: props.search },
-    getColumnCanGlobalFilter: (column) => column.id === "name",
-    globalFilterFn: (row, _columnId, value: string) => {
-      const query = value.trim().toLowerCase();
-      const project = row.original;
-      return (
-        project.name.toLowerCase().includes(query) ||
-        project.tags.some((tag) => tag.name.toLowerCase().includes(query))
-      );
-    },
-  }));
-
-  const rows = () => table().getRowModel().rows;
+  const rows = createMemo(() => {
+    const query = props.search.trim().toLowerCase();
+    const filtered = query
+      ? props.projects.filter(
+          (project) =>
+            project.name.toLowerCase().includes(query) ||
+            project.tags.some((tag) => tag.name.toLowerCase().includes(query)),
+        )
+      : props.projects;
+    return [...filtered].sort((a, b) =>
+      props.sort === "name"
+        ? a.name.localeCompare(b.name)
+        : b.changedAt.getTime() - a.changedAt.getTime(),
+    );
+  });
   const groups = createMemo(() => {
     const list = rows();
     const time = now();
     if (props.sort !== "modified" || props.trashed || time === undefined)
       return [{ id: "all", label: "", rows: list }];
-    return groupByRecency(list, (row) => row.original.changedAt, time);
+    return groupByRecency(list, (project) => project.changedAt, time);
   });
 
   function act(action: ProjectAction, close: () => void) {
@@ -419,35 +360,26 @@ export function ProjectsTable(props: {
                         </th>
                       </tr>
                     </Show>
-                    <For each={group().rows} keyed={(row) => row.id}>
-                      {(row) => (
+                    <For each={group().rows} keyed={(project) => project.id}>
+                      {(project) => (
                         <tr class={styles.row}>
-                          <For
-                            each={row().getAllCells()}
-                            keyed={(cell) => cell.id}
-                          >
-                            {(cell) => (
-                              <td class={columnClass[cell().column.id] ?? ""}>
-                                <Show
-                                  when={cell().column.id === "name"}
-                                  fallback={renderTemplate(
-                                    cell().column.columnDef.cell,
-                                    cell().getContext(),
-                                  )}
-                                >
-                                  <div class={styles.nameRow}>
-                                    <span
-                                      class={styles.fileIcon}
-                                      aria-hidden="true"
-                                    >
-                                      <FileText />
-                                    </span>
-                                    <NameCell project={row().original} />
-                                  </div>
-                                </Show>
-                              </td>
-                            )}
-                          </For>
+                          <td class={columnClass.name}>
+                            <div class={styles.nameRow}>
+                              <span class={styles.fileIcon} aria-hidden="true">
+                                <FileText />
+                              </span>
+                              <NameCell project={project()} />
+                            </div>
+                          </td>
+                          <td class={columnClass.people}>
+                            <People people={project().people} />
+                          </td>
+                          <td class={columnClass.changedAt}>
+                            <ChangedCell date={project().changedAt} />
+                          </td>
+                          <td class={columnClass.actions}>
+                            <ActionsCell project={project()} />
+                          </td>
                         </tr>
                       )}
                     </For>
@@ -460,18 +392,18 @@ export function ProjectsTable(props: {
       >
         <Show when={rows().length}>
           <ul class={styles.cards} aria-label="Project cards">
-            <For each={rows()} keyed={(row) => row.id}>
-              {(row) => (
+            <For each={rows()} keyed={(project) => project.id}>
+              {(project) => (
                 <li class={styles.card}>
-                  <ProjectCover id={row().original.id} />
+                  <ProjectCover id={project().id} />
                   <div class={styles.cardBody}>
                     <div class={styles.cardTitle}>
-                      <NameCell project={row().original} />
-                      <ActionsCell project={row().original} />
+                      <NameCell project={project()} />
+                      <ActionsCell project={project()} />
                     </div>
                     <div class={styles.cardMeta}>
-                      <ChangedCell date={row().original.changedAt} />
-                      <People people={row().original.people} />
+                      <ChangedCell date={project().changedAt} />
+                      <People people={project().people} />
                     </div>
                   </div>
                 </li>

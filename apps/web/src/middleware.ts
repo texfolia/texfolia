@@ -1,12 +1,12 @@
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 import { reportRequestFailure } from "@solidjs/web";
+import { getSessionCookie } from "better-auth/cookies";
 import { createAPIHandler } from "filesystem-routing/api";
 import routes from "virtual:file-routes";
 
 import { serveOAuthMetadata } from "~/features/mcp/metadata.server";
 import { readShareCookie } from "~/features/sharing/share-cookie.server";
 import type { readSession } from "~/lib/auth/session";
-import { hasSessionCookie } from "~/lib/auth/session-cookie";
 import { authSearch } from "~/lib/auth/sign-in-search";
 import {
   withWebRequest,
@@ -82,7 +82,7 @@ const signedInSections: StartMiddleware = async (event, next) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || !isSignedInSection(url.pathname))
     return next();
-  const session = hasSessionCookie(request.headers)
+  const session = getSessionCookie(request.headers)
     ? await event.locals.web.auth.api.getSession({
         headers: request.headers,
         returnHeaders: true,

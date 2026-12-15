@@ -1,4 +1,5 @@
 import { AwsClient } from "aws4fetch";
+import { XMLParser } from "fast-xml-parser";
 
 import { mapLimit } from "~/lib/map-limit";
 
@@ -12,20 +13,24 @@ export type S3BucketConfig = {
 
 type Body = Parameters<R2Bucket["put"]>[1];
 
-const xmlEntities: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
+type ListBucketResult = {
+  ListBucketResult?: {
+    Contents?: Array<{
+      Key?: string;
+      ETag?: string;
+      Size?: string;
+      LastModified?: string;
+    }>;
+    IsTruncated?: string;
+    NextContinuationToken?: string;
+  };
 };
-const xmlText = (value: string) =>
-  value.replace(
-    /&(amp|lt|gt|quot|apos);/g,
-    (_, name: string) => xmlEntities[name]!,
-  );
-const xmlTag = (xml: string, tag: string) =>
-  new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xml)?.[1];
+
+const listXmlParser = new XMLParser({
+  parseTagValue: false,
+  trimValues: false,
+  isArray: (name) => name === "Contents",
+});
 
 function objectHead(
   key: string,
@@ -182,22 +187,22 @@ export function s3Bucket(config: S3BucketConfig): R2Bucket {
       if (options?.limit)
         url.searchParams.set("max-keys", String(options.limit));
       const xml = await (await send(url, {})).text();
-      const objects = [
-        ...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g),
-      ].map(([, entry]) =>
+      const parsed = (listXmlParser.parse(xml) as ListBucketResult)
+        .ListBucketResult;
+      const objects = (parsed?.Contents ?? []).map((entry) =>
         objectHead(
-          decodeURIComponent(xmlTag(entry!, "Key")!.replaceAll("+", " ")),
-          new Headers({ ETag: xmlText(xmlTag(entry!, "ETag") ?? "") }),
-          Number(xmlTag(entry!, "Size")),
-          new Date(xmlTag(entry!, "LastModified")!),
+          decodeURIComponent((entry.Key ?? "").replaceAll("+", " ")),
+          new Headers({ ETag: entry.ETag ?? "" }),
+          Number(entry.Size),
+          new Date(entry.LastModified ?? Date.now()),
         ),
       );
-      const cursor = xmlTag(xml, "NextContinuationToken");
-      return xmlTag(xml, "IsTruncated") === "true" && cursor
+      const cursor = parsed?.NextContinuationToken;
+      return parsed?.IsTruncated === "true" && cursor
         ? {
             objects,
             truncated: true as const,
-            cursor: xmlText(cursor),
+            cursor,
             delimitedPrefixes: [],
           }
         : { objects, truncated: false as const, delimitedPrefixes: [] };

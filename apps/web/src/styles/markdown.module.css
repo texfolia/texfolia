@@ -1,0 +1,50 @@
+.markdown :global(.tm-code) {
+  overflow-x: auto;
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--border);
+  background: var(--muted);
+  padding: 0.75rem 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.markdown :global(.th-keyword),
+.markdown :global(.th-tag),
+.markdown :global(.th-heading),
+.markdown :global(.th-selector),
+.markdown :global(.th-command) {
+  color: var(--syntax);
+}
+
+.markdown :global(.th-string),
+.markdown :global(.th-inserted),
+.markdown :global(.th-link) {
+  color: var(--success);
+}
+
+.markdown :global(.th-number),
+.markdown :global(.th-literal),
+.markdown :global(.th-type),
+.markdown :global(.th-attr),
+.markdown :global(.th-property) {
+  color: var(--info);
+}
+
+.markdown :global(.th-function),
+.markdown :global(.th-variable),
+.markdown :global(.th-meta) {
+  color: var(--brand);
+}
+
+.markdown :global(.th-comment) {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
+.markdown :global(.th-deleted) {
+  color: var(--destructive);
+}
+
+.markdown :global(.th-operator) {
+  color: var(--foreground);
+}

@@ -7,27 +7,34 @@ import { decodePdfFrame, encodePdfFrame } from "./pdf-frame";
 import { type BuildEvent, ProjectBuildEvents } from "./project-build-events";
 
 const sockets: FakeSocket[] = [];
-class FakeSocket {
+class FakeSocket extends EventTarget {
+  static CONNECTING = 0;
   static OPEN = 1;
+  static CLOSING = 2;
   static CLOSED = 3;
   readyState = 0;
   binaryType = "";
   url: string;
   sent: unknown[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
-  onerror: (() => void) | null = null;
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
   constructor(url: string | URL) {
+    super();
     this.url = String(url);
     sockets.push(this);
   }
   open() {
     this.readyState = 1;
-    this.onopen?.();
+    const event = new Event("open");
+    this.onopen?.(event);
+    this.dispatchEvent(event);
   }
   receive(data: unknown) {
-    this.onmessage?.({ data });
+    const event = new MessageEvent("message", { data });
+    this.onmessage?.(event);
+    this.dispatchEvent(event);
   }
   send(data: unknown) {
     this.sent.push(data);
@@ -35,7 +42,13 @@ class FakeSocket {
   // A close the server started, or the network.
   drop(code: number) {
     this.readyState = 3;
-    this.onclose?.({ code });
+    const event = Object.assign(new Event("close"), {
+      code,
+      reason: "",
+      wasClean: false,
+    }) as CloseEvent;
+    this.onclose?.(event);
+    this.dispatchEvent(event);
   }
   close() {
     this.readyState = 3;
@@ -70,7 +83,7 @@ afterAll(() => {
   }
 });
 
-function listen(onSnapshot?: (revision: number) => void) {
+async function listen(onSnapshot?: (revision: number) => void) {
   const before = sockets.length;
   const connection = new CollaborationConnection(crypto.randomUUID());
   const events = new ProjectBuildEvents(connection, (snapshot) =>
@@ -78,6 +91,8 @@ function listen(onSnapshot?: (revision: number) => void) {
   );
   const received: BuildEvent[] = [];
   events.subscribe((event) => received.push(event));
+
+  while (sockets.length === before) await Bun.sleep(1);
 
   expect(sockets.length - before).toBe(1);
 
@@ -99,8 +114,8 @@ const snapshot = (revision: number) =>
   });
 
 describe("ProjectBuildEvents", () => {
-  test("listening opens the project's socket and asks for the current state", () => {
-    const { connection, events, socket } = listen();
+  test("listening opens the project's socket and asks for the current state", async () => {
+    const { connection, events, socket } = await listen();
 
     expect(socket.url).toContain("/api/collaboration/");
     expect(socket.binaryType).toBe("arraybuffer");
@@ -123,8 +138,8 @@ describe("ProjectBuildEvents", () => {
     connection.destroy();
   });
 
-  test("delivers a pushed PDF from a binary frame", () => {
-    const { connection, events, received, socket } = listen();
+  test("delivers a pushed PDF from a binary frame", async () => {
+    const { connection, events, received, socket } = await listen();
     const bytes = new TextEncoder().encode("%PDF-1.5 body");
     const frame = encodePdfFrame({ key: "k", sha256: "a".repeat(64), bytes });
     socket.receive(frame.slice().buffer);
@@ -161,8 +176,8 @@ describe("ProjectBuildEvents", () => {
     expect(decodePdfFrame(other.buffer)).toBeNull();
   });
 
-  test("file controls cannot be mistaken for build events", () => {
-    const { connection, events, received, socket } = listen();
+  test("file controls cannot be mistaken for build events", async () => {
+    const { connection, events, received, socket } = await listen();
     socket.receive(snapshot(1));
     socket.receive('__YPS:{"type":"people","people":[]}');
 
@@ -172,9 +187,9 @@ describe("ProjectBuildEvents", () => {
     connection.destroy();
   });
 
-  test("delivers monotonic metadata events alongside build snapshots", () => {
+  test("delivers monotonic metadata events alongside build snapshots", async () => {
     const snapshots: number[] = [];
-    const { connection, events, received, socket } = listen((revision) =>
+    const { connection, events, received, socket } = await listen((revision) =>
       snapshots.push(revision),
     );
     socket.receive(snapshot(2));
@@ -204,7 +219,7 @@ describe("ProjectBuildEvents", () => {
   });
 
   test("emits access-revoked on close code 1008 and reconnected after reconnect", async () => {
-    const { connection, events, socket } = listen();
+    const { connection, events, socket } = await listen();
     const received: BuildEvent["kind"][] = [];
     events.subscribe((event) => received.push(event.kind));
 
@@ -237,8 +252,8 @@ describe("ProjectBuildEvents", () => {
     connection.destroy();
   });
 
-  test("preserves single-file source metadata updates on metadata events", () => {
-    const { connection, events, received, socket } = listen();
+  test("preserves single-file source metadata updates on metadata events", async () => {
+    const { connection, events, received, socket } = await listen();
     const source = {
       nodeId: "node-1",
       objectKey: "projects/project-4/sources/abc",

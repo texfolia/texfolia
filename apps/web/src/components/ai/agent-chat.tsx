@@ -3,7 +3,6 @@ import {
   fetchServerSentEvents,
   type UIMessage,
 } from "@tanstack/ai-client";
-import { renderHtml } from "@tanstack/markdown/html";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { Textarea } from "@ui-sdk/solid/textarea";
 import { createSignal, For, onSettled, Show } from "solid-js";
@@ -24,6 +23,9 @@ import {
   type AssistantThread,
   type StoredMessage,
 } from "~/features/ai/threads";
+import { renderMarkdown } from "~/lib/markdown";
+
+import markdownStyles from "~/styles/markdown.module.css";
 
 type Message = UIMessage;
 
@@ -299,10 +301,11 @@ export default function AgentChat(props: {
                     case "text":
                       return (
                         <div
-                          class="assistant-markdown break-words"
-                          innerHTML={renderHtml(part.content, {
-                            allowHtml: false,
-                          })}
+                          class={[
+                            "assistant-markdown break-words",
+                            markdownStyles.markdown,
+                          ]}
+                          innerHTML={renderMarkdown(part.content)}
                         />
                       );
                     case "thinking":

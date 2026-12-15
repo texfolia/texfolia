@@ -1,5 +1,6 @@
 import { LucideProvider } from "@lucide/solid";
 import { useLocation } from "@solidjs/router";
+import { HotkeysProvider } from "@tanstack/solid-hotkeys";
 import { Loading, Show, type ParentProps } from "solid-js";
 
 import { AgentApprovals } from "~/components/agent/agent-approvals";
@@ -21,15 +22,17 @@ function PageSurface(props: ParentProps) {
 
 export default function App() {
   return (
-    <LucideProvider strokeWidth={1}>
-      <Router>
-        {(props) => (
-          <Loading fallback="Loading…">
-            <PageSurface>{props.children}</PageSurface>
-            <AgentApprovals />
-          </Loading>
-        )}
-      </Router>
-    </LucideProvider>
+    <HotkeysProvider>
+      <LucideProvider strokeWidth={1}>
+        <Router>
+          {(props) => (
+            <Loading fallback="Loading…">
+              <PageSurface>{props.children}</PageSurface>
+              <AgentApprovals />
+            </Loading>
+          )}
+        </Router>
+      </LucideProvider>
+    </HotkeysProvider>
   );
 }

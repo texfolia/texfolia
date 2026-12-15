@@ -1,6 +1,6 @@
 import { getRequestEvent, redirect } from "@solidjs/web";
+import { getSessionCookie } from "better-auth/cookies";
 
-import { hasSessionCookie } from "~/lib/auth/session-cookie";
 import { authSearch } from "~/lib/auth/sign-in-search";
 
 export function requestEvent() {
@@ -10,7 +10,7 @@ export function requestEvent() {
 }
 
 export async function readSession(event: ReturnType<typeof requestEvent>) {
-  if (!hasSessionCookie(event.request.headers)) return null;
+  if (!getSessionCookie(event.request.headers)) return null;
   const { response, headers } = await event.locals.web.auth.api.getSession({
     headers: event.request.headers,
     returnHeaders: true,

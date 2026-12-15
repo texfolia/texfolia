@@ -31,7 +31,7 @@ test("sign-in codes stay out of the subject and are escaped in HTML", () => {
   expect(email.subject).not.toContain(code);
   expect(email.text).toContain(`code is ${code}.`);
   expect(email.text).toContain("5 minutes");
-  expect(email.html).toContain("1&lt;2&gt;&amp;&quot;&#39;");
+  expect(email.html).toContain("1&lt;2&gt;&amp;&quot;&apos;");
   expect(email.html).not.toContain("<2>");
   expect(email.html).toContain("5 minutes");
 });

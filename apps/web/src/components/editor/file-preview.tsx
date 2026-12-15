@@ -1,11 +1,13 @@
-import { renderHtml } from "@tanstack/markdown/html";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { CollaborativeFile } from "~/features/collaboration/file";
 import type { FileProfile } from "~/features/editor/file-profile";
 import type { SyncTexBox } from "~/features/editor/latex/synctex";
+import { renderMarkdown } from "~/lib/markdown";
 
 import { PdfViewer } from "./pdf-viewer";
+
+import markdownStyles from "~/styles/markdown.module.css";
 
 export function FilePreview(props: {
   path: string;
@@ -122,8 +124,11 @@ export function FilePreview(props: {
         {(url) => <img class="max-w-full" src={url()} alt={props.path} />}
       </Show>
       <Show when={isMarkdown()}>
-        {/* renderHtml sanitizes the generated HTML before it reaches the DOM. */}
-        <div class="prose max-w-none" innerHTML={renderHtml(text())} />
+        {/* renderMarkdown sanitizes the generated HTML before it reaches the DOM. */}
+        <div
+          class={["prose max-w-none", markdownStyles.markdown]}
+          innerHTML={renderMarkdown(text())}
+        />
       </Show>
       <Show when={!isMarkdown() && isReadableText()}>
         <pre class="overflow-auto whitespace-pre-wrap">{text()}</pre>

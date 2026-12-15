@@ -9,7 +9,6 @@ import { createAuthMiddleware } from "better-auth/api";
 import { lastLoginMethod } from "better-auth/plugins";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
-import type { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import type { Db } from "~/db";
 import * as schema from "~/db/schema";
@@ -175,14 +174,12 @@ let shared: Auth | undefined;
  * Worker can't share a database connection between requests, so the instance
  * uses the one `withAuthRequest` sets (src/start.ts) and throws outside it.
  */
-export function sharedAuth(
-  cookiePlugin?: ReturnType<typeof tanstackStartCookies>,
-): Auth {
+export function sharedAuth(): Auth {
   return (shared ??= configureAuth(() => {
     const state = requests.getStore();
     if (!state) throw new Error("Auth used outside withAuthRequest");
     return state;
-  }, cookiePlugin));
+  }));
 }
 
 /** An instance bound to one database, for work outside a request's scope. */
@@ -194,10 +191,7 @@ export function createAuth(db: Db, live?: LiveProjects) {
 // Reads its secrets from process.env and throws if sign-in can't work.
 // BETTER_AUTH_URL is the app origin (https://app.texfolia.com in production),
 // where OAuth callbacks land.
-function configureAuth(
-  current: () => AuthRequestState,
-  cookiePlugin?: ReturnType<typeof tanstackStartCookies>,
-) {
+function configureAuth(current: () => AuthRequestState) {
   const db = forward(() => current().db);
   const env = readAuthEnv(process.env);
   const baseURL = env.BETTER_AUTH_URL;
@@ -376,7 +370,6 @@ function configureAuth(
         },
         onPlanChange: (referenceId) => forgetCompilePlans(db, referenceId),
       }),
-      ...(cookiePlugin ? [cookiePlugin] : []),
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },

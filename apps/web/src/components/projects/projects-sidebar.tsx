@@ -1,6 +1,11 @@
 import { Folders, Settings, Trash2 } from "@lucide/solid";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { useShortcut, useShortcutHint } from "@ui-sdk/solid/shortcuts";
+import {
+  createFormatForAria,
+  createFormatForDisplay,
+  createHotkey,
+  type RegisterableHotkey,
+} from "@tanstack/solid-hotkeys";
 import { createMemo, For, Loading, Show, type ParentProps } from "solid-js";
 
 import { UserMenu } from "~/components/settings/user-menu";
@@ -41,20 +46,21 @@ function RecentProjectLink(props: {
   index: number;
 }) {
   const navigate = useNavigate();
-  const keys = () => `mod+${props.index + 1}`;
-  useShortcut(
+  const formatForDisplay = createFormatForDisplay();
+  const formatForAria = createFormatForAria();
+  const keys = () => `Mod+${props.index + 1}` as RegisterableHotkey;
+  createHotkey(
     keys,
     () => navigate(`/project/${props.project.id}`),
     () => ({
-      description: `Open ${props.project.name}`,
+      meta: { name: `Open ${props.project.name}` },
     }),
   );
-  const hint = useShortcutHint(keys);
   return (
     <SidebarMenuItem>
       <SidebarMenuLink
         href={`/project/${props.project.id}`}
-        aria-keyshortcuts={hint.ariaKeyshortcuts()}
+        aria-keyshortcuts={formatForAria(keys())}
       >
         <span
           aria-hidden="true"
@@ -67,7 +73,7 @@ function RecentProjectLink(props: {
           aria-hidden="true"
           class="text-muted-foreground shrink-0 font-sans text-xs tabular-nums"
         >
-          <kbd>{hint.text()}</kbd>
+          <kbd>{formatForDisplay(keys())}</kbd>
         </SidebarLabel>
       </SidebarMenuLink>
     </SidebarMenuItem>
