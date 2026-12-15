@@ -1,3 +1,4 @@
+import { decodeHTML } from "entities";
 import * as v from "valibot";
 
 import {
@@ -71,36 +72,9 @@ const stopWords = new Set(
   ),
 );
 
-function codePoint(code: number) {
-  // Surrogates and out-of-range values are not characters.
-  return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
-    ? String.fromCodePoint(code)
-    : undefined;
-}
-
-function decodeEntities(value: string) {
-  return value.replace(
-    /&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi,
-    (match, decimal: string, hex: string, named: string) => {
-      if (decimal) return codePoint(Number(decimal)) ?? match;
-      if (hex) return codePoint(Number.parseInt(hex, 16)) ?? match;
-      return (
-        {
-          amp: "&",
-          lt: "<",
-          gt: ">",
-          quot: '"',
-          apos: "'",
-          nbsp: " ",
-        }[named.toLowerCase()] ?? match
-      );
-    },
-  );
-}
-
 /** Plain text from metadata that may carry JATS or MathML markup. */
 function plain(value: string) {
-  return decodeEntities(value.replace(/<[^>]*>/g, ""))
+  return decodeHTML(value.replace(/<[^>]*>/g, ""))
     .replace(/\s+/g, " ")
     .trim();
 }

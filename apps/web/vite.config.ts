@@ -17,6 +17,7 @@ export default defineConfig({
     }),
     fileRoutes({
       types: true,
+      httpMethods: true,
     }),
     solid({
       start: true,

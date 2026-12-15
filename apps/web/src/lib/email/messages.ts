@@ -1,3 +1,5 @@
+import { escapeUTF8 as escapeHtml } from "entities";
+
 import type { EmailMessage } from "./delivery";
 
 export type ProjectEmailRole = "viewer" | "editor";
@@ -6,15 +8,6 @@ const roleAccess: Record<ProjectEmailRole, string> = {
   viewer: "view",
   editor: "edit",
 };
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 function cleanSubjectText(value: string) {
   return value.replaceAll(/[\r\n]+/g, " ").trim();

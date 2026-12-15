@@ -1,11 +1,15 @@
+import { getSessionCookie } from "better-auth/cookies";
+import {
+  createAPIMatcher,
+  type FileRouteHandlers,
+} from "filesystem-routing/api";
+import routes from "virtual:file-routes";
 import { handleRequest } from "virtual:solid-ssr-handler";
 
 import { serveOAuthMetadata } from "~/features/mcp/metadata.server";
 import { openShareLink } from "~/features/sharing/open-share-http.server";
 import { readShareCookie } from "~/features/sharing/share-cookie.server";
-import { dispatchApiRoute } from "~/lib/api-router.server";
 import type { readSession } from "~/lib/auth/session";
-import { hasSessionCookie } from "~/lib/auth/session-cookie";
 import { authSearch } from "~/lib/auth/sign-in-search";
 import {
   withWebRequest,
@@ -56,6 +60,52 @@ function appendHeaders(
   });
 }
 
+const matchApiRoute = createAPIMatcher(routes as readonly FileRouteHandlers[]);
+const apiMethods = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+] as const;
+
+async function dispatchApiRoute(
+  request: Request,
+  pathname: string,
+  context: WebRequestContext,
+): Promise<Response | undefined> {
+  const normalized =
+    pathname.length > 1 && pathname.endsWith("/")
+      ? pathname.slice(0, -1)
+      : pathname;
+  const matched = matchApiRoute(normalized, request.method);
+  if (!matched) {
+    for (const method of apiMethods) {
+      if (method !== request.method && matchApiRoute(normalized, method)) {
+        return new Response(null, { status: 405 });
+      }
+    }
+    return undefined;
+  }
+  const params: Record<string, string> = {};
+  for (const [key, value] of Object.entries(matched.params ?? {})) {
+    try {
+      params[key] = decodeURIComponent(value);
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+  }
+  const mod =
+    "import" in matched.handler
+      ? await matched.handler.import()
+      : matched.handler.require();
+  const handler =
+    mod[request.method] ?? (request.method === "HEAD" ? mod.GET : undefined);
+  if (!handler) return new Response(null, { status: 405 });
+  return (await handler({ request, context, params })) as Response;
+}
+
 export default createWebWorker((request, nonce) =>
   withWebRequest(async (context) => {
     const url = new URL(request.url);
@@ -90,7 +140,7 @@ export default createWebWorker((request, nonce) =>
         url.pathname.startsWith("/settings/") ||
         url.pathname === "/settings")
     ) {
-      const session = hasSessionCookie(request.headers)
+      const session = getSessionCookie(request.headers)
         ? await context.auth.api.getSession({
             headers: request.headers,
             returnHeaders: true,

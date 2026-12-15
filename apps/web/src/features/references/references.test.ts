@@ -305,7 +305,7 @@ test("stops reading bodies over 1 MiB", async () => {
   );
 });
 
-test("keeps invalid character references and drops invalid years", () => {
+test("handles invalid character references safely and drops invalid years", () => {
   const item = (year: string | number) => ({
     type: "book",
     title: "A &#x110000; &#99999999; &#xD800; &#x1F600; title",
@@ -313,7 +313,7 @@ test("keeps invalid character references and drops invalid years", () => {
   });
   assert.match(
     cslToBibtex(item(2020)),
-    /A \\&\\#x110000; \\&\\#99999999; \\&\\#xD800; \u{1F600} title/u,
+    /A \uFFFD \uFFFD \uFFFD \u{1F600} title/u,
   );
   assert.match(cslToBibtex(item(" 2020 ")), /year = \{2020\}/);
   for (const year of [

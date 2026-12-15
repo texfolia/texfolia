@@ -1,4 +1,5 @@
-import { hasSessionCookie } from "~/lib/auth/session-cookie";
+import { getSessionCookie } from "better-auth/cookies";
+
 import type { WebHttpHandler } from "~/lib/web-request.server";
 
 function isGetSessionPath(url: string) {
@@ -11,7 +12,7 @@ function isGetSessionPath(url: string) {
 
 export const handlers: Record<"GET" | "POST", WebHttpHandler> = {
   GET: async ({ request, context }) => {
-    if (isGetSessionPath(request.url) && !hasSessionCookie(request.headers))
+    if (isGetSessionPath(request.url) && !getSessionCookie(request.headers))
       return new Response("null", {
         status: 200,
         headers: {

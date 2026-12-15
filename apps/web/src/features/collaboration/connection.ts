@@ -1,3 +1,5 @@
+import ReconnectingWebSocket from "partysocket/ws";
+
 import {
   type CompileMessage,
   type CompileReply,
@@ -20,11 +22,9 @@ export type ProjectEventHandlers = {
 
 /** Project events and compile requests share one connection. */
 export class CollaborationConnection {
-  private socket: WebSocket | undefined;
-  private reconnect: ReturnType<typeof setTimeout> | undefined;
+  private socket: ReconnectingWebSocket | undefined;
   private heartbeat: ReturnType<typeof setInterval> | undefined;
   private pongAt = 0;
-  private attempts = 0;
   private destroyed = false;
   private listeners = new Set<ProjectEventHandlers>();
   // Compile requests keep the socket open until answered.
@@ -44,8 +44,8 @@ export class CollaborationConnection {
     return this.socket?.readyState === WebSocket.OPEN;
   }
 
-  // A destroyed connection comes back when used again, as after React
-  // remounts what owns it.
+  // A destroyed connection comes back when used again, as after remounting
+  // what owns it.
   private revive() {
     if (!this.destroyed) return;
     this.destroyed = false;
@@ -137,14 +137,15 @@ export class CollaborationConnection {
     });
   }
 
-  private offline = () => this.disconnect();
+  private offline = () => {
+    this.closeIdle();
+    this.notifyDisconnect(false);
+  };
 
   private online = () => {
     if (this.destroyed || !this.wanted()) return;
-    if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
-      clearTimeout(this.reconnect);
-      this.connect();
-    }
+    if (!this.socket) this.connect();
+    else if (this.socket.readyState !== WebSocket.OPEN) this.socket.reconnect();
   };
 
   private detachSocket() {
@@ -159,23 +160,14 @@ export class CollaborationConnection {
   }
 
   private closeIdle() {
-    clearTimeout(this.reconnect);
     clearInterval(this.heartbeat);
     this.detachSocket();
-    this.attempts = 0;
   }
 
-  private disconnect(revoked = false) {
-    this.detachSocket();
+  private notifyDisconnect(revoked: boolean) {
     clearInterval(this.heartbeat);
     for (const handlers of this.listeners) handlers.onDisconnect(revoked);
     this.settleCompiles();
-    clearTimeout(this.reconnect);
-    if (!this.destroyed && this.wanted() && navigator.onLine !== false)
-      this.reconnect = setTimeout(
-        () => this.connect(),
-        Math.min(10_000, 250 * 2 ** this.attempts++) + Math.random() * 250,
-      );
   }
 
   // Requests sent on a socket that closed may or may not have arrived.
@@ -188,25 +180,36 @@ export class CollaborationConnection {
     if (this.destroyed || this.socket || !this.wanted()) return;
     const url = new URL(this.path, window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(url);
+    const socket = new ReconnectingWebSocket(url.href, [], {
+      WebSocket: globalThis.WebSocket,
+      minReconnectionDelay: 250,
+      maxReconnectionDelay: 10_000,
+      reconnectionDelayGrowFactor: 2,
+      maxEnqueuedMessages: 0,
+      shouldReconnectOnClose: () =>
+        !this.destroyed && this.wanted() && navigator.onLine !== false,
+    });
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.pongAt = Date.now();
-      this.attempts = 0;
       for (const opened of this.opening) opened();
       if (this.listeners.size) {
         for (const handlers of this.listeners) handlers.onOpen();
         socket.send(projectEventsRequest);
       }
+      clearInterval(this.heartbeat);
       this.heartbeat = setInterval(() => {
         if (
           Date.now() - this.pongAt > 45_000 ||
           socket.readyState !== WebSocket.OPEN
-        )
-          this.disconnect();
-        else socket.send("ping");
+        ) {
+          this.notifyDisconnect(false);
+          socket.reconnect();
+        } else {
+          socket.send("ping");
+        }
       }, 15_000);
     };
     socket.onmessage = (event: MessageEvent<unknown>) => {
@@ -225,15 +228,16 @@ export class CollaborationConnection {
           this.compiles.get(reply.id)?.(reply);
         }
       } catch {
-        socket.close();
+        socket.reconnect();
       }
     };
-    socket.onclose = (event: CloseEvent) => {
-      if (this.socket === socket)
-        this.disconnect(event.code === accessRevokedCloseCode);
+    socket.onclose = (event) => {
+      if (this.socket !== socket) return;
+      this.notifyDisconnect(event.code === accessRevokedCloseCode);
     };
     socket.onerror = () => {
-      if (this.socket === socket) this.disconnect();
+      if (this.socket !== socket) return;
+      this.notifyDisconnect(false);
     };
   }
 
@@ -242,7 +246,6 @@ export class CollaborationConnection {
     this.destroyed = true;
     window.removeEventListener("online", this.online);
     window.removeEventListener("offline", this.offline);
-    clearTimeout(this.reconnect);
     clearInterval(this.heartbeat);
     this.detachSocket();
     this.listeners.clear();

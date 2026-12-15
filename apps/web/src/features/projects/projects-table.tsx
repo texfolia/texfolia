@@ -9,21 +9,6 @@ import {
   Tags,
   Trash2,
 } from "@lucide/solid";
-import type { JSX } from "@solidjs/web";
-import {
-  columnFilteringFeature,
-  createColumnHelper,
-  createFilteredRowModel,
-  createSortedRowModel,
-  functionalUpdate,
-  globalFilteringFeature,
-  rowSortingFeature,
-  sortFn_datetime,
-  sortFn_text,
-  tableFeatures,
-  type SortingState,
-} from "@tanstack/table-core";
-import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/solid/avatar";
 import {
   createDialogController,
@@ -45,6 +30,7 @@ import {
 } from "@ui-sdk/solid/menu";
 import {
   createContext,
+  createMemo,
   createSignal,
   For,
   Match,
@@ -62,23 +48,13 @@ import type {
   ProjectRow,
 } from "~/features/projects/load";
 import { ProjectCover } from "~/features/projects/project-cover";
-import { createTable, renderTemplate } from "~/lib/table";
 
 import { tagChipStyle } from "./tag-colors";
 
 import styles from "~/styles/project-cards.module.css";
 
-const features = tableFeatures({
-  coreReactivityFeature: storeReactivityBindings(),
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  sortFns: { text: sortFn_text, datetime: sortFn_datetime },
-  columnFilteringFeature,
-  globalFilteringFeature,
-  filteredRowModel: createFilteredRowModel(),
-});
-
-const helper = createColumnHelper<typeof features, ProjectRow>();
+type SortColumn = "name" | "changedAt";
+type SortState = { column: SortColumn; desc: boolean } | null;
 
 function initials(name: string) {
   return (
@@ -260,38 +236,10 @@ function ActionsCell(props: { project: ProjectRow }) {
   );
 }
 
-const columns = helper.columns([
-  helper.accessor("name", {
-    header: "Name",
-    sortFn: "text",
-    cell: (context) => <NameCell project={context.row.original} />,
-  }),
-  helper.display({
-    id: "people",
-    header: "People",
-    enableSorting: false,
-    cell: (context) => <People people={context.row.original.people} />,
-  }),
-  helper.accessor("changedAt", {
-    header: () => <ChangedHeader />,
-    sortFn: "datetime",
-    sortDescFirst: true,
-    cell: (context) => <ChangedCell date={context.getValue()} />,
-  }),
-  helper.display({
-    id: "actions",
-    header: () => <span class="sr-only">Actions</span>,
-    enableSorting: false,
-    cell: (context) => <ActionsCell project={context.row.original} />,
-  }),
-]);
-
-const columnClass: Record<string, string> = {
-  name: "w-full",
-  people: "hidden sm:table-cell",
-  changedAt: "hidden md:table-cell",
-  actions: "w-12",
-};
+const headerCellClass =
+  "bg-background border-border text-muted-foreground sticky top-0 z-20 h-9 border-b px-3 text-start text-xs font-medium whitespace-nowrap first:ps-4 last:pe-4";
+const bodyCellClass =
+  "border-border border-b px-3 py-2 align-middle first:ps-4 last:pe-4";
 
 export function ProjectsTable(props: {
   cards: boolean;
@@ -301,7 +249,7 @@ export function ProjectsTable(props: {
   busy: boolean;
   onAction: (action: ProjectAction) => Promise<boolean>;
 }) {
-  const [sorting, setSorting] = createSignal<SortingState>([]);
+  const [sorting, setSorting] = createSignal<SortState>(null);
   // Relative times depend on the viewer's clock and zone, so they render
   // after hydration rather than on the server.
   const [now, setNow] = createSignal<number>();
@@ -315,24 +263,38 @@ export function ProjectsTable(props: {
   const rename = createDialogController<ProjectRow>();
   const tags = createDialogController<ProjectRow>();
 
-  const table = createTable(() => ({
-    features,
-    columns,
-    data: props.projects,
-    getRowId: (row) => row.id,
-    state: { sorting: sorting(), globalFilter: props.search },
-    onSortingChange: (updater) =>
-      setSorting(functionalUpdate(updater, sorting())),
-    getColumnCanGlobalFilter: (column) => column.id === "name",
-    globalFilterFn: (row, _columnId, value: string) => {
-      const query = value.trim().toLowerCase();
-      const project = row.original;
-      return (
-        project.name.toLowerCase().includes(query) ||
-        project.tags.some((tag) => tag.name.toLowerCase().includes(query))
-      );
-    },
-  }));
+  function toggleSort(column: SortColumn, descFirst = false) {
+    setSorting((current) => {
+      if (current?.column !== column) return { column, desc: descFirst };
+      if (current.desc === descFirst) return { column, desc: !descFirst };
+      return null;
+    });
+  }
+
+  const sortDirection = (column: SortColumn) => {
+    const current = sorting();
+    if (current?.column !== column) return undefined;
+    return current.desc ? ("descending" as const) : ("ascending" as const);
+  };
+
+  const rows = createMemo(() => {
+    const query = props.search.trim().toLowerCase();
+    const filtered = query
+      ? props.projects.filter(
+          (project) =>
+            project.name.toLowerCase().includes(query) ||
+            project.tags.some((tag) => tag.name.toLowerCase().includes(query)),
+        )
+      : props.projects;
+    const sort = sorting();
+    if (!sort) return filtered;
+    const direction = sort.desc ? -1 : 1;
+    return [...filtered].sort((a, b) => {
+      if (sort.column === "name")
+        return a.name.localeCompare(b.name) * direction;
+      return (a.changedAt.getTime() - b.changedAt.getTime()) * direction;
+    });
+  });
 
   function act(action: ProjectAction, close: () => void) {
     void props.onAction(action).then((done) => {
@@ -355,82 +317,76 @@ export function ProjectsTable(props: {
         fallback={
           <table class="w-full border-separate border-spacing-0 text-[length:var(--ui-font-size)]">
             <thead>
-              <For each={table().getHeaderGroups()}>
-                {(group) => (
-                  <tr>
-                    <For each={group.headers}>
-                      {(header) => {
-                        const column = header.column;
-                        const label = (): JSX.Element =>
-                          renderTemplate(
-                            column.columnDef.header,
-                            header.getContext(),
-                          );
-                        return (
-                          <th
-                            scope="col"
-                            class={[
-                              "bg-background border-border text-muted-foreground sticky top-0 z-20 h-9 border-b px-3 text-start text-xs font-medium whitespace-nowrap first:ps-4 last:pe-4",
-                              columnClass[column.id] ?? "",
-                            ]}
-                            aria-sort={
-                              column.getIsSorted() === "asc"
-                                ? "ascending"
-                                : column.getIsSorted() === "desc"
-                                  ? "descending"
-                                  : undefined
-                            }
-                          >
-                            <Show when={column.getCanSort()} fallback={label()}>
-                              <button
-                                type="button"
-                                class="hover:text-foreground -ms-1 inline-flex items-center gap-1 rounded px-1 py-0.5"
-                                onClick={() => column.toggleSorting()}
-                              >
-                                {label()}
-                                <Switch>
-                                  <Match when={column.getIsSorted() === "asc"}>
-                                    <ArrowUp
-                                      aria-hidden="true"
-                                      class="size-3.5"
-                                    />
-                                  </Match>
-                                  <Match when={column.getIsSorted() === "desc"}>
-                                    <ArrowDown
-                                      aria-hidden="true"
-                                      class="size-3.5"
-                                    />
-                                  </Match>
-                                </Switch>
-                              </button>
-                            </Show>
-                          </th>
-                        );
-                      }}
-                    </For>
-                  </tr>
-                )}
-              </For>
+              <tr>
+                <th
+                  scope="col"
+                  class={[headerCellClass, "w-full"]}
+                  aria-sort={sortDirection("name")}
+                >
+                  <button
+                    type="button"
+                    class="hover:text-foreground -ms-1 inline-flex items-center gap-1 rounded px-1 py-0.5"
+                    onClick={() => toggleSort("name")}
+                  >
+                    Name
+                    <Switch>
+                      <Match when={sortDirection("name") === "ascending"}>
+                        <ArrowUp aria-hidden="true" class="size-3.5" />
+                      </Match>
+                      <Match when={sortDirection("name") === "descending"}>
+                        <ArrowDown aria-hidden="true" class="size-3.5" />
+                      </Match>
+                    </Switch>
+                  </button>
+                </th>
+                <th
+                  scope="col"
+                  class={[headerCellClass, "hidden sm:table-cell"]}
+                >
+                  People
+                </th>
+                <th
+                  scope="col"
+                  class={[headerCellClass, "hidden md:table-cell"]}
+                  aria-sort={sortDirection("changedAt")}
+                >
+                  <button
+                    type="button"
+                    class="hover:text-foreground -ms-1 inline-flex items-center gap-1 rounded px-1 py-0.5"
+                    onClick={() => toggleSort("changedAt", true)}
+                  >
+                    <ChangedHeader />
+                    <Switch>
+                      <Match when={sortDirection("changedAt") === "ascending"}>
+                        <ArrowUp aria-hidden="true" class="size-3.5" />
+                      </Match>
+                      <Match when={sortDirection("changedAt") === "descending"}>
+                        <ArrowDown aria-hidden="true" class="size-3.5" />
+                      </Match>
+                    </Switch>
+                  </button>
+                </th>
+                <th scope="col" class={[headerCellClass, "w-12"]}>
+                  <span class="sr-only">Actions</span>
+                </th>
+              </tr>
             </thead>
             <tbody>
-              <For each={table().getRowModel().rows} keyed={(row) => row.id}>
-                {(row) => (
+              <For each={rows()} keyed={(project) => project.id}>
+                {(project) => (
                   <tr class="group hover:bg-muted/60 relative">
-                    <For each={row().getAllCells()}>
-                      {(cell) => (
-                        <td
-                          class={[
-                            "border-border border-b px-3 py-2 align-middle first:ps-4 last:pe-4",
-                            columnClass[cell.column.id] ?? "",
-                          ]}
-                        >
-                          {renderTemplate(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
-                        </td>
-                      )}
-                    </For>
+                    <td class={[bodyCellClass, "w-full"]}>
+                      <NameCell project={project()} />
+                    </td>
+                    <td class={[bodyCellClass, "hidden sm:table-cell"]}>
+                      <People people={project().people} />
+                    </td>
+                    <td class={[bodyCellClass, "hidden md:table-cell"]}>
+                      <ChangedCell date={project().changedAt} />
+                    </td>
+                    <td class={[bodyCellClass, "w-12"]}>
+                      <ActionsCell project={project()} />
+                    </td>
                   </tr>
                 )}
               </For>
@@ -439,24 +395,24 @@ export function ProjectsTable(props: {
         }
       >
         <ul class={styles.cards} aria-label="Project cards">
-          <For each={table().getRowModel().rows} keyed={(row) => row.id}>
-            {(row) => (
+          <For each={rows()} keyed={(project) => project.id}>
+            {(project) => (
               <li>
-                <ProjectCover id={row().original.id} />
+                <ProjectCover id={project().id} />
                 <div class="flex items-center justify-between gap-2 px-3 pt-2.5 pb-2">
-                  <NameCell project={row().original} />
-                  <ActionsCell project={row().original} />
+                  <NameCell project={project()} />
+                  <ActionsCell project={project()} />
                 </div>
                 <div class="mt-auto flex items-center justify-between gap-2 px-3 pb-3 text-xs">
-                  <ChangedCell date={row().original.changedAt} />
-                  <People people={row().original.people} />
+                  <ChangedCell date={project().changedAt} />
+                  <People people={project().people} />
                 </div>
               </li>
             )}
           </For>
         </ul>
       </Show>
-      <Show when={!table().getRowModel().rows.length}>
+      <Show when={!rows().length}>
         <p class="text-muted-foreground px-6 py-16 text-center text-sm">
           {props.search.trim()
             ? "No projects match your search."

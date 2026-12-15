@@ -47,6 +47,110 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/api/account/settings";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/account/settings"), Extract<"GET", keyof typeof import("./src/routes/api/account/settings")>>>;
+      $PUT: FileRouteLazyRef<Pick<typeof import("./src/routes/api/account/settings"), Extract<"PUT", keyof typeof import("./src/routes/api/account/settings")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/account/settings"), Extract<"GET", keyof typeof import("./src/routes/api/account/settings")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/ai/:projectId";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/ai/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/ai/[projectId]")>>>;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/ai/[projectId]"), Extract<"POST", keyof typeof import("./src/routes/api/ai/[projectId]")>>>;
+      $DELETE: FileRouteLazyRef<Pick<typeof import("./src/routes/api/ai/[projectId]"), Extract<"DELETE", keyof typeof import("./src/routes/api/ai/[projectId]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/ai/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/ai/[projectId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/auth/*path";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/[...path]"), Extract<"GET", keyof typeof import("./src/routes/api/auth/[...path]")>>>;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/[...path]"), Extract<"POST", keyof typeof import("./src/routes/api/auth/[...path]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/[...path]"), Extract<"GET", keyof typeof import("./src/routes/api/auth/[...path]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/auth/";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/index"), Extract<"GET", keyof typeof import("./src/routes/api/auth/index")>>>;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/index"), Extract<"POST", keyof typeof import("./src/routes/api/auth/index")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/index"), Extract<"GET", keyof typeof import("./src/routes/api/auth/index")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/collaboration/:projectId";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/collaboration/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/collaboration/[projectId]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/collaboration/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/collaboration/[projectId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/compile/:projectId";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/compile/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/compile/[projectId]")>>>;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/compile/[projectId]"), Extract<"POST", keyof typeof import("./src/routes/api/compile/[projectId]")>>>;
+      $PATCH: FileRouteLazyRef<Pick<typeof import("./src/routes/api/compile/[projectId]"), Extract<"PATCH", keyof typeof import("./src/routes/api/compile/[projectId]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/compile/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/compile/[projectId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/health";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/health"), Extract<"GET", keyof typeof import("./src/routes/api/health")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/health"), Extract<"GET", keyof typeof import("./src/routes/api/health")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/pdf/:projectId/:jobId";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/pdf/[projectId]/[jobId]"), Extract<"GET", keyof typeof import("./src/routes/api/pdf/[projectId]/[jobId]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/pdf/[projectId]/[jobId]"), Extract<"GET", keyof typeof import("./src/routes/api/pdf/[projectId]/[jobId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/projects/:projectId/metadata";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/projects/[projectId]/metadata"), Extract<"GET", keyof typeof import("./src/routes/api/projects/[projectId]/metadata")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/projects/[projectId]/metadata"), Extract<"GET", keyof typeof import("./src/routes/api/projects/[projectId]/metadata")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/sources/:projectId/:nodeId";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/sources/[projectId]/[nodeId]"), Extract<"GET", keyof typeof import("./src/routes/api/sources/[projectId]/[nodeId]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/sources/[projectId]/[nodeId]"), Extract<"GET", keyof typeof import("./src/routes/api/sources/[projectId]/[nodeId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/synctex/:projectId/:jobId";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/synctex/[projectId]/[jobId]"), Extract<"GET", keyof typeof import("./src/routes/api/synctex/[projectId]/[jobId]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/synctex/[projectId]/[jobId]"), Extract<"GET", keyof typeof import("./src/routes/api/synctex/[projectId]/[jobId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/usage/export";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/usage/export"), Extract<"GET", keyof typeof import("./src/routes/api/usage/export")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/usage/export"), Extract<"GET", keyof typeof import("./src/routes/api/usage/export")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/usage/runs/export";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/usage/runs/export"), Extract<"GET", keyof typeof import("./src/routes/api/usage/runs/export")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/usage/runs/export"), Extract<"GET", keyof typeof import("./src/routes/api/usage/runs/export")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/v1/compile";
+      page: false;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/v1/compile"), Extract<"POST", keyof typeof import("./src/routes/api/v1/compile")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/consent";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/consent"), Extract<"default", keyof typeof import("./src/routes/consent")>>>;
@@ -62,6 +166,15 @@ declare module "virtual:file-routes" {
       path: "/login";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/login"), Extract<"default", keyof typeof import("./src/routes/login")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/mcp";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/mcp"), Extract<"GET", keyof typeof import("./src/routes/mcp")>>>;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/mcp"), Extract<"POST", keyof typeof import("./src/routes/mcp")>>>;
+      $DELETE: FileRouteLazyRef<Pick<typeof import("./src/routes/mcp"), Extract<"DELETE", keyof typeof import("./src/routes/mcp")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/mcp"), Extract<"GET", keyof typeof import("./src/routes/mcp")>>>;
       $$route?: undefined;
     },
     {
