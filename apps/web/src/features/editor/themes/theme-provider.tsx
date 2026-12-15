@@ -13,28 +13,35 @@ import type { AccountSettingsStore } from "~/features/settings/settings.function
 import { loadAccountId } from "~/lib/auth/flows";
 
 import {
+  activeMode,
   defaultAppearance,
-  selectedTheme,
+  slotSource,
   type Appearance,
 } from "./appearance";
 import { applyPageTheme, pageThemeProperties } from "./page-theme";
-import { catalogTheme, resolveTheme, type ThemeDefinition } from "./themes";
+import type { Mode } from "./roles";
+import { resolveVariant, type ResolvedTheme } from "./themes";
 
-function initialColors(id: "githubLight" | "githubDark") {
-  const properties = pageThemeProperties(resolveTheme(catalogTheme(id)));
+function initialColors(mode: Mode) {
+  const properties = pageThemeProperties(
+    resolveVariant(slotSource(defaultAppearance, mode)),
+  );
   return Object.entries(properties)
     .map(([name, value]) => `${name}:${value}`)
     .join(";");
 }
 
-const systemColors = `:root{${initialColors("githubLight")}}@media(prefers-color-scheme: dark){:root{${initialColors("githubDark")}}}`;
+const systemColors = `:root{${initialColors("light")}}@media(prefers-color-scheme: dark){:root{${initialColors("dark")}}}`;
 
 type ThemeContextValue = {
+  /** Whether the system prefers dark. */
   dark: () => boolean;
-  theme: () => ReturnType<typeof resolveTheme>;
+  theme: () => ResolvedTheme;
+  /** The saved appearance. */
   appearance: () => Appearance;
   store: () => AccountSettingsStore | undefined;
-  preview: (theme: ThemeDefinition | undefined) => void;
+  /** Shows another appearance on the page until it's cleared, without saving it. */
+  preview: (appearance: Appearance | undefined) => void;
 };
 
 const ThemeContext = createContext<ThemeContextValue>();
@@ -45,16 +52,16 @@ export function useTheme() {
   return context;
 }
 
-export function ThemeProvider(props: ParentProps) {
+export function ThemeProvider(
+  props: ParentProps<{ store?: AccountSettingsStore }>,
+) {
   const [dark, setDark] = createSignal(false);
   const [appearance, setAppearance] = createSignal(defaultAppearance);
   const [store, setStore] = createSignal<AccountSettingsStore>();
-  const [preview, setPreview] = createSignal<ThemeDefinition>();
+  const [preview, setPreview] = createSignal<Appearance>();
   const theme = createMemo(() => {
-    const { selection, customThemes } = appearance();
-    return resolveTheme(
-      preview() ?? selectedTheme(selection, dark(), customThemes),
-    );
+    const shown = preview() ?? appearance();
+    return resolveVariant(slotSource(shown, activeMode(shown.scheme, dark())));
   });
 
   onSettled(() => {
@@ -66,10 +73,10 @@ export function ThemeProvider(props: ParentProps) {
   });
 
   createEffect(
-    () => loadAccountId(),
+    () => (props.store ? undefined : loadAccountId()),
     (id) => {
       const account = id ? holdAccountSettings(id) : undefined;
-      const settings = account?.account.store;
+      const settings = props.store ?? account?.account.store;
       const sync = () => {
         setAppearance(settings?.get().appearance ?? defaultAppearance);
         setStore(settings?.isLoaded() ? settings : undefined);

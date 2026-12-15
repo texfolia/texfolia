@@ -1,136 +1,249 @@
 import * as v from "valibot";
 
 import {
-  catalogTheme,
-  contrast,
-  isThemeId,
-  type ThemeDefinition,
-  type ThemeId,
-} from "./themes";
+  defaultVariants,
+  isCustomId,
+  isVariantId,
+  presetVariant,
+  type CustomId,
+  type SlotId,
+  type VariantId,
+} from "./catalog";
+import { contrast, hex, isHex, type Hex } from "./color";
+import { roleKeys, type Mode, type Palette } from "./roles";
+import type { ThemeSource } from "./themes";
 
-const color = v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i));
-const customId = v.custom<`custom-${string}`>(
-  (id) => typeof id === "string" && /^custom-[a-f0-9-]{36}$/.test(id),
+export type Scheme = "system" | Mode;
+
+const hexSchema = v.pipe(
+  v.string(),
+  v.toLowerCase(),
+  v.check((value) => isHex(value)),
+  v.transform((value) => value as Hex),
 );
-export const themeLimit = 12;
-export const customThemeSchema = v.pipe(
-  v.object({
-    id: customId,
-    name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(40)),
-    background: color,
-    foreground: color,
-    accent: color,
-    syntax: color,
-  }),
-  v.check((theme) => !lowContrast(theme)),
-);
-
-export type CustomTheme = v.InferOutput<typeof customThemeSchema>;
-
-export function lowContrast(
-  theme: Record<"background" | "foreground" | "accent" | "syntax", string>,
-) {
-  return (["foreground", "accent", "syntax"] as const).find(
-    (key) => contrast(theme[key], theme.background) < 4.5,
+const colorsSchema = v.record(v.picklist(roleKeys), hexSchema);
+const preset = (mode: Mode) =>
+  v.custom<VariantId>(
+    (id) => isVariantId(id) && presetVariant(id).mode === mode,
   );
-}
+const slot = (mode: Mode) =>
+  v.union([preset(mode), v.literal(`custom/${mode}` satisfies CustomId)]);
+const customVariant = (mode: Mode) =>
+  v.object({ base: preset(mode), colors: colorsSchema });
 
-const selectionSchema = v.variant("kind", [
-  v.object({ kind: v.literal("system") }),
-  v.object({ kind: v.literal("theme"), id: v.custom<ThemeId>(isThemeId) }),
-  v.object({ kind: v.literal("custom"), id: customId }),
-]);
-const customThemes = v.optional(
-  v.pipe(
-    v.array(customThemeSchema),
-    v.maxLength(themeLimit),
-    v.check(
-      (items) => new Set(items.map((item) => item.id)).size === items.length,
-    ),
-  ),
-);
-const pdfMode = v.optional(v.picklist(["original", "match"]), "original");
-
-export const appearanceSchema = v.pipe(
+const currentSchema = v.pipe(
   v.object({
-    selection: selectionSchema,
-    customThemes,
-    pdfMode,
+    scheme: v.picklist(["system", "light", "dark"]),
+    light: slot("light"),
+    dark: slot("dark"),
+    custom: v.optional(
+      v.object({ light: customVariant("light"), dark: customVariant("dark") }),
+    ),
   }),
   v.check(
-    ({ selection, customThemes }) =>
-      selection.kind !== "custom" ||
-      !!customThemes?.some((t) => t.id === selection.id),
+    (appearance) =>
+      !!appearance.custom ||
+      (!isCustomId(appearance.light) && !isCustomId(appearance.dark)),
   ),
 );
 
-export type Appearance = v.InferOutput<typeof appearanceSchema>;
+export type Appearance = v.InferOutput<typeof currentSchema>;
+export type CustomVariant = NonNullable<Appearance["custom"]>[Mode];
+
 export const defaultAppearance: Appearance = {
-  selection: { kind: "system" },
-  pdfMode: "original",
+  scheme: "system",
+  light: defaultVariants.light,
+  dark: defaultVariants.dark,
 };
+
+const legacyIds: Record<string, string> = {
+  dracula: "dracula/dark",
+  githubDark: "github/dark",
+  githubLight: "github/light",
+  gruvboxDark: "gruvbox/dark",
+  gruvboxLight: "gruvbox/light",
+  nord: "nord/dark",
+  solarizedDark: "solarized/dark",
+  solarizedLight: "solarized/light",
+  tokyoNight: "tokyo-night/night",
+  tokyoNightDay: "tokyo-night/day",
+  vscodeDark: "vs-code/dark",
+  vscodeLight: "vs-code/light",
+  catppuccinLatte: "catppuccin/latte",
+  catppuccinFrappe: "catppuccin/frappe",
+  catppuccinMacchiato: "catppuccin/macchiato",
+  catppuccinMocha: "catppuccin/mocha",
+  midnight: "midnight/dark",
+  evergreen: "evergreen/dark",
+  plum: "plum/dark",
+  parchment: "parchment/light",
+  glacier: "glacier/light",
+  sage: "sage/light",
+};
+
+/** Saved before light and dark had their own themes: one pick, 4-color customs. */
+const legacySchema = v.pipe(
+  v.object({
+    selection: v.object({
+      kind: v.picklist(["system", "theme", "custom"]),
+      id: v.optional(v.string()),
+    }),
+    customThemes: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          background: hexSchema,
+          foreground: hexSchema,
+          accent: hexSchema,
+          syntax: hexSchema,
+        }),
+      ),
+    ),
+  }),
+  v.transform(({ selection, customThemes }): Appearance => {
+    const id = legacyIds[selection.id ?? ""];
+    if (selection.kind === "theme" && isVariantId(id)) {
+      const mode = presetVariant(id).mode;
+      return { ...defaultAppearance, scheme: mode, [mode]: id };
+    }
+    const theme = customThemes?.find((item) => item.id === selection.id);
+    if (selection.kind !== "custom" || !theme) return defaultAppearance;
+    const white = hex("#ffffff");
+    const mode: Mode =
+      contrast(white, theme.background) >
+      contrast(hex("#000000"), theme.background)
+        ? "dark"
+        : "light";
+    const { background, foreground, accent, syntax } = theme;
+    return {
+      ...defaultAppearance,
+      scheme: mode,
+      [mode]: `custom/${mode}`,
+      custom: {
+        ...seedCustom(defaultAppearance),
+        [mode]: {
+          base: defaultVariants[mode],
+          colors: { background, foreground, accent, command: syntax },
+        },
+      },
+    };
+  }),
+);
+
+export const appearanceSchema = v.union([currentSchema, legacySchema]);
 
 export function parseSavedAppearance(value: unknown): Appearance {
   const saved = v.safeParse(appearanceSchema, value);
-  if (saved.success) return saved.output;
-  const fallback = v.safeParse(v.object({ pdfMode, customThemes }), value);
-  return fallback.success
-    ? { ...fallback.output, selection: { kind: "system" } }
-    : defaultAppearance;
+  return saved.success ? saved.output : defaultAppearance;
 }
 
-const definitions = new WeakMap<CustomTheme, ThemeDefinition>();
-export function customDefinition(theme: CustomTheme): ThemeDefinition {
-  let definition = definitions.get(theme);
-  if (!definition) {
-    const { id, name, background, foreground, accent, syntax } = theme;
-    definition = {
-      id,
-      name,
-      mode:
-        contrast("#fff", background) > contrast("#000", background)
-          ? "dark"
-          : "light",
-      settings: { background, foreground, caret: accent, syntax },
+export function slotMode(id: SlotId): Mode {
+  if (isCustomId(id)) return id === "custom/light" ? "light" : "dark";
+  return presetVariant(id).mode;
+}
+
+export function activeMode(scheme: Scheme, systemDark: boolean): Mode {
+  if (scheme !== "system") return scheme;
+  return systemDark ? "dark" : "light";
+}
+
+/** The custom variants, or, before there are any, ones that start from the current picks. */
+export function seedCustom(
+  appearance: Appearance,
+): NonNullable<Appearance["custom"]> {
+  if (appearance.custom) return appearance.custom;
+  const start = (mode: Mode) => {
+    const id = appearance[mode];
+    return {
+      base: isCustomId(id) ? defaultVariants[mode] : id,
+      colors: {},
     };
-    definitions.set(theme, definition);
+  };
+  return { light: start("light"), dark: start("dark") };
+}
+
+const customSources = new WeakMap<CustomVariant, ThemeSource>();
+
+export function customSource(custom: CustomVariant, mode: Mode): ThemeSource {
+  let source = customSources.get(custom);
+  if (!source) {
+    const base = presetVariant(custom.base);
+    source = {
+      id: `custom/${mode}`,
+      mode,
+      colors: { ...base.colors, ...custom.colors },
+    };
+    customSources.set(custom, source);
   }
-  return definition;
+  return source;
 }
 
-export function selectedTheme(
-  selection: Appearance["selection"],
-  dark: boolean,
-  custom: readonly CustomTheme[] = [],
-): ThemeDefinition {
-  if (selection.kind === "theme") return catalogTheme(selection.id);
-  if (selection.kind === "custom") {
-    const theme = custom.find((item) => item.id === selection.id);
-    if (theme) return customDefinition(theme);
-  }
-  return catalogTheme(dark ? "githubDark" : "githubLight");
+export function slotSource(appearance: Appearance, mode: Mode): ThemeSource {
+  const id = appearance[mode];
+  if (!isCustomId(id)) return presetVariant(id);
+  return customSource(seedCustom(appearance)[mode], mode);
 }
 
-function fullHex(color: string) {
-  return color.length === 4 ? color.replace(/[a-f0-9]/gi, "$&$&") : color;
-}
-
-export function copyPalette(theme: ThemeDefinition): CustomTheme {
-  const { background, foreground, caret, syntax } = theme.settings;
-  const fallback =
-    contrast("#fff", background) > contrast("#000", background)
-      ? "#ffffff"
-      : "#000000";
-  const text =
-    contrast(foreground, background) >= 4.5 ? fullHex(foreground) : fallback;
-  const accent =
-    caret && contrast(caret, background) >= 4.5 ? fullHex(caret) : text;
+/** Uses a variant for its mode, and shows it now unless the scheme follows the system. */
+export function chooseVariant(appearance: Appearance, id: SlotId): Appearance {
+  const mode = slotMode(id);
   return {
-    id: `custom-${crypto.randomUUID()}`,
-    name: `${theme.name} copy`.slice(0, 40),
-    background: fullHex(background),
-    foreground: text,
-    accent,
-    syntax: fullHex(syntax),
+    ...appearance,
+    scheme: appearance.scheme === "system" ? "system" : mode,
+    [mode]: id,
+    custom: isCustomId(id) ? seedCustom(appearance) : appearance.custom,
+  };
+}
+
+/** Changes one custom variant, and uses it for its mode. */
+export function editCustom(
+  appearance: Appearance,
+  mode: Mode,
+  change: (variant: CustomVariant) => CustomVariant,
+): Appearance {
+  const custom = seedCustom(appearance);
+  return {
+    ...appearance,
+    [mode]: `custom/${mode}`,
+    custom: { ...custom, [mode]: change(custom[mode]) },
+  };
+}
+
+const themeFileSchema = v.object({
+  texfolia: v.literal("theme"),
+  version: v.literal(1),
+  light: colorsSchema,
+  dark: colorsSchema,
+});
+
+/** Both custom palettes in full, so a file stands alone on another account. */
+export function exportTheme(palettes: Record<Mode, Palette>): string {
+  return `${JSON.stringify(
+    {
+      texfolia: "theme",
+      version: 1,
+      light: palettes.light,
+      dark: palettes.dark,
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+/** The custom variants a theme file describes, or undefined when it isn't one. */
+export function importTheme(
+  text: string,
+): NonNullable<Appearance["custom"]> | undefined {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const file = v.safeParse(themeFileSchema, json);
+  if (!file.success) return undefined;
+  return {
+    light: { base: defaultVariants.light, colors: file.output.light },
+    dark: { base: defaultVariants.dark, colors: file.output.dark },
   };
 }
