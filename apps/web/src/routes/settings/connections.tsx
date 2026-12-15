@@ -10,17 +10,17 @@ import {
 } from "@ui-sdk/solid/alert-dialog";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
+import {
+  loadConnections,
+  removeConnectedApp,
+} from "~/data/settings/connections";
 import {
   gitProvider,
   hasRepositoryAccess,
   isGitProvider,
 } from "~/features/git/providers";
-import {
-  loadConnections,
-  removeConnectedApp,
-} from "~/features/settings/connections";
-import { SettingsFrame } from "~/features/settings/settings-frame";
 import { authClient } from "~/lib/auth/client";
 
 import styles from "~/styles/settings.module.css";
@@ -288,7 +288,11 @@ export default function Connections() {
                 <AlertDialogClose disabled={pending()}>
                   Keep connected
                 </AlertDialogClose>
-                <Button disabled={pending()} onClick={() => remove(target)}>
+                <Button
+                  data-agent-confirm="Removes this connection's access to your account"
+                  disabled={pending()}
+                  onClick={() => remove(target)}
+                >
                   Disconnect
                 </Button>
               </div>

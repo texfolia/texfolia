@@ -3,16 +3,16 @@ import { useHead } from "@solidjs/web";
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { PrepaidBilling } from "~/components/settings/prepaid-billing";
+import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { loadBilling, saveOrganizationCap } from "~/data/settings/billing";
 import { plans } from "~/features/billing/plans";
 import {
   isPaymentIssue,
   subscriptionStatusLabel,
 } from "~/features/billing/subscription-status";
-import { loadBilling, saveOrganizationCap } from "~/features/settings/billing";
-import { PrepaidBilling } from "~/features/settings/prepaid-billing";
-import { SettingsFrame } from "~/features/settings/settings-frame";
 import { authClient } from "~/lib/auth/client";
 
 import styles from "~/styles/settings.module.css";

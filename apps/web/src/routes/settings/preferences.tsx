@@ -1,28 +1,28 @@
 import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Switch } from "~/components/ui/switch";
-import {
-  editorKeymapLabels,
-  editorKeymaps,
-} from "~/features/editor/keymaps/keymaps";
-import { useTheme } from "~/features/editor/themes/theme-provider";
-import { loadSettingsUser } from "~/features/settings/session";
 import {
   SettingsFrame,
   SettingsGroup,
   SettingsItem,
-} from "~/features/settings/settings-frame";
-import { SettingsSelect } from "~/features/settings/settings-select";
+} from "~/components/settings/settings-frame";
+import { SettingsSelect } from "~/components/settings/settings-select";
+import { ThemeSetting } from "~/components/settings/theme-setting";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Switch } from "~/components/ui/switch";
+import { loadSettingsUser } from "~/data/settings/session";
+import {
+  editorKeymapLabels,
+  editorKeymaps,
+} from "~/features/editor/keymaps/keymaps";
 import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 import {
   autoCompileDelays,
   editorFontSizes,
   editorLintDelays,
 } from "~/features/settings/settings.schema";
-import { ThemeSetting } from "~/features/settings/theme-setting";
+import { useTheme } from "~/providers/theme-provider";
 
 import styles from "~/styles/settings.module.css";
 

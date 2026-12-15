@@ -1,0 +1,36 @@
+@import "./layers.module.css";
+
+@layer components {
+  .approval {
+    @apply grid w-[min(26rem,calc(100vw-2rem))] gap-3 p-4;
+    background: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--hairline);
+    border-radius: calc(var(--ui-radius) * 2);
+    box-shadow: var(--ui-shadow);
+
+    & [data-slot="alert-dialog-title"] {
+      @apply m-0 text-[13px] leading-snug font-semibold;
+    }
+    & [data-slot="alert-dialog-description"] {
+      @apply text-muted-foreground m-0 text-[13px] leading-relaxed;
+    }
+  }
+
+  .approvalHeader {
+    @apply flex items-start gap-2.5;
+  }
+
+  .approvalIcon {
+    @apply text-primary grid size-6 shrink-0 place-items-center rounded-full;
+    background: color-mix(in oklab, var(--ui-primary) 16%, transparent);
+    & svg {
+      @apply size-3.5;
+      stroke-width: 1.75;
+    }
+  }
+
+  .approvalActions {
+    @apply flex justify-end gap-2 pt-1;
+  }
+}
