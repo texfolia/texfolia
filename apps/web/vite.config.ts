@@ -20,7 +20,7 @@ export default defineConfig({
       httpMethods: true,
     }),
     solid({
-      start: true,
+      start: { middleware: "./src/middleware.ts", renderMode: "async" },
       ssr: true,
       serverFunctions: true,
     }),

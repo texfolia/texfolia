@@ -2,16 +2,16 @@ import { useLocation } from "@solidjs/router";
 import { useHead } from "@solidjs/web";
 import { createMemo, For, Show } from "solid-js";
 
+import { SettingsFrame } from "~/components/settings/settings-frame";
+import { UsageControls } from "~/components/settings/usage-controls";
+import { UsageTable, usageUrl } from "~/components/settings/usage-table";
+import { loadUsage } from "~/data/settings/usage";
 import { usagePeriods } from "~/features/billing/usage-analytics";
 import {
   formatCompactNumber,
   formatHitRate,
   formatUsd,
 } from "~/features/billing/usage-format";
-import { SettingsFrame } from "~/features/settings/settings-frame";
-import { loadUsage } from "~/features/settings/usage";
-import { UsageControls } from "~/features/settings/usage-controls";
-import { UsageTable, usageUrl } from "~/features/settings/usage-table";
 
 import dashboard from "~/styles/dashboard.module.css";
 import styles from "~/styles/settings.module.css";

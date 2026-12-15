@@ -45,20 +45,3 @@ export type WebHttpHandler<Param extends string = never> = (input: {
   context: WebRequestContext;
   params: Record<Param, string>;
 }) => Response | Promise<Response>;
-
-export type WebApiEvent = {
-  request: Request;
-  context: WebRequestContext;
-  params?: Record<string, string>;
-};
-
-export function apiHandler<Param extends string = never>(
-  handler: WebHttpHandler<Param>,
-) {
-  return (event: WebApiEvent) =>
-    handler({
-      request: event.request,
-      context: event.context,
-      params: event.params ?? {},
-    });
-}

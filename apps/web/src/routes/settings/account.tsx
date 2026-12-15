@@ -1,14 +1,14 @@
 import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { loadSettingsUser } from "~/features/settings/session";
 import {
   SettingsFrame,
   SettingsGroup,
   SettingsItem,
-} from "~/features/settings/settings-frame";
+} from "~/components/settings/settings-frame";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { loadSettingsUser } from "~/data/settings/session";
 import { authClient } from "~/lib/auth/client";
 
 import styles from "~/styles/settings.module.css";

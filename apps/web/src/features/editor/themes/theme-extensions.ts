@@ -5,157 +5,86 @@ import {
 } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
-import { dracula } from "@uiw/codemirror-theme-dracula";
-import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
-import { gruvboxDark, gruvboxLight } from "@uiw/codemirror-theme-gruvbox-dark";
-import { nord } from "@uiw/codemirror-theme-nord";
-import { solarizedDark, solarizedLight } from "@uiw/codemirror-theme-solarized";
-import { tokyoNight } from "@uiw/codemirror-theme-tokyo-night";
-import { tokyoNightDay } from "@uiw/codemirror-theme-tokyo-night-day";
-import { vscodeDark, vscodeLight } from "@uiw/codemirror-theme-vscode";
+import { tags, type Tag } from "@lezer/highlight";
+import { latexTags } from "@texfolia/codemirror-lang-latex";
 
-import type { ClassicThemeId } from "./theme-catalog";
-import {
-  catalogTheme,
-  isThemeId,
-  type resolveTheme,
-  type ThemeDefinition,
-  type ThemeId,
-} from "./themes";
+import { mix, withAlpha } from "./color";
+import { roleList, type TagName } from "./roles";
+import type { ResolvedTheme } from "./themes";
 
-const classicExtensions: Record<ClassicThemeId, Extension> = {
-  dracula,
-  githubDark,
-  githubLight,
-  gruvboxDark,
-  gruvboxLight,
-  nord,
-  solarizedDark,
-  solarizedLight,
-  tokyoNight,
-  tokyoNightDay,
-  vscodeDark,
-  vscodeLight,
-};
+function lezerTag(name: TagName): Tag {
+  return name.startsWith("latex.")
+    ? latexTags[name.slice("latex.".length) as keyof typeof latexTags]
+    : (tags[name as keyof typeof tags] as Tag);
+}
 
-function createThemeExtension(
-  definition: ThemeDefinition,
-  styles: readonly TagStyle[],
-): Extension {
-  const { settings, mode } = definition;
-  const gutters: Record<string, string> = {};
-  if (settings.gutterBackground)
-    gutters.backgroundColor = settings.gutterBackground;
-  if (settings.gutterForeground) gutters.color = settings.gutterForeground;
-  if (settings.gutterBorder) gutters.borderRightColor = settings.gutterBorder;
+const syntaxRoles = roleList.filter((role) => role.tags);
 
-  const activeLineGutter: Record<string, string> = {};
-  if (settings.gutterActiveForeground)
-    activeLineGutter.color = settings.gutterActiveForeground;
-  if (settings.lineHighlight)
-    activeLineGutter.backgroundColor = settings.lineHighlight;
-
-  const rules: Record<string, Record<string, string>> = {
-    "&": {
-      backgroundColor: settings.background,
-      color: settings.foreground,
+function createEditorTheme({ mode, colors }: ResolvedTheme): Extension {
+  const selectionBg = mix(
+    colors.primary,
+    colors.background,
+    mode === "dark" ? 0.3 : 0.18,
+  );
+  const selection = { background: `${selectionBg} !important` };
+  const styles: TagStyle[] = [
+    ...syntaxRoles.map((role) => ({
+      tag: role.tags!.map(lezerTag),
+      color: colors[role.key],
+    })),
+    { tag: tags.heading, color: colors.keyword, fontWeight: "bold" },
+    {
+      tag: [tags.link, tags.url],
+      color: colors.primary,
+      textDecoration: "underline",
     },
-    ".cm-gutters": gutters,
-    ".cm-activeLineGutter": activeLineGutter,
-  };
-  if (settings.caret) {
-    rules[".cm-content"] = { caretColor: settings.caret };
-    rules[".cm-cursor, .cm-dropCursor"] = { borderLeftColor: settings.caret };
-  }
-  if (settings.lineHighlight)
-    rules[".cm-activeLine"] = { backgroundColor: settings.lineHighlight };
-  if (settings.selection)
-    rules[
-      "&.cm-focused .cm-selectionBackground, & .cm-line::selection, & .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection"
-    ] = { background: `${settings.selection} !important` };
-  if (settings.selectionMatch)
-    rules["& .cm-selectionMatch"] = {
-      backgroundColor: settings.selectionMatch,
-    };
-
+    { tag: tags.strong, fontWeight: "bold" },
+    { tag: tags.emphasis, fontStyle: "italic" },
+    { tag: tags.strikethrough, textDecoration: "line-through" },
+    { tag: tags.invalid, color: colors.destructive },
+  ];
   return [
-    EditorView.theme(rules, { dark: mode === "dark" }),
+    EditorView.theme(
+      {
+        "&": { backgroundColor: colors.background, color: colors.foreground },
+        "&.cm-focused": { outline: "none" },
+        ".cm-content": { caretColor: colors.primary },
+        ".cm-cursor, .cm-dropCursor": { borderLeftColor: colors.primary },
+        "&.cm-focused .cm-selectionBackground, & .cm-line::selection, & .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection":
+          selection,
+        "& .cm-selectionMatch": {
+          backgroundColor: withAlpha(selectionBg, 0.5),
+        },
+        ".cm-activeLine": { backgroundColor: colors.muted },
+        ".cm-gutters": {
+          backgroundColor: colors.background,
+          color: colors.mutedForeground,
+          borderRightColor: colors.border,
+        },
+        ".cm-activeLineGutter": {
+          backgroundColor: colors.muted,
+          color: colors.foreground,
+        },
+        ".cm-panels, .cm-tooltip": {
+          backgroundColor: colors.muted,
+          color: colors.foreground,
+          borderColor: colors.border,
+        },
+      },
+      { dark: mode === "dark" },
+    ),
     syntaxHighlighting(HighlightStyle.define(styles)),
   ];
 }
 
-const extensions = new Map<ThemeId, Extension>();
+const editorThemes = new WeakMap<ResolvedTheme, Extension>();
 
-function paletteExtension(definition: ThemeDefinition) {
-  const { foreground, background, caret, syntax } = definition.settings;
-  const muted = `color-mix(in srgb, ${foreground} 78%, ${background})`;
-  return createThemeExtension(
-    {
-      ...definition,
-      settings: {
-        ...definition.settings,
-        gutterBackground: background,
-        gutterForeground: muted,
-        lineHighlight: `color-mix(in srgb, ${foreground} 5%, ${background})`,
-        selection: `color-mix(in srgb, ${caret} 25%, ${background})`,
-      },
-    },
-    [
-      {
-        tag: [t.keyword, t.typeName, t.tagName, t.heading, t.link],
-        color: syntax,
-      },
-      {
-        tag: t.string,
-        color: definition.settings.string ?? caret,
-      },
-      { tag: t.number, color: definition.settings.number ?? caret },
-      {
-        tag: [t.atom, t.variableName, t.meta],
-        color: caret,
-      },
-      { tag: [t.comment, t.bracket], color: muted },
-      { tag: t.strong, fontWeight: "bold" },
-      { tag: t.emphasis, fontStyle: "italic" },
-      { tag: t.invalid, textDecoration: "underline wavy" },
-    ],
-  );
-}
-
-export function themeExtension(id: ThemeId): Extension {
-  let extension = extensions.get(id);
-  if (!extension) {
-    extension = Object.hasOwn(classicExtensions, id)
-      ? classicExtensions[id as ClassicThemeId]
-      : paletteExtension(catalogTheme(id));
-    extensions.set(id, extension);
-  }
-  return extension;
-}
-
-const editorThemes = new WeakMap<ReturnType<typeof resolveTheme>, Extension>();
-
-/** The editor's look for an app theme. The same theme gives the same value. */
-export function editorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
+/** The editor's look for a theme. The same theme gives the same value. */
+export function editorTheme(theme: ResolvedTheme): Extension {
   let extension = editorThemes.get(theme);
   if (!extension) {
     extension = createEditorTheme(theme);
     editorThemes.set(theme, extension);
   }
   return extension;
-}
-
-function createEditorTheme(theme: ReturnType<typeof resolveTheme>): Extension {
-  return [
-    isThemeId(theme.id) ? themeExtension(theme.id) : paletteExtension(theme),
-    EditorView.theme({
-      "&.cm-focused": { outline: "none" },
-      ".cm-panels, .cm-tooltip": {
-        backgroundColor: theme.variables["--popover"],
-        color: theme.variables["--foreground"],
-        borderColor: theme.variables["--border"],
-      },
-    }),
-  ];
 }

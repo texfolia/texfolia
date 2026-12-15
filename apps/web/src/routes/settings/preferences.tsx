@@ -1,28 +1,25 @@
 import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Switch } from "~/components/ui/switch";
-import {
-  editorKeymapLabels,
-  editorKeymaps,
-} from "~/features/editor/keymaps/keymaps";
-import { useTheme } from "~/features/editor/themes/theme-provider";
-import { loadSettingsUser } from "~/features/settings/session";
 import {
   SettingsFrame,
   SettingsGroup,
   SettingsItem,
-} from "~/features/settings/settings-frame";
-import { SettingsSelect } from "~/features/settings/settings-select";
+} from "~/components/settings/settings-frame";
+import { SettingsSelect } from "~/components/settings/settings-select";
+import { Button } from "~/components/ui/button";
+import { Switch } from "~/components/ui/switch";
+import { loadSettingsUser } from "~/data/settings/session";
+import {
+  editorKeymapLabels,
+  editorKeymaps,
+} from "~/features/editor/keymaps/keymaps";
 import type { AccountSettingsStore } from "~/features/settings/settings.functions";
 import {
   autoCompileDelays,
-  editorFontSizes,
   editorLintDelays,
 } from "~/features/settings/settings.schema";
-import { ThemeSetting } from "~/features/settings/theme-setting";
+import { useTheme } from "~/providers/theme-provider";
 
 import styles from "~/styles/settings.module.css";
 
@@ -53,9 +50,6 @@ function PreferencesForm(props: { store: AccountSettingsStore }) {
         ...current,
         editor: {
           ...current.editor,
-          fontSize: Number(form.get("fontSize")),
-          wrapLines: form.has("wrapLines"),
-          equationPreview: form.has("equationPreview"),
           keymap:
             editorKeymaps.find((key) => key === form.get("keymap")) ??
             current.editor.keymap,
@@ -93,25 +87,6 @@ function PreferencesForm(props: { store: AccountSettingsStore }) {
       }}
     >
       <SettingsGroup title="Editor">
-        <SettingsItem label="Source editor font size">
-          <div class="relative w-24 shrink-0">
-            <Input
-              class="pe-9 tabular-nums"
-              name="fontSize"
-              type="number"
-              min={editorFontSizes.min}
-              max={editorFontSizes.max}
-              defaultValue={String(settings().editor.fontSize)}
-              required
-            />
-            <span
-              class="text-muted-foreground pointer-events-none absolute inset-y-0 end-3 flex items-center text-xs"
-              aria-hidden="true"
-            >
-              px
-            </span>
-          </div>
-        </SettingsItem>
         <SettingsSelect
           name="keymap"
           label="Editor keymap"
@@ -125,21 +100,6 @@ function PreferencesForm(props: { store: AccountSettingsStore }) {
           current={String(settings().editor.lintDelay)}
           options={lintOptions}
         />
-        <SettingsItem label="Wrap long lines">
-          <Switch
-            name="wrapLines"
-            defaultChecked={settings().editor.wrapLines}
-          />
-        </SettingsItem>
-        <SettingsItem
-          label="Inline equation preview"
-          description="Show rendered math next to the equation under your cursor."
-        >
-          <Switch
-            name="equationPreview"
-            defaultChecked={settings().editor.equationPreview}
-          />
-        </SettingsItem>
       </SettingsGroup>
       <SettingsGroup title="Compilation">
         <SettingsItem label="Compile on save">
@@ -182,14 +142,7 @@ export default function Preferences() {
         keyed
         fallback={<p role="status">Loading preferences…</p>}
       >
-        {(account) => (
-          <>
-            <SettingsGroup title="Appearance">
-              <ThemeSetting />
-            </SettingsGroup>
-            <PreferencesForm store={account} />
-          </>
-        )}
+        {(account) => <PreferencesForm store={account} />}
       </Show>
     </SettingsFrame>
   );

@@ -72,14 +72,6 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
-      path: "/api/auth/";
-      page: false;
-      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/index"), Extract<"GET", keyof typeof import("./src/routes/api/auth/index")>>>;
-      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/index"), Extract<"POST", keyof typeof import("./src/routes/api/auth/index")>>>;
-      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/auth/index"), Extract<"GET", keyof typeof import("./src/routes/api/auth/index")>>>;
-      $$route?: undefined;
-    },
-    {
       path: "/api/collaboration/:projectId";
       page: false;
       $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/collaboration/[projectId]"), Extract<"GET", keyof typeof import("./src/routes/api/collaboration/[projectId]")>>>;
@@ -214,6 +206,12 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/settings/appearance";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/settings/appearance"), Extract<"default", keyof typeof import("./src/routes/settings/appearance")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/settings/billing";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/settings/billing"), Extract<"default", keyof typeof import("./src/routes/settings/billing")>>>;
@@ -265,6 +263,8 @@ declare module "virtual:file-routes" {
       path: "/share/:token";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/share/[token]"), Extract<"default", keyof typeof import("./src/routes/share/[token]")>>>;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/share/[token]"), Extract<"GET", keyof typeof import("./src/routes/share/[token]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/share/[token]"), Extract<"GET", keyof typeof import("./src/routes/share/[token]")>>>;
       $$route?: undefined;
     },
     {
@@ -363,6 +363,8 @@ declare module "virtual:file-routes" {
       id: "/share/:token";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/share/[token]"), Extract<"default", keyof typeof import("./src/routes/share/[token]")>>>;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/share/[token]"), Extract<"GET", keyof typeof import("./src/routes/share/[token]")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/share/[token]"), Extract<"GET", keyof typeof import("./src/routes/share/[token]")>>>;
       $$route?: undefined;
       children?: undefined;
     },
@@ -396,6 +398,14 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/project/[projectId]"), Extract<"default", keyof typeof import("./src/routes/project/[projectId]")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/project/[projectId]"), Extract<"route", keyof typeof import("./src/routes/project/[projectId]")>>>;
+      children?: undefined;
+    },
+    {
+      path: "/settings/appearance";
+      id: "/settings/appearance";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/settings/appearance"), Extract<"default", keyof typeof import("./src/routes/settings/appearance")>>>;
+      $$route?: undefined;
       children?: undefined;
     },
     {

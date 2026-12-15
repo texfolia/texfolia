@@ -1,4 +1,4 @@
 import { handlers } from "~/features/compile/public-http.server";
-import { apiHandler } from "~/lib/web-request.server";
+import { apiRoute } from "~/lib/api-route.server";
 
-export const POST = apiHandler(handlers.POST);
+export const POST = apiRoute(handlers.POST);

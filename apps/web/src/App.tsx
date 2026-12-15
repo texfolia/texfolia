@@ -3,7 +3,8 @@ import { useLocation } from "@solidjs/router";
 import { HotkeysProvider } from "@tanstack/solid-hotkeys";
 import { Loading, Show, type ParentProps } from "solid-js";
 
-import { ThemeProvider } from "~/features/editor/themes/theme-provider";
+import { AgentApprovals } from "~/components/agent/agent-approvals";
+import { ThemeProvider } from "~/providers/theme-provider";
 import { Router } from "~/router";
 
 import "./App.css";
@@ -27,6 +28,7 @@ export default function App() {
           {(props) => (
             <Loading fallback="Loading…">
               <PageSurface>{props.children}</PageSurface>
+              <AgentApprovals />
             </Loading>
           )}
         </Router>

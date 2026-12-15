@@ -3,8 +3,8 @@ import { useHead } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import { Button } from "~/components/ui/button";
+import { loadInvitation } from "~/data/auth/flows";
 import { authClient } from "~/lib/auth/client";
-import { loadInvitation } from "~/lib/auth/flows";
 
 export default function Invitation() {
   useHead({

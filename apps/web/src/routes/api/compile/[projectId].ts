@@ -1,6 +1,6 @@
 import { handlers } from "~/features/compile/project-compile-http.server";
-import { apiHandler } from "~/lib/web-request.server";
+import { apiRoute } from "~/lib/api-route.server";
 
-export const GET = apiHandler(handlers.GET);
-export const POST = apiHandler(handlers.POST);
-export const PATCH = apiHandler(handlers.PATCH);
+export const GET = apiRoute(handlers.GET);
+export const POST = apiRoute(handlers.POST);
+export const PATCH = apiRoute(handlers.PATCH);

@@ -1,31 +1,47 @@
-import type { resolveTheme } from "./themes";
-
-type ResolvedTheme = ReturnType<typeof resolveTheme>;
+import { extreme, hex, mix, readable } from "./color";
+import { roleList } from "./roles";
+import type { ResolvedTheme } from "./themes";
 
 /** ui-sdk's tokens, each following one of the app's semantic tokens. */
 const uiTokens = {
-  "--ui-background": "--background",
-  "--ui-foreground": "--foreground",
-  "--ui-muted": "--muted",
-  "--ui-muted-foreground": "--muted-foreground",
-  "--ui-border": "--border",
-  "--ui-input": "--input",
-  "--ui-primary": "--primary",
-  "--ui-primary-foreground": "--primary-foreground",
-  "--ui-destructive": "--destructive",
-  "--ui-ring": "--ring",
-  "--ui-overlay": "--overlay",
-} as const;
+  "--ui-background": "var(--background)",
+  "--ui-foreground": "var(--foreground)",
+  "--ui-muted": "var(--muted)",
+  "--ui-muted-foreground": "var(--muted-foreground)",
+  "--ui-border": "var(--border)",
+  "--ui-input": "var(--input)",
+  "--ui-primary": "var(--primary)",
+  "--ui-primary-foreground": "var(--primary-foreground)",
+  "--ui-destructive": "var(--destructive)",
+  "--ui-ring": "var(--ring)",
+  "--ui-overlay": "rgb(0 0 0 / 0.1)",
+};
 
 /** Every custom property a theme sets on the page. */
 export function pageThemeProperties(
   theme: ResolvedTheme,
 ): Record<string, string> {
+  const { background, foreground } = theme.colors;
+  const fallback = extreme(background);
+  const status = (light: string, dark: string) =>
+    readable(
+      hex(theme.mode === "dark" ? dark : light),
+      background,
+      4.5,
+      fallback,
+    );
   return {
-    ...theme.variables,
     ...Object.fromEntries(
-      Object.entries(uiTokens).map(([ui, token]) => [ui, `var(${token})`]),
+      roleList.flatMap((role) =>
+        (role.vars ?? []).map((name) => [name, theme.colors[role.key]]),
+      ),
     ),
+    "--pdf-surround": mix(foreground, background, 0.09),
+    "--warning": status("#875900", "#d29922"),
+    "--success": status("#1a7f37", "#3fb950"),
+    "--info": status("#0961cc", "#58a6ff"),
+    "--highlight": "#f59e0b",
+    ...uiTokens,
   };
 }
 
