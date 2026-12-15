@@ -12,12 +12,12 @@ import {
   readAssistantThreads,
   type ThreadAction,
 } from "~/data/projects/assistant";
-import type { AiConfiguration } from "~/features/ai/schema";
+import type { AiConfiguration } from "~/lib/ai/schema";
 import {
   threadPageSize,
   type AssistantThread,
   type StoredMessage,
-} from "~/features/ai/threads";
+} from "~/lib/ai/threads";
 
 export type ThreadHistory = {
   thread: AssistantThread;

@@ -15,3 +15,10 @@ export function authSearch({ redirectTo, error }: Record<string, unknown>): {
     error: typeof error === "string" ? error : undefined,
   };
 }
+
+export function loginPath(redirectTo: string) {
+  const search = new URLSearchParams({
+    redirectTo: authSearch({ redirectTo }).redirectTo ?? "/projects",
+  });
+  return `/login?${search}`;
+}

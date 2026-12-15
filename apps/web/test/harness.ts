@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
 
-/** Sign-in settings createAuth requires (see src/lib/auth/auth-env.ts). */
+/** OAuth credentials required for non-local test origins. */
 export const authFixtureBindings: Record<string, string> = Object.fromEntries(
   ["GITHUB", "GOOGLE", "GITLAB", "MICROSOFT"].flatMap((provider) => [
     [`${provider}_CLIENT_ID`, "fixture"],

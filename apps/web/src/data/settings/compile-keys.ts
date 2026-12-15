@@ -1,16 +1,13 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
-import * as keys from "~/features/compile/keys.server";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+import { requireSession } from "~/lib/auth/session";
+import * as keys from "~/lib/compile/keys.server";
 
 async function compileKeySession() {
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect("/settings/compile-keys");
+  const { event, db, userId } = await requireSession("/settings/compile-keys");
   event.response?.headers.set("Cache-Control", "private, no-store");
-  const { db, auth } = event.locals.web;
-  return { event, db, auth, userId: session.user.id };
+  return { event, db, auth: event.locals.web.auth, userId };
 }
 
 function requireSameOrigin(request: Request) {

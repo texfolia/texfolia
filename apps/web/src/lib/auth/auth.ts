@@ -1,42 +1,31 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-
 import { apiKey } from "@better-auth/api-key";
 import { cimd } from "@better-auth/cimd";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { mcp } from "@better-auth/mcp";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
-import { lastLoginMethod } from "better-auth/plugins";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { jwt } from "better-auth/plugins/jwt";
 
 import type { Db } from "~/db";
 import * as schema from "~/db/schema";
+import { accountSettingsField } from "~/lib/auth/account-settings";
+import {
+  afterOrganizationAuth,
+  createOrganizationPlugin,
+} from "~/lib/auth/organization-auth";
+import {
+  assertAccountDeletable,
+  memberOrganizations,
+  notifyMemberRemoval,
+} from "~/lib/auth/organization-policy";
 import {
   assertBillingScope,
   createBillingPlugin,
   getLazyStripeClient,
-  isStripeAutomaticTaxEnabled,
-} from "~/features/billing/stripe";
-import { forgetCompilePlans } from "~/features/builds/plans.server";
-import { compileKeyPrefix } from "~/features/compile/keys";
-import {
-  createClientMetadataFetch,
-  mcpResource,
-  mcpScopes,
-} from "~/features/mcp/oauth";
-import {
-  deletionNotice,
-  type LiveProjects,
-  teamAccessNotice,
-} from "~/features/projects/live";
-import { accountSettingsField } from "~/lib/auth/account-settings";
-import {
-  afterOrganizationAuth,
-  beforeOrganizationAuth,
-  createOrganizationPlugin,
-} from "~/lib/auth/organization-auth";
-import { memberOrganizations, syncSeats } from "~/lib/auth/organization-policy";
+} from "~/lib/billing/stripe";
+import { forgetCompilePlans } from "~/lib/builds/plans.server";
+import { compileKeyPrefix } from "~/lib/compile/keys";
 import { type EmailMessage, sendEmail } from "~/lib/email/delivery";
 import {
   changeEmailConfirmationEmail,
@@ -44,13 +33,18 @@ import {
   signInCodeEmail,
   verifyEmailEmail,
 } from "~/lib/email/messages";
-
-import { readAuthEnv } from "./auth-env";
-
-// The Better Auth setup for TanStack Start and Drizzle, as in its docs:
-// https://better-auth.com/docs/integrations/tanstack. Each departure from the
-// defaults is commented where it is made; apps/web/ARCHITECTURE.md#authentication
-// lists them all.
+import {
+  createClientMetadataFetch,
+  mcpResource,
+  mcpScopes,
+} from "~/lib/mcp/oauth";
+import {
+  deletionNotice,
+  invalidateOrganizationAccess,
+  type LiveProjects,
+  teamAccessNotice,
+} from "~/lib/projects/live";
+import { env } from "~/server-env";
 
 // Loaded on first use because only Workers provide the binding module.
 async function deliver(message: EmailMessage) {
@@ -69,26 +63,18 @@ export const sessionOptions = {
   cookieCache: { enabled: true, maxAge: 5 * 60 },
 };
 
-// Better Auth reads the database itself before changing an account.
-const authoritativePaths = [
-  "/organization/",
-  "/subscription/",
-  "/revoke-session",
-  "/revoke-other-sessions",
-  "/revoke-sessions",
-];
-
 export const beforeAuth = createAuthMiddleware(async (ctx) => {
   assertBillingScope(ctx);
-  await beforeOrganizationAuth(ctx);
-  const cookie = ctx.headers?.get("cookie");
+  await assertAccountDeletable(ctx);
+  // These plugins use ordinary session middleware. Their query schemas can
+  // discard disableCookieCache, so omit the cached data but keep the token.
   if (
-    !cookie ||
-    !authoritativePaths.some((prefix) => ctx.path.startsWith(prefix))
+    !ctx.path.startsWith("/organization/") &&
+    !ctx.path.startsWith("/subscription/")
   )
     return;
-  // Without the cached session, the endpoint reads it from the database. A cached
-  // user can also lack the Stripe customer that another request just created.
+  const cookie = ctx.headers?.get("cookie");
+  if (!cookie) return;
   const cached = ctx.context.authCookies.sessionData.name;
   return {
     context: {
@@ -107,116 +93,69 @@ export const beforeAuth = createAuthMiddleware(async (ctx) => {
   };
 });
 
-export function createAfterAuth(
-  options: Parameters<typeof afterOrganizationAuth>[1],
+export const afterAuth = createAuthMiddleware(async (ctx) => {
+  // Browsers keep build files, which the next user must not find.
+  if (ctx.path === "/sign-out" || ctx.path === "/delete-user")
+    ctx.setHeader("Clear-Site-Data", '"cache"');
+  await afterOrganizationAuth(ctx);
+});
+
+export function createAuth(
+  db: Db,
+  live?: LiveProjects,
+  waitUntil?: (promise: Promise<unknown>) => void,
 ) {
-  return createAuthMiddleware(async (ctx) => {
-    // Browsers keep build files, which the next user must not find.
-    if (ctx.path === "/sign-out" || ctx.path === "/delete-user")
-      ctx.setHeader("Clear-Site-Data", '"cache"');
-    await afterOrganizationAuth(ctx, options);
-  });
-}
-
-/** The database, live projects, and background scheduler one request's auth calls use. */
-export type AuthRequest = {
-  db: Db;
-  live?: LiveProjects;
-  waitUntil?: (promise: Promise<unknown>) => void;
-};
-
-// Hooks that run before and after one change keep what they found here, so
-// concurrent requests on a shared instance don't see each other's.
-type AuthRequestState = AuthRequest & {
-  deleting: ReturnType<typeof deletionNotice>;
-  teams: ReturnType<typeof teamAccessNotice>;
-  // The organizations of an account being deleted.
-  leaving: string[];
-};
-
-function requestState(request: AuthRequest): AuthRequestState {
-  return {
-    ...request,
-    deleting: deletionNotice({ db: request.db, live: request.live }),
-    teams: teamAccessNotice({ db: request.db, live: request.live }),
-    leaving: [],
-  };
-}
-
-// Forwards every property read to the object `current` returns at that moment.
-function forward<T extends object>(current: () => T): T {
-  return new Proxy({} as T, {
-    get(_, key) {
-      const target = current();
-      const property: unknown = Reflect.get(target, key);
-      return typeof property === "function" ? property.bind(target) : property;
-    },
-    has: (_, key) => Reflect.has(current(), key),
-  });
-}
-
-const requests = new AsyncLocalStorage<AuthRequestState>();
-
-/**
- * Runs `run` with `request` as the database and live projects of the shared
- * instance from `sharedAuth`. Work that `run` starts, including a streamed
- * response body, keeps them.
- */
-export function withAuthRequest<T>(request: AuthRequest, run: () => T) {
-  return requests.run(requestState(request), run);
-}
-
-let shared: Auth | undefined;
-
-/**
- * One instance per isolate, as in the Better Auth docs: building one per
- * request costs a few milliseconds of CPU for its plugins and endpoints. A
- * Worker can't share a database connection between requests, so the instance
- * uses the one `withAuthRequest` sets (src/start.ts) and throws outside it.
- */
-export function sharedAuth(): Auth {
-  return (shared ??= configureAuth(() => {
-    const state = requests.getStore();
-    if (!state) throw new Error("Auth used outside withAuthRequest");
-    return state;
-  }));
-}
-
-/** An instance bound to one database, for work outside a request's scope. */
-export function createAuth(db: Db, live?: LiveProjects) {
-  const state = requestState({ db, live });
-  return configureAuth(() => state);
-}
-
-// Reads its secrets from process.env and throws if sign-in can't work.
-// BETTER_AUTH_URL is the app origin (https://app.texfolia.com in production),
-// where OAuth callbacks land.
-function configureAuth(current: () => AuthRequestState) {
-  const db = forward(() => current().db);
-  const env = readAuthEnv(process.env);
+  const deleting = deletionNotice({ db, live });
+  const teams = teamAccessNotice({ db, live });
+  let leaving: string[] = [];
   const baseURL = env.BETTER_AUTH_URL;
   const parsedBaseURL = new URL(baseURL);
-  const localTrustedOrigins =
-    parsedBaseURL.hostname === "localhost"
-      ? [
-          `${parsedBaseURL.protocol}//127.0.0.1${parsedBaseURL.port ? `:${parsedBaseURL.port}` : ""}`,
-        ]
-      : parsedBaseURL.hostname === "127.0.0.1"
-        ? [
-            `${parsedBaseURL.protocol}//localhost${parsedBaseURL.port ? `:${parsedBaseURL.port}` : ""}`,
-          ]
-        : undefined;
-  // Most requests never reach Stripe.
-  const stripeKey = process.env.STRIPE_SECRET_KEY!;
-  const stripeClient = getLazyStripeClient(stripeKey);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(
+    parsedBaseURL.hostname,
+  );
+  if (!env.BETTER_AUTH_SECRET?.trim())
+    throw new Error("Set BETTER_AUTH_SECRET");
+  if (
+    !local &&
+    env.BETTER_AUTH_SECRET.trim() ===
+      "local-development-secret-not-for-deployment"
+  )
+    throw new Error(
+      "BETTER_AUTH_SECRET is the public local default. Generate one with openssl rand -base64 32",
+    );
 
-  const deleting = forward(() => current().deleting);
-  const teams = forward(() => current().teams);
+  const socialProviders: NonNullable<BetterAuthOptions["socialProviders"]> = {};
+  for (const [name, clientId, clientSecret] of [
+    ["github", env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET],
+    ["google", env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET],
+    ["gitlab", env.GITLAB_CLIENT_ID, env.GITLAB_CLIENT_SECRET],
+    ["microsoft", env.MICROSOFT_CLIENT_ID, env.MICROSOFT_CLIENT_SECRET],
+  ] as const) {
+    if (local && !clientId && !clientSecret) continue;
+    if (!clientId || !clientSecret)
+      throw new Error(
+        `Set ${name.toUpperCase()}_CLIENT_${clientId ? "SECRET" : "ID"}`,
+      );
+    socialProviders[name] = { clientId, clientSecret };
+  }
+
+  const alternateOrigin = new URL(baseURL);
+  if (parsedBaseURL.hostname === "localhost")
+    alternateOrigin.hostname = "127.0.0.1";
+  if (parsedBaseURL.hostname === "127.0.0.1")
+    alternateOrigin.hostname = "localhost";
+  // Most requests never reach Stripe.
+  const stripeKey = env.STRIPE_SECRET_KEY ?? "";
+  const stripeClient = getLazyStripeClient(stripeKey);
 
   return betterAuth({
     appName: "Texfolia",
     baseURL,
-    ...(localTrustedOrigins && { trustedOrigins: localTrustedOrigins }),
+    secret: env.BETTER_AUTH_SECRET,
+    trustedOrigins:
+      alternateOrigin.origin !== parsedBaseURL.origin
+        ? [alternateOrigin.origin]
+        : undefined,
     database: drizzleAdapter(db, {
       provider: "pg",
       schema,
@@ -251,12 +190,7 @@ function configureAuth(current: () => AuthRequestState) {
     },
     hooks: {
       before: beforeAuth,
-      after: createAfterAuth({
-        db,
-        get live() {
-          return current().live;
-        },
-      }),
+      after: afterAuth,
     },
     account: {
       // Git integrations keep provider access tokens; store them encrypted.
@@ -266,11 +200,15 @@ function configureAuth(current: () => AuthRequestState) {
       user: {
         delete: {
           async before(user, ctx) {
-            if (ctx)
-              current().leaving = await memberOrganizations(ctx, user.id);
+            if (ctx) leaving = await memberOrganizations(ctx, user.id);
           },
           async after(user, ctx) {
-            if (ctx) await syncSeats(ctx, user, current().leaving);
+            if (!ctx) return;
+            for (const organizationId of leaving)
+              await notifyMemberRemoval(ctx, {
+                organizationId,
+                userId: user.id,
+              });
           },
         },
       },
@@ -298,7 +236,7 @@ function configureAuth(current: () => AuthRequestState) {
         },
       },
     },
-    socialProviders: env.socialProviders,
+    socialProviders,
     plugins: [
       // Compile API keys. Public compiles have their own rate limiter, and a
       // key never stands in for a session.
@@ -314,6 +252,15 @@ function configureAuth(current: () => AuthRequestState) {
         deleting,
         teams,
         joined: (userId) => forgetCompilePlans(db, userId),
+        async removed({ organizationId, userId }) {
+          await invalidateOrganizationAccess({
+            db,
+            live,
+            organizationId,
+            userId,
+          });
+          await forgetCompilePlans(db, userId);
+        },
       }),
       emailOTP({
         // A leaked database row must not sign anyone in.
@@ -324,7 +271,6 @@ function configureAuth(current: () => AuthRequestState) {
           await deliver(signInCodeEmail({ to: email, code: otp }));
         },
       }),
-      lastLoginMethod(),
       // Signs MCP access tokens. Sessions stay cookies: no JWT header is set.
       jwt({ disableSettingJwtHeader: true }),
       // Texfolia is the OAuth server for its own MCP endpoint (src/lib/mcp).
@@ -353,10 +299,9 @@ function configureAuth(current: () => AuthRequestState) {
         stripeClient,
         // Unverified sign-ups must not create Stripe customers; checkout does.
         createCustomerOnSignUp: false,
-        webhookSecret: process.env.STRIPE_WEBHOOK_SECRET!,
-        proPriceId: process.env.STRIPE_PRO_PRICE_ID!,
-        teamPriceId: process.env.STRIPE_TEAM_PRICE_ID!,
-        automaticTax: isStripeAutomaticTaxEnabled(),
+        webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? "",
+        proPriceId: env.STRIPE_PRO_PRICE_ID ?? "",
+        teamPriceId: env.STRIPE_TEAM_PRICE_ID ?? "",
         onStripeEvent: async (event) => {
           if (
             event.type === "payment_intent.succeeded" ||
@@ -364,7 +309,7 @@ function configureAuth(current: () => AuthRequestState) {
             event.type === "charge.refunded"
           ) {
             const { prepaidStripeEvent } =
-              await import("~/features/billing/prepaid-payments.server");
+              await import("~/lib/billing/prepaid-payments.server");
             await prepaidStripeEvent(db, event);
           }
         },
@@ -373,13 +318,7 @@ function configureAuth(current: () => AuthRequestState) {
     ],
     advanced: {
       ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
-      backgroundTasks: {
-        handler: (promise) => {
-          const run = requests.getStore()?.waitUntil;
-          if (run) run(promise);
-          else void promise;
-        },
-      },
+      backgroundTasks: waitUntil ? { handler: waitUntil } : undefined,
       database: {
         joins: true,
       },
@@ -387,4 +326,4 @@ function configureAuth(current: () => AuthRequestState) {
   });
 }
 
-export type Auth = ReturnType<typeof configureAuth>;
+export type Auth = ReturnType<typeof createAuth>;

@@ -45,35 +45,35 @@ import { Button } from "~/components/ui/button";
 import { DockPanelTools } from "~/components/ui/dock/dock";
 import { Input } from "~/components/ui/input";
 import type { MemberProject } from "~/data/projects/load";
-import type { CollaborativeFile } from "~/features/collaboration/file";
-import type { FileProfile } from "~/features/editor/file-profile";
+import type { CollaborativeFile } from "~/lib/collaboration/file";
+import type { FileProfile } from "~/lib/editor/file-profile";
 import {
   keymapHistory,
   loadedKeymapExtension,
   loadKeymapExtension,
-} from "~/features/editor/keymaps/extension";
-import type { FileDiagnostic } from "~/features/editor/latex/analysis/analysis";
+} from "~/lib/editor/keymaps/extension";
+import type { FileDiagnostic } from "~/lib/editor/latex/analysis/analysis";
 import {
   defaultFormatSettings,
   withFmtConfig,
-} from "~/features/editor/latex/format";
-import { cachedLatexMacros, mathPreview } from "~/features/editor/math/preview";
-import { sourceExtensions } from "~/features/editor/source-extensions";
+} from "~/lib/editor/latex/format";
+import { cachedLatexMacros, mathPreview } from "~/lib/editor/math/preview";
+import { sourceExtensions } from "~/lib/editor/source-extensions";
 import {
   searchLatexSymbols,
   type LatexSymbol,
-} from "~/features/editor/symbols/catalog";
+} from "~/lib/editor/symbols/catalog";
 import {
   addLatexPackage,
   insertLatexSymbol,
-} from "~/features/editor/symbols/symbols";
-import { editorTheme } from "~/features/editor/themes/theme-extensions";
-import { resolveSpelling } from "~/features/settings/settings-catalog";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+} from "~/lib/editor/symbols/symbols";
+import { editorTheme } from "~/lib/editor/themes/theme-extensions";
+import { resolveSpelling } from "~/lib/settings/settings-catalog";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import {
   addPersonalWord,
   personalDictionaryHas,
-} from "~/features/settings/settings.schema";
+} from "~/lib/settings/settings.schema";
 import { useTheme } from "~/providers/theme-provider";
 
 import workspace from "~/styles/workspace.module.css";
@@ -125,7 +125,7 @@ export function SourceEditor(props: {
     if (!editor || editor.state.readOnly || formatting() || !latex) return;
     const source = editor.state.doc;
     setFormatting(true);
-    void import("~/features/editor/latex/formatter")
+    void import("~/lib/editor/latex/formatter")
       .then(({ browserLatexFormatter }) =>
         browserLatexFormatter()(source.toString(), formatSettings()),
       )
@@ -321,7 +321,7 @@ export function SourceEditor(props: {
       setEditable(attached && file.getStatus().canWrite);
       updateKeymap(editor);
       if (latex)
-        void import("~/features/editor/latex/language").then(
+        void import("~/lib/editor/latex/language").then(
           ({ editorLanguage, projectProblemsChanged }) => {
             if (view !== editor) return;
             refreshLint = () =>
@@ -359,8 +359,8 @@ export function SourceEditor(props: {
           return;
         }
         void Promise.all([
-          import("~/features/editor/spelling/checker"),
-          import("~/features/editor/spelling/editor"),
+          import("~/lib/editor/spelling/checker"),
+          import("~/lib/editor/spelling/editor"),
         ]).then(
           ([
             { browserProseChecker },

@@ -7,8 +7,8 @@ import * as Y from "yjs";
 
 import type { Db } from "~/db";
 import { project, projectCollaborator, projectNode } from "~/db/schema";
-import { awarenessFrame } from "~/features/collaboration/protocol";
-import { shareCookieName } from "~/features/sharing/share-token";
+import { awarenessFrame } from "~/lib/collaboration/protocol";
+import { shareCookieName } from "~/lib/sharing/share-token";
 
 import {
   connectDocument,

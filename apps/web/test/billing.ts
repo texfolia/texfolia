@@ -6,14 +6,14 @@ import { eq, inArray } from "drizzle-orm";
 import Stripe from "stripe";
 
 import * as schema from "~/db/schema";
-import { aiEntitlement, compilePlan } from "~/features/billing/entitlements";
-import { reconcileTeamSeats } from "~/features/billing/seats";
+import { createOrganizationPlugin } from "~/lib/auth/organization-auth";
+import { aiEntitlement, compilePlan } from "~/lib/billing/entitlements";
+import { reconcileTeamSeats } from "~/lib/billing/seats";
 import {
   createBillingPlugin,
   enforceBillingScope,
-  isStripeAutomaticTaxEnabled,
-} from "~/features/billing/stripe";
-import { createOrganizationPlugin } from "~/lib/auth/organization-auth";
+  validatePlanPrice,
+} from "~/lib/billing/stripe";
 
 import { testDatabase } from "./test-database";
 
@@ -37,31 +37,26 @@ const stripe = new Stripe(key, {
 });
 const secret = "whsec_billing_integration_fixture";
 const origin = "http://localhost:3000";
-function createBillingAuth(automaticTax: boolean) {
-  return betterAuth({
-    baseURL: origin,
-    secret: "billing-integration-test-secret-at-least-32-characters",
-    database: drizzleAdapter(db, { provider: "pg", schema }),
-    emailAndPassword: { enabled: true },
-    hooks: { before: enforceBillingScope },
-    plugins: [
-      createOrganizationPlugin({
-        baseURL: origin,
-        sendInvitationEmail: async () => {},
-      }),
-      createBillingPlugin({
-        stripeClient: stripe,
-        webhookSecret: secret,
-        proPriceId,
-        teamPriceId,
-        createCustomerOnSignUp: false,
-        automaticTax,
-      }),
-    ],
-  });
-}
-const auth = createBillingAuth(false);
-const taxAuth = isStripeAutomaticTaxEnabled() ? createBillingAuth(true) : null;
+const auth = betterAuth({
+  baseURL: origin,
+  secret: "billing-integration-test-secret-at-least-32-characters",
+  database: drizzleAdapter(db, { provider: "pg", schema }),
+  emailAndPassword: { enabled: true },
+  hooks: { before: enforceBillingScope },
+  plugins: [
+    createOrganizationPlugin({
+      baseURL: origin,
+      sendInvitationEmail: async () => {},
+    }),
+    createBillingPlugin({
+      stripeClient: stripe,
+      webhookSecret: secret,
+      proPriceId,
+      teamPriceId,
+      createCustomerOnSignUp: false,
+    }),
+  ],
+});
 const userIds: string[] = [];
 const orgIds: string[] = [];
 const customerIds = new Set<string>();
@@ -125,15 +120,8 @@ async function checkout(
   scope:
     | { plan: "pro"; customerType: "user" }
     | { plan: "team"; customerType: "organization"; referenceId: string },
-  {
-    instance = auth,
-    automaticTax = false,
-  }: {
-    instance?: typeof auth;
-    automaticTax?: boolean;
-  } = {},
 ) {
-  const result = await instance.api.upgradeSubscription({
+  const result = await auth.api.upgradeSubscription({
     headers,
     body: {
       ...scope,
@@ -170,17 +158,9 @@ async function checkout(
     session.client_reference_id,
     scope.plan === "team" ? scope.referenceId : userIds[0],
   );
-  assert.equal(
-    session.automatic_tax.enabled,
-    automaticTax,
-    automaticTax
-      ? "Stripe Tax is enabled on Checkout when STRIPE_AUTOMATIC_TAX=true"
-      : "Stripe Tax stays off on Checkout when STRIPE_AUTOMATIC_TAX is not true",
-  );
-  if (automaticTax) {
-    assert.equal(session.billing_address_collection, "required");
-    assert.equal(session.tax_id_collection?.enabled, true);
-  }
+  assert.equal(session.automatic_tax.enabled, true);
+  assert.equal(session.billing_address_collection, "required");
+  assert.equal(session.tax_id_collection?.enabled, true);
   return { session, customerId };
 }
 
@@ -223,6 +203,15 @@ async function assertSelfPays(userId: string, organizationId: string | null) {
 }
 
 try {
+  for (const [plan, id] of [
+    ["pro", proPriceId],
+    ["team", teamPriceId],
+  ] as const)
+    validatePlanPrice(
+      plan,
+      await stripe.prices.retrieve(id, { expand: ["product"] }),
+    );
+
   const owner = await signup();
   const teammate = await signup();
   assert.equal(await compilePlan(db, teammate.id), "free");
@@ -417,24 +406,13 @@ try {
   );
   assert.equal(await compilePlan(db, owner.id), "free");
   await assertSelfPays(owner.id, null);
-  if (taxAuth) {
-    // Both owner and org already have Stripe customer IDs from the checks above,
-    // exercising Stripe's existing-customer tax_id_collection + customer_update.name requirement.
-    await checkout(
-      owner.headers,
-      { plan: "pro", customerType: "user" },
-      { instance: taxAuth, automaticTax: true },
-    );
-    await checkout(
-      owner.headers,
-      { plan: "team", customerType: "organization", referenceId: org.id },
-      { instance: taxAuth, automaticTax: true },
-    );
-  } else {
-    console.info(
-      "Skipping live Stripe Tax Checkout check (set STRIPE_AUTOMATIC_TAX=true against a sandbox with Stripe Tax enabled in the Dashboard).",
-    );
-  }
+  // Repeat both checkouts with existing Stripe customers.
+  await checkout(owner.headers, { plan: "pro", customerType: "user" });
+  await checkout(owner.headers, {
+    plan: "team",
+    customerType: "organization",
+    referenceId: org.id,
+  });
   console.info(
     "Billing passed: real sandbox checkout and subscriptions, signed webhook processing, seat additions/removals, seat reconciliation, past_due access, payer isolation, compile/AI entitlement and cancellation.",
   );

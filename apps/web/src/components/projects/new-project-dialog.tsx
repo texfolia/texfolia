@@ -37,9 +37,9 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { importGitProject } from "~/data/projects/git";
 import { addProject, importProject } from "~/data/projects/load";
-import { mebibyte } from "~/features/billing/plans";
-import { sourcePathSchema } from "~/features/projects/path-policy";
-import { projectUploadPaths } from "~/features/projects/upload-paths";
+import { mebibyte } from "~/lib/billing/plans";
+import { sourcePathSchema } from "~/lib/projects/path-policy";
+import { projectUploadPaths } from "~/lib/projects/upload-paths";
 import {
   encodeSource,
   maxSourceFileBytes,

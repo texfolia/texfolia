@@ -23,7 +23,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { formatChanges } from "../../apps/web/src/features/editor/latex/format.ts";
+import { formatChanges } from "../../apps/web/src/lib/editor/latex/format.ts";
 
 type Change = { from: number; to: number; insert: string };
 type TexfoliaFormatter = {

@@ -2,11 +2,13 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
+import { requireSession } from "~/lib/auth/session";
+import { createEmailDelivery } from "~/lib/email/delivery";
 import {
   createShareLink,
   listShareLinks,
   revokeShareLink,
-} from "~/features/sharing/project-share-links.server";
+} from "~/lib/sharing/project-share-links.server";
 import {
   createShareLinkSchema,
   grantProjectAccessSchema,
@@ -17,7 +19,7 @@ import {
   revokeTeamAccessSchema,
   setOrganizationRoleSchema,
   transferProjectSchema,
-} from "~/features/sharing/project-sharing.schema";
+} from "~/lib/sharing/project-sharing.schema";
 import {
   getProjectAccess,
   grantProjectAccess,
@@ -25,17 +27,14 @@ import {
   revokeProjectAccess,
   revokeTeamAccess,
   setOrganizationRole,
-} from "~/features/sharing/project-sharing.server";
-import { transferProject } from "~/features/sharing/project-transfer.server";
-import { sharePath } from "~/features/sharing/share-token";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
-import { createEmailDelivery } from "~/lib/email/delivery";
+} from "~/lib/sharing/project-sharing.server";
+import { transferProject } from "~/lib/sharing/project-transfer.server";
+import { sharePath } from "~/lib/sharing/share-token";
+import { env as serverEnv } from "~/server-env";
 
 async function shareContext(projectId: string) {
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect(`/project/${projectId}`);
-  return { db: event.locals.web.db, userId: session.user.id };
+  const { db, userId } = await requireSession(`/project/${projectId}`);
+  return { db, userId };
 }
 
 export async function readLinks(projectId: string) {
@@ -59,7 +58,7 @@ export async function addShareLink(input: {
     data,
     email: createEmailDelivery(
       env.BACKGROUND,
-      process.env.BETTER_AUTH_URL,
+      serverEnv.BETTER_AUTH_URL,
       env.SHARING_EMAILS,
     ),
   });
@@ -118,7 +117,7 @@ export async function changeAccess(input: AccessAction) {
         data,
         email: createEmailDelivery(
           env.BACKGROUND,
-          process.env.BETTER_AUTH_URL,
+          serverEnv.BETTER_AUTH_URL,
           env.SHARING_EMAILS,
         ),
       });

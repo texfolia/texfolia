@@ -32,8 +32,8 @@ import {
 import {
   disconnectApp,
   listConnectedApps,
-} from "../src/features/mcp/connected-apps.server";
-import { createProject } from "../src/features/projects/projects.server";
+} from "../src/lib/mcp/connected-apps.server";
+import { createProject } from "../src/lib/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import {
   authFixtureBindings,

@@ -5,12 +5,12 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SelectField } from "~/components/ui/select-field";
 import type { Organization } from "~/data/settings/organizations";
+import { authClient } from "~/lib/auth/client";
+import { isOrgAdmin } from "~/lib/auth/organization-roles";
 import {
   handleOrgResult,
   type OrganizationActions,
-} from "~/features/settings/organization-fields";
-import { authClient } from "~/lib/auth/client";
-import { isOrgAdmin } from "~/lib/auth/organization-roles";
+} from "~/lib/settings/organization-fields";
 
 import styles from "~/styles/settings.module.css";
 

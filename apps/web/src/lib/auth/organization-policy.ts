@@ -4,53 +4,13 @@ import {
   getSessionFromCtx,
 } from "better-auth/api";
 import type { Member, Organization } from "better-auth/plugins/organization";
-import {
-  defaultAc,
-  memberAc,
-  ownerAc,
-} from "better-auth/plugins/organization/access";
-import * as v from "valibot";
 
-import { hasRenewingSubscription } from "~/features/billing/stripe";
 import { hasOrgRole } from "~/lib/auth/organization-roles";
+import { hasRenewingSubscription } from "~/lib/billing/stripe";
 
-type AuthContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
-
-/**
- * Roles decide who manages an organization, including its teams. Owners and
- * admins can edit every organization project; what members can do depends on
- * each project's sharing (see `lockProject`).
- * Unlike Better Auth's own admins, ours cannot change roles: Better Auth ties
- * team membership to `member: ["update"]`, which also allows role changes, so
- * `assertOrganizationPolicy` keeps those to owners. Removing an admin and
- * inviting one depend on the other person, so it checks those too.
- */
-export const organizationRoles = {
-  owner: ownerAc,
-  admin: defaultAc.newRole({
-    organization: ["update"],
-    invitation: ["create", "cancel"],
-    member: ["create", "update", "delete"],
-    team: ["create", "update", "delete"],
-  }),
-  member: memberAc,
-};
-
-export const maxTeamsPerOrganization = 100;
-
-async function findMember(
-  ctx: AuthContext,
-  organizationId: string,
-  userId: string,
-) {
-  return ctx.context.adapter.findOne<Member>({
-    model: "member",
-    where: [
-      { field: "organizationId", value: organizationId },
-      { field: "userId", value: userId },
-    ],
-  });
-}
+export type AuthContext = Parameters<
+  Parameters<typeof createAuthMiddleware>[0]
+>[0];
 
 async function hasOtherOwner(
   ctx: AuthContext,
@@ -69,76 +29,8 @@ async function hasOtherOwner(
   return candidates.some(isOwner);
 }
 
-function isOwner(member: Pick<Member, "role"> | undefined | null) {
-  return !!member && hasOrgRole(member.role, "owner");
-}
-
-const inviteSchema = v.object({
-  role: v.union([v.string(), v.array(v.string())]),
-  organizationId: v.optional(v.string()),
-});
-const removeSchema = v.object({
-  memberIdOrEmail: v.string(),
-  organizationId: v.optional(v.string()),
-});
-
-/**
- * Only owners may change roles, or invite or remove people who manage the
- * organization.
- */
-export async function assertOrganizationPolicy(ctx: AuthContext) {
-  if (ctx.path === "/organization/update-member-role") {
-    await assertOwner(ctx);
-    return;
-  }
-  const inviting = ctx.path === "/organization/invite-member";
-  if (!inviting && ctx.path !== "/organization/remove-member") return;
-  // The endpoint rejects bodies and sessions that this cannot use.
-  const body = inviting
-    ? v.safeParse(inviteSchema, ctx.body)
-    : v.safeParse(removeSchema, ctx.body);
-  if (!body.success) return;
-  const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
-  if (!session) return;
-  const organizationId =
-    body.output.organizationId ?? session.session.activeOrganizationId;
-  if (typeof organizationId !== "string") return;
-  const actor = await findMember(ctx, organizationId, session.user.id);
-  if (!actor || isOwner(actor)) return;
-  if ("role" in body.output) {
-    const roles = [body.output.role].flat().flatMap((role) => role.split(","));
-    if (roles.some((role) => role.trim() !== "member"))
-      throw new APIError("FORBIDDEN", {
-        message: "Only an organization owner can invite owners and admins.",
-      });
-    return;
-  }
-  const { memberIdOrEmail } = body.output;
-  let target: Member | null;
-  if (memberIdOrEmail.includes("@")) {
-    const found =
-      await ctx.context.internalAdapter.findUserByEmail(memberIdOrEmail);
-    target = found
-      ? await findMember(ctx, organizationId, found.user.id)
-      : null;
-  } else {
-    target = await ctx.context.adapter.findOne<Member>({
-      model: "member",
-      where: [
-        { field: "organizationId", value: organizationId },
-        { field: "id", value: memberIdOrEmail },
-      ],
-    });
-  }
-  // Admins may still remove themselves.
-  if (target && target.id !== actor.id && !isPlainMember(target))
-    throw new APIError("FORBIDDEN", {
-      message: "Only an organization owner can remove owners and admins.",
-    });
-}
-
-function isPlainMember(member: Pick<Member, "role">) {
-  return !hasOrgRole(member.role, "owner", "admin");
+function isOwner(member: Member) {
+  return hasOrgRole(member.role, "owner");
 }
 
 /** The organizations that would have no owner without this user. */
@@ -217,29 +109,24 @@ export async function assertAccountDeletable(ctx: AuthContext) {
   );
 }
 
-/**
- * Updates the paid seats after a member left by a route that Better Auth does
- * not report to its Stripe plugin.
- */
-export async function syncSeats(
+/** Better Auth skips its removal hooks on voluntary leave and account deletion. */
+export async function notifyMemberRemoval(
   ctx: AuthContext,
-  user: { id: string },
-  organizationIds: readonly string[],
+  member: { id?: string; organizationId: string; userId: string },
 ) {
-  const plugin = ctx.context.getPlugin("organization");
-  const hooks = plugin?.options?.organizationHooks;
-  for (const id of organizationIds) {
-    const organization = await ctx.context.adapter.findOne<Organization>({
-      model: "organization",
-      where: [{ field: "id", value: id }],
-    });
-    if (organization)
-      await hooks?.afterRemoveMember?.({
-        member: { userId: user.id, organizationId: id },
-        user,
-        organization,
-      } as Parameters<NonNullable<typeof hooks.afterRemoveMember>>[0]);
-  }
+  const hooks =
+    ctx.context.getPlugin("organization")?.options?.organizationHooks;
+  if (!hooks?.afterRemoveMember) return;
+  const organization = await ctx.context.adapter.findOne<Organization>({
+    model: "organization",
+    where: [{ field: "id", value: member.organizationId }],
+  });
+  if (organization)
+    await hooks.afterRemoveMember({
+      member,
+      user: { id: member.userId },
+      organization,
+    } as Parameters<typeof hooks.afterRemoveMember>[0]);
 }
 
 /** The organizations this user belongs to. */
@@ -249,24 +136,4 @@ export async function memberOrganizations(ctx: AuthContext, userId: string) {
     where: [{ field: "userId", value: userId }],
   });
   return members.map(({ organizationId }) => organizationId);
-}
-
-const organizationBodySchema = v.object({
-  organizationId: v.optional(v.string()),
-});
-
-async function assertOwner(ctx: AuthContext) {
-  const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
-  if (!session) return;
-  const body = v.safeParse(organizationBodySchema, ctx.body);
-  const organizationId =
-    (body.success ? body.output.organizationId : undefined) ??
-    session.session.activeOrganizationId;
-  if (typeof organizationId !== "string") return;
-  const actor = await findMember(ctx, organizationId, session.user.id);
-  // The endpoint rejects people who are not members.
-  if (actor && !isOwner(actor))
-    throw new APIError("FORBIDDEN", {
-      message: "Only an organization owner can change roles.",
-    });
 }

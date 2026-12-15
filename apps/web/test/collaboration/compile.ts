@@ -5,16 +5,16 @@ import * as v from "valibot";
 
 import type { Db } from "~/db";
 import { projectCollaborator } from "~/db/schema";
-import type { CompileRequest } from "~/features/builds/compile-request";
+import type { CompileRequest } from "~/lib/builds/compile-request";
 import {
   type CompileMessage,
   type CompileReply,
   decodeCompileReply,
   encodeCompileMessage,
-} from "~/features/collaboration/protocol";
+} from "~/lib/collaboration/protocol";
 import { sourceHashFromKey } from "~/lib/storage";
 
-import { createProject } from "../../src/features/projects/projects.server";
+import { createProject } from "../../src/lib/projects/projects.server";
 import { connectDocument, eventually } from "./client";
 
 // Cmd+S: one message on the project's socket saves every unsaved document,

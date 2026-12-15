@@ -6,12 +6,12 @@ import { SettingsFrame } from "~/components/settings/settings-frame";
 import { UsageControls } from "~/components/settings/usage-controls";
 import { UsageTable, usageUrl } from "~/components/settings/usage-table";
 import { loadUsage } from "~/data/settings/usage";
-import { usagePeriods } from "~/features/billing/usage-analytics";
+import { usagePeriods } from "~/lib/billing/usage-analytics";
 import {
   formatCompactNumber,
   formatHitRate,
   formatUsd,
-} from "~/features/billing/usage-format";
+} from "~/lib/billing/usage-format";
 
 import dashboard from "~/styles/dashboard.module.css";
 import styles from "~/styles/settings.module.css";

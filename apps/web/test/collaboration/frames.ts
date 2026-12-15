@@ -11,7 +11,7 @@ import {
 import {
   fileMessageSchema,
   type FileMessage,
-} from "~/features/collaboration/protocol";
+} from "~/lib/collaboration/protocol";
 
 export type DocumentMessage =
   | { type: "sync"; vector: Uint8Array }

@@ -73,25 +73,25 @@ import {
   slotSource,
   type Appearance,
   type Scheme,
-} from "~/features/editor/themes/appearance";
+} from "~/lib/editor/themes/appearance";
 import {
   isCustomId,
   themeFamilies,
   variantName,
   type SlotId,
   type VariantId,
-} from "~/features/editor/themes/catalog";
-import { contrast, hex, isHex, type Hex } from "~/features/editor/themes/color";
+} from "~/lib/editor/themes/catalog";
+import { contrast, hex, isHex, type Hex } from "~/lib/editor/themes/color";
 import {
   roleGroups,
   type Mode,
   type Palette,
   type Role,
   type RoleKey,
-} from "~/features/editor/themes/roles";
-import { resolveVariant } from "~/features/editor/themes/themes";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
-import { editorFontSizes } from "~/features/settings/settings.schema";
+} from "~/lib/editor/themes/roles";
+import { resolveVariant } from "~/lib/editor/themes/themes";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
+import { editorFontSizes } from "~/lib/settings/settings.schema";
 import { useTheme } from "~/providers/theme-provider";
 
 import styles from "~/styles/appearance.module.css";

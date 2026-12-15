@@ -11,8 +11,8 @@ import {
   loadUsage,
   type UsageControl,
 } from "~/data/settings/usage";
-import type { OrganizationAiControls } from "~/features/billing/usage-analytics";
-import { formatUsd } from "~/features/billing/usage-format";
+import type { OrganizationAiControls } from "~/lib/billing/usage-analytics";
+import { formatUsd } from "~/lib/billing/usage-format";
 
 import styles from "~/styles/settings.module.css";
 

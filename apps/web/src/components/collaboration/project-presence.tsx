@@ -14,7 +14,7 @@ import {
   useCollaborators,
   useFollowing,
   type Collaborator,
-} from "~/features/collaboration/presence";
+} from "~/lib/collaboration/presence";
 import { useProject } from "~/providers/project-provider";
 
 import { presence } from "./presence-primitive";

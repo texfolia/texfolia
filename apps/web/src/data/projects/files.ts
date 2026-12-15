@@ -1,28 +1,28 @@
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { requireProjectAccess } from "~/features/projects/access";
+import { requireSession } from "~/lib/auth/session";
+import { requireProjectAccess } from "~/lib/projects/access";
 import {
   createProjectNode,
   indexProjectFileTree,
   renameProjectNode,
-} from "~/features/projects/nodes.server";
-import { projectNodePaths } from "~/features/projects/paths";
+} from "~/lib/projects/nodes.server";
+import { projectNodePaths } from "~/lib/projects/paths";
 import {
   deleteProjectNode,
   readProjectSource,
-} from "~/features/projects/project-source.server";
+} from "~/lib/projects/project-source.server";
 import {
   createNodeSchema,
   projectIdSchema,
   renameNodeSchema,
-} from "~/features/projects/project.schema";
+} from "~/lib/projects/project.schema";
 import {
   appendGitignoreLine,
   gitignoreLine,
-} from "~/features/projects/tree-actions";
-import { writeProjectFiles } from "~/features/projects/write-files.server";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
+} from "~/lib/projects/tree-actions";
+import { writeProjectFiles } from "~/lib/projects/write-files.server";
 import { withBuckets } from "~/lib/storage/buckets";
 
 const changeFileSchema = v.union([
@@ -45,11 +45,9 @@ export type FileChange = v.InferInput<typeof changeFileSchema>;
 export async function changeFile(input: FileChange) {
   "use server";
   const data = v.parse(changeFileSchema, input);
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect(`/project/${data.projectId}`);
-  const { db } = event.locals.web;
-  const userId = session.user.id;
+  const { db, userId, user } = await requireSession(
+    `/project/${data.projectId}`,
+  );
   switch (data.type) {
     case "create":
       return createProjectNode({
@@ -80,7 +78,7 @@ export async function changeFile(input: FileChange) {
       await ignoreProjectNode({
         db,
         userId,
-        userName: session.user.name,
+        userName: user.name,
         projectId: data.projectId,
         nodeId: data.nodeId,
       });

@@ -1,23 +1,16 @@
 import { query } from "@solidjs/router";
 import * as v from "valibot";
 
+import { requireSession } from "~/lib/auth/session";
 import {
   disconnectApp,
   listConnectedApps,
-} from "~/features/mcp/connected-apps.server";
-import { listConnections } from "~/features/settings/connections.server";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
-
-async function connectionSettingsSession() {
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect("/settings/connections");
-  return { db: event.locals.web.db, userId: session.user.id };
-}
+} from "~/lib/mcp/connected-apps.server";
+import { listConnections } from "~/lib/settings/connections.server";
 
 export async function readConnections() {
   "use server";
-  const { db, userId } = await connectionSettingsSession();
+  const { db, userId } = await requireSession("/settings/connections");
   const [accounts, apps] = await Promise.all([
     listConnections(db, userId),
     listConnectedApps(db, userId),
@@ -33,6 +26,6 @@ export async function removeConnectedApp(input: string) {
     v.pipe(v.string(), v.minLength(1), v.maxLength(2048)),
     input,
   );
-  const { db, userId } = await connectionSettingsSession();
+  const { db, userId } = await requireSession("/settings/connections");
   await disconnectApp(db, userId, clientId);
 }

@@ -33,38 +33,35 @@ import {
 } from "~/components/ui/dock/dock";
 import { changeFile } from "~/data/projects/files";
 import { projectDocuments, type MemberProject } from "~/data/projects/load";
-import { CollaborationConnection } from "~/features/collaboration/connection";
-import { CollaborativeDocuments } from "~/features/collaboration/documents";
-import { requestCompilation } from "~/features/compile/compile-project";
-import { ProjectBuildEvents } from "~/features/compile/project-build-events";
-import { buildFileUrl, isCurrentBuild } from "~/features/compile/shared-pdf";
-import { fileProfile } from "~/features/editor/file-profile";
+import { CollaborationConnection } from "~/lib/collaboration/connection";
+import { CollaborativeDocuments } from "~/lib/collaboration/documents";
+import { requestCompilation } from "~/lib/compile/compile-project";
+import { ProjectBuildEvents } from "~/lib/compile/project-build-events";
+import { buildFileUrl, isCurrentBuild } from "~/lib/compile/shared-pdf";
+import { fileProfile } from "~/lib/editor/file-profile";
 import {
   emptyAnalysis,
   type AnalyzeResponse,
   type FileDiagnostic,
-} from "~/features/editor/latex/analysis/analysis";
-import { LatexAnalyzer } from "~/features/editor/latex/analysis/analyzer";
-import { latexCompletion } from "~/features/editor/latex/analysis/completion";
-import { formatOnSave } from "~/features/editor/latex/format";
-import {
-  syncTexArtifact,
-  type SyncTexBox,
-} from "~/features/editor/latex/synctex";
+} from "~/lib/editor/latex/analysis/analysis";
+import { LatexAnalyzer } from "~/lib/editor/latex/analysis/analyzer";
+import { latexCompletion } from "~/lib/editor/latex/analysis/completion";
+import { formatOnSave } from "~/lib/editor/latex/format";
+import { syncTexArtifact, type SyncTexBox } from "~/lib/editor/latex/synctex";
 import {
   createSyncTexClient,
   type SyncTexClient,
-} from "~/features/editor/latex/synctex-client";
+} from "~/lib/editor/latex/synctex-client";
 import {
   createAnalysisWorker,
   createSyncTexWorker,
-} from "~/features/editor/latex/workers";
-import { createProjectPdf } from "~/features/editor/project-pdf";
-import { projectMainFile } from "~/features/projects/main-file";
-import { projectMetadataSchema } from "~/features/projects/metadata";
-import { projectPaths } from "~/features/projects/paths";
-import { holdAccountSettings } from "~/features/settings/account-settings.browser";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+} from "~/lib/editor/latex/workers";
+import { createProjectPdf } from "~/lib/editor/project-pdf";
+import { projectMainFile } from "~/lib/projects/main-file";
+import { projectMetadataSchema } from "~/lib/projects/metadata";
+import { projectPaths } from "~/lib/projects/paths";
+import { holdAccountSettings } from "~/lib/settings/account-settings.browser";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { encodeSource } from "~/lib/storage";
 import { sourceUrl } from "~/lib/storage/browser";
 

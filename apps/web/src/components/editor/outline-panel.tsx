@@ -11,7 +11,7 @@ import { Button } from "~/components/ui/button";
 import {
   projectOutline,
   type OutlineEntry,
-} from "~/features/editor/latex/analysis/outline";
+} from "~/lib/editor/latex/analysis/outline";
 import { useProject } from "~/providers/project-provider";
 
 function entryKey(entry: OutlineEntry, index: number) {

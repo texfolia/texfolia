@@ -6,8 +6,8 @@ import { project, projectNode } from "~/db/schema";
 import {
   invalidateSourceBuild,
   notifyProjectMetadataChanged,
-} from "~/features/builds/client";
-import { lockProject } from "~/features/projects/access";
+} from "~/lib/builds/client";
+import { lockProject } from "~/lib/projects/access";
 import { decodeSource, type saveSourceSchema } from "~/lib/storage";
 import {
   checkProjectQuota,

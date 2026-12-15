@@ -1,13 +1,13 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 
+import { authClient } from "~/lib/auth/client";
 import {
   clearCollaborationCaches,
   stopDocumentCaching,
-} from "~/features/collaboration/cache";
-import { CollaborativeDocuments } from "~/features/collaboration/documents";
-import { CollaborativeFile } from "~/features/collaboration/file";
-import { authClient } from "~/lib/auth/client";
+} from "~/lib/collaboration/cache";
+import { CollaborativeDocuments } from "~/lib/collaboration/documents";
+import { CollaborativeFile } from "~/lib/collaboration/file";
 
 let file: CollaborativeFile | undefined;
 let documents: CollaborativeDocuments | undefined;

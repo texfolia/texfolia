@@ -20,7 +20,7 @@ import {
   type ParentProps,
 } from "solid-js";
 
-import type { AssistantThread } from "~/features/ai/threads";
+import type { AssistantThread } from "~/lib/ai/threads";
 import { useAgentThreads } from "~/providers/agent-threads-provider";
 import { useProject } from "~/providers/project-provider";
 

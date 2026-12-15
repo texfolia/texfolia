@@ -4,9 +4,9 @@ import { Editor } from "~/components/editor/editor";
 import { SearchPanel } from "~/components/projects/search-panel";
 import { Button } from "~/components/ui/button";
 import { Dock, type DockPanel } from "~/components/ui/dock/dock";
-import type { CollaborativeDocuments } from "~/features/collaboration/documents";
-import { fileProfile } from "~/features/editor/file-profile";
-import type { AccountSettingsStore } from "~/features/settings/settings.functions";
+import type { CollaborativeDocuments } from "~/lib/collaboration/documents";
+import { fileProfile } from "~/lib/editor/file-profile";
+import type { AccountSettingsStore } from "~/lib/settings/settings.functions";
 import { useProject } from "~/providers/project-provider";
 
 const FilePreview = lazy(() =>

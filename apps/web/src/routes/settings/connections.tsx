@@ -16,12 +16,12 @@ import {
   loadConnections,
   removeConnectedApp,
 } from "~/data/settings/connections";
+import { authClient } from "~/lib/auth/client";
 import {
   gitProvider,
   hasRepositoryAccess,
   isGitProvider,
-} from "~/features/git/providers";
-import { authClient } from "~/lib/auth/client";
+} from "~/lib/git/providers";
 
 import styles from "~/styles/settings.module.css";
 

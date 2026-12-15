@@ -1,22 +1,23 @@
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 import { reportRequestFailure } from "@solidjs/web";
-import { getSessionCookie } from "better-auth/cookies";
+import { env, waitUntil } from "cloudflare:workers";
 import { createAPIHandler } from "filesystem-routing/api";
 import routes from "virtual:file-routes";
 
-import { serveOAuthMetadata } from "~/features/mcp/metadata.server";
-import { readShareCookie } from "~/features/sharing/share-cookie.server";
-import type { readSession } from "~/lib/auth/session";
-import { authSearch } from "~/lib/auth/sign-in-search";
+import { createDb } from "~/db";
+import { fetchSession } from "~/lib/auth/session";
+import { loginPath } from "~/lib/auth/sign-in-search";
+import { serveOAuthMetadata } from "~/lib/mcp/metadata.server";
+import { readShareCookie } from "~/lib/sharing/share-cookie.server";
 import {
-  withWebRequest,
+  createWebRequest,
   type WebRequestContext,
 } from "~/lib/web-request.server";
 
 declare module "@solidjs/web" {
   interface RequestEventLocals {
     web: WebRequestContext;
-    session?: ReturnType<typeof readSession>;
+    session?: ReturnType<typeof fetchSession>;
   }
 }
 
@@ -32,11 +33,14 @@ const handleFailures: StartMiddleware = async (event, next) => {
   }
 };
 
-const webRequest: StartMiddleware = (event, next) =>
-  withWebRequest((context) => {
-    event.locals.web = context;
-    return next();
-  });
+const webRequest: StartMiddleware = (event, next) => {
+  event.locals.web = createWebRequest(
+    () => createDb(env.HYPERDRIVE.connectionString, { max: 3 }),
+    { collaboration: env.COLLABORATION, builds: env.BUILDS },
+    waitUntil,
+  );
+  return next();
+};
 
 const oauthMetadata: StartMiddleware = (event, next) => {
   const { request } = event;
@@ -58,17 +62,6 @@ function isSignedInSection(pathname: string) {
   );
 }
 
-function redirectToLogin(url: URL) {
-  const redirectTo = url.pathname + url.search;
-  const search = new URLSearchParams({
-    redirectTo: authSearch({ redirectTo }).redirectTo ?? "/projects",
-  });
-  return new Response(null, {
-    status: 302,
-    headers: { Location: `/login?${search}` },
-  });
-}
-
 // A share link's cookie opens one project to someone who isn't signed in.
 function hasShareAccess(pathname: string, request: Request) {
   const projectId = /^\/project\/([^/]+)\/?$/.exec(pathname)?.[1];
@@ -82,19 +75,17 @@ const signedInSections: StartMiddleware = async (event, next) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || !isSignedInSection(url.pathname))
     return next();
-  const session = getSessionCookie(request.headers)
-    ? await event.locals.web.auth.api.getSession({
-        headers: request.headers,
-        returnHeaders: true,
-      })
-    : null;
-  const user = session?.response ?? null;
-  if (!user && !hasShareAccess(url.pathname, request))
-    return redirectToLogin(url);
-  event.locals.session = Promise.resolve(user);
+  const cookies: string[] = [];
+  event.locals.session = fetchSession(event.locals.web, request, (cookie) =>
+    cookies.push(cookie),
+  );
+  if (!(await event.locals.session) && !hasShareAccess(url.pathname, request))
+    return new Response(null, {
+      status: 302,
+      headers: { Location: loginPath(url.pathname + url.search) },
+    });
   const response = await next();
-  for (const cookie of session?.headers.getSetCookie() ?? [])
-    response.headers.append("Set-Cookie", cookie);
+  for (const cookie of cookies) response.headers.append("Set-Cookie", cookie);
   return response;
 };
 

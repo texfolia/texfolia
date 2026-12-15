@@ -19,11 +19,25 @@ Settings live in `apps/web/.env`, which `bun dev` copies from `.env.example`
 with working local defaults. See [`.env.example`](.env.example)
 for optional Stripe, OAuth, and assistant settings.
 
+Declare settings in [env.ts](env.ts) and document them in the example file.
+Import server settings from `~/server-env`. Vite resolves that import to Solid's
+server-only environment module. Bun scripts and standalone test Workers use
+the process environment. Keep Cloudflare service bindings on the Worker
+environment. Only intentionally public `VITE_` values belong in the client map.
+Run the web build to regenerate [solid-env.d.ts](solid-env.d.ts).
+
+## Subscription checkout
+
+Enable Stripe Tax in each Stripe account used for checkout, including the
+sandbox. Configure Pro and Team prices with exclusive tax behavior and the
+corresponding [product tax codes](src/lib/billing/stripe.ts). Checkout requires
+a billing address and offers tax ID collection for both plans.
+
 ## Prepaid usage
 
 Usage is billed against prepaid credit. Each plan includes an allowance per
 billing period, and usage past it draws on the credit balance. Plans live in
-[`src/features/billing/plans.ts`](src/features/billing/plans.ts) as `plans`,
+[`src/lib/billing/plans.ts`](src/lib/billing/plans.ts) as `plans`,
 the same objects the Better Auth Stripe plugin takes (`createBillingPlugin` adds
 their Stripe price IDs). Each plan's `limits` holds its file, collaborator, and
 compile limits, and `limits.included` its `storageGbMonths`, `compileHours`,
@@ -75,7 +89,7 @@ Run `bun run test:e2e` from the repository root against the local Solid Worker.
   mobile drawer. Projects and Settings provide examples of both layout variants.
 - `src/styles/` holds Tailwind CSS modules for the controls and each surface.
   Use `src/App.css` for Tailwind token names and CSS modules for layout and density.
-- `src/features/editor/themes/` supplies the shared palette for Projects,
+- `src/lib/editor/themes/` supplies the shared palette for Projects,
   Settings and the editor. Marketing pages and sign-in use a fixed palette. Add presets in `theme-catalog.ts`. The
   `ThemeProvider` follows the system or the saved account selection.
   Preferences and the editor use the same `ThemeSetting` picker. Custom

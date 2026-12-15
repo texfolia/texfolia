@@ -15,44 +15,44 @@ import {
   tag,
   user,
 } from "~/db/schema";
-import type { CollaborationCleanup } from "~/features/collaboration/cleanup";
-import { projectPaths } from "~/features/projects/paths";
+import type { CollaborationCleanup } from "~/lib/collaboration/cleanup";
+import { projectPaths } from "~/lib/projects/paths";
 import {
   projectTagsSchema,
   trashRetentionDays,
-} from "~/features/projects/project.schema";
+} from "~/lib/projects/project.schema";
 import { encodeSource, maxSourceFileBytes } from "~/lib/storage";
 import type { SourceBucket } from "~/lib/storage/server";
 
-import { sharePrincipal } from "../../src/features/projects/access";
-import { duplicateProject } from "../../src/features/projects/duplicate.server";
-import { createProjectNode } from "../../src/features/projects/nodes.server";
-import { importProjectFiles } from "../../src/features/projects/project-import.server";
-import { readProjectSource } from "../../src/features/projects/project-source.server";
+import { sharePrincipal } from "../../src/lib/projects/access";
+import { duplicateProject } from "../../src/lib/projects/duplicate.server";
+import { createProjectNode } from "../../src/lib/projects/nodes.server";
+import { importProjectFiles } from "../../src/lib/projects/project-import.server";
+import { readProjectSource } from "../../src/lib/projects/project-source.server";
 import {
   createProject,
   getProject,
   getProjects,
   renameProject,
   setProjectTags,
-} from "../../src/features/projects/projects.server";
-import { defaultTagColor } from "../../src/features/projects/tag-colors";
+} from "../../src/lib/projects/projects.server";
+import { defaultTagColor } from "../../src/lib/projects/tag-colors";
 import {
   deleteExpiredProjects,
   deleteTrashedProject,
   getTrashedProjects,
   restoreProject,
   trashProject,
-} from "../../src/features/projects/trash.server";
+} from "../../src/lib/projects/trash.server";
 import {
   createShareLink,
   getSharedProject,
-} from "../../src/features/sharing/project-share-links.server";
-import { transferProject } from "../../src/features/sharing/project-transfer.server";
+} from "../../src/lib/sharing/project-share-links.server";
+import { transferProject } from "../../src/lib/sharing/project-transfer.server";
 import { collectProjectSources } from "../collection";
 import { saveProjectSource } from "../save-source";
 
-export { ProjectCollaboration } from "../../src/features/collaboration/room";
+export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 
 /**
  * The main document texfolia.toml names opens with the project, for members

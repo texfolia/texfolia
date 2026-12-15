@@ -22,7 +22,7 @@ import {
 } from "~/db/schema";
 import { hashSource, sourceHashFromKey } from "~/lib/storage";
 
-import { createProject } from "../src/features/projects/projects.server";
+import { createProject } from "../src/lib/projects/projects.server";
 import type { BrowserApi } from "./collaboration/browser";
 import { connectDocument, projectSocketUrl } from "./collaboration/client";
 import { checkCompile } from "./collaboration/compile";

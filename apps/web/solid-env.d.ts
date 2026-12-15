@@ -25,10 +25,11 @@ declare module 'virtual:solid-env/server' {
     readonly "CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE": __Out<__Schema["server"]["CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE"]>;
     readonly "COMPILER_URL": __Out<__Schema["server"]["COMPILER_URL"]>;
     readonly "COMPILER_TOKEN": __Out<__Schema["server"]["COMPILER_TOKEN"]>;
+    readonly "SOURCES_BUCKET": __Out<__Schema["server"]["SOURCES_BUCKET"]>;
+    readonly "ARTIFACTS_BUCKET": __Out<__Schema["server"]["ARTIFACTS_BUCKET"]>;
     readonly "R2_ACCOUNT_ID": __Out<__Schema["server"]["R2_ACCOUNT_ID"]>;
     readonly "R2_ACCESS_KEY_ID": __Out<__Schema["server"]["R2_ACCESS_KEY_ID"]>;
     readonly "R2_SECRET_ACCESS_KEY": __Out<__Schema["server"]["R2_SECRET_ACCESS_KEY"]>;
-    readonly "EMAIL_FROM": __Out<__Schema["server"]["EMAIL_FROM"]>;
     readonly "GITHUB_CLIENT_ID": __Out<__Schema["server"]["GITHUB_CLIENT_ID"]>;
     readonly "GITHUB_CLIENT_SECRET": __Out<__Schema["server"]["GITHUB_CLIENT_SECRET"]>;
     readonly "GOOGLE_CLIENT_ID": __Out<__Schema["server"]["GOOGLE_CLIENT_ID"]>;
@@ -37,12 +38,10 @@ declare module 'virtual:solid-env/server' {
     readonly "GITLAB_CLIENT_SECRET": __Out<__Schema["server"]["GITLAB_CLIENT_SECRET"]>;
     readonly "MICROSOFT_CLIENT_ID": __Out<__Schema["server"]["MICROSOFT_CLIENT_ID"]>;
     readonly "MICROSOFT_CLIENT_SECRET": __Out<__Schema["server"]["MICROSOFT_CLIENT_SECRET"]>;
-    readonly "STRIPE_PUBLISHABLE_KEY": __Out<__Schema["server"]["STRIPE_PUBLISHABLE_KEY"]>;
     readonly "STRIPE_SECRET_KEY": __Out<__Schema["server"]["STRIPE_SECRET_KEY"]>;
     readonly "STRIPE_WEBHOOK_SECRET": __Out<__Schema["server"]["STRIPE_WEBHOOK_SECRET"]>;
     readonly "STRIPE_PRO_PRICE_ID": __Out<__Schema["server"]["STRIPE_PRO_PRICE_ID"]>;
     readonly "STRIPE_TEAM_PRICE_ID": __Out<__Schema["server"]["STRIPE_TEAM_PRICE_ID"]>;
-    readonly "STRIPE_AUTOMATIC_TAX": __Out<__Schema["server"]["STRIPE_AUTOMATIC_TAX"]>;
     readonly "CLOUDFLARE_ACCOUNT_ID": __Out<__Schema["server"]["CLOUDFLARE_ACCOUNT_ID"]>;
     readonly "CLOUDFLARE_AI_GATEWAY_ID": __Out<__Schema["server"]["CLOUDFLARE_AI_GATEWAY_ID"]>;
     readonly "CLOUDFLARE_AI_API_TOKEN": __Out<__Schema["server"]["CLOUDFLARE_AI_API_TOKEN"]>;

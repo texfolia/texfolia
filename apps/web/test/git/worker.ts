@@ -3,14 +3,14 @@ import * as v from "valibot";
 
 import { createDb } from "~/db";
 import { user as userTable } from "~/db/schema";
-import { collectGitObjects } from "~/features/git/actions";
-import { gitActionSchema } from "~/features/git/schema";
+import { collectGitObjects } from "~/lib/git/actions";
+import { gitActionSchema } from "~/lib/git/schema";
 
-import { handlers as collaborationHandlers } from "../../src/features/collaboration/socket-http.server";
 import { createAuth } from "../../src/lib/auth/auth";
+import { handlers as collaborationHandlers } from "../../src/lib/collaboration/socket-http.server";
 import { afterNow, collectProjectSources } from "../collection";
 
-export { ProjectCollaboration } from "../../src/features/collaboration/room";
+export { ProjectCollaboration } from "../../src/lib/collaboration/room";
 
 export default {
   async fetch(request: Request, env: Env) {

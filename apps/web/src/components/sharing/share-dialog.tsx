@@ -71,7 +71,7 @@ import {
   projectRoleLabels,
   projectRoles,
   type ProjectRole,
-} from "~/features/projects/roles";
+} from "~/lib/projects/roles";
 
 import styles from "~/styles/share.module.css";
 

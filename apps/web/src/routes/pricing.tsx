@@ -9,7 +9,7 @@ import {
   usagePrices,
   type PlanLimits,
   aiMarkup,
-} from "~/features/billing/plans";
+} from "~/lib/billing/plans";
 
 import marketing from "~/styles/marketing.module.css";
 

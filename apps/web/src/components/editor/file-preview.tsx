@@ -1,8 +1,8 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
-import type { CollaborativeFile } from "~/features/collaboration/file";
-import type { FileProfile } from "~/features/editor/file-profile";
-import type { SyncTexBox } from "~/features/editor/latex/synctex";
+import type { CollaborativeFile } from "~/lib/collaboration/file";
+import type { FileProfile } from "~/lib/editor/file-profile";
+import type { SyncTexBox } from "~/lib/editor/latex/synctex";
 import { renderMarkdown } from "~/lib/markdown";
 
 import { PdfViewer } from "./pdf-viewer";

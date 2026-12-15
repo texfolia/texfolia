@@ -2,26 +2,19 @@ import { query } from "@solidjs/router";
 import { env } from "cloudflare:workers";
 import * as v from "valibot";
 
-import { gitAccounts } from "~/features/git/actions";
-import { runGitAction } from "~/features/git/git-action.server";
-import { importRepository } from "~/features/git/git-project-import.server";
-import { gitActionSchema, gitRemoteSchema } from "~/features/git/schema";
+import { requireSession } from "~/lib/auth/session";
+import { gitAccounts } from "~/lib/git/actions";
+import { runGitAction } from "~/lib/git/git-action.server";
+import { importRepository } from "~/lib/git/git-project-import.server";
+import { gitActionSchema, gitRemoteSchema } from "~/lib/git/schema";
 import {
   projectIdSchema,
   projectNameSchema,
-} from "~/features/projects/project.schema";
-import { loginRedirect, readSession, requestEvent } from "~/lib/auth/session";
-
-async function gitSession(path: string) {
-  const event = requestEvent();
-  const session = await (event.locals.session ??= readSession(event));
-  if (!session) throw loginRedirect(path);
-  return { db: event.locals.web.db, user: session.user };
-}
+} from "~/lib/projects/project.schema";
 
 export async function readGitConnections() {
   "use server";
-  const { db, user } = await gitSession("/projects");
+  const { db, user } = await requireSession("/projects");
   return gitAccounts({ db, userId: user.id });
 }
 
@@ -38,7 +31,7 @@ export async function changeRepository(projectId: string, input: GitRequest) {
   const action = v.parse(gitActionSchema, input);
   if (action.kind === "import")
     throw new Error("Import a repository as a new project.");
-  const { user } = await gitSession(`/project/${project.projectId}`);
+  const { user } = await requireSession(`/project/${project.projectId}`);
   return runGitAction({
     collaboration: env.COLLABORATION,
     ...project,
@@ -53,7 +46,7 @@ export async function importGitProject(name: string, remote: string) {
     v.object({ name: projectNameSchema, remote: gitRemoteSchema }),
     { name, remote },
   );
-  const { db, user } = await gitSession("/projects");
+  const { db, user } = await requireSession("/projects");
   return importRepository({
     db,
     user,

@@ -5,13 +5,13 @@ import * as v from "valibot";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { loadGitConnections } from "~/data/projects/git";
+import { authClient } from "~/lib/auth/client";
 import {
   gitProvider,
   gitProviders,
   type GitProvider,
-} from "~/features/git/providers";
-import { gitRemoteSchema } from "~/features/git/schema";
-import { authClient } from "~/lib/auth/client";
+} from "~/lib/git/providers";
+import { gitRemoteSchema } from "~/lib/git/schema";
 
 export async function authorizeGit(provider: GitProvider, path: string) {
   const { error } = await authClient.linkSocial({
