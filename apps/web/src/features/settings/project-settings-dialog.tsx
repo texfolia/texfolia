@@ -70,7 +70,6 @@ import {
   editorLintDelays,
   type Settings,
 } from "./settings.schema";
-import { ThemeSetting } from "./theme-setting";
 
 export const createSettingsDialogController = () =>
   createDialogController<undefined>();
@@ -457,7 +456,20 @@ function UserSetting(props: {
   return (
     <Choose>
       <Match when={props.entry.id === "appearance.theme"}>
-        <ThemeSetting />
+        <div class="grid justify-items-start gap-1.5">
+          <p class="font-medium">{props.entry.title}</p>
+          <p class="text-muted-foreground">{props.entry.description}</p>
+          <Button
+            variant="outline"
+            render={(link) => (
+              <a {...link} href="/settings/appearance">
+                {link.children}
+              </a>
+            )}
+          >
+            Open appearance settings
+          </Button>
+        </div>
       </Match>
       <Match when={props.entry.id === "editor.fontSize"}>
         <SettingNumber
