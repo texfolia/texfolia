@@ -96,7 +96,7 @@ test("Web UI and root browser changes select the compiler-backed browser job", (
     "e2e/web.ts",
     "apps/web/src/App.tsx",
     "apps/web/src/styles/workspace.module.css",
-    "apps/web/src/components/select-field.tsx",
+    "apps/web/src/components/ui/select-field.tsx",
   ]) {
     const result = plan([path]);
     assert.equal(result["web-e2e"], true);

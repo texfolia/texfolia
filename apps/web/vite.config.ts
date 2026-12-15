@@ -17,9 +17,10 @@ export default defineConfig({
     }),
     fileRoutes({
       types: true,
+      httpMethods: true,
     }),
     solid({
-      start: true,
+      start: { middleware: "./src/middleware.ts", renderMode: "async" },
       ssr: true,
       serverFunctions: true,
     }),

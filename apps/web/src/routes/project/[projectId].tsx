@@ -7,24 +7,25 @@ import {
 } from "@ui-sdk/solid/resizable";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
-import { AgentThreadsProvider } from "~/features/ai/agent-threads";
-import { GuestProjectView } from "~/features/projects/guest-project-view";
-import { loadProject, type MemberProject } from "~/features/projects/load";
-import { ProjectBottomPanel } from "~/features/projects/project-bottom-panel";
-import { ProjectDock } from "~/features/projects/project-dock";
-import { ProjectFooter } from "~/features/projects/project-footer";
-import { ProjectHeader } from "~/features/projects/project-header";
 import {
-  ProjectProvider,
-  useProject,
-} from "~/features/projects/project-provider";
-import { ProjectSidebarLeft } from "~/features/projects/project-sidebar-left";
-import { ProjectSidebarRight } from "~/features/projects/project-sidebar-right";
-import { ProjectThreadsPanel } from "~/features/projects/project-threads-panel";
+  PresenceScope,
+  ProjectPresence,
+} from "~/components/collaboration/project-presence";
+import { GuestProjectView } from "~/components/projects/guest-project-view";
+import { ProjectBottomPanel } from "~/components/projects/project-bottom-panel";
+import { ProjectDock } from "~/components/projects/project-dock";
+import { ProjectFooter } from "~/components/projects/project-footer";
+import { ProjectHeader } from "~/components/projects/project-header";
+import { ProjectSidebarLeft } from "~/components/projects/project-sidebar-left";
+import { ProjectSidebarRight } from "~/components/projects/project-sidebar-right";
+import { ProjectThreadsPanel } from "~/components/projects/project-threads-panel";
 import {
   createSettingsDialogController,
   ProjectSettingsDialog,
-} from "~/features/settings/project-settings-dialog";
+} from "~/components/settings/project-settings-dialog";
+import { loadProject, type MemberProject } from "~/data/projects/load";
+import { AgentThreadsProvider } from "~/providers/agent-threads-provider";
+import { ProjectProvider, useProject } from "~/providers/project-provider";
 
 import workspace from "~/styles/workspace.module.css";
 
@@ -48,6 +49,7 @@ function ProjectLayout() {
       <ProjectSettingsDialog controller={settings} />
       <ProjectHeader settings={settings} />
       <Resizable
+        aria-label="Workspace panes"
         class={[
           workspace.panes,
           "relative min-h-0 flex-1 rounded-none border-0",
@@ -87,12 +89,18 @@ function ProjectLayout() {
             "flex min-h-0 min-w-0 flex-col overflow-hidden p-0",
           ]}
         >
-          <Resizable orientation="vertical" class="min-h-0 flex-1">
+          <Resizable
+            aria-label="Editor and bottom panel"
+            orientation="vertical"
+            class="min-h-0 flex-1"
+          >
             <ResizablePanel
               minSize={20}
               class="flex min-h-0 flex-col overflow-hidden p-0"
             >
-              <ProjectDock />
+              <PresenceScope>
+                <ProjectDock />
+              </PresenceScope>
             </ResizablePanel>
             <Show when={project.state.bottomOpen}>
               <ResizableHandle aria-label="Resize bottom panel" />
@@ -129,7 +137,9 @@ function MemberProjectView(props: { project: MemberProject }) {
   return (
     <ProjectProvider project={props.project}>
       <AgentThreadsProvider projectId={props.project.id}>
-        <ProjectLayout />
+        <ProjectPresence>
+          <ProjectLayout />
+        </ProjectPresence>
       </AgentThreadsProvider>
     </ProjectProvider>
   );

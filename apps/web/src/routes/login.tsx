@@ -4,12 +4,12 @@ import { Field, FieldError, FieldLabel } from "@ui-sdk/solid/field";
 import { OTPInput, OTPInputGroup, OTPInputSlot } from "@ui-sdk/solid/otp-input";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { GitHubIcon } from "~/components/icons/github";
-import { GitLabIcon } from "~/components/icons/gitlab";
-import { GoogleIcon } from "~/components/icons/google";
-import { MicrosoftIcon } from "~/components/icons/microsoft";
 import { Wordmark } from "~/components/site/site-layout";
 import { Button } from "~/components/ui/button";
+import { GitHubIcon } from "~/components/ui/icons/github";
+import { GitLabIcon } from "~/components/ui/icons/gitlab";
+import { GoogleIcon } from "~/components/ui/icons/google";
+import { MicrosoftIcon } from "~/components/ui/icons/microsoft";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth/client";
 import { authSearch } from "~/lib/auth/sign-in-search";

@@ -1,6 +1,27 @@
 import { useLocation } from "@solidjs/router";
-import { useHead } from "@solidjs/web";
+import type { StartRequestEvent } from "@solidjs/vite-plugin";
+import { getRequestEvent, useHead } from "@solidjs/web";
+import type { APIEvent } from "filesystem-routing/api";
 import { Show } from "solid-js";
+
+import { openShareLink } from "~/features/sharing/open-share-http.server";
+
+export async function GET(event: APIEvent) {
+  const context = getRequestEvent()?.locals.web;
+  const token = event.params?.token;
+  if (!context || !token) return undefined;
+  const opened = await openShareLink({
+    request: event.request,
+    token,
+    context,
+  });
+  if (opened) return opened;
+  // The page renders instead; keep the token out of caches and Referer headers.
+  const { response } = event as unknown as StartRequestEvent;
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return undefined;
+}
 
 export default function Share() {
   const location = useLocation();

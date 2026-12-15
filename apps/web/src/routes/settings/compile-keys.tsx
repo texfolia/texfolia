@@ -11,14 +11,14 @@ import {
 import { Field, FieldLabel } from "@ui-sdk/solid/field";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { SettingsFrame } from "~/components/settings/settings-frame";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
   addCompileKey,
   loadCompileKeys,
   removeCompileKey,
-} from "~/features/settings/compile-keys";
-import { SettingsFrame } from "~/features/settings/settings-frame";
+} from "~/data/settings/compile-keys";
 
 import styles from "~/styles/settings.module.css";
 
@@ -168,6 +168,7 @@ export default function CompileKeys() {
               <div class="mt-4 flex gap-2">
                 <AlertDialogClose disabled={pending()}>Cancel</AlertDialogClose>
                 <Button
+                  data-agent-confirm="Revokes this compile key for every editor and CI job using it"
                   disabled={pending()}
                   onClick={() =>
                     change(async () => {

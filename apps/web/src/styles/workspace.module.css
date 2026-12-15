@@ -12,52 +12,125 @@
 
   .workspace {
     @apply font-sans antialiased;
+    font-size: 13px;
+
+    & .sidebar {
+      background: var(--chrome-panel);
+    }
+
     &
       :where(
         .actions,
         .footer [data-slot="toolbar"],
         .footer [data-slot="toggle-group"]
       ) {
-      @apply shrink-0 flex-nowrap gap-0 border-0 bg-transparent p-0 sm:gap-0.5;
+      @apply shrink-0 flex-nowrap gap-px border-0 bg-transparent p-0;
 
       & > button {
-        @apply text-muted-foreground m-0 inline-flex h-9.5 w-8 items-center justify-center rounded-md border-0 bg-transparent p-0 sm:size-7;
-        @media (width < 40rem) {
-          min-width: clamp(2rem, 9.7vw, 2.625rem);
+        @apply text-muted-foreground m-0 inline-flex size-7 items-center justify-center rounded border-0 bg-transparent p-0 sm:size-6;
+        &:hover:not(:disabled) {
+          background: var(--hover);
+          @apply text-foreground;
         }
-        &:hover:not(:disabled),
-        &[aria-pressed="true"] {
-          @apply bg-accent text-foreground;
+        &:is([aria-pressed="true"], [data-open]) {
+          background: var(--pressed);
+          @apply text-foreground;
+        }
+        &:disabled {
+          @apply opacity-40;
         }
       }
       & svg {
-        @apply size-4;
-        stroke-width: 1.6;
+        @apply size-3.5;
+        stroke-width: 1.75;
       }
     }
 
     & .actions {
       & [data-slot="dialog-shortcut"] {
-        @apply text-muted-foreground m-0 text-xs;
+        @apply text-muted-foreground m-0 text-[11px] tabular-nums;
       }
-      & > button {
-        @apply text-foreground w-auto gap-[0.45rem] text-[0.8125rem] font-medium sm:w-auto sm:min-w-7 sm:px-2;
-        @media (width < 40rem) {
-          min-width: clamp(2rem, 8.75vw, 2.5rem);
-        }
+      & > button:has(> span, > [data-slot="dialog-shortcut"]) {
+        @apply w-auto gap-1.5 px-1.5 text-xs font-medium sm:w-auto;
       }
       & > button[data-variant="solid"] {
-        @apply text-primary-foreground ml-1 h-8.5 gap-1 px-1.5 sm:h-7 sm:gap-1.5 sm:px-2.5;
+        @apply text-primary-foreground ms-1 h-6 w-auto gap-1.5 px-2 text-xs font-semibold;
         background: var(--primary);
         &:hover:not(:disabled) {
           color: var(--primary-foreground);
-          background: color-mix(in srgb, var(--primary) 90%, var(--background));
+          background: color-mix(
+            in oklab,
+            var(--primary) 88%,
+            var(--foreground)
+          );
         }
         & svg {
-          @apply size-3.25;
+          @apply size-3;
         }
       }
     }
+  }
+
+  .titlebar {
+    @apply flex h-11 shrink-0 items-center justify-between gap-2 px-1.5 sm:h-[34px];
+    background: var(--chrome);
+    border-bottom: 1px solid var(--hairline);
+
+    & [data-slot="separator"],
+    & [data-slot="toolbar-separator"] {
+      @apply mx-1 h-3.5 w-px border-0;
+      background: var(--hairline);
+    }
+  }
+
+  .titleIcon,
+  .titleButton {
+    @apply rounded border-0 text-xs;
+    &:hover:not([data-disabled]),
+    &[data-open] {
+      background: var(--hover);
+    }
+  }
+
+  .titleIcon {
+    @apply text-muted-foreground size-6;
+    & svg {
+      @apply size-3.5;
+      stroke-width: 1.75;
+    }
+  }
+
+  .titleButton {
+    @apply h-6 gap-1 px-1.5;
+    & svg {
+      stroke-width: 1.75;
+    }
+  }
+
+  .footer {
+    @apply flex h-auto shrink-0 flex-wrap items-center gap-x-2 px-1 text-xs sm:h-6 sm:flex-nowrap sm:px-1.5;
+    background: var(--chrome-status);
+    border-top: 1px solid var(--hairline);
+    font-feature-settings: "tnum" 1;
+  }
+
+  .statusItem {
+    @apply text-muted-foreground inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border-0 bg-transparent px-1.5 text-xs;
+    &:is(button):hover {
+      background: var(--hover);
+      @apply text-foreground;
+    }
+    & svg {
+      @apply size-3;
+      stroke-width: 2;
+    }
+  }
+
+  .statusError {
+    color: var(--destructive);
+  }
+  .statusWarning {
+    color: var(--warning);
   }
 
   .fileTree {
@@ -68,27 +141,31 @@
     }
 
     & [data-slot="tree-label"] {
-      @apply rounded-none data-cut:opacity-50 data-moving:opacity-50;
+      @apply h-6 min-h-6 rounded-none py-0 text-[13px] data-cut:opacity-50 data-moving:opacity-50;
+      &:hover {
+        background: var(--hover);
+      }
       &:is([data-selected], :has([data-lassoed])) {
-        @apply bg-accent;
+        background: var(--pressed);
       }
     }
 
     & [data-slot="tree-item"]:focus-visible > [data-slot="tree-label"] {
-      @apply outline-ring outline-2 -outline-offset-2;
+      @apply outline-ring outline-1 -outline-offset-1;
     }
   }
 
   .fileTools {
-    @apply h-10 flex-nowrap gap-px border-0 bg-transparent px-1.5 py-0 sm:h-9;
+    @apply h-10 flex-nowrap gap-px border-0 bg-transparent px-1 py-0 sm:h-8;
     & > button {
-      @apply text-muted-foreground inline-flex h-8 min-w-8 items-center justify-center gap-[0.4rem] rounded-md border-0 bg-transparent px-2 py-0 text-xs font-medium sm:h-7 sm:min-w-7 sm:px-1.5;
+      @apply text-muted-foreground inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded border-0 bg-transparent px-1.5 py-0 text-xs font-medium sm:h-6 sm:min-w-6;
       &:hover:not(:disabled) {
-        @apply bg-accent text-foreground;
+        background: var(--hover);
+        @apply text-foreground;
       }
       & > svg {
-        @apply size-4;
-        stroke-width: 1.6;
+        @apply size-3.5;
+        stroke-width: 1.75;
       }
       @container dock (width < 52rem) {
         & > span {
@@ -96,5 +173,71 @@
         }
       }
     }
+  }
+
+  .tabBar {
+    @apply flex shrink-0 flex-wrap items-center select-none;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .tab {
+    @apply relative inline-flex h-9 max-w-56 shrink-0 items-center select-none data-dragging:opacity-50 sm:h-8;
+    border-inline-end: 1px solid var(--hairline);
+    color: var(--muted-foreground);
+
+    &:has([aria-selected="true"]) {
+      background: var(--background);
+      color: var(--foreground);
+      margin-bottom: -1px;
+      height: calc(100% + 1px);
+    }
+    &:hover {
+      color: var(--foreground);
+    }
+
+    & [data-slot="tabs-tab"] {
+      @apply flex h-full min-w-0 flex-1 items-center gap-1.5 truncate border-0 bg-transparent ps-3 pe-1 text-[13px] font-normal outline-none;
+      color: inherit;
+      &:focus-visible {
+        @apply outline-ring outline-1 -outline-offset-2;
+      }
+    }
+  }
+
+  .tabClose {
+    @apply me-1 grid size-5 shrink-0 place-items-center rounded-sm border-0 bg-transparent p-0 opacity-0;
+    color: var(--muted-foreground);
+    & svg {
+      @apply size-3;
+      stroke-width: 2;
+    }
+    .tab:is(:hover, :focus-within, :has([aria-selected="true"])) & {
+      @apply opacity-100;
+    }
+    &:hover {
+      background: var(--hover);
+      color: var(--foreground);
+    }
+    &:focus-visible {
+      @apply outline-ring opacity-100 outline-1;
+    }
+  }
+
+  .tabTool {
+    @apply grid size-6 place-items-center rounded border-0 bg-transparent p-0;
+    color: var(--muted-foreground);
+    &:hover {
+      background: var(--hover);
+      color: var(--foreground);
+    }
+  }
+}
+
+@layer components {
+  .panelHeader {
+    @apply text-muted-foreground m-0 flex h-9 shrink-0 items-center px-3 text-xs font-medium sm:h-8;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--chrome);
   }
 }
