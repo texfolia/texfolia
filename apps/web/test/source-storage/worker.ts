@@ -147,6 +147,11 @@ export default {
           undefined,
         );
       }
+      await collectProjectSources({
+        db,
+        bucket,
+        collaboration: env.COLLABORATION,
+      });
       assert.deepEqual(
         (await bucket.list({ prefix: `projects/${pathProject.id}/sources/` }))
           .objects,
@@ -583,7 +588,18 @@ export default {
           },
         }),
       );
-      // A rolled-back write cleans up its unique upload immediately.
+      await collectSourceGarbage({ db, bucket });
+      assert.equal(
+        (await bucket.list({ prefix: `projects/${projectId}/sources/` }))
+          .objects.length,
+        beforeFailedCreate.objects.length + 1,
+        "The rejected upload remains during the cleanup grace period",
+      );
+      await collectProjectSources({
+        db,
+        bucket,
+        collaboration: env.COLLABORATION,
+      });
       assert.equal(
         (await bucket.list({ prefix: `projects/${projectId}/sources/` }))
           .objects.length,

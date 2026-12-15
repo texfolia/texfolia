@@ -310,6 +310,7 @@ async function verifyWorkspace(page: Page, browser: Browser) {
     await git
       .getByRole("button", { name: "Connect GitHub", exact: true })
       .waitFor();
+    await page.getByRole("button", { name: "Project", exact: true }).click();
     await page
       .getByRole("button", { name: "Search in project", exact: true })
       .click();

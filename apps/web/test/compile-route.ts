@@ -62,6 +62,13 @@ import { testDatabase } from "./test-database";
 const { connectionString, db } = await testDatabase();
 const directory = await mkdtemp(join(tmpdir(), "texfolia-compile-route-"));
 const secret = "compile-route-integration-secret-not-for-production";
+const authBindings = {
+  ...authFixtureBindings,
+  BETTER_AUTH_SECRET: secret,
+  BETTER_AUTH_URL: "http://localhost",
+  STRIPE_SECRET_KEY: "sk_test_compile_fixture",
+};
+Object.assign(process.env, authBindings);
 const cookies = new Map<string, string>();
 const accepted = v.object({
   id: v.pipe(v.string(), v.uuid()),
@@ -149,10 +156,7 @@ const workerdOptions = () => ({
       COLLABORATION: { className: "EventsRoom", useSQLite: true },
     },
     bindings: {
-      BETTER_AUTH_SECRET: secret,
-      BETTER_AUTH_URL: "http://localhost",
-      STRIPE_SECRET_KEY: "sk_test_compile_fixture",
-      ...authFixtureBindings,
+      ...authBindings,
       ...served.bindings,
     },
     serviceBindings: {
