@@ -148,13 +148,13 @@ test("a selected old custom theme becomes the custom variant of its mode", () =>
         colors: {
           background: hex("#101010"),
           foreground: hex("#eeeeee"),
-          accent: hex("#ffcc88"),
-          command: hex("#aaddff"),
+          primary: hex("#ffcc88"),
+          keyword: hex("#aaddff"),
         },
       },
     },
   });
-  expect(resolveVariant(slotSource(saved, "dark")).colors.command).toBe(
+  expect(resolveVariant(slotSource(saved, "dark")).colors.keyword).toBe(
     hex("#aaddff"),
   );
 });
@@ -187,8 +187,8 @@ test("custom variants start from the current picks and override single roles", (
   const colors = resolveVariant(slotSource(edited, "light")).colors;
 
   expect(colors.accent).toBe(hex("#123456"));
-  expect(colors.command).toBe(
-    resolveVariant(slotSource(start, "light")).colors.command,
+  expect(colors.keyword).toBe(
+    resolveVariant(slotSource(start, "light")).colors.keyword,
   );
   expect(v.parse(appearanceSchema, JSON.parse(JSON.stringify(edited)))).toEqual(
     edited,
@@ -199,7 +199,7 @@ test("an exported theme imports to the same colors on any account", () => {
   const edited = editCustom(
     chooseVariant(defaultAppearance, id("catppuccin/mocha")),
     "dark",
-    (variant) => ({ ...variant, colors: { link: hex("#ff00ff80") } }),
+    (variant) => ({ ...variant, colors: { keyword: hex("#ff00ff") } }),
   );
   const palettes = {
     light: resolveVariant(customSource(edited.custom!.light, "light")).colors,

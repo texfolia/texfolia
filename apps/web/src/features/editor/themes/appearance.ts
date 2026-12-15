@@ -123,7 +123,7 @@ const legacySchema = v.pipe(
         ...seedCustom(defaultAppearance),
         [mode]: {
           base: defaultVariants[mode],
-          colors: { background, foreground, accent, command: syntax },
+          colors: { background, foreground, primary: accent, keyword: syntax },
         },
       },
     };

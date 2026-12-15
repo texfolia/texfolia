@@ -46,10 +46,10 @@ test("every preset has a mode and readable hex background and text", () => {
 test("Texfolia highlights like the shadcn docs, and GitHub Dark like @uiw's theme", () => {
   expect(variant("texfolia/light").colors).toMatchObject({
     background: "#ffffff",
-    command: "#d73a49",
-    math: "#005cc5",
-    argument: "#032f62",
-    environment: "#6f42c1",
+    keyword: "#d73a49",
+    variable: "#005cc5",
+    string: "#032f62",
+    type: "#6f42c1",
     comment: "#6a737d",
   });
 
@@ -57,7 +57,7 @@ test("Texfolia highlights like the shadcn docs, and GitHub Dark like @uiw's them
     [style.tag].flat().includes(tags.keyword),
   );
 
-  expect(variant("github/dark").colors.command).toBe(
+  expect(variant("github/dark").colors.keyword).toBe(
     keyword!.color!.toLowerCase(),
   );
 });
@@ -92,18 +92,15 @@ test("resolution fills every role with a hex color, once per variant", () => {
   }
 });
 
-test("derived status colors and accent text are readable on every preset", () => {
+test("derived destructive and primary foreground colors are readable on every preset", () => {
   for (const item of variants) {
     const { colors } = resolveVariant(item);
-    const low = (["danger", "warning", "success", "info"] as const).filter(
-      (key) => contrast(colors[key], colors.background) < 4.5,
-    );
 
-    expect({ id: item.id, low }).toEqual({ id: item.id, low: [] });
     expect({
       id: item.id,
-      accentText: contrast(colors.accentForeground, colors.accent) >= 4.5,
-    }).toEqual({ id: item.id, accentText: true });
+      destructive: contrast(colors.destructive, colors.background) >= 4.5,
+      primaryText: contrast(colors.primaryForeground, colors.primary) >= 4.5,
+    }).toEqual({ id: item.id, destructive: true, primaryText: true });
   }
 });
 

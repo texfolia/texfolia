@@ -1,3 +1,4 @@
+import { extreme, hex, mix, readable } from "./color";
 import { roleList } from "./roles";
 import type { ResolvedTheme } from "./themes";
 
@@ -20,12 +21,26 @@ const uiTokens = {
 export function pageThemeProperties(
   theme: ResolvedTheme,
 ): Record<string, string> {
+  const { background, foreground } = theme.colors;
+  const fallback = extreme(background);
+  const status = (light: string, dark: string) =>
+    readable(
+      hex(theme.mode === "dark" ? dark : light),
+      background,
+      4.5,
+      fallback,
+    );
   return {
     ...Object.fromEntries(
       roleList.flatMap((role) =>
         (role.vars ?? []).map((name) => [name, theme.colors[role.key]]),
       ),
     ),
+    "--pdf-surround": mix(foreground, background, 0.09),
+    "--warning": status("#875900", "#d29922"),
+    "--success": status("#1a7f37", "#3fb950"),
+    "--info": status("#0961cc", "#58a6ff"),
+    "--highlight": "#f59e0b",
     ...uiTokens,
   };
 }

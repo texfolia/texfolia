@@ -135,7 +135,7 @@
   }
 
   .familyHeader {
-    @apply flex min-h-7 items-center justify-between gap-2;
+    @apply flex min-h-6 items-center justify-between gap-2;
   }
 
   .familyName {
@@ -199,6 +199,132 @@
     @apply text-muted-foreground border-border rounded-xl border border-dashed px-4 py-8 text-center text-[0.8125rem];
   }
 
+  .customPanel {
+    @apply border-border bg-muted/20 grid gap-4 rounded-xl border p-4;
+  }
+
+  .customBar {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .segmented {
+    @apply bg-muted/60 border-border relative isolate grid w-40 grid-cols-2 rounded-lg border p-0.5;
+    & [data-slot="segmented-control-indicator"] {
+      @apply bg-background border-border absolute -z-1 rounded-md border shadow-xs;
+      top: var(--segmented-control-indicator-top);
+      left: var(--segmented-control-indicator-left);
+      width: var(--segmented-control-indicator-width);
+      height: var(--segmented-control-indicator-height);
+      transition-property: top, left, width, height;
+      transition-duration: 180ms;
+      &:not([data-visible]) {
+        opacity: 0;
+      }
+      &[data-activation-direction="none"] {
+        transition: none;
+      }
+    }
+    & [data-slot="segmented-control-item"] {
+      @apply text-muted-foreground inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium;
+      &[data-checked] {
+        @apply text-foreground;
+      }
+      & > svg {
+        @apply size-3.5 shrink-0;
+      }
+    }
+  }
+
+  .customActions {
+    @apply flex min-w-0 flex-1 flex-wrap items-center gap-1.5;
+    & [data-slot="select-trigger"] {
+      @apply min-w-40 flex-1 sm:max-w-56;
+    }
+    & [data-slot="select-value"] {
+      @apply truncate;
+    }
+  }
+
+  .tokenGroups {
+    @apply grid grid-cols-1 gap-5;
+  }
+
+  .tokenGroupTitle {
+    @apply text-muted-foreground mb-1.5 text-xs font-semibold;
+  }
+
+  .tokenGrid {
+    @apply grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2;
+  }
+
+  .tokenRow {
+    @apply hover:bg-muted/40 grid items-center gap-2 rounded-md px-2 py-1;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    min-height: 2.25rem;
+  }
+
+  .tokenLabel {
+    @apply flex min-w-0 items-baseline gap-1.5 text-[0.8125rem];
+  }
+
+  .tokenSample {
+    @apply truncate font-mono text-[0.7rem];
+  }
+
+  .tokenMeta {
+    @apply flex items-center gap-1.5;
+  }
+
+  .tokenHex {
+    @apply text-muted-foreground font-mono text-[0.7rem] tabular-nums;
+  }
+
+  .tokenAuto {
+    @apply text-muted-foreground text-[0.6875rem];
+  }
+
+  .contrastWarn {
+    @apply text-destructive font-mono text-[0.6875rem] font-medium tabular-nums;
+  }
+
+  .swatchTrigger {
+    @apply relative flex cursor-pointer items-center justify-center rounded-md p-0;
+    height: 1.625rem;
+    width: 1.625rem;
+    box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.35);
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+
+  .pickerPopover {
+    @apply bg-popover text-popover-foreground border-border z-50 grid w-64 gap-3 rounded-xl border p-3 shadow-lg;
+  }
+
+  .pickerRow {
+    @apply flex items-center gap-2;
+    & [data-slot="color-picker-input"] {
+      @apply min-w-0 flex-1 font-mono text-xs;
+    }
+  }
+
+  .pickerSwatches {
+    @apply flex flex-wrap gap-1.5;
+  }
+
+  .ioPopover {
+    @apply bg-popover text-popover-foreground border-border z-50 grid w-72 gap-2.5 rounded-xl border p-3 shadow-lg;
+  }
+
+  .ioTextarea {
+    @apply bg-background border-control text-foreground min-h-28 w-full rounded-md border p-2 font-mono text-xs;
+  }
+
+  .statusNote {
+    @apply text-muted-foreground text-xs;
+  }
+
   .editorCard {
     @apply border-border bg-muted/25 min-w-0 overflow-hidden rounded-xl border;
   }
@@ -244,136 +370,5 @@
 
   .sliderValue {
     @apply text-muted-foreground w-11 shrink-0 text-end text-xs tabular-nums;
-  }
-
-  .drawerContent {
-    @apply bg-background border-border fixed inset-y-0 end-0 flex w-full max-w-[26rem] flex-col border-s shadow-xl;
-    height: 100dvh;
-    z-index: 40;
-  }
-
-  .drawerHeader {
-    @apply border-border flex items-center justify-between gap-2 border-b px-4 py-3;
-    & [data-slot="drawer-title"] {
-      @apply text-sm font-semibold tracking-tight;
-    }
-  }
-
-  .drawerBar {
-    @apply border-border grid gap-2.5 border-b px-4 py-3;
-  }
-
-  .segmented {
-    @apply bg-muted/60 border-border relative isolate grid grid-cols-2 rounded-lg border p-0.5;
-    & [data-slot="segmented-control-indicator"] {
-      @apply bg-background border-border absolute -z-1 rounded-md border shadow-xs;
-      top: var(--segmented-control-indicator-top);
-      left: var(--segmented-control-indicator-left);
-      width: var(--segmented-control-indicator-width);
-      height: var(--segmented-control-indicator-height);
-      transition-property: top, left, width, height;
-      transition-duration: 180ms;
-      &:not([data-visible]) {
-        opacity: 0;
-      }
-      &[data-activation-direction="none"] {
-        transition: none;
-      }
-    }
-    & [data-slot="segmented-control-item"] {
-      @apply text-muted-foreground inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md text-xs font-medium;
-      &[data-checked] {
-        @apply text-foreground;
-      }
-      & > svg {
-        @apply size-3.5 shrink-0;
-      }
-    }
-  }
-
-  .drawerActions {
-    @apply flex flex-wrap items-center gap-1.5;
-    & [data-slot="select-trigger"] {
-      @apply min-w-0 flex-1;
-    }
-    & [data-slot="select-value"] {
-      @apply truncate;
-    }
-  }
-
-  .tokenList {
-    @apply min-h-0 flex-1 overflow-y-auto pb-8;
-  }
-
-  .tokenGroupTitle {
-    @apply text-muted-foreground px-4 pt-4 pb-1 text-xs font-semibold;
-  }
-
-  .tokenRow {
-    @apply hover:bg-muted/40 grid items-center gap-2 px-4 py-1.5;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
-    min-height: 2.25rem;
-  }
-
-  .tokenLabel {
-    @apply flex min-w-0 items-baseline gap-1.5 text-[0.8125rem];
-  }
-
-  .tokenSample {
-    @apply truncate font-mono text-[0.7rem];
-  }
-
-  .tokenMeta {
-    @apply flex items-center gap-1.5;
-  }
-
-  .tokenHex {
-    @apply text-muted-foreground font-mono text-[0.7rem] tabular-nums;
-  }
-
-  .tokenAuto {
-    @apply text-muted-foreground text-[0.6875rem];
-  }
-
-  .contrastWarn {
-    @apply text-destructive font-mono text-[0.6875rem] font-medium tabular-nums;
-  }
-
-  .swatchTrigger {
-    @apply relative flex size-6.5 cursor-pointer items-center justify-center rounded-md p-0;
-    height: 1.625rem;
-    width: 1.625rem;
-    box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.35);
-    &:focus-visible {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
-    }
-  }
-
-  .pickerPopover {
-    @apply bg-popover text-popover-foreground border-border z-50 grid w-64 gap-3 rounded-xl border p-3 shadow-lg;
-  }
-
-  .pickerRow {
-    @apply flex items-center gap-2;
-    & [data-slot="color-picker-input"] {
-      @apply min-w-0 flex-1 font-mono text-xs;
-    }
-  }
-
-  .pickerSwatches {
-    @apply flex flex-wrap gap-1.5;
-  }
-
-  .ioPopover {
-    @apply bg-popover text-popover-foreground border-border z-50 grid w-72 gap-2.5 rounded-xl border p-3 shadow-lg;
-  }
-
-  .ioTextarea {
-    @apply bg-background border-control text-foreground min-h-28 w-full rounded-md border p-2 font-mono text-xs;
-  }
-
-  .statusNote {
-    @apply text-muted-foreground text-xs;
   }
 }

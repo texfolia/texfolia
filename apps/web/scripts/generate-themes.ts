@@ -100,26 +100,16 @@ const oneDark = await import("@codemirror/theme-one-dark");
 function uiwVariant(init: keyof typeof uiw, label?: string) {
   const extension = (uiw[init] as () => unknown)();
   const { spec, dark } = lastTheme;
-  const selection = Object.entries(spec).find(([selector]) =>
-    selector.includes(".cm-selectionBackground"),
-  )?.[1];
   const syntax = syntaxColors(highlightSpecs(extension));
   const background = color(spec["&"]?.backgroundColor)!;
   const colors = defined({
     background,
     foreground: color(spec["&"]?.color),
-    accent: readableOn(
+    primary: readableOn(
       background,
-      syntax.command,
+      syntax.keyword,
       color(spec[".cm-content"]?.caretColor),
     ),
-    caret: color(spec[".cm-content"]?.caretColor),
-    selection: color(selection?.background),
-    selectionMatch: color(spec["& .cm-selectionMatch"]?.backgroundColor),
-    activeLine: color(spec[".cm-activeLine"]?.backgroundColor),
-    gutterBackground: color(spec[".cm-gutters"]?.backgroundColor),
-    gutterForeground: color(spec[".cm-gutters"]?.color),
-    gutterActiveForeground: color(spec[".cm-activeLineGutter"]?.color),
     ...syntax,
   }) as Colors;
   const mode: Mode = dark ? "dark" : "light";
@@ -143,14 +133,10 @@ function catppuccinVariant(name: keyof typeof flavors): Omit<Variant, "id"> {
     colors: defined({
       background,
       foreground: hex(palette.text.hex),
-      accent: readableOn(background, syntax.command),
-      surface: hex(palette.mantle.hex),
-      hover: hex(palette.surface0.hex),
-      muted: hex(palette.subtext0.hex),
-      caret: hex(palette.rosewater.hex),
-      selection: hex(`${palette.overlay2.hex}40`),
-      activeLine: hex(palette.surface0.hex),
-      gutterForeground: hex(palette.subtext0.hex),
+      primary: readableOn(background, syntax.keyword),
+      muted: hex(palette.mantle.hex),
+      mutedForeground: hex(palette.subtext0.hex),
+      accent: hex(palette.surface0.hex),
       ...syntax,
     }) as Colors,
   };
@@ -164,15 +150,10 @@ function oneDarkVariant() {
     colors: defined({
       background: hex(palette.background),
       foreground: hex(palette.ivory),
-      accent: hex(palette.cursor),
-      surface: hex(palette.darkBackground),
-      hover: hex(palette.highlightBackground),
-      muted: hex(palette.stone),
-      caret: hex(palette.cursor),
-      selection: hex(palette.selection),
-      activeLine: hex(palette.highlightBackground),
-      gutterForeground: hex(palette.stone),
-      gutterActiveForeground: hex(palette.ivory),
+      primary: hex(palette.cursor),
+      muted: hex(palette.darkBackground),
+      mutedForeground: hex(palette.stone),
+      accent: hex(palette.highlightBackground),
       ...syntaxColors(highlightSpecs(oneDark.oneDarkHighlightStyle)),
     }) as Colors,
   };
@@ -196,15 +177,13 @@ async function shikiSyntax(name: "github-light" | "github-dark") {
       )
       .sort((a, b) => b.scope.length - a.scope.length)[0]!.color!;
   const scopes: Partial<Record<RoleKey, string>> = {
-    command: "keyword",
-    environment: "entity.name.type",
-    math: "constant",
-    argument: "string",
-    option: "constant",
+    keyword: "keyword",
+    type: "entity.name.type",
+    variable: "constant",
+    string: "string",
+    property: "constant",
     number: "constant.numeric",
     comment: "comment",
-    key: "variable",
-    escape: "constant.character.escape",
   };
   return Object.fromEntries(
     Object.entries(scopes).map(([role, scope]) => [
@@ -226,11 +205,11 @@ async function texfolia(): Promise<Family> {
         colors: {
           background: hex("#ffffff"),
           foreground: hex("#0a0a0a"),
-          accent: hex("#171717"),
-          accentForeground: hex("#fafafa"),
-          surface: hex("#fafafa"),
+          primary: hex("#171717"),
+          primaryForeground: hex("#fafafa"),
+          muted: hex("#fafafa"),
+          mutedForeground: hex("#737373"),
           border: hex("#e5e5e5"),
-          muted: hex("#737373"),
           ring: hex("#a1a1a1"),
           ...(await shikiSyntax("github-light")),
         },
@@ -242,11 +221,11 @@ async function texfolia(): Promise<Family> {
         colors: {
           background: hex("#0a0a0a"),
           foreground: hex("#fafafa"),
-          accent: hex("#e5e5e5"),
-          accentForeground: hex("#171717"),
-          surface: hex("#171717"),
+          primary: hex("#e5e5e5"),
+          primaryForeground: hex("#171717"),
+          muted: hex("#171717"),
+          mutedForeground: hex("#a1a1a1"),
           border: hex("#262626"),
-          muted: hex("#a1a1a1"),
           ring: hex("#737373"),
           ...(await shikiSyntax("github-dark")),
         },
@@ -269,12 +248,11 @@ function own(
         colors: {
           background: hex(background!),
           foreground: hex(foreground!),
-          accent: hex(accent!),
-          caret: hex(accent!),
-          command: hex(syntax!),
-          environment: hex(syntax!),
-          argument: hex(accent!),
-          math: hex(accent!),
+          primary: hex(accent!),
+          keyword: hex(syntax!),
+          type: hex(syntax!),
+          string: hex(accent!),
+          variable: hex(accent!),
           number: hex(accent!),
         },
       },

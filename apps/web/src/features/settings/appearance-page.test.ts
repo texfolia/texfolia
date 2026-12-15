@@ -167,7 +167,6 @@ test("an agent can find every control on Appearance and change themes and editor
   for (const label of [
     "Color scheme",
     "Search themes",
-    "Edit colors",
     "Custom Light",
     "Custom Dark",
     "Texfolia Light",
@@ -221,31 +220,31 @@ test("an agent can find every control on Appearance and change themes and editor
   expect(store.get().editor.wrapLines).toBe(false);
   expect(store.get().editor.equationPreview).toBe(false);
 
-  const openDrawer = await agent.act({
-    steps: [{ ref: "Edit colors", action: "press" }],
+  const selectCustom = await agent.act({
+    steps: [{ ref: "Custom Dark", action: "toggle" }],
   });
 
-  expect(openDrawer.ok, openDrawer.error?.message).toBe(true);
+  expect(selectCustom.ok, selectCustom.error?.message).toBe(true);
+  expect(store.get().appearance.dark).toBe("custom/dark");
 
-  const drawerComponents = agent
+  const customComponents = agent
     .snapshot()
     .filter((entry) => !entry.offPage && entry.component !== "more");
-  for (const entry of drawerComponents) {
+  for (const entry of customComponents) {
     expect(
       entry.label,
       `${entry.component} ${entry.ref} has no name`,
     ).toBeTruthy();
   }
-  const drawerLabels = drawerComponents.map((entry) => entry.label);
+  const customLabels = customComponents.map((entry) => entry.label);
   for (const label of [
-    "Custom theme",
     "Custom variant mode",
     "Start from preset",
     "Import",
     "Export",
     "Reset",
   ]) {
-    expect(drawerLabels, `${label} is missing from drawer snapshot`).toContain(
+    expect(customLabels, `${label} is missing from custom snapshot`).toContain(
       label,
     );
   }
@@ -258,10 +257,4 @@ test("an agent can find every control on Appearance and change themes and editor
 
   expect(editCustomAction.ok, editCustomAction.error?.message).toBe(true);
   expect(store.get().appearance.light).toBe("custom/light");
-
-  const closeDrawer = await agent.act({
-    steps: [{ ref: "Custom theme", action: "press", args: ["Done"] }],
-  });
-
-  expect(closeDrawer.ok, closeDrawer.error?.message).toBe(true);
 });

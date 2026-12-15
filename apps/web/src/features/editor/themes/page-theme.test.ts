@@ -27,9 +27,9 @@ test("a theme's roles become the app's tokens, which drive ui-sdk's", () => {
   const properties = pageThemeProperties(dracula);
 
   expect(properties["--background"]).toBe("#282a36");
-  expect(properties["--primary"]).toBe(dracula.colors.accent);
-  expect(properties["--muted-foreground"]).toBe(dracula.colors.muted);
-  expect(properties["--pdf-surround"]).toBe(dracula.colors.pdfBackdrop);
+  expect(properties["--primary"]).toBe(dracula.colors.primary);
+  expect(properties["--muted-foreground"]).toBe(dracula.colors.mutedForeground);
+  expect(properties["--pdf-surround"]).toMatch(/^#[0-9a-f]{6}$/);
   expect(properties["--ui-background"]).toBe("var(--background)");
   expect(properties["--ui-muted-foreground"]).toBe("var(--muted-foreground)");
 });

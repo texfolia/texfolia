@@ -1,7 +1,7 @@
 import type { Tag, tags } from "@lezer/highlight";
 import type { latexTags } from "@texfolia/codemirror-lang-latex";
 
-import { extreme, hex, mix, readable, withAlpha, type Hex } from "./color";
+import { extreme, hex, mix, readable, type Hex } from "./color";
 
 export type Mode = "light" | "dark";
 
@@ -12,12 +12,7 @@ type LezerTag = {
 /** A lezer tag by name, so this module stays free of CodeMirror code. */
 export type TagName = LezerTag | `latex.${keyof typeof latexTags}`;
 
-export type RoleGroup =
-  | "Foundation"
-  | "Interface"
-  | "Status"
-  | "Editor"
-  | "Syntax";
+export type RoleGroup = "Interface" | "Code";
 
 type RoleSpec = {
   group: RoleGroup;
@@ -25,7 +20,6 @@ type RoleSpec = {
   sample?: string;
   vars?: readonly `--${string}`[];
   tags?: readonly TagName[];
-  style?: { fontWeight?: "bold"; textDecoration?: "underline" };
   /** Reads only roles listed above it, which resolution has filled. */
   derive: (palette: Palette, mode: Mode) => Hex;
   contrast?: { minimum: number; against?: RoleKey };
@@ -41,58 +35,35 @@ const shadeReadable = (palette: Basics, amount: number, minimum: number) =>
     minimum,
     palette.foreground,
   );
-const status = (light: string, dark: string) => (palette: Basics, mode: Mode) =>
-  readable(
-    hex(mode === "dark" ? dark : light),
-    palette.background,
-    4.5,
-    extreme(palette.background),
-  );
 const text = { minimum: 4.5 };
 const graphic = { minimum: 3 };
 
 /**
- * Every color a theme sets, in resolution order. Presets name some of them,
- * and each role's `derive` fills the rest from the roles before it.
+ * Shadcn semantic tokens (shared with CodeMirror chrome) plus standard
+ * CodeMirror syntax tokens, in resolution order.
  */
 export const roleKeys = [
   "background",
   "foreground",
+  "primary",
+  "primaryForeground",
+  "muted",
+  "mutedForeground",
   "accent",
   "accentForeground",
-  "surface",
-  "hover",
   "border",
-  "control",
-  "muted",
+  "input",
   "ring",
-  "pdfBackdrop",
-  "danger",
-  "warning",
-  "success",
-  "info",
-  "highlight",
-  "caret",
-  "selection",
-  "selectionMatch",
-  "activeLine",
-  "gutterBackground",
-  "gutterForeground",
-  "gutterActiveForeground",
-  "command",
-  "environment",
-  "math",
-  "argument",
-  "option",
-  "key",
-  "verbatim",
-  "comment",
+  "destructive",
+  "keyword",
+  "type",
+  "variable",
+  "string",
+  "property",
   "number",
-  "bracket",
-  "escape",
+  "comment",
   "operator",
-  "heading",
-  "link",
+  "punctuation",
 ] as const;
 
 export type RoleKey = (typeof roleKeys)[number];
@@ -100,270 +71,176 @@ export type Palette = Record<RoleKey, Hex>;
 
 export const roles: Readonly<Record<RoleKey, RoleSpec>> = {
   background: {
-    group: "Foundation",
+    group: "Interface",
     label: "Background",
     vars: ["--background"],
     derive: (_, mode) => hex(mode === "dark" ? "#0a0a0a" : "#ffffff"),
   },
   foreground: {
-    group: "Foundation",
-    label: "Text",
-    vars: ["--foreground", "--popover-foreground", "--accent-foreground"],
+    group: "Interface",
+    label: "Foreground",
+    vars: ["--foreground", "--popover-foreground"],
     derive: (_, mode) => hex(mode === "dark" ? "#fafafa" : "#0a0a0a"),
     contrast: text,
   },
-  accent: {
-    group: "Foundation",
-    label: "Accent",
+  primary: {
+    group: "Interface",
+    label: "Primary",
     vars: ["--primary"],
     derive: (palette) => palette.foreground,
     contrast: graphic,
   },
-  accentForeground: {
-    group: "Foundation",
-    label: "Text on accent",
+  primaryForeground: {
+    group: "Interface",
+    label: "Primary foreground",
     vars: ["--primary-foreground"],
     derive: (palette) =>
       readable(
         palette.background,
-        palette.accent,
+        palette.primary,
         4.5,
-        extreme(palette.accent),
+        extreme(palette.primary),
       ),
-    contrast: { minimum: 4.5, against: "accent" },
-  },
-  surface: {
-    group: "Interface",
-    label: "Panels",
-    vars: ["--muted", "--popover"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.06 : 0.025),
-  },
-  hover: {
-    group: "Interface",
-    label: "Hover",
-    vars: ["--accent"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.12 : 0.06),
-  },
-  border: {
-    group: "Interface",
-    label: "Borders",
-    vars: ["--border"],
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.15 : 0.11),
-  },
-  control: {
-    group: "Interface",
-    label: "Control edges",
-    vars: ["--input"],
-    derive: (palette) => shadeReadable(palette, 0.3, 3),
-    contrast: graphic,
+    contrast: { minimum: 4.5, against: "primary" },
   },
   muted: {
     group: "Interface",
-    label: "Secondary text",
+    label: "Muted",
+    vars: ["--muted", "--popover"],
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.06 : 0.025),
+  },
+  mutedForeground: {
+    group: "Interface",
+    label: "Muted foreground",
     vars: ["--muted-foreground"],
     derive: (palette) => shadeReadable(palette, 0.6, 4.5),
     contrast: text,
   },
+  accent: {
+    group: "Interface",
+    label: "Accent",
+    vars: ["--accent"],
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.12 : 0.06),
+  },
+  accentForeground: {
+    group: "Interface",
+    label: "Accent foreground",
+    vars: ["--accent-foreground"],
+    derive: (palette) => palette.foreground,
+    contrast: { minimum: 4.5, against: "accent" },
+  },
+  border: {
+    group: "Interface",
+    label: "Border",
+    vars: ["--border"],
+    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.15 : 0.11),
+  },
+  input: {
+    group: "Interface",
+    label: "Input",
+    vars: ["--input"],
+    derive: (palette) => shadeReadable(palette, 0.3, 3),
+    contrast: graphic,
+  },
   ring: {
     group: "Interface",
-    label: "Focus ring",
+    label: "Ring",
     vars: ["--ring"],
     derive: (palette) =>
-      readable(palette.accent, palette.background, 3, palette.foreground),
+      readable(palette.primary, palette.background, 3, palette.foreground),
     contrast: graphic,
   },
-  pdfBackdrop: {
+  destructive: {
     group: "Interface",
-    label: "PDF backdrop",
-    vars: ["--pdf-surround"],
-    derive: (palette) => shade(palette, 0.09),
-  },
-  danger: {
-    group: "Status",
-    label: "Errors",
+    label: "Destructive",
     vars: ["--destructive"],
-    derive: status("#b42318", "#f48771"),
-    contrast: text,
-  },
-  warning: {
-    group: "Status",
-    label: "Warnings",
-    vars: ["--warning"],
-    derive: status("#875900", "#d29922"),
-    contrast: text,
-  },
-  success: {
-    group: "Status",
-    label: "Success",
-    vars: ["--success"],
-    derive: status("#1a7f37", "#3fb950"),
-    contrast: text,
-  },
-  info: {
-    group: "Status",
-    label: "Information",
-    vars: ["--info"],
-    derive: status("#0961cc", "#58a6ff"),
-    contrast: text,
-  },
-  highlight: {
-    group: "Status",
-    label: "Commented text",
-    vars: ["--highlight"],
-    derive: () => hex("#f59e0b"),
-  },
-  caret: {
-    group: "Editor",
-    label: "Cursor",
-    derive: (palette) => palette.accent,
-    contrast: graphic,
-  },
-  selection: {
-    group: "Editor",
-    label: "Selection",
     derive: (palette, mode) =>
-      mix(palette.accent, palette.background, mode === "dark" ? 0.3 : 0.18),
+      readable(
+        hex(mode === "dark" ? "#f48771" : "#b42318"),
+        palette.background,
+        4.5,
+        extreme(palette.background),
+      ),
+    contrast: text,
   },
-  selectionMatch: {
-    group: "Editor",
-    label: "Selection matches",
-    derive: (palette) => withAlpha(palette.selection, 0.5),
-  },
-  activeLine: {
-    group: "Editor",
-    label: "Current line",
-    derive: (palette, mode) => shade(palette, mode === "dark" ? 0.05 : 0.03),
-  },
-  gutterBackground: {
-    group: "Editor",
-    label: "Gutter",
-    derive: (palette) => palette.background,
-  },
-  gutterForeground: {
-    group: "Editor",
-    label: "Line numbers",
-    derive: (palette) => shadeReadable(palette, 0.4, 3),
-    contrast: graphic,
-  },
-  gutterActiveForeground: {
-    group: "Editor",
-    label: "Current line number",
-    derive: (palette) => palette.foreground,
-    contrast: graphic,
-  },
-  command: {
-    group: "Syntax",
-    label: "Commands",
+  keyword: {
+    group: "Code",
+    label: "Keyword",
     sample: "\\section",
-    tags: ["latex.command", "keyword"],
+    tags: ["latex.command", "keyword", "escape"],
     derive: (palette) => palette.foreground,
     contrast: text,
   },
-  environment: {
-    group: "Syntax",
-    label: "Environments",
+  type: {
+    group: "Code",
+    label: "Type",
     sample: "{theorem}",
     tags: ["latex.environment", "className", "typeName"],
-    derive: (palette) => palette.command,
+    derive: (palette) => palette.keyword,
     contrast: text,
   },
-  math: {
-    group: "Syntax",
-    label: "Math",
+  variable: {
+    group: "Code",
+    label: "Variable",
     sample: "$x^2$",
     tags: ["latex.math", "variableName"],
     derive: (palette) => palette.foreground,
     contrast: text,
   },
-  argument: {
-    group: "Syntax",
-    label: "Arguments",
+  string: {
+    group: "Code",
+    label: "String",
     sample: "{Introduction}",
-    tags: ["latex.argument", "string"],
+    tags: ["latex.argument", "latex.verbatim", "string", "monospace"],
     derive: (palette) => palette.foreground,
     contrast: text,
   },
-  option: {
-    group: "Syntax",
-    label: "Options",
+  property: {
+    group: "Code",
+    label: "Property",
     sample: "[width]",
-    tags: ["latex.option", "attributeName"],
-    derive: (palette) => palette.math,
+    tags: [
+      "latex.option",
+      "latex.key",
+      "latex.bibField",
+      "attributeName",
+      "propertyName",
+      "labelName",
+    ],
+    derive: (palette) => palette.variable,
     contrast: text,
   },
-  key: {
-    group: "Syntax",
-    label: "BibTeX fields",
-    sample: "author =",
-    tags: ["latex.key", "latex.bibField", "propertyName", "labelName"],
-    derive: (palette) => palette.option,
-    contrast: text,
-  },
-  verbatim: {
-    group: "Syntax",
-    label: "Verbatim",
-    sample: "\\verb|x|",
-    tags: ["latex.verbatim", "monospace"],
-    derive: (palette) => palette.argument,
+  number: {
+    group: "Code",
+    label: "Number",
+    sample: "0.8",
+    tags: ["number", "bool", "atom"],
+    derive: (palette) => palette.variable,
     contrast: text,
   },
   comment: {
-    group: "Syntax",
-    label: "Comments",
+    group: "Code",
+    label: "Comment",
     sample: "% note",
     tags: ["comment"],
-    derive: (palette) => palette.muted,
+    derive: (palette) => palette.mutedForeground,
     contrast: graphic,
-  },
-  number: {
-    group: "Syntax",
-    label: "Numbers",
-    sample: "0.8",
-    tags: ["number", "bool", "atom"],
-    derive: (palette) => palette.math,
-    contrast: text,
-  },
-  bracket: {
-    group: "Syntax",
-    label: "Brackets",
-    sample: "{ }",
-    tags: ["brace", "squareBracket", "paren", "punctuation", "separator"],
-    derive: (palette) => palette.foreground,
-    contrast: graphic,
-  },
-  escape: {
-    group: "Syntax",
-    label: "Escapes",
-    sample: "\\%",
-    tags: ["escape"],
-    derive: (palette) => palette.command,
-    contrast: text,
   },
   operator: {
-    group: "Syntax",
-    label: "Operators",
+    group: "Code",
+    label: "Operator",
     sample: "+ =",
     tags: ["operator"],
     derive: (palette) => palette.foreground,
     contrast: text,
   },
-  heading: {
-    group: "Syntax",
-    label: "Headings",
-    sample: "# Title",
-    tags: ["heading"],
-    style: { fontWeight: "bold" },
-    derive: (palette) => palette.command,
-    contrast: text,
-  },
-  link: {
-    group: "Syntax",
-    label: "Links",
-    sample: "https://",
-    tags: ["link", "url"],
-    style: { textDecoration: "underline" },
-    derive: (palette) => palette.accent,
-    contrast: text,
+  punctuation: {
+    group: "Code",
+    label: "Punctuation",
+    sample: "{ }",
+    tags: ["brace", "squareBracket", "paren", "punctuation", "separator"],
+    derive: (palette) => palette.foreground,
+    contrast: graphic,
   },
 };
 

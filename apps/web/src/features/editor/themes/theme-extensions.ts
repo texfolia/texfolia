@@ -8,6 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { tags, type Tag } from "@lezer/highlight";
 import { latexTags } from "@texfolia/codemirror-lang-latex";
 
+import { mix, withAlpha } from "./color";
 import { roleList, type TagName } from "./roles";
 import type { ResolvedTheme } from "./themes";
 
@@ -20,40 +21,52 @@ function lezerTag(name: TagName): Tag {
 const syntaxRoles = roleList.filter((role) => role.tags);
 
 function createEditorTheme({ mode, colors }: ResolvedTheme): Extension {
-  const selection = { background: `${colors.selection} !important` };
+  const selectionBg = mix(
+    colors.primary,
+    colors.background,
+    mode === "dark" ? 0.3 : 0.18,
+  );
+  const selection = { background: `${selectionBg} !important` };
   const styles: TagStyle[] = [
     ...syntaxRoles.map((role) => ({
       tag: role.tags!.map(lezerTag),
       color: colors[role.key],
-      ...role.style,
     })),
+    { tag: tags.heading, color: colors.keyword, fontWeight: "bold" },
+    {
+      tag: [tags.link, tags.url],
+      color: colors.primary,
+      textDecoration: "underline",
+    },
     { tag: tags.strong, fontWeight: "bold" },
     { tag: tags.emphasis, fontStyle: "italic" },
     { tag: tags.strikethrough, textDecoration: "line-through" },
-    { tag: tags.invalid, color: colors.danger },
+    { tag: tags.invalid, color: colors.destructive },
   ];
   return [
     EditorView.theme(
       {
         "&": { backgroundColor: colors.background, color: colors.foreground },
         "&.cm-focused": { outline: "none" },
-        ".cm-content": { caretColor: colors.caret },
-        ".cm-cursor, .cm-dropCursor": { borderLeftColor: colors.caret },
+        ".cm-content": { caretColor: colors.primary },
+        ".cm-cursor, .cm-dropCursor": { borderLeftColor: colors.primary },
         "&.cm-focused .cm-selectionBackground, & .cm-line::selection, & .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection":
           selection,
-        "& .cm-selectionMatch": { backgroundColor: colors.selectionMatch },
-        ".cm-activeLine": { backgroundColor: colors.activeLine },
+        "& .cm-selectionMatch": {
+          backgroundColor: withAlpha(selectionBg, 0.5),
+        },
+        ".cm-activeLine": { backgroundColor: colors.muted },
         ".cm-gutters": {
-          backgroundColor: colors.gutterBackground,
-          color: colors.gutterForeground,
+          backgroundColor: colors.background,
+          color: colors.mutedForeground,
           borderRightColor: colors.border,
         },
         ".cm-activeLineGutter": {
-          backgroundColor: colors.activeLine,
-          color: colors.gutterActiveForeground,
+          backgroundColor: colors.muted,
+          color: colors.foreground,
         },
         ".cm-panels, .cm-tooltip": {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.muted,
           color: colors.foreground,
           borderColor: colors.border,
         },
