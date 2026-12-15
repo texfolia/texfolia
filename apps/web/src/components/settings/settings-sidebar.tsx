@@ -5,6 +5,7 @@ import {
   ChartColumn,
   CreditCard,
   KeyRound,
+  Palette,
   Plug,
   SlidersHorizontal,
   UserRound,
@@ -32,6 +33,7 @@ const groups = [
     label: "Personal",
     pages: [
       { id: "preferences", label: "Preferences", icon: SlidersHorizontal },
+      { id: "appearance", label: "Appearance", icon: Palette },
       { id: "account", label: "Account", icon: UserRound },
       { id: "connections", label: "Connections", icon: Plug },
     ],

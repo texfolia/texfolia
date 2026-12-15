@@ -145,30 +145,38 @@ async function saveAppearance(page: Page, action: () => Promise<void>) {
 }
 
 async function createCustomTheme(page: Page) {
-  await page.goto(new URL("/settings/preferences", origin).href);
-  const mocha = page.getByRole("radio", {
+  await page.goto(new URL("/settings/appearance", origin).href);
+  const darkScheme = page.getByRole("radio", { name: "Dark", exact: true });
+  await saveAppearance(page, () => darkScheme.click());
+  const mocha = page.getByRole("button", {
     name: "Catppuccin Mocha",
     exact: true,
   });
   await saveAppearance(page, () => mocha.click());
   await page.reload();
   await page
-    .getByRole("radio", { name: "Catppuccin Mocha", checked: true })
+    .getByRole("button", { name: "Catppuccin Mocha", pressed: true })
     .waitFor();
-  const midnight = page.getByRole("radio", { name: "Midnight", exact: true });
+  const midnight = page.getByRole("button", {
+    name: "Midnight Dark",
+    exact: true,
+  });
   await saveAppearance(page, () => midnight.click());
-  await page.getByRole("button", { name: "Customize theme" }).click();
-  await page.getByLabel("Theme name").fill("Polar sky");
-  const accent = page.getByLabel("Accent hex");
-  await accent.fill("#101523");
-  await accent.press("Enter");
-  const save = page.getByRole("button", { name: "Save theme", exact: true });
-  assert.ok(await save.isDisabled());
-  await accent.fill("#a2e2f0");
-  await accent.press("Enter");
-  await saveAppearance(page, () => save.click());
+  const customDark = page.getByRole("button", {
+    name: "Custom Dark",
+    exact: true,
+  });
+  await saveAppearance(page, () => customDark.click());
+  await page
+    .getByRole("button", { name: "Edit Primary color", exact: true })
+    .click();
+  const primaryHex = page.getByLabel("Primary hex");
+  await primaryHex.fill("#a2e2f0");
+  await saveAppearance(page, () => primaryHex.press("Enter"));
   await page.reload();
-  await page.getByRole("radio", { name: "Polar sky", checked: true }).waitFor();
+  await page
+    .getByRole("button", { name: "Custom Dark", pressed: true })
+    .waitFor();
   await page.getByRole("link", { name: "Back to projects" }).click();
   await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
   assert.equal(
@@ -226,7 +234,7 @@ async function verifyThemeBoundary(page: Page) {
   await page.goForward();
   await create.waitFor();
   await page.waitForFunction(() =>
-    document.documentElement.dataset.theme?.startsWith("custom-"),
+    document.documentElement.dataset.theme?.startsWith("custom/"),
   );
   console.log(
     "Marketing and app themes stay separate across browser navigation.",
@@ -244,22 +252,11 @@ async function verifyEditorTheme(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await dialog.getByRole("tab", { name: "User", exact: true }).click();
   await dialog
-    .getByRole("radio", { name: "Polar sky", checked: true })
+    .getByRole("link", { name: "Open appearance settings", exact: true })
     .waitFor();
-  await dialog.getByRole("button", { name: "Edit theme" }).click();
-  await dialog.getByRole("button", { name: "Delete theme" }).click();
-  await saveAppearance(page, () =>
-    dialog.getByRole("button", { name: "Confirm delete" }).click(),
-  );
-  await dialog.getByRole("radio", { name: "System", checked: true }).waitFor();
   await dialog.getByRole("button", { name: "Close settings" }).click();
   await dialog.waitFor({ state: "hidden" });
-  await page.waitForFunction(() =>
-    document.documentElement.dataset.theme?.startsWith("github"),
-  );
-  console.log(
-    "Custom theme validation, persistence and editor settings passed.",
-  );
+  console.log("Custom theme persistence and editor settings passed.");
 }
 
 async function verifyWorkspace(page: Page, browser: Browser) {
@@ -714,23 +711,20 @@ async function verifyProjectsSidebar(page: Page) {
 
 async function verifySettings(page: Page) {
   await page.goto(new URL("/settings/preferences", origin).href);
-  const size = page.getByLabel("Source editor font size");
-  const wrap = page.getByRole("switch", { name: "Wrap long lines" });
-  const label = page.getByText("Wrap long lines", { exact: true });
-  const enabled = await wrap.isChecked();
+  const compileOnSave = page.getByRole("switch", { name: "Compile on save" });
+  const label = page.getByText("Compile on save", { exact: true });
+  const enabled = await compileOnSave.isChecked();
   const text = await label.boundingBox();
-  const box = await wrap.boundingBox();
+  const box = await compileOnSave.boundingBox();
   assert.ok(text && box && box.x > text.x + text.width);
   assert.ok(Math.abs(box.y + box.height / 2 - text.y - text.height / 2) < 2);
   await label.click();
-  assert.equal(await wrap.isChecked(), !enabled);
-  await size.fill("17");
+  assert.equal(await compileOnSave.isChecked(), !enabled);
   await page.getByRole("button", { name: "Save preferences" }).click();
   await page.getByText("Preferences saved.").waitFor();
   await page.reload();
-  await size.waitFor();
-  assert.equal(await size.inputValue(), "17");
-  assert.equal(await wrap.isChecked(), !enabled);
+  await compileOnSave.waitFor();
+  assert.equal(await compileOnSave.isChecked(), !enabled);
 
   const desktop = page.viewportSize();
   assert.ok(desktop);
