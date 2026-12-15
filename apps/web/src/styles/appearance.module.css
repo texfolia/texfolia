@@ -25,15 +25,13 @@
   }
 
   .schemeTile {
+    all: unset;
+    box-sizing: border-box;
     @apply text-muted-foreground grid cursor-pointer justify-items-start gap-1.5 text-[0.8125rem];
-    & > [data-slot="radio"] {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-    &:has([data-slot="radio"][data-checked]) {
+    height: auto;
+    width: auto;
+    border-radius: 0;
+    &[data-checked] {
       @apply text-foreground font-medium;
       & .schemeWindow {
         box-shadow:
@@ -41,7 +39,7 @@
           0 0 0 4px var(--ring);
       }
     }
-    &:has([data-slot="radio"]:focus-visible) .schemeWindow {
+    &:focus-visible .schemeWindow {
       outline: 2px solid var(--ring);
       outline-offset: 4px;
     }

@@ -548,28 +548,25 @@ export function AppearancePage(props: { store: AccountSettingsStore }) {
             }
           }}
         >
-          <label class={styles.schemeTile}>
-            <Radio value="system" />
+          <Radio value="system" class={styles.schemeTile}>
             <span class={styles.schemeWindow}>
               <TokenTile palette={lightPalette()} />
               <TokenTile palette={darkPalette()} />
             </span>
             System
-          </label>
-          <label class={styles.schemeTile}>
-            <Radio value="light" />
+          </Radio>
+          <Radio value="light" class={styles.schemeTile}>
             <span class={styles.schemeWindow}>
               <TokenTile palette={lightPalette()} />
             </span>
             Light
-          </label>
-          <label class={styles.schemeTile}>
-            <Radio value="dark" />
+          </Radio>
+          <Radio value="dark" class={styles.schemeTile}>
             <span class={styles.schemeWindow}>
               <TokenTile palette={darkPalette()} />
             </span>
             Dark
-          </label>
+          </Radio>
         </RadioGroup>
       </section>
 
