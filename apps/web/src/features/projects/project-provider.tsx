@@ -678,8 +678,9 @@ function createProjectValue(data: MemberProject) {
       s.status = "Compiling…";
     });
     try {
-      documents.flush();
       const startedAfterEdit = lastEditAt;
+      // Compile travels on a different socket from each file's edits.
+      await saveSources();
       const result = await requestCompilation({
         projectId: data.id,
         events,
@@ -801,7 +802,6 @@ function createProjectValue(data: MemberProject) {
     documents = new CollaborativeDocuments({
       projectId: data.id,
       userId: data.userId,
-      connection,
       onLocalEdit(id) {
         if (layout().panels[id]?.preview)
           setLayout((current) => keepDockPanel(current, id));

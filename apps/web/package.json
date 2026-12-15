@@ -87,6 +87,7 @@
     "isomorphic-git": "^1.44.14",
     "katex": "^0.19.1",
     "lib0": "^0.2.120",
+    "partyserver": "^0.5.10",
     "pdfjs-dist": "6.5.438",
     "pg": "^8.23.1",
     "shiki": "^4.6.0",
@@ -96,6 +97,7 @@
     "valibot": "^1.5.0",
     "y-codemirror.next": "^0.3.6",
     "y-indexeddb": "^9.0.12",
+    "y-partyserver": "^2.2.0",
     "y-protocols": "^1.0.7",
     "yaml": "^2.8.3",
     "yjs": "^13.6.33"

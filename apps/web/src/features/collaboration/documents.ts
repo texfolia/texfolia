@@ -1,5 +1,4 @@
 import { unsyncedDocuments } from "./cache";
-import { CollaborationConnection } from "./connection";
 import { CollaborativeFile } from "./file";
 
 type FileOptions = ConstructorParameters<typeof CollaborativeFile>[0];
@@ -19,8 +18,6 @@ export class CollaborativeDocuments {
   private recovering = new Set<string>();
   private recoveryStarted = false;
   private destroyed = false;
-  private connection: CollaborationConnection;
-  private ownsConnection: boolean;
   private project = {
     textIds: new Set<string>() as ReadonlySet<string>,
     deleted: new Set<string>() as ReadonlySet<string>,
@@ -29,8 +26,6 @@ export class CollaborativeDocuments {
 
   constructor(
     private options: Pick<FileOptions, "projectId" | "userId"> & {
-      /** Shared multiplexed project socket; created automatically when omitted. */
-      connection?: CollaborationConnection;
       /** How long a released document stays connected, so reopening is cheap. */
       closeDelayMs?: number;
       onLocalEdit?: (id: string) => void;
@@ -41,11 +36,7 @@ export class CollaborativeDocuments {
       /** Called when a document opens, first loads its text, or closes. */
       onDocuments: () => void;
     },
-  ) {
-    this.ownsConnection = !options.connection;
-    this.connection =
-      options.connection ?? new CollaborationConnection(options.projectId);
-  }
+  ) {}
 
   /** Applies the project's files and access, opening held documents. */
   update(project: {
@@ -111,7 +102,6 @@ export class CollaborativeDocuments {
       await run(file);
       // Not typing: callers read the new text right away, and peers see it.
       file.flushText();
-      file.sendPending();
     } finally {
       release();
     }
@@ -132,13 +122,11 @@ export class CollaborativeDocuments {
   }
 
   /**
-   * Reports every document's edits that still wait for typing to pause, and
-   * sends the ones still waiting to go out.
+   * Reports every document's edits that still wait for typing to pause.
    */
   flush() {
     for (const file of this.files.values()) {
       file.flushText();
-      file.sendPending();
     }
   }
 
@@ -150,7 +138,6 @@ export class CollaborativeDocuments {
     this.recoveryStarted = false;
     for (const file of this.files.values()) file.destroy();
     this.files.clear();
-    if (this.ownsConnection) this.connection.destroy();
   }
 
   private held(id: string) {
@@ -173,7 +160,6 @@ export class CollaborativeDocuments {
       nodeId: id,
       userId: this.options.userId,
       canWrite: this.project.canWrite,
-      connection: this.connection,
       debounceText: true,
       onLocalEdit: () => this.options.onLocalEdit?.(id),
       onSaved: (saved) => {

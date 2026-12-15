@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 
 import type { Miniflare } from "miniflare";
 import * as v from "valibot";
-import * as Y from "yjs";
 
 import type { Db } from "~/db";
 import { projectCollaborator } from "~/db/schema";
@@ -11,14 +10,12 @@ import {
   type CompileMessage,
   type CompileReply,
   decodeCompileReply,
-  decodeMultiplexServerMessage,
   encodeCompileMessage,
-  encodeMultiplexClientMessage,
-  multiplexCollaborationProtocol,
 } from "~/features/collaboration/protocol";
 import { sourceHashFromKey } from "~/lib/storage";
 
 import { createProject } from "../../src/features/projects/projects.server";
+import { connectDocument, eventually } from "./client";
 
 // Cmd+S: one message on the project's socket saves every unsaved document,
 // collaborators' too, then asks the project's builds to build.
@@ -58,7 +55,7 @@ export async function checkCompile({
 
   async function connect(userId: string) {
     const response = await mf.dispatchFetch(
-      `${origin}/api/collaboration/${projectId}?protocol=${multiplexCollaborationProtocol}`,
+      `${origin}/api/collaboration/${projectId}`,
       {
         headers: {
           Origin: origin,
@@ -72,38 +69,33 @@ export async function checkCompile({
     assert(socket);
     socket.accept();
     sockets.push(socket);
-    const doc = new Y.Doc();
-    const synced = Promise.withResolvers<void>();
+    const file = await connectDocument({
+      mf,
+      origin,
+      projectId,
+      nodeId,
+      headers: { Origin: origin, Cookie: cookies.get(userId) ?? "" },
+    });
+    sockets.push(file.socket);
+    const doc = file.doc;
     const replies = new Map<string, (reply: CompileReply) => void>();
     socket.addEventListener("message", (event) => {
       const reply = decodeCompileReply(event.data);
       if (reply) {
         replies.get(reply.id)?.(reply);
-        return;
       }
-      const message = decodeMultiplexServerMessage(event.data);
-      if (message.type === "sync") {
-        Y.applyUpdate(doc, message.update, "server");
-        synced.resolve();
-      } else if (message.type === "update")
-        Y.applyUpdate(doc, message.update, "server");
     });
-    socket.send(
-      encodeMultiplexClientMessage({
-        type: "sync",
-        nodeId,
-        clientId: doc.clientID,
-        vector: Y.encodeStateVector(doc),
-      }),
-    );
-    await synced.promise;
     doc.on("update", (update: Uint8Array, from: unknown) => {
-      if (from !== "server")
-        socket.send(
-          encodeMultiplexClientMessage({ type: "update", nodeId, update }),
-        );
+      if (from !== "server") file.send({ type: "update", update });
     });
     return {
+      async flush() {
+        const count = () =>
+          file.messages.filter((m) => m.type === "sync").length;
+        const before = count();
+        file.send({ type: "sync", vector: new Uint8Array([0]) });
+        await eventually(() => count() > before, "Edit was not accepted");
+      },
       text: doc.getText("source"),
       compile(options: Partial<CompileMessage> = {}) {
         const message: CompileMessage = {
@@ -149,6 +141,7 @@ export async function checkCompile({
     owner.text.insert(0, "% from the owner\n");
     const structure = "s".repeat(64);
     const editorVersion = { editorId: crypto.randomUUID(), sequence: 3 };
+    await owner.flush();
     const first = owner.compile({ structure, editor: editorVersion });
     assert.deepEqual(await first.reply, {
       type: "compiled",

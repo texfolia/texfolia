@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 
 import { build } from "esbuild";
+import * as decoding from "lib0/decoding";
+import * as encoding from "lib0/encoding";
 import { chromium } from "playwright";
+import { readSyncMessage, writeSyncStep1 } from "y-protocols/sync";
 import * as Y from "yjs";
-
-import {
-  decodeMultiplexClientMessage,
-  encodeMultiplexServerMessage,
-} from "~/features/collaboration/protocol";
 
 import type { CacheTestApi } from "./collaboration-cache/browser";
 
@@ -57,66 +55,67 @@ const backend = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   websocket: {
-    data: { docs: new Set<string>() },
+    data: { nodeId: "" },
+    open(socket) {
+      const { nodeId } = socket.data;
+      opened.push(nodeId);
+      connected.set(nodeId, (connected.get(nodeId) ?? 0) + 1);
+      socket.send(
+        `__YPS:${JSON.stringify({
+          type: "access",
+          dirty: true,
+          objectKey: null,
+          canWrite: true,
+          user: { name: "Cache test", color: "#123456" },
+        })}`,
+      );
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      writeSyncStep1(encoder, sourceOf(nodeId));
+      socket.send(encoding.toUint8Array(encoder));
+    },
     close(socket) {
-      for (const nodeId of socket.data.docs)
-        connected.set(nodeId, (connected.get(nodeId) ?? 1) - 1);
-      socket.data.docs.clear();
+      const { nodeId } = socket.data;
+      connected.set(nodeId, (connected.get(nodeId) ?? 1) - 1);
     },
     message(socket, raw) {
-      if (raw === "ping") {
-        socket.send("pong");
-        return;
-      }
-      const message = decodeMultiplexClientMessage(raw);
-      const { nodeId } = message;
-      if (message.type === "close") {
-        if (socket.data.docs.delete(nodeId))
-          connected.set(nodeId, (connected.get(nodeId) ?? 1) - 1);
-        return;
-      }
+      const { nodeId } = socket.data;
       const source = sourceOf(nodeId);
-      if (message.type === "update" && nodeId !== "node") {
-        updates.push(nodeId);
-        Y.applyUpdate(source, message.update);
-      }
-      if (message.type === "save")
+      if (typeof raw === "string") {
+        const message = JSON.parse(raw.slice(6));
         socket.send(
-          encodeMultiplexServerMessage({
+          `__YPS:${JSON.stringify({
             type: "saved",
-            nodeId,
             id: message.id,
             value: source.getText("source").toString(),
             objectKey: "saved",
             updatedAt: Date.now(),
-          }),
+          })}`,
         );
-      if (message.type === "sync") {
-        if (!socket.data.docs.has(nodeId)) {
-          socket.data.docs.add(nodeId);
-          opened.push(nodeId);
-          connected.set(nodeId, (connected.get(nodeId) ?? 0) + 1);
-        }
-        socket.send(
-          encodeMultiplexServerMessage({
-            type: "sync",
-            nodeId,
-            update: Y.encodeStateAsUpdate(source),
-            vector: Y.encodeStateVector(source),
-            dirty: true,
-            objectKey: null,
-            canWrite: true,
-            user: { name: "Cache test", color: "#123456" },
-          }),
-        );
+        return;
       }
+      if (nodeId === "node" && raw[1] !== 0) return;
+      const decoder = decoding.createDecoder(raw);
+      if (decoding.readVarUint(decoder) !== 0) return;
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      const changed = () => updates.push(nodeId);
+      source.on("update", changed);
+      readSyncMessage(decoder, encoder, source, socket);
+      source.off("update", changed);
+      if (encoding.length(encoder) > 1)
+        socket.send(encoding.toUint8Array(encoder));
     },
   },
   fetch(request, server) {
     const url = new URL(request.url);
     const { pathname } = url;
     if (pathname.startsWith("/api/collaboration/")) {
-      if (server.upgrade(request, { data: { docs: new Set<string>() } }))
+      if (
+        server.upgrade(request, {
+          data: { nodeId: url.searchParams.get("nodeId") ?? "" },
+        })
+      )
         return;
       return new Response(null, { status: 400 });
     }

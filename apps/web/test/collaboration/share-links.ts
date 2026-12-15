@@ -7,10 +7,7 @@ import * as Y from "yjs";
 
 import type { Db } from "~/db";
 import { project, projectCollaborator, projectNode } from "~/db/schema";
-import {
-  awarenessFrame,
-  type MultiplexServerMessage,
-} from "~/features/collaboration/protocol";
+import { awarenessFrame } from "~/features/collaboration/protocol";
 import { shareCookieName } from "~/features/sharing/share-token";
 
 import {
@@ -117,7 +114,7 @@ export async function checkShareLinks({
       );
       return client;
     }
-    const awareness = (messages: MultiplexServerMessage[]) =>
+    const awareness = (messages: DocumentClient["messages"]) =>
       messages.filter((m) => m.type === "awareness").length;
     const includes = (client: DocumentClient, text: string) =>
       client.events.some((frame) => frame.includes(text));
@@ -193,7 +190,7 @@ export async function checkShareLinks({
     ] as const)
       assert.equal(
         (
-          await mf.dispatchFetch(`${socketUrl}&share=${link.token}`, {
+          await mf.dispatchFetch(`${socketUrl}?share=${link.token}`, {
             headers: { Origin: origin, Upgrade: "websocket", ...headers },
           })
         ).status,
@@ -208,7 +205,7 @@ export async function checkShareLinks({
     assert(linkedSync?.type === "sync");
     assert.equal(linkedSync.canWrite, true, "Edit link did not grant editing");
 
-    // Guests follow the live build stream on the same socket.
+    // Guests follow the live build stream.
     const other = await connect(6, { token: otherLink.token });
     // A tab that never asks for events gets none.
     const quiet = await connectDocument({
@@ -234,8 +231,7 @@ export async function checkShareLinks({
     );
     assert.deepEqual(quiet.events, [], "A tab that never listened got events");
 
-    // Revocation closes the guest's socket, which carried both; other links
-    // keep working.
+    // Revocation closes both guest sockets while other links keep working.
     const before = guest.messages.length;
     const eventsBefore = guest.events.length;
     await access("share-revoke", { linkId: link.id });
@@ -255,6 +251,10 @@ export async function checkShareLinks({
     );
     assert.equal(guest.messages.length, before, "Revoked guest got data");
     assert.equal(guest.closeCode(), 1008);
+    await eventually(
+      () => guest.eventCloseCode() === 1008,
+      "Revoked project event socket stayed open",
+    );
     await fetch(`${origin}/fixture/emit/${projectId}`, {
       method: "POST",
       body: secret,
@@ -299,8 +299,7 @@ export async function checkShareLinks({
     );
     for (const client of clients) client.doc.destroy();
   } finally {
-    for (const { socket } of clients)
-      if (socket.readyState === 1) socket.close();
+    for (const client of clients) client.close();
     await db.delete(project).where(eq(project.id, projectId));
   }
 }

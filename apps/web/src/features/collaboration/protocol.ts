@@ -1,6 +1,12 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
+import type { WSMessage } from "partyserver";
 import * as v from "valibot";
+import {
+  messageYjsSyncStep1,
+  messageYjsSyncStep2,
+  messageYjsUpdate,
+} from "y-protocols/sync";
 
 /** Every collaborative document is a text file, identified by its node UUID. */
 export const documentIdSchema = v.pipe(v.string(), v.uuid());
@@ -18,46 +24,66 @@ export const maxNameLength = 100;
 const maxCursorLength = 512;
 const maxControlLength = 1024;
 
-/**
- * Multiplexed project sockets carry every open file, and the project's build,
- * file events, over one WebSocket.
- */
-export const multiplexCollaborationProtocol = "4";
-export const protocolSearchParam = "protocol";
-
-// Yjs traffic travels as binary frames whose first byte is the message type,
-// as y-websocket does. Control messages (`save`, `saved`, `error`, `people`)
-// stay JSON. Project events use their own first byte or `type`.
-const frameType = { sync: 0, update: 1, awareness: 2 } as const;
 /** The first byte of a pushed PDF, the one binary project event. */
 export const pdfFrameType = 3;
 
-const syncMetaSchema = v.object({
-  dirty: v.boolean(),
-  objectKey: v.nullable(v.string()),
-  canWrite: v.boolean(),
-  user: v.object({ name: v.string(), color: v.string() }),
+const sync = 0;
+const awareness = 1;
+const saveRequest = v.strictObject({
+  type: v.literal("save"),
+  id: v.pipe(v.string(), v.uuid()),
 });
-const multiplexNodeIdSchema = v.pipe(
-  v.string(),
-  v.minLength(1),
-  v.maxLength(64),
-);
-const multiplexClientControlSchema = v.variant("type", [
-  v.strictObject({
-    type: v.literal("save"),
-    nodeId: multiplexNodeIdSchema,
-    id: v.pipe(v.string(), v.uuid()),
+
+// Inspect standard Yjs frames before handing them to YServer. Only edits
+// need the project's quota and journal, and cursors carry server identity.
+export function fileRequest(message: WSMessage) {
+  if (typeof message === "string") {
+    if (!message.startsWith("__YPS:") || message.length > 1024)
+      throw new Error("Invalid file request");
+    return v.parse(saveRequest, JSON.parse(message.slice(6)));
+  }
+  const bytes =
+    message instanceof ArrayBuffer
+      ? new Uint8Array(message)
+      : new Uint8Array(message.buffer, message.byteOffset, message.byteLength);
+  if (bytes.length > maxCollaborationBytes + 8)
+    throw new Error("File message too large");
+  const decoder = decoding.createDecoder(bytes);
+  const type = decoding.readVarUint(decoder);
+  if (type === awareness) {
+    const update = decoding.readVarUint8Array(decoder);
+    if (update.length <= maxAwarenessBytes && !decoding.hasContent(decoder))
+      return { type: "awareness" as const, update };
+  }
+  if (type === sync) {
+    const step = decoding.readVarUint(decoder);
+    const update = decoding.readVarUint8Array(decoder);
+    if (
+      update.length <= maxCollaborationBytes &&
+      !decoding.hasContent(decoder)
+    ) {
+      if (step === messageYjsSyncStep1) return { type: "sync" as const, bytes };
+      if (step === messageYjsSyncStep2 || step === messageYjsUpdate)
+        return {
+          type: "update" as const,
+          update,
+          handshake: step === messageYjsSyncStep2,
+        };
+    }
+  }
+  throw new Error("Invalid file request");
+}
+
+export const fileMessageSchema = v.variant("type", [
+  v.object({
+    type: v.literal("access"),
+    dirty: v.boolean(),
+    objectKey: v.nullable(v.string()),
+    canWrite: v.boolean(),
+    user: v.object({ name: v.string(), color: v.string() }),
   }),
-  v.strictObject({
-    type: v.literal("close"),
-    nodeId: multiplexNodeIdSchema,
-  }),
-]);
-const multiplexServerControlSchema = v.variant("type", [
   v.object({
     type: v.literal("saved"),
-    nodeId: multiplexNodeIdSchema,
     id: v.pipe(v.string(), v.uuid()),
     value: v.string(),
     objectKey: v.nullable(v.string()),
@@ -65,14 +91,8 @@ const multiplexServerControlSchema = v.variant("type", [
   }),
   v.object({
     type: v.literal("error"),
-    nodeId: v.optional(multiplexNodeIdSchema),
     message: v.string(),
     id: v.optional(v.pipe(v.string(), v.uuid())),
-  }),
-  v.object({
-    type: v.literal("closed"),
-    nodeId: multiplexNodeIdSchema,
-    reason: v.string(),
   }),
   v.object({
     type: v.literal("people"),
@@ -80,15 +100,15 @@ const multiplexServerControlSchema = v.variant("type", [
       v.object({
         name: v.string(),
         color: v.string(),
-        nodeId: v.optional(multiplexNodeIdSchema),
+        nodeId: v.optional(v.string()),
       }),
     ),
   }),
 ]);
+export type FileMessage = v.InferOutput<typeof fileMessageSchema>;
 export type Person = { name: string; color: string; nodeId?: string };
 
-// Project-wide requests on a multiplexed socket, answered by ID. They travel
-// beside the documents' messages, which each name a document.
+// Compile requests and replies share the project event stream.
 const uuidSchema = v.pipe(v.string(), v.uuid());
 /**
  * Saves every unsaved document, then builds the saved project. Edits sent
@@ -130,12 +150,12 @@ const compileReplySchema = v.variant("type", [
     error: v.string(),
     retryAfter: v.optional(v.number()),
     // The file that could not be saved.
-    fileId: v.optional(multiplexNodeIdSchema),
+    fileId: v.optional(documentIdSchema),
   }),
 ]);
 export type CompileReply = v.InferOutput<typeof compileReplySchema>;
 
-/** A compile request, or null for a document's message. */
+/** A compile request, or null for other messages. */
 export function decodeCompileMessage(data: unknown): CompileMessage | null {
   if (typeof data !== "string" || !data.startsWith('{"type":"compile"'))
     return null;
@@ -144,7 +164,7 @@ export function decodeCompileMessage(data: unknown): CompileMessage | null {
   return v.parse(compileMessageSchema, JSON.parse(data));
 }
 
-/** A compile request's answer, or null for a document's message. */
+/** A compile request's answer, or null for other messages. */
 export function decodeCompileReply(data: unknown): CompileReply | null {
   if (typeof data !== "string" || !data.startsWith('{"type":"compile'))
     return null;
@@ -191,168 +211,6 @@ export type ProjectEventDelivery = {
   signedIn?: boolean;
 };
 
-export type MultiplexClientMessage =
-  | { type: "sync"; nodeId: string; clientId: number; vector: Uint8Array }
-  | { type: "update"; nodeId: string; update: Uint8Array }
-  | { type: "awareness"; nodeId: string; update: Uint8Array }
-  | v.InferOutput<typeof multiplexClientControlSchema>;
-export type MultiplexServerMessage =
-  | ({
-      type: "sync";
-      nodeId: string;
-      update: Uint8Array;
-      vector: Uint8Array;
-    } & v.InferOutput<typeof syncMetaSchema>)
-  | { type: "update"; nodeId: string; update: Uint8Array }
-  | { type: "awareness"; nodeId: string; update: Uint8Array }
-  | v.InferOutput<typeof multiplexServerControlSchema>;
-
-function asBytes(data: ArrayBuffer | ArrayBufferView) {
-  return data instanceof ArrayBuffer
-    ? new Uint8Array(data)
-    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-}
-
-export function encodeMultiplexClientMessage(message: MultiplexClientMessage) {
-  switch (message.type) {
-    case "sync": {
-      const encoder = encoding.createEncoder();
-      encoding.writeUint8(encoder, frameType.sync);
-      encoding.writeVarString(encoder, message.nodeId);
-      encoding.writeVarUint(encoder, message.clientId);
-      encoding.writeUint8Array(encoder, message.vector);
-      return encoding.toUint8Array(encoder);
-    }
-    case "update":
-    case "awareness": {
-      const encoder = encoding.createEncoder();
-      encoding.writeUint8(encoder, frameType[message.type]);
-      encoding.writeVarString(encoder, message.nodeId);
-      encoding.writeUint8Array(encoder, message.update);
-      return encoding.toUint8Array(encoder);
-    }
-    case "save":
-    case "close":
-      return JSON.stringify(message);
-  }
-}
-
-/**
- * Decodes a client's frame. A room that knows which IDs it holds passes their
- * schema, which then checks each frame's node ID once.
- */
-export function decodeMultiplexClientMessage(
-  data: string | ArrayBuffer | ArrayBufferView,
-  nodeIdSchema: v.GenericSchema<string, string> = multiplexNodeIdSchema,
-): MultiplexClientMessage {
-  if (typeof data === "string") {
-    if (data.length > maxControlLength)
-      throw new Error("Invalid collaboration message");
-    const message = v.parse(multiplexClientControlSchema, JSON.parse(data));
-    if (nodeIdSchema !== multiplexNodeIdSchema)
-      v.parse(nodeIdSchema, message.nodeId);
-    return message;
-  }
-  if (data.byteLength < 1 || data.byteLength > maxCollaborationBytes + 64)
-    throw new Error("Invalid collaboration message");
-  const bytes = asBytes(data);
-  const decoder = decoding.createDecoder(bytes.subarray(1));
-  const nodeId = v.parse(nodeIdSchema, decoding.readVarString(decoder));
-  switch (bytes[0]) {
-    case frameType.sync: {
-      const clientId = v.parse(
-        v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(0xffffffff)),
-        decoding.readVarUint(decoder),
-      );
-      const vector = bytes.subarray(1 + decoder.pos);
-      return { type: "sync", nodeId, clientId, vector };
-    }
-    case frameType.update: {
-      const update = bytes.subarray(1 + decoder.pos);
-      if (update.byteLength > maxCollaborationBytes)
-        throw new Error("Invalid collaboration message");
-      return { type: "update", nodeId, update };
-    }
-    case frameType.awareness: {
-      const update = bytes.subarray(1 + decoder.pos);
-      if (update.byteLength > maxAwarenessBytes)
-        throw new Error("Invalid collaboration message");
-      return { type: "awareness", nodeId, update };
-    }
-    default:
-      throw new Error("Invalid collaboration message");
-  }
-}
-
-export function encodeMultiplexServerMessage(message: MultiplexServerMessage) {
-  switch (message.type) {
-    case "sync": {
-      const { nodeId, update, vector, dirty, objectKey, canWrite, user } =
-        message;
-      const encoder = encoding.createEncoder();
-      encoding.writeUint8(encoder, frameType.sync);
-      encoding.writeVarString(encoder, nodeId);
-      encoding.writeVarUint8Array(encoder, update);
-      encoding.writeVarUint8Array(encoder, vector);
-      encoding.writeVarString(
-        encoder,
-        JSON.stringify({ dirty, objectKey, canWrite, user }),
-      );
-      return encoding.toUint8Array(encoder);
-    }
-    case "update":
-    case "awareness": {
-      const encoder = encoding.createEncoder();
-      encoding.writeUint8(encoder, frameType[message.type]);
-      encoding.writeVarString(encoder, message.nodeId);
-      encoding.writeUint8Array(encoder, message.update);
-      return encoding.toUint8Array(encoder);
-    }
-    default:
-      return JSON.stringify(message);
-  }
-}
-
-export function decodeMultiplexServerMessage(
-  data: unknown,
-): MultiplexServerMessage {
-  if (typeof data === "string")
-    return v.parse(multiplexServerControlSchema, JSON.parse(data));
-  if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data))
-    throw new Error("Invalid collaboration response");
-  const bytes = asBytes(data);
-  if (bytes.byteLength < 1) throw new Error("Invalid collaboration response");
-  const decoder = decoding.createDecoder(bytes.subarray(1));
-  const nodeId = v.parse(
-    multiplexNodeIdSchema,
-    decoding.readVarString(decoder),
-  );
-  switch (bytes[0]) {
-    case frameType.sync: {
-      const update = decoding.readVarUint8Array(decoder);
-      const vector = decoding.readVarUint8Array(decoder);
-      const meta = v.parse(
-        syncMetaSchema,
-        JSON.parse(decoding.readVarString(decoder)),
-      );
-      return { type: "sync", nodeId, update, vector, ...meta };
-    }
-    case frameType.update:
-      return {
-        type: "update",
-        nodeId,
-        update: bytes.subarray(1 + decoder.pos),
-      };
-    case frameType.awareness:
-      return {
-        type: "awareness",
-        nodeId,
-        update: bytes.subarray(1 + decoder.pos),
-      };
-    default:
-      throw new Error("Invalid collaboration response");
-  }
-}
 const positionId = v.object({
   client: v.pipe(v.number(), v.integer(), v.minValue(0)),
   clock: v.pipe(v.number(), v.integer(), v.minValue(0)),
@@ -383,9 +241,7 @@ export function awarenessFrame(
   return encoding.toUint8Array(encoder);
 }
 
-// A client's awareness state without the user, which the room adds: `cursor` as
-// JSON for socket attachments, and `state` parsed for frames built in memory.
-// Both are null when the tab shows no cursor state.
+// Discard the untrusted user identity before broadcasting a cursor.
 export function readAwareness(bytes: Uint8Array, clientId: number) {
   const decoder = decoding.createDecoder(bytes);
   if (

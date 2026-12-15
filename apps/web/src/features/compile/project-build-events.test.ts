@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { CollaborationConnection } from "~/features/collaboration/connection";
-import {
-  encodeMultiplexServerMessage,
-  projectEventsRequest,
-} from "~/features/collaboration/protocol";
+import { projectEventsRequest } from "~/features/collaboration/protocol";
 
 import { decodePdfFrame, encodePdfFrame } from "./pdf-frame";
 import { type BuildEvent, ProjectBuildEvents } from "./project-build-events";
@@ -164,23 +161,13 @@ describe("ProjectBuildEvents", () => {
     expect(decodePdfFrame(other.buffer)).toBeNull();
   });
 
-  test("documents' messages and events share the socket without mixing", () => {
+  test("file controls cannot be mistaken for build events", () => {
     const { connection, events, received, socket } = listen();
-    const messages: string[] = [];
-    const channel = connection.attach("node", {
-      onOpen: () => {},
-      onMessage: (message) => messages.push(message.type),
-      onDisconnect: () => {},
-    });
     socket.receive(snapshot(1));
-    socket.receive(
-      encodeMultiplexServerMessage({ type: "people", people: [] }),
-    );
+    socket.receive('__YPS:{"type":"people","people":[]}');
 
     expect(received.map((event) => event.kind)).toEqual(["snapshot"]);
-    expect(messages).toEqual(["people"]);
 
-    channel.detach();
     events.close();
     connection.destroy();
   });
