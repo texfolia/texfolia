@@ -5,7 +5,6 @@ import {
   clearCollaborationCaches,
   stopDocumentCaching,
 } from "~/features/collaboration/cache";
-import { CollaborationConnection } from "~/features/collaboration/connection";
 import { CollaborativeDocuments } from "~/features/collaboration/documents";
 import { CollaborativeFile } from "~/features/collaboration/file";
 import { authClient } from "~/lib/auth/client";
@@ -38,7 +37,6 @@ const api = {
       projectId: "project",
       nodeId: "node",
       canWrite: true,
-      connection: new CollaborationConnection("project"),
       onChange: () => {},
     });
     await file.whenConnected();

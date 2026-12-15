@@ -16,10 +16,6 @@ import {
   session,
   user,
 } from "~/db/schema";
-import {
-  decodeMultiplexServerMessage,
-  encodeMultiplexClientMessage,
-} from "~/features/collaboration/protocol";
 import { type GitProvider, gitProvider } from "~/features/git/providers";
 import { gitHttp, GitRepository } from "~/features/git/repository";
 import { gitCommand, gitServer, memoryFiles } from "~/features/git/testing";
@@ -27,6 +23,7 @@ import { gitCommand, gitServer, memoryFiles } from "~/features/git/testing";
 import { createProject } from "../src/features/projects/projects.server";
 import { withBuildsFixture } from "./builds/miniflare";
 import { projectSocketUrl } from "./collaboration/client";
+import { encodeRequest, replyReader } from "./collaboration/frames";
 import {
   authFixtureBindings,
   bundleWorkerdModules,
@@ -95,7 +92,7 @@ const options = {
         });
       },
     },
-    () => new Response(null, { status: 204 }),
+    () => Response.json(null),
   ),
   resourcePersistencePath: directory,
 };
@@ -225,8 +222,9 @@ try {
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    const readReply = replyReader();
     const socketResponse = await mf.dispatchFetch(
-      projectSocketUrl((await mf.ready).origin, projectId),
+      projectSocketUrl((await mf.ready).origin, projectId, node.id, 1),
       {
         headers: {
           Upgrade: "websocket",
@@ -242,7 +240,8 @@ try {
     const doc = new Y.Doc();
     const sync = new Promise<void>((resolve, reject) => {
       socket.addEventListener("message", (event) => {
-        const frame = decodeMultiplexServerMessage(event.data);
+        const frame = readReply(event.data);
+        if (!frame) return;
         if (frame.type === "error") reject(new Error(frame.message));
         if (frame.type === "sync" || frame.type === "update")
           Y.applyUpdate(doc, frame.update);
@@ -250,10 +249,8 @@ try {
       });
     });
     socket.send(
-      encodeMultiplexClientMessage({
+      encodeRequest({
         type: "sync",
-        nodeId: node.id,
-        clientId: 1,
         vector: Y.encodeStateVector(doc),
       }),
     );
@@ -261,26 +258,23 @@ try {
     const vector = Y.encodeStateVector(doc);
     doc.getText("source").insert(0, "live edit\n");
     socket.send(
-      encodeMultiplexClientMessage({
+      encodeRequest({
         type: "update",
-        nodeId: node.id,
         update: Y.encodeStateAsUpdate(doc, vector),
       }),
     );
     // A sync roundtrip orders the preceding edit ahead of the git RPC.
     await new Promise<void>((resolve) => {
       const listener = (event: { data: unknown }) => {
-        if (decodeMultiplexServerMessage(event.data).type === "sync") {
+        if (readReply(event.data)?.type === "sync") {
           socket.removeEventListener("message", listener);
           resolve();
         }
       };
       socket.addEventListener("message", listener);
       socket.send(
-        encodeMultiplexClientMessage({
+        encodeRequest({
           type: "sync",
-          nodeId: node.id,
-          clientId: 1,
           vector: Y.encodeStateVector(doc),
         }),
       );
@@ -321,24 +315,21 @@ try {
       change();
       const accepted = new Promise<void>((resolve) => {
         const listener = (event: { data: unknown }) => {
-          if (decodeMultiplexServerMessage(event.data).type !== "sync") return;
+          if (readReply(event.data)?.type !== "sync") return;
           socket.removeEventListener("message", listener);
           resolve();
         };
         socket.addEventListener("message", listener);
       });
       socket.send(
-        encodeMultiplexClientMessage({
+        encodeRequest({
           type: "update",
-          nodeId: node.id,
           update: Y.encodeStateAsUpdate(doc, vector),
         }),
       );
       socket.send(
-        encodeMultiplexClientMessage({
+        encodeRequest({
           type: "sync",
-          nodeId: node.id,
-          clientId: 1,
           vector: Y.encodeStateVector(doc),
         }),
       );

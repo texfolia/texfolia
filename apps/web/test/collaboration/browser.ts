@@ -3,21 +3,16 @@ import { EditorView, keymap } from "@codemirror/view";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 
-import { CollaborationConnection } from "~/features/collaboration/connection";
 import { CollaborativeFile } from "~/features/collaboration/file";
-import {
-  encodeMultiplexClientMessage,
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
-} from "~/features/collaboration/protocol";
 import { formatChanges } from "~/features/editor/latex/format-changes";
+
+import { encodeRequest } from "./frames";
 
 const parameters = new URLSearchParams(location.search);
 const projectId = parameters.get("projectId") ?? "";
 const nodeId = parameters.get("nodeId") ?? "";
 const file = new CollaborativeFile({
   projectId,
-  connection: new CollaborationConnection(projectId),
   nodeId,
   userId: parameters.get("userId") ?? "",
   canWrite: parameters.get("viewer") !== "1",
@@ -85,22 +80,24 @@ const api = {
     // A socket of its own that skips the client's checks.
     const url = new URL(`/api/collaboration/${projectId}`, location.href);
     url.protocol = url.protocol.replace("http", "ws");
-    url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
+    url.searchParams.set("nodeId", nodeId);
+    url.searchParams.set("clientId", "42");
     const socket = new WebSocket(url);
     return new Promise<string>((resolve, reject) => {
       socket.onopen = () => {
         const doc = new Y.Doc();
         doc.getText("source").insert(0, "FORBIDDEN");
         socket.send(
-          encodeMultiplexClientMessage({
+          encodeRequest({
             type: "update",
-            nodeId,
             update: Y.encodeStateAsUpdate(doc),
           }),
         );
         doc.destroy();
       };
       socket.onmessage = (event) => {
+        if (typeof event.data !== "string" || !event.data.includes("error"))
+          return;
         socket.close();
         resolve(event.data);
       };

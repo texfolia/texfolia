@@ -3,35 +3,33 @@ import assert from "node:assert/strict";
 import type { Miniflare } from "miniflare";
 import * as Y from "yjs";
 
-import {
-  decodeMultiplexServerMessage,
-  encodeMultiplexClientMessage,
-  isProjectEvent,
-  multiplexCollaborationProtocol,
-  type MultiplexServerMessage,
-  projectEventsRequest,
-  protocolSearchParam,
-} from "~/features/collaboration/protocol";
+import { projectEventsRequest } from "~/features/collaboration/protocol";
 
-/** What a test sends about its one document; the client adds the document. */
-export type DocumentMessage =
-  | { type: "sync"; vector: Uint8Array }
-  | { type: "update" | "awareness"; update: Uint8Array }
-  | { type: "save"; id: string };
+import {
+  type DocumentMessage,
+  type DocumentReply,
+  encodeRequest,
+  replyReader,
+} from "./frames";
+
+export type { DocumentMessage } from "./frames";
 
 export type DocumentClient = Awaited<ReturnType<typeof connectDocument>>;
 
-/** The project's shared socket URL, as the browser opens it. */
-export function projectSocketUrl(origin: string, projectId: string) {
+export function projectSocketUrl(
+  origin: string,
+  projectId: string,
+  nodeId?: string,
+  clientId = 123,
+) {
   const url = new URL(`/api/collaboration/${projectId}`, origin);
-  url.searchParams.set(protocolSearchParam, multiplexCollaborationProtocol);
+  if (nodeId) {
+    url.searchParams.set("nodeId", nodeId);
+    url.searchParams.set("clientId", String(clientId));
+  }
   return url.href;
 }
 
-/**
- * A tab with one document open on the project's shared socket: what the
- * suites used per-file sockets for. `listen` also asks for project events.
- */
 export async function connectDocument({
   mf,
   origin,
@@ -51,51 +49,52 @@ export async function connectDocument({
   listen?: boolean;
   sync?: boolean;
 }) {
-  const response = await mf.dispatchFetch(projectSocketUrl(origin, projectId), {
-    headers: { ...headers, Upgrade: "websocket" },
-  });
+  const response = await mf.dispatchFetch(
+    projectSocketUrl(origin, projectId, nodeId, clientId),
+    {
+      headers: { ...headers, Upgrade: "websocket" },
+    },
+  );
   assert.equal(response.status, 101, "Project socket was refused");
   const socket = response.webSocket;
   assert(socket);
-  const messages: MultiplexServerMessage[] = [];
+  const messages: DocumentReply[] = [];
   // Project events' text frames, and "pdf" for each pushed PDF.
   const events: string[] = [];
   const doc = new Y.Doc();
   let closeCode = 0;
-  let removed = false;
+  const read = replyReader();
   socket.addEventListener("close", (event) => {
     closeCode = event.code;
   });
   socket.addEventListener("message", (event) => {
-    const { data } = event;
-    if (data === "pong") return;
-    if (isProjectEvent(data)) {
-      events.push(typeof data === "string" ? data : "pdf");
-      return;
-    }
-    const message = decodeMultiplexServerMessage(data);
-    if ("nodeId" in message && message.nodeId && message.nodeId !== nodeId)
-      return;
-    if (message.type === "closed") {
-      removed = true;
-      return;
-    }
+    const message = read(event.data);
+    if (!message) return;
     messages.push(message);
     if (message.type === "sync" || message.type === "update")
-      Y.applyUpdate(doc, message.update);
+      Y.applyUpdate(doc, message.update, "server");
   });
   socket.accept();
-  // As the browser does when the socket opens.
-  socket.send("ping");
   const send = (message: DocumentMessage) =>
-    socket.send(
-      encodeMultiplexClientMessage(
-        message.type === "sync"
-          ? { ...message, nodeId, clientId }
-          : { ...message, nodeId },
-      ),
+    socket.send(encodeRequest(message));
+  const project = listen
+    ? (
+        await mf.dispatchFetch(projectSocketUrl(origin, projectId), {
+          headers: { ...headers, Upgrade: "websocket" },
+        })
+      ).webSocket
+    : null;
+  let eventCloseCode = 0;
+  if (project) {
+    project.addEventListener("close", (event) => {
+      eventCloseCode = event.code;
+    });
+    project.addEventListener("message", (event) =>
+      events.push(typeof event.data === "string" ? event.data : "pdf"),
     );
-  if (listen) socket.send(projectEventsRequest);
+    project.accept();
+    project.send(projectEventsRequest);
+  }
   if (sync) {
     send({ type: "sync", vector: Y.encodeStateVector(doc) });
     await eventually(
@@ -111,15 +110,12 @@ export async function connectDocument({
     messages,
     events,
     send,
-    /** Stops the document, as closing its tab does. */
-    closeDocument: () => socket.send(JSON.stringify({ type: "close", nodeId })),
-    close: () => socket.close(),
-    /**
-     * How the document ended: the socket's close code, or 1008 when the room
-     * closed only this document, as it does when the file is deleted.
-     */
-    closeCode: () => closeCode || (removed ? 1008 : 0),
-    socketCloseCode: () => closeCode,
+    close: () => {
+      if (socket.readyState === 1) socket.close();
+      if (project?.readyState === 1) project.close();
+    },
+    closeCode: () => closeCode,
+    eventCloseCode: () => eventCloseCode,
   };
 }
 

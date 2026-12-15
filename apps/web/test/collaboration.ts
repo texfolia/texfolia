@@ -20,22 +20,18 @@ import {
   subscription,
   user,
 } from "~/db/schema";
-import {
-  decodeMultiplexServerMessage,
-  encodeMultiplexClientMessage,
-  type MultiplexServerMessage,
-} from "~/features/collaboration/protocol";
 import { hashSource, sourceHashFromKey } from "~/lib/storage";
 
 import { createProject } from "../src/features/projects/projects.server";
 import type { BrowserApi } from "./collaboration/browser";
-import {
-  connectDocument,
-  type DocumentMessage,
-  projectSocketUrl,
-} from "./collaboration/client";
+import { connectDocument, projectSocketUrl } from "./collaboration/client";
 import { checkCompile } from "./collaboration/compile";
 import { checkDeletion } from "./collaboration/deletion";
+import {
+  type DocumentReply,
+  encodeRequest,
+  replyReader,
+} from "./collaboration/frames";
 import { checkRevocation } from "./collaboration/revocation";
 import { checkRooms } from "./collaboration/rooms";
 import { checkShareLinks } from "./collaboration/share-links";
@@ -503,14 +499,9 @@ try {
     sizeBytes: BigInt(largeBytes.length),
   });
   // The large document's messages on a socket of its own.
-  const encodeLarge = (message: DocumentMessage) =>
-    encodeMultiplexClientMessage(
-      message.type === "sync"
-        ? { ...message, nodeId: largeId, clientId: 12345 }
-        : { ...message, nodeId: largeId },
-    );
+  const readReply = replyReader();
   const largeResponse = await mf.dispatchFetch(
-    projectSocketUrl(origin, projectId),
+    projectSocketUrl(origin, projectId, largeId, 12345),
     {
       headers: {
         Upgrade: "websocket",
@@ -527,7 +518,7 @@ try {
   ) {
     const socket = largeSocket;
     assert(socket);
-    return new Promise<MultiplexServerMessage>((resolve, reject) => {
+    return new Promise<DocumentReply>((resolve, reject) => {
       const timer = setTimeout(() => {
         socket.removeEventListener("message", listener);
         reject(new Error(`Large document ${expected.type} timed out`));
@@ -535,7 +526,8 @@ try {
       const listener = (event: RuntimeMessageEvent) => {
         try {
           if (event.data === "pong") return;
-          const message = decodeMultiplexServerMessage(event.data);
+          const message = readReply(event.data);
+          if (!message) return;
           if (message.type === "people") return;
           if (expected.type === "saved") {
             if (
@@ -561,7 +553,7 @@ try {
   const largeDoc = new Y.Doc();
   const synced = largeMessage({ type: "sync" });
   largeSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "sync",
       vector: Y.encodeStateVector(largeDoc),
     }),
@@ -574,12 +566,12 @@ try {
   const largeSaveId = crypto.randomUUID();
   const largeSaved = largeMessage({ type: "saved", id: largeSaveId });
   largeSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc),
     }),
   );
-  largeSocket.send(encodeLarge({ type: "save", id: largeSaveId }));
+  largeSocket.send(encodeRequest({ type: "save", id: largeSaveId }));
   const storedLarge = await largeSaved;
   assert(storedLarge.type === "saved");
   assert.equal(storedLarge.value, `large ${largeText}`);
@@ -600,20 +592,20 @@ try {
   const beforeEdit = Y.encodeStateVector(largeDoc);
   largeDoc.getText("source").insert(0, "sent ");
   largeSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc, beforeEdit),
     }),
   );
   const emptySaveId = crypto.randomUUID();
   const emptySaved = largeMessage({ type: "saved", id: emptySaveId });
-  largeSocket.send(encodeLarge({ type: "save", id: emptySaveId }));
+  largeSocket.send(encodeRequest({ type: "save", id: emptySaveId }));
   const storedEmpty = await emptySaved;
   assert(storedEmpty.type === "saved");
   assert.equal(storedEmpty.value, `sent large ${largeText}`);
   const cleanSync = largeMessage({ type: "sync" });
   largeSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "sync",
       vector: Y.encodeStateVector(largeDoc),
     }),
@@ -644,23 +636,26 @@ try {
   const rejectedSaveId = crypto.randomUUID();
   const rejectedSave = largeMessage({ type: "saved", id: rejectedSaveId });
   largeSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc),
     }),
   );
-  largeSocket.send(encodeLarge({ type: "save", id: rejectedSaveId }));
+  largeSocket.send(encodeRequest({ type: "save", id: rejectedSaveId }));
   await assert.rejects(rejectedSave, /Project exceeds 50 MiB/);
   largeSocket.close();
   // The failed flush discards the memory cache. Restore the pending SQLite
   // document and shorten it without first having to persist the oversized text.
-  const resumed = await mf.dispatchFetch(projectSocketUrl(origin, projectId), {
-    headers: {
-      Upgrade: "websocket",
-      Cookie: cookies.get(ownerId) ?? "",
-      Origin: origin,
+  const resumed = await mf.dispatchFetch(
+    projectSocketUrl(origin, projectId, largeId, 12345),
+    {
+      headers: {
+        Upgrade: "websocket",
+        Cookie: cookies.get(ownerId) ?? "",
+        Origin: origin,
+      },
     },
-  });
+  );
   assert.equal(resumed.status, 101);
   const resumedSocket = resumed.webSocket;
   assert(resumedSocket);
@@ -670,7 +665,7 @@ try {
   const restored = largeMessage({ type: "sync" });
   const backgroundQuotaError = largeMessage({ type: "error" });
   resumedSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "sync",
       vector: Y.encodeStateVector(largeDoc),
     }),
@@ -688,12 +683,12 @@ try {
   const repairedSaveId = crypto.randomUUID();
   const repaired = largeMessage({ type: "saved", id: repairedSaveId });
   largeSocket.send(
-    encodeLarge({
+    encodeRequest({
       type: "update",
       update: Y.encodeStateAsUpdate(largeDoc),
     }),
   );
-  largeSocket.send(encodeLarge({ type: "save", id: repairedSaveId }));
+  largeSocket.send(encodeRequest({ type: "save", id: repairedSaveId }));
   const repairedSource = await repaired;
   assert(
     repairedSource.type === "saved" &&

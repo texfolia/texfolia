@@ -3,8 +3,7 @@ import * as v from "valibot";
 
 import {
   maxNameLength,
-  multiplexCollaborationProtocol,
-  protocolSearchParam,
+  documentIdSchema,
 } from "~/features/collaboration/protocol";
 import { requestPrincipal } from "~/lib/auth/request-principal.server";
 import type { WebHttpHandler } from "~/lib/web-request.server";
@@ -26,17 +25,24 @@ export const handlers: Record<"GET", WebHttpHandler<"projectId">> = {
     if (!parsed.success)
       return new Response("Project not found", { status: 404 });
     const searchParams = new URL(request.url).searchParams;
+    const nodeId = searchParams.get("nodeId");
+    const clientId = Number(searchParams.get("clientId"));
     if (
-      searchParams.get(protocolSearchParam) !== multiplexCollaborationProtocol
+      nodeId !== null &&
+      (!v.is(documentIdSchema, nodeId) ||
+        !searchParams.has("clientId") ||
+        !Number.isSafeInteger(clientId) ||
+        clientId < 0 ||
+        clientId > 0xffffffff)
     )
-      return new Response("Unsupported protocol", { status: 400 });
+      return new Response("Invalid document", { status: 400 });
     // Construct the internal session here; never forward identity headers from clients.
     // Project access is verified once inside the Durable Object.
     const headers = new Headers({ Upgrade: "websocket" });
     headers.set(
       "X-Collaboration-Session",
       JSON.stringify({
-        sessionId: crypto.randomUUID(),
+        ...(nodeId ? { file: { nodeId, clientId } } : {}),
         projectId: parsed.output,
         userId: principal.userId,
         name: principal.name.slice(0, maxNameLength),

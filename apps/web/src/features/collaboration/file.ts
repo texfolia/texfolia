@@ -1,10 +1,7 @@
+import * as v from "valibot";
 import { IndexeddbPersistence } from "y-indexeddb";
-import {
-  applyAwarenessUpdate,
-  Awareness,
-  encodeAwarenessUpdate,
-  removeAwarenessStates,
-} from "y-protocols/awareness";
+import YProvider from "y-partyserver/provider";
+import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 
 import {
@@ -16,30 +13,13 @@ import {
   unsyncedMarker,
   unsyncedMarkers,
 } from "./cache";
-import type {
-  CollaborationChannel,
-  CollaborationConnection,
-} from "./connection";
-import type { MultiplexServerMessage, Person } from "./protocol";
+import { fileMessageSchema, type FileMessage, type Person } from "./protocol";
 
-type Saved = Extract<MultiplexServerMessage, { type: "saved" }>;
-// What this file sends; its channel adds the document.
-type FileMessage =
-  | { type: "sync"; vector: Uint8Array }
-  | { type: "update" | "awareness"; update: Uint8Array }
-  | { type: "save"; id: string };
+type Saved = Extract<FileMessage, { type: "saved" }>;
 /** How long the text waits for typing to pause before it is reported. */
 const textDelayMs = 150;
 /** The longest continuous typing waits before its text is reported. */
 const textMaxWaitMs = 1000;
-/**
- * How long local edits and cursor moves wait to go out together, so typing
- * sends a frame per pause rather than per keystroke.
- */
-export const sendDelayMs = 40;
-/** Pending edits this large go out at once rather than waiting. */
-const maxPendingBytes = 256 * 1024;
-
 /** A place in the text that moves with the edits made around it. */
 export type TextPosition = Y.RelativePosition;
 type FileStatus = {
@@ -51,21 +31,6 @@ type FileStatus = {
   people: readonly Person[];
 };
 
-// Whether `doc` has edits the server lacked when it sent this sync. An encoded
-// update always repeats the whole delete set, so its size cannot tell.
-function hasUnsentEdits(
-  doc: Y.Doc,
-  { update, vector }: { update: Uint8Array; vector: Uint8Array },
-) {
-  const server = Y.decodeStateVector(vector);
-  for (const [client, clock] of Y.decodeStateVector(Y.encodeStateVector(doc)))
-    if (clock > (server.get(client) ?? 0)) return true;
-  return !Y.equalDeleteSets(
-    Y.createDeleteSetFromStructStore(doc.store),
-    Y.decodeUpdate(update).ds,
-  );
-}
-
 export class CollaborativeFile {
   readonly doc = new Y.Doc();
   readonly text = this.doc.getText("source");
@@ -74,11 +39,10 @@ export class CollaborativeFile {
   // editor unmounting while its tab is hidden.
   readonly undoManager = new Y.UndoManager(this.text);
   private persistence: IndexeddbPersistence | undefined;
-  private channel: CollaborationChannel | undefined;
+  private provider?: YProvider;
+  private access?: Extract<FileMessage, { type: "access" }>;
   private stopped = false;
   private destroyed = false;
-  // Whether the cache added to the text after the server synced it.
-  private cacheAddedAfterSync = false;
   private synchronized = false;
   private listeners = new Set<() => void>();
   // Every document change bumps the revision; a save or clean sync records the
@@ -94,11 +58,6 @@ export class CollaborativeFile {
   // Changes not yet reported to `onChange`, while typing continues.
   private pendingText: { local: boolean; since: number } | undefined;
   private textTimer: ReturnType<typeof setTimeout> | undefined;
-  // Local updates and the cursor, waiting to be sent in one frame each.
-  private pendingUpdates: Uint8Array[] = [];
-  private pendingBytes = 0;
-  private pendingAwareness = false;
-  private sendTimer: ReturnType<typeof setTimeout> | undefined;
   private status: FileStatus;
   // Callers of `whenReady` and `whenConnected` still waiting.
   private waiting = new Set<(error: Error) => void>();
@@ -119,8 +78,6 @@ export class CollaborativeFile {
       nodeId: string;
       userId: string;
       canWrite: boolean;
-      // The project's shared socket.
-      connection: CollaborationConnection;
       // Anonymous share-link guests have no presence. Their HttpOnly share
       // cookie authenticates the socket.
       anonymous?: boolean;
@@ -147,7 +104,8 @@ export class CollaborativeFile {
     };
     this.awareness.setLocalState(null);
     this.doc.on("update", this.documentChanged);
-    this.awareness.on("update", this.awarenessChanged);
+    window.addEventListener("offline", this.offline);
+    window.addEventListener("online", this.online);
     this.start();
   }
 
@@ -155,11 +113,8 @@ export class CollaborativeFile {
     if (this.options.canWrite === canWrite) return;
     this.options.canWrite = canWrite;
     if (!canWrite) this.setStatus({ canWrite: false });
-    this.sendPending();
-    this.send({
-      type: "sync",
-      vector: Y.encodeStateVector(this.doc),
-    });
+    this.disconnect();
+    this.connect();
   }
 
   getStatus = () => this.status;
@@ -174,8 +129,7 @@ export class CollaborativeFile {
     for (const listener of this.listeners) listener();
   }
 
-  // The cache loads while the socket syncs, rather than before it. Whichever
-  // finishes first makes the text ready.
+  // Load persisted edits before the provider exchanges state vectors.
   private start() {
     if (this.options.canWrite && typeof indexedDB !== "undefined") {
       try {
@@ -183,7 +137,8 @@ export class CollaborativeFile {
           `${collaborationCachePrefix(this.options.userId)}${this.options.projectId}.${this.options.nodeId}`,
           this.doc,
         );
-        void this.loadCache(this.persistence);
+        void this.loadCache(this.persistence).finally(() => this.connect());
+        return;
       } catch {
         this.cacheFailed();
       }
@@ -209,16 +164,7 @@ export class CollaborativeFile {
         this.setStatus({ ready: true });
         this.options.onChange(this.text.toString());
       }
-      if (!this.synchronized) return;
-      // The server synced first. Edits only the cache had are sent with
-      // another sync, which reports what the server lacks.
-      if (this.cacheAddedAfterSync) {
-        this.cacheAddedAfterSync = false;
-        this.send({ type: "sync", vector: Y.encodeStateVector(this.doc) });
-      } else if (this.acknowledgedRevision === this.localRevision) {
-        removeMarkers(this.markers);
-        this.markers.clear();
-      }
+      if (this.markers.size) this.localRevision++;
     } catch {
       this.cacheFailed();
     }
@@ -232,11 +178,9 @@ export class CollaborativeFile {
     });
   }
 
-  private documentChanged = (update: Uint8Array, origin: unknown) => {
+  private documentChanged = (_update: Uint8Array, origin: unknown) => {
     this.revision++;
-    const local = origin !== this && origin !== this.persistence;
-    if (origin === this.persistence && this.synchronized)
-      this.cacheAddedAfterSync = true;
+    const local = !(origin instanceof YProvider) && origin !== this.persistence;
     if (local) {
       this.options.onLocalEdit?.();
       this.localRevision++;
@@ -250,53 +194,7 @@ export class CollaborativeFile {
         this.markers.add(markUnsynced(this.options, this.doc.clientID));
     }
     if (this.status.ready) this.textChanged(local);
-    if (local && this.synchronized && this.status.canWrite)
-      this.queueUpdate(update);
   };
-
-  private queueUpdate(update: Uint8Array) {
-    if (this.pendingBytes + update.byteLength > maxPendingBytes)
-      this.sendPending();
-    this.pendingUpdates.push(update);
-    this.pendingBytes += update.byteLength;
-    this.scheduleSend();
-  }
-
-  private scheduleSend() {
-    this.sendTimer ??= setTimeout(this.sendPending, sendDelayMs);
-  }
-
-  /**
-   * Sends local edits and the cursor that wait to go out together. Peers get
-   * the edits before the cursor that refers to them.
-   */
-  sendPending = () => {
-    clearTimeout(this.sendTimer);
-    this.sendTimer = undefined;
-    const updates = this.pendingUpdates;
-    const awareness = this.pendingAwareness;
-    this.dropPending();
-    if (!this.synchronized) return;
-    if (updates.length && this.status.canWrite)
-      this.send({
-        type: "update",
-        update: updates.length === 1 ? updates[0]! : Y.mergeUpdates(updates),
-      });
-    if (awareness)
-      this.send({
-        type: "awareness",
-        update: encodeAwarenessUpdate(this.awareness, [this.doc.clientID]),
-      });
-  };
-
-  // A sync after reconnecting sends whatever edits the server lacks.
-  private dropPending() {
-    clearTimeout(this.sendTimer);
-    this.sendTimer = undefined;
-    this.pendingUpdates = [];
-    this.pendingBytes = 0;
-    this.pendingAwareness = false;
-  }
 
   private textChanged(local: boolean) {
     if (!this.options.debounceText) {
@@ -330,45 +228,18 @@ export class CollaborativeFile {
       this.options.onChange(value ?? this.text.toString(), pending.local);
   }
 
-  private awarenessChanged = (
-    {
-      added,
-      updated,
-      removed,
-    }: { added: number[]; updated: number[]; removed: number[] },
-    origin: unknown,
-  ) => {
-    if (
-      origin === this ||
-      !this.synchronized ||
-      // Share-link viewers have no presence; the server drops it as well.
-      this.options.anonymous ||
-      ![...added, ...updated, ...removed].includes(this.doc.clientID)
-    )
-      return;
-    // The cursor moves with each keystroke; it goes out with the edits.
-    this.pendingAwareness = true;
-    this.scheduleSend();
-  };
+  private offline = () => this.disconnect();
+  private online = () => this.connect();
 
-  /** Detaches from the shared connection; nothing reaches this file. */
   private detach() {
-    const { channel } = this;
-    this.channel = undefined;
-    channel?.detach();
+    this.provider?.destroy();
+    this.provider = undefined;
   }
 
   private resetConnectionState() {
     this.synchronized = false;
-    this.dropPending();
+    this.access = undefined;
     this.setStatus({ connected: false, people: [] });
-    removeAwarenessStates(
-      this.awareness,
-      [...this.awareness.getStates().keys()].filter(
-        (id) => id !== this.doc.clientID,
-      ),
-      this,
-    );
     for (const pending of this.saves.values()) {
       clearTimeout(pending.timer);
       pending.reject(
@@ -383,79 +254,38 @@ export class CollaborativeFile {
     this.resetConnectionState();
   }
 
-  private send(message: FileMessage) {
-    const { channel } = this;
-    if (!channel) return false;
-    const { nodeId } = this.options;
-    switch (message.type) {
-      case "sync":
-        return channel.send({
-          type: "sync",
-          nodeId,
-          clientId: this.doc.clientID,
-          vector: message.vector,
-        });
-      case "update":
-      case "awareness":
-        return channel.send({
-          type: message.type,
-          nodeId,
-          update: message.update,
-        });
-      case "save":
-        return channel.send({ type: "save", nodeId, id: message.id });
-    }
+  private synced() {
+    const access = this.access;
+    if (!access || !this.provider?.synced || this.stopped || this.synchronized)
+      return;
+    this.synchronized = true;
+    this.savedRevision =
+      access.dirty || this.hasPendingEdits() ? -1 : this.revision;
+    this.savedObjectKey = access.objectKey;
+    if (!this.options.anonymous)
+      this.awareness.setLocalState({
+        ...this.awareness.getLocalState(),
+        user: access.user,
+      });
+    this.setStatus({
+      ready: true,
+      connected: true,
+      canWrite: access.canWrite,
+      error: "",
+    });
+    const value = this.text.toString();
+    this.reportPendingText(value);
+    this.options.onChange(value);
+    void this.persistence
+      ?.set("initialized", 1)
+      .catch(() => this.cacheFailed());
   }
 
-  private handleMessage(data: MultiplexServerMessage) {
+  private handleMessage(data: FileMessage) {
     switch (data.type) {
-      case "sync": {
-        // A document with nothing before the sync has nothing to send, so the
-        // server's update need not be decoded a second time to compare.
-        const hadState = this.doc.store.clients.size > 0;
-        Y.applyUpdate(this.doc, data.update, this);
-        this.synchronized = true;
-        this.setStatus({
-          ready: true,
-          connected: true,
-          canWrite: data.canWrite,
-          error: "",
-        });
-        this.awareness.setLocalState({
-          ...this.awareness.getLocalState(),
-          user: data.user,
-        });
-        let dirty = data.dirty;
-        if (hadState && hasUnsentEdits(this.doc, data)) {
-          // Edits from the cache are unacknowledged too.
-          this.localRevision++;
-          if (data.canWrite) {
-            this.send({
-              type: "update",
-              update: Y.encodeStateAsUpdate(this.doc, data.vector),
-            });
-            dirty = true;
-          }
-        } else this.acknowledge(this.localRevision);
-        this.savedRevision = dirty ? -1 : this.revision;
-        this.savedObjectKey = data.objectKey;
-        // Edits from before the sync keep their own report.
-        const value = this.text.toString();
-        this.reportPendingText(value);
-        this.options.onChange(value);
-        if (this.persistence)
-          void this.persistence.set("initialized", 1).catch(() => {
-            this.setStatus({
-              error: "Offline collaboration could not be cached.",
-            });
-          });
-        break;
-      }
-      case "update":
-        Y.applyUpdate(this.doc, data.update, this);
-        break;
-      case "awareness":
-        applyAwarenessUpdate(this.awareness, data.update, this);
+      case "access":
+        this.access = data;
+        this.synced();
         break;
       case "saved": {
         this.setStatus({ error: "" });
@@ -489,34 +319,49 @@ export class CollaborativeFile {
         }
         break;
       }
-      case "closed":
-        this.disconnect();
-        break;
     }
   }
 
   private connect() {
-    if (this.stopped || this.channel) return;
-    const sendSync = () =>
-      this.send({
-        type: "sync",
-        vector: Y.encodeStateVector(this.doc),
-      });
-    this.channel = this.options.connection.attach(this.options.nodeId, {
-      onOpen: () => {
-        if (!this.stopped) sendSync();
+    if (this.stopped || this.provider || navigator.onLine === false) return;
+    const url = new URL(window.location.href);
+    const provider = new YProvider(url.host, this.options.nodeId, this.doc, {
+      prefix: `/api/collaboration/${this.options.projectId}`,
+      protocol: url.protocol === "https:" ? "wss" : "ws",
+      params: {
+        nodeId: this.options.nodeId,
+        clientId: String(this.doc.clientID),
       },
-      onMessage: (data) => {
-        if (!this.stopped) this.handleMessage(data);
-      },
-      onDisconnect: () => {
-        if (!this.stopped) this.resetConnectionState();
-      },
-      onClosed: () => {
-        if (!this.stopped) this.disconnect();
-      },
+      awareness: this.awareness,
+      WebSocketPolyfill: WebSocket,
+      disableBc: true,
+      connect: false,
     });
-    if (this.channel.isOpen()) sendSync();
+    this.provider = provider;
+    provider.on("custom-message", (raw: string) => {
+      if (this.provider !== provider) return;
+      this.handleMessage(v.parse(fileMessageSchema, JSON.parse(raw)));
+    });
+    provider.on("sync", (ready: boolean) => {
+      if (this.provider !== provider) return;
+      if (ready) this.synced();
+      else this.resetConnectionState();
+    });
+    provider.on("connection-close", (event: CloseEvent) => {
+      if (this.provider !== provider) return;
+      if (event.code === 4004) this.retire();
+      else if (event.code === 1008) {
+        this.disconnect();
+        this.setStatus({
+          canWrite: false,
+          error: "Project access was revoked.",
+        });
+      }
+    });
+    void provider.connect().then(() => {
+      // The provider resolves URL parameters asynchronously.
+      if (this.provider !== provider) provider.disconnect();
+    });
   }
 
   async replace(value: string) {
@@ -633,8 +478,7 @@ export class CollaborativeFile {
       });
       // While synchronized, every local update goes out on this ordered
       // socket before the save, so the server needs no payload to persist it.
-      this.sendPending();
-      this.send({ type: "save", id });
+      this.provider?.sendMessage(JSON.stringify({ type: "save", id }));
     });
   }
 
@@ -702,9 +546,10 @@ export class CollaborativeFile {
     if (this.destroyed) return;
     this.stopped = true;
     this.destroyed = true;
+    window.removeEventListener("offline", this.offline);
+    window.removeEventListener("online", this.online);
     // Tells the room before the socket closes.
     this.awareness.setLocalState(null);
-    this.sendPending();
     clearTimeout(this.textTimer);
     this.pendingText = undefined;
     this.detach();

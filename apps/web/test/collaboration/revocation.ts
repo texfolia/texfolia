@@ -123,8 +123,7 @@ export async function checkRevocation({
             { projectId, userId: viewerId, role: "viewer" },
           ]);
 
-        // A tab with the file open, following the project's events on the
-        // same socket.
+        // A tab with both the file and project event stream open.
         async function connect(userId: string) {
           const client = await connectDocument({
             mf,
@@ -397,6 +396,10 @@ export async function checkRevocation({
           "Revoked socket received source or awareness data",
         );
         assert.equal(recipient.closeCode(), 1008);
+        await eventually(
+          () => recipient.eventCloseCode() === 1008,
+          "Revoked project event socket stayed open",
+        );
         const pdfEnd = revokedPdf.read();
         // A missed notice is caught when the stream's access check expires.
         if (trigger === "idle")
@@ -498,8 +501,7 @@ export async function checkRevocation({
         await Promise.all(
           streams.map((reader) => reader.cancel().catch(() => {})),
         );
-        for (const { socket } of clients)
-          if (socket.readyState === 1) socket.close();
+        for (const client of clients) client.close();
         await eventually(
           async () => (await builds()).recipients === 0,
           "Upstream compiler subscriptions were not cancelled",

@@ -295,7 +295,7 @@ export async function checkDeletion({
   );
   await cleanup(`node/${files.projectId}/${folderId}`);
   await eventually(
-    () => deleted.closeCode() === 1008,
+    () => deleted.closeCode() === 4004,
     "Deleted file socket stayed open",
   );
   for (const table of ["snapshot_chunks", "updates"])

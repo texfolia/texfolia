@@ -1,27 +1,22 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
+import * as encoding from "lib0/encoding";
+import { writeSyncStep2 } from "y-protocols/sync";
 import * as Y from "yjs";
 
-import { CollaborationConnection } from "./connection";
-import { CollaborativeFile, sendDelayMs } from "./file";
-import {
-  decodeMultiplexClientMessage,
-  encodeMultiplexServerMessage,
-} from "./protocol";
+import { CollaborativeFile } from "./file";
 
 const sockets: FakeSocket[] = [];
-class FakeSocket {
+class FakeSocket extends EventTarget {
+  OPEN = 1;
   static OPEN = 1;
   static CLOSED = 3;
   readyState = 1;
   binaryType = "";
   url: string;
   sent: unknown[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
-  onerror: (() => void) | null = null;
   constructor(url: string | URL) {
+    super();
     this.url = String(url);
     sockets.push(this);
   }
@@ -67,25 +62,29 @@ async function open(changes: string[] = []) {
     nodeId: "node",
     userId: "user",
     canWrite: true,
-    connection: new CollaborationConnection("project"),
     onChange: (value) => changes.push(value),
   });
-  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   const socket = sockets.at(-1)!;
   const server = new Y.Doc();
   server.getText("source").insert(0, "text");
-  const message = encodeMultiplexServerMessage({
-    type: "sync",
-    nodeId: "node",
-    update: Y.encodeStateAsUpdate(server),
-    vector: Y.encodeStateVector(server),
-    dirty: false,
-    objectKey: null,
-    canWrite: true,
-    user: { name: "User", color: "#123456" },
-  });
-  if (typeof message === "string") throw new Error("Sync is binary");
-  return { file, socket, sync: { data: message.slice().buffer } };
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 0);
+  writeSyncStep2(encoder, server);
+  function sync() {
+    socket.dispatchEvent(new Event("open"));
+    socket.dispatchEvent(
+      new MessageEvent("message", {
+        data: '__YPS:{"type":"access","dirty":false,"objectKey":null,"canWrite":true,"user":{"name":"User","color":"#123456"}}',
+      }),
+    );
+    socket.dispatchEvent(
+      new MessageEvent("message", {
+        data: encoding.toUint8Array(encoder).buffer,
+      }),
+    );
+  }
+  return { file, socket, sync };
 }
 
 test("destroying a file rejects what waits for it at once", async () => {
@@ -112,23 +111,13 @@ test("deleting a file rejects what waits for it at once", async () => {
 test("nothing a destroyed file's socket delivers reaches it", async () => {
   const changes: string[] = [];
   const { file, socket, sync } = await open(changes);
-  const { onmessage, onclose, onerror } = socket;
   file.destroy();
   file.destroy();
 
   expect(socket.readyState).toBe(3);
-  expect([
-    socket.onopen,
-    socket.onmessage,
-    socket.onclose,
-    socket.onerror,
-  ]).toEqual([null, null, null, null]);
 
-  // Events already being delivered when the handlers were removed.
   const status = file.getStatus();
-  onmessage?.(sync);
-  onclose?.({ code: 1006 });
-  onerror?.();
+  sync();
 
   expect(changes).toEqual([]);
   expect(file.getStatus()).toBe(status);
@@ -136,8 +125,8 @@ test("nothing a destroyed file's socket delivers reaches it", async () => {
 
 test("a destroyed file is neither connected nor writable", async () => {
   const changes: string[] = [];
-  const { file, socket, sync } = await open(changes);
-  socket.onmessage?.(sync);
+  const { file, sync } = await open(changes);
+  sync();
 
   expect(changes).toEqual(["text"]);
 
@@ -149,161 +138,25 @@ test("a destroyed file is neither connected nor writable", async () => {
   await expect(file.save()).rejects.toThrow();
 });
 
-test("multiple files multiplex over a single project WebSocket", async () => {
-  const before = sockets.length;
-  const projectId = crypto.randomUUID();
-  const nodeA = crypto.randomUUID();
-  const nodeB = crypto.randomUUID();
-  const connection = new CollaborationConnection(projectId);
-  const changesA: string[] = [];
-  const changesB: string[] = [];
-  const fileA = new CollaborativeFile({
-    projectId,
-    nodeId: nodeA,
-    userId: "user",
-    canWrite: true,
-    connection,
-    onChange: (value) => changesA.push(value),
-  });
-  const fileB = new CollaborativeFile({
-    projectId,
-    nodeId: nodeB,
-    userId: "user",
-    canWrite: true,
-    connection,
-    onChange: (value) => changesB.push(value),
-  });
-  await Promise.resolve();
+test("the provider scopes sync to a file and sends edits before save", async () => {
+  const { file, socket, sync } = await open();
+  sync();
 
-  expect(sockets.length - before).toBe(1);
-
-  const socket = sockets.at(-1)!;
-
-  expect(socket.url).toContain(`/api/collaboration/${projectId}`);
-  expect(socket.url).toContain("protocol=4");
-
-  const docA = new Y.Doc();
-  docA.getText("source").insert(0, "alpha");
-  const docB = new Y.Doc();
-  docB.getText("source").insert(0, "beta");
-
-  const syncA = encodeMultiplexServerMessage({
-    type: "sync",
-    nodeId: nodeA,
-    update: Y.encodeStateAsUpdate(docA),
-    vector: Y.encodeStateVector(docA),
-    dirty: false,
-    objectKey: null,
-    canWrite: true,
-    user: { name: "User", color: "#123456" },
-  });
-  const syncB = encodeMultiplexServerMessage({
-    type: "sync",
-    nodeId: nodeB,
-    update: Y.encodeStateAsUpdate(docB),
-    vector: Y.encodeStateVector(docB),
-    dirty: false,
-    objectKey: null,
-    canWrite: true,
-    user: { name: "User", color: "#123456" },
-  });
-  if (typeof syncA === "string" || typeof syncB === "string")
-    throw new Error("Sync is binary");
-
-  socket.onmessage?.({ data: syncA.slice().buffer });
-  socket.onmessage?.({ data: syncB.slice().buffer });
-
-  expect(changesA).toEqual(["alpha"]);
-  expect(changesB).toEqual(["beta"]);
-
-  // Destroying one file sends close for that nodeId and keeps the shared socket open.
-  fileA.destroy();
-
-  expect(socket.readyState).toBe(FakeSocket.OPEN);
-
-  const lastMessage = socket.sent.at(-1);
-
-  expect(
-    decodeMultiplexClientMessage(lastMessage as string | ArrayBuffer),
-  ).toEqual({ type: "close", nodeId: nodeA });
-  expect(fileB.getStatus().connected).toBe(true);
-
-  // Destroying the last file closes the idle shared socket.
-  fileB.destroy();
-
-  expect(socket.readyState).toBe(FakeSocket.CLOSED);
-
-  connection.destroy();
-});
-
-function sentMessages(socket: FakeSocket) {
-  return socket.sent.map((data) =>
-    decodeMultiplexClientMessage(data as string | ArrayBuffer),
+  expect(new URL(socket.url).searchParams.get("nodeId")).toBe("node");
+  expect(new URL(socket.url).searchParams.get("clientId")).toBe(
+    String(file.doc.clientID),
   );
-}
+  expect(socket.sent[0]).toEqual(new Uint8Array([0, 0, 1, 0]));
 
-const afterSendDelay = () =>
-  new Promise((resolve) => setTimeout(resolve, sendDelayMs + 20));
+  file.text.insert(0, "new ");
+  const pending = file.save();
 
-test("typing sends one merged update, then the cursor, per pause", async () => {
-  const { file, socket, sync } = await open();
-  socket.onmessage?.(sync);
-  socket.sent.length = 0;
-  const peer = new Y.Doc();
-  Y.applyUpdate(peer, Y.encodeStateAsUpdate(file.doc));
-
-  file.text.insert(4, " a");
-  file.text.insert(6, "b");
-  file.awareness.setLocalStateField("cursor", { anchor: 7 });
-  file.text.insert(7, "c");
-
-  expect(socket.sent).toEqual([]);
-
-  await afterSendDelay();
-  const sent = sentMessages(socket);
-
-  expect(sent.map(({ type }) => type)).toEqual(["update", "awareness"]);
-
-  // The merged update carries every edit made since the sync.
-  const update = sent[0];
-  if (update?.type !== "update") throw new Error("Expected an update");
-  Y.applyUpdate(peer, update.update);
-
-  expect(peer.getText("source").toString()).toBe("text abc");
+  expect((socket.sent.at(-2) as Uint8Array).slice(0, 2)).toEqual(
+    new Uint8Array([0, 2]),
+  );
+  expect(socket.sent.at(-1)).toMatch(/^__YPS:.*"save"/);
 
   file.destroy();
-});
 
-test("a save sends the edits still waiting before it", async () => {
-  const { file, socket, sync } = await open();
-  socket.onmessage?.(sync);
-  socket.sent.length = 0;
-
-  file.text.insert(0, "x");
-  void file.save().catch(() => {});
-  const types = () => sentMessages(socket).map(({ type }) => type);
-
-  // The cursor from the sync goes out with them.
-  expect(types()).toEqual(["update", "awareness", "save"]);
-
-  await afterSendDelay();
-
-  expect(types()).toEqual(["update", "awareness", "save"]);
-
-  file.destroy();
-});
-
-test("edits waiting when the connection drops go out with the next sync", async () => {
-  const { file, socket, sync } = await open();
-  socket.onmessage?.(sync);
-  socket.sent.length = 0;
-
-  file.text.insert(0, "offline ");
-  socket.onclose?.({ code: 1006 });
-  await afterSendDelay();
-
-  expect(socket.sent).toEqual([]);
-  expect(file.hasPendingEdits()).toBe(true);
-
-  file.destroy();
+  await expect(pending).rejects.toThrow("Project closed");
 });
